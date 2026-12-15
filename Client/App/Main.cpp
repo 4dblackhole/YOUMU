@@ -10,7 +10,7 @@
 #include "App/GameDataPaths.h"
 #include "Diagnostics/CrashDumpLog.h"
 #include "Diagnostics/GameDiagnostics.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "YOUMUAssets.h"
 #include "GameFlow/YOUMUSceneIds.h"
@@ -244,9 +244,9 @@ int WINAPI wWinMain(
     const std::wstring_view commandLine = GetCommandLineW();
     const DiagnosticsLaunchOptions launch = ParseDiagnosticsLaunchOptions(commandLine);
     // The game folder is asked of Windows here because the log comes before the built-in assets.
-    const game_log::Session log(launch.logDirectory.empty() ? GameLogDirectory(FindExecutableDirectory())
-                                                            : launch.logDirectory,
-                                game_log::KeptLogFiles);
+    const std::filesystem::path gameFolder = FindExecutableDirectory();
+    const game_log::Session log(launch.logDirectory.empty() ? GameLogDirectory(gameFolder) : launch.logDirectory,
+                                game_log::KeptLogFiles, gameFolder);
     std::optional<ThrownExceptionWatch> thrown;
     if (WatchesThrows(commandLine))
         thrown.emplace();

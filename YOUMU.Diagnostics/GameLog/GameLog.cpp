@@ -1,10 +1,16 @@
-#include "Diagnostics/GameLog.h"
+#include "GameLog.h"
 
-#include "YOUMUAssets.h"
+#include <Windows.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdio>
+#include <format>
+#include <span>
+#include <string>
 #include <system_error>
+#include <vector>
 
 namespace game_log
 {
@@ -13,20 +19,25 @@ namespace game_log
         constexpr std::wstring_view FilePrefix = L"youmu-";
         constexpr std::size_t LineCapacity = 2048;
 
-        // The file is opened for appending only, so each WriteFile lands whole at
-        // the end: lines from different threads never mix and no lock is needed.
-        std::atomic<HANDLE> file{INVALID_HANDLE_VALUE};
-
-        // Folder names to keep out of the log, as UTF-8. Set once by the Session
-        // before any other thread exists and only read afterwards.
+        // A folder name to keep out of the log, as UTF-8, and what the log shows instead.
         struct HiddenFolder
         {
             std::string path;
             std::string_view shown;
         };
-        std::array<HiddenFolder, 2> hiddenFolders;
-        // Set and cleared by the Session, on the thread that owns it.
-        std::filesystem::path currentFile;
+        // The process's one diagnostic log. Every use is in this file.
+        struct ProcessLog
+        {
+            // Opened for appending only, so each WriteFile lands whole at the end: lines from different threads
+            // never mix and no lock is needed.
+            std::atomic<HANDLE> file{INVALID_HANDLE_VALUE};
+            // Set once by the Session before any other thread exists and only read afterwards.
+            std::array<HiddenFolder, 2> hiddenFolders;
+            // Set and cleared by the Session, on the thread that owns it.
+            std::filesystem::path currentFile;
+        };
+        // style-allow(global-mutable): the process's one diagnostic log; crash handlers write it without context or allocation.
+        ProcessLog processLog;
 
         [[nodiscard]] std::wstring UserProfileFolder()
         {
@@ -40,16 +51,16 @@ namespace game_log
 
         // The game folder comes first: it is often inside the profile folder, and
         // the shorter name says more.
-        void RememberHiddenFolders()
+        void RememberHiddenFolders(const std::filesystem::path &gameFolder)
         {
-            hiddenFolders[0] = {ToUtf8(FindExecutableDirectory().lexically_normal().wstring()), "<game>"};
-            hiddenFolders[1] = {ToUtf8(UserProfileFolder()), "%USERPROFILE%"};
+            processLog.hiddenFolders[0] = {ToUtf8(gameFolder.lexically_normal().wstring()), "<game>"};
+            processLog.hiddenFolders[1] = {ToUtf8(UserProfileFolder()), "%USERPROFILE%"};
         }
 
         // The hidden folder that starts the text, the game folder first; none when no folder starts it.
         [[nodiscard]] const HiddenFolder *FolderAtStart(const std::string_view text) noexcept
         {
-            for (const HiddenFolder &folder : hiddenFolders)
+            for (const HiddenFolder &folder : processLog.hiddenFolders)
             {
                 // A drive root or an unset variable would replace far too much.
                 if (folder.path.size() >= 4 && text.starts_with(folder.path))
@@ -104,12 +115,13 @@ namespace game_log
 
         // Allocates nothing: the line is built in a buffer on the stack and
         // goes out in one WriteFile.
-        void WriteStamped(const std::string_view line) noexcept
+        void WriteStamped(const std::string_view prefix, const std::string_view line) noexcept
         {
             SYSTEMTIME now{};
             GetLocalTime(&now);
             char hidden[LineCapacity];
-            const std::size_t shown = HideFoldersInto(line, hidden);
+            std::size_t shown = HideFoldersInto(prefix, hidden);
+            shown += HideFoldersInto(line, std::span<char>(hidden).subspan(shown));
             char text[LineCapacity];
             // A line longer than the buffer loses its end, never its beginning.
             const int length =
@@ -126,27 +138,25 @@ namespace game_log
             WriteRaw(text, size);
         }
 
-        void WriteLine(const std::string_view line, const bool toDisk) noexcept
+        // Allocates nothing (the caller built the line), so it cannot fail; a line the file does not take is lost.
+        void WriteLine(const std::string_view prefix, const std::string_view line, const bool toDisk) noexcept
         {
-            try
-            {
-                WriteStamped(line);
-                if (toDisk)
-                    Flush();
-            }
-            catch (...)
-            {
-                // A line that cannot be built is lost; logging never ends the game.
-            }
+            WriteStamped(prefix, line);
+            if (toDisk)
+                Flush();
         }
     } // namespace
 
-    Session::Session(const std::filesystem::path &directory, const std::uint32_t keepNewest)
+    Session::Session(const std::filesystem::path &directory, const std::uint32_t keepNewest,
+                     const std::filesystem::path &gameFolder)
     {
         try
         {
-            RememberHiddenFolders();
-            std::filesystem::create_directories(directory);
+            RememberHiddenFolders(gameFolder);
+            std::error_code unwritable;
+            std::filesystem::create_directories(directory, unwritable);
+            if (unwritable)
+                return; // No log file. The game runs without one.
             // The new file is one of the logs that stay.
             RemoveOldLogs(directory, keepNewest > 0 ? keepNewest - 1 : 0);
             std::filesystem::path path = directory / NewFileName();
@@ -154,37 +164,46 @@ namespace game_log
                                               nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (opened == INVALID_HANDLE_VALUE)
                 return;
-            file.store(opened);
+            processLog.file.store(opened);
             file_ = std::move(path);
-            currentFile = file_;
+            processLog.currentFile = file_;
         }
-        catch (...)
+        catch (...) // style-allow(catch): no memory for the folder names at start; the game runs without a log file.
         {
-            // No log file. The game runs without one.
         }
     }
 
     Session::~Session()
     {
-        const HANDLE opened = file.exchange(INVALID_HANDLE_VALUE);
+        const HANDLE opened = processLog.file.exchange(INVALID_HANDLE_VALUE);
         if (opened != INVALID_HANDLE_VALUE)
             CloseHandle(opened);
-        currentFile.clear();
+        processLog.currentFile.clear();
     }
 
     std::filesystem::path CurrentFile()
     {
-        return currentFile;
+        return processLog.currentFile;
     }
 
     void Write(const std::string_view line) noexcept
     {
-        WriteLine(line, false);
+        WriteLine({}, line, false);
     }
 
     void WriteNow(const std::string_view line) noexcept
     {
-        WriteLine(line, true);
+        WriteLine({}, line, true);
+    }
+
+    void Write(const std::string_view prefix, const std::string_view line) noexcept
+    {
+        WriteLine(prefix, line, false);
+    }
+
+    void WriteNow(const std::string_view prefix, const std::string_view line) noexcept
+    {
+        WriteLine(prefix, line, true);
     }
 
     std::string ToUtf8(const std::wstring_view text)
@@ -201,12 +220,12 @@ namespace game_log
 
     void WritePlain(const std::string_view line) noexcept
     {
-        WriteStamped(line);
+        WriteStamped({}, line);
     }
 
     void WriteRaw(const char *text, const std::size_t length) noexcept
     {
-        const HANDLE opened = file.load();
+        const HANDLE opened = processLog.file.load();
         if (opened == INVALID_HANDLE_VALUE || text == nullptr)
             return;
         DWORD written = 0;
@@ -215,7 +234,7 @@ namespace game_log
 
     void Flush() noexcept
     {
-        const HANDLE opened = file.load();
+        const HANDLE opened = processLog.file.load();
         if (opened != INVALID_HANDLE_VALUE)
             FlushFileBuffers(opened);
     }

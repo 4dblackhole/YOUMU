@@ -1,6 +1,6 @@
 #include "SkinVisualComponent.h"
 #include "App/SkinSetSelection.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>

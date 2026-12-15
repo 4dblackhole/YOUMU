@@ -243,9 +243,9 @@ smoke 경로(`--smoke-*`)는 엔진 `ThrownExceptionWatch`를 만든다. 성공�
 
 ## 코드
 
-| 파일(`Client/Diagnostics`) | 맡은 일 |
+| 파일(`Client/Diagnostics`, 따로 적은 것 빼고) | 맡은 일 |
 | --- | --- |
-| `GameLog` | 로그 파일 하나. `wWinMain`의 `game_log::Session`이 소유하고 어느 코드든 `game_log::Write`로 쓴다 |
+| `YOUMU.Diagnostics/GameLog/GameLog` | 로그 파일 하나. `wWinMain`의 `game_log::Session`이 소유하고(로그 폴더·게임 폴더를 받음) 어느 코드든 `game_log::Write`로 쓴다 |
 | `RecentStatistics` | 1초 표본 고정 배열(할당 없음) |
 | `GameDiagnostics` | 엔진 `IEngineDiagnosticSink` 구현. 표본 보관, 장치 끊김·치명적 오류·멈춤 기록, 멈춤 덤프 요청, 오류 창, GPU 덤프 파일 |
 | `BackgroundWorkLog`, `CrashDumpLog` | 작업 줄, 덤프 통지(`ICrashDumpObserver`) 줄 |

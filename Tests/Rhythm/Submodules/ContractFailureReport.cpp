@@ -1,4 +1,4 @@
-#include "ContractFailure.h"
+#include "Contract/ContractFailure.h"
 #include <cstdio>
 
 // The logic tests' record of a broken contract: one stderr line before FailContract ends the run.

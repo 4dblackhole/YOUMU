@@ -71,14 +71,17 @@
 
 ## ERR-01 계약 위반
 
-근거: 사용자 확정. 구현: `YOUMU.Contract/ContractFailure.h`, `Client/Diagnostics/ContractFailureReport.cpp`(기존 throw를 옮기는 것은
-각 영역의 정리 작업).
+근거: 사용자 확정. 구현: `YOUMU.Diagnostics/Contract/ContractFailure.h`, `Client/Diagnostics/ContractFailureReport.cpp`,
+`YOUMU.Diagnostics/GameLog`(기존 throw를 옮기는 것은 각 영역의 정리 작업).
 
 - 전제 조건 위반(이 프로그램의 버그)은 `FailContract(what)`으로 즉시 기록하고 crash 덤프를 남긴 뒤 `std::terminate`로 끝낸다.
   이유: 버그가 난 자리의 스택이 덤프에 남고, 예외로 풀려 나가며 엉뚱한 곳에서 잡히거나 정상 흐름처럼 보이지 않는다.
 - 예상할 수 있는 실패(없는 파일, 사용자 입력·파일의 형식 오류, 취소)는 계약 위반이 아니다. 값으로 돌려준다.
 - `ContractFailure.h`는 표준 라이브러리만 include하고, 모든 층이 include 경로로 쓴다(`ProjectReference` 없음). 이유: 도메인
   라이브러리도 Client·엔진에 의존하지 않고 쓰며, 나중에 폴더를 그대로 정적 라이브러리로 만들 수 있다.
+- 게임 로그도 같은 방식으로 둔다: 자기 안에서 끝나는 폴더(`YOUMU.Diagnostics/GameLog`, 표준 라이브러리와 Win32만), Client 값은
+  `Session` 인자. 로그의 프로세스 상태(파일 핸들, 숨길 폴더 이름, 현재 파일)는 구현 파일 하나의 한 묶음에 둔 전역이다. 이유:
+  crash 처리기가 맥락·할당 없이 써야 하므로 C 런타임 덤프·HRESULT처럼 어디서든 닿아야 한다(전역 상태 금지의 유일한 예외).
 - 기록은 링크 때 붙는 보고 함수 `ReportContractFailure`가 한다. 실행 파일마다 하나를 정의하고 런타임 등록은 없다. 이유: 전역
   가변 상태 없이 기록 방법을 프로그램이 정한다. 게임은 stderr·디버거와 엔진 `NoteCrashCause`에 넘겨, 덤프 comment와 로그의
   `crash cause:` 줄에 남긴다(빌림 검사 실패와 같은 경로).

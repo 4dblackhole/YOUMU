@@ -1,4 +1,4 @@
-#include "ContractFailure.h"
+#include "Contract/ContractFailure.h"
 #include "PhantomCore.h"
 #include <Windows.h>
 #include <algorithm>

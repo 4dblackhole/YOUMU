@@ -1,6 +1,6 @@
 #include "Diagnostics/RecentStatistics.h"
 
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 
 #include <cstdio>
 #include <cstring>

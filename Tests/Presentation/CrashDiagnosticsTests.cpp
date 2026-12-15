@@ -1,6 +1,6 @@
 #include "Diagnostics/CrashDumpLog.h"
 #include "Diagnostics/GameDiagnostics.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "Diagnostics/RecentStatistics.h"
 #include "ScopedTestFolder.h"
@@ -175,7 +175,7 @@ namespace
     {
         std::filesystem::path file;
         {
-            const game_log::Session session(folder, 10);
+            const game_log::Session session(folder, 10, FindExecutableDirectory());
             file = session.File();
             const auto diagnostics = std::make_unique<GameDiagnostics>();
             PhantomCore::PerformanceStatistics performance;
@@ -200,7 +200,7 @@ namespace
         std::filesystem::path file;
         std::uint32_t worker = 0;
         {
-            const game_log::Session session(folder, 10);
+            const game_log::Session session(folder, 10, FindExecutableDirectory());
             file = session.File();
             const auto diagnostics = std::make_unique<GameDiagnostics>();
             {
@@ -241,7 +241,7 @@ namespace
             std::ofstream(folder / std::format(L"youmu-20200101-0000{:02}.log", index)) << "old";
         std::ofstream(folder / L"notes.txt") << "not a log";
         {
-            const game_log::Session session(folder, 10);
+            const game_log::Session session(folder, 10, FindExecutableDirectory());
             Check(!session.File().empty(), "A session in a writable folder must open its file.");
         }
         const auto logs = LogFiles(folder);
@@ -254,7 +254,7 @@ namespace
     {
         std::filesystem::path file;
         {
-            const game_log::Session session(folder, 10);
+            const game_log::Session session(folder, 10, FindExecutableDirectory());
             file = session.File();
             wchar_t profileFolder[MAX_PATH]{};
             const DWORD profileLength = GetEnvironmentVariableW(L"USERPROFILE", profileFolder, MAX_PATH);
@@ -265,16 +265,23 @@ namespace
             // A crash handler's line (no allocation) hides the same folders.
             const std::string plain = "plain " + profile + "\\Crash and " + game + "\\Data\\Crash";
             game_log::WritePlain(plain);
+            // A prefix joined without building a string hides the folders in the line after it, and a line longer
+            // than the buffer only loses its end.
+            game_log::Write("engine: ", "path " + profile + "\\Data");
+            game_log::Write("long: ", std::string(5000, 'x'));
             game_log::WriteNow("last line");
             const std::string text = ReadAll(file);
             Check(text.find("songs %USERPROFILE%\\Music\\Songs and <game>\\Data\r\n") != std::string::npos,
                   "The profile and game folders must be replaced in a log line.");
             Check(text.find("plain %USERPROFILE%\\Crash and <game>\\Data\\Crash\r\n") != std::string::npos,
                   "The profile and game folders must be replaced in a handler's line too.");
+            Check(text.find("engine: path %USERPROFILE%\\Data\r\n") != std::string::npos,
+                  "A prefixed line hides the folders too.");
+            Check(text.find("long: xxxx") != std::string::npos, "A line longer than the buffer keeps its beginning.");
             Check(text.find(profile) == std::string::npos, "The profile folder must not appear in the log.");
             const bool stamped = text.size() > 15 && text[0] == '[' && text[13] == ']';
             Check(stamped, "A line starts with the time of day in brackets.");
-            Check(Count(text, "\r\n") == 3, "Each line ends once and none is lost.");
+            Check(Count(text, "\r\n") == 5, "Each line ends once and none is lost.");
         }
         game_log::Write("after the session");
         Check(ReadAll(file).find("after the session") == std::string::npos,
@@ -283,7 +290,7 @@ namespace
 
     void TestDiagnosticsText(const std::filesystem::path &folder)
     {
-        const game_log::Session session(folder, 10);
+        const game_log::Session session(folder, 10, FindExecutableDirectory());
         const auto diagnostics = std::make_unique<GameDiagnostics>();
         PerformanceStatistics performance;
         performance.framesPerSecond = 360;

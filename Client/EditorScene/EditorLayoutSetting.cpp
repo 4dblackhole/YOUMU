@@ -1,5 +1,5 @@
 #include "EditorLayoutSetting.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Submodules/EditorSupport.h"
 
 EditorLayoutSetting::EditorLayoutSetting(OptionSettings &options, const TextCatalog &texts)
