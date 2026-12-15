@@ -13,7 +13,6 @@ struct EditorTextSet
     std::wstring_view fileMenu;
     std::wstring_view menuSave;
 
-    std::wstring_view finishLongNote;
     std::wstring_view overview;
     std::wstring_view realtime;
     std::wstring_view realtimeZoom;

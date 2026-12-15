@@ -64,12 +64,14 @@ bool TaikoEditorMode::CancelInteraction() noexcept
     const bool hadInteraction = pending_.has_value() || selectionDrag_.has_value();
     selectionDrag_.reset();
     pending_.reset();
+    hover_.reset();
     return hadInteraction;
 }
 void TaikoEditorMode::SelectTool(int value)
 {
     selectionDrag_.reset();
     tool_ = value;
+    hover_.reset();
     if (const auto *selected = Find(value))
     {
         groupTools_[static_cast<std::size_t>(selected->group)] = value;
@@ -95,17 +97,18 @@ std::optional<MusicalPosition> TaikoEditorMode::FindRefusedNote(const IEditorDoc
     return std::nullopt;
 }
 
-void TaikoEditorMode::SelectNoteAt(IEditorContext &state, const MusicalPosition position)
+void TaikoEditorMode::TrackPointer(IEditorContext &state, const Point point)
 {
-    std::vector<const CompiledPatternNote *> found;
-    state.Document().NotesInMeasures(position.measure, position.measure + 1, found);
-    const auto head = std::ranges::find_if(found, [position](const CompiledPatternNote *note) {
-        return note->note.position == position && note->note.actionType != LongNoteTailAction;
-    });
-    if (head == found.end())
+    if (!pending_)
         return;
-    const std::array ids{(*head)->note.sourceOrder};
-    state.SelectNotes(ids);
+    const auto area = View(state).EditArea(areas_);
+    if (!area || !area->Contains(point))
+        return;
+    const auto at = View(state).DragPosition(point);
+    if (!at || at == hover_)
+        return;
+    hover_ = at;
+    state.RequestRebuild();
 }
 
 std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
@@ -138,22 +141,17 @@ std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, Music
             if (auto refused = state.AddNote(begin, noteId, end, ExtraData(*selected), replaced))
                 return refused;
             pending_.reset();
-            SelectNoteAt(state, begin);
+            hover_.reset();
         }
     }
     else
     {
-        // Placing the same ordinary note on itself keeps it, with its ID and options.
+        // A note tool always places: what is there goes (selecting is the Select tool's).
         const auto replaced = OverlappedNotes(state.Document(), p, p);
-        if (!IsSameOrdinaryNote(state.Document(), replaced, p, noteId))
-        {
-            if (auto refused = CheckPlacement(state.Document(), p, noteId, {}, {}, replaced))
-                return refused;
-            if (auto refused = state.AddNote(p, noteId, {}, {}, replaced))
-                return refused;
-        }
-        // The placed note, or the same one already there, is the one the Inspector edits.
-        SelectNoteAt(state, p);
+        if (auto refused = CheckPlacement(state.Document(), p, noteId, {}, {}, replaced))
+            return refused;
+        if (auto refused = state.AddNote(p, noteId, {}, {}, replaced))
+            return refused;
     }
     state.RequestRebuild();
     return std::nullopt;

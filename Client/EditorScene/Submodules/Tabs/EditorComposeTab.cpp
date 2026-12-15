@@ -16,12 +16,11 @@ namespace theme = ui_colors::theme;
 namespace
 {
     // Under the tool strip: the Beat row (its caption, the division, then 1/ and the field for 1/17..1/1024), the
-    // slider and Line break; then the hint of a long note waiting for its end.
+    // slider and Line break.
     constexpr float Pad = layout::SidePadding, BeatTop = layout::ToolStripHeight + Pad, BeatHeight = 24;
     constexpr float BeatCaptionWidth = 36, DivisionWidth = 60, PrefixWidth = 16, FieldWidth = 48, FieldHeight = 22;
     constexpr float SliderTop = BeatTop + BeatHeight + 4, SliderHeight = 18;
     constexpr float LineBreakTop = SliderTop + SliderHeight + Pad, LineBreakWidth = 132, LineBreakHeight = 24;
-    constexpr float HintTop = LineBreakTop + LineBreakHeight + Pad, HintSize = 12, HintHeight = 50;
     constexpr float PositionInset = 8;
     // A press that moves this far is a drag (the score's Alt+drag), as the selection drag counts it.
     constexpr float DragThreshold = 4;
@@ -378,9 +377,6 @@ void EditorComposeTab::DrawPanels()
 void EditorComposeTab::DrawToolStrip()
 {
     state_->Mode().DrawTools(view_, *state_, *texts_);
-    if (state_->Mode().HasPendingPlacement())
-        Text({Pad, layout::BodyTop + HintTop, layout::SideWidth - Pad * 2, HintHeight},
-             WrapCaption(Texts().finishLongNote, HintSize, layout::SideWidth - Pad * 2), HintSize, theme::Brand);
 }
 
 void EditorComposeTab::DrawPreview()
@@ -430,6 +426,7 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
 
 bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
 {
+    state_->Mode().TrackPointer(*state_, point);
     if (UpdateScoreView(input, point))
         return true;
     if (state_->Mode().UpdateScoreSelection(*state_, point, !input.IsMouseButtonDown(MouseButton::Left)))

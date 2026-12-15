@@ -42,8 +42,10 @@ class TaikoEditorMode final : public IEditorMode
     bool CancelInteraction() noexcept override;
     bool CancelPlacement() noexcept override
     {
+        hover_.reset();
         return std::exchange(pending_, std::nullopt).has_value();
     }
+    void TrackPointer(IEditorContext &state, PhantomCore::Point point) override;
     void EndSelectionDrag() noexcept override
     {
         selectionDrag_.reset();
@@ -153,14 +155,17 @@ class TaikoEditorMode final : public IEditorMode
     // Declares the whole Metadata form (TaikoEditorMetadata.cpp).
     [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
                                                const MetadataShape &shape);
-    void Circle(IEditorModeDrawing &, float x, float y, int type, float radius);
+    // A note's art; alpha fades it (a placement's preview, a note it would replace).
+    void Circle(IEditorModeDrawing &, float x, float y, int type, float radius, float alpha = 1);
     // A long note as play draws it, across the lane (TaikoEditorScore.cpp): the body from x `from` to `to` at y, the
     // tail at `to` when tail is set, one tick at x. diameter is the head's on screen; the parts keep the skin's sizes
-    // against its head picture. LongNoteParts returns the body's height (its press area).
-    float LongNoteParts(IEditorModeDrawing &, float from, float to, float y, int type, float diameter, bool tail);
+    // against its head picture; alpha fades them as Circle does. LongNoteParts returns the body's height (its press
+    // area).
+    float LongNoteParts(IEditorModeDrawing &, float from, float to, float y, int type, float diameter, bool tail,
+                        float alpha = 1);
     // A tick's size on screen (once per long note) and one tick at x.
     [[nodiscard]] PhantomCore::Size LongNoteTickSize(IEditorModeDrawing &, int type, float diameter);
-    void LongNoteTick(IEditorModeDrawing &, float x, float y, int type, PhantomCore::Size size);
+    void LongNoteTick(IEditorModeDrawing &, float x, float y, int type, PhantomCore::Size size, float alpha = 1);
     // A long note's tick step (its TickDivision, in whole notes): ticks run from a step after the head to the tail, at
     // most MaximumTicks. None for a note without ticks.
     static constexpr int MaximumTicks = 1024;
@@ -206,10 +211,14 @@ class TaikoEditorMode final : public IEditorMode
         if (state.Score().View() == ComposeView::Score)
             score_.HoldPlace();
     }
-    std::optional<MusicalPosition> pending_;
+    // A long note's first press, and where its end follows the pointer until the second.
+    std::optional<MusicalPosition> pending_, hover_;
+    // The notes the long note being placed would replace, drawn faded (sorted IDs); empty while none is placed.
+    std::vector<std::size_t> replacing_;
+    [[nodiscard]] bool Replacing(std::size_t id) const { return std::ranges::binary_search(replacing_, id); }
+    // How strongly the placement and the notes it would replace show.
+    static constexpr float PlacementAlpha = .6F, ReplacedAlpha = .3F;
     int tool_{0};
     void ActivateGroup(IEditorContext &, std::size_t);
-    // Selects the note whose head is at position, when there is one.
-    static void SelectNoteAt(IEditorContext &, MusicalPosition position);
     std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
 };
