@@ -58,7 +58,9 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="Public\AssetPack.h" />
     <ClInclude Include="Public\YOUMUAssets.h" />
+    <ClCompile Include="Source\AssetPack.cpp" />
     <ClCompile Include="Source\YOUMUAssets.cpp" />
   </ItemGroup>
   <ItemGroup>

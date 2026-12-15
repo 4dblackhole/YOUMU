@@ -27,7 +27,7 @@ class BuiltInAssets final
 {
   public:
     // Installs the RCDATA pack into the per-user cache, or reuses a complete earlier install, and finds the folders.
-    // On failure returns nothing and error says why; the error may be empty if allocating its text also failed.
+    // On failure returns nothing and error says why.
     [[nodiscard]] static std::optional<BuiltInAssets> Install(std::string &error) noexcept;
 
     BuiltInAssets(const BuiltInAssets &) = delete;
