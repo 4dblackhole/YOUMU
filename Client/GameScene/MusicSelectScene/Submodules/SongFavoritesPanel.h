@@ -48,8 +48,9 @@ class SongFavoritesPanel final
     // A name the dialog handed on: refused there with its reason, or taken (ApplyName) and the dialog closed.
     void TakeName(std::wstring name);
     void ApplyName(std::wstring name);
-    // The set picker's answer, or the Windows file dialog's without one.
-    [[nodiscard]] std::optional<std::filesystem::path> PickFile(bool save, const std::wstring &suggestedName) const;
+    // The set picker's answer, or the Windows file dialog's without one. Nothing when the player cancelled or the
+    // dialog failed (its error is shown).
+    [[nodiscard]] std::optional<std::filesystem::path> PickFile(bool save, const std::wstring &suggestedName);
     void ImportCollection();
     void ExportCollection();
     // The chosen collection in the draft; null without one.

@@ -37,6 +37,10 @@
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongFavorites.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongFavoritesJson.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongFavoritesJson.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\JsonReader.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\JsonReader.cpp" />
+    <ClInclude Include="App\FileAccess.h" />
+    <ClCompile Include="App\FileAccess.cpp" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongFilter.cpp" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectionState.cpp" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\MusicPlayerState.cpp" />

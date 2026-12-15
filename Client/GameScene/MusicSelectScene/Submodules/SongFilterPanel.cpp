@@ -3,6 +3,7 @@
 #include "Presentation/UiKit.h"
 #include "Presentation/DisplayText.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <set>
 #include <utility>
@@ -34,19 +35,20 @@ namespace
             return {};
         return field % 2 == 0 ? L"1" : L"100";
     }
+    // The text key that tells each filter error; None has none.
+    constexpr std::array<std::pair<SongFilterError, const char *>, 7> ErrorKeys{{
+        {SongFilterError::Notes, "SongFilter.invalidNotes"},
+        {SongFilterError::Bpm, "SongFilter.invalidBpm"},
+        {SongFilterError::JudgeLevel, "SongFilter.invalidJudgeLevel"},
+        {SongFilterError::Difficulty, "SongFilter.invalidDifficulty"},
+        {SongFilterError::Hp, "SongFilter.invalidHp"},
+        {SongFilterError::Length, "SongFilter.invalidLength"},
+        {SongFilterError::ReversedRange, "SongFilter.reversedRange"},
+    }};
     [[nodiscard]] const char *ErrorKey(const SongFilterError error) noexcept
     {
-        switch (error)
-        {
-        case SongFilterError::Notes: return "SongFilter.invalidNotes";
-        case SongFilterError::Bpm: return "SongFilter.invalidBpm";
-        case SongFilterError::JudgeLevel: return "SongFilter.invalidJudgeLevel";
-        case SongFilterError::Difficulty: return "SongFilter.invalidDifficulty";
-        case SongFilterError::Hp: return "SongFilter.invalidHp";
-        case SongFilterError::Length: return "SongFilter.invalidLength";
-        case SongFilterError::ReversedRange: return "SongFilter.reversedRange";
-        default: return nullptr;
-        }
+        const auto found = std::ranges::find(ErrorKeys, error, &std::pair<SongFilterError, const char *>::first);
+        return found == ErrorKeys.end() ? nullptr : found->second;
     }
 } // namespace
 
