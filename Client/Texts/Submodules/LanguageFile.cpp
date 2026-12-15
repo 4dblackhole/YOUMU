@@ -71,26 +71,13 @@ namespace
             {
                 if (++i == value.size())
                     return std::string("Incomplete escape in a quoted value.");
-                switch (value[i])
-                {
-                case 'n':
-                    decoded += '\n';
-                    break;
-                case 'r':
-                    decoded += '\r';
-                    break;
-                case 't':
-                    decoded += '\t';
-                    break;
-                case '\\':
-                    decoded += '\\';
-                    break;
-                case '"':
-                    decoded += '"';
-                    break;
-                default:
+                // The letter after the backslash and the character it stands for.
+                constexpr std::string_view EscapeLetters = "nrt\\\"";
+                constexpr std::string_view EscapedCharacters = "\n\r\t\\\"";
+                const auto escape = EscapeLetters.find(value[i]);
+                if (escape == std::string_view::npos)
                     return std::string("Unknown escape in a quoted value.");
-                }
+                decoded += EscapedCharacters[escape];
             }
         }
         return Decode(decoded);
