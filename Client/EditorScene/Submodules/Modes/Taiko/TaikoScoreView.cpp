@@ -9,12 +9,20 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <tuple>
 using namespace PhantomCore;
 
 using namespace editor_ui;
 using namespace taiko_editor_layout;
 using namespace taiko_note_look;
+using namespace taiko_score;
+
+namespace
+{
+    // Grid ticks closer than this on screen are left out (their positions still snap); beats are always drawn.
+    constexpr float MinimumTickGap = 3;
+    // The press area of a range edge on screen, whatever the zoom.
+    constexpr float EdgeGrab = 5;
+} // namespace
 
 const TaikoScoreView::Cell *TaikoScoreView::CellNear(Point point) const
 {
@@ -23,7 +31,7 @@ const TaikoScoreView::Cell *TaikoScoreView::CellNear(Point point) const
     const Cell *margin = nullptr;
     for (const auto &cell : cells_)
     {
-        const bool row = point.y >= cell.top && point.y <= cell.laneTop + cell.laneHeight + 5;
+        const bool row = point.y >= cell.top && point.y <= cell.rowBottom;
         if (!row)
             continue;
         if (point.x >= cell.x0 && point.x < cell.x0 + cell.width)
@@ -50,87 +58,194 @@ std::optional<Point> TaikoScoreView::PointOf(const MusicalTimeline &timeline, Mu
                  cell->laneTop + cell->laneHeight * .5F};
 }
 
+std::span<const std::pair<Point, MusicalPosition>> TaikoScoreView::GridOf(const std::int64_t measure) const
+{
+    const auto byMeasure = [](const auto &g) { return g.second.measure; };
+    const auto begin = std::ranges::lower_bound(grid_, measure, {}, byMeasure);
+    const auto end = std::ranges::upper_bound(grid_, measure, {}, byMeasure);
+    return {begin, end};
+}
+
+bool TaikoScoreView::RowInView(const std::int64_t row, const RowGeometry &rows, const bool whole) const noexcept
+{
+    // The row's number band and lane band against the view's height in content units.
+    const double top = RowTop(row, rows), bottom = top + rows.numberHeight + LaneHeight;
+    const double viewTop = view_.y, viewBottom = view_.y + (area_ ? area_->height : 0) / view_.Zoom();
+    if (whole)
+        return top >= viewTop && bottom <= viewBottom;
+    return bottom > viewTop && top < viewBottom;
+}
+
+std::optional<EditorScoreScroll> TaikoScoreView::Scroll() const noexcept
+{
+    if (!area_)
+        return std::nullopt;
+    EditorScoreScroll scroll;
+    scroll.offset = view_.y;
+    scroll.view = area_->height / view_.Zoom();
+    scroll.content = contentHeight_;
+    scroll.current = currentMiddle_;
+    scroll.row = RowsAt(view_.Zoom()).pitch;
+    scroll.zoomIn = view_.zoom + 1 < Zooms.size();
+    scroll.zoomOut = view_.zoom > 0;
+    return scroll;
+}
+
+bool TaikoScoreView::ScrollTo(const double offset) noexcept
+{
+    if (!area_)
+        return false;
+    const auto before = view_;
+    view_.y = offset;
+    view_.Clamp({area_->width, area_->height}, contentHeight_);
+    return view_.y != before.y;
+}
+
+bool TaikoScoreView::ZoomBy(const int direction, const std::optional<Point> anchor) noexcept
+{
+    if (!area_)
+        return false;
+    const Point at = anchor ? Point{anchor->x - area_->x, anchor->y - area_->y}
+                            : Point{area_->width * .5F, area_->height * .5F};
+    if (!view_.ZoomBy(direction, at))
+        return false;
+    // The content's height follows the rows' pitch; the next draw measures it again.
+    contentHeight_ = std::numeric_limits<double>::max();
+    view_.Clamp({area_->width, area_->height}, contentHeight_);
+    return true;
+}
+
+bool TaikoScoreView::Pan(const Point delta) noexcept
+{
+    if (!area_)
+        return false;
+    const auto before = view_;
+    view_.Pan(delta);
+    view_.Clamp({area_->width, area_->height}, contentHeight_);
+    return view_.x != before.x || view_.y != before.y;
+}
+
 void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
                           const TextCatalog &)
 {
-    // Score: the pattern alone, four measures per row with every beat the same width (taiko wiki
-    // style). A YMP system break (---) starts a new row early. It follows the cursor and keeps one
-    // row above the current one.
+    // Score: the pattern alone, four measures per row with every beat the same width (taiko wiki style). A YMP system
+    // break (---) starts a new row early. Rows run a screen past the later of the timeline's end and the cursor.
     const auto &timeline = state.Document().Timeline();
-    const auto area = mode.areas_.score;
-    constexpr float padX = 20, padY = 10, numberHeight = 16, gap = 10;
-    const float lane = std::round(std::clamp((area.width - padX * 2) / MeasuresPerRow * .1F, 22.0F, 34.0F));
-    const float pitch = numberHeight + lane + gap;
-    const int rows = std::max(1, static_cast<int>((area.height - padY * 2 + gap) / pitch));
-    normalRadius_ = lane * .5F * .74F;
-    bigRadius_ = lane * .5F * 1.02F;
-    const float indent = std::round(bigRadius_ + 4);
-    const float cellWidth = (area.width - padX * 2 - indent * 2) / MeasuresPerRow;
-    const auto current = MeasureNearTime(timeline, state.TimeMilliseconds());
+    const Rect area = mode.areas_.score;
+    area_ = area;
+    pixel_ = 1 / std::max(.001F, canvas.PixelScale());
+    const float zoom = view_.Zoom();
+    const auto rows = RowsAt(zoom);
+    normalRadius_ = LaneHeight * .5F * NormalShare * zoom;
+    bigRadius_ = LaneHeight * .5F * BigShare * zoom;
     const auto &breaks = state.Document().Header().SystemBreakMeasures();
-    const auto currentRow = ScoreRowStart(breaks, current);
-    const auto first = currentRow == 0 ? std::int64_t{0} : ScoreRowStart(breaks, currentRow - 1);
-    // Measure, row and column of every drawn cell, row by row.
-    std::vector<std::tuple<std::int64_t, int, int>> cells;
-    auto last = first;
-    for (int row = 0; row < rows && last < MaximumMeasureCount; ++row)
-    {
-        const auto rowBegin = last;
-        last = std::min(NextScoreRowStart(breaks, rowBegin), MaximumMeasureCount);
-        for (auto m = rowBegin; m < last; ++m)
-            cells.emplace_back(m, row, static_cast<int>(m - rowBegin));
-    }
+    const auto current = MeasureNearTime(timeline, state.TimeMilliseconds());
+    const auto currentRow = ScoreRowIndex(breaks, current);
+    const auto end = FindMeasureNearTime(timeline, state.TimelineEndMilliseconds());
+    const auto endMeasure = std::max(current, std::holds_alternative<std::int64_t>(end) ? std::get<std::int64_t>(end)
+                                                                                        : MaximumMeasureCount - 1);
+    const double viewHeight = area.height / zoom;
+    const auto screenRows = static_cast<std::int64_t>(std::ceil(viewHeight / rows.pitch));
+    const auto rowCount = std::min(ScoreRowIndex(breaks, endMeasure) + 1 + screenRows,
+                                   ScoreRowIndex(breaks, MaximumMeasureCount - 1) + 1);
+    contentHeight_ = ContentHeight(rowCount, rows);
+    currentMiddle_ = RowTop(currentRow, rows) + (rows.numberHeight + LaneHeight) * .5;
+    // The cursor's row with one row above it, as the score opens.
+    const auto inView = [&](const std::int64_t row, const bool whole) { return RowInView(row, rows, whole); };
+    if (follow_.Reveal(currentRow, state.Seeks(), inView))
+        view_.y = RowTop(currentRow, rows) - PadY - (currentRow > 0 ? rows.pitch : 0);
+    view_.Clamp({area.width, area.height}, contentHeight_);
+
+    const auto firstRow = std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor((view_.y - PadY) / rows.pitch)));
+    const auto lastRow = std::min(rowCount - 1, static_cast<std::int64_t>(std::floor((view_.y + viewHeight - PadY) / rows.pitch)));
+    const auto first = ScoreRowMeasure(breaks, firstRow);
+    const auto last = DrawCells(canvas, state, rows, firstRow, lastRow, current);
+    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(),
+                                                         timeline.MeasureSpan(first).begin, timeline.MeasureSpan(last).begin);
+    DrawBodies(mode, canvas, state, visibleNotes);
+    DrawHeads(mode, canvas, state, visibleNotes);
+    DrawRangeAndCursor(mode, canvas, state);
+}
+
+std::int64_t TaikoScoreView::DrawCells(IEditorModeDrawing &canvas, const IEditorContext &state, const RowGeometry &rows,
+                                       const std::int64_t firstRow, const std::int64_t lastRow, const std::int64_t current)
+{
+    const auto &timeline = state.Document().Timeline();
+    const auto &breaks = state.Document().Header().SystemBreakMeasures();
+    const Rect area = *area_;
+    const float zoom = view_.Zoom();
+    // Content units to the screen.
+    const auto screenX = [&](const double x) { return area.x + static_cast<float>((x - view_.x) * zoom); };
+    const auto screenY = [&](const double y) { return area.y + static_cast<float>((y - view_.y) * zoom); };
+    // The lane runs a big note's radius past the row's first and last bar lines, so notes on them stay on the band.
+    const float indent = std::round(LaneHeight * .5F * BigShare + 4);
+    const float cellWidth = (area.width - PadX * 2 - indent * 2) / MeasuresPerRow;
+    const float lane = LaneHeight * zoom, numbers = rows.numberHeight * zoom;
     const int subdivisions = state.Score().division;
     cells_.clear();
-    for (std::size_t cell = 0; cell < cells.size(); ++cell)
+    auto measure = ScoreRowMeasure(breaks, firstRow);
+    for (auto row = firstRow; row <= lastRow && measure < MaximumMeasureCount; ++row)
     {
-        const auto [m, row, column] = cells[cell];
-        const float x0 = area.x + padX + indent + cellWidth * static_cast<float>(column);
-        const float top = area.y + padY + pitch * static_cast<float>(row);
-        const float laneTop = top + numberHeight;
-        const bool rowStart = column == 0;
-        const bool rowEnd = cell + 1 == cells.size() || std::get<2>(cells[cell + 1]) == 0;
-        const float bandLeft = rowStart ? area.x + padX : x0;
-        const float bandRight = rowEnd ? x0 + cellWidth + indent : x0 + cellWidth;
-        cells_.push_back({m, x0, top, laneTop, cellWidth, lane, bandLeft, bandRight});
-        canvas.Box({bandLeft, laneTop, bandRight - bandLeft, lane}, ui_colors::Rgb(0x141A2C));
-        canvas.Box({bandLeft, laneTop, bandRight - bandLeft, 1}, {1, 1, 1, .07F});
-        canvas.Box({bandLeft, laneTop + lane - 1, bandRight - bandLeft, 1}, {1, 1, 1, .07F});
-        const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
-        const auto count = static_cast<int>(std::min<std::int64_t>(4096, GridStepsInMeasure(timeline, m, subdivisions)));
-        // Beats and grid; positions cut away by a negative delay are washed red and do not snap.
-        for (int i = 0; i < count; ++i)
+        const auto rowEnd = std::min(NextScoreRowStart(breaks, measure), MaximumMeasureCount);
+        const float top = screenY(RowTop(row, rows)), laneTop = top + numbers;
+        for (auto m = measure; m < rowEnd; ++m)
         {
-            const MusicalPosition p{m, {i, subdivisions}};
-            const float x = x0 + cellWidth * static_cast<float>(p.fraction.Value() / length);
-            if (!timeline.IsPositionActive(p))
+            const auto column = static_cast<float>(m - measure);
+            const float x0 = screenX(PadX + indent + cellWidth * column), width = cellWidth * zoom;
+            const bool rowStart = m == measure, rowLast = m + 1 == rowEnd;
+            const float bandLeft = rowStart ? screenX(PadX) : x0;
+            const float bandRight = rowLast ? x0 + width + indent * zoom : x0 + width;
+            cells_.push_back({m, x0, top, laneTop, width, lane, bandLeft, bandRight, laneTop + lane + RowGap * .5F * zoom});
+            canvas.Box({bandLeft, laneTop, bandRight - bandLeft, lane}, ui_colors::Rgb(0x141A2C));
+            canvas.Box({bandLeft, laneTop, bandRight - bandLeft, Line(1)}, {1, 1, 1, .07F});
+            canvas.Box({bandLeft, laneTop + lane - Line(1), bandRight - bandLeft, Line(1)}, {1, 1, 1, .07F});
+            const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
+            const auto count = static_cast<int>(std::min<std::int64_t>(4096, GridStepsInMeasure(timeline, m, subdivisions)));
+            // Beats and grid; positions cut away by a negative delay are washed red and do not snap.
+            float drawnTick = x0;
+            for (int i = 0; i < count; ++i)
             {
-                const float next = x0 + cellWidth * static_cast<float>(std::min(1.0L, (i + 1.0L) / subdivisions / length));
-                canvas.Box({x, laneTop, std::max(1.0F, next - x), lane}, ui_colors::Rgb(0xE5484D, .4F));
-                continue;
+                const MusicalPosition p{m, {i, subdivisions}};
+                const float x = x0 + width * static_cast<float>(p.fraction.Value() / length);
+                if (!timeline.IsPositionActive(p))
+                {
+                    const float next = x0 + width * static_cast<float>(std::min(1.0L, (i + 1.0L) / subdivisions / length));
+                    canvas.Box({x, laneTop, std::max(pixel_, next - x), lane}, ui_colors::Rgb(0xE5484D, .4F));
+                    continue;
+                }
+                grid_.push_back({{x, laneTop + lane * .5F}, p});
+                const bool beat = IsQuarterNoteStep(i, subdivisions);
+                if (i == 0 || (!beat && x - drawnTick < MinimumTickGap))
+                    continue;
+                drawnTick = x;
+                canvas.Box({std::round(x), laneTop + (beat ? 0 : lane * .3F), Line(1), beat ? lane : lane * .4F},
+                           {1, 1, 1, beat ? .22F : .08F});
             }
-            grid_.push_back({{x, laneTop + lane * .5F}, p});
-            if (i == 0)
-                continue;
-            const bool beat = IsQuarterNoteStep(i, subdivisions);
-            canvas.Box({std::round(x), laneTop + (beat ? 0 : lane * .3F), 1, beat ? lane : lane * .4F},
-                       {1, 1, 1, beat ? .22F : .08F});
+            const bool now = m == current;
+            canvas.Box({std::round(x0), top + Line(2), Line(now ? 2.0F : 1.5F), numbers + lane - Line(2)},
+                       now ? ui_colors::theme::Brand : ui_colors::Faded(ui_colors::theme::BrandDeep, .7F));
+            canvas.Box({std::round(x0), laneTop, Line(2), lane}, White);
+            // The row's end: a thick bar line.
+            if (rowLast)
+                canvas.Box({x0 + width - Line(EndLineWidth) * .5F, laneTop, Line(EndLineWidth), lane}, White);
+            const float size = (now ? rows.numberSize + 1 : rows.numberSize) * zoom;
+            canvas.Text({x0 + 5 * zoom, top, width - 5 * zoom, numbers}, std::to_wstring(m + 1), size,
+                        now ? ui_colors::theme::Brand : ui_colors::Rgb(0x2A4269, .75F));
+            if (now)
+                canvas.Box({x0, laneTop + lane + Line(1), width, Line(3)}, ui_colors::theme::Sun);
         }
-        const bool now = m == current;
-        canvas.Box({std::round(x0), top + 2, now ? 2.0F : 1.5F, numberHeight + lane - 2},
-                   now ? ui_colors::theme::Brand : ui_colors::Faded(ui_colors::theme::BrandDeep, .7F));
-        canvas.Box({std::round(x0), laneTop, 2, lane}, White);
-        canvas.Text({x0 + 5, top, 60, 14}, std::to_wstring(m + 1), now ? 14.0F : 13.0F,
-                    now ? ui_colors::theme::Brand : ui_colors::Rgb(0x2A4269, .75F));
-        if (now)
-            canvas.Box({x0, laneTop + lane + 1, cellWidth, 3}, ui_colors::theme::Sun);
+        measure = rowEnd;
     }
+    return measure;
+}
 
-    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), timeline.MeasureSpan(first).begin,
-                                                         timeline.MeasureSpan(last).begin);
-    DrawBodies(mode, canvas, state, visibleNotes);
+void TaikoScoreView::DrawHeads(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                               std::span<const CompiledPatternNote *const> notes)
+{
     // Heads back to front, so an earlier note overlaps a later one as in the wiki scores.
-    for (auto it = visibleNotes.rbegin(); it != visibleNotes.rend(); ++it)
+    const auto &timeline = state.Document().Timeline();
+    const float ring = Line(1), halo = 4 * view_.Zoom();
+    for (auto it = notes.rbegin(); it != notes.rend(); ++it)
     {
         const auto &n = (*it)->note;
         if (n.actionType == 2)
@@ -141,16 +256,16 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
         const int visual = TaikoEditorMode::VisualTool(n);
         const float radius = IsBig(n.keyType) ? bigRadius_ : normalRadius_;
         if (mode.inspector_.IsSelected(n.sourceOrder) || state.SelectedNoteIds().contains(n.sourceOrder))
-            canvas.Box({point->x - radius - 4, point->y - radius - 4, (radius + 4) * 2, (radius + 4) * 2},
-                       ui_colors::theme::Sun, radius + 4);
-        canvas.Box({point->x - radius - 1, point->y - radius - 1, (radius + 1) * 2, (radius + 1) * 2}, White, radius + 1);
-        canvas.Box({point->x - radius + 1, point->y - radius + 1, (radius - 1) * 2, (radius - 1) * 2}, ColorOf(visual),
-                   radius - 1);
+            canvas.Box({point->x - radius - halo, point->y - radius - halo, (radius + halo) * 2, (radius + halo) * 2},
+                       ui_colors::theme::Sun, radius + halo);
+        canvas.Box({point->x - radius - ring, point->y - radius - ring, (radius + ring) * 2, (radius + ring) * 2}, White,
+                   radius + ring);
+        canvas.Box({point->x - radius + ring, point->y - radius + ring, (radius - ring) * 2, (radius - ring) * 2},
+                   ColorOf(visual), radius - ring);
         if (n.keyType == static_cast<int>(TaikoNoteType::Buzz))
             canvas.Box({point->x - radius * .2F, point->y - radius * .55F, radius * .4F, radius * 1.1F}, White, 1);
         mode.noteHits_.push_back({*point, n.sourceOrder, n.position});
     }
-    DrawRangeAndCursor(mode, canvas, state);
 }
 
 void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
@@ -158,6 +273,7 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
 {
     // Long notes: a bar of the note's height through the cells, a round tail, and tick marks.
     const auto &timeline = state.Document().Timeline();
+    const float zoom = view_.Zoom(), edge = Line(1.5F);
     // Borrowed from `notes`, which outlive this call.
     const PatternNote *head{};
     for (const auto *compiled : notes)
@@ -184,8 +300,8 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
             const float middle = cell->laneTop + cell->laneHeight * .5F;
             const Rect body{cell->x0 + cell->width * from, middle - thickness * .5F, cell->width * (to - from), thickness};
             canvas.Box(body, color);
-            canvas.Box({body.x, body.y, body.width, 1.5F}, {1, 1, 1, .9F});
-            canvas.Box({body.x, body.y + body.height - 1.5F, body.width, 1.5F}, {1, 1, 1, .9F});
+            canvas.Box({body.x, body.y, body.width, edge}, {1, 1, 1, .9F});
+            canvas.Box({body.x, body.y + body.height - edge, body.width, edge}, {1, 1, 1, .9F});
             mode.bodyHits_.push_back({body, head->sourceOrder});
         }
         const bool focus = LookOf(head->keyType).focus;
@@ -198,14 +314,16 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
         {
             const auto step = Rational{1, static_cast<std::int64_t>(*division)};
             auto position = timeline.AddWholeNotes(head->position, step);
+            const float dot = 1.8F * zoom;
             for (int count = 0; position <= n.position && count < 1024; ++count)
             {
                 if (const auto tick = PointOf(timeline, position))
                 {
                     if (head->keyType == static_cast<int>(TaikoNoteType::Buzz))
-                        canvas.Box({tick->x - 1.2F, tick->y - thickness * .38F, 2.4F, thickness * .76F}, White, 1);
+                        canvas.Box({tick->x - 1.2F * zoom, tick->y - thickness * .38F, 2.4F * zoom, thickness * .76F},
+                                   White, 1);
                     else
-                        canvas.Box({tick->x - 1.8F, tick->y - 1.8F, 3.6F, 3.6F}, White, 1.8F);
+                        canvas.Box({tick->x - dot, tick->y - dot, dot * 2, dot * 2}, White, dot);
                 }
                 position = timeline.AddWholeNotes(position, step);
             }
@@ -217,6 +335,7 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
 void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state)
 {
     const auto &timeline = state.Document().Timeline();
+    const float zoom = view_.Zoom(), mark = Line(2.5F), over = 4 * zoom;
     if (const auto &range = state.NoteSelectionRange())
         for (const auto &cell : cells_)
         {
@@ -228,15 +347,17 @@ void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawin
             const float to = last ? static_cast<float>(range->second.fraction.Value() / length) : 1;
             const float x = cell.x0 + cell.width * from, width = cell.width * (to - from);
             canvas.Box({x, cell.laneTop, width, cell.laneHeight}, {.3F, .61F, 1, .28F});
+            const Rect grab{0, cell.laneTop - over * 2, EdgeGrab * 2, cell.laneHeight + over * 4};
             if (first)
             {
-                canvas.Box({x - 1, cell.laneTop - 4, 2.5F, cell.laneHeight + 8}, ui_colors::theme::Sun);
-                mode.rangeEdgeHits_.push_back({{x - 5, cell.laneTop - 8, 10, cell.laneHeight + 16}, range->second});
+                canvas.Box({x - mark * .4F, cell.laneTop - over, mark, cell.laneHeight + over * 2}, ui_colors::theme::Sun);
+                mode.rangeEdgeHits_.push_back({{x - EdgeGrab, grab.y, grab.width, grab.height}, range->second});
             }
             if (last)
             {
-                canvas.Box({x + width - 1.5F, cell.laneTop - 4, 2.5F, cell.laneHeight + 8}, ui_colors::theme::Sun);
-                mode.rangeEdgeHits_.push_back({{x + width - 5, cell.laneTop - 8, 10, cell.laneHeight + 16}, range->first});
+                canvas.Box({x + width - mark * .6F, cell.laneTop - over, mark, cell.laneHeight + over * 2},
+                           ui_colors::theme::Sun);
+                mode.rangeEdgeHits_.push_back({{x + width - EdgeGrab, grab.y, grab.width, grab.height}, range->first});
             }
         }
     // The playhead: the cursor's beat in its measure.
@@ -247,7 +368,7 @@ void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawin
     if (const auto point = PointOf(timeline, position))
     {
         const auto *cell = CellAt(position.measure);
-        canvas.Box({point->x - 1, cell->laneTop - 4, 2.5F, cell->laneHeight + 8}, ui_colors::theme::Sun);
+        canvas.Box({point->x - mark * .4F, cell->laneTop - over, mark, cell->laneHeight + over * 2}, ui_colors::theme::Sun);
     }
 }
 
@@ -256,22 +377,15 @@ std::optional<MusicalPosition> TaikoScoreView::PlacePosition(Point point) const
     const auto *cell = CellNear(point);
     if (!cell || point.x < cell->bandLeft || point.x > cell->bandRight)
         return {};
-    const auto nearestGrid = std::ranges::min_element(grid_, {},
-                                                      [&](const auto &g)
-                                                      {
-                                                          return g.second.measure == cell->measure
-                                                                     ? std::abs(g.first.x - point.x)
-                                                                     : std::numeric_limits<float>::infinity();
-                                                      });
-    if (nearestGrid == grid_.end() || nearestGrid->second.measure != cell->measure)
+    const auto grid = GridOf(cell->measure);
+    const auto nearest = std::ranges::min_element(grid, {}, [&](const auto &g) { return std::abs(g.first.x - point.x); });
+    if (nearest == grid.end())
         return {};
-    return nearestGrid->second;
+    return nearest->second;
 }
 
 std::optional<MusicalPosition> TaikoScoreView::DragPosition(Point point) const
 {
-    if (grid_.empty())
-        return {};
     // Dragging past a row edge keeps snapping inside the nearest drawn measure.
     const Cell *nearest = nullptr;
     float distance = std::numeric_limits<float>::infinity();
@@ -287,13 +401,10 @@ std::optional<MusicalPosition> TaikoScoreView::DragPosition(Point point) const
     }
     if (!nearest)
         return {};
-    const auto measure = nearest->measure;
     const auto x = std::clamp(point.x, nearest->x0, nearest->x0 + nearest->width);
-    const auto begin = std::ranges::lower_bound(grid_, measure, {}, [](const auto &g) { return g.second.measure; });
-    const auto end = std::ranges::upper_bound(grid_, measure, {}, [](const auto &g) { return g.second.measure; });
-    if (begin == end)
+    const auto grid = GridOf(nearest->measure);
+    const auto closest = std::ranges::min_element(grid, {}, [x](const auto &g) { return std::abs(g.first.x - x); });
+    if (closest == grid.end())
         return {};
-    return std::min_element(begin, end, [x](const auto &a, const auto &b)
-                            { return std::abs(a.first.x - x) < std::abs(b.first.x - x); })
-        ->second;
+    return closest->second;
 }

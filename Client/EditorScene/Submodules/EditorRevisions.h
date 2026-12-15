@@ -16,7 +16,7 @@ enum class EditorChange : std::uint8_t
     Selection, // Notes, list rows or the audio range.
     Layout,    // The tab, the open panel, the Compose view.
     Forms,     // The Timing and effect drafts.
-    Score,     // The division, the spacing, the first measure.
+    Score,     // The division, the spacing, the first measure, the score's scroll and zoom.
     Transport, // Playing, its rate, the metronome, the audio window.
     Status,    // The status line.
     Mode,      // The mode's own state (tool, placement, variant).

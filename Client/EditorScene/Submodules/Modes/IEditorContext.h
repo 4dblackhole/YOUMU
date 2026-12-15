@@ -89,6 +89,12 @@ class IEditorContext
     [[nodiscard]] virtual std::optional<EditError> SetFirstMeasure(std::int64_t) = 0;
     virtual double TimeMilliseconds() const noexcept = 0;
     [[nodiscard]] virtual std::optional<EditError> Seek(double milliseconds) = 0;
+    // How many times Seek moved the cursor (the user's moves); playback moving it does not count.
+    [[nodiscard]] virtual std::uint64_t Seeks() const noexcept = 0;
+    // Where the timeline ends: the later of the chart's end and the music's.
+    [[nodiscard]] virtual double TimelineEndMilliseconds() const = 0;
+    // The mode's own view of the chart moved (the score's scroll or zoom): the chart draws again.
+    virtual void ChartViewMoved() noexcept = 0;
     virtual void SelectTool(int) = 0;
     virtual void SelectTimingPosition(MusicalPosition) = 0;
     virtual void RequestRebuild() noexcept = 0;
