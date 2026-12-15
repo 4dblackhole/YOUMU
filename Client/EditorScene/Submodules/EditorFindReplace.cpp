@@ -1,8 +1,7 @@
 #include "EditorFindReplace.h"
 #include <algorithm>
-#include <limits>
 #include <set>
-#include <stdexcept>
+#include "EditorNoteIds.h"
 
 bool NotePattern::Usable() const noexcept
 {
@@ -130,19 +129,17 @@ std::vector<PatternMatch> FindNotePattern(const IEditorDocument &document, const
     return matches;
 }
 
-PatternDocument ReplaceNotePattern(const IEditorDocument &document, const NotePattern &replacement,
-                                   std::span<const PatternMatch> matches)
+std::variant<PatternDocument, EditError> ReplaceNotePattern(const IEditorDocument &document,
+                                                           const NotePattern &replacement,
+                                                           std::span<const PatternMatch> matches)
 {
     if (replacement.notes.empty() || replacement.begin >= replacement.end)
-        throw std::invalid_argument("Draw at least one note in the replacement pattern.");
+        return EditError{"Draw at least one note in the replacement pattern."};
     const auto &timeline = document.Timeline();
     auto pattern = document.Pattern();
     std::set<std::size_t> removed;
     for (const auto &match : matches)
         removed.insert(match.notes.begin(), match.notes.end());
-    std::size_t nextId = 0;
-    for (const auto &note : pattern.notes)
-        nextId = std::max(nextId, note.sourceOrder + 1);
     const auto chart = CollectNotes(document);
     // A placed note replaces what it lands on; a later match's note replaces an earlier one's.
     std::map<Rational, int> placed;
@@ -158,11 +155,14 @@ PatternDocument ReplaceNotePattern(const IEditorDocument &document, const NotePa
             if (span.head <= at && at <= span.tail)
                 removed.insert(span.ids.begin(), span.ids.end());
     }
+    // New IDs follow every ID the chart held, removed notes included, as before the removal.
+    auto firstId = NewNoteIds(pattern, placed.size());
+    if (auto *const exhausted = std::get_if<EditError>(&firstId))
+        return std::move(*exhausted);
+    std::size_t nextId = std::get<std::size_t>(firstId);
     std::erase_if(pattern.notes, [&removed](const PatternNote &note) { return removed.contains(note.sourceOrder); });
     for (const auto &[at, key] : placed)
     {
-        if (nextId == std::numeric_limits<std::size_t>::max())
-            throw std::overflow_error("Note ID space exhausted.");
         PatternNote note;
         note.position = timeline.PositionAtWholeNotes(at);
         note.keyType = key;

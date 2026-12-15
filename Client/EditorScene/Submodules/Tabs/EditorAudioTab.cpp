@@ -490,16 +490,7 @@ void EditorAudioTab::DrawAudioTimeRuler(const double begin)
 void EditorAudioTab::Build()
 {
     const auto &text = Texts();
-    std::optional<std::string> failed;
-    try
-    {
-        failed = state_->PrepareAudioPreview();
-    }
-    catch (const std::exception &error)
-    {
-        failed = error.what();
-    }
-    if (failed)
+    if (auto failed = state_->PrepareAudioPreview())
     {
         state_->Analysis().ClearMarkers();
         state_->SetStatus(std::move(*failed));

@@ -5,6 +5,8 @@
 #include <Windows.h>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <variant>
 #include <string_view>
 #include "../TestFailureReporting.h"
 
@@ -28,6 +30,20 @@ namespace
     {
         std::ifstream stream(path, std::ios::binary);
         return {std::istreambuf_iterator<char>{stream}, {}};
+    }
+    // The created pair; a refusal fails the test with its detail.
+    SongCatalogPattern Create(const fs::path &root, const SongCatalogEntry &song, const PatternDocument &draft)
+    {
+        auto created = TryCreate(root, song, draft);
+        if (const auto *failure = std::get_if<CreationFailure>(&created))
+            throw std::runtime_error("Create was refused: " + failure->detail);
+        return std::get<SongCatalogPattern>(std::move(created));
+    }
+    std::optional<Failure> Refusal(const fs::path &root, const SongCatalogEntry &song, const PatternDocument &draft)
+    {
+        const auto created = TryCreate(root, song, draft);
+        const auto *failure = std::get_if<CreationFailure>(&created);
+        return failure ? std::optional{failure->reason} : std::nullopt;
     }
 } // namespace
 int main()
@@ -66,42 +82,17 @@ int main()
               parsed.document.mode == "Taiko", "New chart defaults and empty score.");
         Check(editor.Timeline().MeasureLength(0) == Rational{1}, "New chart defaults and empty score.");
         const auto before = Read(created.patternPath);
-        bool refused{};
-        try
-        {
-            static_cast<void>(Create(root, song, draft));
-        }
-        catch (const Error &e)
-        {
-            refused = e.reason == Failure::ExistingFolder;
-        }
-        Check(refused && Read(created.patternPath) == before, "Never overwrite existing difficulty.");
+        Check(Refusal(root, song, draft) == Failure::ExistingFolder && Read(created.patternPath) == before,
+              "Never overwrite existing difficulty.");
         for (const auto &name : {"../escape", "", "x/y", "name.", " name", "x\nheader"})
         {
             draft.name = name;
-            refused = false;
-            try
-            {
-                static_cast<void>(Create(root, song, draft));
-            }
-            catch (const Error &e)
-            {
-                refused = e.reason == Failure::InvalidName;
-            }
-            Check(refused, "Unsafe difficulty names must not create files.");
+            Check(Refusal(root, song, draft) == Failure::InvalidName, "Unsafe difficulty names must not create files.");
         }
         draft.name = "Invalid";
         draft.baseBpm = -1;
-        refused = false;
-        try
-        {
-            static_cast<void>(Create(root, song, draft));
-        }
-        catch (const std::exception &)
-        {
-            refused = true;
-        }
-        Check(refused && !fs::exists(songFolder / L"Chart/Tester - Invalid"), "Invalid metadata leaves no folder.");
+        Check(Refusal(root, song, draft) == Failure::InvalidMetadata, "Invalid metadata leaves no folder.");
+        Check(!fs::exists(songFolder / L"Chart/Tester - Invalid"), "Invalid metadata leaves no folder.");
         draft.baseBpm = 120;
         draft.name = "Another";
         song.patterns.push_back(created);
@@ -112,16 +103,9 @@ int main()
         draft.name = "No maker";
         Check(Create(root, song, draft).patternPath.parent_path() == songFolder / L"Chart/Unknown - No maker",
               "A chart without a maker uses Unknown in its chart set folder name.");
-        bool outsideRefused{};
-        try
-        {
-            static_cast<void>(Create(root, SongCatalogEntry{root / L"loose.ymm", sample, parsedMusic.document, {}}, draft));
-        }
-        catch (const std::exception &)
-        {
-            outsideRefused = true;
-        }
-        Check(outsideRefused, "A YMM outside a song folder's Music folder cannot receive a difficulty.");
+        const SongCatalogEntry loose{root / L"loose.ymm", sample, parsedMusic.document, {}};
+        Check(Refusal(root, loose, draft).has_value(),
+              "A YMM outside a song folder's Music folder cannot receive a difficulty.");
         // Metadata typed before Create, including fields the former dialog did not ask for.
         draft.name = "Metadata";
         draft.makers = {PatternMaker{"Tester", "T"}, PatternMaker{"테스터", "Teseuteo"}};
@@ -141,6 +125,22 @@ int main()
         Check(catalog.songs.size() == 1 && catalog.PatternCount() == 4, "New difficulties reload into the catalog.");
         Check(Read(music) == "Version: 1\nFile: sample.wav\nMusic Name 1: Test\nArtist 1: Test\n",
               "The shared YMM must remain untouched.");
+        // A write the disk refuses comes back as a reason and leaves nothing; the same draft then creates its pair.
+        const auto blockedSong = root / L"Blocked - Song";
+        const auto blockedMusic = blockedSong / L"Music/blocked.ymm";
+        Write(blockedMusic, "Version: 1\nFile: sample.wav\nMusic Name 1: Blocked\nArtist 1: Test\n");
+        Write(blockedSong / L"Chart", "a file where the Chart folder goes");
+        const SongCatalogEntry blocked{blockedMusic, sample, ChartParser{}.ParseMusicFile(blockedMusic).document, {}};
+        draft.name = "Blocked";
+        const auto refusedWrite = TryCreate(root, blocked, draft);
+        const auto *writeFailure = std::get_if<CreationFailure>(&refusedWrite);
+        const bool refusedForWrite = writeFailure != nullptr && writeFailure->reason == Failure::WriteFailed;
+        const bool explained = refusedForWrite && !writeFailure->detail.empty();
+        Check(explained && fs::is_regular_file(blockedSong / L"Chart"),
+              "A refused write must return its reason and create nothing.");
+        fs::remove(blockedSong / L"Chart");
+        Check(fs::is_regular_file(Create(root, blocked, draft).patternPath),
+              "The same draft must create its pair once the disk takes it.");
         std::cout << "Difficulty creation tests passed.\n";
         return 0;
     }

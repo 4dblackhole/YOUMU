@@ -530,11 +530,12 @@ namespace
         // How many times the Metadata tab asked for the form's values.
         int metadataShows{};
         std::map<std::string, std::filesystem::path> audioFiles;
+        std::optional<std::string> audioFilesError;
         std::string_view Id() const noexcept override
         {
             return "TestOnly";
         }
-        std::unique_ptr<IEditorDocument> OpenDocument(const GameplayLaunchRequest &) const override
+        EditorDocumentOpen OpenDocument(const GameplayLaunchRequest &) const override
         {
             return std::make_unique<ProbeDocument>();
         }
@@ -601,10 +602,12 @@ namespace
         {
             return L"PROBE SOUND HELP";
         }
-        std::map<std::string, std::filesystem::path> AudioFiles(
-            const IEditorDocument &, const GameplayLaunchRequest &, const SkinSetSelection &) const override
+        AudioFileList AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
+                                 const SkinSetSelection &) const override
         {
-            return audioFiles;
+            if (audioFilesError)
+                return {{}, audioFilesError};
+            return {audioFiles, std::nullopt};
         }
         AudioMarkerList AudioMarkers(const IEditorDocument &) const override
         {
@@ -628,8 +631,17 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
+        // A song whose sounds cannot be listed shows why and analyses nothing; the next listing analyses.
+        ProbeMode &probe = *mode;
+        probe.audioFilesError = "Probe YMM does not parse.";
         EditorWorkspace state(skin, std::move(mode), std::make_unique<ProbeDocument>());
         state.InitializeAnalysis(analysisWorker);
+        state.UpdateAnalysis();
+        Check(state.Status() == "Probe YMM does not parse." && !state.Analysis().Running() &&
+                  state.Analysis().Data().sounds.empty(),
+              "Sounds that cannot be listed must show the reason and start no analysis.");
+        probe.audioFilesError.reset();
+        state.Analysis().Invalidate();
         state.UpdateAnalysis();
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         while (state.Analysis().Running() && std::chrono::steady_clock::now() < deadline)
@@ -683,18 +695,8 @@ namespace
     void TestTaikoEditing()
     {
         for (const std::string_view id : {"", "unsupported"})
-        {
-            bool rejected = false;
-            try
-            {
-                static_cast<void>(CreateEditorMode(id));
-            }
-            catch (const std::invalid_argument &)
-            {
-                rejected = true;
-            }
-            Check(rejected, "Empty or unknown modes must not silently use Taiko tools.");
-        }
+            Check(CreateEditorMode(id) == nullptr, "Empty or unknown modes must not silently use Taiko tools.");
+        Check(CreateEditorMode("Taiko") != nullptr, "The Taiko mode must still open after unknown ones.");
         for (const int id : {1, 2, 3, 4, 5, 11, 12, 13, 14, 15, 16, 17, 18})
         {
             const BuiltInAssets assets = InstallTestAssets();
@@ -895,7 +897,12 @@ namespace
         Check(matches.size() == 1, "A note after the trailing blank must not stop the match.");
         const NotePattern replacement{8, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
         const auto before = chart.Notes().size();
-        Accept(chart.Replace(ReplaceNotePattern(chart, replacement, matches), chart.Effects()));
+        const NotePattern blank{8, 16, 0, 4, {}};
+        const auto refusedBlank = ReplaceNotePattern(chart, blank, matches);
+        Check(std::holds_alternative<EditError>(refusedBlank) && chart.Notes().size() == before,
+              "An empty replacement must be refused with a reason and change nothing.");
+        Accept(chart.Replace(std::get<PatternDocument>(ReplaceNotePattern(chart, replacement, matches)),
+                             chart.Effects()));
         std::vector<std::pair<Rational, int>> measure2;
         for (const auto &note : chart.Notes())
             if (note.note.position.measure == 1)
@@ -1679,7 +1686,7 @@ namespace
         for (std::size_t row = 0; row < source.commands.size(); ++row)
         {
             EditorEffectForm form;
-            form.Load(source, row);
+            Check(!form.Load(source, row), "An editable effect row must load.");
             form.beginValue = form.endValue = "2";
             const auto written = form.Apply(source);
             Check(std::holds_alternative<EffectDocument>(written), "The form must be written.");
@@ -1779,7 +1786,9 @@ namespace
               "Audio FX must keep its bus and Area.");
         const auto row = static_cast<std::size_t>(lowPass - commands.begin());
         Accept(state.SelectListRow(row, false, false));
-        state.EditEffectForm([&](auto &draft) { draft.Load(state.Document().Effects(), row); });
+        state.EditEffectForm([&](auto &draft) {
+            Check(!draft.Load(state.Document().Effects(), row), "The row loads.");
+        });
         Check(form.audioBus == "Music" && form.endMeasure == "3", "Loading an Audio FX row must restore bus and Area.");
         state.EditEffectForm([&](auto &draft) { draft.beginValue = "1200"; });
         Accept(state.ApplyEffectRow());
@@ -2279,7 +2288,7 @@ Singular: 1/(u-0.1)^2
         state.EditEffectForm([&](auto &draft) { draft.endValue = "3"; });
         state.EditEffectForm([&](auto &draft) { draft.curve = AutomationCurve::Linear; });
         Accept(state.ApplyEffect());
-        state.EditEffectForm([&](auto &draft) { draft.Load(state.Document().Effects(), 0); });
+        state.EditEffectForm([&](auto &draft) { Check(!draft.Load(state.Document().Effects(), 0), "The row loads."); });
         Check(state.EffectForm().endMeasure == "2" && state.EffectForm().endFraction == "0/1" &&
                   SameCurve(state.EffectForm().curve, AutomationCurve::Linear),
               "Named effect fields lost the region/curve during row selection.");

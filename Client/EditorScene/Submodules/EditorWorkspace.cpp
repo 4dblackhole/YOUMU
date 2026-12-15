@@ -19,22 +19,35 @@ namespace
         timing.push_back(directive);
         return timing;
     }
+    // The document an open or a new draft gave, or why there is none.
+    std::optional<std::string> Take(EditorDocumentOpen opened, std::unique_ptr<IEditorDocument> &document)
+    {
+        if (auto *const reason = std::get_if<std::string>(&opened))
+            return std::move(*reason);
+        document = std::get<std::unique_ptr<IEditorDocument>>(std::move(opened));
+        return std::nullopt;
+    }
 } // namespace
 
 void EditorWorkspace::Initialize()
 {
     if (!mode_)
         mode_ = CreateEditorMode(request_.mode);
-    if (!editor_ && request_.editorNewDifficulty)
+    std::optional<std::string> failed;
+    if (!mode_)
+        failed = "Unsupported editor mode: " + request_.mode;
+    else if (!editor_ && request_.editorNewDifficulty)
     {
-        editor_ = mode_->NewDocument(request_);
+        failed = Take(mode_->NewDocument(request_), editor_);
         creating_ = true;
         tab_ = EditorTab::Metadata;
     }
-    if (!editor_)
-        editor_ = mode_->OpenDocument(request_);
-    if (!editor_)
-        throw std::runtime_error("Editor mode did not provide a document.");
+    else if (!editor_)
+        failed = Take(mode_->OpenDocument(request_), editor_);
+    // Song select enters the editor only with a chart its mode opened (EditorDocumentLoader) or a new difficulty of
+    // a supported mode, so a workspace with no document here is a bug.
+    if (failed)
+        throw std::logic_error(*failed); // style-allow(throw): entered only with a document; none here is a bug.
     audioSourceRevision_ = editor_->AudioSourceRevision();
 }
 void EditorWorkspace::UpdateAnalysis()
@@ -83,16 +96,7 @@ void EditorWorkspace::UpdatePlayback()
 {
     if (!playback_.Active())
         return;
-    std::optional<std::string> failed;
-    try
-    {
-        failed = PrepareAudioPreview();
-    }
-    catch (const std::exception &error)
-    {
-        failed = error.what();
-    }
-    if (failed)
+    if (auto failed = PrepareAudioPreview())
     {
         playback_.Pause();
         Changed(EditorChange::Transport);
@@ -135,14 +139,22 @@ void EditorWorkspace::UpdatePlayback()
 }
 std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
 {
-    if (auto failed = analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_))
-        return failed;
-    constexpr double ShortestMetronomeSeconds = 8.0;
-    const double end = std::max(ChartEnd().count() / 1'000'000.0,
-                                analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
-    metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(),
-                       analysis_.Markers());
-    return std::nullopt;
+    try
+    {
+        if (auto failed = analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_))
+            return failed;
+        constexpr double ShortestMetronomeSeconds = 8.0;
+        const double end = std::max(ChartEnd().count() / 1'000'000.0,
+                                    analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
+        metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(),
+                           analysis_.Markers());
+        return std::nullopt;
+    }
+    // style-allow(catch): the chart's timing queries (YOUMU.Chart) throw on a chart they cannot compile.
+    catch (const std::exception &error)
+    {
+        return error.what();
+    }
 }
 std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)
 {
@@ -584,7 +596,9 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
         if (auto *failure = std::get_if<CreationFailure>(&created))
             return SaveRefusal{std::move(*failure)};
         auto opened = std::get<GameplayLaunchRequest>(std::move(created));
-        auto document = mode_->OpenDocument(opened);
+        std::unique_ptr<IEditorDocument> document;
+        if (auto failed = Take(mode_->OpenDocument(opened), document))
+            return SaveRefusal{EditError{std::move(*failed)}};
         request_ = std::move(opened);
         editor_ = std::move(document);
         ++documentGeneration_;

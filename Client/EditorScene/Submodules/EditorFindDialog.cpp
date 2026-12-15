@@ -107,7 +107,13 @@ void EditorView::ReplaceFindMatches(const bool all)
     const std::span<const PatternMatch> matches =
         all ? std::span<const PatternMatch>{find_.matches} : std::span<const PatternMatch>{&find_.matches[find_.current], 1};
     // One Replace is one Undo step, however many matches it changes.
-    if (const auto refused = state_->ReplaceNotes(ReplaceNotePattern(document, find_.replace, matches)))
+    auto replaced = ReplaceNotePattern(document, find_.replace, matches);
+    if (const auto *error = std::get_if<EditError>(&replaced))
+    {
+        state_->SetStatus(error->message);
+        return;
+    }
+    if (const auto refused = state_->ReplaceNotes(std::get<PatternDocument>(std::move(replaced))))
     {
         state_->SetStatus(RefusalText(*refused));
         return;
