@@ -198,22 +198,9 @@ void EditorView::Button(Rect r, std::wstring text, EditorAction action, bool sel
     Control(r, std::move(action));
 }
 
-void EditorView::Button(Rect r, std::wstring text, std::function<void()> action, bool selected)
-{
-    DrawButton(r, std::move(text), selected);
-    Region(r, std::move(action));
-}
-
-void EditorView::TextField(Rect r, std::wstring label, std::wstring text, FieldCommit commit, bool number)
-{
-    InputField(r, std::move(label), std::move(text),
-               [commit = std::move(commit)](const EditorActionContext &, const std::string &typed) { return commit(typed); },
-               number);
-}
-
 void EditorView::DrawButton(Rect r, std::wstring text, bool selected)
 {
-    // Modes use this for their own buttons: flat, cobalt when selected.
+    // The dialogs' buttons: flat, cobalt when selected.
     Box(r, selected ? ui_colors::theme::Brand : White);
     if (!selected)
     {

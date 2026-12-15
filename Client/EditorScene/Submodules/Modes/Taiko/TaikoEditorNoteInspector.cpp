@@ -3,8 +3,6 @@
 #include "Taiko/Submodules/TaikoNoteOptions.h"
 #include "TaikoEditorPlacement.h"
 #include "TaikoEditorTool.h"
-#include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
-#include <format>
 using namespace editor_ui;
 namespace
 {
@@ -33,162 +31,77 @@ namespace
         if (const auto *rejected = std::get_if<std::string>(&count))
             return EditError{*rejected};
         const auto typed = std::get<std::int64_t>(count);
-        if (typed < 1 || typed > 1024)
+        if (typed < 1 || typed > MaximumNoteCount)
             return EditError{"Note count/division must be 1..1024."};
         return std::nullopt;
     }
+    [[nodiscard]] TaikoEditorNoteInspector::Draft DraftOf(const EditorNoteSelection &selected)
+    {
+        const auto &note = selected.head.note;
+        TaikoEditorNoteInspector::Draft draft;
+        draft.startMeasure = std::to_string(note.position.measure + 1);
+        draft.startBeat = Fraction(note.position.fraction);
+        draft.endMeasure = selected.tail ? std::to_string(selected.tail->note.position.measure + 1) : "";
+        draft.endBeat = selected.tail ? Fraction(selected.tail->note.position.fraction) : "";
+        draft.tool = note.keyType;
+        if (note.keyType == static_cast<int>(TaikoNoteType::Buzz))
+        {
+            std::vector<Diagnostic> diagnostics;
+            if (ReadBuzzAction(note, diagnostics) == TaikoAction::Kat)
+                draft.tool = KatBuzzTool;
+        }
+        draft.hitCount = std::string(FindOption(note, "HitCount").value_or(""));
+        if (draft.hitCount.empty())
+            for (const auto &field : note.extraData)
+                if (field.find('=') == std::string::npos)
+                {
+                    draft.hitCount = std::string(Trim(field));
+                    break;
+                }
+        draft.tickDivision = std::string(FindOption(note, "TickDivision").value_or("16"));
+        draft.hitSound = note.hitSound;
+        return draft;
+    }
 } // namespace
+
+std::size_t AutoHitCount(const MusicalTimeline &timeline, const MusicalPosition begin, const MusicalPosition end)
+{
+    constexpr std::size_t HitsInWholeNote = 12;
+    return std::max(std::size_t{1}, timeline.CountSubdivisions(begin, end, HitsInWholeNote));
+}
 
 void TaikoEditorNoteInspector::Select(const IEditorDocument &document, std::size_t id)
 {
     selected_ = document.FindNote(id);
-    draftChanged_ = false;
+    draft_ = original_ = {};
     revision_.reset();
-    Refresh(document);
+    static_cast<void>(Read(document));
 }
-bool TaikoEditorNoteInspector::Clear() noexcept
+
+void TaikoEditorNoteInspector::Clear() noexcept
 {
-    const bool hadSelection = selected_.has_value();
     selected_.reset();
-    draftChanged_ = false;
-    return hadSelection;
 }
-bool TaikoEditorNoteInspector::IsSelected(std::size_t id) const noexcept
-{
-    if (!selected_)
-        return false;
-    const bool tailSelected = selected_->tail && selected_->tail->note.sourceOrder == id;
-    return selected_->head.note.sourceOrder == id || tailSelected;
-}
-void TaikoEditorNoteInspector::Refresh(const IEditorDocument &document)
+
+const EditorNoteSelection *TaikoEditorNoteInspector::Read(const IEditorDocument &document)
 {
     if (!selected_ || revision_ == document.Revision())
-        return;
+        return selected_ ? &*selected_ : nullptr;
     selected_ = document.FindNote(selected_->head.note.sourceOrder);
     revision_ = document.Revision();
-    if (!selected_ || draftChanged_)
-        return;
-    const auto &note = selected_->head.note;
-    draft_.startMeasure = std::to_string(note.position.measure + 1);
-    draft_.startBeat = Fraction(note.position.fraction);
-    draft_.endMeasure = selected_->tail ? std::to_string(selected_->tail->note.position.measure + 1) : "";
-    draft_.endBeat = selected_->tail ? Fraction(selected_->tail->note.position.fraction) : "";
-    draft_.tool = note.keyType;
-    if (note.keyType == static_cast<int>(TaikoNoteType::Buzz))
-    {
-        std::vector<Diagnostic> diagnostics;
-        if (ReadBuzzAction(note, diagnostics) == TaikoAction::Kat)
-            draft_.tool = KatBuzzTool;
-    }
-    draft_.hitCount = std::string(FindOption(note, "HitCount").value_or(""));
-    if (draft_.hitCount.empty())
-        for (const auto &field : note.extraData)
-            if (field.find('=') == std::string::npos)
-            {
-                draft_.hitCount = std::string(Trim(field));
-                break;
-            }
-    draft_.tickDivision = std::string(FindOption(note, "TickDivision").value_or("16"));
-    draft_.hitSound = note.hitSound;
-}
-void TaikoEditorNoteInspector::Field(IEditorModeCanvas &canvas, IEditorContext &state,
-                                     const TextCatalog &catalog, float y, std::wstring_view label,
-                                     std::string &value, float x, float width)
-{
-    static_cast<void>(catalog);
-    canvas.TextField({x, y + 20, width, 32}, std::wstring(label), Wide(value),
-                     [this, &state, &value](const std::string &typed) -> std::optional<std::string>
-                     {
-                         value = typed;
-                         draftChanged_ = true;
-                         state.RequestRebuild();
-                         return std::nullopt;
-                     },
-                     true);
-}
-void TaikoEditorNoteInspector::PositionFields(IEditorModeCanvas &canvas, IEditorContext &state,
-                                              const TextCatalog &catalog, const PhantomCore::Rect &body, float y,
-                                              std::wstring_view label, std::string &measure, std::string &beat)
-{
-    const auto &text = TaikoEditor(catalog);
-    const float half = (body.width - 8) * .5F;
-    Field(canvas, state, catalog, y, std::wstring(label) + L" " + std::wstring(text.measure), measure, body.x, half);
-    Field(canvas, state, catalog, y, text.beatPosition, beat, body.x + half + 8, half);
-}
-void TaikoEditorNoteInspector::Draw(IEditorModeCanvas &canvas, IEditorContext &state,
-                                    const TextCatalog &catalog)
-{
-    Refresh(state.Document());
-    const auto &text = TaikoEditor(catalog);
-    // The Inspector is lent while it edits the notes.
-    const auto panel = canvas.Areas().inspector;
-    if (!panel)
-        return;
-    const PhantomCore::Rect body = *panel;
     if (!selected_)
-        return;
-    const auto millisecondsText = [&catalog](double milliseconds) {
-        return std::vformat(catalog.Get("Result.millisecondsFormat"), std::make_wformat_args(milliseconds));
-    };
-    canvas.Button({body.x, body.y, body.width, 30}, std::wstring(Name(draft_.tool, text.toolVariants)),
-                  [this, &state]
-                  {
-                      draft_.tool = NextInGroup(draft_.tool);
-                      draftChanged_ = true;
-                      state.RequestRebuild();
-                  });
-    const auto &head = selected_->head;
-    float y = body.y + 42;
-    PositionFields(canvas, state, catalog, body, y, text.startPosition, draft_.startMeasure, draft_.startBeat);
-    canvas.Text({body.x, y + 56, body.width, 18}, millisecondsText(head.timing.count() / 1000.0), 13,
-                ui_colors::theme::InkSoft);
-    y += 80;
-    const auto *tool = Find(draft_.tool);
-    if (tool && FindTaikoNote(static_cast<int>(tool->note))->longNote)
-    {
-        PositionFields(canvas, state, catalog, body, y, text.endPosition, draft_.endMeasure, draft_.endBeat);
-        if (selected_->tail)
-            canvas.Text({body.x, y + 56, body.width, 18}, millisecondsText(selected_->tail->timing.count() / 1000.0),
-                        13, ui_colors::theme::InkSoft);
-        y += 80;
-    }
-    const float half = (body.width - 8) * .5F;
-    if (UsesHitCount(draft_.tool))
-        Field(canvas, state, catalog, y, text.hitCount, draft_.hitCount, body.x, half);
-    if (UsesTickDivision(draft_.tool))
-        Field(canvas, state, catalog, y, text.tickDivision, draft_.tickDivision, body.x, half);
-    const bool counted = UsesHitCount(draft_.tool) || UsesTickDivision(draft_.tool);
-    Field(canvas, state, catalog, y, text.hitSound, draft_.hitSound, counted ? body.x + half + 8 : body.x,
-          counted ? half : body.width);
-    y += 60;
-    if (selected_->tail && UsesTickDivision(head.note.keyType))
-    {
-        std::vector<Diagnostic> diagnostics;
-        const auto division = ReadPositiveOption(head.note, "TickDivision", 16, diagnostics);
-        if (division)
-        {
-            auto count = state.Document().Timeline().CountSubdivisions(head.note.position,
-                                                                       selected_->tail->note.position, *division);
-            if (head.note.keyType == static_cast<int>(TaikoNoteType::Buzz) && count != 0)
-                --count;
-            canvas.Text({body.x, y, body.width, 20}, std::wstring(text.tickCount) + L" " + std::to_wstring(count), 13,
-                        ui_colors::theme::InkSoft);
-        }
-    }
-    const float actions = body.y + body.height - 32;
-    canvas.Button({body.x + body.width - 96, actions, 96, 32}, std::wstring(text.apply),
-                  [this, &state] { state.ReportRefusal(Apply(state)); }, true);
-    canvas.Button({body.x + body.width - 96 - 8 - 96, actions, 96, 32}, std::wstring(text.resetDraft),
-                  [this, &state]
-                  {
-                      Select(state.Document(), selected_->head.note.sourceOrder);
-                      state.RequestRebuild();
-                  });
+        return nullptr;
+    // What was typed and not applied stays over a change from elsewhere (an undo, a timing edit).
+    const bool changed = draft_ != original_;
+    original_ = DraftOf(*selected_);
+    if (!changed)
+        draft_ = original_;
+    return &*selected_;
 }
+
 std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
 {
-    Refresh(state.Document());
-    if (!selected_)
+    if (Read(state.Document()) == nullptr)
         return EditError{"Selected note no longer exists."};
     const auto *tool = Find(draft_.tool);
     if (!tool)
@@ -232,7 +145,7 @@ std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
         if (!end)
             return EditError{"A counted note requires an end position."};
         std::vector<Diagnostic> diagnostics;
-        if (!ReadHitCount(head, state.Document().Timeline().CountSubdivisions(head.position, *end, 12),
+        if (!ReadHitCount(head, AutoHitCount(state.Document().Timeline(), head.position, *end),
                                    diagnostics))
             return EditError{diagnostics.front().message};
     }
@@ -241,8 +154,8 @@ std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
     const auto id = head.sourceOrder;
     if (auto refused = state.UpdateNote(id, std::move(head), end))
         return refused;
-    draftChanged_ = false;
-    revision_.reset();
-    Refresh(state.Document());
+    // The document has it now: the draft is its values again.
+    draft_ = original_;
+    static_cast<void>(Read(state.Document()));
     return std::nullopt;
 }

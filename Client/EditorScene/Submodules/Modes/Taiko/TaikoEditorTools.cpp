@@ -96,7 +96,7 @@ void TaikoEditorMode::DrawTools(IEditorModeDrawing &canvas, IEditorContext &stat
         const auto *tool = Find(id);
         const float radius = i == 1 ? 9.5F : 7.0F;
         if (tool && FindTaikoNote(static_cast<int>(tool->note))->longNote)
-            LongNoteIcon(canvas, r, id, radius);
+            LongNoteIcon(canvas, {r.x + 6, r.y, r.width - 12, 44}, id, radius);
         else
             Circle(canvas, r.x + r.width * .5F, r.y + 22, id, radius);
         if (tool && VariantCount(tool->group) > 1)

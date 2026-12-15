@@ -89,7 +89,6 @@ std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point
                 state.DeleteNote(nearest->order);
             else
             {
-                inspector_.Select(state.Document(), nearest->order);
                 const std::array ids{nearest->order};
                 state.SelectNotes(ids);
             }
@@ -102,14 +101,11 @@ std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point
             std::ranges::find_if(bodyHits_, [&picked](const auto &hit) { return hit.bounds.Contains(*picked); });
         if (body != bodyHits_.end())
         {
-            inspector_.Select(state.Document(), body->order);
             const std::array ids{body->order};
             state.SelectNotes(ids);
             state.RequestRebuild();
             return std::nullopt;
         }
-        if (inspector_.Clear())
-            state.RequestRebuild();
         state.SelectNotes({});
     }
     if (const auto p = View(state).PlacePosition(point))
@@ -147,8 +143,7 @@ std::wstring TaikoEditorMode::LongNoteCaption(const IEditorDocument &document, c
                          : L"?");
     }
     const auto count = ReadHitCount(
-        head, std::max(std::size_t{1}, document.Timeline().CountSubdivisions(head.position, tail.position, 12)),
-        diagnostics);
+        head, AutoHitCount(document.Timeline(), head.position, tail.position), diagnostics);
     return name + L" | " + (count ? std::to_wstring(*count) : L"?") + L" " + std::wstring(text.hits);
 }
 
@@ -186,16 +181,31 @@ void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int t
         canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), White);
 }
 
-void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect button, int type, float radius)
+void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect place, int type, float radius)
 {
     // Rolls, balloons and buzzes read as long notes: a body as thick as the lane's, with a round end.
-    const float y = button.y + 22, headX = button.x + 6 + radius, endX = button.x + button.width - 6;
+    const float y = place.y + place.height * .5F, headX = place.x + radius, endX = place.x + place.width;
     const float thickness = radius * 1.5F;
     canvas.Box({headX, y - thickness * .5F, endX - headX, thickness}, ColorOf(type), thickness * .5F);
     Circle(canvas, headX, y, type, radius);
 }
 
-void TaikoEditorMode::DrawPatternNote(IEditorModeCanvas &canvas, Point center, float radius, int key)
+void TaikoEditorMode::DrawNotePanel(IEditorModeDrawing &drawing)
+{
+    constexpr float KindRadius = 7, BigKindScale = 1.4F, KindInset = 4;
+    for (const auto &[place, tool] : notePanel_.Kinds())
+    {
+        const float radius = IsBig(tool) ? KindRadius * BigKindScale : KindRadius;
+        const Tool *const known = Find(tool);
+        if (known != nullptr && FindTaikoNote(static_cast<int>(known->note))->longNote)
+            LongNoteIcon(drawing, {place.x + KindInset, place.y, place.width - KindInset * 2, place.height}, tool,
+                         radius);
+        else
+            Circle(drawing, place.x + place.width * .5F, place.y + place.height * .5F, tool, radius);
+    }
+}
+
+void TaikoEditorMode::DrawPatternNote(IEditorModeDrawing &canvas, Point center, float radius, int key)
 {
     Circle(canvas, center.x, center.y, key, IsBig(key) ? radius : radius * .78F);
 }

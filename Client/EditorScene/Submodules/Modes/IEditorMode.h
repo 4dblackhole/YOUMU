@@ -83,29 +83,6 @@ class IEditorModeDrawing
     [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
-// The drawing with the build-declared controls the tool row and the note panel still use until they move to forms
-// (IEditorModeForm). A Button's and a field's callbacks follow the Region rule above.
-class IEditorModeCanvas : public IEditorModeDrawing
-{
-  public:
-    virtual void Button(PhantomCore::Rect, std::wstring, std::function<void()>, bool selected = false) = 0;
-    // A labelled single-line field; `commit` receives the typed text (UTF-8) and returns why it rejects it,
-    // or nothing when it takes it. The view shows a rejection in the status line and keeps the text.
-    using FieldCommit = std::function<std::optional<std::string>(const std::string &)>;
-    virtual void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
-                           bool number = false)
-    {
-        // Without inline editors the caption sits above and the value reads as a button.
-        static_cast<void>(number);
-        static_cast<void>(commit);
-        if (!label.empty())
-            Text({r.x, r.y - 18, r.width, 16}, std::move(label), 12);
-        Button(r, std::move(text), [] {});
-    }
-    // Without its own press areas a canvas takes a region as a caption-less button.
-    void Region(PhantomCore::Rect r, std::function<void()> action) override { Button(r, {}, std::move(action)); }
-};
-
 // A tool's variants, which a right press on its button lists: the Compose tab shows them as an engine popup menu
 // under anchor (frame coordinates) and hands the chosen one back (IEditorMode::ChooseToolVariant).
 struct EditorToolMenu
@@ -193,8 +170,18 @@ class IEditorMode : public IEditorAudioSource
         static_cast<void>(group);
         static_cast<void>(index);
     }
-    // The note panel: the selected note's properties inside Areas().inspector.
-    virtual void DrawNotePanel(IEditorModeCanvas &, IEditorContext &, const TextCatalog &) {}
+    // The Inspector while it edits the notes, inside Areas().inspector: the mode lists its controls on a form the
+    // editor keeps (the selected note's values, or what the notes are). ShowNotePanel runs when the document, the
+    // selection, the layout or the language changed: it declares the form again when its rows changed or the form no
+    // longer holds them (form.Reset, form.Holds) and otherwise sets the values. DrawNotePanel draws the pictures over
+    // those controls; it runs after each ShowNotePanel and takes no press.
+    virtual void ShowNotePanel(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)
+    {
+        static_cast<void>(form);
+        static_cast<void>(state);
+        static_cast<void>(catalog);
+    }
+    virtual void DrawNotePanel(IEditorModeDrawing &drawing) { static_cast<void>(drawing); }
     [[nodiscard]] virtual std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) = 0;
     [[nodiscard]] virtual std::optional<EditError> ScrollScore(IEditorContext &, int direction) = 0;
     // The score's view, apart from the cursor (Score view): what the strip shows, none before the score was drawn;
@@ -236,7 +223,7 @@ class IEditorMode : public IEditorAudioSource
     {
         return std::nullopt;
     }
-    virtual void DrawPatternNote(IEditorModeCanvas &, PhantomCore::Point, float, int)
+    virtual void DrawPatternNote(IEditorModeDrawing &, PhantomCore::Point, float, int)
     {
     }
     // Alt+click on the score or lane: add the note there to the selection or take it out (Explorer-style).

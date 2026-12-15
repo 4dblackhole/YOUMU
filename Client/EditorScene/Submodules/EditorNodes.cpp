@@ -1,5 +1,7 @@
 #include "EditorNodes.h"
+#include "Presentation/DisplayText.h"
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <utility>
 
@@ -75,4 +77,12 @@ std::wstring editor_nodes::NumberText(const double value)
         text.pop_back();
     // -0 reads as 0.
     return text == L"-0" ? std::wstring(L"0") : text;
+}
+
+std::wstring editor_nodes::TimeText(const double milliseconds)
+{
+    const auto rounded = static_cast<std::int64_t>(std::llround(milliseconds));
+    const auto absolute = rounded < 0 ? -rounded : rounded;
+    const auto sign = rounded < 0 ? display_text::Minus : std::wstring_view{};
+    return std::format(L"{}{}:{:02}.{:03}", sign, absolute / 60'000, absolute / 1000 % 60, absolute % 1000);
 }

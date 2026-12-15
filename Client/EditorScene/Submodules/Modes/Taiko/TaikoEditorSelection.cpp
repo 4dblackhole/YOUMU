@@ -41,7 +41,6 @@ bool TaikoEditorMode::UpdateScoreSelection(IEditorContext &state, Point point, b
     if (drag.moved)
         if (const auto end = View(state).DragPosition(point))
         {
-            inspector_.Clear();
             state.SelectNoteRange(drag.anchor, *end);
         }
     if (released)
@@ -89,9 +88,6 @@ void TaikoEditorMode::ToggleScoreNote(IEditorContext &state, Point point)
     }
     if (!selected)
         ids.push_back(head);
-    inspector_.Clear();
-    if (ids.size() == 1)
-        inspector_.Select(state.Document(), ids.front());
     state.SelectNotes(ids);
     state.RequestRebuild();
 }

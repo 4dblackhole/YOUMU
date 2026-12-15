@@ -139,6 +139,23 @@ Inspector는 노트나 고른 효과 행 하나를 고친다. Copy·Paste·Delet
   종류·Area처럼 칸의 구성이 바뀔 때만 다시 만든다(`IComposeChannel::ShowPanel`).
 - 위치 칸(마디·박)의 시계 버튼: 현재 시각에서 가장 가까운 Beat 눈금의 마디·박을 칸에 넣는다. Area의 끝 위치 칸에도 있다.
   칸만 바꾸며 Add·Apply를 눌러야 문서에 들어간다.
+
+Inspector가 노트를 고치는 동안(`TaikoEditorNotePanel`, 모드가 `IEditorModeForm`에 칸을 말함):
+
+| 고른 노트 | 보이는 것 |
+| --- | --- |
+| 없음 | 채보 요약: 노트 수, 종류별 수(없는 종류는 흐림), 길이(타임라인의 끝), BPM 범위 |
+| 하나(롱노트는 두 끝이 하나) | 이름과 같은 묶음의 종류 그림, Position · End(마디, 박, 시각 ms), Hits 또는 Tick, Hit sound, Speed · Volume |
+| 여럿 | 노트 수, 종류별 수 |
+
+- 종류 그림을 누르면 초안의 종류만 바뀐다. Speed(Scroll · Note)와 Volume(HitSound, 틱 노트는 TickSound)은 그 노트 시각의 값이고 읽기만 한다.
+- Hits: `−` 값 `+`, Auto. 빈 칸은 Auto이고 길이로 정하는 수(온음표 하나에 12, 적어도 1)가 흐리게 보인다. `−` `+`와 칸 안의 ↑ ↓는
+  1~1024 안에서 하나씩, 수가 없으면 Auto 값에서 시작한다. Auto는 칸을 비운다.
+- Tick: `1/` 칸과 틱 수(`× N`, 버즈는 머리를 빼고 셈).
+- 시각 ms, Auto 값, 틱 수, Revert · Apply의 켜짐은 입력하는 동안 바로 따라간다. 고친 것이 있을 때만 Revert · Apply가 켜진다.
+- Enter는 칸을 초안에 넣고 Apply까지 한다. 다른 칸으로 가면 초안에만 들어간다. Revert는 노트의 값으로 되돌린다.
+- 거부된 Apply는 초안을 남기고 상태 줄에 이유를 쓴다. 다른 노트를 고르면 초안은 버려진다.
+- 칸은 고른 것의 종류(없음·하나·여럿, 노트의 묶음, 종류별 수의 있음·없음)가 바뀔 때만 다시 만든다.
 - Timing: BPM·Length·Delay. 음수 delay는 잘라 내는 구간을 경고한다. 마디 길이는 마디 단위로 적용한다(이월 규칙).
   마디 밖으로 넘친 노트는 초과분을 다음 마디로 이월한다. 마디 밖 BPM·효과가 생기거나 롱노트 시작·끝이 역전·일치하는
   변경은 전체를 거부하고 원본을 보존한다.
@@ -346,11 +363,12 @@ W 동/캇, E 큰 동/큰 캇/보라, R 롤/큰 롤, T 틱롤/큰 틱롤, Y 풍�
 - 새 노트의 구간(롱노트는 시작~끝)과 하나라도 겹치는 기존 노트를 모두 지우고 새 노트로 대체한다(Taiko는 레인 하나).
   롱노트는 머리·몸통·끝 어디가 겹쳐도 통째로 대체한다(보기에서 빠진 겹친 롱노트 포함). 지운 노트와 새 노트는 Undo 한 번이다.
 - 같은 위치에 같은 종류의 일반 노트를 다시 놓으면 기존 노트(ID·히트사운드 옵션)를 그대로 둔다.
+- 놓은 노트(그대로 둔 노트 포함, 롱노트는 두 번째 클릭 뒤)를 고른다. Inspector가 바로 그 노트를 보인다.
 - 두 번째 끝점 검증이 실패하면 문서를 보존하고 미완성 시작점을 유지한다.
 
 노트 고르기·고치기(Q):
 
-- 노트 헤드·끝점·몸통을 누르면 Inspector가 종류, 연타 수/틱 분할(1~1024), 히트사운드 ID, 시작·끝의 마디/박을 보인다.
+- 노트 헤드·끝점·몸통을 누르면 그 노트를 고르고 Inspector가 그 값을 보인다([Inspector와 목록](#inspector와-목록)).
   끝점을 눌러도 같은 시작 노트를 고친다. 마디 번호는 1부터, 박은 YMP와 같은 온음표 기준 N/D, 컴파일된 ms는 읽기 전용이다.
 - 종류는 같은 도구 묶음 안에서만 바꾼다(큰 캇 → 큰 동/보라). 롱노트의 끝점 연결 ID는 유지한다.
 - 거부(원본·revision 보존): 다른 묶음으로 바꾸는 초안, 범위 밖 위치, 시작·끝 역전이나 일치, 다른 노트와의 금지된 겹침
@@ -422,7 +440,8 @@ EditorScene                     조립 흐름만
     EditorListWindow            목록 창(UiListDialog)을 모드의 요청(EditorListRequest)으로 열고 답을 넘김
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
       EditorFormTab             자기 양식(EditorForm)을 가진 탭: 액션·포커스 확정·컨트롤 위 누름·현재 탭일 때만 보임
-        EditorComposeTab        Tools 양식, 줄 머리 양식, Inspector 양식과 그림 넷(도구 띠·시간축이나 악보·목록·Preview).
+        EditorComposeTab        Tools 양식, 줄 머리 양식, Inspector 양식(효과 행이나 모드의 노트 칸)과 그 위의 모드 그림,
+                                그림 넷(도구 띠·시간축이나 악보·목록·Preview).
                                 그림마다 EditorSurface와 자기 번호. 도구 변형 메뉴(엔진 팝업)
           EditorComposeChannels 시간축 그림(눈금자·그래프·파형·잘린 구간·구간 선택)
           EditorLaneHead        레인 머리(노트 수, Spacing)
@@ -433,10 +452,10 @@ EditorScene                     조립 흐름만
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)
-    IEditorModeDrawing          모드에 주는 Box/Text/Image/Region 그리기 계약(빌드마다)
-      IEditorModeCanvas         그 위에 Button·TextField(노트 패널이 양식으로 옮길 때까지). 도구 띠는 그리기 계약만 받고
+    IEditorModeDrawing          모드에 주는 Box/Text/Image/Region 그리기 계약(빌드마다). 도구 띠는 이것만 받고
                                 변형 목록은 ToolMenuAt·ChooseToolVariant로 말한다
-    IEditorModeForm             모드가 칸·버튼 목록만 말하는 양식 계약. EditorModeForm이 EditorForm으로 만든다
+    IEditorModeForm             모드가 칸·버튼 목록만 말하는 양식 계약(Metadata, 노트 Inspector).
+                                EditorModeForm이 EditorForm으로 만든다. 입력 중 알림·Enter·↑↓·흐린 값도 이것으로
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달
 ```
 

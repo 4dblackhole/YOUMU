@@ -43,8 +43,8 @@ EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, Tex
       scrollSpeed_(view, state, texts), volume_(view, state, texts), audioEffects_(view, state, texts),
       hitSounds_(view, state, texts), zones_(view, state, texts),
       channels_{&timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}, visuals_(visuals),
-      toolStrip_(view.Skin(), view.Fonts()), chart_(view.Skin(), view.Fonts()), list_(view.Skin(), view.Fonts()), strip_(view.Skin(), view.Fonts()),
-      preview_(view.Skin(), view.Fonts()),
+      toolStrip_(view.Skin(), view.Fonts()), chart_(view.Skin(), view.Fonts()), list_(view.Skin(), view.Fonts()),
+      strip_(view.Skin(), view.Fonts()), inspectorArt_(view.Skin(), view.Fonts()), preview_(view.Skin(), view.Fonts()),
       parts_{{EditorRevisionWatch{EditorChange::Mode, EditorChange::Layout},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
                                   EditorChange::Layout, EditorChange::Score, EditorChange::Mode},
@@ -73,6 +73,10 @@ void EditorComposeTab::Initialize(Visual2DNode &editorNode)
     inspectorNode_ = FormNode().CreateChild("Compose.Inspector");
     heads_.emplace(view_.Theme(), *headsNode_);
     inspector_.emplace(view_.Theme(), *inspectorNode_);
+    noteForm_.emplace(*inspector_, view_.Theme(), view_);
+    inspectorArtNode_ = inspectorNode_->CreateChild("Compose.Inspector.Art");
+    inspectorArtNode_->SetZIndex(1);
+    inspectorArt_.Attach(*visuals_, *inspectorArtNode_);
     // Sized first: a form places its controls from its node's top-left.
     Resize();
     Declare();
@@ -141,12 +145,14 @@ void EditorComposeTab::Shutdown() noexcept
 {
     CloseToolMenu();
     heads_.reset();
+    noteForm_.reset();
     inspector_.reset();
     inspected_.reset();
     headsNode_.Reset();
+    inspectorArtNode_.Reset();
     inspectorNode_.Reset();
     tools_ = {};
-    for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_})
+    for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_})
         surface->Detach();
     preview_.Shutdown();
     toolsNode_.Reset();
@@ -165,7 +171,9 @@ void EditorComposeTab::Resize()
         const Size size = FormNode().NodeSize();
         headsNode_->SetBounds({0, 0, size.width, size.height});
         inspectorNode_->SetBounds({0, 0, size.width, size.height});
-        for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_})
+        // A surface's node stands at the middle of its space.
+        inspectorArtNode_->SetBounds({size.width * .5F, size.height * .5F, 0, 0});
+        for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_})
             surface->SetSpace({frame_.width, layout::Height}, PixelScale());
         // The Inspector's controls stand at its right edge, which the width moves.
         inspector_->Reset();
@@ -194,7 +202,6 @@ void EditorComposeTab::PlaceParts()
     if (realtime)
         preview_.Place(chart_.ToNode(places.previewColumn), chart_.ToNode(places.preview), PixelScale());
     headsNode_->SetVisible(realtime);
-    inspectorNode_->SetVisible(state_->InspectedRow().has_value());
 }
 
 void EditorComposeTab::Show(const bool current)
@@ -291,14 +298,22 @@ IComposeChannel &EditorComposeTab::Row() const
 
 void EditorComposeTab::ShowInspector()
 {
-    const auto row = state_->InspectedRow();
-    if (!row)
-        return;
-    if (inspected_ != row)
+    const EditorPanel panel = state_->InspectedRow().value_or(EditorPanel::Notes);
+    if (inspected_ != panel)
         inspector_->Reset();
-    inspected_ = row;
-    const Rect &at = view_.Places().inspector;
-    Row().ShowPanel(*inspector_, {at.x + Pad, at.y + Pad, at.width - Pad * 2, at.height - Pad * 2});
+    inspected_ = panel;
+    inspectorArt_.Begin();
+    if (panel == EditorPanel::Notes)
+    {
+        state_->Mode().ShowNotePanel(*noteForm_, *state_, *texts_);
+        state_->Mode().DrawNotePanel(inspectorArt_);
+    }
+    else
+    {
+        const Rect &at = view_.Places().inspector;
+        Row().ShowPanel(*inspector_, {at.x + Pad, at.y + Pad, at.width - Pad * 2, at.height - Pad * 2});
+    }
+    inspectorArt_.End();
 }
 
 void EditorComposeTab::ShowTools()
@@ -345,8 +360,6 @@ void EditorComposeTab::DrawPanels()
         // The edge toward the middle of the screen.
         Box({panel.x > 0 ? panel.x : panel.x + panel.width - 1, panel.y, 1, panel.height}, theme::RuleStrong);
     }
-    if (!state_->InspectedRow())
-        state_->Mode().DrawNotePanel(view_, *state_, *texts_);
     if (state_->Score().View() != ComposeView::Realtime)
     {
         Box({places.inspector.x, places.inspector.y, places.inspector.width, 1}, theme::RuleStrong);
@@ -382,6 +395,14 @@ void EditorComposeTab::DrawPreview()
 void EditorComposeTab::UpdateKeys(const InputState &input)
 {
     state_->Mode().HandleToolKeys(*state_, input);
+}
+
+void EditorComposeTab::UpdateTypingKeys(const InputState &input)
+{
+    if (input.WasKeyPressed(VK_UP))
+        inspector_->StepTyped(1);
+    if (input.WasKeyPressed(VK_DOWN))
+        inspector_->StepTyped(-1);
 }
 
 void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool control)

@@ -141,7 +141,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
     const auto &breaks = state.Document().Header().SystemBreakMeasures();
     const auto current = MeasureNearTime(timeline, state.TimeMilliseconds());
     const auto currentRow = ScoreRowIndex(breaks, current);
-    const auto end = FindMeasureNearTime(timeline, state.TimelineEndMilliseconds());
+    const auto end = FindMeasureNearTime(timeline, state.TimelineRangeMilliseconds().second);
     const auto endMeasure = std::max(current, std::holds_alternative<std::int64_t>(end) ? std::get<std::int64_t>(end)
                                                                                         : MaximumMeasureCount - 1);
     const double viewHeight = area.height / zoom;
@@ -255,7 +255,7 @@ void TaikoScoreView::DrawHeads(TaikoEditorMode &mode, IEditorModeDrawing &canvas
             continue;
         const int visual = TaikoEditorMode::VisualTool(n);
         const float radius = IsBig(n.keyType) ? bigRadius_ : normalRadius_;
-        if (mode.inspector_.IsSelected(n.sourceOrder) || state.SelectedNoteIds().contains(n.sourceOrder))
+        if (state.SelectedNoteIds().contains(n.sourceOrder))
             canvas.Box({point->x - radius - halo, point->y - radius - halo, (radius + halo) * 2, (radius + halo) * 2},
                        ui_colors::theme::Sun, radius + halo);
         canvas.Box({point->x - radius - ring, point->y - radius - ring, (radius + ring) * 2, (radius + ring) * 2}, White,
