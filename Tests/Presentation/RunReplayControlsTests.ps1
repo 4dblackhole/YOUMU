@@ -1,10 +1,10 @@
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $testObjects = "build/obj/ReplayControlsTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
-$objects = @('Pch', 'ReplayControls', 'ReplayMarks', 'UiKit', 'UiTheme', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog') |
-    ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration @('Pch', 'ReplayControls', 'ReplayMarks', 'UiKit', 'UiTheme', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog')
 & cl /nologo /analyze /utf-8 /std:c++20 /EHsc /W4 @runtime /DNOMINMAX /IClient /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/ReplayControlsTests.cpp @objects `
     "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
