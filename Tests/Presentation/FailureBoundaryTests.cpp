@@ -1,11 +1,16 @@
+#include "AssetPack.h"
 #include "YOUMUAssets.h"
 #include "Parsing/Submodules/ParserSupport.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
 #include <sal.h>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
 #include "../TestFailureReporting.h"
 
 namespace
@@ -59,8 +64,93 @@ void TestAssetErrorAllocationFailure()
         FailAllocationsAfter failure{0};
         installed = BuiltInAssets::Install(error).has_value();
     }
-    Require(!installed && deniedAllocations != 0 && error.empty(),
-            "An allocation failure while storing an asset error must return nothing with empty text.");
+    // The reason is built inside Install, so the denied allocation is the failure it reports: its short text fits the
+    // string without allocating (nothing to say if even that did not).
+    const bool textIsAllowed = error.empty() || error == "bad allocation";
+    Require(!installed && deniedAllocations != 0 && textIsAllowed,
+            "An allocation failure while reporting an asset error must return nothing, with no text or the allocation failure's.");
+}
+
+// Writes a pack the way GenerateAssetPack.ps1 lays it out, so a test can break one field at a time.
+class PackWriter final
+{
+  public:
+    PackWriter &Magic(std::string_view text) { return Text(text); }
+    PackWriter &U32(std::uint32_t value) { return Integer(value, 4); }
+    PackWriter &U64(std::uint64_t value) { return Integer(value, 8); }
+    PackWriter &Text(std::string_view text)
+    {
+        for (const char c : text) bytes_.push_back(static_cast<std::byte>(static_cast<unsigned char>(c)));
+        return *this;
+    }
+    PackWriter &Entry(std::string_view path, std::uint64_t offset, std::uint64_t size)
+    {
+        return U32(static_cast<std::uint32_t>(path.size())).Text(path).U64(offset).U64(size);
+    }
+    PackWriter &Raw(std::uint8_t value)
+    {
+        bytes_.push_back(static_cast<std::byte>(value));
+        return *this;
+    }
+    [[nodiscard]] const std::vector<std::byte> &Bytes() const { return bytes_; }
+
+  private:
+    PackWriter &Integer(std::uint64_t value, int count)
+    {
+        for (int index = 0; index < count; ++index) bytes_.push_back(static_cast<std::byte>((value >> (index * 8)) & 0xFF));
+        return *this;
+    }
+    std::vector<std::byte> bytes_;
+};
+
+constexpr std::string_view PackSignature = "FDRPAK01";
+
+// The error text of a pack that must not parse, or "" when it parsed (the caller's Require then fails).
+std::string ParseFailure(const PackWriter &pack)
+{
+    const AssetResult<std::vector<AssetPackEntry>> parsed = ParseAssetPack(pack.Bytes());
+    return parsed.value ? std::string{} : parsed.error;
+}
+
+void RequireFailure(const PackWriter &pack, std::string_view expected, const char *message)
+{
+    Require(ParseFailure(pack) == expected, message);
+}
+
+void TestAssetPackParsing()
+{
+    // The pack's 4 data bytes sit after the header; both entries lie inside it.
+    PackWriter good;
+    good.Magic(PackSignature).U32(1).U32(2).Entry("assets/a.png", 0, 3).Entry("assets/sub/b.ttf", 3, 1).Raw(1).Raw(2).Raw(3).Raw(4);
+    const AssetResult<std::vector<AssetPackEntry>> parsed = ParseAssetPack(good.Bytes());
+    Require(parsed.value && parsed.error.empty() && parsed.value->size() == 2, "A well-formed pack must parse into its entries.");
+    Require((*parsed.value)[1].relativePath == std::filesystem::path(L"assets/sub/b.ttf") && (*parsed.value)[1].offset == 3 &&
+                (*parsed.value)[1].size == 1,
+            "A parsed entry must keep its path, offset and size.");
+
+    // Each damaged field is a value, and a good pack parses again right after the damaged ones.
+    RequireFailure(PackWriter{}.Magic("FDRPAK02"), "The built-in asset pack has an invalid signature.", "A wrong signature must be reported.");
+    RequireFailure(PackWriter{}.Magic("FDR"), "The built-in asset pack has an invalid signature.", "A pack shorter than its signature must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature), "The built-in asset pack header is truncated.", "A pack that ends after its signature must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(2).U32(1), "The built-in asset pack version is unsupported.", "An unknown version must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1), "The built-in asset pack header is truncated.", "A pack that ends before its entry count must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(0), "The built-in asset pack entry count is invalid.", "An empty pack must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(16'385), "The built-in asset pack entry count is invalid.", "Too many entries must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1), "The built-in asset pack header is truncated.", "A pack that ends before its first entry must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).U32(0), "The built-in asset pack path is invalid.", "An empty path must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).U32(40).Text("short"), "The built-in asset pack path is invalid.", "A path longer than the pack must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).U32(2).Raw(0xC3).Raw(0x28).U64(0).U64(0),
+                   "The built-in asset pack contains an invalid UTF-8 path.", "A path that is not UTF-8 must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).Entry("C:/x.png", 0, 0), "A built-in asset path must be relative.", "An absolute path must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).Entry("assets/../x.png", 0, 0), "A built-in asset path escapes its asset root.", "A path that leaves the root must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).U32(1).Text("a").U64(0), "The built-in asset pack header is truncated.", "A pack that ends inside an entry must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).Entry("a.png", 0, 1'000), "The built-in asset pack data range is invalid.", "A range past the end of the pack must be reported.");
+    RequireFailure(PackWriter{}.Magic(PackSignature).U32(1).U32(1).Entry("a.png", 1'000'000, 0), "The built-in asset pack data range is invalid.", "An offset past the end of the pack must be reported.");
+    Require(ParseAssetPack(good.Bytes()).value.has_value(), "A good pack must parse after damaged ones.");
+
+    Require(!FindAssetPathProblem(L"assets/skins/a.png") && !FindAssetPathProblem(L"a.png"), "A relative path inside the root has no problem.");
+    for (const wchar_t *bad : {L"", L"/a.png", L"./a.png", L"a/../b"})
+        Require(FindAssetPathProblem(bad).has_value(), "Empty, rooted, \".\" and \"..\" paths are problems.");
 }
 } // namespace
 
@@ -88,7 +178,8 @@ int main()
     {
         TestNumericAllocationFailure();
         TestAssetErrorAllocationFailure();
-        std::puts("Failure boundaries passed: numeric parsing and asset error reporting survive allocation failure.");
+        TestAssetPackParsing();
+        std::puts("Failure boundaries passed: numeric parsing and asset error reporting survive allocation failure; a damaged asset pack is reported as a value.");
         return EXIT_SUCCESS;
     }
     catch (const std::exception &error)
