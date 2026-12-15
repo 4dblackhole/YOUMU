@@ -104,6 +104,31 @@ namespace
         Check(!Near(balloon, dengDeng) && !Near(balloonProcessing, dengDengProcessing) && !Near(balloon, roll),
               "A balloon differs in colour from a DengDeng and from a roll.");
     }
+    // A PNG's width and height from its header.
+    std::array<unsigned, 2> PngSize(const fs::path &file)
+    {
+        std::ifstream stream(file, std::ios::binary);
+        std::array<unsigned char, 24> header{};
+        Check(static_cast<bool>(stream.read(reinterpret_cast<char *>(header.data()), header.size())),
+              "A skin picture must have a PNG header.");
+        const auto read = [&](const std::size_t at)
+        { return (unsigned{header[at]} << 24) | (unsigned{header[at + 1]} << 16) | (unsigned{header[at + 2]} << 8) | header[at + 3]; };
+        return {read(16), read(20)};
+    }
+    // The editor's tool pictures (Editor/ToolBalloon.png, ToolDengDeng.png): square, and the balloon is drawn in the
+    // colour a Don note shows, like the balloon in play.
+    void ToolIconChecks(const fs::path &defaults)
+    {
+        const auto folder = defaults / "Editor";
+        const auto balloon = folder / "ToolBalloon.png", dengDeng = folder / "ToolDengDeng.png";
+        Check(fs::is_regular_file(balloon) && fs::is_regular_file(dengDeng), "The tool pictures must be in the skin.");
+        const std::array<unsigned, 2> square{140, 140};
+        Check(PngSize(balloon) == square && PngSize(dengDeng) == square, "The tool pictures are 140 x 140.");
+        const auto face = DominantColor(defaults / "InGame/note.png");
+        const auto don = TintedColor(face, NoteColor("Taiko", NoteVisualKind::Don));
+        Check(Near(DominantColor(balloon), don), "The balloon's tool picture shows the colour a Don note shows.");
+        Check(!Near(DominantColor(dengDeng), don), "The DengDeng's tool picture is a drum face, not a red balloon.");
+    }
     void ManifestChecks(const fs::path &root, const fs::path &defaults)
     {
         const auto skin = root / "manifest";
@@ -579,6 +604,7 @@ int wmain(int argc, wchar_t **argv)
               "Skin fixtures must run in an isolated deployment directory.");
         const auto defaults = assets.Root() / "assets/skins/Default Skin";
         BalloonArtChecks(defaults);
+        ToolIconChecks(defaults);
         ManifestChecks(root / "fixtures", defaults);
         ViewChecks(fs::path(argv[1]), root / "Skins/Test Skin", defaults);
         ThemeChecks(root / "Skins/Theme Skin", defaults);

@@ -761,8 +761,8 @@ namespace
         canvas.rectangles.clear();
         canvas.rectangleColors.clear();
         state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
-        // The roll's button and its small variants (Roll, Tick Roll) draw a gold long-note body, the balloon a Don red
-        // one; the buzz body takes its Don/Kat colour (play's note colours). The big ones' bodies are thicker.
+        // The roll's button and its small variants (Roll, Tick Roll) draw a gold long-note body; the buzz body takes its
+        // Don/Kat colour (play's note colours). The big ones' bodies are thicker. A balloon is a picture, with no body.
         const auto bodies = [&canvas](float red, float green) {
             return std::ranges::count_if(std::views::iota(std::size_t{}, canvas.rectangles.size()), [&](std::size_t i) {
                 const auto &color = canvas.rectangleColors[i];
@@ -770,7 +770,7 @@ namespace
                 return wide && std::abs(color.red - red) < .01F && std::abs(color.green - green) < .01F;
             });
         };
-        Check(bodies(1, .64F) == 3 && bodies(.95F, .25F) == 2, "Long-note tool buttons must show a long-note body.");
+        Check(bodies(1, .64F) == 3 && bodies(.95F, .25F) == 1, "Long-note tool buttons must show a long-note body.");
         canvas.actions.front()();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {700, LaneY}, false));
@@ -3164,6 +3164,63 @@ namespace
               "A balloon's Realtime body is red; a roll's and a DengDeng's stay gold.");
     }
 
+    // The tool icons: a balloon and a DengDeng are the skin's pictures (Editor/ToolBalloon.png, ToolDengDeng.png),
+    // a Tick Roll's head carries a white dot, and every other tool keeps its plain note. Each icon shows twice: on the
+    // button of its group and in the group's variants.
+    void TestToolIcons(const BuiltInAssets &assets, const TestCatalogs &catalogs)
+    {
+        constexpr float NoteRadius = 10, PictureSide = NoteRadius * 2.8F, SmallDot = NoteRadius * .6F,
+                        BigDot = NoteRadius * 1.4F * .6F, Tolerance = .01F;
+        struct Icons
+        {
+            int balloons{}, dengDengs{}, squares{}, smallDots{}, bigDots{}, inGameArt{};
+        };
+        SkinSetSelection skin{assets};
+        const auto isSquare = [](const Rect &rect, const float side)
+        { return std::abs(rect.width - side) < Tolerance && std::abs(rect.height - side) < Tolerance; };
+        const auto drawn = [&](const TaikoNoteType type)
+        {
+            PatternDocument pattern;
+            pattern.baseBpm = 120;
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            state.SelectTool(static_cast<int>(type));
+            RecordingCanvas canvas;
+            state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
+            Icons icons;
+            for (std::size_t i = 0; i < canvas.images.size(); ++i)
+            {
+                const auto name = canvas.images[i].filename();
+                const auto &rect = canvas.imageRectangles[i];
+                icons.balloons += name == L"ToolBalloon.png";
+                icons.dengDengs += name == L"ToolDengDeng.png";
+                icons.inGameArt += name == L"Balloon.png" || name == L"DengDeng.png";
+                const bool picture = name == L"ToolBalloon.png" || name == L"ToolDengDeng.png";
+                icons.squares += picture && isSquare(rect, PictureSide);
+            }
+            for (const auto &[rect, color] : canvas.boxes)
+            {
+                const bool white = color.red == 1 && color.green == 1 && color.blue == 1;
+                icons.smallDots += white && isSquare(rect, SmallDot);
+                icons.bigDots += white && isSquare(rect, BigDot);
+            }
+            return icons;
+        };
+        const auto balloon = drawn(TaikoNoteType::Balloon);
+        Check(balloon.balloons == 2 && balloon.dengDengs == 1, "A balloon and a DengDeng draw their tool pictures.");
+        Check(balloon.squares == 3 && balloon.inGameArt == 0, "The tool pictures are square and replace the play art.");
+        const auto dengDeng = drawn(TaikoNoteType::DengDeng);
+        Check(dengDeng.balloons == 1 && dengDeng.dengDengs == 2, "The DengDeng button shows its picture.");
+        const auto tickRoll = drawn(TaikoNoteType::TickRoll);
+        Check(tickRoll.smallDots == 2 && tickRoll.bigDots == 1,
+              "A Tick Roll's head, on its button and in the variants, carries a white dot; a big one a bigger dot.");
+        Check(tickRoll.balloons == 1 && tickRoll.dengDengs == 0,
+              "With another group chosen, the balloon button alone still shows its picture.");
+        const auto roll = drawn(TaikoNoteType::Roll);
+        Check(roll.smallDots == 1 && roll.bigDots == 1, "A Roll's button has no dot; the Tick Roll variants have.");
+        const auto buzz = drawn(TaikoNoteType::Buzz);
+        Check(buzz.smallDots == 0 && buzz.bigDots == 0, "A buzz is a diamond tick, not a dot.");
+    }
+
     // The note Inspector (TaikoEditorNotePanel), on a form as the Compose tab lends it: the chart's counts with nothing
     // selected; one note's values, whose typing shows its times at once and turns Revert and Apply on, Enter or Apply
     // writing it and Revert putting it back; − + and ↑ ↓ stepping the hits within 1..1024 and Auto handing them
@@ -3438,6 +3495,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestNotePanel(assets, catalogs);
     TestChangeMarks(assets);
     TestBalloonColors(assets, catalogs);
+    TestToolIcons(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
     TestLongPlacementPreview();
