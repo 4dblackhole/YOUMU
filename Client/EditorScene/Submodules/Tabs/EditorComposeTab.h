@@ -81,6 +81,15 @@ class EditorComposeTab final : public EditorFormTab
     [[nodiscard]] IComposeChannel &Row() const;
     // The cursor's position at 1/1024-note steps, for the head values.
     [[nodiscard]] MusicalPosition HeadPosition() const;
+    // The score's strip (Score view): the rail over the zoom buttons, and the thumb on it for the mode's scroll.
+    [[nodiscard]] PhantomCore::Rect StripRail() const;
+    [[nodiscard]] static PhantomCore::Rect StripThumb(const EditorScoreScroll &scroll, PhantomCore::Rect rail,
+                                                      const PhantomCore::ScrollbarStyle &style);
+    void DrawStrip();
+    void ShowZoom();
+    // A drag on the strip's rail or an Alt press on the score: it moves the score's view until the release. An Alt
+    // press released within DragThreshold picks the note there instead (ToggleScoreNote).
+    bool UpdateScoreView(const PhantomCore::InputState &input, PhantomCore::Point point);
     void OpenToolMenu(const EditorToolMenu &menu);
     void CloseToolMenu() noexcept;
 
@@ -96,15 +105,15 @@ class EditorComposeTab final : public EditorFormTab
 
     struct Tools
     {
-        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor;
+        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor, zoomIn, zoomOut;
     };
     Tools tools_{};
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     // On the Canvas from Initialize until Shutdown: the surfaces' nodes, and the heads' (Realtime only) and the
     // Inspector's under the form's.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> toolsNode_, chartNode_, listNode_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> toolsNode_, chartNode_, listNode_, stripNode_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_, inspectorNode_, inspectorArtNode_;
-    EditorSurface toolStrip_, chart_, list_;
+    EditorSurface toolStrip_, chart_, list_, strip_;
     // Over the Inspector's controls: the pictures a mode draws on its blank ones.
     EditorSurface inspectorArt_;
     EditorPreviewPane preview_;
@@ -132,5 +141,22 @@ class EditorComposeTab final : public EditorFormTab
     std::optional<ToolMenu> toolMenu_;
     // The tool group a right press began over; its release over the same group opens the menu.
     std::optional<std::size_t> rightPressGroup_;
+    // A press that moves the score's view: on the strip's rail (grab: from the thumb's top to the pointer) or an Alt
+    // press on the score (moved: past DragThreshold).
+    struct ScoreDrag
+    {
+        bool rail{};
+        PhantomCore::Point start, last;
+        float grab{};
+        bool moved{};
+    };
+    std::optional<ScoreDrag> scoreDrag_;
+    // The thumb's look as drawn (under the pointer, held), and as it is now.
+    struct ThumbState
+    {
+        bool hovered{}, held{};
+        bool operator==(const ThumbState &) const = default;
+    };
+    ThumbState thumb_, drawnThumb_;
     EditorRevisionWatch toolMenuWatch_{EditorChange::Layout};
 };

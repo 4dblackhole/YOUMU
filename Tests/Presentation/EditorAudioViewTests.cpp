@@ -1447,6 +1447,110 @@ namespace
         std::cout << "Editor drag over the shell passed." << std::endl;
     }
 
+    // The score's strip and Alt+drag in the editor view (L9): the wheel on the strip scrolls a row, a press on the rail
+    // brings the thumb's middle there and a drag follows the pointer, Alt+drag moves the view and an Alt tap does not, the
+    // zoom buttons step and stop at the ends, Ctrl+wheel zooms; none of them moves the cursor. The strip and the buttons
+    // go with the Score view.
+    void TestScoreStrip(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                        AudioSystem &audio)
+    {
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(false);
+        state.ClosePanel();
+        state.SelectTool(0);
+        state.SelectNotes({});
+        Accept(state.Seek(0));
+        view.Build();
+        const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
+        const auto quiet = [&] {
+            InputStateTestAccess::Reset(input);
+            frame();
+        };
+        const auto window = [](const float value) { return static_cast<int>(value * 1.5F); };
+        const Rect strip = view.Places().scoreStrip, score = view.Places().score;
+        auto *stripNode = FindNode(canvas.Root(), "Compose.Strip");
+        auto *form = FindNode(canvas.Root(), "Compose.Form");
+        Visual2DNode *plus = form != nullptr ? NodeWithText(*form, "Button", L"+") : nullptr;
+        Visual2DNode *minus = form != nullptr ? NodeWithText(*form, "Button", L"−") : nullptr;
+        if (stripNode == nullptr || plus == nullptr || minus == nullptr)
+            throw std::runtime_error("The score's strip and zoom buttons are missing.");
+        Check(stripNode->IsVisible() && plus->IsVisible(), "Score shows its strip and zoom buttons.");
+        const auto scroll = [&] {
+            const auto shown = state.Mode().ScoreScroll();
+            if (!shown)
+                throw std::runtime_error("The score reports its scroll once drawn.");
+            return *shown;
+        };
+        const double time = state.TimeMilliseconds();
+        const std::size_t notes = state.Document().Notes().size();
+        const int stripX = window(strip.x + strip.width * .5F);
+
+        InputStateTestAccess::WheelAt(input, -1, stripX, window(strip.y + 100));
+        frame();
+        quiet();
+        Check(scroll().offset == scroll().row && state.TimeMilliseconds() == time, "The wheel on the strip scrolls a row.");
+        // The rail's bottom: the thumb's middle comes there (the view's end); a drag up follows the pointer.
+        const float railBottom = strip.y + strip.height - strip.width * 2;
+        InputStateTestAccess::Click(input, stripX, window(railBottom - 1));
+        frame();
+        const auto bottom = scroll();
+        Check(bottom.offset + bottom.view >= bottom.content - 1e-6, "A press at the rail's end shows the score's end.");
+        InputStateTestAccess::Hold(input, stripX, window(strip.y));
+        frame();
+        InputStateTestAccess::Release(input, stripX, window(strip.y));
+        frame();
+        quiet();
+        Check(scroll().offset == 0 && state.TimeMilliseconds() == time, "Dragging the thumb up brings the view back.");
+
+        // Alt+drag 90 up moves the view 90 down the score; an Alt tap on empty score space leaves it and the notes.
+        const int x = window(score.x + score.width * .5F), y = window(score.y + 300);
+        InputStateTestAccess::Click(input, x, y);
+        InputStateTestAccess::Hold(input, VK_LMENU);
+        frame();
+        InputStateTestAccess::Hold(input, x, window(score.y + 210));
+        frame();
+        InputStateTestAccess::Release(input, x, window(score.y + 210));
+        frame();
+        quiet();
+        Check(std::abs(scroll().offset - 90) < 1e-3 && state.TimeMilliseconds() == time, "Alt+drag moves the view.");
+        InputStateTestAccess::Click(input, x, y);
+        InputStateTestAccess::Hold(input, VK_LMENU);
+        frame();
+        InputStateTestAccess::Release(input, x, y);
+        frame();
+        quiet();
+        Check(std::abs(scroll().offset - 90) < 1e-3 && state.Document().Notes().size() == notes,
+              "An Alt tap neither moves the view nor places a note.");
+        Check(state.TimeMilliseconds() == time, "An Alt tap does not move the cursor.");
+
+        // + to 300% and no further, − to 50%, Ctrl+wheel back toward 100%.
+        for (int i = 0; i < 4; ++i)
+            PressNode(canvas, view, input, audio, *plus);
+        Check(scroll().view == score.height / 3 && !scroll().zoomIn, "+ stops at 300%.");
+        Check(!plus->IsEnabled() && minus->IsEnabled(), "At 300% + is off.");
+        for (int i = 0; i < 6; ++i)
+            PressNode(canvas, view, input, audio, *minus);
+        Check(scroll().view == score.height * 2 && !minus->IsEnabled(), "− stops at 50%.");
+        InputStateTestAccess::WheelAt(input, 1, x, y);
+        InputStateTestAccess::Hold(input, VK_LCONTROL);
+        frame();
+        quiet();
+        Check(scroll().view == score.height / .75F && state.TimeMilliseconds() == time, "Ctrl+wheel zooms the score.");
+        state.SetRealtime(true);
+        view.Build();
+        Check(!stripNode->IsVisible() && !plus->IsVisible(), "Realtime has no strip.");
+        state.SetRealtime(false);
+        view.Build();
+        Check(scroll().view == score.height / .75F, "The zoom stays over a trip to Realtime.");
+        while (scroll().view != score.height)
+            PressNode(canvas, view, input, audio, *plus);
+        state.SetRealtime(true);
+        view.Build();
+        std::cout << "Editor score strip: wheel, rail press and drag, Alt+drag, Alt tap, zoom buttons, Ctrl+wheel "
+                     "passed."
+                  << std::endl;
+    }
+
     // The footer's buttons run when released over them.
     void TestFooterControls(EditorView &view, EditorWorkspace &state, InputState &input,
                             AudioSystem &audio, const float fasterX, const float rateY)
@@ -2139,6 +2243,7 @@ int main(int argc, char** argv)
         TestFooterControls(view, state, input, audio, faster.x, faster.y);
         TestDivisionEnd(*canvas, view, state, input, audio);
         TestDragOverShell(view, state, input, audio);
+        TestScoreStrip(*canvas, view, state, input, audio);
         TestDialogCoversShell(*canvas, view, state, input, audio);
         TestDialogCoversMetadata(*canvas, view, state, input, audio, texts);
         TestAudioTools(*canvas, view, state, input, audio, texts);

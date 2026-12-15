@@ -102,6 +102,8 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] bool HasMusic() const;
     [[nodiscard]] RhythmTime ChartEnd() const;
     std::optional<EditError> Seek(double milliseconds) override;
+    [[nodiscard]] std::uint64_t Seeks() const noexcept override { return seeks_; }
+    void ChartViewMoved() noexcept override { Changed(EditorChange::Score); }
     double TimeMilliseconds() const noexcept override
     {
         return timeMs_;
@@ -400,6 +402,7 @@ class EditorWorkspace final : public IEditorContext
     EditorMetronome metronome_;
     EditorScoreState score_;
     double timeMs_{};
+    std::uint64_t seeks_{};
     RhythmTime lastPlaybackPresentation_{};
     bool nextZToZero_{};
     bool nextXToMusicEnd_{};
