@@ -426,6 +426,8 @@ namespace
         looks.laneSpacing = numberText(LaneStepSize, ui_colors::White);
         looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
         looks.zoneOff = ZoneOff;
+        looks.bundleOff = ui_colors::Rgb(0x7C8DA6, .2F);
+        looks.bundleTarget = ui_colors::Faded(theme::Sun, .14F);
 
         looks.panelCaption = Text(fonts, PanelCaptionSize, PanelCaptionWeight, theme::Caption);
         TabStyle &segments = looks.segments;

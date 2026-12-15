@@ -68,11 +68,25 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   | 효과 행 | 그래프 | 머리의 값 |
   | --- | --- | --- |
   | Timing | BPM·마디 길이·delay 칩 | BPM · 마디 길이 |
-  | Scroll speed | Whole 곡선, Separate 금빛 표지 | Whole |
+  | Speed | 묶음: Scroll·Note 곡선과 Overall 자리 | Scroll · Note · — |
   | Volume | 대상별 곡선 | HitSound |
   | Audio FX | Reverb send·Low-pass·High-pass(쓰는 효과만) | 기본값이 아닌 것 |
   | Hit sounds | 동/캇 소리 바뀜 | 동 · 캇 소리 |
-  | Zones | Syncopation·Highlight·Bar lines 세 줄 | 켜진 것이 색으로 보이는 네모 셋 |
+  | Zones | 묶음: Syncopation·Highlight·Bar lines | 켜진 것이 색으로 보이는 네모 셋 |
+
+- 묶음 행(Speed·Zones, `BundleChannel`): 그래프를 종류마다 한 줄씩 위아래로 나누고 줄 이름을 그래프 오른쪽 끝에 적는다.
+  줄 하나가 편집 대상이다(금빛 왼쪽 막대, 옅은 금빛 바탕). 처음 대상은 첫 줄이고, 편집 세션에만 남는다(저장하지 않음).
+
+  | 누름 | 결과 |
+  | --- | --- |
+  | 대상이 아닌 줄의 빈 곳 | 그 줄이 대상이 된다. 더하지 않는다 |
+  | 대상 줄의 빈 곳 | 누른 자리에서 가장 가까운 Beat 눈금에 대상 종류의 변경을 더하고 고른다. 값은 그 자리의 지금 값(Zone은 반대 상태) |
+  | 목록의 `+` | 현재 시각의 Beat 눈금에 대상 종류를 더한다 |
+  | 점·칩, 띠의 눈금, 목록의 행 | 그 변경을 고르고 그 종류의 줄이 대상이 된다 |
+
+  - Speed의 Overall 줄은 효과가 아직 없어 자리만 둔다(옅은 바탕, 고를 수 없음, 머리의 값 `—`).
+  - 화면 이름은 Scroll·Note이고 YME의 종류 이름은 `#ScrollSpeed Whole`·`#ScrollSpeed Separate` 그대로다.
+  - Scroll·Note 줄은 0.4×~2× 곡선과 1× 점선이다. Note는 지점형이라 계단 모양이다.
 
 - 효과 행의 머리를 누르면(뗄 때) 그 행을 고른다(금빛 표지). 고른 행의 그래프와 목록이 보인다. Inspector는 그 행의 변경을
   고를 때 그 칸을 보인다. 고른 행은 편집 세션에만 남고 처음은 Timing이다. 레인 머리의 이름 줄을 누르면 Inspector가 노트로 돌아간다.
@@ -82,7 +96,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   | 종류 | 색 |
   | --- | --- |
   | Timing | BPM `#1F4C99` · Length `#3F6FA8` · Delay `#B7790B` |
-  | Scroll speed | Whole `#1F4C99` · Separate `#B7790B` |
+  | Speed | Scroll `#1F4C99` · Note `#B7790B` · Overall 자리 `#7C8DA6`(옅게) |
   | Volume | HitSound `#2A93E8` · TickSound `#E39A1E` · Feedback `#7C8DA6` |
   | Audio FX | Reverb `#14A39A` · Low-pass `#E0603A` · High-pass `#7A5AE0` |
   | Hit sounds | 동 `#E0353F` · 캇 `#2380DA` |
@@ -90,7 +104,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
   색은 `UiTheme::ComposeLooks`의 `kinds`·`zoneColors` 한 곳이고, 목록·띠·타임라인·그래프가 같은 색을 쓴다(`EditorChangeMarks`).
 - Realtime 시간축: 현재 시각(ms)이 판정선이고 노트의 컴파일 시각 차이(차트 offset·delay 포함)가 간격이다.
-  속도는 Base BPM 고정이며 Whole·Separate 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
+  속도는 Base BPM 고정이며 Scroll·Note 속도 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
   노트·롱노트·마디선·그리드·선택·스냅·그래프가 이 축을 함께 쓴다.
 - Spacing(레인 머리 −/+): 25·35·50·70·100·140·200·280·400%. 처음 50%. 레인·서클 크기는 그대로이고 시간축
   배율만 바뀐다. 100%는 게임과 같은 간격(Base BPM의 16분음표 = 일반 노트 지름의 85%)이다.
@@ -134,6 +148,11 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - 노트 그림은 선택한 스킨의 InGame PNG(없으면 내장 기본본)에 플레이의 노트 색을 곱한다(`TaikoEditorNoteLook.h`의 `ColorOf`,
   모든 보기 공통). 풍선·뎅뎅의 헤드는 색이 든 PNG 그대로다. 몸통도 같은 표의 색이다: 풍선은 Don 적색, 버즈는 동·캇 색,
   롤·뎅뎅은 금색. 롱노트 헤드에 종류와 요구 연타 수 또는 틱 간격을 적는다.
+- Score와 Realtime의 롱노트는 플레이와 같은 스킨 그림으로 잇는다(`TaikoEditorMode::LongNoteParts`·`LongNoteTick`):
+  머리 중심에서 끝까지 늘인 `LNBody`(큰 롤은 `BigLNBody`)와 그 overlay, 끝에서 머리 반지름만큼 앞에서 시작하는 `LNTail`과 overlay
+  (풍선·뎅뎅은 꼬리 없음), 틱은 `TickMarker`, 버즈는 `BuzzTickDiamond`. 크기는 플레이처럼 머리 그림 폭이 지름이 되는 배율이다.
+  스킨 그림은 세로 레인용이라 에디터의 가로 레인에서는 시계 방향으로 90° 돌려 그린다(엔진 `ImagePacket::quarterTurns`).
+  화면에서 2px보다 가까운 틱은 하나만 그린다. Score의 머리 크기 비율(일반 · 큰)과 금빛 선택 표시는 그대로다.
   틱 간격 표시는 4분음표가 한 박이고 파일의 `TickDivision`은 온음표 분할이다(16 → 1/4박).
 
 ### Inspector와 목록
@@ -178,7 +197,7 @@ Inspector가 노트를 고치는 동안(`TaikoEditorNotePanel`, 모드가 `IEdit
 - Timing: BPM·Length·Delay. 음수 delay는 잘라 내는 구간을 경고한다. 마디 길이는 마디 단위로 적용한다(이월 규칙).
   마디 밖으로 넘친 노트는 초과분을 다음 마디로 이월한다. 마디 밖 BPM·효과가 생기거나 롱노트 시작·끝이 역전·일치하는
   변경은 전체를 거부하고 원본을 보존한다.
-- Scroll speed(Whole·Separate), Volume, Audio FX: Area 스위치와 끝 위치·To·Curve를 둔다.
+- Speed(Scroll·Note), Volume, Audio FX: Area 스위치와 끝 위치·To·Curve를 둔다.
   - Volume 대상: HitSound·TickSound·UserInputFeedback. Music·UI 대상은 검증 오류.
   - Audio FX 버스: Music·HitSound·TickSound·UserInputFeedback.
   - Curve: Linear·Exponential·Harmonic과 YME `[Interpolation]`의 사용자 곡선. `Curves…`가 곡선 편집 창을 연다.
@@ -473,6 +492,7 @@ EditorScene                     조립 흐름만
           EditorLaneHead        레인 머리(노트 수, Spacing)
           EditorPreviewPane     플레이 화면 1280×720을 줄여 잘라 내는 노드 자리와 그 그림
           IComposeChannel       효과 행마다 머리·그래프·목록·Inspector 양식(Tabs/Channels)
+            BundleChannel       종류마다 줄을 나눈 묶음 행(Speed·Zones)과 편집 대상
         EditorAudioTab          파형·스펙트럼(EditorAudioSelection)과 도구 줄 양식(EditorAudioControls, 자기 번호일 때만)
         EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)

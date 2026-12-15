@@ -1,14 +1,15 @@
 #pragma once
-#include "EffectChannel.h"
+#include "BundleChannel.h"
 
-// Scroll speed: Whole (ScrollSpeed) as a curve around 1x and Separate (NoteSpeed) as markers.
-class ScrollSpeedChannel final : public EffectChannel
+// Speed: Scroll (YME Whole) and Note (YME Separate) as lines of their own, each a curve around 1x, and Overall, kept for
+// the overall speed to come.
+class ScrollSpeedChannel final : public BundleChannel
 {
   public:
-    ScrollSpeedChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
-        : EffectChannel(view, state, texts, editor_layout::Channel::ScrollSpeed, "Editor.channelScrollSpeed")
-    {
-    }
+    ScrollSpeedChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept;
+    // Scroll · Note · — at the cursor.
     [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
-    void DrawGraph(const ComposeGraph &graph) override;
+
+  protected:
+    void DrawLine(const ComposeGraph &band, std::size_t index) override;
 };

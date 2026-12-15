@@ -20,6 +20,8 @@ namespace
 {
     // Grid ticks closer than this on screen are left out (their positions still snap); beats are always drawn.
     constexpr float MinimumTickGap = 3;
+    // A long note's ticks closer than this on screen are drawn once (as play thins them, PERF-01).
+    constexpr float MinimumNoteTickGap = 2;
     // The press area of a range edge on screen, whatever the zoom.
     constexpr float EdgeGrab = 5;
 } // namespace
@@ -242,9 +244,10 @@ std::int64_t TaikoScoreView::DrawCells(IEditorModeDrawing &canvas, const IEditor
 void TaikoScoreView::DrawHeads(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
                                std::span<const CompiledPatternNote *const> notes)
 {
-    // Heads back to front, so an earlier note overlaps a later one as in the wiki scores.
+    // Heads back to front, so an earlier note overlaps a later one as in the wiki scores. They are the skin's pictures
+    // (TaikoEditorMode::Circle), as in the lane; a selected one stands on a gold disc.
     const auto &timeline = state.Document().Timeline();
-    const float ring = Line(1), halo = 4 * view_.Zoom();
+    const float halo = 4 * view_.Zoom();
     for (auto it = notes.rbegin(); it != notes.rend(); ++it)
     {
         const auto &n = (*it)->note;
@@ -255,20 +258,12 @@ void TaikoScoreView::DrawHeads(TaikoEditorMode &mode, IEditorModeDrawing &canvas
             continue;
         const int visual = TaikoEditorMode::VisualTool(n);
         const float radius = IsBig(n.keyType) ? bigRadius_ : normalRadius_;
+        // A note the long note being placed would replace is faded.
         const float alpha = mode.Replacing(n.sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
-        const auto faded = [alpha](Color color) {
-            color.alpha *= alpha;
-            return color;
-        };
         if (state.SelectedNoteIds().contains(n.sourceOrder))
             canvas.Box({point->x - radius - halo, point->y - radius - halo, (radius + halo) * 2, (radius + halo) * 2},
                        ui_colors::theme::Sun, radius + halo);
-        canvas.Box({point->x - radius - ring, point->y - radius - ring, (radius + ring) * 2, (radius + ring) * 2},
-                   faded(White), radius + ring);
-        canvas.Box({point->x - radius + ring, point->y - radius + ring, (radius - ring) * 2, (radius - ring) * 2},
-                   faded(ColorOf(visual)), radius - ring);
-        if (n.keyType == static_cast<int>(TaikoNoteType::Buzz))
-            canvas.Box({point->x - radius * .2F, point->y - radius * .55F, radius * .4F, radius * 1.1F}, White, 1);
+        mode.Circle(canvas, point->x, point->y, visual, radius, alpha);
         mode.noteHits_.push_back({*point, n.sourceOrder, n.position});
     }
 }
@@ -276,9 +271,9 @@ void TaikoScoreView::DrawHeads(TaikoEditorMode &mode, IEditorModeDrawing &canvas
 void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
                                 std::span<const CompiledPatternNote *const> notes)
 {
-    // Long notes: a bar of the note's height through the cells, a round tail, and tick marks.
+    // Long notes as play draws them (TaikoEditorMode::LongNoteParts): the body through the cells, the tail at the end
+    // (none for the notes play processes in the middle of the screen), and the ticks.
     const auto &timeline = state.Document().Timeline();
-    const float zoom = view_.Zoom();
     // Borrowed from `notes`, which outlive this call.
     const PatternNote *head{};
     for (const auto *compiled : notes)
@@ -291,73 +286,67 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
         }
         if (n.actionType != 2 || !head || head->keyType != n.keyType)
             continue;
-        const float radius = IsBig(head->keyType) ? bigRadius_ : normalRadius_;
-        const float thickness = radius * 2 * .82F;
-        auto color = ColorOf(TaikoEditorMode::VisualTool(*head));
-        color.alpha *= mode.Replacing(head->sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
-        DrawBar(canvas, timeline, head->position, n.position, thickness, color, head->sourceOrder, mode);
-        const bool focus = LookOf(head->keyType).focus;
-        if (const auto tail = PointOf(timeline, n.position); tail && !focus)
-            canvas.Box({tail->x - thickness * .5F, tail->y - thickness * .5F, thickness, thickness}, color, thickness * .5F);
-        std::vector<Diagnostic> diagnostics;
-        const bool ticked = UsesTickDivision(head->keyType);
-        const auto division = ticked ? ReadPositiveOption(*head, TickDivision, 16, diagnostics) : std::nullopt;
-        if (division)
+        const float diameter = (IsBig(head->keyType) ? bigRadius_ : normalRadius_) * 2;
+        const int visual = TaikoEditorMode::VisualTool(*head);
+        // A note the long note being placed would replace is faded.
+        const float alpha = mode.Replacing(head->sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
+        DrawLongBody(mode, canvas, timeline, {head->position, n.position, visual, diameter, alpha},
+                     head->sourceOrder);
+        if (const auto step = TaikoEditorMode::TickStep(*head))
         {
-            const auto step = Rational{1, static_cast<std::int64_t>(*division)};
-            auto position = timeline.AddWholeNotes(head->position, step);
-            const float dot = 1.8F * zoom;
-            for (int count = 0; position <= n.position && count < 1024; ++count)
+            std::optional<Point> drawn;
+            const auto tickSize = mode.LongNoteTickSize(canvas, visual, diameter);
+            auto position = timeline.AddWholeNotes(head->position, *step);
+            for (int count = 0; position <= n.position && count < TaikoEditorMode::MaximumTicks; ++count)
             {
-                if (const auto tick = PointOf(timeline, position))
+                const auto tick = PointOf(timeline, position);
+                const bool sameRow = tick && drawn && tick->y == drawn->y;
+                const bool crowded = sameRow && std::abs(tick->x - drawn->x) < MinimumNoteTickGap;
+                if (tick && !crowded)
                 {
-                    if (head->keyType == static_cast<int>(TaikoNoteType::Buzz))
-                        canvas.Box({tick->x - 1.2F * zoom, tick->y - thickness * .38F, 2.4F * zoom, thickness * .76F},
-                                   White, 1);
-                    else
-                        canvas.Box({tick->x - dot, tick->y - dot, dot * 2, dot * 2}, White, dot);
+                    mode.LongNoteTick(canvas, tick->x, tick->y, visual, tickSize, alpha);
+                    drawn = tick;
                 }
-                position = timeline.AddWholeNotes(position, step);
+                position = timeline.AddWholeNotes(position, *step);
             }
         }
         head = nullptr;
     }
 }
 
-void TaikoScoreView::DrawBar(IEditorModeDrawing &canvas, const MusicalTimeline &timeline, const MusicalPosition begin,
-                             const MusicalPosition end, const float thickness, const Color color,
-                             const std::optional<std::size_t> hit, TaikoEditorMode &mode)
+void TaikoScoreView::DrawLongBody(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const MusicalTimeline &timeline,
+                                  const LongBody &body, const std::optional<std::size_t> hit)
 {
-    const float edge = Line(1.5F);
-    for (auto m = begin.measure; m <= end.measure; ++m)
+    // Through the cells from begin to end; a body that runs on to the next row has its tail only where it ends, and
+    // the notes play processes in the middle of the screen have none.
+    const bool tail = !LookOf(body.type).focus;
+    for (auto m = body.begin.measure; m <= body.end.measure; ++m)
     {
         const auto *cell = CellAt(m);
         if (!cell)
             continue;
         const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
-        const float from = m == begin.measure ? static_cast<float>(begin.fraction.Value() / length) : 0;
-        const float to = m == end.measure ? static_cast<float>(end.fraction.Value() / length) : 1;
+        const float from = m == body.begin.measure ? static_cast<float>(body.begin.fraction.Value() / length) : 0;
+        const float to = m == body.end.measure ? static_cast<float>(body.end.fraction.Value() / length) : 1;
         const float middle = cell->laneTop + cell->laneHeight * .5F;
-        const Rect body{cell->x0 + cell->width * from, middle - thickness * .5F, cell->width * (to - from), thickness};
-        canvas.Box(body, color);
-        canvas.Box({body.x, body.y, body.width, edge}, {1, 1, 1, .9F * color.alpha});
-        canvas.Box({body.x, body.y + body.height - edge, body.width, edge}, {1, 1, 1, .9F * color.alpha});
+        const float x = cell->x0 + cell->width * from, width = cell->width * (to - from);
+        const bool ends = tail && m == body.end.measure;
+        const float across =
+            mode.LongNoteParts(canvas, x, x + width, middle, body.type, body.diameter, ends, body.alpha);
         if (hit)
-            mode.bodyHits_.push_back({body, *hit});
+            mode.bodyHits_.push_back({{x, middle - across * .5F, width, across}, *hit});
     }
 }
 
 void TaikoScoreView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
                                    const MusicalPosition begin, const MusicalPosition end, const int tool)
 {
+    // The long note's pictures as DrawBodies draws them, faded, and its head.
     const auto &timeline = state.Document().Timeline();
     const float radius = IsBig(tool) ? bigRadius_ : normalRadius_;
-    auto color = ColorOf(tool);
-    color.alpha *= TaikoEditorMode::PlacementAlpha;
-    DrawBar(canvas, timeline, begin, end, radius * 2 * .82F, color, std::nullopt, mode);
-    for (const auto &position : {end, begin})
-        if (const auto point = PointOf(timeline, position))
-            canvas.Box({point->x - radius, point->y - radius, radius * 2, radius * 2}, color, radius);
+    DrawLongBody(mode, canvas, timeline, {begin, end, tool, radius * 2, TaikoEditorMode::PlacementAlpha}, std::nullopt);
+    if (const auto point = PointOf(timeline, begin))
+        mode.Circle(canvas, point->x, point->y, tool, radius, TaikoEditorMode::PlacementAlpha);
 }
 
 void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state)
