@@ -245,8 +245,9 @@ void EditorTransport::ShowMarks(const EditorWorkspace &state)
     };
     const float middle = size.height * .5F;
     for (const auto &[from, to] : HighlightSpans(state.Document(), Microseconds(end)))
-        visual.AddRectangle({x(from), middle - BandDrop - BandHeight, std::max(ShortestBand, x(to) - x(from)), BandHeight},
-                            HighlightBand, 0);
+        visual.AddRectangle(
+            {x(from), middle - BandDrop - BandHeight, std::max(ShortestBand, x(to) - x(from)), BandHeight},
+            HighlightBand, 0);
     // The rows from the bottom up: a higher row's tick stands over a lower one's.
     const auto choices = state.Mode().SoundChoices(*texts_);
     const auto marks = ChangeMarks(state.Document(), theme_->Compose(), choices);

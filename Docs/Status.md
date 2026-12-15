@@ -52,7 +52,7 @@ gh pr list -R 4dblackhole/PhantomCore
 - 음원·채보 해시 검증.
 - [랭크 콘텐츠 제안](Design/Proposals/RankedContent.md).
 - UI의 작은 남은 항목: [UI 리디자인](Design/UI.md)과 [SongSelect](Features/SongSelect.md)의 "미구현" 표시.
-- 진행 중: 에디터를 [시안의 배치](Design/UI.md#차트-에디터)로 바꾼다. 남은 것: 목록의 새 모양, 효과 묶음 행,
+- 진행 중: 에디터를 [시안의 배치](Design/UI.md#차트-에디터)로 바꾼다. 남은 것: 효과 묶음 행,
   경계 끌기와 행 순서, 도구 막대, Score의 확대·스크롤, 플레이 부품을 쓰는 Preview.
   Curves·Find 창은 아직 빌드마다 다시 그리는 방식이다.
 - 사용자가 뒤로 미룬 것:

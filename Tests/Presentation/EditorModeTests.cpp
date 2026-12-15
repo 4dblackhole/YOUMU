@@ -15,6 +15,7 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
 #include "EditorScene/Submodules/ComposeAutomationTrack.h"
+#include "EditorScene/Submodules/EditorChangeMarks.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
@@ -2705,6 +2706,49 @@ namespace
                   << elapsed << " ms." << std::endl;
     }
 
+    // The marks the list, the strip and the timeline share (EditorChangeMarks): every change once, in its row, with
+    // its kind's colour; Highlight's spans from each On to the next Off, the last one open to the end.
+    void TestChangeMarks(const BuiltInAssets &assets)
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        pattern.timing = {{{2, {}}, TimingDirectiveType::Bpm, 180}};
+        EffectDocument effects;
+        effects.hitSounds["1"] = "pop.wav";
+        const auto zone = [](const std::int64_t measure, const bool on) {
+            EffectCommand command;
+            command.position = {measure, {}};
+            command.kind = MakeEffectKind(EffectCommandType::Highlight);
+            command.beginValue = command.endValue = on ? 1 : 0;
+            command.curve = AutomationCurve::Step;
+            return command;
+        };
+        effects.commands = {zone(1, true), zone(3, false), zone(5, true)};
+        effects.hitSoundChanges = {{{4, {}}, "1", 2}};
+        const ChartEditor document(pattern, effects);
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto &looks = themeOwner->Compose();
+        const std::array<EditorSoundChoice, 2> choices{EditorSoundChoice{1, L"Don", L"Don"},
+                                                       EditorSoundChoice{2, L"Kat", L"Kat"}};
+        const auto marks = ChangeMarks(document, looks, choices);
+        const auto same = [](const Color a, const Color b) {
+            return std::array{a.red, a.green, a.blue, a.alpha} == std::array{b.red, b.green, b.blue, b.alpha};
+        };
+        Check(marks.size() == 5 && marks[0].row == EditorPanel::Timing && same(marks[0].color, looks.kinds.bpm),
+              "The timing directive is the first mark, in the BPM colour.");
+        Check(marks[1].row == EditorPanel::Zones && same(marks[1].color, looks.zoneColors[1]) &&
+                  marks[4].row == EditorPanel::HitSounds && marks[4].index == 3 &&
+                  same(marks[4].color, looks.kinds.kat),
+              "Zones take their zone colour; a hit sound change follows the commands with its key's colour.");
+        const auto end = document.Timeline().Compile({8, {}});
+        const auto spans = HighlightSpans(document, end);
+        Check(spans.size() == 2 && spans[0].first == document.Timeline().Compile({1, {}}) &&
+                  spans[0].second == document.Timeline().Compile({3, {}}) && spans[1].second == end,
+              "Highlight is on from each On to the next Off, the last one to the end.");
+        std::cout << "Change marks: rows, colours and Highlight spans passed." << std::endl;
+    }
+
     // A long body selected in either view resolves its head and keeps the audio cursor.
     void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
@@ -2798,6 +2842,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestInspectorAcrossViews(assets, catalogs);
     TestLongBodySelection(assets, catalogs);
     TestNotePanel(assets, catalogs);
+    TestChangeMarks(assets);
     TestBalloonColors(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
