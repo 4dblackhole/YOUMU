@@ -29,6 +29,8 @@ namespace editor_layout
     // axis (ruler, lane and the chosen effect row's graph) and the chosen row's list. Score folds Preview: the
     // Inspector stands under the tools and the score takes the rest.
     inline constexpr float SideWidth = 288, SidePadding = 8, ScoreToolsHeight = 248;
+    // The score's strip at its right: the scroll rail over the two zoom buttons, as tall as it is wide.
+    inline constexpr float ScoreStripWidth = 24;
     inline constexpr float PreviewMaximumWidth = 704;
     // The tools: the mode's strip over the Beat rows and the Line break button.
     inline constexpr float ToolStripHeight = 52, ToolStripPadding = 4, ToolButtonWidth = 40;
@@ -64,7 +66,8 @@ namespace editor_layout
         // Realtime: Preview's column and the 16:9 picture centred in it; the heads' column beside the ruler, the lane
         // and the graph; the list beside the graph.
         PhantomCore::Rect previewColumn, preview, heads, ruler, lane, graph, list;
-        PhantomCore::Rect score;
+        // Score: the score and the strip at its right.
+        PhantomCore::Rect score, scoreStrip;
         [[nodiscard]] constexpr PhantomCore::Rect LaneNotes() const noexcept
         {
             return {lane.x, lane.y + LaneCaptionHeight, lane.width, LaneNotesHeight};
@@ -110,7 +113,8 @@ namespace editor_layout
         ComposePlaces at;
         at.tools = {0, BodyTop, SideWidth, ScoreToolsHeight};
         at.inspector = {0, BodyTop + ScoreToolsHeight, SideWidth, BodyHeight - ScoreToolsHeight};
-        at.score = {SideWidth, BodyTop, width - SideWidth, BodyHeight};
+        at.score = {SideWidth, BodyTop, width - SideWidth - ScoreStripWidth, BodyHeight};
+        at.scoreStrip = {width - ScoreStripWidth, BodyTop, ScoreStripWidth, BodyHeight};
         return at;
     }
 

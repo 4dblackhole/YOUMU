@@ -302,6 +302,7 @@ std::optional<EditError> EditorWorkspace::Seek(double milliseconds)
     if (auto failed = playback_.Seek(Microseconds(milliseconds)))
         return EditError{std::move(*failed)};
     timeMs_ = milliseconds;
+    ++seeks_;
     nextZToZero_ = false;
     nextXToMusicEnd_ = false;
     Changed(EditorChange::Time);

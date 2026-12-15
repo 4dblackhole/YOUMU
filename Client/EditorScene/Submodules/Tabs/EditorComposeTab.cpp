@@ -1,8 +1,10 @@
 #include "App/AssetPaths.h"
+#include "Presentation/DisplayText.h"
 #include "../EditorTime.h"
 #include "../EditorTimeAxis.h"
 #include "EditorComposeTab.h"
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <utility>
 using namespace PhantomCore;
@@ -21,6 +23,10 @@ namespace
     constexpr float LineBreakTop = SliderTop + SliderHeight + Pad, LineBreakWidth = 132, LineBreakHeight = 24;
     constexpr float HintTop = LineBreakTop + LineBreakHeight + Pad, HintSize = 12, HintHeight = 50;
     constexpr float PositionInset = 8;
+    // A press that moves this far is a drag (the score's Alt+drag), as the selection drag counts it.
+    constexpr float DragThreshold = 4;
+    // The cursor's row on the score's strip: a gold line inset from the strip's sides.
+    constexpr float StripNowInset = 4, StripNowHeight = 2;
     constexpr Color PanelFill = ui_colors::Rgb(0xF4F8FD);
 
     // The cursor's grid position (the one a step moves from): its measure and the reduced whole-note fraction in it.
@@ -38,7 +44,7 @@ EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, Tex
       hitSounds_(view, state, texts), zones_(view, state, texts),
       channels_{&timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}, visuals_(visuals),
       toolStrip_(view.Skin(), view.Fonts()), chart_(view.Skin(), view.Fonts()), list_(view.Skin(), view.Fonts()),
-      inspectorArt_(view.Skin(), view.Fonts()), preview_(view.Skin(), view.Fonts()),
+      strip_(view.Skin(), view.Fonts()), inspectorArt_(view.Skin(), view.Fonts()), preview_(view.Skin(), view.Fonts()),
       parts_{{EditorRevisionWatch{EditorChange::Mode, EditorChange::Layout},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
                                   EditorChange::Layout, EditorChange::Score, EditorChange::Mode},
@@ -60,6 +66,7 @@ void EditorComposeTab::Initialize(Visual2DNode &editorNode)
     };
     chartNode_ = surface(chart_, "Compose.Chart");
     listNode_ = surface(list_, "Compose.List");
+    stripNode_ = surface(strip_, "Compose.Strip");
     toolsNode_ = surface(toolStrip_, "Compose.Tools");
     InitializeForm(editorNode, "Compose.Form");
     headsNode_ = FormNode().CreateChild("Compose.Heads");
@@ -124,6 +131,14 @@ void EditorComposeTab::DeclareTools()
                                    });
     // Where a variant menu opens: placed over the pressed tool button (OpenToolMenu); it shows nothing.
     tools_.menuAnchor = form.Box({}, {0, 0, 0, 0});
+    // The score's zoom steps under its strip (placed with the strip, PlaceParts).
+    const auto zoom = [&](const std::wstring_view caption, const int direction) {
+        return form.Button({}, std::wstring(caption), looks.toggle, [direction](const EditorActionContext &context) {
+            context.state.Mode().ZoomScoreView(context.state, direction, std::nullopt);
+        });
+    };
+    tools_.zoomIn = zoom(display_text::Plus, 1);
+    tools_.zoomOut = zoom(display_text::Minus, -1);
 }
 
 void EditorComposeTab::Shutdown() noexcept
@@ -137,12 +152,14 @@ void EditorComposeTab::Shutdown() noexcept
     inspectorArtNode_.Reset();
     inspectorNode_.Reset();
     tools_ = {};
-    for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &inspectorArt_})
+    for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_})
         surface->Detach();
     preview_.Shutdown();
     toolsNode_.Reset();
     chartNode_.Reset();
     listNode_.Reset();
+    stripNode_.Reset();
+    scoreDrag_.reset();
     EditorFormTab::Shutdown();
 }
 
@@ -156,7 +173,7 @@ void EditorComposeTab::Resize()
         inspectorNode_->SetBounds({0, 0, size.width, size.height});
         // A surface's node stands at the middle of its space.
         inspectorArtNode_->SetBounds({size.width * .5F, size.height * .5F, 0, 0});
-        for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &inspectorArt_})
+        for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_})
             surface->SetSpace({frame_.width, layout::Height}, PixelScale());
         // The Inspector's controls stand at its right edge, which the width moves.
         inspector_->Reset();
@@ -172,6 +189,15 @@ void EditorComposeTab::PlaceParts()
     const bool realtime = state_->Score().View() == ComposeView::Realtime;
     chartNode_->SetClipRect(chart_.ToNode(realtime ? places.TimeAxis() : places.score));
     listNode_->SetVisible(realtime);
+    stripNode_->SetVisible(!realtime);
+    const Rect &strip = places.scoreStrip;
+    const float step = layout::ScoreStripWidth;
+    FormOf().Place(tools_.zoomIn, {strip.x, strip.y + strip.height - step * 2, step, step});
+    FormOf().Place(tools_.zoomOut, {strip.x, strip.y + strip.height - step, step, step});
+    FormOf().SetVisible(tools_.zoomIn, !realtime);
+    FormOf().SetVisible(tools_.zoomOut, !realtime);
+    if (realtime)
+        scoreDrag_.reset();
     preview_.SetVisible(realtime);
     if (realtime)
         preview_.Place(chart_.ToNode(places.previewColumn), chart_.ToNode(places.preview), PixelScale());
@@ -183,17 +209,20 @@ void EditorComposeTab::Show(const bool current)
     EditorFormTab::Show(current);
     if (chartNode_ == nullptr)
         return;
-    for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get()})
+    for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get(), stripNode_.Get()})
         node->SetVisible(current);
     preview_.SetVisible(current);
     if (!current)
+    {
         CloseToolMenu();
+        scoreDrag_.reset();
+    }
 }
 
 void EditorComposeTab::BuildFailed() noexcept
 {
     EditorFormTab::BuildFailed();
-    for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get()})
+    for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get(), stripNode_.Get()})
         node->SetVisible(false);
     preview_.SetVisible(false);
     // A part whose redraw was cut short starts again at the next build.
@@ -217,19 +246,26 @@ void EditorComposeTab::Build()
     const float width = frame_.width;
     const auto redraw = [&](const Part part, EditorSurface &surface, const auto &draw) {
         if (!parts_.Moved(part, revisions, texts, width))
-            return;
+            return false;
         surface.Begin();
         view_.DrawInto(surface, draw);
         surface.End();
+        return true;
     };
     const bool realtime = state_->Score().View() == ComposeView::Realtime;
     redraw(Part::Tools, toolStrip_, [this] { DrawToolStrip(); });
-    redraw(Part::Chart, chart_, [&] {
+    const bool chartDrawn = redraw(Part::Chart, chart_, [&] {
         if (realtime)
             DrawTimeAxis();
         else
             state_->Mode().DrawChart(view_, *state_, *texts_);
     });
+    // The strip shows the scroll the score's draw left, and the thumb's look under the pointer.
+    if (!realtime && (chartDrawn || thumb_ != drawnThumb_))
+    {
+        DrawStrip();
+        ShowZoom();
+    }
     if (realtime)
     {
         redraw(Part::List, list_, [this] { Row().DrawList(view_.Places().list); });
@@ -371,9 +407,17 @@ void EditorComposeTab::UpdateTypingKeys(const InputState &input)
 
 void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool control)
 {
-    // Over the list the wheel scrolls it; elsewhere Ctrl changes the realtime spacing.
+    // Over the list the wheel scrolls it; elsewhere Ctrl changes the realtime spacing. On the score's strip it scrolls
+    // the score a row; Ctrl over the score zooms it at the pointer. Elsewhere it steps the cursor a grid division.
     const Rect &list = view_.Places().list;
-    if (point && list.Contains(*point))
+    const bool score = state_->Score().View() == ComposeView::Score;
+    const auto scroll = score ? state_->Mode().ScoreScroll() : std::nullopt;
+    const bool onScore = score && point && view_.Places().score.Contains(*point);
+    if (scroll && point && view_.Places().scoreStrip.Contains(*point))
+        state_->Mode().ScrollScoreView(*state_, scroll->offset + scroll->row * direction);
+    else if (control && onScore)
+        state_->Mode().ZoomScoreView(*state_, -direction, point);
+    else if (point && list.Contains(*point))
     {
         const std::size_t size = Row().ListSize();
         state_->ScrollList(direction, size - std::min(size, layout::VisibleListRows(list.height)));
@@ -386,6 +430,8 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
 
 bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
 {
+    if (UpdateScoreView(input, point))
+        return true;
     if (state_->Mode().UpdateScoreSelection(*state_, point, !input.IsMouseButtonDown(MouseButton::Left)))
         return true;
     const bool pressed = input.WasMouseButtonPressed(MouseButton::Right);
@@ -509,4 +555,124 @@ std::optional<EditorAction> EditorComposeTab::ActionAt(const Point point) const
     if (auto action = realtime ? list_.ActionAt(point) : std::nullopt)
         return action;
     return chart_.ActionAt(point);
+}
+
+Rect EditorComposeTab::StripRail() const
+{
+    const Rect &strip = view_.Places().scoreStrip;
+    return {strip.x, strip.y, strip.width, std::max(0.0F, strip.height - layout::ScoreStripWidth * 2)};
+}
+
+Rect EditorComposeTab::StripThumb(const EditorScoreScroll &scroll, const Rect rail, const ScrollbarStyle &style)
+{
+    // As the engine's scrollbar: the share of the content in view, never shorter than its minimum, centred bar.
+    const double shown = scroll.content > 0 ? std::min(1.0, scroll.view / scroll.content) : 1.0;
+    const float length = std::max(std::min(style.minimumThumbLength, rail.height), rail.height * static_cast<float>(shown));
+    const double hidden = scroll.content - scroll.view;
+    const double share = hidden > 0 ? std::clamp(scroll.offset / hidden, 0.0, 1.0) : 0.0;
+    const float bar = rail.width * style.barRatio;
+    return {rail.x + (rail.width - bar) * .5F, rail.y + (rail.height - length) * static_cast<float>(share), bar, length};
+}
+
+void EditorComposeTab::DrawStrip()
+{
+    drawnThumb_ = thumb_;
+    strip_.Begin();
+    const auto scroll = state_->Mode().ScoreScroll();
+    const auto &style = view_.Theme().Scrollbar(ScrollAxis::Vertical).style;
+    const Rect rail = StripRail();
+    if (scroll && rail.height > 0)
+    {
+        const Rect thumb = StripThumb(*scroll, rail, style);
+        strip_.Box({thumb.x, rail.y, thumb.width, rail.height}, style.rail);
+        ControlState look = thumb_.hovered ? ControlState::Hovered : ControlState::Normal;
+        if (thumb_.held)
+            look = ControlState::Pressed;
+        strip_.Box(thumb, style.thumb.ColorFor(look));
+        // The cursor's row on the rail.
+        const double at = scroll->content > 0 ? std::clamp(scroll->current / scroll->content, 0.0, 1.0) : 0.0;
+        const float y = rail.y + rail.height * static_cast<float>(at);
+        strip_.Box({rail.x + StripNowInset, y - StripNowHeight * .5F, rail.width - StripNowInset * 2, StripNowHeight},
+                   theme::Sun);
+    }
+    strip_.End();
+}
+
+void EditorComposeTab::ShowZoom()
+{
+    const auto scroll = state_->Mode().ScoreScroll();
+    FormOf().SetEnabled(tools_.zoomIn, scroll && scroll->zoomIn);
+    FormOf().SetEnabled(tools_.zoomOut, scroll && scroll->zoomOut);
+}
+
+bool EditorComposeTab::UpdateScoreView(const InputState &input, const Point point)
+{
+    const bool score = state_->Score().View() == ComposeView::Score;
+    const auto scroll = score ? state_->Mode().ScoreScroll() : std::nullopt;
+    const auto &style = view_.Theme().Scrollbar(ScrollAxis::Vertical).style;
+    const Rect rail = StripRail();
+    const auto thumbAt = [&](const EditorScoreScroll &shown) {
+        const Rect thumb = StripThumb(shown, rail, style);
+        return Rect{rail.x, thumb.y, rail.width, thumb.height};
+    };
+    // The thumb under the pointer at grab: the view's top that puts it there.
+    const auto dragTo = [&](const float grab) {
+        const Rect thumb = thumbAt(*scroll);
+        const float travel = rail.height - thumb.height;
+        const double share = travel > 0 ? std::clamp((point.y - grab - rail.y) / travel, 0.0F, 1.0F) : 0.0;
+        state_->Mode().ScrollScoreView(*state_, share * std::max(0.0, scroll->content - scroll->view));
+    };
+    const ThumbState before = thumb_;
+    thumb_.hovered = scroll.has_value() && thumbAt(*scroll).Contains(point);
+    thumb_.held = false;
+    bool used = false;
+    if (scoreDrag_)
+    {
+        ScoreDrag &drag = *scoreDrag_;
+        if (drag.rail && scroll)
+            dragTo(drag.grab);
+        if (!drag.rail)
+        {
+            drag.moved |= std::hypot(point.x - drag.start.x, point.y - drag.start.y) >= DragThreshold;
+            if (drag.moved)
+                state_->Mode().PanScoreView(*state_, {point.x - drag.last.x, point.y - drag.last.y});
+            drag.last = point;
+        }
+        thumb_.held = drag.rail;
+        if (!input.IsMouseButtonDown(MouseButton::Left))
+        {
+            const ScoreDrag ended = *std::exchange(scoreDrag_, std::nullopt);
+            thumb_.held = false;
+            // An Alt press that did not move picks the note there, as Alt+click does on the lane.
+            if (!ended.rail && !ended.moved)
+            {
+                if (state_->InspectedRow())
+                    state_->ClosePanel();
+                state_->Mode().ToggleScoreNote(*state_, ended.start);
+            }
+        }
+        used = true;
+    }
+    else if (scroll && input.WasMouseButtonPressed(MouseButton::Left))
+    {
+        const bool alt = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
+        if (alt && view_.Places().score.Contains(point))
+        {
+            scoreDrag_ = ScoreDrag{false, point, point};
+            used = true;
+        }
+        else if (rail.Contains(point))
+        {
+            // On the thumb the grab point stays under the pointer; elsewhere on the rail the thumb's middle comes to it.
+            const Rect thumb = thumbAt(*scroll);
+            const float grab = thumb.Contains(point) ? point.y - thumb.y : thumb.height * .5F;
+            scoreDrag_ = ScoreDrag{true, point, point, grab};
+            thumb_.held = true;
+            dragTo(grab);
+            used = true;
+        }
+    }
+    if (thumb_ != before)
+        state_->RequestRedraw();
+    return used;
 }

@@ -608,6 +608,7 @@
   <ItemGroup><ClCompile Include="EditorScene\Submodules\EditorFindDialog.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorSelection.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorLayout.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoScoreViewport.h" /></ItemGroup>
   <ItemGroup>
     <ClInclude Include="Presentation\EditableList.h" />
     <ClInclude Include="Presentation\UiListDialog.h" />

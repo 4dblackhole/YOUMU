@@ -24,4 +24,43 @@ namespace taiko_editor_layout
         const std::int64_t full = rowStart + MeasuresPerRow;
         return next == breaks.end() ? full : std::min(full, *next);
     }
+
+    // The rows of the measures between two row starts (the last one shorter when the length is not a multiple).
+    [[nodiscard]] constexpr std::int64_t ScoreRowsIn(const std::int64_t measures) noexcept
+    {
+        return (measures + MeasuresPerRow - 1) / MeasuresPerRow;
+    }
+
+    // The number of the score row holding a measure, the first row 0. One step per system break, not per row.
+    inline std::int64_t ScoreRowIndex(std::span<const std::int64_t> breaks, const std::int64_t measure)
+    {
+        std::int64_t rows = 0, start = 0;
+        for (const std::int64_t next : breaks)
+        {
+            if (next > measure)
+                break;
+            if (next <= start)
+                continue;
+            rows += ScoreRowsIn(next - start);
+            start = next;
+        }
+        return rows + (measure - start) / MeasuresPerRow;
+    }
+
+    // The first measure of score row `row` (ScoreRowIndex's inverse).
+    inline std::int64_t ScoreRowMeasure(std::span<const std::int64_t> breaks, std::int64_t row)
+    {
+        std::int64_t start = 0;
+        for (const std::int64_t next : breaks)
+        {
+            if (next <= start)
+                continue;
+            const std::int64_t rows = ScoreRowsIn(next - start);
+            if (row < rows)
+                break;
+            row -= rows;
+            start = next;
+        }
+        return start + row * MeasuresPerRow;
+    }
 } // namespace taiko_editor_layout
