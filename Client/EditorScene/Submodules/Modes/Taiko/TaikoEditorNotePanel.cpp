@@ -168,12 +168,15 @@ void TaikoEditorNotePanel::DeclareKinds(const Lent &lent, const Rect body, const
             tools.push_back(tool.id);
     const float width = KindWidth * static_cast<float>(tools.size()) + KindsGap * static_cast<float>(tools.size() - 1);
     const Rect row{body.x + body.width - width, body.y, width, RowHeight};
-    note_.kind = lent.form.Choice(row, std::vector<std::wstring>(tools.size()), [this, lent, tools](const std::size_t index) {
-        inspector_.Form().tool = tools[index];
-        ShowNote(lent);
-    });
+    note_.kind = lent.form.Choice(row, std::vector<std::wstring>(tools.size()),
+                                  [this, lent, tools](const std::size_t index)
+                                  {
+                                      inspector_.Form().tool = tools[index];
+                                      ShowNote(lent);
+                                  });
     for (std::size_t i = 0; i < tools.size(); ++i)
-        kinds_.push_back({{row.x + (KindWidth + KindsGap) * static_cast<float>(i), row.y, KindWidth, RowHeight}, tools[i]});
+        kinds_.push_back(
+            {{row.x + (KindWidth + KindsGap) * static_cast<float>(i), row.y, KindWidth, RowHeight}, tools[i]});
 }
 
 void TaikoEditorNotePanel::DeclarePosition(const Lent &lent, const Row &row, std::string Draft::*measure,
@@ -241,11 +244,11 @@ void TaikoEditorNotePanel::DeclareNote(const Lent &lent, const Rect body, const 
         y += RowHeight;
         return row;
     };
-    DeclarePosition(lent, next(lent.catalog.Get("Editor.position")), &Draft::startMeasure, &Draft::startBeat, note_.startMeasure,
-                    note_.startBeat, note_.startTime);
+    DeclarePosition(lent, next(lent.catalog.Get("Editor.position")), &Draft::startMeasure, &Draft::startBeat,
+                    note_.startMeasure, note_.startBeat, note_.startTime);
     if (const Tool *known = Find(tool); known != nullptr && FindTaikoNote(static_cast<int>(known->note))->longNote)
-        DeclarePosition(lent, next(lent.catalog.Get("Editor.areaEnd")), &Draft::endMeasure, &Draft::endBeat, note_.endMeasure,
-                        note_.endBeat, note_.endTime);
+        DeclarePosition(lent, next(lent.catalog.Get("Editor.areaEnd")), &Draft::endMeasure, &Draft::endBeat,
+                        note_.endMeasure, note_.endBeat, note_.endTime);
     if (UsesHitCount(tool))
         DeclareHits(lent, next(text.hitCount));
     if (UsesTickDivision(tool))
@@ -384,8 +387,8 @@ void TaikoEditorNotePanel::DeclareCounts(const Lent &lent, const Rect body, cons
                        y + CountRowHeight * static_cast<float>(i / 2), column, CountRowHeight};
         static_cast<void>(lent.form.Label(row, std::wstring(text.toolVariants[i]),
                                           CaptionLook(Present(theme::InkSoft, present))));
-        counts_.kinds[i] =
-            lent.form.Label(row, L"", {ValueSize, Present(theme::Ink, present), ValueWeight, TextAlignment::Trailing, true});
+        counts_.kinds[i] = lent.form.Label(
+            row, L"", {ValueSize, Present(theme::Ink, present), ValueWeight, TextAlignment::Trailing, true});
     }
     y += CountRowHeight * static_cast<float>((Tools.size() + 1) / 2) + Gap;
     if (shape.what != What::Chart)
