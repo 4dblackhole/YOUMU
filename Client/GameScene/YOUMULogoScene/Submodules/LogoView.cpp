@@ -21,7 +21,7 @@ void LogoView::Initialize(const EngineServices &services)
     // FixedHeight keeps the title measured against a 720-unit vertical
     // reference while expanding the logical width for wider screens.
     canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
-        {{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight});
+        {logo_ui::ReferenceSize, CanvasScaleMode::FixedHeight});
     auto *const canvas = canvasHandle_.Get();
     if (canvas == nullptr)
     {

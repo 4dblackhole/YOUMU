@@ -37,7 +37,7 @@ class PlaySessionLoader final
             {
                 opened = Open(request, stop);
             }
-            catch (const std::exception &error)
+            catch (const std::exception &error) // style-allow(catch): the chart and effect code still throws on broken files; this is the one place that turns it into the failure text.
             {
                 opened = std::string(error.what());
             }
