@@ -122,7 +122,7 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorLaneHead.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorPreviewPane.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
-    <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
+    <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>
@@ -160,7 +160,7 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorLaneHead.h"><Filter>EditorScene\Submodules\Tabs</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorPreviewPane.h"><Filter>EditorScene\Submodules\Tabs</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\IComposeChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
-    <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
+    <ClInclude Include="EditorScene\Submodules\ComposeAutomationTrack.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.h"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClInclude>
@@ -425,7 +425,9 @@
   <ItemGroup><ClInclude Include="Texts\EditorScene\Taiko\TaikoEditorTexts.h"><Filter>Texts\EditorScene\Taiko</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorPlacement.h"><Filter>EditorScene\Submodules\Modes\Taiko</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteInspector.h"><Filter>EditorScene\Submodules\Modes\Taiko</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.h"><Filter>EditorScene\Submodules\Modes\Taiko</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteInspector.cpp"><Filter>EditorScene\Submodules\Modes\Taiko</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.cpp"><Filter>EditorScene\Submodules\Modes\Taiko</Filter></ClCompile></ItemGroup>
   <ItemGroup>
     <Filter Include="GameScene\ResultScene" />
     <Filter Include="GameScene\ResultScene\Submodules" />

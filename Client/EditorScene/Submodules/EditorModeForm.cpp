@@ -41,6 +41,34 @@ EditorFormId EditorModeForm::Button(const Rect rect, std::wstring text, Click cl
     return form_->Button(rect, std::move(text), look, [click = std::move(click)](const EditorActionContext &) { click(); });
 }
 
+EditorFormId EditorModeForm::PanelButton(const Rect rect, std::wstring text, const bool primary, Click click)
+{
+    const auto &looks = theme_->Compose();
+    return form_->Button(rect, std::move(text), primary ? looks.toggleOn : looks.toggle,
+                         [click = std::move(click)](const EditorActionContext &) { click(); });
+}
+
+void EditorModeForm::SetLit(const Id id, const bool lit)
+{
+    const auto &looks = theme_->Compose();
+    form_->SetLook(id, lit ? looks.toggleOn : looks.toggle);
+}
+
+std::string EditorModeForm::Typed(const Id id) const
+{
+    return editor_ui::Utf8(form_->Typed(id));
+}
+
+void EditorModeForm::OnTyped(Click typed)
+{
+    form_->OnTyped([typed = std::move(typed)](const EditorActionContext &) { typed(); });
+}
+
+void EditorModeForm::OnSubmitted(Click submitted)
+{
+    form_->OnSubmitted([submitted = std::move(submitted)](const EditorActionContext &) { submitted(); });
+}
+
 EditorFormId EditorModeForm::Switch(const Rect row, std::wstring caption, std::function<void(bool)> toggle)
 {
     return form_->Switch(row, std::move(caption),
@@ -50,6 +78,6 @@ EditorFormId EditorModeForm::Switch(const Rect row, std::wstring caption, std::f
 EditorFormId EditorModeForm::Choice(const Rect row, std::vector<std::wstring> options,
                                     std::function<void(std::size_t)> choose)
 {
-    return form_->Choice(row, std::move(options), theme_->CompactTabs(),
+    return form_->Choice(row, std::move(options), theme_->Compose().segments,
                         [choose = std::move(choose)](const EditorActionContext &, const std::size_t index) { choose(index); });
 }

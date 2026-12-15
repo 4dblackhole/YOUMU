@@ -16,6 +16,7 @@
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
+#include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorTestInput.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
@@ -1139,10 +1140,12 @@ namespace
                 throw std::runtime_error("The Inspector has the button.");
             PressNode(canvas, view, input, audio, *button);
         };
-        Check(!inspector->IsVisible() && state.Row() == EditorPanel::Timing,
-              "Compose opens on the notes with Timing chosen.");
+        const std::wstring notesCaption(texts.Get("Editor.channelNotes"));
+        Check(NodeWithText(*inspector, "Label", notesCaption) != nullptr && state.Row() == EditorPanel::Timing,
+              "Compose opens on the notes, counted in the Inspector, with Timing chosen.");
         pressHead(EditorPanel::Volume);
-        Check(state.Panel() == EditorPanel::Volume && state.Row() == EditorPanel::Volume && inspector->IsVisible(),
+        Check(state.Panel() == EditorPanel::Volume && state.Row() == EditorPanel::Volume &&
+                  NodeWithText(*inspector, "Label", notesCaption) == nullptr,
               "A press on a head chooses the row and shows its form.");
         pressHead(EditorPanel::Volume);
         Check(state.Panel() == EditorPanel::Volume, "Another press keeps the chosen row.");
@@ -1291,7 +1294,8 @@ namespace
 
         // A press on the lane gives the Inspector to the notes and keeps the chosen row; Delete then acts on notes.
         pressAt(places.lane.x + places.lane.width - 40, places.lane.y + 50);
-        Check(!state.InspectedRow() && state.Row() == EditorPanel::Timing && !inspector->IsVisible(),
+        Check(!state.InspectedRow() && state.Row() == EditorPanel::Timing &&
+                  NodeWithText(*inspector, "Label", notesCaption) != nullptr,
               "A press on the lane goes back to the notes and keeps the row.");
 
         // Every row's form at once, three hundred times: the nodes come back to the same count.
@@ -1317,6 +1321,63 @@ namespace
             << "Effect rows: heads, five list rows, select, Add, Apply, Delete, wheel end, clocks, curve, notes, own "
                "redraws passed; 300 row changes "
             << elapsed << " ms." << std::endl;
+    }
+
+    // The note Inspector's engine controls: typing in the hits field turns Apply on at once, ↑ steps the count
+    // typed, Enter applies it and Apply goes off again; Escape puts the note's value back.
+    void TestNoteInspector(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                           AudioSystem &audio, const TextCatalog &texts)
+    {
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        Accept(state.AddNote({40, {}}, 11, MusicalPosition{40, {1, 2}}));
+        const auto roll = [&]
+        { return *state.Document().FindNote(state.Document().Pattern().notes.back().sourceOrder); };
+        const std::array ids{roll().head.note.sourceOrder};
+        state.SelectNotes(ids);
+        view.Build();
+        const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
+        const auto key = [&](const std::uint16_t pressed) {
+            InputStateTestAccess::EditKey(input, pressed);
+            frame();
+            InputStateTestAccess::Reset(input);
+            frame();
+        };
+        auto *inspector = FindNode(canvas.Root(), "Compose.Inspector");
+        if (inspector == nullptr)
+            throw std::runtime_error("The Inspector is missing.");
+        std::vector<Visual2DNode *> boxes;
+        for (const auto &child : inspector->Children())
+            if (child->Name() == "Field.Box")
+                boxes.push_back(child.get());
+        Check(boxes.size() == 6, "A roll has six fields: two positions, the hits and the hit sound.");
+        auto *apply = NodeWithText(*inspector, "Button", TaikoEditor(texts).apply);
+        if (apply == nullptr)
+            throw std::runtime_error("The Inspector has Apply.");
+        Check(!apply->IsEnabled(), "Apply waits for a change.");
+        auto &hits = *boxes[4]->Children().back()->GetComponent<TextFieldComponent>();
+        PressNode(canvas, view, input, audio, *boxes[4]);
+        Check(hits.HasKeyboardFocus(), "A press puts the keyboard in the hits field.");
+        hits.SetText(L"5");
+        frame();
+        Check(apply->IsEnabled(), "Typing turns Apply on before anything is committed.");
+        key(VK_UP);
+        Check(hits.Text() == L"6", "↑ steps the typed count.");
+        key(VK_RETURN);
+        Check(roll().head.note.extraData == std::vector<std::string>{"HitCount=6"} && !apply->IsEnabled(),
+              "Enter applies the count, and Apply goes off.");
+        // Escape while typing gives the field the note's value back.
+        PressNode(canvas, view, input, audio, *boxes[4]);
+        hits.SetText(L"9");
+        frame();
+        key(VK_ESCAPE);
+        Check(hits.Text() == L"6" && !apply->IsEnabled(), "Escape puts the note's count back.");
+        state.Undo();
+        state.Undo();
+        state.SelectNotes({});
+        view.Build();
+        std::cout << "Note Inspector: typing, Up, Enter applies, Escape passed." << std::endl;
     }
 
     // Curves over the Metadata tab: the scrim stands above the tab's form, so its fields and buttons take no press.
@@ -2085,6 +2146,7 @@ int main(int argc, char** argv)
         TestComposeToolRow(*canvas, view, state, input, audio);
         Accept(state.SetPlaybackRate(1));
         TestEffectRows(*canvas, view, state, input, audio, texts);
+        TestNoteInspector(*canvas, view, state, input, audio, texts);
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {
             state.SelectTab(EditorTab::Compose);
