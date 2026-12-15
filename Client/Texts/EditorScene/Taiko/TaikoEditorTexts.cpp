@@ -21,15 +21,11 @@ TaikoEditorTextSet TaikoEditor(const TextCatalog &texts)
             texts.Get("TaikoEditor.hits"),
             texts.Get("TaikoEditor.tickInterval"),
             texts.Get("TaikoEditor.beats"),
-            texts.Get("TaikoEditor.noteInfo"),
-            texts.Get("TaikoEditor.startPosition"),
-            texts.Get("TaikoEditor.endPosition"),
             texts.Get("TaikoEditor.hitCount"),
+            texts.Get("TaikoEditor.autoHits"),
             texts.Get("TaikoEditor.tickDivision"),
             texts.Get("TaikoEditor.hitSound"),
+            texts.Get("TaikoEditor.speed"),
             texts.Get("TaikoEditor.apply"),
-            texts.Get("TaikoEditor.resetDraft"),
-            texts.Get("TaikoEditor.tickCount"),
-            texts.Get("TaikoEditor.measure"),
-            texts.Get("TaikoEditor.beatPosition")};
+            texts.Get("TaikoEditor.resetDraft")};
 }

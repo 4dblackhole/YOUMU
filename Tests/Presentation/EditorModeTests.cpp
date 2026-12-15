@@ -10,10 +10,11 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteLook.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
+#include "Presentation/DisplayText.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorPlacement.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
-#include "EditorScene/Submodules/Tabs/Channels/ComposeAutomationTrack.h"
+#include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
@@ -158,7 +159,7 @@ namespace
         if (refused)
             throw std::runtime_error("Save was refused.");
     }
-    class RecordingCanvas final : public IEditorModeCanvas
+    class RecordingCanvas final : public IEditorModeDrawing
     {
       public:
         std::vector<Rect> rectangles;
@@ -212,12 +213,174 @@ namespace
             images.push_back(path);
             imageRectangles.push_back(rect);
         }
-        void Button(Rect, std::wstring text, std::function<void()> action, bool selected) override
+        void Region(Rect, std::function<void()> action) override
         {
             actions.push_back(std::move(action));
-            selectedButtons.push_back(selected);
-            buttonLabels.push_back(text);
-            labels.push_back(std::move(text));
+            selectedButtons.push_back(false);
+            buttonLabels.emplace_back();
+            labels.emplace_back();
+        }
+    };
+
+    // A mode's form as the tests see it: every control's text and what pressing, typing or choosing in it runs.
+    class RecordingForm final : public IEditorModeForm
+    {
+      public:
+        struct Item
+        {
+            Rect rect;
+            std::wstring text, placeholder;
+            bool field{}, lit{}, enabled{true};
+            std::optional<std::size_t> chosen;
+            std::size_t options{};
+            std::string typed;
+            Commit commit;
+            Click click;
+            std::function<void(std::size_t)> choose;
+            Step step;
+        };
+        std::vector<Item> items;
+        std::uint64_t generation{1};
+        std::size_t resets{};
+        Click typedListener, submittedListener;
+        // The Inspector of a 16:9 frame at the default divider.
+        EditorModeAreas areas = [] {
+            EditorModeAreas open;
+            open.inspector = Rect{1000, 44, 272, 344};
+            return open;
+        }();
+        [[nodiscard]] EditorModeAreas Areas() const override { return areas; }
+        [[nodiscard]] bool Holds(const Id id) const override
+        {
+            return id.generation == generation && id.index < items.size();
+        }
+        Id Add(Item item)
+        {
+            items.push_back(std::move(item));
+            return {items.size() - 1, generation};
+        }
+        Id Label(const Rect rect, std::wstring text, const EditorFormText &) override
+        {
+            return Add({.rect = rect, .text = std::move(text)});
+        }
+        Id Field(const Rect rect, std::wstring, bool, Commit commit) override
+        {
+            return Add({.rect = rect, .field = true, .commit = std::move(commit)});
+        }
+        Id Value(const Rect rect, std::wstring, const std::wstring &text) override
+        {
+            return Add({.rect = rect, .text = text});
+        }
+        Id Button(const Rect rect, std::wstring text, Click click) override
+        {
+            return Add({.rect = rect, .text = std::move(text), .click = std::move(click)});
+        }
+        Id PanelButton(const Rect rect, std::wstring text, bool, Click click) override
+        {
+            return Add({.rect = rect, .text = std::move(text), .click = std::move(click)});
+        }
+        Id Switch(const Rect row, std::wstring caption, std::function<void(bool)>) override
+        {
+            return Add({.rect = row, .text = std::move(caption)});
+        }
+        Id Choice(const Rect row, std::vector<std::wstring> options, std::function<void(std::size_t)> choose) override
+        {
+            return Add({.rect = row, .options = options.size(), .choose = std::move(choose)});
+        }
+        Item *Find(const Id id) { return Holds(id) ? &items[id.index] : nullptr; }
+        void SetText(const Id id, const std::wstring &text) override
+        {
+            if (Item *item = Find(id))
+            {
+                item->text = text;
+                item->typed = editor_ui::Utf8(text);
+            }
+        }
+        void SetChosen(const Id id, const std::size_t index) override
+        {
+            if (Item *item = Find(id))
+                item->chosen = index;
+        }
+        void SetOn(Id, bool) override {}
+        void SetLit(const Id id, const bool lit) override
+        {
+            if (Item *item = Find(id))
+                item->lit = lit;
+        }
+        void SetPlaceholder(const Id id, const std::wstring &text) override
+        {
+            if (Item *item = Find(id))
+                item->placeholder = text;
+        }
+        void SetStep(const Id id, Step step) override
+        {
+            if (Item *item = Find(id))
+                item->step = std::move(step);
+        }
+        [[nodiscard]] std::string Typed(const Id id) const override
+        {
+            return Holds(id) ? items[id.index].typed : std::string{};
+        }
+        void OnTyped(Click typed) override { typedListener = std::move(typed); }
+        void OnSubmitted(Click submitted) override { submittedListener = std::move(submitted); }
+        void SetVisible(Id, bool) override {}
+        void SetEnabled(const Id id, const bool enabled) override
+        {
+            if (Item *item = Find(id))
+                item->enabled = enabled;
+        }
+        void Place(Id, Rect) override {}
+        void Reset() override
+        {
+            items.clear();
+            ++generation;
+            ++resets;
+            typedListener = submittedListener = nullptr;
+        }
+
+        // The first control showing text; a test fails without one.
+        [[nodiscard]] Item &With(const std::wstring_view text)
+        {
+            const auto found = std::ranges::find(items, text, &Item::text);
+            if (found == items.end())
+                throw std::runtime_error("The form shows the text.");
+            return *found;
+        }
+        [[nodiscard]] bool Shows(const std::wstring_view text) const
+        {
+            return std::ranges::find(items, text, &Item::text) != items.end();
+        }
+        // The fields from the top-left, in the order they were declared.
+        [[nodiscard]] std::vector<Item *> Fields()
+        {
+            std::vector<Item *> found;
+            for (Item &item : items)
+                if (item.field)
+                    found.push_back(&item);
+            return found;
+        }
+        // Typing as the user does: the text changes, then the listeners hear of it; Enter commits and submits.
+        void Type(Item &field, std::string text)
+        {
+            field.typed = std::move(text);
+            if (const Click run = typedListener)
+                run();
+        }
+        void Commit(Item &field)
+        {
+            Check(!field.commit(field.typed).has_value(), "A typed value is taken.");
+        }
+        void Enter(Item &field)
+        {
+            Commit(field);
+            if (const Click run = submittedListener)
+                run();
+        }
+        void Press(Item &item)
+        {
+            Check(item.enabled, "The button is on.");
+            const Click run = item.click;
+            run();
         }
     };
 
@@ -589,7 +752,9 @@ namespace
         Accept(state.PlaceNote({0, {3, 4}}));
         const auto &notes = state.Document().Notes();
         const auto firstId = notes.front().note.sourceOrder, secondId = notes.back().note.sourceOrder;
+        Check(state.SelectedNoteIds() == std::set<std::size_t>{secondId}, "The note placed last is the one selected.");
         state.SelectTool(0);
+        state.SelectNotes({});
         Accept(state.Seek(0));
         RecordingCanvas canvas;
         const auto redraw = [&] { state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean)); };
@@ -939,10 +1104,10 @@ namespace
               "The score must number its measures and mark the cut section without BPM captions.");
         // Beats keep uniform widths: the note at 1/4 of the second measure sits a quarter into it.
         Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * 1.25F, ScoreY}, false));
+        RecordingForm panel;
+        state.Mode().ShowNotePanel(panel, state, catalogs.Get(Language::English));
+        Check(panel.Shows(L"1/4"), "A note at the shortened measure start must select its unchanged source fraction.");
         RecordingCanvas selected;
-        state.Mode().DrawNotePanel(selected, state, catalogs.Get(Language::English));
-        Check(std::ranges::find(selected.labels, L"1/4") != selected.labels.end(),
-              "A note at the shortened measure start must select its unchanged source fraction.");
         state.Mode().CancelInteraction();
         state.SelectNotes({});
         state.DeleteNote(state.Document().Pattern().notes.back().sourceOrder);
@@ -1627,15 +1792,16 @@ Singular: 1/(u-0.1)^2
               "Musical input must use one-based measures, exact whole-note fractions and preserve the paired end.");
         Check(selected.tail->timing == RhythmTime{4'500'000},
               "Musical input must use one-based measures, exact whole-note fractions and preserve the paired end.");
+        const std::array selectedNote{id};
+        state.SelectNotes(selectedNote);
         for (const auto language : {Language::Korean, Language::English})
         {
-            RecordingCanvas panel;
-            inspector.Draw(panel, state, catalogs.Get(language));
-            const auto &text = TaikoEditor(catalogs.Get(language));
-            Check(std::ranges::find(panel.labels, std::wstring(text.beatPosition)) != panel.labels.end() &&
-                      std::ranges::find(panel.labels, L"2250.000 ms") != panel.labels.end() &&
-                      std::ranges::none_of(panel.buttonLabels,
-                                           [](const auto &label) { return label.find(L"ms") != std::wstring::npos; }),
+            RecordingForm panel;
+            state.Mode().ShowNotePanel(panel, state, catalogs.Get(language));
+            const auto fields = panel.Fields();
+            Check(panel.Shows(catalogs.Get(language).Get("Editor.position")) && panel.Shows(L"2250.000 ms") &&
+                      std::ranges::none_of(fields, [](const auto *field)
+                                           { return field->text.find(L"ms") != std::wstring::npos; }),
                   "The inspector must localize musical fields and leave derived milliseconds read-only.");
         }
         // BPM edits recompile time without changing the selected musical source or its IDs.
@@ -1643,8 +1809,7 @@ Singular: 1/(u-0.1)^2
         state.EditTimingForm([&](auto &draft) { draft.fraction = "0/1"; });
         state.EditTimingForm([&](auto &draft) { draft.bpm = "180"; });
         Accept(state.ApplyBpm());
-        RecordingCanvas refreshed;
-        inspector.Draw(refreshed, state, catalogs.Get(Language::English));
+        static_cast<void>(inspector.Read(state.Document()));
         Check(inspector.Form().startMeasure == "2" && inspector.Form().startBeat == "1/8" &&
               state.Document().FindNote(id)->tail->note.sourceOrder == selected.tail->note.sourceOrder,
               "Timeline changes must refresh derived times while retaining source coordinates and paired IDs.");
@@ -1900,19 +2065,25 @@ Dip: 1-3*u*(1-u)
                   "Pressing an active tool button must cycle its group.");
 
             // The inspector must share precisely the same six categories as the palette.
-            TaikoEditorNoteInspector inspector;
-            inspector.Select(state.Document(), head.sourceOrder);
+            const std::array headNote{head.sourceOrder};
+            state.SelectNotes(headNote);
             for (std::size_t variant = 0; variant < groups[group].size(); ++variant)
             {
-                RecordingCanvas panel;
-                inspector.Draw(panel, state, texts);
-                panel.actions.front()();
-                const int next = groups[group][(variant + 2) % groups[group].size()];
-                Check(inspector.Form().tool == next, "The inspector cycled outside its note category.");
-                Accept(inspector.Apply(state));
+                RecordingForm panel;
+                state.Mode().ShowNotePanel(panel, state, texts);
+                const auto kinds =
+                    std::ranges::find_if(panel.items, [](const auto &item) { return item.options != 0; });
+                Check(kinds != panel.items.end() && kinds->options == groups[group].size(),
+                      "The inspector offers the kinds of the note's category.");
+                const std::size_t index = (variant + 2) % groups[group].size();
+                kinds->choose(index);
+                const int next = groups[group][index];
+                panel.Press(panel.With(std::wstring(TaikoEditor(texts).apply)));
                 Check(state.Document().FindNote(head.sourceOrder)->head.note.keyType == (next == 18 ? 17 : next),
                       "The inspector must apply each variant within its category.");
             }
+            TaikoEditorNoteInspector inspector;
+            inspector.Select(state.Document(), head.sourceOrder);
             const auto revision = state.Document().Revision();
             inspector.Form().tool = groups[(group + 1) % groups.size()].front();
             const bool rejected = inspector.Apply(state).has_value();
@@ -2325,9 +2496,9 @@ namespace
         Accept(state.Mode().EditScore(state, {ScoreLeft, ScoreY}, false));
         score.labels.clear();
         state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
-        state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::Korean));
-        Check(std::ranges::find(score.labels, std::wstring(Name(16, TaikoEditor(catalogs.Get(Language::Korean)).toolVariants))) !=
-                  score.labels.end(),
+        RecordingForm panel;
+        state.Mode().ShowNotePanel(panel, state, catalogs.Get(Language::Korean));
+        Check(panel.Shows(Name(16, TaikoEditor(catalogs.Get(Language::Korean)).toolVariants)),
               "Selecting a note must expose the note panel.");
         state.SetRealtime(true);
         score.images.clear();
@@ -2384,6 +2555,154 @@ namespace
               "A balloon's Realtime body is red; a roll's and a DengDeng's stay gold.");
     }
 
+    // The note Inspector (TaikoEditorNotePanel), on a form as the Compose tab lends it: the chart's counts with nothing
+    // selected; one note's values, whose typing shows its times at once and turns Revert and Apply on, Enter or Apply
+    // writing it and Revert putting it back; − + and ↑ ↓ stepping the hits within 1..1024 and Auto handing them
+    // back to the length; a refused Apply keeping the draft; another note dropping it; several notes' counts.
+    // Short stress: 500 selections declare the rows only when their kind changes.
+    void TestNotePanel(const BuiltInAssets &assets, const TestCatalogs &catalogs)
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        pattern.notes = {{{0, {}}, 1, 0}, {{0, {1, 4}}, 2, 0}, {{1, {}}, 11, 1}, {{1, {1, 2}}, 11, 2}};
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        const auto &texts = catalogs.Get(Language::English);
+        const auto text = TaikoEditor(texts);
+        RecordingForm form;
+        const auto show = [&] { state.Mode().ShowNotePanel(form, state, texts); };
+        const auto count = [&](const std::size_t variant) {
+            const auto name = std::ranges::find(form.items, text.toolVariants[variant], &RecordingForm::Item::text);
+            Check(name != form.items.end(), "Every kind has a count.");
+            return std::next(name)->text;
+        };
+        // The chart: three notes (a roll is one), by kind, its length and Base BPM.
+        show();
+        const auto counts = [&] { return std::array{count(0), count(1), count(5), count(2)}; };
+        using Counts = std::array<std::wstring, 4>;
+        Check(form.Shows(L"3") && counts() == Counts{L"1", L"1", L"1", L"0"},
+              "With nothing selected the Inspector counts the chart's notes by kind.");
+        Check(form.Shows(L"120") && form.Shows(texts.Get("MusicSelect.durationLabel")),
+              "The chart's length and BPM show.");
+
+        // The roll: its kinds, positions and times; nothing to revert or apply yet.
+        const auto ids = [&](const std::size_t index) { return state.Document().Pattern().notes[index].sourceOrder; };
+        const std::array roll{ids(2)};
+        state.SelectNotes(roll);
+        show();
+        const std::size_t declared = form.resets;
+        auto &apply = form.With(std::wstring(text.apply));
+        auto &revert = form.With(std::wstring(text.resetDraft));
+        Check(form.Shows(text.toolVariants[5]) && !apply.enabled && !revert.enabled,
+              "A note shows its kind; Revert and Apply wait for a change.");
+        auto fields = form.Fields();
+        const auto typed = [&fields](const std::size_t index) { return fields[index]->typed; };
+        Check(fields.size() == 6 &&
+                  std::array{typed(0), typed(1), typed(3)} == std::array<std::string, 3>{"2", "0/1", "1/2"},
+              "The roll's start and end show one-based measures and whole-note fractions.");
+        // Typing shows the time at once and turns the buttons on, before anything is committed.
+        form.Type(*fields[1], "1/4");
+        Check(form.Shows(L"2500.000 ms") && apply.enabled && revert.enabled, "Typing shows the time and the buttons.");
+        Check(state.Document().FindNote(ids(2))->head.note.position == MusicalPosition{1, {}},
+              "Typing writes nothing.");
+        // Enter commits the field and applies the draft.
+        form.Enter(*fields[1]);
+        Check(state.Document().FindNote(ids(2))->head.note.position == MusicalPosition{1, {1, 4}},
+              "Enter applies the typed start.");
+        show();
+        Check(form.resets == declared && !form.With(std::wstring(text.apply)).enabled, "Applied, the panel rests.");
+
+        // Hits: Auto is twelve to a whole note (the roll is a quarter of one long now: 3).
+        auto &hits = *form.Fields()[4];
+        Check(hits.typed.empty() && hits.placeholder == std::to_wstring(AutoHitCount(state.Document().Timeline(),
+                                                                                      {1, {1, 4}}, {1, {1, 2}})),
+              "An empty hit count shows the automatic one, pale.");
+        form.Press(form.With(L"+"));
+        Check(form.Fields()[4]->typed == "4" && !form.With(std::wstring(text.autoHits)).lit, "+ starts from Auto.");
+        for (int press = 0; press < 6; ++press)
+            form.Press(form.With(std::wstring(display_text::Minus)));
+        Check(form.Fields()[4]->typed == "1", "− stops at one hit.");
+        Check(form.Fields()[4]->step("1024", 1) == "1024" && form.Fields()[4]->step("x", -1) == "2",
+              "↑ stops at 1024; a count that is not one steps from Auto.");
+        form.Press(form.With(std::wstring(text.autoHits)));
+        Check(form.Fields()[4]->typed.empty() && form.With(std::wstring(text.autoHits)).lit, "Auto empties the count.");
+        // Revert puts the note's own values back.
+        form.Type(*form.Fields()[0], "7");
+        form.Commit(*form.Fields()[0]);
+        form.Press(form.With(std::wstring(text.resetDraft)));
+        Check(form.Fields()[0]->typed == "2" && !form.With(std::wstring(text.apply)).enabled,
+              "Revert drops the draft.");
+
+        // A refused Apply keeps what was typed: a long note cannot end before it starts.
+        form.Type(*form.Fields()[2], "1");
+        form.Commit(*form.Fields()[2]);
+        const auto revision = state.Document().Revision();
+        form.Press(form.With(std::wstring(text.apply)));
+        Check(state.Document().Revision() == revision && !state.Status().empty(), "A refused Apply says why.");
+        show();
+        Check(form.Fields()[2]->typed == "1", "A refused Apply keeps the draft.");
+        // Another note drops the draft and shows its own values.
+        const std::array don{ids(0)};
+        state.SelectNotes(don);
+        show();
+        Check(form.Shows(text.toolVariants[0]) && form.Fields()[0]->typed == "1" && form.Fields().size() == 3,
+              "Another note shows its own values.");
+        state.SelectNotes(roll);
+        show();
+        Check(form.Fields()[0]->typed == "2", "The roll's draft went with it.");
+
+        // Several notes: how many and of which kinds.
+        const std::array both{ids(0), ids(1)};
+        state.SelectNotes(both);
+        show();
+        Check(form.Shows(L"2") && counts() == Counts{L"1", L"1", L"0", L"0"} &&
+                  !form.Shows(texts.Get("MusicSelect.durationLabel")),
+              "Several notes show their counts, without the chart's length.");
+
+        // A placed note is the one selected, the same note placed again too; a long note after its end.
+        const auto selectedHead = [&] {
+            const auto note = state.Document().FindNote(*state.SelectedNoteIds().begin());
+            return note ? note->head.note : PatternNote{};
+        };
+        state.SelectTool(1);
+        Accept(state.PlaceNote({3, {}}));
+        Check(state.SelectedNoteIds().size() == 1 && selectedHead().position == MusicalPosition{3, {}},
+              "A placed note is selected.");
+        state.SelectNotes({});
+        Accept(state.PlaceNote({3, {}}));
+        Check(state.SelectedNoteIds().size() == 1 && selectedHead().keyType == 1, "Placing it again selects it.");
+        state.SelectTool(11);
+        Accept(state.PlaceNote({4, {}}));
+        Check(selectedHead().position == MusicalPosition{3, {}}, "A long note's start leaves the selection.");
+        Accept(state.PlaceNote({4, {1, 2}}));
+        Check(state.SelectedNoteIds().size() == 2 && selectedHead().position == MusicalPosition{4, {}} &&
+                  selectedHead().keyType == 11,
+              "A placed long note is selected with both ends.");
+        show();
+        Check(form.Shows(text.toolVariants[5]), "The Inspector shows the placed note.");
+
+        // Stress: 500 selections over two kinds declare the rows only when the kind changes.
+        PatternDocument many;
+        many.baseBpm = 120;
+        for (std::int64_t i = 0; i < 500; ++i)
+            many.notes.push_back({{i / 4, {i % 4, 4}}, i % 2 == 0 ? 1 : 2, 0});
+        EditorWorkspace busy(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(many));
+        RecordingForm stressed;
+        const auto began = std::chrono::steady_clock::now();
+        for (const auto &note : busy.Document().Pattern().notes)
+        {
+            const std::array one{note.sourceOrder};
+            busy.SelectNotes(one);
+            busy.Mode().ShowNotePanel(stressed, busy, texts);
+        }
+        const auto elapsed =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        Check(stressed.resets == 1 && stressed.items.size() < 40, "Notes of one group keep the rows.");
+        std::cout << "Note Inspector: counts, typing, Enter, Apply, Revert, hits, refusal, selection passed; 500 "
+                     "selections "
+                  << elapsed << " ms." << std::endl;
+    }
+
     // A long body selected in either view resolves its head and keeps the audio cursor.
     void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
@@ -2396,17 +2715,19 @@ namespace
         RecordingCanvas score;
         state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {800, ScoreY}, false));
-        score.labels.clear();
-        state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::English));
-        Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 0,
+        RecordingForm panel;
+        state.Mode().ShowNotePanel(panel, state, catalogs.Get(Language::English));
+        Check(panel.Shows(L"6") && state.TimeMilliseconds() == 0,
               "A long body spanning the viewport must select its source without moving the cursor.");
         state.SetRealtime(true);
         Accept(state.Seek(8000));
         state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {800, LaneY}, false));
-        score.labels.clear();
-        state.Mode().DrawNotePanel(score, state, catalogs.Get(Language::English));
-        Check(std::ranges::find(score.labels, L"6") != score.labels.end() && state.TimeMilliseconds() == 8000,
+        state.SelectNotes({});
+        state.Mode().ShowNotePanel(panel, state, catalogs.Get(Language::English));
+        Accept(state.Mode().EditScore(state, {800, LaneY}, false));
+        state.Mode().ShowNotePanel(panel, state, catalogs.Get(Language::English));
+        Check(panel.Shows(L"6") && state.TimeMilliseconds() == 8000,
               "Realtime body selection must preserve the audio cursor and resolve the head.");
     }
 } // namespace
@@ -2474,6 +2795,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestTaikoToolGroups(texts);
     TestInspectorAcrossViews(assets, catalogs);
     TestLongBodySelection(assets, catalogs);
+    TestNotePanel(assets, catalogs);
     TestBalloonColors(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();

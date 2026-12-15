@@ -1,6 +1,6 @@
 #pragma once
 #include "../EditorTabDrawing.h"
-#include "ComposeAutomationTrack.h"
+#include "../../ComposeAutomationTrack.h"
 #include "IComposeChannel.h"
 #include <functional>
 #include <optional>

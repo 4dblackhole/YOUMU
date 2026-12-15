@@ -25,4 +25,6 @@ namespace editor_nodes
     // A whole number for a field: rounded half away from zero, in fixed point at any size (2585410.333 is 2585410,
     // 12345678.9 is 12345679, -0.4 is 0).
     [[nodiscard]] std::wstring WholeNumberText(double value);
+    // Minutes, seconds and milliseconds (0:27.191, −0:00.500).
+    [[nodiscard]] std::wstring TimeText(double milliseconds);
 } // namespace editor_nodes

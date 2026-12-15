@@ -1,6 +1,6 @@
 #pragma once
 #include "../IEditorMode.h"
-#include "TaikoEditorNoteInspector.h"
+#include "TaikoEditorNotePanel.h"
 #include "TaikoPlayableNotes.h"
 #include "TaikoPreviewView.h"
 #include "TaikoRealtimeView.h"
@@ -56,10 +56,11 @@ class TaikoEditorMode final : public IEditorMode
     }
     [[nodiscard]] std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point, const TextCatalog &) const override;
     void ChooseToolVariant(IEditorContext &, std::size_t group, std::size_t index) override;
-    void DrawNotePanel(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override
+    void ShowNotePanel(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog) override
     {
-        inspector_.Draw(canvas, state, catalog);
+        notePanel_.Show(form, state, catalog);
     }
+    void DrawNotePanel(IEditorModeDrawing &drawing) override;
     std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
     std::optional<EditError> ScrollScore(IEditorContext &, int direction) override;
     bool BeginScoreSelection(IEditorContext &, PhantomCore::Point) override;
@@ -67,7 +68,7 @@ class TaikoEditorMode final : public IEditorMode
     std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point) override;
     void ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
     std::optional<int> PatternKey() const noexcept override;
-    void DrawPatternNote(IEditorModeCanvas &, PhantomCore::Point center, float radius, int key) override;
+    void DrawPatternNote(IEditorModeDrawing &, PhantomCore::Point center, float radius, int key) override;
     void DrawMetadata(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
     void ShowMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &) override;
     std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override;
@@ -137,8 +138,8 @@ class TaikoEditorMode final : public IEditorMode
     [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
                                                const MetadataShape &shape);
     void Circle(IEditorModeDrawing &, float x, float y, int type, float radius);
-    // A long-note tool's button icon: its head at the left and the body running right, as in the lane.
-    void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect button, int type, float radius);
+    // A long note's icon: its head at the left of place and the body running right, as in the lane.
+    void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect place, int type, float radius);
     const std::filesystem::path &SkinImage(const SkinSetSelection &skin, std::wstring_view);
     std::uint64_t skinRevision_{};
     std::map<std::wstring, std::filesystem::path, std::less<>> skinImagePaths_;
@@ -158,7 +159,7 @@ class TaikoEditorMode final : public IEditorMode
         std::size_t order;
     };
     std::vector<NoteBodyHit> bodyHits_;
-    TaikoEditorNoteInspector inspector_;
+    TaikoEditorNotePanel notePanel_;
     std::vector<NoteHit> noteHits_;
     // The drawn edges of the selected range; grabbing one re-anchors the range at the other edge.
     struct RangeEdgeHit
@@ -175,5 +176,7 @@ class TaikoEditorMode final : public IEditorMode
     std::optional<MusicalPosition> pending_;
     int tool_{0};
     void ActivateGroup(IEditorContext &, std::size_t);
+    // Selects the note whose head is at position, when there is one.
+    static void SelectNoteAt(IEditorContext &, MusicalPosition position);
     std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
 };
