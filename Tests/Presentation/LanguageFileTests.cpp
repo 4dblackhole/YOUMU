@@ -42,6 +42,15 @@ namespace
         Check(parsed.entries.at("Logo.Options") == L"  Options; # = \"quoted\"\nnext\tline\\  ",
               "Quoted escapes, delimiters and edge whitespace must round-trip.");
         Check(parsed.diagnostics.size() == 2, "Only duplicate and malformed entries must be diagnosed.");
+        const auto escapes = ParseLanguageFile(R"ini([Logo]
+Start="a\rb"
+Exit="\q"
+Editor="\"
+)ini", "escapes");
+        Check(escapes.entries.at("Logo.Start") == L"a\rb" && !escapes.entries.contains("Logo.Exit") &&
+                  !escapes.entries.contains("Logo.Editor"),
+              "A carriage return escape reads; an unknown or cut escape is refused.");
+        Check(escapes.diagnostics.size() == 2, "Each refused escape is diagnosed.");
         const auto invalid = ParseLanguageFile("[Logo]\nStart=\xFF", "invalid UTF-8");
         Check(invalid.entries.empty() && !invalid.diagnostics.empty(), "Invalid UTF-8 must not enter UI text.");
         auto formats =
