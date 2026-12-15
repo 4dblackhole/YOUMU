@@ -2,7 +2,6 @@
 #include "../IEditorMode.h"
 #include "TaikoEditorNotePanel.h"
 #include "TaikoPlayableNotes.h"
-#include "TaikoPreviewView.h"
 #include "TaikoRealtimeView.h"
 #include "TaikoScoreView.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
@@ -49,10 +48,6 @@ class TaikoEditorMode final : public IEditorMode
     }
     void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) override;
     void DrawChart(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
-    void DrawPreview(IEditorModeDrawing &canvas, const IEditorContext &state, const TextCatalog &) override
-    {
-        preview_.Draw(*this, canvas, state);
-    }
     void ShowNotePanel(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog) override
     {
         notePanel_.Show(form, state, catalog);
@@ -94,7 +89,6 @@ class TaikoEditorMode final : public IEditorMode
     // The Compose views draw with the note art and fill the hit lists below (TaikoComposeView).
     friend class TaikoRealtimeView;
     friend class TaikoScoreView;
-    friend class TaikoPreviewView;
     [[nodiscard]] TaikoComposeView &View(const IEditorContext &state) noexcept
     {
         return *views_[static_cast<std::size_t>(state.Score().View())];
@@ -116,7 +110,6 @@ class TaikoEditorMode final : public IEditorMode
     std::optional<SelectionDrag> selectionDrag_;
     TaikoRealtimeView realtime_;
     TaikoScoreView score_;
-    TaikoPreviewView preview_;
     // The views above in ComposeView order (borrowed from this mode's own members).
     const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_};
     // The notes the views draw, paired as play pairs them.

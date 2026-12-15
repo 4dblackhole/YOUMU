@@ -66,6 +66,15 @@ inline constexpr float ChartBackgroundReferenceHeight = 720;
     return {-width / 2 + offset.x, -height / 2 + offset.y, width, height};
 }
 
+// The tint of a screen's chart BG node at a brightness (0..1, osu!'s background dim): the image darkened toward black,
+// or the plain sky colour of a screen without one.
+[[nodiscard]] inline PhantomCore::Color ChartBackgroundTint(const bool image, const float brightness) noexcept
+{
+    const PhantomCore::Color base = image ? PhantomCore::Color{1, 1, 1, 1} : PhantomCore::Color{0.941F, 0.973F, 1.0F, 1.0F};
+    const float b = std::clamp(brightness, 0.0F, 1.0F);
+    return {base.red * b, base.green * b, base.blue * b, 1.0F};
+}
+
 // The colour of the screen a moved chart BG leaves uncovered: black, as in osu!.
 inline constexpr PhantomCore::Color ChartBackgroundEdge{0, 0, 0, 1};
 
@@ -118,13 +127,33 @@ inline constexpr float ChartBackgroundCoverTolerance = 0.01F;
     return across && down;
 }
 
-// The largest rectangle with the image's ratio inside `area`, centred, so the whole image shows (contain).
-// Without an image size it is the area itself.
-inline PhantomCore::Rect ContainedImageBounds(PhantomCore::Rect area, std::optional<PhantomCore::Size> image)
+// What a box that shows a chart BG as a screen does (ChartBackgroundBounds) draws, for a canvas that cannot clip: the
+// part of the box the image covers and the part of the image (UV, top-left origin) shown there.
+struct ChartBackgroundCrop
+{
+    PhantomCore::Rect bounds;
+    PhantomCore::Float2 uvScale{1, 1};
+    PhantomCore::Float2 uvOffset{};
+};
+
+// The crop of a chart BG in `box` (top-left origin, y down) moved by `offset` in the box's units (x right, y up, as the
+// play screen's). None when the image has no size or the offset moves it wholly out of the box.
+[[nodiscard]] inline std::optional<ChartBackgroundCrop> CropChartBackground(const PhantomCore::Rect box,
+                                                                           const std::optional<PhantomCore::Size> image,
+                                                                           const PhantomCore::Point offset) noexcept
 {
     if (!image || image->width <= 0 || image->height <= 0)
-        return area;
-    const float scale = std::min(area.width / image->width, area.height / image->height);
-    const float width = image->width * scale, height = image->height * scale;
-    return {area.x + (area.width - width) / 2, area.y + (area.height - height) / 2, width, height};
+        return std::nullopt;
+    const auto centred = ChartBackgroundBounds({box.width, box.height}, image, offset);
+    // From the box's centre and y up to its top-left corner and y down.
+    const float left = box.x + box.width / 2 + centred.x;
+    const float top = box.y + box.height / 2 - centred.y - centred.height;
+    const float x0 = std::max(left, box.x), y0 = std::max(top, box.y);
+    const float x1 = std::min(left + centred.width, box.x + box.width);
+    const float y1 = std::min(top + centred.height, box.y + box.height);
+    if (x1 <= x0 || y1 <= y0)
+        return std::nullopt;
+    return ChartBackgroundCrop{{x0, y0, x1 - x0, y1 - y0},
+                               {(x1 - x0) / centred.width, (y1 - y0) / centred.height},
+                               {(x0 - left) / centred.width, (y0 - top) / centred.height}};
 }

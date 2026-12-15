@@ -12,6 +12,7 @@
 #include "EditorScene/Submodules/EditorTransport.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
+#include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "EditorScene/Submodules/Tabs/EditorPreviewPane.h"
 #include "Presentation/UiKit.h"
 #include "Parsing/ChartParser.h"
@@ -28,6 +29,7 @@
 #include <crtdbg.h>
 #include <cmath>
 #include <functional>
+#include <thread>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -67,11 +69,12 @@ namespace
     {
         SkinSetSelection skin;
         EditorWorkspace state;
+        ChartLoadWorkers workers; // Before the view, which borrows them.
         EditorView view;
 
         EditorUnderTest(const BuiltInAssets &assets, ScreenVisual2DManager &visuals, TextCatalog &texts, const UiTheme &theme)
             : skin(assets), state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(Pattern())),
-              view(visuals, state, texts, skin, theme)
+              view(visuals, state, texts, skin, theme, workers)
         {
         }
         static PatternDocument Pattern()
@@ -844,17 +847,66 @@ namespace
         std::cout << "Compose places: " << checked << " divider heights and widths passed." << std::endl;
     }
 
+    // Preview's switch (the view's PreviewLive, which the Scene saves in Option.ini): off, edits compile nothing however
+    // many frames pass; on again, one compile. The Compose tab's Preview follows it every frame (Advance).
+    void TestPreviewSwitch(EditorUnderTest &editor)
+    {
+        using namespace std::chrono_literals;
+        auto &state = editor.state;
+        auto &view = editor.view;
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        view.Build();
+        const auto &compose = static_cast<const EditorComposeTab &>(view.TabOf(EditorTab::Compose));
+        const auto &play = compose.Preview().Play();
+        const auto frames = [&](const int count) {
+            for (int frame = 0; frame < count; ++frame)
+            {
+                view.Advance(1.0 / 60);
+                std::this_thread::sleep_for(1ms);
+            }
+        };
+        const auto settle = [&] {
+            // Long enough for QuietTime and the worker; the frames take the finished play.
+            frames(static_cast<int>(EditorPreviewPlay::QuietTime / 1ms) + 20);
+            for (int frame = 0; frame < 2000 && play.Compiling(); ++frame)
+                frames(1);
+        };
+        settle();
+        Check(view.PreviewLive() && play.Live() && play.Session() != nullptr, "Preview starts live with a play.");
+        const std::size_t compiles = play.Compiles(), notes = play.Session()->PlayableNoteCount();
+        view.SetPreviewLive(false);
+        frames(1);
+        Check(!play.Live(), "The switch reaches Preview at the next frame.");
+        for (int edit = 0; edit < 3; ++edit)
+        {
+            Check(!state.AddNote({40, Rational{edit, 4}}, 1), "The fixture takes the note.");
+            settle();
+        }
+        Check(play.Compiles() == compiles, "With the switch off, edits compile nothing.");
+        view.SetPreviewLive(true);
+        frames(1);
+        Check(play.Live() && play.Compiles() == compiles + 1, "Turning it on compiles once at once.");
+        settle();
+        Check(play.Compiles() == compiles + 1 && play.Session() != nullptr && play.Session()->PlayableNoteCount() == notes + 3,
+              "One compile shows every edit made while it was off.");
+        state.SelectTab(EditorTab::Metadata);
+        view.Build();
+        std::cout << "Preview switch: off compiles nothing, on compiles once passed." << std::endl;
+    }
+
     // Preview's pane shows the play screen's 1280x720 scaled into the picture and cuts off what lies outside it, so
     // nodes placed as on the play screen stand where they should.
-    void TestPreviewPane(ScreenVisual2DManager &visuals)
+    void TestPreviewPane(ScreenVisual2DManager &visuals, const TextCatalog &texts)
     {
         Visual2DCanvas canvas{{1280, 720}};
         auto &parent = canvas.CreateNode(Anchor::Center, "Editor");
         const BuiltInAssets assets = InstallTestAssets();
         const SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
-        EditorPreviewPane pane{skin, fonts};
-        pane.Initialize(visuals, parent, 1);
+        ChartLoadWorkers workers;
+        EditorPreviewPane pane{skin, fonts, workers};
+        pane.Initialize(visuals, {}, texts, canvas, parent, 1);
         const auto places = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight);
         const auto toNode = [](const Rect &r) { return Rect{r.x - 640, 360 - r.y - r.height, r.width, r.height}; };
         pane.Place(toNode(places.previewColumn), toNode(places.preview), 1.5F);
@@ -871,8 +923,7 @@ namespace
         const Visual2DNode *clip = pane.Screen().Parent();
         Check(clip != nullptr && clip->ClipRect().has_value(), "The picture cuts off what lies outside it.");
         Check(clip == nullptr || same(clip->ClipRect()->width, picture.width), "The cut is the picture's own size.");
-        Check(same(pane.Surface().PixelScale(), 1.5F * picture.height / 720),
-              "A play screen pixel is as small as it is drawn.");
+        Check(same(pane.PixelScale(), 1.5F * picture.height / 720), "A play screen pixel is as small as it is drawn.");
         pane.Shutdown();
         std::cout << "Preview pane: the play screen scaled and clipped into its picture passed." << std::endl;
     }
@@ -1146,25 +1197,23 @@ namespace
         Check(stage.RegionCount() == 0 && !stage.ActionAt({10, 10}), "A new build drops the areas.");
         std::cout << "Editor stage: topmost area, outside and new build passed." << std::endl;
     }
-    // The real view's two chart-background draws: the Preview tab's reads the file's size whatever its box (one
-    // registration for both boxes), the Metadata thumbnail's reads its box (a registration per size step).
-    void TestContainedImageFits(EditorView &view, ScreenVisual2DManager &visuals)
+    // The Metadata BG box reads the file for the box on screen: a registration per size step, the same one for boxes
+    // of one step.
+    void TestCoveredImageFits(EditorView &view, ScreenVisual2DManager &visuals)
     {
-        const std::filesystem::path background = L"contained-fit-bg.png";
+        const std::filesystem::path background = L"covered-fit-bg.png";
         const std::size_t before = visuals.ImageCount();
-        view.ContainedImage({0, 0, 128, 72}, background, {1, 1, 1, 1});
-        view.ContainedImage({0, 0, 1200, 700}, background, {1, 1, 1, 1});
-        Check(visuals.ImageCount() == before + 1, "The Preview background is read at the file's size for any box.");
-        view.ContainedThumbnail({0, 0, 128, 72}, background, {1, 1, 1, 1});
-        Check(visuals.ImageCount() == before + 2, "The Metadata thumbnail is read for its box, apart from the file size.");
-        view.ContainedThumbnail({0, 0, 1200, 700}, background, {1, 1, 1, 1});
-        Check(visuals.ImageCount() == before + 3, "A thumbnail box of another size step is read at that step.");
-        std::cout << "Editor background reads: Preview at file size, thumbnail at its box passed." << std::endl;
+        view.CoveredThumbnail({0, 0, 384, 216}, background, {}, {1, 1, 1, 1});
+        view.CoveredThumbnail({0, 0, 384, 216}, background, {20, -10}, {1, 1, 1, 1});
+        Check(visuals.ImageCount() == before + 1, "The Metadata BG is read once for its box, whatever its offset.");
+        view.CoveredThumbnail({0, 0, 1200, 675}, background, {}, {1, 1, 1, 1});
+        Check(visuals.ImageCount() == before + 2, "A box of another size step is read at that step.");
+        std::cout << "Editor background reads: the Metadata BG at its box passed." << std::endl;
     }
 
-    // The Preview draws the chart BG in every build. A build's images stay leased until the next build ends, so 300
-    // builds draw the same handle with one lease (a lease ending early releases the picture, and the next build reads
-    // it again as a new handle), and the view's end lets it go.
+    // The Metadata tab draws the chart BG in every build. A build's images stay leased until the next build ends, so
+    // 300 builds draw the same handle with one lease (a lease ending early releases the picture, and the next build
+    // reads it again as a new handle), and the view's end lets it go.
     void TestBuildImageLeases(ScreenVisual2DManager &visuals, const EngineServices &services, TextCatalog &texts,
                               const UiTheme &theme)
     {
@@ -1196,48 +1245,50 @@ namespace
         pattern.backgroundFile = "sky.png";
         Check(!state.Replace(std::move(pattern), state.Document().Effects()), "The BG fixture takes its pattern.");
         Check(!state.Save(), "The BG fixture's difficulty is created.");
-        state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.SelectTab(EditorTab::Metadata);
         const std::size_t leasesBefore = visuals.LiveLeases();
-        const auto view = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        const auto view = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         view->Initialize(services);
         view->Build();
         const std::size_t registrations = visuals.ImageCount();
         const std::size_t leases = visuals.LiveLeases();
-        Check(leases > leasesBefore, "The Preview leases the chart BG it draws.");
-        // The chart BG's image: a probe lease at the Preview's fit (the file's size) finds the image the view leased;
-        // had it leased none, the probe's image is released with it and no packet draws it.
-        const std::uint64_t chartImage = [&visuals, &songFolder]() {
-            auto probe = visuals.TryLeaseImage(songFolder / L"BG/sky.png");
-            const auto *const lease = std::get_if<ImageLease>(&probe);
-            return lease != nullptr ? lease->Get().value : std::uint64_t{};
-        }();
-        const auto drawsChart = [&visuals, chartImage]() {
-            bool drawn = false;
+        Check(leases > leasesBefore, "The Metadata tab leases the chart BG it draws.");
+        // The chart BG's image: the one large 16:9 picture drawn (the box, filled whatever the renderer's sizes).
+        const auto chartImage = [&visuals]() {
+            std::uint64_t found{};
+            std::size_t count{};
             ForEachTestCanvas(visuals, [&](const Visual2DCanvas &canvas) {
                 const auto batches = canvas.BuildDrawList();
                 ForEachDrawPrimitive(batches, [&](const DrawPacket &packet) {
-                    drawn = drawn || PacketImage(packet).value == chartImage;
+                    const auto *const picture = std::get_if<ImagePacket>(&packet.content);
+                    const bool wide = packet.bounds.width > 300 && packet.bounds.height > 0;
+                    if (picture == nullptr || !wide)
+                        return;
+                    if (std::abs(packet.bounds.width / packet.bounds.height - 16.0F / 9) > .01F)
+                        return;
+                    found = picture->image.value;
+                    ++count;
                 });
             });
-            return drawn;
+            return count == 1 ? found : std::uint64_t{};
         };
-        const bool drawn = chartImage != 0 && drawsChart();
-        Check(drawn && visuals.LeaseCount(ImageHandle{chartImage}) == 1,
-              "The Preview draws the chart BG it leases, held by one lease.");
+        const std::uint64_t drawnImage = chartImage();
+        const bool drawn = drawnImage != 0;
+        Check(drawn && visuals.LeaseCount(ImageHandle{drawnImage}) == 1,
+              "The Metadata tab draws the chart BG it leases, held by one lease.");
         for (int frame = 0; drawn && frame < 300; ++frame)
         {
-            // Preview draws again only when its own numbers moved.
             state.RequestRebuild();
             view->Build();
-            Check(drawsChart() && visuals.LeaseCount(ImageHandle{chartImage}) == 1,
+            Check(chartImage() == drawnImage && visuals.LeaseCount(ImageHandle{drawnImage}) == 1,
                   "Every build draws the same lease of the chart BG; it is never read again.");
         }
         Check(visuals.ImageCount() == registrations && visuals.LiveLeases() == leases,
-              "300 Preview builds keep the same registrations and leases.");
+              "300 Metadata builds keep the same registrations and leases.");
         view->Shutdown();
         Check(visuals.LiveLeases() == leasesBefore, "The view's end lets the build images go.");
-        std::cout << "Editor Preview builds keep one lease of the chart BG passed." << std::endl;
+        std::cout << "Editor Metadata builds keep one lease of the chart BG passed." << std::endl;
     }
 } // namespace
 
@@ -1270,9 +1321,10 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestShellLayout(theme, *editor, texts);
     TestTransport(theme, *editor, texts, context);
     TestComposePlaces();
-    TestPreviewPane(visuals);
+    TestPreviewSwitch(*editor);
+    TestPreviewPane(visuals, texts);
     TestMetadataForm(theme, *editor, texts, context);
-    TestContainedImageFits(editor->view, visuals);
+    TestCoveredImageFits(editor->view, visuals);
     editor->view.Shutdown();
     TestBuildImageLeases(visuals, services, texts, theme);
 }

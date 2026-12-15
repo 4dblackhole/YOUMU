@@ -222,7 +222,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | 곡 선택 전체 배경과 재킷 | 창의 픽셀. 재킷은 같은 그림을 밉맵으로 줄여 그린다 |
 | 타이틀 앨범 아트 | 160×160 상자 × 화면 배율 |
 | 에디터 Metadata BG 미리보기 | 그릴 상자 × 화면 배율 |
-| 에디터 Preview의 BG | 원본 |
+| 에디터 Preview의 BG | Preview 그림의 화면 픽셀(`PlayBackground`) |
 | 로딩·플레이 BG | 곡 선택과 같은 창의 픽셀. 곡 선택의 handle을 같이 쓴다([로딩 배경](Gameplay/Presentation.md#로딩-화면)) |
 | 결과 BG | 원본 |
 

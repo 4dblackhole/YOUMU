@@ -8,6 +8,7 @@
 #include "EditorSurface.h"
 #include "EditorTextFields.h"
 #include "EditorWorkspace.h"
+#include "GameFlow/ChartLoadJob.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiListDialog.h"
 #include "Tabs/IEditorTab.h"
@@ -28,9 +29,9 @@ class EditorView final : public IEditorModeDrawing
     // The layers: the surface and over it the parts a tab draws on surfaces of their own (1), fields, the shell's bars
     // (3, EditorShell), the dialog scrim, the dialog's surface and its fields while it is open.
     static constexpr std::int32_t PartsZ = 1, FieldsZ = 2, DialogScrimZ = 4, DialogSurfaceZ = 5, DialogFieldsZ = 6;
-    // skin, theme: the game client's, which outlive every Scene and the views they own.
+    // skin, theme, workers: the game client's, which outlive every Scene and the views they own.
     EditorView(PhantomCore::ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
-               const SkinSetSelection &skin, const UiTheme &theme);
+               const SkinSetSelection &skin, const UiTheme &theme, ChartLoadWorkers &workers);
     ~EditorView() override;
     EditorView(const EditorView &) = delete;
     EditorView &operator=(const EditorView &) = delete;
@@ -45,12 +46,40 @@ class EditorView final : public IEditorModeDrawing
     void Build();
     void ReloadSize();
     bool Update(const PhantomCore::UpdateContext &context);
+    // After Update, every frame: the current tab's parts that move on their own (IEditorTab::Advance).
+    void Advance(double deltaSeconds);
 
     // Frame and drawing primitives shared with the tabs (frame coordinates).
     [[nodiscard]] PhantomCore::Rect ToNode(PhantomCore::Rect) const noexcept;
     [[nodiscard]] const editor_layout::Frame &FrameLayout() const noexcept { return frame_; }
     // Compose's places in this build's view and width.
     [[nodiscard]] const editor_layout::ComposePlaces &Places() const noexcept { return places_; }
+    // The editor's Canvas, from Initialize until Shutdown.
+    [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() noexcept { return *canvas.Get(); }
+    // The chart workers, which compile Preview's play off the frame.
+    [[nodiscard]] ChartLoadWorkers &Workers() const noexcept { return workers_; }
+    // The engine's renderer, which reads Preview's BG; none before Initialize.
+    [[nodiscard]] PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> Rendering() const noexcept
+    {
+        return rendering_;
+    }
+    // The play screen settings Preview shows the chart with (Option.ini): BG brightness and key beam opacity in
+    // percent.
+    struct PlayLook
+    {
+        int backgroundBrightness{100};
+        int keyBeamOpacity{100};
+        [[nodiscard]] bool operator==(const PlayLook &) const = default;
+    };
+    void SetPlayLook(const PlayLook look) noexcept { playLook_ = look; }
+    [[nodiscard]] const PlayLook &GetPlayLook() const noexcept { return playLook_; }
+    // Whether edits make Preview again (Option.ini [Editor] PreviewLive); the Compose tab's switch turns it.
+    [[nodiscard]] bool PreviewLive() const noexcept { return previewLive_; }
+    void SetPreviewLive(const bool live) noexcept
+    {
+        previewLive_ = live;
+        state_->RequestRebuild();
+    }
     // The height over Compose's divider.
     [[nodiscard]] static constexpr float SplitHeight() noexcept { return static_cast<float>(DefaultEditorSplitHeight); }
     void PlaceNode(PhantomCore::Visual2DNode &, PhantomCore::Rect) const;
@@ -122,15 +151,10 @@ class EditorView final : public IEditorModeDrawing
     {
         target_->Image(r, path, tint);
     }
-    void ContainedImage(const PhantomCore::Rect r, const std::filesystem::path &image,
-                        const PhantomCore::Color tint) override
+    void CoveredThumbnail(const PhantomCore::Rect r, const std::filesystem::path &image, const PhantomCore::Point offset,
+                          const PhantomCore::Color tint) override
     {
-        target_->ContainedImage(r, image, tint);
-    }
-    void ContainedThumbnail(const PhantomCore::Rect r, const std::filesystem::path &image,
-                            const PhantomCore::Color tint) override
-    {
-        target_->ContainedThumbnail(r, image, tint);
+        target_->CoveredThumbnail(r, image, offset, tint);
     }
     void TurnedImage(const PhantomCore::Rect r, const std::filesystem::path &path, const PhantomCore::Color tint,
                      const std::uint8_t quarterTurns) override
@@ -264,6 +288,10 @@ class EditorView final : public IEditorModeDrawing
 
     // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals;
+    ChartLoadWorkers &workers_; // The game client's (see the constructor).
+    PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> rendering_; // The engine's, from Initialize.
+    PlayLook playLook_;
+    bool previewLive_{true};
     // EditorScene declares its workspace before this view, so the workspace is destroyed after it.
     PhantomCore::Borrowed<EditorWorkspace> state_;
     PhantomCore::Borrowed<TextCatalog> texts_;
