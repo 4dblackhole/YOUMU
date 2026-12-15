@@ -551,7 +551,8 @@ namespace
         }
         std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override
         {
-            return {{42, L"Probe key", L"PROBE SOUND"}};
+            // Key 1 (YME allows 1 and 2); its names are the probe's own.
+            return {{1, L"Probe key", L"PROBE SOUND"}};
         }
         std::wstring_view SoundEffectHelp(const TextCatalog &) const override
         {
@@ -2078,7 +2079,7 @@ Dip: 1-3*u*(1-u)
                 const std::size_t index = (variant + 2) % groups[group].size();
                 kinds->choose(index);
                 const int next = groups[group][index];
-                panel.Press(panel.With(std::wstring(TaikoEditor(texts).apply)));
+                panel.Press(panel.With(std::wstring(texts.Get("Editor.applyRow"))));
                 Check(state.Document().FindNote(head.sourceOrder)->head.note.keyType == (next == 18 ? 17 : next),
                       "The inspector must apply each variant within its category.");
             }
@@ -2591,8 +2592,8 @@ namespace
         state.SelectNotes(roll);
         show();
         const std::size_t declared = form.resets;
-        auto &apply = form.With(std::wstring(text.apply));
-        auto &revert = form.With(std::wstring(text.resetDraft));
+        auto &apply = form.With(std::wstring(texts.Get("Editor.applyRow")));
+        auto &revert = form.With(std::wstring(texts.Get("Editor.revert")));
         Check(form.Shows(text.toolVariants[5]) && !apply.enabled && !revert.enabled,
               "A note shows its kind; Revert and Apply wait for a change.");
         auto fields = form.Fields();
@@ -2610,7 +2611,8 @@ namespace
         Check(state.Document().FindNote(ids(2))->head.note.position == MusicalPosition{1, {1, 4}},
               "Enter applies the typed start.");
         show();
-        Check(form.resets == declared && !form.With(std::wstring(text.apply)).enabled, "Applied, the panel rests.");
+        Check(form.resets == declared && !form.With(std::wstring(texts.Get("Editor.applyRow"))).enabled,
+              "Applied, the panel rests.");
 
         // Hits: Auto is twelve to a whole note (the roll is a quarter of one long now: 3).
         auto &hits = *form.Fields()[4];
@@ -2629,15 +2631,15 @@ namespace
         // Revert puts the note's own values back.
         form.Type(*form.Fields()[0], "7");
         form.Commit(*form.Fields()[0]);
-        form.Press(form.With(std::wstring(text.resetDraft)));
-        Check(form.Fields()[0]->typed == "2" && !form.With(std::wstring(text.apply)).enabled,
+        form.Press(form.With(std::wstring(texts.Get("Editor.revert"))));
+        Check(form.Fields()[0]->typed == "2" && !form.With(std::wstring(texts.Get("Editor.applyRow"))).enabled,
               "Revert drops the draft.");
 
         // A refused Apply keeps what was typed: a long note cannot end before it starts.
         form.Type(*form.Fields()[2], "1");
         form.Commit(*form.Fields()[2]);
         const auto revision = state.Document().Revision();
-        form.Press(form.With(std::wstring(text.apply)));
+        form.Press(form.With(std::wstring(texts.Get("Editor.applyRow"))));
         Check(state.Document().Revision() == revision && !state.Status().empty(), "A refused Apply says why.");
         show();
         Check(form.Fields()[2]->typed == "1", "A refused Apply keeps the draft.");
@@ -2867,8 +2869,13 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     state.SelectTab(EditorTab::Metadata);
     view.Build();
     Check(probe->metadataShows == shows + 1, "A layout change shows the Metadata form again.");
-    state.EditEffectForm([&](auto &draft) { draft.selection = EditorHitSoundTarget{42}; });
+    // The Inspector shows a hit sound change of the probe's own sound choice once one is selected.
+    EffectDocument sounds = state.Document().Effects();
+    sounds.hitSounds["1"] = "probe.wav";
+    sounds.hitSoundChanges.push_back({{0, {}}, "1", 1});
+    Accept(state.Replace(state.Document().Pattern(), std::move(sounds)));
     state.OpenPanel(EditorPanel::HitSounds);
+    Accept(state.SelectListRow(state.Document().Effects().commands.size(), false, false));
     view.Build();
     visuals.Render({});
     Check(hasText(L"PROBE SOUND"), "Effects view still assumes exactly Don/Kat sound choices.");

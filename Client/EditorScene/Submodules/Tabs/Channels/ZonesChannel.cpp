@@ -97,7 +97,7 @@ void ZonesChannel::DrawGraph(const ComposeGraph &graph)
                     text += L" 1/" + std::to_wstring(division * 4);
             }
             Chip(x, middle, text, on ? row.color : ui_colors::Faded(ui_colors::theme::BrandDeep, .7F),
-                 SelectedRow(RowOf(command)), std::min(ChipHeight, rowHeight - 3));
+                 SelectedRow(RowOf(command)), std::min(ChipHeight, rowHeight - 3), RowOf(command));
         }
     }
 }

@@ -1,4 +1,6 @@
 #include "EffectChannel.h"
+#include "../../EditorChangeMarks.h"
+#include "../../EditorNodes.h"
 #include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <format>
@@ -139,16 +141,13 @@ std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection,
     return std::to_wstring(key);
 }
 
-void EffectChannel::SelectEffectRow(const EditorActionContext &context, std::size_t row)
+void EffectChannel::LoadRow(EditorWorkspace &state, const std::size_t row) const
 {
-    auto &state = context.state;
-    if (state.ReportRefusal(state.SelectListRow(row, context.view.ToggleSelection(), context.view.RangeSelection())))
-        return;
     auto draft = state.EffectForm();
     draft.Load(state.Document().Effects(), row);
     if (const auto *sound = std::get_if<EditorHitSoundTarget>(&draft.selection))
     {
-        const auto choices = state.Mode().SoundChoices(context.texts);
+        const auto choices = state.Mode().SoundChoices(*texts_);
         if (std::ranges::find(choices, sound->keyType, &EditorSoundChoice::keyType) == choices.end())
         {
             // The row stays selected; the form keeps what it had.
@@ -193,19 +192,48 @@ std::vector<std::size_t> EffectChannel::ListedRows() const
     return rows;
 }
 
-EffectChannel::ListRow EffectChannel::ReadRow(const std::size_t row,
-                                              const std::span<const EditorSoundChoice> choices) const
+std::vector<ComposeChannel::ListEntry> EffectChannel::Entries() const
+{
+    const auto &effects = state_->Document().Effects();
+    const auto &looks = view_.Theme().Compose();
+    const auto choices = state_->Mode().SoundChoices(*texts_);
+    // Changes of one kind share a number: a type with its bus, or a hit sound's key.
+    constexpr std::array<std::string_view, 5> Buses{"", "HitSound", "TickSound", "UserInputFeedback", "Music"};
+    constexpr std::size_t KindsPerType = Buses.size() + 1, HitSoundKinds = 1024;
+    std::vector<ListEntry> entries;
+    for (const std::size_t row : ListedRows())
+    {
+        if (row >= effects.commands.size())
+        {
+            const auto &change = effects.hitSoundChanges[row - effects.commands.size()];
+            entries.push_back({row, change.position, HitSoundKinds + static_cast<std::size_t>(change.keyType),
+                               HitSoundColor(change.keyType, choices, looks)});
+            continue;
+        }
+        const auto &command = effects.commands[row];
+        const std::size_t bus =
+            static_cast<std::size_t>(std::ranges::find(Buses, EffectTarget(command)) - Buses.begin());
+        entries.push_back({row, command.position, static_cast<std::size_t>(command.Type()) * KindsPerType + bus,
+                           EffectColor(command, looks)});
+    }
+    const auto &timeline = state_->Document().Timeline();
+    std::ranges::stable_sort(entries, {}, [&timeline](const ListEntry &entry) { return timeline.Compile(entry.at); });
+    return entries;
+}
+
+ComposeChannel::ListCells EffectChannel::ReadRow(const std::size_t row,
+                                                 const std::span<const EditorSoundChoice> choices) const
 {
     const auto &effects = state_->Document().Effects();
     if (row >= effects.commands.size())
     {
         const auto &change = effects.hitSoundChanges[row - effects.commands.size()];
-        return {row, PositionCell(change.position), EffectLabel(EditorHitSoundTarget{change.keyType}, choices),
+        return {PositionCell(change.position), EffectLabel(EditorHitSoundTarget{change.keyType}, choices),
                 Wide(change.soundIndex)};
     }
     const auto &command = effects.commands[row];
     const auto *const definition = FindEffectDefinition(command.Type());
-    ListRow item{row, PositionCell(command.position), KindCell(command), Decimal(command.beginValue)};
+    ListCells item{PositionCell(command.position), KindCell(command), Decimal(command.beginValue)};
     if (definition && definition->value == EditorEffectValue::Toggle)
         item.value = std::wstring(texts_->Get(command.endValue >= .5 ? "Editor.toggleOn" : "Editor.toggleOff"));
     if (command.endPosition)
@@ -217,10 +245,80 @@ EffectChannel::ListRow EffectChannel::ReadRow(const std::size_t row,
 
 void EffectChannel::DrawList(const Rect list)
 {
-    const auto rows = ListedRows();
     const auto choices = state_->Mode().SoundChoices(*texts_);
-    DrawRows(
-        list, rows.size(), [&](const std::size_t index) { return ReadRow(rows[index], choices); }, SelectEffectRow);
+    DrawRows(list, Entries(), [&](const ListEntry &entry) { return ReadRow(entry.row, choices); });
+}
+
+void EffectChannel::AddAtCursor(const EditorActionContext &context)
+{
+    auto &state = context.state;
+    const auto kinds = Kinds();
+    if (kinds.empty())
+        return;
+    const EditorEffectSelection kind =
+        Holds(state.EffectForm().selection) ? state.EffectForm().selection : kinds.front();
+    const auto position = state.CursorGridPosition();
+    const auto *const type = std::get_if<EffectCommandType>(&kind);
+    const auto *const definition = type != nullptr ? FindEffectDefinition(*type) : nullptr;
+    // The value the change starts from: what plays there now (a zone turns to its other state).
+    std::string value = state.EffectForm().beginValue;
+    std::string bus = state.EffectForm().audioBus;
+    if (definition != nullptr)
+    {
+        if (!definition->hasAudioBus)
+            bus.clear();
+        else if (bus.empty())
+            bus = *type == EffectCommandType::BusVolume ? "HitSound" : "Music";
+        const double now = AutomationValueAt(*type, bus, definition->neutral);
+        const bool toggle = definition->value == EditorEffectValue::Toggle;
+        value = toggle ? (now >= .5 ? "0" : "1") : Utf8(editor_nodes::NumberText(now));
+    }
+    state.EditEffectForm([&](auto &form) {
+        form.selection = kind;
+        form.audioBus = bus;
+        form.startMeasure = std::to_string(position.measure + 1);
+        form.startFraction = Fraction(position.fraction);
+        form.beginValue = form.endValue = value;
+        form.endMeasure.clear();
+        form.endFraction.clear();
+        form.excluded.clear();
+    });
+    if (!state.ReportRefusal(state.ApplyEffect()))
+        SelectWritten(state);
+}
+
+void EffectChannel::SelectWritten(EditorWorkspace &state) const
+{
+    // The change the draft wrote: of its kind and bus at its position.
+    const auto &draft = state.EffectForm();
+    const auto typed = ParsePosition(draft.startMeasure, draft.startFraction);
+    const auto *const position = std::get_if<MusicalPosition>(&typed);
+    if (position == nullptr)
+        return;
+    const auto &effects = state.Document().Effects();
+    std::optional<std::size_t> written;
+    const auto *const type = std::get_if<EffectCommandType>(&draft.selection);
+    const auto *const definition = type != nullptr ? FindEffectDefinition(*type) : nullptr;
+    const std::string_view bus = definition != nullptr && definition->hasAudioBus ? draft.audioBus : std::string_view{};
+    for (std::size_t row = 0; type != nullptr && row < effects.commands.size(); ++row)
+    {
+        const auto &command = effects.commands[row];
+        const bool same = command.Type() == *type && command.position == *position;
+        if (same && EffectTarget(command) == bus)
+            written = row;
+    }
+    const auto *const sound = std::get_if<EditorHitSoundTarget>(&draft.selection);
+    for (std::size_t i = 0; sound != nullptr && i < effects.hitSoundChanges.size(); ++i)
+    {
+        const auto &change = effects.hitSoundChanges[i];
+        if (change.keyType == sound->keyType && change.position == *position)
+            written = effects.commands.size() + i;
+    }
+    if (!written)
+        return;
+    state.OpenPanel(channel_);
+    if (!state.ReportRefusal(state.SelectListRow(*written, false, false)))
+        LoadRow(state, *written);
 }
 
 EffectChannel::PanelShape EffectChannel::ShapeOf(const std::vector<EditorEffectSelection> &kinds) const
@@ -250,7 +348,7 @@ void EffectChannel::ShowPanel(EditorForm &form, const Rect body)
     if (!Holds(state_->EffectForm().selection) && !kinds.empty())
         SelectEffectType(*state_, kinds.front());
     const PanelShape shape = ShapeOf(kinds);
-    const bool declared = panel_.has_value() && form.Node(panel_->actions.remove) != nullptr;
+    const bool declared = panel_.has_value() && form.Node(panel_->actions.apply) != nullptr;
     if (!declared || panel_->shape != shape)
     {
         form.Reset();
@@ -288,11 +386,10 @@ EffectChannel::Panel EffectChannel::Declare(EditorForm &form, const Rect body, c
         if (shape.area)
             DeclareArea(form, body, y, panel);
     }
-    panel.actions = DeclareActions(
-        form, body,
-        [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffect()); },
-        [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyEffectRow()); });
-    form.SetEnabled(panel.actions.add, shape.editable);
+    panel.actions = DeclareActions(form, body, [this](const EditorActionContext &context) {
+        if (!context.state.ReportRefusal(context.state.ApplyEffectRow()))
+            SelectWritten(context.state);
+    });
     form.SetEnabled(panel.actions.apply, shape.editable);
     return panel;
 }
@@ -385,10 +482,6 @@ void EffectChannel::DeclareArea(EditorForm &form, const Rect body, float y, Pane
 void EffectChannel::ShowValues(EditorForm &form, const Panel &panel,
                                const std::vector<EditorEffectSelection> &kinds) const
 {
-    const auto rows = ListedRows();
-    ShowActions(form, panel.actions,
-                static_cast<std::size_t>(std::ranges::count_if(rows, [this](const std::size_t row)
-                                                               { return state_->IsListRowSelected(row); })));
     if (!panel.shape.editable)
         return;
     const auto &draft = state_->EffectForm();

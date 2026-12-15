@@ -184,10 +184,15 @@ class EditorWorkspace final : public IEditorContext
     }
     void OpenPanel(EditorPanel panel);
     void ClosePanel();
-    // The effect row the Inspector edits; none while it edits the notes.
+    // Chooses the effect row whose graph and list show. An effect row the Inspector had passes to it; the notes keep
+    // the Inspector, and Copy, Paste and Delete.
+    void ChooseRow(EditorPanel row);
+    // The effect row the Inspector edits: the open one while a change of its list is selected; none while it edits
+    // the notes.
     [[nodiscard]] std::optional<EditorPanel> InspectedRow() const noexcept
     {
-        return panel_ == EditorPanel::Notes ? std::nullopt : panel_;
+        const bool row = panel_.has_value() && *panel_ != EditorPanel::Notes;
+        return row && ListAnchor().has_value() ? panel_ : std::nullopt;
     }
     // The effect row whose graph and list Compose shows; never Notes.
     [[nodiscard]] EditorPanel Row() const noexcept { return row_; }
@@ -265,6 +270,17 @@ class EditorWorkspace final : public IEditorContext
     // The first shown row of the chosen effect row's list; the wheel moves it up to last, another row or tab starts at
     // the top.
     [[nodiscard]] std::size_t ListOffset() const noexcept { return listOffset_; }
+    // Scrolls the open list just enough that its index-th row (in its own order) is among the visible ones.
+    void ShowListRow(std::size_t index, std::size_t visible) noexcept
+    {
+        const std::size_t offset =
+            index < listOffset_ ? index : std::max(listOffset_, index + 1 - std::min(index + 1, visible));
+        if (offset != listOffset_)
+        {
+            listOffset_ = offset;
+            Changed(EditorChange::Lists);
+        }
+    }
     void ScrollList(int direction, std::size_t last) noexcept
     {
         const auto next = static_cast<std::int64_t>(std::min(listOffset_, last)) + direction;
@@ -367,6 +383,9 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] const ListKind &CurrentList() const noexcept;
     void ClearEditSelection();
     [[nodiscard]] std::optional<EditError> ReplaceTiming(std::vector<TimingDirective>);
+    // A row of the open list's effect row and time (a timing directive, a command or a hit sound change); none for a
+    // row the list does not hold.
+    [[nodiscard]] std::optional<std::pair<EditorPanel, RhythmTime>> ListRowPlace(std::size_t row) const;
     [[nodiscard]] std::optional<EditError> ReplaceEffects(EffectDocument);
     // The effect form's result: its refusal, or the effects it drafted.
     [[nodiscard]] std::optional<EditError> WriteDraftedEffects(std::variant<EffectDocument, EditError> drafted);

@@ -15,6 +15,6 @@ struct TaikoEditorTextSet
     std::wstring_view hits;
     std::wstring_view tickInterval;
     std::wstring_view beats;
-    std::wstring_view hitCount, autoHits, tickDivision, hitSound, speed, apply, resetDraft;
+    std::wstring_view hitCount, autoHits, tickDivision, hitSound, speed;
 };
 TaikoEditorTextSet TaikoEditor(const TextCatalog &texts);

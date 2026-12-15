@@ -341,8 +341,14 @@ void EditorWorkspace::SelectTab(EditorTab value)
 void EditorWorkspace::OpenPanel(EditorPanel panel)
 {
     const bool row = panel != EditorPanel::Notes;
+    // Another row starts with nothing of its list selected, from its top.
     if (row && row_ != panel)
+    {
         listOffset_ = 0;
+        timingRows_ = {};
+        effectRows_ = {};
+        Changed(EditorChange::Selection);
+    }
     if (row)
         row_ = panel;
     panel_ = panel;
@@ -350,6 +356,20 @@ void EditorWorkspace::OpenPanel(EditorPanel panel)
     mode_->EndSelectionDrag();
     Changed(EditorChange::Layout);
     Changed(EditorChange::Mode);
+}
+void EditorWorkspace::ChooseRow(const EditorPanel row)
+{
+    if (Focus() != EditorFocus::Notes)
+    {
+        OpenPanel(row);
+        return;
+    }
+    if (row_ == row)
+        return;
+    row_ = row;
+    listOffset_ = 0;
+    tab_ = EditorTab::Compose;
+    Changed(EditorChange::Layout);
 }
 void EditorWorkspace::ClosePanel()
 {
