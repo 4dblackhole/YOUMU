@@ -166,14 +166,15 @@ class EditorComposeTab final : public EditorFormTab
         bool moving{};
     };
     std::optional<RowDrag> rowDrag_;
-    // On the heads' form: the moved row's ghost (its edge, fill and caption) and the drop line.
+    // On the heads' form: the veil over the moved row's head, the row's ghost (its edge, fill and caption) and the drop
+    // line.
     struct RowGhost
     {
-        EditorForm::Id edge, fill, caption;
+        EditorForm::Id veil, edge, fill, caption;
     };
     RowGhost rowGhost_{};
     EditorForm::Id dropLine_{};
-    // Shows the ghost at rect with row's caption, or hides it with the drop line.
+    // Shows the ghost at rect with row's caption and the veil over row's head, or hides them with the drop line.
     void ShowRowGhost(EditorPanel row, PhantomCore::Rect at);
     void HideRowMarks() noexcept;
     // The order the heads were declared in; another order declares them again.

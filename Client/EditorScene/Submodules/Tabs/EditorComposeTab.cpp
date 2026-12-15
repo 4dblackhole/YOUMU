@@ -108,7 +108,7 @@ void EditorComposeTab::DeclareHeads()
                       looks.rulerPosition, TextAlignment::Trailing);
     // Over the heads, shown while a row moves (UpdateRowDrag).
     rowDrag_.reset();
-    rowGhost_ = {heads_->Box({}, looks.headGhostEdge), heads_->Box({}, looks.headGhost),
+    rowGhost_ = {heads_->Box({}, looks.headMoved), heads_->Box({}, looks.headGhostEdge), heads_->Box({}, looks.headGhost),
                  heads_->Label({}, L"", looks.headCaption)};
     dropLine_ = heads_->Box({}, theme::Sun);
     HideRowMarks();
