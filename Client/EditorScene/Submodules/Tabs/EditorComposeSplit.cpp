@@ -26,7 +26,7 @@ bool EditorComposeTab::FollowSplit(const InputState &input, const Point point)
         }
         if (!over || !input.WasMouseButtonPressed(MouseButton::Left))
             return false;
-        if (view_.DoubleClicked())
+        if (view_.DoublePressOn(EditorView::PressTarget::Divider))
         {
             view_.SetSplitHeight(DefaultEditorSplitHeight);
             return true;

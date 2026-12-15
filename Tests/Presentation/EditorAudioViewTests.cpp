@@ -2119,6 +2119,130 @@ namespace
             << std::endl;
     }
 
+    // A double press counts only when both presses were taken by the same target: a row's grip or the score's strip
+    // pressed twice quickly works twice; a gesture's press then a press on a note does not jump to the note; two
+    // presses on a note still do (the divider's double press: TestSplit).
+    void TestDoublePress(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                         AudioSystem &audio)
+    {
+        namespace layout = editor_layout;
+        using P = EditorPanel;
+        const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
+        const auto px = [](const float value) { return static_cast<int>(value * 1.5F); };
+        constexpr std::int64_t Frequency = 10'000'000, Quick = Frequency / 5;
+        std::int64_t ticks = 5'000'000'000;
+        // A left press Quick after the last one (or long after, apart).
+        const auto press = [&](const Point at, const bool apart) {
+            ticks += apart ? Frequency * 10 : Quick;
+            InputStateTestAccess::ClickAt(input, px(at.x), px(at.y), ticks, Frequency);
+            frame();
+        };
+        const auto release = [&](const Point at) {
+            InputStateTestAccess::Release(input, px(at.x), px(at.y));
+            frame();
+            InputStateTestAccess::Reset(input);
+            frame();
+        };
+        const auto hold = [&](const Point at) {
+            InputStateTestAccess::Hold(input, px(at.x), px(at.y));
+            frame();
+        };
+
+        // Two grip drags 0.2 s apart from the same point: both move their row to the top.
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        state.SetRowOrder(EditorRowOrder{});
+        view.Build();
+        const Rect first = view.Places().EffectHead(0);
+        const Point grip{first.x + layout::HeadGripWidth * .5F, first.y + first.height * 5.5F};
+        const Point top{grip.x, first.y + 2};
+        press(grip, true);
+        hold(top);
+        release(top);
+        press(grip, false);
+        hold(top);
+        release(top);
+        view.Build();
+        Check(state.RowAt(0) == P::HitSounds && state.RowAt(1) == P::Zones,
+              "Two grip drags 0.2 s apart both move their row.");
+        state.SetRowOrder(EditorRowOrder{});
+
+        // Two presses at the rail's bottom 0.2 s apart: both scroll to the score's end.
+        state.SetRealtime(false);
+        state.SelectTool(0);
+        state.SelectNotes({});
+        Accept(state.Seek(0));
+        view.Build();
+        const Rect strip = view.Places().scoreStrip, score = view.Places().score;
+        const Point rail{strip.x + strip.width * .5F, strip.y + strip.height - strip.width * 2 - 1};
+        const auto scroll = [&] { return state.Mode().ScoreScroll().value_or(EditorScoreScroll{}); };
+        const auto atEnd = [&] { return scroll().offset + scroll().view >= scroll().content - 1e-6; };
+        for (const bool apart : {true, false})
+        {
+            state.Mode().ScrollScoreView(state, 0);
+            view.Build();
+            Check(scroll().offset == 0, "The score starts at its top.");
+            press(rail, apart);
+            release(rail);
+            Check(atEnd(),
+                  apart ? "A press at the rail's end scrolls to the end." : "So does a second press 0.2 s later.");
+        }
+        state.Mode().ScrollScoreView(state, 0);
+        Accept(state.Seek(0));
+        view.Build();
+
+        // A note on the score: the first point a double press would jump from.
+        std::optional<Point> note;
+        for (float y = score.y + 2; !note && y < score.y + score.height; y += 2)
+            for (float x = score.x + 2; !note && x < score.x + score.width; x += 2)
+            {
+                Accept(state.Mode().ActivateScore(state, {x, y}));
+                if (state.TimeMilliseconds() > 0)
+                    note = Point{x, y};
+                Accept(state.Seek(0));
+            }
+        if (!note)
+            throw std::runtime_error("The score shows a note after the start.");
+        state.Mode().ScrollScoreView(state, 0);
+        view.Build();
+        const auto pressOnce = [&](const bool apart) {
+            press(*note, apart);
+            release(*note);
+            return state.TimeMilliseconds();
+        };
+        // Alone, then after an Alt press there (a gesture's press): the same, without the jump.
+        const double alone = pressOnce(true);
+        Accept(state.Seek(0));
+        state.SelectNotes({});
+        state.Mode().ScrollScoreView(state, 0);
+        view.Build();
+        ticks += Frequency * 10;
+        InputStateTestAccess::ClickAt(input, px(note->x), px(note->y), ticks, Frequency);
+        InputStateTestAccess::Hold(input, VK_LMENU);
+        frame();
+        release(*note);
+        const double afterGesture = pressOnce(false);
+        Check(afterGesture == alone, "A press right after an Alt press there does not jump to the note.");
+        // Two plain presses 0.2 s apart jump to it.
+        Accept(state.Seek(0));
+        state.SelectNotes({});
+        state.Mode().ScrollScoreView(state, 0);
+        view.Build();
+        static_cast<void>(pressOnce(true));
+        Accept(state.Seek(0));
+        const double twice = pressOnce(false);
+        Check(twice > 0 && twice != alone, "Two presses on a note 0.2 s apart jump to it.");
+        std::cout << std::format(
+                         "Editor double press passed (note at {:.0f}, {:.0f}: one press {:.1f} ms, two {:.1f} ms).",
+                         note->x, note->y, alone, twice)
+                  << std::endl;
+        state.SelectNotes({});
+        Accept(state.Seek(0));
+        state.SetRealtime(true);
+        view.Build();
+    }
+
     // Bundle rows (L5), Speed and Zones: a line per kind, one of them the target. A press on another line's empty place
     // only makes it the target; a press on the target's adds a change of its kind at that Beat tick and selects it; +
     // adds the target's kind; choosing a change (its tick on the strip) makes its line the target; Overall is never the
@@ -3073,6 +3197,7 @@ int main(int argc, char** argv)
         TestBundleRows(*canvas, view, state, input, audio, texts);
         TestRowOrder(*canvas, view, state, input, audio, texts, assets);
         TestSplit(*canvas, view, state, input, audio, texts, assets, pointerWindow);
+        TestDoublePress(*canvas, view, state, input, audio);
         TestNoteInspector(*canvas, view, state, input, audio, texts);
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {
