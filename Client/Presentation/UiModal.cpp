@@ -1,4 +1,5 @@
 #include "Presentation/UiModal.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "Presentation/UiFonts.h"
@@ -23,13 +24,6 @@ namespace
     constexpr auto PressedFill = ui_colors::Rgb(0xE6EEFC), Danger = ui_colors::theme::Danger;
     constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldDisabled = ui_colors::Rgb(0xFFFFFF, .4F);
 
-    template <class T> T &Require(Visual2DNode &node)
-    {
-        auto *component = node.GetComponent<T>();
-        if (component == nullptr)
-            throw std::logic_error("A modal widget is missing a required component.");
-        return *component;
-    }
     void Paint(Visual2DNode &node, const Color normal, const Color hovered, const Color pressed, const Color disabled)
     {
         VisualStyle style{};
@@ -37,7 +31,7 @@ namespace
         style.hovered = hovered;
         style.pressed = pressed;
         style.disabled = disabled;
-        Require<SpriteVisualComponent>(node).SetStyle(style);
+        ui_node::Require<SpriteVisualComponent>(node).SetStyle(style);
     }
     void Paint(Visual2DNode &node, const Color color)
     {
@@ -71,13 +65,13 @@ namespace ui_modal
                              const std::uint16_t weight, const Color color)
     {
         auto &label = CreateLabel(parent, {}, L"", std::move(name));
-        StyleText(fonts, Require<TextVisualComponent>(label), size, weight, color);
+        StyleText(fonts, ui_node::Require<TextVisualComponent>(label), size, weight, color);
         return label;
     }
 
     void SetText(const UiFonts &fonts, Visual2DNode &node, const std::wstring_view text)
     {
-        auto &component = Require<TextVisualComponent>(node);
+        auto &component = ui_node::Require<TextVisualComponent>(node);
         component.SetFont(fonts.Text(text));
         component.SetText(std::wstring(text));
     }
@@ -197,7 +191,7 @@ namespace ui_modal
         // A style would replace the sprite's image, so the icon is only tinted. Without an image the sprite
         // would draw a tinted square, so it stays transparent.
         if (image)
-            Require<SpriteVisualComponent>(icon).SetTint(tint);
+            ui_node::Require<SpriteVisualComponent>(icon).SetTint(tint);
         else
             Paint(icon, Transparent);
         return icon;
@@ -328,7 +322,7 @@ void UiModal::LayoutFooter(const float panelHeight)
     if (reset_.Get())
     {
         const float resetWidth = ResetRoom + ResetIcon + ResetGap +
-                                 EstimateWidth(Require<TextVisualComponent>(*reset_).Text(), 14) + ResetRoom;
+                                 EstimateWidth(ui_node::Require<TextVisualComponent>(*reset_).Text(), 14) + ResetRoom;
         Place(*reset_, {Padding, top, resetWidth, ButtonHeight}, panelHeight);
     }
     float right = width_ - Padding;
@@ -336,7 +330,7 @@ void UiModal::LayoutFooter(const float panelHeight)
     right -= primary_->NodeSize().width + 8;
     if (cancel_.Get())
     {
-        const float width = EstimateWidth(Require<TextVisualComponent>(*cancel_).Text(), 14) + ButtonPadding * 2;
+        const float width = EstimateWidth(ui_node::Require<TextVisualComponent>(*cancel_).Text(), 14) + ButtonPadding * 2;
         Place(*cancel_, {right - width, top, width, ButtonHeight}, panelHeight);
         for (const auto &child : cancel_->Children())
             child->SetBounds({0, 0, width, 2});
@@ -346,7 +340,7 @@ void UiModal::LayoutFooter(const float panelHeight)
 void UiModal::LayoutPrimary(const float right, const float top)
 {
     const float panelHeight = panel_->NodeSize().height;
-    const float width = EstimateWidth(Require<TextVisualComponent>(*primary_).Text(), 14) + PrimaryPadding * 2;
+    const float width = EstimateWidth(ui_node::Require<TextVisualComponent>(*primary_).Text(), 14) + PrimaryPadding * 2;
     Place(*primary_, {right - width, top, width, ButtonHeight}, panelHeight);
 }
 
