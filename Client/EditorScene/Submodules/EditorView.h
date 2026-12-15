@@ -92,6 +92,8 @@ class EditorView final : public IEditorModeDrawing
     void ResetLayout();
     // Whether the left press of this pointer update is the second of a double click.
     [[nodiscard]] bool DoubleClicked() const noexcept { return doubleClick_; }
+    // The window's pointer for this Update only (IWindowControl::RequestPointerShape); nothing offscreen.
+    void RequestPointerShape(PhantomCore::PointerShape shape) const noexcept;
     void PlaceNode(PhantomCore::Visual2DNode &, PhantomCore::Rect) const;
     // Draws into surface for the time of draw: every drawing call below goes to it.
     template <class Draw> void DrawInto(EditorSurface &surface, const Draw &draw)
@@ -344,6 +346,8 @@ class EditorView final : public IEditorModeDrawing
     PhantomCore::Visual2DKeyboardRouter keyboard_;
     // EngineServices::textInput (null offscreen), which outlives the view.
     PhantomCore::Borrowed<PhantomCore::ITextInputHost> textInput_;
+    // EngineServices::windowControl (null offscreen), which outlives the view.
+    PhantomCore::Borrowed<PhantomCore::IWindowControl> windowControl_;
     // Storage reused by every field declaration for its key.
     std::string fieldKey_;
     // Rectangles of this build's fields: a click elsewhere ends typing.
