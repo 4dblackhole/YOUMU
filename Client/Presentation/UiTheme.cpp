@@ -222,6 +222,8 @@ namespace
     constexpr std::uint16_t FormSwitchCaptionWeight = 600;
     // Compose's tool row and heads (editor_layout gives their places).
     constexpr float ViewTabSize = 13, ViewTabRule = 3, BeatCaptionSize = 12, BeatValueSize = 16, BeatPrefixSize = 13;
+    constexpr float SelectionSize = 13;
+    constexpr std::uint16_t SelectionWeight = 700;
     constexpr Color ViewTabOff = ui_colors::Faded(theme::Caption, .45F);
     constexpr float ToggleTextSize = 12, HeadCaptionSize = 12, HeadValueSize = 13;
     constexpr float LaneCaptionSize = 14, LaneSpacingCaptionSize = 12, LaneStepSize = 14;
@@ -389,6 +391,8 @@ namespace
         looks.beatCaption = Text(fonts, BeatCaptionSize, BeatCaptionWeight, theme::InkSoft);
         looks.beatValue = numberText(BeatValueSize, theme::Brand);
         looks.beatPrefix = numberText(BeatPrefixSize, theme::Caption);
+        const auto slanted = fonts.Number(SelectionWeight, true);
+        looks.selection = {{slanted.font, {}}, SelectionSize, slanted.weight, theme::Ink};
         looks.toggle =
             MakeButton(fonts, States(ui_colors::White, PressedFill, GhostPressed, ui_colors::White), theme::BrandText);
         looks.toggle.frame.cornerRadius = 0;
@@ -422,6 +426,8 @@ namespace
         looks.laneSpacing = numberText(LaneStepSize, ui_colors::White);
         looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
         looks.zoneOff = ZoneOff;
+        looks.bundleOff = ui_colors::Rgb(0x7C8DA6, .2F);
+        looks.bundleTarget = ui_colors::Faded(theme::Sun, .14F);
 
         looks.panelCaption = Text(fonts, PanelCaptionSize, PanelCaptionWeight, theme::Caption);
         TabStyle &segments = looks.segments;

@@ -29,6 +29,9 @@ class TaikoComposeView
     [[nodiscard]] virtual std::optional<MusicalPosition> PlacePosition(PhantomCore::Point point) const = 0;
     // The drawn grid position a drag reaches; past the grid it keeps snapping to the nearest drawn measure.
     [[nodiscard]] virtual std::optional<MusicalPosition> DragPosition(PhantomCore::Point point) const = 0;
+    // A long note of tool from begin to end as it would be placed, over the chart this view drew (Draw first).
+    virtual void DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                               MusicalPosition begin, MusicalPosition end, int tool) = 0;
     // Whether placing a note also moves the cursor there.
     [[nodiscard]] virtual bool SeeksOnPlace() const noexcept = 0;
 };

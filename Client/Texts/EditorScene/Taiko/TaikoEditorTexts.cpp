@@ -2,10 +2,7 @@
 
 TaikoEditorTextSet TaikoEditor(const TextCatalog &texts)
 {
-    return {{texts.Get("TaikoEditor.toolGroups.0"), texts.Get("TaikoEditor.toolGroups.1"),
-             texts.Get("TaikoEditor.toolGroups.2"), texts.Get("TaikoEditor.toolGroups.3"),
-             texts.Get("TaikoEditor.toolGroups.4"), texts.Get("TaikoEditor.toolGroups.5"),
-             texts.Get("TaikoEditor.toolGroups.6")},
+    return {{texts.Get("TaikoEditor.selectTools.0"), texts.Get("TaikoEditor.selectTools.1")},
             {texts.Get("TaikoEditor.toolVariants.0"), texts.Get("TaikoEditor.toolVariants.1"),
              texts.Get("TaikoEditor.toolVariants.2"), texts.Get("TaikoEditor.toolVariants.3"),
              texts.Get("TaikoEditor.toolVariants.4"), texts.Get("TaikoEditor.toolVariants.5"),
