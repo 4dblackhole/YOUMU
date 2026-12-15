@@ -23,6 +23,8 @@ namespace
     constexpr float LineBreakTop = SliderTop + SliderHeight + Pad, LineBreakWidth = 132, LineBreakHeight = 24;
     constexpr float HintTop = LineBreakTop + LineBreakHeight + Pad, HintSize = 12, HintHeight = 50;
     constexpr float PositionInset = 8;
+    // Preview's switch in its picture's top-right corner.
+    constexpr float PreviewLiveWidth = 56, PreviewLiveHeight = 22, PreviewLiveInset = 8;
     // A press that moves this far is a drag (the score's Alt+drag), as the selection drag counts it.
     constexpr float DragThreshold = 4;
     // The cursor's row on the score's strip: a gold line inset from the strip's sides.
@@ -44,20 +46,20 @@ EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, Tex
       hitSounds_(view, state, texts), zones_(view, state, texts),
       channels_{&timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}, visuals_(visuals),
       toolStrip_(view.Skin(), view.Fonts()), chart_(view.Skin(), view.Fonts()), list_(view.Skin(), view.Fonts()),
-      strip_(view.Skin(), view.Fonts()), inspectorArt_(view.Skin(), view.Fonts()), preview_(view.Skin(), view.Fonts()),
+      strip_(view.Skin(), view.Fonts()), inspectorArt_(view.Skin(), view.Fonts()),
+      preview_(view.Skin(), view.Fonts(), view.Workers()),
       parts_{{EditorRevisionWatch{EditorChange::Mode, EditorChange::Layout},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
                                   EditorChange::Layout, EditorChange::Score, EditorChange::Mode},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
-                                  EditorChange::Layout, EditorChange::Lists},
-              EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Layout}}}
+                                  EditorChange::Layout, EditorChange::Lists}}}
 {
 }
 
 void EditorComposeTab::Initialize(Visual2DNode &editorNode)
 {
     // Over the view's surface, under the forms. Preview first: the other parts never lie under it.
-    preview_.Initialize(*visuals_, editorNode, EditorView::PartsZ);
+    preview_.Initialize(*visuals_, view_.Rendering(), *texts_, view_.Canvas(), editorNode, EditorView::PartsZ);
     const auto surface = [&](EditorSurface &target, std::string name) -> Visual2DNode & {
         Visual2DNode &node = editorNode.CreateChild(std::move(name));
         node.SetZIndex(EditorView::PartsZ);
@@ -139,6 +141,11 @@ void EditorComposeTab::DeclareTools()
     };
     tools_.zoomIn = zoom(display_text::Plus, 1);
     tools_.zoomOut = zoom(display_text::Minus, -1);
+    // Preview's switch, in the corner of its picture (placed with Preview, PlaceParts).
+    tools_.previewLive = form.Button({}, L"", looks.toggle, [](const EditorActionContext &context) {
+        context.view.SetPreviewLive(!context.view.PreviewLive());
+    });
+    shownLive_.reset();
 }
 
 void EditorComposeTab::Shutdown() noexcept
@@ -201,6 +208,10 @@ void EditorComposeTab::PlaceParts()
     preview_.SetVisible(realtime);
     if (realtime)
         preview_.Place(chart_.ToNode(places.previewColumn), chart_.ToNode(places.preview), PixelScale());
+    const Rect &picture = places.preview;
+    FormOf().Place(tools_.previewLive, {picture.x + picture.width - PreviewLiveWidth - PreviewLiveInset,
+                                         picture.y + PreviewLiveInset, PreviewLiveWidth, PreviewLiveHeight});
+    FormOf().SetVisible(tools_.previewLive, realtime);
     headsNode_->SetVisible(realtime);
 }
 
@@ -269,7 +280,6 @@ void EditorComposeTab::Build()
     if (realtime)
     {
         redraw(Part::List, list_, [this] { Row().DrawList(view_.Places().list); });
-        redraw(Part::Preview, preview_.Surface(), [this] { DrawPreview(); });
     }
     // The engine slider (UiTheme::Editor().division): its 6-wide thumb's middle travels over the row's width.
     view_.PlaceDivisionSlider({Pad, layout::BodyTop + SliderTop, layout::SideWidth - Pad * 2, SliderHeight});
@@ -383,13 +393,31 @@ void EditorComposeTab::DrawToolStrip()
              WrapCaption(Texts().finishLongNote, HintSize, layout::SideWidth - Pad * 2), HintSize, theme::Brand);
 }
 
-void EditorComposeTab::DrawPreview()
+void EditorComposeTab::Advance(const double deltaSeconds)
 {
-    EditorSurface &surface = preview_.Surface();
-    auto areas = view_.Areas();
-    areas.body = {0, 0, EditorPreviewPane::ScreenSize.width, EditorPreviewPane::ScreenSize.height};
-    surface.SetAreas(std::move(areas));
-    state_->Mode().DrawPreview(surface, *state_, *texts_);
+    if (state_->Score().View() != ComposeView::Realtime || !preview_.Visible())
+        return;
+    preview_.Play().SetLive(view_.PreviewLive());
+    ShowPreviewLive();
+    const auto header = state_->Document().Header();
+    const auto &look = view_.GetPlayLook();
+    const EditorPreviewLook previewLook{view_.Areas().background,
+                                        {static_cast<float>(header.BackgroundOffsetX()),
+                                         static_cast<float>(header.BackgroundOffsetY())},
+                                        look.backgroundBrightness,
+                                        look.keyBeamOpacity};
+    preview_.Update(*state_, state_->Mode().Id(), previewLook, state_->Playing(), deltaSeconds);
+}
+
+void EditorComposeTab::ShowPreviewLive()
+{
+    const bool live = view_.PreviewLive();
+    if (shownLive_ == live)
+        return;
+    shownLive_ = live;
+    const auto &looks = view_.Theme().Compose();
+    FormOf().SetLook(tools_.previewLive, live ? looks.toggleOn : looks.toggle);
+    FormOf().SetText(tools_.previewLive, std::wstring(texts_->Get("Editor.previewLive")));
 }
 
 void EditorComposeTab::UpdateKeys(const InputState &input)

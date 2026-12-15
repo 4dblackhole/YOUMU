@@ -414,7 +414,8 @@ namespace
             return values.editor;
         };
         const EditorLayoutSettings defaults;
-        Check(defaults.splitHeight == 360 && defaults.rowOrder.FromTop() == Default, "The editor defaults.");
+        Check(defaults.splitHeight == 360 && defaults.rowOrder.FromTop() == Default && defaults.previewLive,
+              "The editor defaults.");
         Check(read("") == defaults, "An Option.ini without [Editor] reads as the defaults.");
 
         struct HeightCase { std::string text; int height; };
@@ -433,6 +434,11 @@ namespace
                  {"Speed,Speed,Timing,Speed", {Speed, Timing, Volume, AudioEffects, HitSounds, Zones}}, // Repeated.
                  {"", Default}, {",", Default}, {"Later", Default}})
             Check(read("[Editor]\nRowOrder=" + item.text + "\n").rowOrder.FromTop() == item.rows, item.text.c_str());
+        // Preview's switch is on unless the file says 0.
+        struct LiveCase { std::string text; bool live; };
+        for (const auto &item : std::vector<LiveCase>{{"0", false}, {"1", true}, {"", true}, {"abc", true}, {"2", true},
+                                                      {"-1", true}, {"00", false}})
+            Check(read("[Editor]\nPreviewLive=" + item.text + "\n").previewLive == item.live, item.text.c_str());
         // A list as long as a line may be.
         std::string longest;
         while (longest.size() < 8000)
@@ -445,6 +451,7 @@ namespace
         auto values = settings.Values();
         values.editor.splitHeight = MaxEditorSplitHeight;
         values.editor.rowOrder = EditorRowOrder(Rows{HitSounds, Timing, Zones, Speed, AudioEffects, Volume});
+        values.editor.previewLive = false;
         Check(!settings.Save(values), "The editor arrangement must save.");
         values.globalOffsetMs = 5;
         Check(!settings.Save(values), "Another option must save.");

@@ -1,11 +1,15 @@
 #include "EditorModeTests.h"
 #include "QuietTextHost.h"
 #include "DrawPacketQueries.h"
+#include "CanvasQueries.h"
+#include "EditorTestScreen.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorPatternCreation.h"
 #include "EditorScene/Submodules/EditorFindReplace.h"
 #include "EditorScene/Submodules/EditorTextFields.h"
 #include "EditorScene/Submodules/EditorView.h"
+#include "EditorScene/Submodules/EditorPreviewPlay.h"
+#include "EditorScene/Submodules/Tabs/EditorPreviewPane.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteLook.h"
@@ -33,6 +37,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <limits>
 #include <iostream>
@@ -184,16 +189,16 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const SkinSetSelection &Skin() const noexcept override { return skin; }
-        std::vector<Rect> contained;
-        void ContainedImage(Rect r, const std::filesystem::path &, Color) override
+        // Chart BGs drawn as a screen shows them, with their offset in the box's units.
+        struct Covered
         {
-            contained.push_back(r);
-        }
-        // Drawn from a file read at the box's size, not the file's.
-        std::vector<Rect> thumbnails;
-        void ContainedThumbnail(Rect r, const std::filesystem::path &, Color) override
+            Rect box;
+            Point offset;
+        };
+        std::vector<Covered> covered;
+        void CoveredThumbnail(Rect r, const std::filesystem::path &, Point offset, Color) override
         {
-            thumbnails.push_back(r);
+            covered.push_back({r, offset});
         }
         std::vector<std::function<void()>> actions;
         std::vector<std::filesystem::path> images;
@@ -555,7 +560,6 @@ namespace
             canvas.Text({30, 130, 60, 40}, L"PROBE TOOL");
             canvas.Region({30, 130, 60, 40}, [&state] { state.SelectTool(70); });
         }
-        void DrawPreview(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override {}
         void DrawChart(IEditorModeDrawing &canvas, const IEditorContext &, const TextCatalog &) override
         {
             ++chartCalls;
@@ -638,7 +642,8 @@ namespace
         state.ZoomAudioIn();
         Accept(state.Seek(0));
         state.SelectTab(EditorTab::Audio);
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize(services);
         visuals.Render({});
@@ -2127,7 +2132,8 @@ Singular: 1/(u-0.1)^2
         state.Initialize();
         // The Volume head shows the value at the cursor, which sits on the failing point.
         Accept(state.Seek(200));
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize(services);
         Check(state.Status() == "curve-failure.yme:4 [HitSound] Interpolation result must be finite.",
@@ -2606,22 +2612,6 @@ namespace
                     Check(ids == pairedRange(begin, begin + length),
                           "The cached Taiko pairing must keep in a range what play keeps of the whole chart.");
                 }
-            for (auto now = first - RhythmDuration{step}; now <= last + RhythmDuration{step}; now += RhythmDuration{step})
-            {
-                const auto reached = playable.ReachedBy(document, {1, document.Revision()}, now);
-                // The Preview's former count: every kept head and ordinary note up to now, in authored order.
-                int count = 0;
-                std::optional<RhythmTime> lastReached;
-                for (const auto &note : kept)
-                {
-                    if (note.note.actionType == 2 || note.timing > now)
-                        continue;
-                    ++count;
-                    lastReached = note.timing;
-                }
-                Check(reached.count == count && reached.last == lastReached,
-                      "The Preview combo must count the notes the whole chart reaches by the cursor.");
-            }
         }
     }
 
@@ -2657,15 +2647,6 @@ namespace
         const auto verify = [&](const std::string &edit) {
             TaikoPlayableNotes whole;
             Check(ids(followed) == ids(whole), ("The kept notes must follow the edit: " + edit).c_str());
-            const auto [first, last] = document.NoteTimeRange().value();
-            constexpr int Steps = 60;
-            for (int step = -1; step <= Steps + 1; ++step)
-            {
-                const auto now = first + (last - first) * step / Steps;
-                const auto a = followed.ReachedBy(document, {1, document.Revision()}, now);
-                const auto b = whole.ReachedBy(document, {1, document.Revision()}, now);
-                Check(a.count == b.count && a.last == b.last, ("The reached notes must follow the edit: " + edit).c_str());
-            }
             std::size_t heads = 0;
             for (const auto &note : document.Pattern().notes)
                 heads += note.actionType != 2;
@@ -2763,18 +2744,52 @@ namespace
         // An offset far past the screen moves the whole BG off it at the same size: only the backdrop shows.
         Check(same(bounds({1600, 900}, {5000, -5000}), {4360, -5360, 1280, 720}),
               "A huge offset keeps the covering size and moves the BG wholly off the screen.");
+
+        // The editor's boxes. Preview lays the BG out in its own 1280x720 play screen, scaled into a picture of 427,
+        // 640 or 704 wide (H 240, 360, 396): the layout above, whatever the picture. The Metadata box is its
+        // column's width at 16:9 and cuts the image itself (CropChartBackground), with the offset at the box's scale.
+        const auto columnWidth = (1280.0F - 48 * 3) * 1.15F / 3.05F;
+        const Rect metadata{10, 20, columnWidth, columnWidth * 9 / 16};
+        const float k = metadata.height / 720;
+        const auto crop = [&](const std::optional<Size> image, const Point offset) {
+            return CropChartBackground(metadata, image, {offset.x * k, offset.y * k});
+        };
+        const auto near4 = [](const Rect r, const std::array<float, 4> expected) {
+            return std::ranges::equal(std::array{r.x, r.y, r.width, r.height}, expected, Near);
+        };
+        const auto uv = [](const ChartBackgroundCrop &part, const std::array<float, 4> expected) {
+            return std::ranges::equal(std::array{part.uvScale.x, part.uvScale.y, part.uvOffset.x, part.uvOffset.y},
+                                      expected, Near);
+        };
+        const Rect boxBounds = metadata;
+        const auto whole = crop(Size{1600, 900}, {});
+        Check(whole && near4(whole->bounds, {boxBounds.x, boxBounds.y, boxBounds.width, boxBounds.height}),
+              "A 16:9 BG fills the Metadata box.");
+        Check(whole && uv(*whole, {1, 1, 0, 0}), "A 16:9 BG shows the whole image in the box.");
+        // 70 right and 30 up: the box's left and bottom edges are left, the image's right and top parts cut.
+        const auto moved = crop(Size{1600, 900}, {70, 30});
+        Check(moved && near4(moved->bounds, {metadata.x + 70 * k, metadata.y, metadata.width - 70 * k,
+                                             metadata.height - 30 * k}),
+              "A moved BG leaves the edges it moves away from, as the play screen does.");
+        Check(moved && uv(*moved, {1 - 70.0F / 1280, 1 - 30.0F / 720, 0, 30.0F / 720}),
+              "The box shows the part of the image the play screen shows.");
+        // 4:3 is 1280x960 on the play screen: 240 more than the screen, half of it cut at each end.
+        const auto tall = crop(Size{1024, 768}, {});
+        Check(tall && near4(tall->bounds, {boxBounds.x, boxBounds.y, boxBounds.width, boxBounds.height}),
+              "A 4:3 BG fills the box.");
+        Check(tall && uv(*tall, {1, .75F, 0, .125F}), "A 4:3 BG shows its middle three quarters in the box.");
+        const auto low = crop(Size{1024, 768}, {0, -75});
+        Check(low && near4(low->bounds, {boxBounds.x, boxBounds.y, boxBounds.width, boxBounds.height}),
+              "75 down still reaches the box's top, as on the play screen.");
+        Check(low && uv(*low, {1, .75F, 0, 45.0F / 960}), "It shows the part 75 lower.");
+        Check(!crop(Size{1600, 900}, {5000, -5000}), "A BG moved wholly off the box draws nothing.");
+        Check(!crop(std::nullopt, {70, 30}) && !crop(Size{0, 900}, {}), "Without an image size nothing is drawn.");
     }
 
-    // The editor's previews contain the whole image; every image is read for the screen pixels its box covers.
+    // Every image is read for the screen pixels its box covers.
     void TestImageBoxes()
     {
-        const auto inside = ContainedImageBounds({0, 100, 1280, 500}, Size{2400, 800});
-        Check(NearAll({inside.x, inside.y, inside.width, inside.height}, {0, 100 + (500 - 1280 / 3.0F) / 2, 1280, 1280 / 3.0F}),
-              "A wide image must fit the area's width and centre vertically.");
-        const auto upright = ContainedImageBounds({0, 100, 1280, 500}, Size{800, 1600});
-        Check(NearAll({upright.x, upright.y, upright.width, upright.height}, {(1280 - 250) / 2.0F, 100, 250, 500}),
-              "A tall image must fit the area's height and centre horizontally.");
-        // The Metadata thumbnail (and every image read at its box) asks for the box's screen pixels.
+        // The Metadata BG box (and every image read at its box) asks for the box's screen pixels.
         const ImageFit thumbnail = ImageFitFor({128, 72}, 1.5F);
         Check(thumbnail.coverWidth == 192 && thumbnail.coverHeight == 108 && ImageFitStep(thumbnail) == 256,
               "A 128x72 box at 1.5x covers 192x108 screen pixels, the 256 step.");
@@ -2788,7 +2803,6 @@ namespace
 
     // The realtime lane: a big note fills the notes' height and nothing but the lane's fill and the selection reaches
     // the captions or the waveform; a press on the captions or the waveform edits the lane as one on the notes does.
-    // Preview keeps the play screen's sizes whatever the lane's.
     void TestLaneArrangement(const TestCatalogs &catalogs)
     {
         PatternDocument pattern;
@@ -2847,24 +2861,13 @@ namespace
         Accept(state.Mode().ActivateScore(state, {donX, LaneTop + LaneHeight - 2}));
         Check(state.TimeMilliseconds() == 500, "A double-click on the waveform moves the cursor to the note over it.");
 
-        RecordingCanvas preview;
-        preview.areas.body = {0, 0, 1280, 720};
-        state.Mode().DrawPreview(preview, state, catalogs.Get(Language::English));
-        constexpr float PlayLane = 152, PlayScale = 2.0F / 3.0F;
-        Check(std::ranges::any_of(preview.rectangles,
-                                  [](const Rect &rect) { return rect.height == PlayLane && rect.width > 1000; }),
-              "Preview's lane is the play screen's.");
-        Check(std::ranges::any_of(preview.imageRectangles,
-                                  [](const Rect &rect) { return Near(rect.width, 192 * PlayScale); }) &&
-                  std::ranges::any_of(preview.imageRectangles,
-                                      [](const Rect &rect) { return Near(rect.width, 128 * PlayScale); }),
-              "Preview's big and normal notes are the play screen's.");
         std::cout
-            << "Editor lane: notes between captions and waveform, presses over the whole lane, Preview's sizes passed."
+            << "Editor lane: notes between captions and waveform, presses over the whole lane passed."
             << std::endl;
     }
 
-    // Preview and the Metadata thumbnail both show the whole BG inside their area, without the chart's offset.
+    // The Metadata tab shows the BG as the play screen does, in a 16:9 box as wide as its column, with the chart's
+    // offset at the box's scale; a song without a BG shows the box with NO IMAGE.
     void TestChartBackgroundPreviews(TextCatalog &texts)
     {
         PatternDocument pattern;
@@ -2873,31 +2876,231 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
-        RecordingCanvas preview;
-        preview.areas.background = "Chart BG.png";
-        preview.areas.body = {0, 0, 1280, 720};
-        state.Mode().DrawPreview(preview, state, texts);
-        const auto score = preview.areas.body;
-        Check(preview.contained.size() == 1 && preview.thumbnails.empty(),
-              "Preview must draw the whole BG once inside its area, read at the file's size.");
-        Check(std::ranges::none_of(preview.images, [](const auto &image) { return image == "Chart BG.png"; }),
-              "Preview must not stretch the BG over its area.");
-        const auto &drawn = preview.contained.front();
-        Check(NearAll({drawn.x, drawn.y, drawn.width, drawn.height}, {score.x, score.y, score.width, score.height}),
-              "Preview must fit the BG inside the whole play screen.");
-        RecordingCanvas metadata;
-        metadata.areas.background = "Chart BG.png";
-        state.Mode().DrawMetadata(metadata, state, texts);
-        Check(metadata.thumbnails.size() == 1 && metadata.contained.empty(),
-              "The Metadata thumbnail must draw the whole BG once, read at its box's size.");
-        if (metadata.thumbnails.empty())
-            return;
-        const auto &thumbnail = metadata.thumbnails.front();
-        Check(NearAll({thumbnail.width, thumbnail.height}, {128, 72}),
-              "The Metadata thumbnail must fit the BG inside its 128x72 box.");
-        Check(std::ranges::none_of(metadata.images, [](const auto &image) { return image == "Chart BG.png"; }),
-              "The Metadata thumbnail must not stretch the BG over its box.");
+        for (const float width : {1280.0F, 1680.0F})
+        {
+            RecordingCanvas metadata;
+            metadata.areas.background = "Chart BG.png";
+            metadata.areas.body = {0, editor_layout::BodyTop, width, editor_layout::BodyHeight};
+            state.Mode().DrawMetadata(metadata, state, texts);
+            Check(metadata.covered.size() == 1, "The Metadata tab draws the BG once.");
+            if (metadata.covered.empty())
+                return;
+            const auto &[box, offset] = metadata.covered.front();
+            const float columnWidth = (width - 48 * 3) * 1.15F / 3.05F;
+            Check(Near(box.width, columnWidth) && Near(box.height, columnWidth * 9 / 16),
+                  "The BG box is its column's width at 16:9.");
+            Check(Near(offset.x, 30 * box.height / 720) && Near(offset.y, -20 * box.height / 720),
+                  "The chart's offset moves the BG at the box's scale.");
+            Check(std::ranges::none_of(metadata.images, [](const auto &image) { return image == "Chart BG.png"; }),
+                  "The BG is not stretched over its box.");
+            Check(std::ranges::none_of(metadata.labels, [](const auto &label) { return label == L"NO IMAGE"; }),
+                  "A song with a BG shows it.");
+        }
+        RecordingCanvas empty;
+        empty.areas.body = {0, editor_layout::BodyTop, 1280, editor_layout::BodyHeight};
+        state.Mode().DrawMetadata(empty, state, texts);
+        Check(empty.covered.empty() && std::ranges::count(empty.labels, std::wstring(L"NO IMAGE")) == 1,
+              "A song without a BG shows its empty box.");
     }
+
+    // Waits for the compile Preview started; false when none finishes within ten seconds.
+    [[nodiscard]] bool AwaitPreviewPlay(EditorPreviewPlay &play)
+    {
+        for (int tries = 0; tries < 10'000; ++tries)
+        {
+            if (play.Collect())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        return false;
+    }
+
+    // A chart of `count` Don and Kat notes, eight to a 120 BPM measure (250 ms apart).
+    [[nodiscard]] PatternDocument DenseChart(const std::size_t count)
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        for (std::size_t i = 0; i < count; ++i)
+            pattern.notes.push_back({{static_cast<std::int64_t>(i / 8), Rational{static_cast<int>(i % 8), 8}},
+                                     static_cast<int>(1 + i % 2), 0, {}, {}, {}, i});
+        return pattern;
+    }
+
+    // Preview plays the document as play does (a session of the mode and its perfect play), compiled on the chart
+    // workers: once at first, then once after edits stop for QuietTime, never while Live is off, and once at once when
+    // Live is turned on. The session follows the editor's time: a jump sets it without effects, playing forward hands
+    // each step on.
+    void TestPreviewPlay(const BuiltInAssets &assets)
+    {
+        using namespace std::chrono_literals;
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(DenseChart(4)));
+        ChartLoadWorkers workers;
+        EditorPreviewPlay play(workers);
+        const auto mode = state.Mode().Id();
+        auto now = EditorPreviewPlay::Clock::time_point{} + 1h;
+        play.Watch(state, mode, now);
+        Check(play.Compiles() == 1 && play.Compiling(), "The first document compiles at once.");
+        Check(AwaitPreviewPlay(play) && play.Session() != nullptr, "The compile gives a session.");
+        Check(play.Session()->PlayableNoteCount() == 4, "The session has the document's notes.");
+
+        // A jump: the notes at 0, 250 and 500 ms are hit by 600 ms, with no step handed on.
+        int handed = 0, pressed = 0;
+        const auto count = [&](const GameplayNoteFeedback &feedback) {
+            ++handed;
+            pressed += feedback.keyPressed ? 1 : 0;
+        };
+        Check(play.MoveTo(RhythmTime{600'000}, false, count) && handed == 0, "A seek jumps without effects.");
+        Check(play.Session()->Statistics().combo == 3, "The session stands where the perfect play is at 600 ms.");
+        // Playing on to 800 ms hands on the hit at 750 ms and lights its key.
+        Check(!play.MoveTo(RhythmTime{800'000}, true, count) && pressed == 1 && !play.Keys().pressed.Empty(),
+              "Playing forward hands on each step and its key.");
+        Check(play.Session()->Statistics().combo == 4, "Every note is hit by 800 ms.");
+        // Playing, but the time went back (a seek while playing): a jump again, and the combo goes back with it.
+        handed = 0;
+        Check(play.MoveTo(RhythmTime{100'000}, true, count) && handed == 0 && play.Session()->Statistics().combo == 1,
+              "A jump back while playing puts the session back without effects.");
+
+        // Edits in a row (a drag, held keys) compile once, QuietTime after the last.
+        for (int edit = 0; edit < 10; ++edit)
+        {
+            Accept(state.AddNote({1, Rational{edit, 10}}, 1));
+            now += 10ms;
+            play.Watch(state, mode, now);
+        }
+        Check(play.Compiles() == 1, "Edits that come one after another compile nothing yet.");
+        play.Watch(state, mode, now + EditorPreviewPlay::QuietTime - 1ms);
+        Check(play.Compiles() == 1, "Not before QuietTime has passed.");
+        now += EditorPreviewPlay::QuietTime;
+        play.Watch(state, mode, now);
+        Check(play.Compiles() == 2, "The last edit compiles once QuietTime has passed.");
+        // An edit while that compile runs waits for it; the play shown stays until the new one is taken.
+        Accept(state.AddNote({2, {}}, 2));
+        now += EditorPreviewPlay::QuietTime;
+        play.Watch(state, mode, now);
+        Check(play.Compiles() == 2 && play.Session()->PlayableNoteCount() == 4,
+              "A compile under way finishes first and the old play stays shown.");
+        Check(AwaitPreviewPlay(play) && play.Session()->PlayableNoteCount() == 14, "The new play has the ten notes.");
+        play.Watch(state, mode, now + EditorPreviewPlay::QuietTime);
+        Check(play.Compiles() == 3, "The edit made during the compile compiles after it.");
+        Check(AwaitPreviewPlay(play) && play.Session()->PlayableNoteCount() == 15, "And shows the last note.");
+        play.Watch(state, mode, now + 1h);
+        Check(play.Compiles() == 3, "An unchanged document never compiles again.");
+
+        // Live off: edits compile nothing however long they wait. On again: one compile at once.
+        play.SetLive(false);
+        for (int edit = 0; edit < 5; ++edit)
+        {
+            Accept(state.AddNote({3, Rational{edit, 5}}, 1));
+            now += EditorPreviewPlay::QuietTime * 2;
+            play.Watch(state, mode, now);
+        }
+        Check(play.Compiles() == 3 && play.Session()->PlayableNoteCount() == 15,
+              "With Live off edits compile nothing and the shown play stays.");
+        play.SetLive(true);
+        play.Watch(state, mode, now);
+        Check(play.Compiles() == 4, "Turning Live on compiles once at once.");
+        Check(AwaitPreviewPlay(play) && play.Session()->PlayableNoteCount() == 20, "With every note edited meanwhile.");
+        play.SetLive(true);
+        play.Watch(state, mode, now + 1h);
+        Check(play.Compiles() == 4, "Live already on compiles nothing more.");
+        // An empty chart plays: no notes, no steps.
+        Accept(state.Replace(DenseChart(0), {}));
+        play.Watch(state, mode, now + 2h);
+        play.Watch(state, mode, now + 2h + EditorPreviewPlay::QuietTime);
+        Check(AwaitPreviewPlay(play) && play.Session() != nullptr && play.Session()->PlayableNoteCount() == 0,
+              "An empty chart shows an empty play.");
+        static_cast<void>(play.MoveTo(RhythmTime{1'000'000}, false, count));
+        play.Reset();
+        Check(play.Session() == nullptr && !play.Compiling(), "Reset drops the play.");
+        std::cout << "Preview play: first compile, quiet edits, Live off/on, seeks and steps passed." << std::endl;
+    }
+
+    // Short stress: Preview's compile time, the frame it lands in and the frame of an edit that does not compile, for
+    // charts of 800 and 3200 notes, and a seek across the whole chart. The compile runs on a worker; the frame pays for
+    // copying the document (Watch) and showing the new session (Collect, Bind, Update).
+    void TimePreviewRebuild(TextCatalog &texts, const BuiltInAssets &assets)
+    {
+        // A renderer that gives every image a size, so the gear is made and its nodes are timed too.
+        IconRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        using namespace std::chrono_literals;
+        using Clock = std::chrono::steady_clock;
+        const auto ms = [](const Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        for (const std::size_t notes : {800U, 3200U})
+        {
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(DenseChart(notes)));
+            Visual2DCanvas canvas{{1280, 720}};
+            auto &parent = canvas.CreateNode(Anchor::Center, "Editor");
+            ChartLoadWorkers workers;
+            EditorPreviewPane pane{skin, fonts, workers};
+            pane.Initialize(visuals, {}, texts, canvas, parent, 1);
+            pane.Place({-352, -180, 704, 360}, {-320, -180, 640, 360}, 1);
+            Check(FindNamedNode(pane.Screen(), "ScrollGear") != nullptr, "Preview shows the play screen's gear.");
+            const EditorPreviewLook look{};
+            constexpr int Edits = 20;
+            double watch = 0, compile = 0, landing = 0, drag = 0, worstLanding = 0;
+            pane.Update(state, "Taiko", look, false, 0);
+            Check(AwaitPreviewPlay(pane.Play()), "The first compile finishes.");
+            for (int edit = 0; edit < Edits; ++edit)
+            {
+                Accept(state.AddNote({static_cast<std::int64_t>(notes / 8 + 1), Rational{edit, Edits}}, 1));
+                auto begin = Clock::now();
+                pane.Update(state, "Taiko", look, false, 1.0 / 60);
+                drag += ms(Clock::now() - begin);
+                std::this_thread::sleep_for(EditorPreviewPlay::QuietTime);
+                begin = Clock::now();
+                pane.Play().Watch(state, "Taiko", EditorPreviewPlay::Clock::now());
+                watch += ms(Clock::now() - begin);
+                const auto compiling = Clock::now();
+                while (pane.Play().Compiling())
+                {
+                    // Lands in the frame that takes it: Collect, Bind and the gear's update.
+                    begin = Clock::now();
+                    pane.Update(state, "Taiko", look, false, 1.0 / 60);
+                    const double frame = ms(Clock::now() - begin);
+                    if (!pane.Play().Compiling())
+                    {
+                        landing += frame;
+                        worstLanding = std::max(worstLanding, frame);
+                    }
+                    std::this_thread::sleep_for(1ms);
+                }
+                compile += ms(Clock::now() - compiling);
+                Check(pane.Play().Session() != nullptr &&
+                          pane.Play().Session()->PlayableNoteCount() == notes + static_cast<std::size_t>(edit) + 1,
+                      "Each edit's play lands.");
+            }
+            // A seek from the end to the start and back plays every step again.
+            const auto end = RhythmTime{static_cast<RhythmTime::rep>(notes) * 250'000};
+            auto begin = Clock::now();
+            static_cast<void>(pane.Play().MoveTo(end, false, [](const GameplayNoteFeedback &) {}));
+            static_cast<void>(pane.Play().MoveTo({}, false, [](const GameplayNoteFeedback &) {}));
+            static_cast<void>(pane.Play().MoveTo(end, false, [](const GameplayNoteFeedback &) {}));
+            const double seek = ms(Clock::now() - begin) / 3;
+            // At a note's time the gear shows the lane's notes and the combo of the notes hit.
+            static_cast<void>(pane.Play().MoveTo({}, false, [](const GameplayNoteFeedback &) {}));
+            Accept(state.Seek(1000));
+            pane.Update(state, "Taiko", look, false, 1.0 / 60);
+            Check(FindNamedNode(pane.Screen(), "Lane.Notes") != nullptr &&
+                      !FindNamedNode(pane.Screen(), "Lane.Notes")->Children().empty(),
+                  "The gear shows the notes coming.");
+            Check(pane.Play().Session()->Statistics().combo == 5, "The notes up to 1 s are hit (0 to 1000 ms).");
+            std::cout << std::format("Preview rebuild, {} notes: compile {:.2f} ms (worker, with the wait), frame of an "
+                                     "edit {:.3f} ms, Watch copy {:.3f} ms, landing frame {:.3f} ms (worst {:.3f}), "
+                                     "seek across the chart {:.2f} ms.",
+                                     notes, compile / Edits, drag / Edits, watch / Edits, landing / Edits,
+                                     worstLanding, seek)
+                      << std::endl;
+            pane.Shutdown();
+            Check(FindNamedNode(parent, "ScrollGear") == nullptr, "Shutdown removes the gear's nodes.");
+        }
+    }
+
     // The inspector edits a long note's type and count, and both views show them.
     void TestInspectorAcrossViews(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
@@ -3219,7 +3422,8 @@ namespace
         const UiTheme &theme = *themeOwner;
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, EffectDocument{}));
         state.Initialize();
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize(services);
         const EditorActionContext context{view, state, texts};
@@ -3259,6 +3463,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestChartBackgroundBounds();
     TestImageBoxes();
     TestChartBackgroundPreviews(texts);
+    TestPreviewPlay(assets);
+    TimePreviewRebuild(texts, assets);
     TestPlayableNotesMatchRangePairing();
     TestInitialSelectionAndRealtimeGrid();
     TestLaneArrangement(catalogs);
@@ -3318,7 +3524,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     Accept(state.PlaceNote({3, {}}));
     static_cast<void>(state.Analysis().CacheAudioMarkers(state.Document(), state.DocumentKey(), state.Mode()));
     Check(probe->markerCalls == 2, "An edit must invalidate the mode marker cache.");
-    const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme); // On the heap: tests keep their stack small.
+    ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+    const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers); // On the heap: tests keep their stack small.
     EditorView &view = *viewOwner;
     view.Initialize(services);
     const auto hasText = [&](std::wstring_view text)

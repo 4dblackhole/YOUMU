@@ -48,23 +48,43 @@ namespace
         return index < 5 ? LaneKeyBeam::GradeColor(static_cast<JudgementGrade>(index)) : others[index - 5];
     }
 } // namespace
-void GameplayStatisticsView::Value::Set(std::uint64_t value)
+void GameplayShownNumber::Set(std::uint64_t value)
 {
     if (!node || shown == value)
         return;
     node->GetComponent<TextVisualComponent>()->SetText(std::to_wstring(value));
     shown = value;
 }
-void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
-                                        const UiFonts &fonts, Visual2DNode &root, Visual2DNode &inputPanel,
-                                        const TextCatalog &texts)
+void GameplayComboView::Initialize(const UiFonts &fonts, Visual2DNode &inputPanel, const TextCatalog &texts)
 {
     Shutdown();
     using namespace ui_colors::theme;
     combo_.node = Number(fonts, inputPanel, "Hud.Combo", 26, Ink, TextAlignment::Center);
-    const std::wstring comboCaption(texts.Get("Gameplay.combo"));
-    comboLabel_ = Text(inputPanel, "Hud.ComboLabel", comboCaption, fonts.Text(comboCaption), 13, 700, InkSoft,
-                        TextAlignment::Center);
+    const std::wstring caption(texts.Get("Gameplay.combo"));
+    label_ = Text(inputPanel, "Hud.ComboLabel", caption, fonts.Text(caption), 13, 700, InkSoft, TextAlignment::Center);
+}
+void GameplayComboView::SetLayout(const Size inputPanel)
+{
+    if (!label_)
+        return;
+    // Under the keys inside the key layout: the number, then its caption.
+    combo_.node->SetBounds({0, 17, inputPanel.width, 26});
+    label_->SetBounds({0, 1, inputPanel.width, 14});
+}
+void GameplayComboView::Update(const PlaySession &session)
+{
+    combo_.Set(session.Statistics().combo);
+}
+void GameplayComboView::Shutdown() noexcept
+{
+    combo_ = {};
+    label_.Reset();
+}
+void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
+                                        const UiFonts &fonts, Visual2DNode &root, const TextCatalog &texts)
+{
+    Shutdown();
+    using namespace ui_colors::theme;
     scorePanelImage_ = LeaseSkinImage(visuals, skin, InGame(skin, L"Hud.ScorePanel"));
     scorePanel_ = CreateSprite(root, {}, scorePanelImage_.Get(), "Hud.ScorePanel");
     scorePanel_->SetZIndex(4);
@@ -90,13 +110,10 @@ void GameplayStatisticsView::Initialize(ScreenVisual2DManager &visuals, const Sk
                                  false);
     }
 }
-void GameplayStatisticsView::SetLayout(float width, Size inputPanel)
+void GameplayStatisticsView::SetLayout(float width)
 {
-    if (!comboLabel_)
+    if (!scorePanel_)
         return;
-    // Combo sits under the keys inside the key layout: the number, then its caption.
-    combo_.node->SetBounds({0, 17, inputPanel.width, 26});
-    comboLabel_->SetBounds({0, 1, inputPanel.width, 14});
 
     const float scoreWidth = std::min(ScoreWidth, std::max(width, 1.0F));
     const Rect scorePanel{width * 0.5F - scoreWidth, HalfHeight - ScoreTop - ScoreHeight, scoreWidth, ScoreHeight};
@@ -124,7 +141,6 @@ void GameplayStatisticsView::SetLayout(float width, Size inputPanel)
 void GameplayStatisticsView::Update(const PlaySession &session)
 {
     const auto statistics = session.Statistics();
-    combo_.Set(statistics.combo);
     score_.Set(session.Score());
     for (std::size_t i = 0; i < statistics.judgements.size(); ++i)
         counts_[i].Set(statistics.judgements[i]);
@@ -133,11 +149,10 @@ void GameplayStatisticsView::Update(const PlaySession &session)
 }
 void GameplayStatisticsView::Shutdown() noexcept
 {
-    combo_ = score_ = {};
+    score_ = {};
     counts_ = {};
     labels_ = {};
     dots_ = {};
-    comboLabel_.Reset();
     scorePanel_.Reset();
     countsPanel_.Reset();
     accuracyBounds_ = {};

@@ -65,7 +65,7 @@ class EditorTestScreen
         : state_(std::move(state)), services_(services)
     {
         visuals_.Initialize(renderer_, {1280, 720});
-        view_ = std::make_unique<EditorView>(visuals_, *state_, texts, skin, theme);
+        view_ = std::make_unique<EditorView>(visuals_, *state_, texts, skin, theme, workers_);
         view_->Initialize({services.meshRendering, services.textRendering, renderer_, services.audio, window_, nullptr,
                            nullptr, &host_});
         state_->SelectTab(EditorTab::Metadata);
@@ -85,6 +85,7 @@ class EditorTestScreen
     void Frame()
     {
         left_ = view_->Update({0, 0, 1, input_, services_.audio, {}}) || left_;
+        view_->Advance(0);
         PhantomCore::InputStateTestAccess::Reset(input_);
     }
     // Seconds go by: the Canvas's controls and notices move on (Frame alone leaves them as they are).
@@ -203,6 +204,7 @@ class EditorTestScreen
     PhantomCore::FixedWindowSize window_{{1280, 720}};
     QuietTextHost host_;
     PhantomCore::InputState input_;
+    ChartLoadWorkers workers_; // Before the view, which borrows them.
     std::unique_ptr<EditorView> view_;
     PhantomCore::Visual2DCanvas *canvas_{}; // visuals_'s, the view's one Canvas.
     bool left_{};

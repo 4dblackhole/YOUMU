@@ -19,8 +19,8 @@ namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
-                       const SkinSetSelection &skin, const UiTheme &theme)
-    : visuals(manager), state_(state), texts_(texts), skin_(skin), theme_(theme),
+                       const SkinSetSelection &skin, const UiTheme &theme, ChartLoadWorkers &workers)
+    : visuals(manager), workers_(workers), state_(state), texts_(texts), skin_(skin), theme_(theme),
       shell_(theme), fields_(theme), base_(skin, theme.Fonts()), dialog_(skin, theme.Fonts()), target_(base_)
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] =
@@ -44,6 +44,7 @@ IEditorTab &EditorView::CurrentTab() const noexcept
 void EditorView::Initialize(const EngineServices &services)
 {
     window_.Borrow(services.window);
+    rendering_ = Borrowed<Visual2DRenderSystem>(services.visual2DRendering);
     canvas = visuals->CreateOwnedCanvas({{layout::BaseWidth, layout::Height}, CanvasScaleMode::FixedHeight});
     static_cast<void>(canvas.SetVisible(true));
     node = canvas.Get()->CreateNode(Anchor::Center, "Editor");
@@ -86,6 +87,7 @@ void EditorView::Initialize(const EngineServices &services)
 void EditorView::Shutdown() noexcept
 {
     window_.Release();
+    rendering_.Reset();
     if (canvas.Get())
     {
         keyboard_.Reset();
@@ -110,6 +112,12 @@ void EditorView::Shutdown() noexcept
     // With the Canvas gone nothing draws the icons any more.
     iconImages_.clear();
     divisionRect_.reset();
+}
+
+void EditorView::Advance(const double deltaSeconds)
+{
+    if (node)
+        CurrentTab().Advance(deltaSeconds);
 }
 
 Rect EditorView::ToNode(Rect r) const noexcept

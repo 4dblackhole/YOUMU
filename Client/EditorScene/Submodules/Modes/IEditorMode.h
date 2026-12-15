@@ -27,7 +27,7 @@ struct EditorModeAreas
     // Current-time x of the realtime lane (the judgement line).
     float judgeX{editor_layout::HeadWidth + editor_layout::JudgeOffset};
     PhantomCore::Rect score{editor_layout::ScorePlaces(editor_layout::BaseWidth).score};
-    // The whole body (Metadata); the play screen's 1280x720 for Preview (DrawPreview).
+    // The whole body (Metadata).
     PhantomCore::Rect body{0, editor_layout::BodyTop, editor_layout::BaseWidth, editor_layout::BodyHeight};
     // The chart's BG image for Preview and Metadata; none when it has none.
     std::optional<std::filesystem::path> background;
@@ -59,16 +59,14 @@ class IEditorModeDrawing
     virtual void Text(PhantomCore::Rect, std::wstring, float size = 20,
                       PhantomCore::Color color = {.17F, .34F, .47F, 1}) = 0;
     virtual void Image(PhantomCore::Rect, const std::filesystem::path &, PhantomCore::Color) = 0;
-    // The whole image, kept to its ratio and centred inside r (Presentation/BackgroundLayout.h), read at the file's
-    // size. A canvas without image sizes stretches it over r.
-    virtual void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint)
+    // A chart BG in the box r as the play screen shows it on its own (ChartBackgroundBounds: covering r, moved by
+    // offset in r's units, x right and y up), cut to r. The file is read just large enough for r on screen. A canvas
+    // without image sizes stretches it over r.
+    virtual void CoveredThumbnail(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Point offset,
+                                  PhantomCore::Color tint)
     {
+        static_cast<void>(offset);
         Image(r, image, tint);
-    }
-    // The same for a small preview: the file is read just large enough for r on screen.
-    virtual void ContainedThumbnail(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint)
-    {
-        ContainedImage(r, image, tint);
     }
     // A skin part made for a vertical lane, turned clockwise by quarterTurns quarters (ImagePacket::quarterTurns); r is
     // where it lies on screen after the turn. A canvas that cannot turn images draws it as Image does.
@@ -169,8 +167,6 @@ class IEditorMode : public IEditorAudioSource
     virtual void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) = 0;
     // The realtime lane's or the score's content (EditorScoreState::View), in Areas().lane or Areas().score.
     virtual void DrawChart(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
-    // The play screen at the cursor with an automatic performance, in Areas().body (1280x720); it takes no press.
-    virtual void DrawPreview(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
     // The variants of the tool button under point (frame coordinates, as the last DrawTools placed them); none when
     // it has no variants. ChooseToolVariant makes item index of that menu the tool.
     [[nodiscard]] virtual std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point point, const TextCatalog &catalog) const
