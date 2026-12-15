@@ -14,6 +14,8 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorPlacement.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoScoreViewport.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorLayout.h"
 #include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "EditorScene/Submodules/EditorChangeMarks.h"
 #include "GameFlow/GameplayLaunchStore.h"
@@ -111,14 +113,15 @@ namespace
 namespace
 {
     // Default areas lent to a mode: editor_layout's lane and its judgement line.
-    // Score (cursor in the first row): bar lines from x 324, measures 230 wide, the first lane band centred 38 under
-    // the area's top (24 high below a 16-high number band, 10 below the top).
-    constexpr float JudgeX = editor_layout::HeadWidth + editor_layout::JudgeOffset, ScoreLeft = 324, MeasureWidth = 230;
+    // Score at 100% (cursor in the first row): bar lines from x 321 (the area's 288, the pad 12 and the lane's 21 past
+    // the first bar line), measures 225.5 wide, the first lane band centred 43 under the area's top (34 high below a
+    // 16-high number band, 10 below the top).
+    constexpr float JudgeX = editor_layout::HeadWidth + editor_layout::JudgeOffset, ScoreLeft = 321, MeasureWidth = 225.5F;
     // The middle of the realtime lane's notes and of the score's first row.
     constexpr auto Places = editor_layout::RealtimePlaces(editor_layout::BaseWidth, DefaultEditorSplitHeight);
     constexpr float LaneTop = Places.lane.y, LaneHeight = Places.lane.height;
     constexpr float NotesTop = Places.LaneNotes().y, NotesHeight = Places.LaneNotes().height;
-    constexpr float LaneY = NotesTop + NotesHeight * .5F, ScoreY = editor_layout::BodyTop + 38;
+    constexpr float LaneY = NotesTop + NotesHeight * .5F, ScoreY = editor_layout::BodyTop + 43;
     // Taiko tools whose note is hit twice (big Don 3, big Kat 4, purple 5): two expected-hit markers.
     [[nodiscard]] constexpr bool BigOrPurple(const int tool) noexcept
     {
@@ -1077,6 +1080,229 @@ namespace
         seekMeasure(0);
         const bool rejected = state.ToggleSystemBreak().has_value();
         Check(rejected, "Measure 1 always starts a row and takes no system break.");
+    }
+
+    // Score rows and the view's rules (ChartEditor.md, Score): a row's number and first measure with system breaks up to
+    // the last measure, each zoom step keeping the point under its anchor, the view kept on the content (a narrower
+    // score in the middle), and when the view goes to the cursor's row.
+    void TestScoreViewRules()
+    {
+        using namespace taiko_editor_layout;
+        const std::vector<std::int64_t> breaks{2, 7, 8};
+        for (std::int64_t m = 0; m < 40; ++m)
+            Check(ScoreRowMeasure(breaks, ScoreRowIndex(breaks, m)) == ScoreRowStart(breaks, m),
+                  "A row's number and its first measure must agree with ScoreRowStart.");
+        // Rows: 1-2 | 3-6 | 7 | 8 | 9-12 | 13-16 (measures counted from 1).
+        Check(ScoreRowIndex(breaks, 1) == 0 && ScoreRowIndex(breaks, 2) == 1, "Measure 3 starts the second row.");
+        Check(ScoreRowIndex(breaks, 6) == 2 && ScoreRowIndex(breaks, 7) == 3, "Measures 7 and 8 have rows of their own.");
+        Check(ScoreRowIndex(breaks, 12) == 5 && ScoreRowMeasure(breaks, 5) == 12, "Four measures a row after the breaks.");
+        const auto last = MaximumMeasureCount - 1;
+        Check(ScoreRowMeasure(breaks, ScoreRowIndex(breaks, last)) == ScoreRowStart(breaks, last),
+              "The last measure's row must be found without counting rows one by one.");
+
+        using namespace taiko_score;
+        const Point anchor{300, 200};
+        const auto under = [&anchor](const Viewport &view) {
+            const float zoom = view.Zoom();
+            return std::pair{view.x + anchor.x / zoom, (view.y + anchor.y / zoom - taiko_score::PadY) / RowsAt(zoom).pitch};
+        };
+        const auto same = [](const std::pair<double, double> a, const std::pair<double, double> b) {
+            return std::abs(a.first - b.first) < 1e-6 && std::abs(a.second - b.second) < 1e-6;
+        };
+        Viewport view;
+        view.y = 500;
+        const auto point = under(view);
+        int steps = 0;
+        for (; view.ZoomBy(-1, anchor); ++steps)
+            Check(same(under(view), point), "Zooming out must keep the score's point under the anchor.");
+        Check(steps == 2 && view.Zoom() == .5F, "Two steps out reach 50%.");
+        for (steps = 0; view.ZoomBy(1, anchor); ++steps)
+            Check(same(under(view), point), "Zooming in must keep the score's point under the anchor.");
+        Check(steps == 5 && view.Zoom() == 3, "Five steps in reach 300% and stop there.");
+        view = Viewport{};
+        view.zoom = 0;
+        view.y = 1e9;
+        view.Clamp({968, 608}, 5000);
+        Check(view.x == (968 - 968 * 2) * .5 && view.y == 5000 - 608 * 2,
+              "At 50% the score stands in the middle and the view stops at the content's end.");
+
+        // Rows 0-8 in view, then rows 30-38 after the user scrolled, then rows 19-27; row 27 is cut at the bottom.
+        std::int64_t top = 0, bottom = 8;
+        bool cutBottom = false;
+        const auto inView = [&](const std::int64_t row, const bool whole) {
+            const bool shown = row >= top && row <= bottom;
+            return whole && cutBottom ? shown && row < bottom : shown;
+        };
+        RowFollow follow;
+        Check(!follow.Reveal(0, 0, inView) && !follow.Reveal(8, 0, inView), "Playback inside the view keeps it.");
+        Check(follow.Reveal(9, 0, inView), "Playback leaving the view from a shown row follows the next row.");
+        top = 30;
+        bottom = 38;
+        Check(!follow.Reveal(10, 0, inView) && !follow.Reveal(11, 0, inView),
+              "Playback does not take the view the user moved elsewhere.");
+        Check(follow.Reveal(20, 1, inView), "A seek of the user's shows the cursor's row.");
+        top = 19;
+        bottom = 27;
+        Check(!follow.Reveal(21, 1, inView), "Playback inside the view keeps it.");
+        Check(follow.Reveal(28, 1, inView), "Playback leaving a shown row for one outside follows it.");
+        follow.row = 26;
+        cutBottom = true;
+        follow.hold = true;
+        Check(!follow.Reveal(27, 2, inView), "A press on a cut row moves the cursor and keeps the view.");
+        Check(follow.Reveal(27, 3, inView), "A seek to a row only partly in view shows it whole.");
+    }
+
+    // Score view (L9) through the mode as the Compose tab drives it: the strip and Alt+drag move only the view; a press
+    // on the score, also on a row cut at the view's top, moves the cursor and keeps the view; a seek shows the cursor's
+    // row; at every zoom step the left half of a note on a bar line and a long note's body are pressed where they are
+    // drawn; Ctrl+wheel keeps the point under the pointer; the view survives a trip to Realtime. Short stress: Beat
+    // 1/1024 at 50% stays under a packet bound, and 200 zoom and scroll swings to both ends.
+    void TestScoreScrollAndZoom(const BuiltInAssets &assets, const TestCatalogs &catalogs)
+    {
+        using namespace taiko_score;
+        constexpr int Don = 1, Roll = 11;
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        const auto add = [&pattern](const MusicalPosition position, const int key, const int action) {
+            pattern.notes.push_back(
+                {.position = position, .keyType = key, .actionType = action, .sourceOrder = pattern.notes.size()});
+        };
+        add({1, {}}, Don, 0); // On the bar line between measures 1 and 2.
+        add({0, {1, 4}}, Roll, 1); // In the first measure: in view at every zoom step.
+        add({0, {3, 4}}, Roll, 2);
+        add({80, {}}, Don, 0); // The chart runs to row 21.
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        state.SetRealtime(false);
+        state.SelectTool(0);
+        const auto &notes = state.Document().Notes();
+        const std::size_t rollId = notes.front().note.sourceOrder, donId = notes[2].note.sourceOrder;
+        const auto redraw = [&] {
+            RecordingCanvas canvas;
+            state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+            return canvas.rectangles.size();
+        };
+        constexpr Rect area = editor_layout::ScorePlaces(editor_layout::BaseWidth).score;
+        const float indent = std::round(taiko_score::LaneHeight * .5F * BigShare + 4);
+        const float cell = (area.width - taiko_score::PadX * 2 - indent * 2) / taiko_editor_layout::MeasuresPerRow;
+        const auto scroll = [&] {
+            const auto shown = state.Mode().ScoreScroll();
+            if (!shown)
+                throw std::runtime_error("The score must report its scroll once drawn.");
+            return *shown;
+        };
+        // A point of the score on screen: column, fraction of the measure, row; the view not moved sideways.
+        const auto at = [&](const int column, const float fraction, const std::int64_t row) {
+            const auto shown = scroll();
+            const auto zoom = static_cast<float>(area.height / shown.view);
+            const auto rows = RowsAt(zoom);
+            const float left = zoom < 1 ? (area.width - area.width / zoom) * .5F : 0;
+            const float x = taiko_score::PadX + indent + cell * (static_cast<float>(column) + fraction);
+            const double y = RowTop(row, rows) + rows.numberHeight + taiko_score::LaneHeight * .5;
+            return Point{area.x + (x - left) * zoom, area.y + static_cast<float>((y - shown.offset) * zoom)};
+        };
+        const auto picks = [&](const Point point, const std::size_t id) {
+            state.SelectNotes({});
+            Accept(state.Mode().EditScore(state, point, false));
+            // A long note is picked with its tail.
+            const bool picked = state.SelectedNoteIds().contains(id);
+            state.SelectNotes({});
+            redraw();
+            return picked;
+        };
+
+        redraw();
+        Check(scroll().offset == 0 && scroll().view == area.height && scroll().row == 62,
+              "The score opens at 100% from its top: rows 62 apart, 608 in view.");
+        const double opened = state.TimeMilliseconds();
+        const auto scoreRevision = state.Revisions().Of(EditorChange::Score);
+        state.Mode().ScrollScoreView(state, scroll().row * 10);
+        redraw();
+        Check(scroll().offset == 620 && state.TimeMilliseconds() == opened,
+              "The strip moves the view and leaves the cursor.");
+        Check(state.Revisions().Of(EditorChange::Score) != scoreRevision, "Moving the view redraws the score.");
+
+        // Row 10 (measures 41-44) cut at the top: a press on its lane moves the cursor there and keeps the view.
+        const RowGeometry rows = RowsAt(1);
+        state.Mode().ScrollScoreView(state, RowTop(10, rows) + 31);
+        redraw();
+        const double cut = scroll().offset;
+        Accept(state.Mode().EditScore(state, at(1, .5F, 10), false));
+        redraw();
+        const double pressed = state.Document().Timeline().Compile({41, {1, 2}}).count() / 1000.0;
+        Check(state.TimeMilliseconds() == pressed && scroll().offset == cut,
+              "A press on a cut row moves the cursor and not the view.");
+        Accept(state.Seek(0));
+        redraw();
+        Check(scroll().offset == 0, "A seek shows the cursor's row.");
+
+        // Every zoom step from 50% up: the note on the bar line by its left half, the roll by its body.
+        const Point corner{area.x, area.y};
+        state.Mode().ZoomScoreView(state, -1, corner);
+        state.Mode().ZoomScoreView(state, -1, corner);
+        for (std::size_t step = 0; step < Zooms.size(); ++step)
+        {
+            redraw();
+            Check(scroll().view == area.height / Zooms[step], "Each zoom step shows its share of the area.");
+            const float radius = taiko_score::LaneHeight * .5F * NormalShare * Zooms[step];
+            const Point bar = at(1, 0, 0);
+            Check(picks({bar.x - radius * .6F, bar.y}, donId), "The left half of a note on a bar line picks it.");
+            Check(picks(at(0, .5F, 0), rollId), "A long note's body picks its head.");
+            state.Mode().ZoomScoreView(state, 1, corner);
+        }
+        // Ctrl+wheel at a note: after the step the note is still under the pointer.
+        Accept(state.Seek(0));
+        while (scroll().view != area.height)
+        {
+            state.Mode().ZoomScoreView(state, -1, corner);
+            redraw();
+        }
+        const Point don = at(1, 0, 0);
+        state.Mode().ZoomScoreView(state, 1, don);
+        redraw();
+        Check(picks(don, donId), "A zoom at the pointer keeps the note under it.");
+        state.Mode().PanScoreView(state, {0, -100});
+        redraw();
+        const auto moved = scroll();
+        Check(moved.offset > 0 && state.TimeMilliseconds() == 0, "Alt+drag moves the view and not the cursor.");
+        state.SetRealtime(true);
+        redraw();
+        state.SetRealtime(false);
+        redraw();
+        Check(scroll().offset == moved.offset && scroll().view == moved.view, "The view survives a trip to Realtime.");
+
+        // Seeking the last note shows its row; the score runs past it.
+        Accept(state.Seek(state.Document().Timeline().Compile({80, {}}).count() / 1000.0));
+        redraw();
+        const auto end = scroll();
+        const auto shownRows = RowsAt(static_cast<float>(area.height / end.view));
+        Check(end.content > RowTop(21, shownRows) && end.offset <= RowTop(20, shownRows) &&
+                  end.offset + end.view > RowTop(20, shownRows),
+              "The score reaches past the last note and shows its row.");
+
+        // Beat 1/1024 at 50%: the ticks closer than 3 pixels are left out.
+        Accept(state.SetDivision(1024));
+        for (int i = 0; i < 6; ++i)
+            state.Mode().ZoomScoreView(state, -1, std::nullopt);
+        const auto started = std::chrono::steady_clock::now();
+        const std::size_t packets = redraw();
+        const auto drawMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        Check(packets < 20'000, "Beat 1/1024 at 50% must not draw every tick.");
+        const auto swing = std::chrono::steady_clock::now();
+        for (int i = 0; i < 200; ++i)
+        {
+            for (int step = 0; step < 6; ++step)
+                state.Mode().ZoomScoreView(state, i % 2 == 0 ? 1 : -1, std::nullopt);
+            state.Mode().ScrollScoreView(state, i % 2 == 0 ? 1e12 : -1e12);
+            redraw();
+        }
+        const auto swingMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - swing).count();
+        Check(scroll().offset == 0 || scroll().offset + scroll().view >= scroll().content - 1e-6,
+              "The view stays on the content after the swings.");
+        std::cout << "Score view: rows, follow, strip, cut-row press, seek, zoom steps, Ctrl+wheel anchor, Alt+drag, "
+                     "Realtime trip passed; 1/1024 at 50% "
+                  << packets << " packets in " << drawMs << " ms, 200 swings in " << swingMs << " ms." << std::endl;
     }
 
     void TestDelayViewsAndSnapping()
@@ -2855,6 +3081,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestSelectionClipboardAndHistory();
     TestDelayViewsAndSnapping();
     TestScoreSystemBreaks();
+    TestScoreViewRules();
+    TestScoreScrollAndZoom(assets, catalogs);
     TestComposePanelEdits();
     TestSeekAndEffectEdits();
     TestInspectorMusicalTiming();

@@ -77,6 +77,8 @@ std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point
     const auto picked = PickPoint(state, point);
     if (!picked)
         return std::nullopt;
+    // Where a press on the score moves the cursor, the score stays where it is.
+    HoldScorePlace(state);
     const auto *nearest = NoteHitAt(state, *picked);
     const bool hitsNote = nearest != nullptr;
     if (erase || tool_ == 0)
