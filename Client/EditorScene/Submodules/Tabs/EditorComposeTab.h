@@ -35,6 +35,7 @@ class EditorComposeTab final : public EditorFormTab
     void Show(bool current) override;
     void BuildFailed() noexcept override;
     void Build() override;
+    void Advance(double deltaSeconds) override;
     void UpdateKeys(const PhantomCore::InputState &input) override;
     void UpdateTypingKeys(const PhantomCore::InputState &input) override;
     void Wheel(int direction, std::optional<PhantomCore::Point> point, bool control) override;
@@ -51,10 +52,11 @@ class EditorComposeTab final : public EditorFormTab
         Tools,   // The mode's strip: Mode, Layout.
         Chart,   // The time axis or the score: Time, Document, Selection, Layout, Score, Mode.
         List,    // The chosen row's list: Time (the cursor's rows), Document, Selection, Layout, Lists.
-        Preview, // Time, Document, Layout.
         Count,
     };
     [[nodiscard]] std::size_t Redraws(const Part part) const noexcept { return parts_.Redraws(part); }
+    // Preview (a test reads its play).
+    [[nodiscard]] const EditorPreviewPane &Preview() const noexcept { return preview_; }
     // The Inspector's form (a test reads and presses it).
     [[nodiscard]] EditorForm &Inspector() noexcept { return *inspector_; }
 
@@ -78,7 +80,8 @@ class EditorComposeTab final : public EditorFormTab
     void DrawStrip(const EditorTimeAxis &axis);
     void DrawWaveform(const EditorTimeAxis &axis);
     void DrawCutsAndRange(const EditorTimeAxis &axis);
-    void DrawPreview();
+    // Preview's switch shows whether edits make it again.
+    void ShowPreviewLive();
     [[nodiscard]] IComposeChannel &Row() const;
     // The cursor's position at 1/1024-note steps, for the head values.
     [[nodiscard]] MusicalPosition HeadPosition() const;
@@ -106,7 +109,8 @@ class EditorComposeTab final : public EditorFormTab
 
     struct Tools
     {
-        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor, zoomIn, zoomOut;
+        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor, zoomIn, zoomOut,
+            previewLive;
     };
     Tools tools_{};
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
@@ -118,6 +122,7 @@ class EditorComposeTab final : public EditorFormTab
     // Over the Inspector's controls: the pictures a mode draws on its blank ones.
     EditorSurface inspectorArt_;
     EditorPreviewPane preview_;
+    std::optional<bool> shownLive_; // What Preview's switch shows; none before it shows anything.
     std::optional<EditorForm> heads_, inspector_;
     // The Inspector's form as the mode is lent it while the notes are edited; it borrows the form.
     std::optional<EditorModeForm> noteForm_;

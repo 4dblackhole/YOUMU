@@ -127,9 +127,19 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - Score의 `---  Line break`(한국어 `줄바꿈`) 버튼: 커서가 있는 마디를 새 줄의 시작으로 만들거나 그 줄바꿈을 지운다.
   이미 있으면 켜진 모양, Undo 한 번, 1마디는 거부(항상 줄의 시작).
 - Preview: 현재 시각의 플레이 화면(1280×720)을 그림 크기로 줄여 보인다(`EditorPreviewPane`: 플레이 화면 좌표의 노드를 줄이고
-  그림 밖을 잘라 냄). 기어·입력 패널·레인에 Whole 누적 거리, 노트별 Separate 배율, Bar lines 꺼짐을 적용한다.
-  지나간 노트는 사라지고 롤 헤드는 판정원에 머물며 자동 연주로 친 쪽 키가 켜진다. 누를 수 없고 편집 표시는 없다.
-  BG 파일을 읽지 못하면 BG 없이 그린다(로그에 파일 이름).
+  그림 밖을 잘라 냄). 누를 수 없고 편집 표시는 없다.
+  - 그리는 것은 플레이 화면의 부품 그대로다: BG(cover·offset·밝기, `PlayBackground`·`BackgroundLayout`)와
+    기어(`GameplayGearView`: 기어 띠, 입력 패널과 키·키 섬광·콤보, 레인, 키빔, 판정원, Highlight, 노트·롱노트·tick·마디선,
+    풍선·뎅뎅 처리 그림과 남은 타수 배지). 크기·자리도 플레이와 같다. 점수·정확도·HP·진행바·판정 글자·타이밍 인디케이터는 없다.
+  - 보이는 노트 상태는 플레이 세션의 것이다(`EditorPreviewPlay`). 문서로 모드가 플레이 세션을 만들고(`IPlayGameMode::CreateSession`,
+    기본 플레이 옵션·키) 그 세션에 모드의 오토플레이를 리플레이로 돌린다(`OpenAutoPlay`). 프레임마다 에디터 시각으로 옮긴다.
+    재생 중 앞으로 가면 단계마다 키빔·키 섬광·완료 효과가 나오고, 그 밖의 이동은 효과 없이 그 시각의 상태로 간다.
+  - 문서가 바뀌면 세션을 차트 작업 스레드(`ChartLoadWorkers`)에서 다시 만든다. 편집이 이어지는 동안(끌기, 키 반복,
+    롱노트 놓기) 만들지 않고 마지막 편집 뒤 120 ms(`EditorPreviewPlay::QuietTime`) 동안 바뀌지 않으면 한 번 만든다.
+    새 세션이 준비될 때까지 앞의 것을 보인다. 만드는 중에 바뀐 문서는 그것이 끝난 뒤에 만든다.
+  - Preview 그림 오른쪽 위의 `Live`(한국어 `갱신`) 스위치를 끄면 편집해도 다시 만들지 않는다(보이던 것 그대로).
+    켜는 순간 한 번 만든다. `Option.ini`의 `[Editor] PreviewLive`(0·1, 기본 1)에 저장한다.
+  - BG 파일을 읽지 못하면 BG 없이 그린다(로그에 파일 이름). 모드가 플레이할 수 없는 문서는 빈 레인이다.
 - 노트 그림은 선택한 스킨의 InGame PNG(없으면 내장 기본본)에 플레이의 노트 색을 곱한다(`TaikoEditorNoteLook.h`의 `ColorOf`,
   모든 보기 공통). 풍선·뎅뎅의 헤드는 색이 든 PNG 그대로다. 몸통도 같은 표의 색이다: 풍선은 Don 적색, 버즈는 동·캇 색,
   롤·뎅뎅은 금색. 롱노트 헤드에 종류와 요구 연타 수 또는 틱 간격을 적는다.
@@ -226,7 +236,7 @@ Metadata 탭:
 | 묶음 | 칸 |
 | --- | --- |
 | Pattern | Name·Name (romanized), Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
-| Files | Music YMM과 Effect file(표시만), BG 미리보기와 x·y |
+| Files | Music YMM과 Effect file(표시만), BG 미리보기(열 폭의 16:9), 그 아래 BG 경로·x·y |
 | Hit sounds | 히트사운드 표(소유 파일은 YME, 사운드 상대 경로도 YME 폴더 기준) |
 
 - 로마자 이름 칸은 파일과 같이 이름 바로 아래이고 비워 둘 수 있다.
@@ -237,10 +247,11 @@ Metadata 탭:
 - JudgeLevel(Accuracy Difficulty)과 HP는 1.00~100.00, JudgeLevel은 0.01 단위.
 - YMM은 편집 중인 [곡 폴더](Assets.md#곡-폴더-배치)의 것이고 BG는 그 곡 폴더의 `BG` 기준이다. 진입할 때 복사한 Songs 루트를
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.
-- BG 미리보기와 Preview의 BG는 이미지 전체를 원본 비율로 영역 안 가운데에 넣는다(늘리지 않음,
-  `Presentation/BackgroundLayout`). 남는 쪽은 바탕색이고 offset은 적용하지 않는다. offset 위치는 플레이 화면에서 확인한다.
-  Metadata 미리보기만 그릴 상자가 덮는 화면 픽셀만큼 읽고(`ContainedThumbnail`), Preview의 BG는 원본 크기로 읽는다
-  ([그림을 읽는 크기](Assets.md#그림을-읽는-크기)). 미리보기는 창이 커져 더 큰 단계가 필요하면
+- BG 미리보기와 Preview의 BG는 플레이 화면과 같은 규칙이다(`Presentation/BackgroundLayout`): 화면을 덮는 크기(cover)로
+  맞춘 뒤 offset만큼 옮기고, 비는 쪽은 검정이다. BG 미리보기는 16:9 상자를 1280×720 화면으로 보고 offset을 상자 배율로 줄이며
+  상자 밖은 잘라 그린다(`CoveredThumbnail`, `CropChartBackground`). 밝기는 Preview만 적용한다. BG가 없으면 상자에 `NO IMAGE`다.
+- BG 미리보기는 그릴 상자가 덮는 화면 픽셀만큼, Preview의 BG는 Preview 그림의 화면 픽셀만큼 읽는다
+  ([그림을 읽는 크기](Assets.md#그림을-읽는-크기)). 창이 커져 더 큰 단계가 필요하면
   다시 읽고, 앞 단계 그림은 놓지 않는다(경로마다 단계 수만큼).
 - 칸과 버튼은 엔진 컨트롤이다. 모드가 목록만 말하고 에디터가 만든다(`IEditorModeForm`). 문서·배치·문구가 바뀔 때만
   값을 다시 보이고, 히트사운드 줄 수나 화면 폭이 바뀌거나 양식이 새로 만들어지면 양식을 다시 선언한다.
@@ -447,7 +458,6 @@ EditorScene                     조립 흐름만
       Modes/Taiko/TaikoEditorMode
         TaikoComposeView        Compose 보기마다 그리기·좌표→위치(Realtime/Score)
           TaikoScoreView        Score. 보는 자리(taiko_score::Viewport: 위치·확대)를 갖고 따라가기 규칙을 적용
-        TaikoPreviewView        Preview 그림(플레이 화면 좌표, 누름 없음)
     IEditorDocument             공통 편집용 데이터와 파일 형식별 수정/저장
       ChartEditor               현재 YMP/YME 구현(YOUMU.Chart/Editing)
     EditorAnalysisController    IEditorAudioSource의 파일/marker 비동기 분석, marker 캐시
@@ -465,11 +475,12 @@ EditorScene                     조립 흐름만
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
       EditorFormTab             자기 양식(EditorForm)을 가진 탭: 액션·포커스 확정·컨트롤 위 누름·현재 탭일 때만 보임
         EditorComposeTab        Tools 양식, 줄 머리 양식, Inspector 양식(효과 행이나 모드의 노트 칸)과 그 위의 모드 그림,
-                                그림 넷(도구 띠·시간축이나 악보·목록·Preview).
+                                그림 셋(도구 띠·시간축이나 악보·목록)과 Preview, Preview 스위치.
                                 그림마다 EditorSurface와 자기 번호. 도구 변형 메뉴(엔진 팝업)
           EditorComposeChannels 시간축 그림(눈금자·그래프·파형·잘린 구간·구간 선택)
           EditorLaneHead        레인 머리(노트 수, Spacing)
-          EditorPreviewPane     플레이 화면 1280×720을 줄여 잘라 내는 노드 자리와 그 그림
+          EditorPreviewPane     플레이 화면 1280×720을 줄여 잘라 내는 노드 자리, 그 안의 BG와 GameplayGearView
+            EditorPreviewPlay   Preview의 플레이 세션: 작업 스레드에서 다시 만들기, 에디터 시각으로 옮기기
           IComposeChannel       효과 행마다 머리·그래프·목록·Inspector 양식(Tabs/Channels)
         EditorAudioTab          파형·스펙트럼(EditorAudioSelection)과 도구 줄 양식(EditorAudioControls, 자기 번호일 때만)
         EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
