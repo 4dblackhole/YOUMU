@@ -2557,8 +2557,8 @@ namespace
 
     // The note Inspector (TaikoEditorNotePanel), on a form as the Compose tab lends it: the chart's counts with nothing
     // selected; one note's values, whose typing shows its times at once and turns Revert and Apply on, Enter or Apply
-    // writing it and Revert putting it back; − + and ↑ ↓ stepping the hits within 1..1024 and Auto handing them back
-    // to the length; a refused Apply keeping the draft; another note dropping it; several notes' counts. Short stress:
+    // writing it and Revert putting it back; − + and ↑ ↓ stepping the hits within 1..1024 and Auto handing them
+    // back    // to the length; a refused Apply keeping the draft; another note dropping it; several notes' counts. Short stress:
     // 500 selections declare the rows only when their kind changes.
     void TestNotePanel(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
