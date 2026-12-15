@@ -1,4 +1,5 @@
 #pragma once
+#include "App/EditorLayoutSettings.h"
 #include "PhantomCore.h"
 #include <algorithm>
 #include <array>
@@ -42,6 +43,7 @@ namespace editor_layout
     inline constexpr float ToolVariantTop = SidePadding + ToolNameHeight + SidePadding;
     inline constexpr float BeatTop = ToolVariantTop + ToolVariantHeight + SidePadding;
     inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96, StripHeight = 12;
+    inline constexpr float SplitHit = 4, SplitGripWidth = 80, SplitGripHeight = 4;
     // The lane from its top: the long notes' captions, the notes, the music's waveform.
     inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;
     inline constexpr float LaneNotesHeight = LaneHeight - LaneCaptionHeight - LaneWaveHeight;
@@ -75,6 +77,9 @@ namespace editor_layout
         PhantomCore::Rect previewColumn, preview, heads, ruler, lane, strip, graph, list;
         // Score: the score and the strip at its right.
         PhantomCore::Rect score, scoreStrip;
+        // Realtime: the divider under Tools, Preview and the Inspector. A press SplitHit above or below its line takes
+        // it; its grip lies in the middle.
+        PhantomCore::Rect split, splitGrip;
         [[nodiscard]] constexpr PhantomCore::Rect LaneNotes() const noexcept
         {
             return {lane.x, lane.y + LaneCaptionHeight, lane.width, LaneNotesHeight};
@@ -116,7 +121,16 @@ namespace editor_layout
         const float effects = at.strip.y + StripHeight;
         at.graph = {HeadWidth, effects, right - HeadWidth, BodyBottom - effects};
         at.list = {right, effects, SideWidth, BodyBottom - effects};
+        at.split = {0, split - SplitHit, width, SplitHit * 2};
+        at.splitGrip = {(width - SplitGripWidth) * .5F, split - SplitGripHeight * .5F, SplitGripWidth, SplitGripHeight};
         return at;
+    }
+    // The divider's height after a drag: the height at the press moved by the pointer's travel down (logical pixels),
+    // on the 8-pixel steps between the minimum and the maximum.
+    [[nodiscard]] constexpr int DraggedSplitHeight(const int pressed, const float travel) noexcept
+    {
+        const float moved = static_cast<float>(pressed) + travel;
+        return FitEditorSplitHeight(static_cast<int>(moved >= 0 ? moved + .5F : moved - .5F));
     }
     [[nodiscard]] constexpr ComposePlaces ScorePlaces(const float width) noexcept
     {
