@@ -249,15 +249,23 @@ void EffectChannel::DrawList(const Rect list)
     DrawRows(list, Entries(), [&](const ListEntry &entry) { return ReadRow(entry.row, choices); });
 }
 
+EditorEffectSelection EffectChannel::AddKind() const
+{
+    const auto &selection = state_->EffectForm().selection;
+    return Holds(selection) ? selection : Kinds().front();
+}
+
 void EffectChannel::AddAtCursor(const EditorActionContext &context)
 {
+    AddAt(context, context.state.CursorGridPosition());
+}
+
+void EffectChannel::AddAt(const EditorActionContext &context, const MusicalPosition position)
+{
     auto &state = context.state;
-    const auto kinds = Kinds();
-    if (kinds.empty())
+    if (Kinds().empty())
         return;
-    const EditorEffectSelection kind =
-        Holds(state.EffectForm().selection) ? state.EffectForm().selection : kinds.front();
-    const auto position = state.CursorGridPosition();
+    const EditorEffectSelection kind = AddKind();
     const auto *const type = std::get_if<EffectCommandType>(&kind);
     const auto *const definition = type != nullptr ? FindEffectDefinition(*type) : nullptr;
     // The value the change starts from: what plays there now (a zone turns to its other state).
@@ -269,7 +277,7 @@ void EffectChannel::AddAtCursor(const EditorActionContext &context)
             bus.clear();
         else if (bus.empty())
             bus = *type == EffectCommandType::BusVolume ? "HitSound" : "Music";
-        const double now = AutomationValueAt(*type, bus, definition->neutral);
+        const double now = AutomationValueAt(*type, bus, definition->neutral, state.Document().Timeline().Compile(position));
         const bool toggle = definition->value == EditorEffectValue::Toggle;
         value = toggle ? (now >= .5 ? "0" : "1") : Utf8(editor_nodes::NumberText(now));
     }
@@ -304,7 +312,7 @@ void EffectChannel::SelectWritten(EditorWorkspace &state) const
     {
         const auto &command = effects.commands[row];
         const bool same = command.Type() == *type && command.position == *position;
-        if (same && EffectTarget(command) == bus)
+        if (same && EffectBus(command.kind).value_or(std::string_view{}) == bus)
             written = row;
     }
     const auto *const sound = std::get_if<EditorHitSoundTarget>(&draft.selection);
