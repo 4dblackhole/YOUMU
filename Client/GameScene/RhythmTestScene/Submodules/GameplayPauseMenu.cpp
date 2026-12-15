@@ -1,4 +1,5 @@
 #include "GameplayPauseMenu.h"
+#include "GameplaySupport.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 #include "Texts/GameScene/RhythmTestScene/PauseTexts.h"
@@ -11,6 +12,7 @@ using namespace PhantomCore;
 
 namespace
 {
+    constexpr std::uint32_t CanvasOrder = 10;
 
     // Only pointer movement retargets the focused row, so keyboard focus survives a still mouse.
     [[nodiscard]] bool PointerMoved(const Point current, const std::optional<Point> &previous) noexcept
@@ -36,9 +38,7 @@ void GameplayPauseMenu::Show(std::uint32_t width, std::uint32_t height, bool can
     // A choice saved on a longer chart opens at this chart's largest count.
     choice_.measures = std::min(choice_.measures, maxMeasures_);
     if (!handle_)
-        handle_ = visuals_->CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, 10});
-    if (!handle_)
-        throw std::runtime_error("Failed to create pause menu Canvas.");
+        static_cast<void>(CreatePlayCanvas(*visuals_, handle_, CanvasOrder));
     handle_.Get()->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
     visible_ = true;
     shownAt_ = std::chrono::steady_clock::now();
