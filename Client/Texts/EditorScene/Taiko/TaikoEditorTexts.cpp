@@ -25,7 +25,5 @@ TaikoEditorTextSet TaikoEditor(const TextCatalog &texts)
             texts.Get("TaikoEditor.autoHits"),
             texts.Get("TaikoEditor.tickDivision"),
             texts.Get("TaikoEditor.hitSound"),
-            texts.Get("TaikoEditor.speed"),
-            texts.Get("TaikoEditor.apply"),
-            texts.Get("TaikoEditor.resetDraft")};
+            texts.Get("TaikoEditor.speed")};
 }

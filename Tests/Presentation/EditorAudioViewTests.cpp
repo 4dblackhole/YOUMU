@@ -15,6 +15,7 @@
 #include "EditorSavedBandTests.h"
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorView.h"
+#include "EditorScene/Submodules/EditorTimeAxis.h"
 #include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
@@ -1137,42 +1138,46 @@ namespace
         const auto pressButton = [&](const std::wstring_view caption) {
             auto *button = NodeWithText(*inspector, "Button", caption);
             if (button == nullptr)
-                throw std::runtime_error("The Inspector has the button.");
+                throw std::runtime_error("The Inspector has the button " + editor_ui::Utf8(std::wstring(caption)) + ".");
             PressNode(canvas, view, input, audio, *button);
         };
         const std::wstring notesCaption(texts.Get("Editor.channelNotes"));
         Check(NodeWithText(*inspector, "Label", notesCaption) != nullptr && state.Row() == EditorPanel::Timing,
               "Compose opens on the notes, counted in the Inspector, with Timing chosen.");
         pressHead(EditorPanel::Volume);
-        Check(state.Panel() == EditorPanel::Volume && state.Row() == EditorPanel::Volume &&
-                  NodeWithText(*inspector, "Label", notesCaption) == nullptr,
-              "A press on a head chooses the row and shows its form.");
+        Check(state.Row() == EditorPanel::Volume && !state.InspectedRow() &&
+                  NodeWithText(*inspector, "Label", notesCaption) != nullptr,
+              "A press on a head chooses the row; the Inspector stays on the notes.");
         pressHead(EditorPanel::Volume);
-        Check(state.Panel() == EditorPanel::Volume, "Another press keeps the chosen row.");
+        Check(state.Row() == EditorPanel::Volume, "Another press keeps the chosen row.");
+        const auto seek = [&](const MusicalPosition position) {
+            Accept(state.Seek(state.Document().Timeline().Compile(position).count() / 1000.0));
+        };
 
-        // Seven changes by Add: the list shows five at the default divider, and the wheel stops at its last ones.
-        const std::wstring add(texts.Get("Editor.add")), apply(texts.Get("Editor.applyRow"));
+        // Seven changes by the list's +, a measure apart: each starts from the value playing there and is the one
+        // selected, whose form the Inspector shows. The list shows five, and the wheel stops at its last ones.
+        const std::wstring apply(texts.Get("Editor.applyRow")), revert(texts.Get("Editor.revert"));
         const auto commands = [&] { return state.Document().Effects().commands.size(); };
         const std::size_t start = commands();
-        for (int measure = 1; measure <= 7; ++measure)
+        const Rect &list = places.list;
+        const float headY = list.y + layout::ListHeaderHeight * .5F, removeX = list.x + list.width - 4 - 28;
+        const auto pressAdd = [&] { pressAt(list.x + list.width - 4 - 56 - 12, headY); };
+        const auto pressRemove = [&] { pressAt(removeX, headY); };
+        for (std::int64_t measure = 0; measure < 7; ++measure)
         {
-            state.EditEffectForm([&](auto &form) {
-                form.selection = EffectCommandType::BusVolume;
-                form.audioBus = "HitSound";
-                form.startMeasure = std::to_string(measure);
-                form.startFraction = "0/1";
-                form.beginValue = "0.5";
-                form.endMeasure.clear();
-                form.endFraction.clear();
-            });
+            seek({measure, {}});
             view.Build();
-            pressButton(add);
+            pressAdd();
+            Check(commands() == start + static_cast<std::size_t>(measure) + 1 && state.ListAnchor() == commands() - 1,
+                  "+ adds a change at the cursor and selects it.");
         }
-        Check(commands() == start + 7, "Add writes the form as a change, once a press.");
-        Check(layout::VisibleListRows(places.list.height) == 5, "The list shows five rows at the default divider.");
-        const float rowX = places.list.x + 60;
+        Check(state.EffectForm().startMeasure == "7" && state.EffectForm().beginValue == "1" &&
+                  NodeWithText(*inspector, "Label", notesCaption) == nullptr,
+              "The added change starts from the value playing there, and the Inspector shows it.");
+        Check(layout::VisibleListRows(list.height) == 5, "The list shows five rows at the default divider.");
+        const float rowX = list.x + 60;
         const auto rowY = [&](const std::size_t index) {
-            return places.list.y + layout::ListHeaderHeight + layout::ListRowHeight * (static_cast<float>(index) + .5F);
+            return list.y + layout::ListHeaderHeight + layout::ListRowHeight * (static_cast<float>(index) + .5F);
         };
         for (int notch = 0; notch < 20; ++notch)
         {
@@ -1182,16 +1187,12 @@ namespace
         InputStateTestAccess::Reset(input);
         static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
         Check(state.ListOffset() == start + 7 - 5, "The wheel stops where the last row is the fifth.");
-        Check(state.TimeMilliseconds() == 0, "The wheel over the list leaves the cursor.");
 
-        // The fifth shown row is the last change (measure 7): a press selects it and loads it into the form.
-        pressAt(rowX, rowY(4));
-        Check(state.IsListRowSelected(commands() - 1) && state.EffectForm().startMeasure == "7",
-              "A press on a row selects and loads it.");
-        // Apply replaces it, Delete removes it; neither touches the other rows.
-        state.EditEffectForm([](auto &form) { form.beginValue = "0.75"; });
+        // The fourth shown row is measure 6 (the list is in time order): a press selects it, loads it into the form
+        // and moves the cursor to it.
+        seek({0, {}});
         view.Build();
-        pressButton(apply);
+        pressAt(rowX, rowY(3));
         const auto atMeasure = [&](const std::int64_t measure) -> const EffectCommand * {
             const auto &all = state.Document().Effects().commands;
             const auto found = std::ranges::find_if(all, [&](const EffectCommand &command) {
@@ -1199,15 +1200,39 @@ namespace
             });
             return found == all.end() ? nullptr : &*found;
         };
-        Check(commands() == start + 7 && atMeasure(6) != nullptr && atMeasure(6)->beginValue == .75,
+        const double sixth = state.Document().Timeline().Compile({5, {}}).count() / 1000.0;
+        Check(state.EffectForm().startMeasure == "6" && state.TimeMilliseconds() == sixth,
+              "A press on a row selects and loads it, and moves the cursor to it.");
+        // Apply writes the form over it; Revert puts its own values back in the form.
+        state.EditEffectForm([](auto &form) { form.beginValue = "0.75"; });
+        view.Build();
+        pressButton(apply);
+        Check(commands() == start + 7 && atMeasure(5) != nullptr && atMeasure(5)->beginValue == .75,
               "Apply writes the form over the selected row.");
-        pressAt(rowX, rowY(4));
-        const std::wstring remove(Editor(texts).remove);
-        pressButton(remove);
-        Check(commands() == start + 6 && atMeasure(6) == nullptr && atMeasure(5) != nullptr,
+        state.EditEffectForm([](auto &form) { form.beginValue = "0.1"; });
+        view.Build();
+        pressButton(revert);
+        Check(state.EffectForm().beginValue == "0.75", "Revert puts the change's own values back.");
+        // The list's Delete removes it; with nothing selected the Inspector is the notes' again and Delete does
+        // nothing.
+        pressRemove();
+        Check(commands() == start + 6 && atMeasure(5) == nullptr && atMeasure(4) != nullptr,
               "Delete removes the selected row.");
-        auto *deletes = NodeWithText(*inspector, "Button", remove);
-        Check(deletes != nullptr && !deletes->IsEnabled(), "Delete is off while no row is selected.");
+        Check(!state.InspectedRow() && NodeWithText(*inspector, "Label", notesCaption) != nullptr,
+              "With nothing selected the Inspector is the notes'.");
+        pressRemove();
+        Check(commands() == start + 6, "Delete is off while no row is selected.");
+        // A tick on the strip chooses its row and selects the change, without moving the cursor.
+        const auto axis = EditorTimeAxis::Realtime(state.Document().Timeline(), state.Score().realtimeZoom,
+                                                   view.Areas().judgeX, state.TimeMilliseconds());
+        const float tickX = axis.X(state.Document().Timeline().Compile({6, {}}));
+        const double cursor = state.TimeMilliseconds();
+        pressAt(tickX, places.strip.y + places.strip.height * .5F);
+        Check(atMeasure(6) != nullptr &&
+                  state.ListAnchor() ==
+                      static_cast<std::size_t>(atMeasure(6) - state.Document().Effects().commands.data()) &&
+                  state.TimeMilliseconds() == cursor,
+              "A tick on the strip selects its change and keeps the cursor.");
 
         // Redraws: a list selection leaves Preview and the tools; a seek leaves the list and the tools.
         const auto &compose = static_cast<const EditorComposeTab &>(view.TabOf(EditorTab::Compose));
@@ -1225,8 +1250,8 @@ namespace
         Accept(state.Seek(500));
         view.Build();
         after = redraws();
-        Check(after == std::array{before[0], before[1] + 1, before[2], before[3] + 1},
-              "A seek draws the chart and Preview again, not the list or the tools.");
+        Check(after == std::array{before[0], before[1] + 1, before[2] + 1, before[3] + 1},
+              "A seek draws the chart, the list (its cursor rows) and Preview again, not the tools.");
 
         // The clock buttons (captionless) type the Beat tick nearest the cursor: the start's, then the Area end's.
         const auto clocks = [&] {
@@ -1239,9 +1264,8 @@ namespace
             }
             return found;
         };
-        const auto seek = [&](const MusicalPosition position) {
-            Accept(state.Seek(state.Document().Timeline().Compile(position).count() / 1000.0));
-        };
+        Accept(state.SelectListRow(start, false, false));
+        state.EditEffectForm([&](auto &form) { form.Load(state.Document().Effects(), start); });
         state.EditEffectForm([](auto &form) { form.endMeasure = "9"; form.endFraction = "0/1"; });
         seek({3, {1, 8}});
         view.Build();
@@ -1275,18 +1299,24 @@ namespace
             form.endValue = "1";
         });
         view.Build();
-        pressButton(add);
+        pressButton(apply);
         const EffectCommand *const area = atMeasure(19);
         if (area == nullptr)
-            throw std::runtime_error("Add writes the Area.");
+            throw std::runtime_error("Apply writes the Area.");
         Check(SameCurve(area->curve, AutomationCurve::Exponential) &&
                   std::abs(EvaluateInterpolation(*area, .5) - .5) < 1e-9,
               "The Area keeps and follows its curve (Exponential .25 to 1 is .5 halfway).");
 
-        // The Timing row's form: a measure length has no beat, so the clock types the measure alone.
+        // The Timing row: + adds the BPM playing at the cursor; its clock types the cursor's measure and beat.
         pressHead(EditorPanel::Timing);
-        seek({2, {1, 4}});
         state.EditTimingForm([](auto &form) { form.kind = EditorTimingKind::Bpm; });
+        seek({30, {}});
+        view.Build();
+        const std::size_t timing = state.Document().Timing().size();
+        pressAdd();
+        Check(state.Document().Timing().size() == timing + 1 && state.InspectedRow() == EditorPanel::Timing,
+              "+ adds a timing change at the cursor and selects it.");
+        seek({2, {1, 4}});
         view.Build();
         PressNode(canvas, view, input, audio, *clocks().front());
         Check(state.TimingForm().measure == "3" && state.TimingForm().fraction == "1/4",
@@ -1317,10 +1347,10 @@ namespace
         Accept(state.Seek(0));
         state.SelectTab(EditorTab::Audio);
         view.Build();
-        std::cout
-            << "Effect rows: heads, five list rows, select, Add, Apply, Delete, wheel end, clocks, curve, notes, own "
-               "redraws passed; 300 row changes "
-            << elapsed << " ms." << std::endl;
+        std::cout << "Effect rows: heads, +, five list rows, select and seek, Apply, Revert, Delete, strip, wheel end, "
+                     "clocks, "
+                     "curve, notes, own redraws passed; 300 row changes "
+                  << elapsed << " ms." << std::endl;
     }
 
     // The note Inspector's engine controls: typing in the hits field turns Apply on at once, ↑ steps the count
@@ -1352,7 +1382,7 @@ namespace
             if (child->Name() == "Field.Box")
                 boxes.push_back(child.get());
         Check(boxes.size() == 6, "A roll has six fields: two positions, the hits and the hit sound.");
-        auto *apply = NodeWithText(*inspector, "Button", TaikoEditor(texts).apply);
+        auto *apply = NodeWithText(*inspector, "Button", texts.Get("Editor.applyRow"));
         if (apply == nullptr)
             throw std::runtime_error("The Inspector has Apply.");
         Check(!apply->IsEnabled(), "Apply waits for a change.");

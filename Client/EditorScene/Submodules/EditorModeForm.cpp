@@ -17,7 +17,8 @@ EditorFormId EditorModeForm::Label(const Rect rect, std::wstring text, const Edi
                            look.color.value_or(label.color)};
     if (look.number)
     {
-        const auto face = theme_->Fonts().Number(style.weight);
+        // Upright, as the Compose heads' values: the italic face sets % apart from its number.
+        const auto face = theme_->Fonts().Number(style.weight, false);
         style.fonts = {face.font, {}};
         style.weight = face.weight;
     }
