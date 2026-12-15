@@ -238,6 +238,7 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeTab.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorLaneHead.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorPreviewPane.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorPreviewPlay.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp" />
     <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorChangeMarks.cpp" />
@@ -278,6 +279,7 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorComposeTab.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorLaneHead.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorPreviewPane.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorPreviewPlay.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\IComposeChannel.h" />
     <ClInclude Include="EditorScene\Submodules\ComposeAutomationTrack.h" />
     <ClInclude Include="EditorScene\Submodules\EditorChangeMarks.h" />
@@ -400,6 +402,7 @@
     <ClCompile Include="GameFlow\GameplayReplay.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayInputView.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayHighlightView.cpp" />
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayGearView.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLayout.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayNoteView.cpp" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayNoteView.h" />
@@ -422,6 +425,7 @@
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayNoteVisibility.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayInputView.h" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayHighlightView.h" />
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayGearView.h" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.cpp" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.h" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\PlayBackground.cpp" />
@@ -528,12 +532,10 @@
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteLook.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoRealtimeView.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoScoreView.h" /></ItemGroup>
-  <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoPreviewView.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoPlayableNotes.h" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorScore.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoRealtimeView.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoScoreView.cpp" /></ItemGroup>
-  <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoPreviewView.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoPlayableNotes.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorTool.h" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorTools.cpp" /></ItemGroup>

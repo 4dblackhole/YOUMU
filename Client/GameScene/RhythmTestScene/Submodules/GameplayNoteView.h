@@ -14,8 +14,8 @@
 
 // Owns the notes, long-note parts, ticks, measure lines and focus-note effects
 // of one lane. Nodes live under a child of the borrowed lane root, or on the
-// Canvas root for HUD-level focus effects, and are released by that Canvas.
-// The lane's local +Y axis is the future-note direction; the presenter rotates
+// play screen's root for HUD-level focus effects.
+// The lane's local +Y axis is the future-note direction; the gear rotates
 // the lane root for a mode's screen orientation.
 class GameplayNoteView final
 {
@@ -27,11 +27,20 @@ class GameplayNoteView final
     // Skin images every note visual may use; the Scene prepares them first.
     static void AppendImagePaths(const SkinSetSelection &skin, std::vector<std::filesystem::path> &paths);
 
-    void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &laneRoot);
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const PlaySession &session);
-    // Lane width and judgement position in lane-local pixels. The lane root's
-    // current height is the visible travel length.
-    void SetLaneLayout(float laneWidth, float judgementLocalY);
+    // canvas: the Canvas the nodes are on, which removes the ones this view lets go of. hudRoot: the play screen's
+    // root (1280x720 logical, centre origin) for the focus art and the hit badges. Both outlive the view's use of them.
+    void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &hudRoot,
+                PhantomCore::Visual2DNode &laneRoot);
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals);
+    // Shows the notes of `session`, which outlives its use here (until the next Bind or Shutdown). A later Bind lets
+    // go of the earlier session's note nodes first.
+    void Bind(const PlaySession &session);
+    // Shows no session: lets go of the bound one's note nodes.
+    void Unbind() noexcept;
+    // Lane width and judgement position in lane-local pixels; the lane's bounds in the HUD root's space, which the
+    // roll badge follows; device pixels of one logical unit, which thins ticks. The lane root's current height is
+    // the visible travel length.
+    void SetLaneLayout(float laneWidth, float judgementLocalY, PhantomCore::Rect laneOnHud, float pixelScale);
     void ApplyFeedback(const GameplayNoteFeedback &feedback);
     void ClearCompletionEffects() noexcept { completionEffects_.clear(); }
     void Update(RhythmTime time);
@@ -55,6 +64,12 @@ class GameplayNoteView final
                                                         float multiplier) const;
     void HideTransientNoteVisuals();
     void RemoveUnusedNoteVisuals();
+    // Removes every note's nodes, which this view no longer shows.
+    void RemoveNoteVisuals() noexcept;
+    // Forgets a note's visual and removes its nodes from the Canvas: the HUD nodes first, then its lane subtree.
+    // Returns the entry after it.
+    std::unordered_map<NoteId, NoteVisualLayers>::iterator RemoveNoteVisual(
+        std::unordered_map<NoteId, NoteVisualLayers>::iterator note) noexcept;
     // focus: the badge under a balloon/DengDeng processing art; otherwise the roll badge on the lane.
     void PresentHitCounter(NoteVisualLayers &layers, const NoteProgress &progress, bool focus);
     void PresentFocusArt(PhantomCore::Visual2DNode &node, const NoteVisualLayers &layers, const IFocusNoteLook &focus,
@@ -68,9 +83,10 @@ class GameplayNoteView final
     PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> hudRoot_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> laneRoot_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> noteRoot_;
-    // The session controller's; GameplayPresenter shuts this view down before the session ends.
+    // The bound session's owner's; it shuts this view down or binds another before the session ends.
     // style-allow(raw-pointer-member): domain type: no anchor
     const PlaySession *session_{};
     std::unordered_map<NoteId, NoteVisualLayers> noteVisuals_;
@@ -85,6 +101,8 @@ class GameplayNoteView final
     float largestHeadRadius_{};
     float laneWidth_{152.0F};
     float judgementLocalY_{76.0F};
+    PhantomCore::Rect laneOnHud_{};
+    float pixelScale_{1.0F};
     float noteTravelDistance_{1.0F};
     float pixelsPerWholeNote_{1.0F};
 };
