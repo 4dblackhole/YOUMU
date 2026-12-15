@@ -69,7 +69,7 @@ std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool to
         const auto from = ListRowPlace(*anchor), to = ListRowPlace(row);
         if (!from || !to)
             return EditError{"Selected editor row no longer exists."};
-        const auto [first, last] = std::minmax(from->second, to->second);
+        const RhythmTime first = std::min(from->second, to->second), last = std::max(from->second, to->second);
         for (std::size_t i = 0; i < list.RowCount(Document()); ++i)
         {
             const auto place = ListRowPlace(i);
