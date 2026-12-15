@@ -29,6 +29,14 @@ class TaikoRealtimeView final : public TaikoComposeView
     [[nodiscard]] bool SeeksOnPlace() const noexcept override { return false; }
 
   private:
+    // A long note on the lane: its body from left to right (clipped to the lane), its tail's x (end) and the lane's
+    // middle.
+    struct LongNoteSpan
+    {
+        float left{}, right{}, end{}, y{};
+    };
+    void DrawLongNote(TaikoEditorMode &, IEditorModeDrawing &, const IEditorContext &, const PatternNote &head,
+                      const PatternNote &tail, LongNoteSpan span);
     // The drawn grid positions of the last build by x; input snaps to what was drawn.
     std::vector<std::pair<float, MusicalPosition>> grid_;
     // Storage reused by every Draw for its heads; the pointers borrow that Draw's visible notes only.

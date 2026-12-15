@@ -198,6 +198,38 @@ namespace
         std::vector<std::function<void()>> actions;
         std::vector<std::filesystem::path> images;
         std::vector<Rect> imageRectangles;
+        // Turned skin parts (long notes across the lane), in drawing order.
+        struct Turned
+        {
+            Rect rect;
+            std::filesystem::path path;
+            Color color;
+            std::uint8_t turns{};
+        };
+        std::vector<Turned> turned;
+        void TurnedImage(Rect r, const std::filesystem::path &path, Color color, std::uint8_t turns) override
+        {
+            turned.push_back({r, path, color, turns});
+        }
+        // A PNG's size from its header, read once per path as the surface reads the picture's once per redraw.
+        std::map<std::filesystem::path, std::optional<Size>> sizes;
+        std::optional<Size> SkinImageSize(const std::filesystem::path &path) override
+        {
+            if (const auto known = sizes.find(path); known != sizes.end())
+                return known->second;
+            return sizes[path] = ReadSize(path);
+        }
+        static std::optional<Size> ReadSize(const std::filesystem::path &path)
+        {
+            std::ifstream file(path, std::ios::binary);
+            std::array<unsigned char, 24> header{};
+            if (!file.read(reinterpret_cast<char *>(header.data()), header.size()))
+                return std::nullopt;
+            const auto read = [&](std::size_t at) {
+                return static_cast<float>((header[at] << 24) | (header[at + 1] << 16) | (header[at + 2] << 8) | header[at + 3]);
+            };
+            return Size{read(16), read(20)};
+        }
         std::vector<std::wstring> labels;
         std::vector<std::wstring> buttonLabels;
         void Box(Rect r, Color color, float) override
@@ -1303,6 +1335,173 @@ namespace
         std::cout << "Score view: rows, follow, strip, cut-row press, seek, zoom steps, Ctrl+wheel anchor, Alt+drag, "
                      "Realtime trip passed; 1/1024 at 50% "
                   << packets << " packets in " << drawMs << " ms, 200 swings in " << swingMs << " ms." << std::endl;
+    }
+
+    // Short stress: the score's draw with many notes at 50% and Beat 1/1024 (time a draw, packets).
+    void TimeScoreDraw(const BuiltInAssets &assets, const TestCatalogs &catalogs)
+    {
+        const auto key = [](TaikoNoteType type) { return static_cast<int>(type); };
+        SkinSetSelection skin{assets};
+        // Many notes at 50% with Beat 1/1024: 64 measures of sixteenths, a tick roll every fourth measure.
+        PatternDocument dense;
+        dense.mode = "Taiko";
+        dense.baseBpm = 120;
+        for (std::int64_t m = 0; m < 64; ++m)
+        {
+            const auto put = [&dense](const MusicalPosition position, const int type, const int action) {
+                dense.notes.push_back(
+                    {.position = position, .keyType = type, .actionType = action, .sourceOrder = dense.notes.size()});
+            };
+            if (m % 4 == 3)
+            {
+                put({m, {}}, key(TaikoNoteType::TickRoll), 1);
+                put({m, {3, 4}}, key(TaikoNoteType::TickRoll), 2);
+                continue;
+            }
+            for (int q = 0; q < 16; ++q)
+                put({m, {q, 16}}, key(q % 3 == 0 ? TaikoNoteType::Kat : TaikoNoteType::Don), 0);
+        }
+        EditorWorkspace many(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(dense));
+        many.SetRealtime(false);
+        Accept(many.SetDivision(1024));
+        for (int step = 0; step < 2; ++step)
+            many.Mode().ZoomScoreView(many, -1, std::nullopt);
+        RecordingCanvas warm;
+        many.Mode().DrawChart(warm, many, catalogs.Get(Language::English));
+        constexpr int Draws = 20;
+        const auto started = std::chrono::steady_clock::now();
+        std::size_t packets = 0;
+        for (int i = 0; i < Draws; ++i)
+        {
+            // One canvas, emptied for each draw, as a surface is redrawn.
+            warm.rectangles.clear();
+            warm.rectangleColors.clear();
+            warm.boxes.clear();
+            warm.images.clear();
+            warm.imageRectangles.clear();
+            warm.labels.clear();
+            warm.turned.clear();
+            many.Mode().DrawChart(warm, many, catalogs.Get(Language::English));
+            packets = warm.rectangles.size() + warm.turned.size();
+        }
+        const auto drawMs =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count() / Draws;
+        std::cout << "Score draw: " << dense.notes.size() << " notes at 50% and Beat 1/1024: " << packets << " packets in " << drawMs
+                  << " ms a draw." << std::endl;
+    }
+
+    // Score and Realtime draw notes with the skin's pictures, long notes as play joins them (L9b): the head, the body
+    // turned across the lane from the head's centre to the end in the note's colour with its overlay, the tail half a
+    // head before the end (none for a balloon), the ticks (dots, diamonds for a buzz), all at the skin's sizes against
+    // the head; big rolls with the big parts; at 50% and 300% the parts scale with the heads; a skin without the
+    // long-note pictures draws the Default Skin's.
+    void TestScoreSkinNotes(const BuiltInAssets &assets, const TestCatalogs &catalogs)
+    {
+        const auto key = [](TaikoNoteType type) { return static_cast<int>(type); };
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        const auto add = [&pattern](const MusicalPosition position, const int type, const int action) {
+            pattern.notes.push_back(
+                {.position = position, .keyType = type, .actionType = action, .sourceOrder = pattern.notes.size()});
+        };
+        add({0, {}}, key(TaikoNoteType::Don), 0);
+        add({0, {1, 4}}, key(TaikoNoteType::Roll), 1);
+        add({0, {1, 2}}, key(TaikoNoteType::Roll), 2);
+        add({1, {}}, key(TaikoNoteType::BigRoll), 1);
+        add({1, {1, 2}}, key(TaikoNoteType::BigRoll), 2);
+        add({2, {}}, key(TaikoNoteType::TickRoll), 1);
+        add({2, {1, 2}}, key(TaikoNoteType::TickRoll), 2);
+        add({3, {}}, key(TaikoNoteType::Balloon), 1);
+        add({3, {1, 4}}, key(TaikoNoteType::Balloon), 2);
+        add({3, {1, 2}}, key(TaikoNoteType::Buzz), 1);
+        add({3, {3, 4}}, key(TaikoNoteType::Buzz), 2);
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        state.SetRealtime(false);
+        state.SelectTool(0);
+        RecordingCanvas canvas;
+        const auto parts = [&](const std::wstring_view file) {
+            std::vector<RecordingCanvas::Turned> found;
+            for (const auto &part : canvas.turned)
+                if (part.path.filename() == file)
+                    found.push_back(part);
+            return found;
+        };
+        const auto same = [](float a, float b) { return std::abs(a - b) < .01F; };
+        const float normal = taiko_score::LaneHeight * taiko_score::NormalShare;
+        const float big = taiko_score::LaneHeight * taiko_score::BigShare;
+        const auto x = [](std::int64_t measure, float fraction) {
+            return ScoreLeft + MeasureWidth * (static_cast<float>(measure) + fraction);
+        };
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+
+        Check(std::ranges::count_if(canvas.images, [](const auto &path) { return path.filename() == L"note.png"; }) >= 4,
+              "The score draws its heads with the skin's note picture.");
+        Check(std::ranges::all_of(canvas.turned, [](const auto &part) { return part.turns == 1; }),
+              "Every long-note part turns a quarter to lie across the lane.");
+        const auto bodies = parts(L"LNBody.png");
+        const auto roll = std::ranges::find_if(bodies, [&](const auto &part) { return same(part.rect.x, x(0, .25F)); });
+        Check(roll != bodies.end() && same(roll->rect.x + roll->rect.width, x(0, .5F)) && same(roll->rect.height, normal),
+              "A roll's body runs from its head's centre to its end, as tall as its head.");
+        Check(roll->color.red == taiko_note_look::ColorOf(key(TaikoNoteType::Roll)).red && roll->color.green == taiko_note_look::ColorOf(key(TaikoNoteType::Roll)).green,
+              "A roll's body is drawn in the roll's colour.");
+        Check(parts(L"LNBodyOverlay.png").size() == bodies.size(), "Each body has its overlay.");
+        const auto tails = parts(L"LNTail.png");
+        Check(std::ranges::any_of(tails, [&](const auto &part) {
+                  return same(part.rect.x, x(0, .5F) - normal * .5F) && same(part.rect.width, normal);
+              }), "A roll's tail starts half a head before its end.");
+        Check(std::ranges::none_of(tails, [&](const auto &part) { return same(part.rect.x, x(3, .25F) - normal * .5F); }),
+              "A balloon has a body and no tail.");
+        const auto bigBodies = parts(L"BigLNBody.png");
+        Check(bigBodies.size() == 1 && same(bigBodies.front().rect.height, big) && parts(L"BigLNTail.png").size() == 1,
+              "A big roll draws the big body and tail at the big head's size.");
+        const auto dots = parts(L"TickMarker.png");
+        Check(dots.size() == 8 && same(dots.front().rect.width, normal * .5F),
+              "A tick roll at 1/16 over half a measure has 8 ticks, half a head wide.");
+        Check(parts(L"BuzzTickDiamond.png").size() == 4, "A buzz over a quarter measure has 4 diamond ticks.");
+
+        // The parts scale with the heads at 50% and 300%.
+        for (const int direction : {-1, 1})
+        {
+            for (int step = 0; step < 5; ++step)
+                state.Mode().ZoomScoreView(state, direction, Point{editor_layout::SideWidth, editor_layout::BodyTop});
+            canvas.turned.clear();
+            state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+            const float zoom = direction < 0 ? .5F : 3;
+            const auto scaled = parts(L"LNBody.png");
+            Check(!scaled.empty() && same(scaled.front().rect.height, normal * zoom), "The body scales with the zoom.");
+        }
+
+        // Realtime draws the same parts.
+        state.SetRealtime(true);
+        canvas.turned.clear();
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+        Check(!parts(L"LNBody.png").empty() && !parts(L"LNTail.png").empty() && !parts(L"TickMarker.png").empty(),
+              "The realtime lane draws long notes with the same parts.");
+
+        // A skin with its own note and no long-note pictures: those come from the Default Skin.
+        const auto skinRoot = assets.UserAssetRoot() / "Skins" / "Score Skin";
+        std::filesystem::create_directories(skinRoot / "Play");
+        std::filesystem::copy_file(assets.Root() / "assets/skins/Default Skin/InGame/note.png", skinRoot / "Play/note.png",
+                                   std::filesystem::copy_options::overwrite_existing);
+        std::ofstream(skinRoot / "skin.ini") << "[Folders]\nInGame=Play\n[InGame]\nnote=note.png\n";
+        canvas.skin.Initialize(L"Score Skin");
+        state.SetRealtime(false);
+        canvas.turned.clear();
+        canvas.images.clear();
+        state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+        const auto fallback = parts(L"LNBody.png");
+        Check(!fallback.empty() && fallback.front().path.generic_wstring().find(L"Default Skin") != std::wstring::npos,
+              "A skin without the long-note pictures draws the Default Skin's.");
+        Check(std::ranges::any_of(canvas.images, [](const auto &path) {
+                  return path.generic_wstring().find(L"Score Skin") != std::wstring::npos;
+              }), "The skin's own note picture draws the heads.");
+        canvas.skin.Initialize(L"Default Skin");
+        std::filesystem::remove_all(skinRoot);
+
+        std::cout << "Score skin notes: heads, bodies, tails, ticks, big parts, zoom, Realtime and fallback skin passed."
+                  << std::endl;
     }
 
     void TestDelayViewsAndSnapping()
@@ -2769,11 +2968,11 @@ namespace
             Accept(state.Seek(0));
             RecordingCanvas canvas;
             state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
-            // A body is long and thinner than the notes' part of the lane, which tells it from the lane's own fill.
+            // The body is the skin's long-note body, tinted with the note's colour (TaikoEditorMode::LongNoteParts).
             std::optional<Color> body;
-            for (const auto &[rect, color] : canvas.boxes)
-                if (rect.width >= 50 && rect.height >= 20 && rect.height < editor_layout::LaneNotesHeight)
-                    body = color;
+            for (const auto &part : canvas.turned)
+                if (part.path.filename() == L"LNBody.png" && part.rect.width >= 50)
+                    body = part.color;
             return body;
         };
         const auto rollBody = bodyColor(roll), balloonBody = bodyColor(balloon), dengDengBody = bodyColor(dengDeng);
@@ -3083,6 +3282,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestScoreSystemBreaks();
     TestScoreViewRules();
     TestScoreScrollAndZoom(assets, catalogs);
+    TimeScoreDraw(assets, catalogs);
+    TestScoreSkinNotes(assets, catalogs);
     TestComposePanelEdits();
     TestSeekAndEffectEdits();
     TestInspectorMusicalTiming();
