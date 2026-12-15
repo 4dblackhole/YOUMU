@@ -14,6 +14,9 @@ using namespace PhantomCore;
 
 namespace
 {
+    // The metronome schedules its clicks this far ahead (at normal speed).
+    constexpr double MetronomeHorizonMicroseconds = 100'000;
+
     // Each skin file is decoded once and shared by its sound ids. A missing file
     // does not stop the others; the first failure is returned for the Scene.
     std::optional<std::string> RegisterModeHitSounds(GameplayAudioRouter &router, const SkinSetSelection &skin,
@@ -183,7 +186,7 @@ void GameplayAudioSession::SeekMetronome(const std::span<const MetronomeBeat> be
 void GameplayAudioSession::ScheduleMetronome(const std::span<const MetronomeBeat> beats, const RhythmTime time,
                                              const double playbackRate, const RhythmTimer &timer)
 {
-    const auto horizon = time + RhythmDuration{static_cast<RhythmDuration::rep>(100'000 * playbackRate)};
+    const auto horizon = time + RhythmDuration{static_cast<RhythmDuration::rep>(MetronomeHorizonMicroseconds * playbackRate)};
     while (metronomeCursor_ < beats.size() && beats[metronomeCursor_].time <= horizon)
     {
         const auto &beat = beats[metronomeCursor_++];

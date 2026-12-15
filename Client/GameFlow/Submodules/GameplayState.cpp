@@ -5,6 +5,12 @@
 
 using namespace PhantomCore;
 
+namespace
+{
+    // Playing starts 20 ms (1/50 s) after the schedule, the same on the performance counter and the DSP clock.
+    constexpr std::uint64_t StartReserveDivisor = 50;
+} // namespace
+
 bool GameplaySessionController::PrepareResources(const UpdateContext &context)
 {
     // Ready and Failed are latched; only the transition is handled here.
@@ -101,11 +107,11 @@ void GameplaySessionController::ScheduleGameplay(const UpdateContext &context)
 {
     audio_.ApplyAutomation(session_->EvaluateAutomation(time_));
     auto start = context.audio.CaptureClockSnapshot();
-    // Reserve the same 20 ms on both clocks; a DSP-only lead makes music late.
+    // Reserve the same time on both clocks; a DSP-only lead makes music late.
     if (!debugMode_)
     {
-        start.performanceCounterTicks += start.performanceCounterFrequency / 50;
-        start.dspClock += static_cast<std::uint64_t>(std::max(start.sampleRate, 0)) / 50;
+        start.performanceCounterTicks += start.performanceCounterFrequency / StartReserveDivisor;
+        start.dspClock += static_cast<std::uint64_t>(std::max(start.sampleRate, 0)) / StartReserveDivisor;
     }
     timer_.Start(start.performanceCounterTicks, start.performanceCounterFrequency, time_, playbackRate_);
     timer_.Pause(start.performanceCounterTicks);
