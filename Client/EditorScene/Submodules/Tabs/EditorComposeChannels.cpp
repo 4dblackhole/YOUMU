@@ -16,6 +16,7 @@ void EditorComposeTab::DrawTimeAxis()
                                                state_->TimeMilliseconds());
     const auto &places = view_.Places();
     DrawRuler(axis);
+    DrawStrip(axis);
     Row().DrawGraph({axis, places.graph});
     state_->Mode().DrawChart(view_, *state_, *texts_);
     DrawWaveform(axis);
@@ -24,6 +25,36 @@ void EditorComposeTab::DrawTimeAxis()
     const Rect all = places.TimeAxis();
     Box({axis.judgeX - 1, all.y, 2, all.height}, theme::Sun);
     Box({axis.judgeX - 4, all.y, 8, 4}, theme::Sun);
+}
+
+void EditorComposeTab::DrawStrip(const EditorTimeAxis &axis)
+{
+    // Every row's changes as ticks of their kinds' colours; a row higher among the heads draws over a lower one. A
+    // press on a tick chooses its row and selects the change.
+    constexpr float Tick = 3, SelectedTick = 7, Reach = 4;
+    const Rect &strip = view_.Places().strip;
+    const float right = strip.x + strip.width;
+    Box(strip, ui_colors::Rgb(0xEAF1FA, .97F));
+    Box({strip.x, strip.y + strip.height - 1, strip.width, 1}, ui_colors::Faded(theme::Brand, .25F));
+    const auto &timeline = state_->Document().Timeline();
+    for (std::size_t index = channels_.size(); index-- > 0;)
+    {
+        IComposeChannel &channel = *channels_[index];
+        const bool open = state_->Panel() == layout::EffectRows[index];
+        for (const auto &change : channel.Entries())
+        {
+            const float x = std::round(axis.X(timeline.Compile(change.at)));
+            if (x < strip.x - Reach || x > right + Reach)
+                continue;
+            if (open && state_->IsListRowSelected(change.row))
+                Box({x - (SelectedTick - 1) * .5F, strip.y, SelectedTick, strip.height - 1}, theme::Sun);
+            Box({x - (Tick - 1) * .5F, strip.y + 1, Tick, strip.height - 3}, change.mark);
+            Control({x - Reach, strip.y, Reach * 2, strip.height},
+                    [&channel, row = change.row](const EditorActionContext &context) {
+                        channel.SelectChange(context, row, false);
+                    });
+        }
+    }
 }
 
 void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)

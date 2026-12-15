@@ -14,6 +14,7 @@ class EffectChannel : public ComposeChannel
     void DrawList(PhantomCore::Rect list) final;
     [[nodiscard]] std::size_t ListSize() const final { return ListedRows().size(); }
     void ShowPanel(EditorForm &form, PhantomCore::Rect body) final;
+    void AddAtCursor(const EditorActionContext &context) final;
 
   protected:
     using ComposeChannel::ComposeChannel;
@@ -68,7 +69,11 @@ class EffectChannel : public ComposeChannel
         PanelActions actions;
     };
     [[nodiscard]] std::vector<std::size_t> ListedRows() const;
-    [[nodiscard]] ListRow ReadRow(std::size_t row, std::span<const EditorSoundChoice> choices) const;
+    [[nodiscard]] std::vector<ListEntry> Entries() const final;
+    [[nodiscard]] ListCells ReadRow(std::size_t row, std::span<const EditorSoundChoice> choices) const;
+    void LoadRow(EditorWorkspace &state, std::size_t row) const final;
+    // Selects the change the draft just wrote (Add, Apply) and loads it, as the list shows it.
+    void SelectWritten(EditorWorkspace &state) const;
     [[nodiscard]] PanelShape ShapeOf(const std::vector<EditorEffectSelection> &kinds) const;
     [[nodiscard]] Panel Declare(EditorForm &form, PhantomCore::Rect body, const PanelShape &shape,
                                 const std::vector<EditorEffectSelection> &kinds) const;
@@ -78,8 +83,7 @@ class EffectChannel : public ComposeChannel
     void DeclareArea(EditorForm &form, PhantomCore::Rect body, float y, Panel &panel) const;
     void ShowValues(EditorForm &form, const Panel &panel, const std::vector<EditorEffectSelection> &kinds) const;
     void ShowExclude(EditorForm &form, const Panel &panel) const;
-    // Run from the panel's and the list's controls with the view's context (EditorActionContext).
-    static void SelectEffectRow(const EditorActionContext &, std::size_t);
+    // Run from the panel's controls with the view's context (EditorActionContext).
     static void SelectEffectType(EditorWorkspace &, const EditorEffectSelection &);
 
     std::optional<Panel> panel_;

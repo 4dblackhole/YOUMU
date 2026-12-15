@@ -17,6 +17,7 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoScoreViewport.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorLayout.h"
 #include "EditorScene/Submodules/ComposeAutomationTrack.h"
+#include "EditorScene/Submodules/EditorChangeMarks.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
@@ -554,7 +555,8 @@ namespace
         }
         std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override
         {
-            return {{42, L"Probe key", L"PROBE SOUND"}};
+            // Key 1 (YME allows 1 and 2); its names are the probe's own.
+            return {{1, L"Probe key", L"PROBE SOUND"}};
         }
         std::wstring_view SoundEffectHelp(const TextCatalog &) const override
         {
@@ -2304,7 +2306,7 @@ Dip: 1-3*u*(1-u)
                 const std::size_t index = (variant + 2) % groups[group].size();
                 kinds->choose(index);
                 const int next = groups[group][index];
-                panel.Press(panel.With(std::wstring(TaikoEditor(texts).apply)));
+                panel.Press(panel.With(std::wstring(texts.Get("Editor.applyRow"))));
                 Check(state.Document().FindNote(head.sourceOrder)->head.note.keyType == (next == 18 ? 17 : next),
                       "The inspector must apply each variant within its category.");
             }
@@ -2817,8 +2819,8 @@ namespace
         state.SelectNotes(roll);
         show();
         const std::size_t declared = form.resets;
-        auto &apply = form.With(std::wstring(text.apply));
-        auto &revert = form.With(std::wstring(text.resetDraft));
+        auto &apply = form.With(std::wstring(texts.Get("Editor.applyRow")));
+        auto &revert = form.With(std::wstring(texts.Get("Editor.revert")));
         Check(form.Shows(text.toolVariants[5]) && !apply.enabled && !revert.enabled,
               "A note shows its kind; Revert and Apply wait for a change.");
         auto fields = form.Fields();
@@ -2836,7 +2838,8 @@ namespace
         Check(state.Document().FindNote(ids(2))->head.note.position == MusicalPosition{1, {1, 4}},
               "Enter applies the typed start.");
         show();
-        Check(form.resets == declared && !form.With(std::wstring(text.apply)).enabled, "Applied, the panel rests.");
+        Check(form.resets == declared && !form.With(std::wstring(texts.Get("Editor.applyRow"))).enabled,
+              "Applied, the panel rests.");
 
         // Hits: Auto is twelve to a whole note (the roll is a quarter of one long now: 3).
         auto &hits = *form.Fields()[4];
@@ -2855,15 +2858,15 @@ namespace
         // Revert puts the note's own values back.
         form.Type(*form.Fields()[0], "7");
         form.Commit(*form.Fields()[0]);
-        form.Press(form.With(std::wstring(text.resetDraft)));
-        Check(form.Fields()[0]->typed == "2" && !form.With(std::wstring(text.apply)).enabled,
+        form.Press(form.With(std::wstring(texts.Get("Editor.revert"))));
+        Check(form.Fields()[0]->typed == "2" && !form.With(std::wstring(texts.Get("Editor.applyRow"))).enabled,
               "Revert drops the draft.");
 
         // A refused Apply keeps what was typed: a long note cannot end before it starts.
         form.Type(*form.Fields()[2], "1");
         form.Commit(*form.Fields()[2]);
         const auto revision = state.Document().Revision();
-        form.Press(form.With(std::wstring(text.apply)));
+        form.Press(form.With(std::wstring(texts.Get("Editor.applyRow"))));
         Check(state.Document().Revision() == revision && !state.Status().empty(), "A refused Apply says why.");
         show();
         Check(form.Fields()[2]->typed == "1", "A refused Apply keeps the draft.");
@@ -2927,6 +2930,49 @@ namespace
         std::cout << "Note Inspector: counts, typing, Enter, Apply, Revert, hits, refusal, selection passed; 500 "
                      "selections "
                   << elapsed << " ms." << std::endl;
+    }
+
+    // The marks the list, the strip and the timeline share (EditorChangeMarks): every change once, in its row, with
+    // its kind's colour; Highlight's spans from each On to the next Off, the last one open to the end.
+    void TestChangeMarks(const BuiltInAssets &assets)
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        pattern.timing = {{{2, {}}, TimingDirectiveType::Bpm, 180}};
+        EffectDocument effects;
+        effects.hitSounds["1"] = "pop.wav";
+        const auto zone = [](const std::int64_t measure, const bool on) {
+            EffectCommand command;
+            command.position = {measure, {}};
+            command.kind = MakeEffectKind(EffectCommandType::Highlight);
+            command.beginValue = command.endValue = on ? 1 : 0;
+            command.curve = AutomationCurve::Step;
+            return command;
+        };
+        effects.commands = {zone(1, true), zone(3, false), zone(5, true)};
+        effects.hitSoundChanges = {{{4, {}}, "1", 2}};
+        const ChartEditor document(pattern, effects);
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto &looks = themeOwner->Compose();
+        const std::array<EditorSoundChoice, 2> choices{EditorSoundChoice{1, L"Don", L"Don"},
+                                                       EditorSoundChoice{2, L"Kat", L"Kat"}};
+        const auto marks = ChangeMarks(document, looks, choices);
+        const auto same = [](const Color a, const Color b) {
+            return std::array{a.red, a.green, a.blue, a.alpha} == std::array{b.red, b.green, b.blue, b.alpha};
+        };
+        Check(marks.size() == 5 && marks[0].row == EditorPanel::Timing && same(marks[0].color, looks.kinds.bpm),
+              "The timing directive is the first mark, in the BPM colour.");
+        Check(marks[1].row == EditorPanel::Zones && same(marks[1].color, looks.zoneColors[1]),
+              "Zones take their zone colour.");
+        Check(marks[4].row == EditorPanel::HitSounds && marks[4].index == 3 && same(marks[4].color, looks.kinds.kat),
+              "A hit sound change follows the commands with its key's colour.");
+        const auto end = document.Timeline().Compile({8, {}});
+        const auto spans = HighlightSpans(document, end);
+        const auto at = [&document](const std::int64_t measure) { return document.Timeline().Compile({measure, {}}); };
+        Check(spans.size() == 2 && spans[0] == std::pair{at(1), at(3)} && spans[1].second == end,
+              "Highlight is on from each On to the next Off, the last one to the end.");
+        std::cout << "Change marks: rows, colours and Highlight spans passed." << std::endl;
     }
 
     // A long body selected in either view resolves its head and keeps the audio cursor.
@@ -3022,6 +3068,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestInspectorAcrossViews(assets, catalogs);
     TestLongBodySelection(assets, catalogs);
     TestNotePanel(assets, catalogs);
+    TestChangeMarks(assets);
     TestBalloonColors(assets, catalogs);
     TestTaikoEditing();
     TestTaikoPlacementConflicts();
@@ -3095,8 +3142,13 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     state.SelectTab(EditorTab::Metadata);
     view.Build();
     Check(probe->metadataShows == shows + 1, "A layout change shows the Metadata form again.");
-    state.EditEffectForm([&](auto &draft) { draft.selection = EditorHitSoundTarget{42}; });
+    // The Inspector shows a hit sound change of the probe's own sound choice once one is selected.
+    EffectDocument sounds = state.Document().Effects();
+    sounds.hitSounds["1"] = "probe.wav";
+    sounds.hitSoundChanges.push_back({{0, {}}, "1", 1});
+    Accept(state.Replace(state.Document().Pattern(), std::move(sounds)));
     state.OpenPanel(EditorPanel::HitSounds);
+    Accept(state.SelectListRow(state.Document().Effects().commands.size(), false, false));
     view.Build();
     visuals.Render({});
     Check(hasText(L"PROBE SOUND"), "Effects view still assumes exactly Don/Kat sound choices.");

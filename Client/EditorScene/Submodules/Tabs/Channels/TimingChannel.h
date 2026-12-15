@@ -17,6 +17,7 @@ class TimingChannel final : public ComposeChannel
     void DrawList(PhantomCore::Rect list) override;
     [[nodiscard]] std::size_t ListSize() const override;
     void ShowPanel(EditorForm &form, PhantomCore::Rect body) override;
+    void AddAtCursor(const EditorActionContext &context) override;
 
   private:
     // Which controls the form has: a change of any declares it again.
@@ -36,6 +37,10 @@ class TimingChannel final : public ComposeChannel
         PanelActions actions;
     };
     [[nodiscard]] Panel Declare(EditorForm &form, PhantomCore::Rect body, const PanelShape &shape) const;
+    [[nodiscard]] std::vector<ListEntry> Entries() const override;
+    void LoadRow(EditorWorkspace &state, std::size_t row) const override;
+    // Selects the directive the draft just wrote (Add, Apply) and loads it.
+    void SelectWritten(EditorWorkspace &state) const;
 
     std::optional<Panel> panel_;
 };

@@ -63,10 +63,20 @@ std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool to
         return EditError{"Selected editor row no longer exists."};
     if (range && anchor)
     {
+        // The list shows its row's changes in time order: Shift takes the rows of that row between the two times.
         if (!toggle)
             selected.clear();
-        for (auto i = std::min(row, *anchor); i <= std::max(row, *anchor); ++i)
-            selected.insert(i);
+        const auto from = ListRowPlace(*anchor), to = ListRowPlace(row);
+        if (!from || !to)
+            return EditError{"Selected editor row no longer exists."};
+        const RhythmTime first = std::min(from->second, to->second), last = std::max(from->second, to->second);
+        for (std::size_t i = 0; i < list.RowCount(Document()); ++i)
+        {
+            const auto place = ListRowPlace(i);
+            const bool between = place && place->second >= first && place->second <= last;
+            if (between && place->first == to->first)
+                selected.insert(i);
+        }
     }
     else
     {
@@ -80,6 +90,29 @@ std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool to
     }
     Changed(EditorChange::Selection);
     return std::nullopt;
+}
+
+std::optional<std::pair<EditorPanel, RhythmTime>> EditorWorkspace::ListRowPlace(const std::size_t row) const
+{
+    const auto &timeline = Document().Timeline();
+    if (panel_ == EditorPanel::Timing)
+    {
+        const auto &timing = Document().Timing();
+        return row < timing.size()
+                   ? std::optional{std::pair{EditorPanel::Timing, timeline.Compile(timing[row].position)}}
+                   : std::nullopt;
+    }
+    const auto &effects = Document().Effects();
+    if (row < effects.commands.size())
+    {
+        const auto &command = effects.commands[row];
+        const auto channel = ChannelOf(command.Type());
+        return channel ? std::optional{std::pair{*channel, timeline.Compile(command.position)}} : std::nullopt;
+    }
+    const std::size_t change = row - effects.commands.size();
+    if (change >= effects.hitSoundChanges.size())
+        return std::nullopt;
+    return std::pair{EditorPanel::HitSounds, timeline.Compile(effects.hitSoundChanges[change].position)};
 }
 
 bool EditorWorkspace::IsListRowSelected(std::size_t row) const noexcept

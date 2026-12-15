@@ -10,8 +10,8 @@
 #include <vector>
 
 // A value tag on the time axis: white text on `background`, outlined in gold while its row is selected.
-void DrawComposeChip(EditorView &, float x, float middle, std::wstring text, PhantomCore::Color background,
-                     bool selected, float h = 18);
+PhantomCore::Rect DrawComposeChip(EditorView &, float x, float middle, std::wstring text,
+                                  PhantomCore::Color background, bool selected, float h = 18);
 
 // What the effect rows share: the row's head, the drawing their graphs and lists have in common, and the rows of their
 // Inspector forms.
@@ -30,9 +30,13 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     {
     }
 
-    void Chip(float x, float middle, std::wstring text, PhantomCore::Color background, bool selected, float h = 18)
+    // A chip of change row (none for one that only labels): a press on it selects the change.
+    void Chip(float x, float middle, std::wstring text, PhantomCore::Color background, bool selected, float h = 18,
+              std::optional<std::size_t> row = std::nullopt)
     {
-        DrawComposeChip(view_, x, middle, std::move(text), background, selected, h);
+        const PhantomCore::Rect chip = DrawComposeChip(view_, x, middle, std::move(text), background, selected, h);
+        if (row)
+            Control(chip, [this, at = *row](const EditorActionContext &context) { SelectChange(context, at, false); });
     }
     // The automation value of `type` (and `target`, or any target when empty) at the cursor.
     [[nodiscard]] double AutomationValueAt(EffectCommandType type, std::string_view target, double fallback) const;
@@ -56,17 +60,24 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     void PlotCurve(const ComposeGraph &graph, const ComposeAutomationTrack &track, double fallback,
                    PhantomCore::Color color, const CurveScale &scale);
 
-    // A row of the list: its number in the document's list, its cells and their colour.
-    struct ListRow
+    using ListEntry = ComposeChange;
+    // The texts of a shown row and their colour.
+    struct ListCells
     {
-        std::size_t row{};
         std::wstring position, kind, value;
         PhantomCore::Color color{editor_ui::Ink};
     };
-    // The list's title, the rows the wheel scrolled to (read by cells for the shown ones only) and — when there is
-    // none. select runs with the row pressed.
-    void DrawRows(PhantomCore::Rect list, std::size_t count, const std::function<ListRow(std::size_t index)> &cells,
-                  void (*select)(const EditorActionContext &, std::size_t row));
+    // The list: the title with + (AddAtCursor) and Delete, then the rows the wheel scrolled to (cells reads the shown
+    // ones only), or — when there is none. A press on a row selects it (SelectChange, which seeks).
+    void DrawRows(PhantomCore::Rect list, std::span<const ListEntry> entries,
+                  const std::function<ListCells(const ListEntry &)> &cells);
+    // The change's own values into the Inspector's draft (a selection, Revert).
+    virtual void LoadRow(EditorWorkspace &state, std::size_t row) const = 0;
+
+  public:
+    void SelectChange(const EditorActionContext &context, std::size_t row, bool seek) override;
+
+  protected:
 
     // The Inspector's rows: a caption at the left and the controls after it, one under the other from the body's top.
     static constexpr float PanelRow = 24, PanelControl = 22, PanelCaption = 64, PanelGap = 4;
@@ -91,15 +102,12 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
                                                std::optional<EditorFieldCommit> beat,
                                                void (*write)(EditorWorkspace &, const std::string &measure,
                                                              const std::string &fraction)) const;
-    // The panel's last row: Delete at the left, Add and Apply at the right.
+    // The panel's last row: Revert (the selected change's own values back in the draft) and Apply (the draft over it).
     struct PanelActions
     {
-        EditorForm::Id remove, add, apply;
+        EditorForm::Id revert, apply;
     };
-    [[nodiscard]] PanelActions DeclareActions(EditorForm &form, PhantomCore::Rect body, EditorAction add,
-                                              EditorAction apply) const;
-    // Delete names how many rows it deletes; off while none is selected.
-    void ShowActions(EditorForm &form, const PanelActions &actions, std::size_t selected) const;
+    [[nodiscard]] PanelActions DeclareActions(EditorForm &form, PhantomCore::Rect body, EditorAction apply) const;
 
     const editor_layout::Channel channel_;
 
