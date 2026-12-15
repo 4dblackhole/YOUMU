@@ -1248,8 +1248,8 @@ namespace
         };
         Accept(state.SelectListRow(rowAt(10), false, false));
         Accept(state.SelectListRow(rowAt(12), false, true));
-        Check(state.IsListRowSelected(rowAt(11)) && state.IsListRowSelected(rowAt(10)) &&
-                  state.IsListRowSelected(rowAt(12)) && !state.IsListRowSelected(rowAt(6)),
+        const auto selected = [&](const std::int64_t measure) { return state.IsListRowSelected(rowAt(measure)); };
+        Check(std::array{selected(10), selected(11), selected(12), selected(6)} == std::array{true, true, true, false},
               "Shift selects the changes between in time order.");
         Check(commands() == before3 + 3, "Three added.");
         // A chip on the Timing graph selects its change and scrolls the list to it.

@@ -2737,14 +2737,14 @@ namespace
         };
         Check(marks.size() == 5 && marks[0].row == EditorPanel::Timing && same(marks[0].color, looks.kinds.bpm),
               "The timing directive is the first mark, in the BPM colour.");
-        Check(marks[1].row == EditorPanel::Zones && same(marks[1].color, looks.zoneColors[1]) &&
-                  marks[4].row == EditorPanel::HitSounds && marks[4].index == 3 &&
-                  same(marks[4].color, looks.kinds.kat),
-              "Zones take their zone colour; a hit sound change follows the commands with its key's colour.");
+        Check(marks[1].row == EditorPanel::Zones && same(marks[1].color, looks.zoneColors[1]),
+              "Zones take their zone colour.");
+        Check(marks[4].row == EditorPanel::HitSounds && marks[4].index == 3 && same(marks[4].color, looks.kinds.kat),
+              "A hit sound change follows the commands with its key's colour.");
         const auto end = document.Timeline().Compile({8, {}});
         const auto spans = HighlightSpans(document, end);
-        Check(spans.size() == 2 && spans[0].first == document.Timeline().Compile({1, {}}) &&
-                  spans[0].second == document.Timeline().Compile({3, {}}) && spans[1].second == end,
+        const auto at = [&document](const std::int64_t measure) { return document.Timeline().Compile({measure, {}}); };
+        Check(spans.size() == 2 && spans[0] == std::pair{at(1), at(3)} && spans[1].second == end,
               "Highlight is on from each On to the next Off, the last one to the end.");
         std::cout << "Change marks: rows, colours and Highlight spans passed." << std::endl;
     }

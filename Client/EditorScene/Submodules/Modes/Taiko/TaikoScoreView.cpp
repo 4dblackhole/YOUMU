@@ -97,7 +97,8 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
         canvas.Box({bandLeft, laneTop, bandRight - bandLeft, 1}, {1, 1, 1, .07F});
         canvas.Box({bandLeft, laneTop + lane - 1, bandRight - bandLeft, 1}, {1, 1, 1, .07F});
         const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
-        const auto count = static_cast<int>(std::min<std::int64_t>(4096, GridStepsInMeasure(timeline, m, subdivisions)));
+        const auto count =
+            static_cast<int>(std::min<std::int64_t>(4096, GridStepsInMeasure(timeline, m, subdivisions)));
         // Beats and grid; positions cut away by a negative delay are washed red and do not snap.
         for (int i = 0; i < count; ++i)
         {
@@ -105,7 +106,8 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
             const float x = x0 + cellWidth * static_cast<float>(p.fraction.Value() / length);
             if (!timeline.IsPositionActive(p))
             {
-                const float next = x0 + cellWidth * static_cast<float>(std::min(1.0L, (i + 1.0L) / subdivisions / length));
+                const float next =
+                    x0 + cellWidth * static_cast<float>(std::min(1.0L, (i + 1.0L) / subdivisions / length));
                 canvas.Box({x, laneTop, std::max(1.0F, next - x), lane}, ui_colors::Rgb(0xE5484D, .4F));
                 continue;
             }
@@ -126,8 +128,8 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
             canvas.Box({x0, laneTop + lane + 1, cellWidth, 3}, ui_colors::theme::Sun);
     }
 
-    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), timeline.MeasureSpan(first).begin,
-                                                         timeline.MeasureSpan(last).begin);
+    const auto visibleNotes = mode.playable_.InTimeRange(
+        state.Document(), state.DocumentKey(), timeline.MeasureSpan(first).begin, timeline.MeasureSpan(last).begin);
     DrawBodies(mode, canvas, state, visibleNotes);
     // Heads back to front, so an earlier note overlaps a later one as in the wiki scores.
     for (auto it = visibleNotes.rbegin(); it != visibleNotes.rend(); ++it)
@@ -143,7 +145,8 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
         if (state.SelectedNoteIds().contains(n.sourceOrder))
             canvas.Box({point->x - radius - 4, point->y - radius - 4, (radius + 4) * 2, (radius + 4) * 2},
                        ui_colors::theme::Sun, radius + 4);
-        canvas.Box({point->x - radius - 1, point->y - radius - 1, (radius + 1) * 2, (radius + 1) * 2}, White, radius + 1);
+        canvas.Box({point->x - radius - 1, point->y - radius - 1, (radius + 1) * 2, (radius + 1) * 2}, White,
+                   radius + 1);
         canvas.Box({point->x - radius + 1, point->y - radius + 1, (radius - 1) * 2, (radius - 1) * 2}, ColorOf(visual),
                    radius - 1);
         if (n.keyType == static_cast<int>(TaikoNoteType::Buzz))
@@ -236,7 +239,8 @@ void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawin
             if (last)
             {
                 canvas.Box({x + width - 1.5F, cell.laneTop - 4, 2.5F, cell.laneHeight + 8}, ui_colors::theme::Sun);
-                mode.rangeEdgeHits_.push_back({{x + width - 5, cell.laneTop - 8, 10, cell.laneHeight + 16}, range->first});
+                mode.rangeEdgeHits_.push_back(
+                    {{x + width - 5, cell.laneTop - 8, 10, cell.laneHeight + 16}, range->first});
             }
         }
     // The playhead: the cursor's beat in its measure.
