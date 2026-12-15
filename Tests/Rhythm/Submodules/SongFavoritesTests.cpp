@@ -37,7 +37,7 @@ namespace tests
         const auto directory = root / L"Collections";
         const auto pattern = root / L"天使の夢 한글.ymp";
         WriteTextFile(pattern, "chart bytes must remain untouched");
-        const auto hash = ChartFileHash(pattern), other = ChartBytesHash("other chart");
+        const auto hash = TryChartFileHash(pattern).value(), other = ChartBytesHash("other chart");
         SongFavorites store(directory);
         Require(!store.Load() && !std::filesystem::exists(directory), "A missing folder loads as empty without creating it.");
         auto values = store.Values();
@@ -172,9 +172,10 @@ namespace tests
         SongFavorites store(directory, legacy);
         Require(!store.Load(), "favorites.json moves into the collections folder.");
         const auto *practice = store.Values().FindName(L"Practice");
-        Require(practice && practice->charts.size() == 2 && practice->charts.contains(ChartFileHash(chartA)),
+        Require(practice && practice->charts.size() == 2 && practice->charts.contains(TryChartFileHash(chartA).value()),
                 "Old favorites find their charts by file hash and join a collection of the same name.");
-        Require(store.Values().FindName(L"한글") && store.Values().FindName(L"한글")->charts.contains(ChartFileHash(chartB)),
+        const auto *korean = store.Values().FindName(L"한글");
+        Require(korean && korean->charts.contains(TryChartFileHash(chartB).value()),
                 "Every old folder becomes a collection.");
         Require(!std::filesystem::exists(legacy) && Read(root / L"favorites.v1.json") == source,
                 "favorites.json is kept unchanged as favorites.v1.json, missing charts included.");

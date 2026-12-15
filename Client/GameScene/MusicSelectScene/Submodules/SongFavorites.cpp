@@ -405,14 +405,9 @@ void SongFavorites::MoveLegacyFile(const std::filesystem::path &legacyFile)
             std::error_code unreadable;
             if (!std::filesystem::exists(chart, unreadable))
                 continue;
-            try
-            {
-                collection.charts.emplace(ChartFileHash(chart), SongCollectionChart{});
-            }
-            catch (const std::exception &)
-            {
-                // Removed or unreadable after the check: skipped like a missing chart.
-            }
+            // Removed or unreadable after the check: skipped like a missing chart.
+            if (auto hash = TryChartFileHash(chart))
+                collection.charts.emplace(std::move(*hash), SongCollectionChart{});
         }
         candidate.Merge(std::move(collection));
     }

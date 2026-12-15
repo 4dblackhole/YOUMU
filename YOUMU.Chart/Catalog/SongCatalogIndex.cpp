@@ -1,6 +1,13 @@
 #include "Catalog/SongCatalog.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalogCacheVersion.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <Windows.h>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -8,7 +15,6 @@
 #include <fstream>
 #include <functional>
 #include <limits>
-#include <stdexcept>
 #include <system_error>
 #include <thread>
 #include <type_traits>
@@ -50,9 +56,44 @@ namespace
         }
         return value;
     }
+    // The index keeps paths as generic UTF-8. A name Windows cannot convert (an unpaired surrogate, bytes that are not
+    // UTF-8) has no index form; these say so where std::filesystem's conversions would throw.
+    [[nodiscard]] std::optional<std::string> GenericUtf8(const std::filesystem::path &path)
+    {
+        const std::wstring wide = path.generic_wstring();
+        if (wide.empty())
+            return std::string{};
+        if (wide.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+            return std::nullopt;
+        const int length = static_cast<int>(wide.size());
+        const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), length, nullptr, 0, nullptr,
+                                             nullptr);
+        if (size <= 0)
+            return std::nullopt;
+        std::string text(static_cast<std::size_t>(size), '\0');
+        WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), length, text.data(), size, nullptr, nullptr);
+        return text;
+    }
+    [[nodiscard]] std::optional<std::filesystem::path> PathOfUtf8(const std::string_view text)
+    {
+        if (text.empty())
+            return std::filesystem::path{};
+        // A text is at most MaximumBytes long, which fits in an int.
+        const int length = static_cast<int>(text.size());
+        const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, nullptr, 0);
+        if (size <= 0)
+            return std::nullopt;
+        std::wstring wide(static_cast<std::size_t>(size), L'\0');
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, wide.data(), size);
+        return std::filesystem::path{std::move(wide)};
+    }
+
+    // A collection or a text too large for the index format, or a path without an index form, marks the writer
+    // failed; WriteIndex then keeps the old index and leaves the cache dirty for the next scan.
     struct Writer
     {
         std::string bytes;
+        bool failed{};
         template <class T> void Number(T value)
         {
             static_assert(std::is_arithmetic_v<T>);
@@ -61,20 +102,31 @@ namespace
         void Count(std::size_t count)
         {
             if (count > MaximumItems)
-                throw std::runtime_error("Catalog cache collection is too large.");
+            {
+                failed = true;
+                return;
+            }
             Number(static_cast<std::uint32_t>(count));
         }
         void Text(std::string_view text)
         {
             if (text.size() > MaximumBytes)
-                throw std::runtime_error("Catalog cache string is too large.");
+            {
+                failed = true;
+                return;
+            }
             Number(static_cast<std::uint32_t>(text.size()));
             bytes.append(text);
         }
         void Path(const std::filesystem::path &path)
         {
-            const auto utf8 = path.generic_u8string();
-            Text({reinterpret_cast<const char *>(utf8.data()), utf8.size()});
+            const auto utf8 = GenericUtf8(path);
+            if (!utf8)
+            {
+                failed = true;
+                return;
+            }
+            Text(*utf8);
         }
         void Strings(const std::vector<std::string> &values)
         {
@@ -82,14 +134,27 @@ namespace
             for (const auto &value : values) Text(value);
         }
     };
+    // An index that is short or does not hold together (an older build, a crash while writing, a changed disk) is
+    // expected. The first such read marks the reader failed and empties it, so every later read returns an empty
+    // value, and ReadIndex drops the whole index.
     struct Reader
     {
         std::string_view bytes;
+        bool failed{};
+        void Fail() noexcept
+        {
+            failed = true;
+            bytes = {};
+        }
         template <class T> T Number()
         {
             static_assert(std::is_arithmetic_v<T>);
-            if (bytes.size() < sizeof(T)) throw std::runtime_error("Truncated catalog cache.");
             T value{};
+            if (bytes.size() < sizeof(T))
+            {
+                Fail();
+                return value;
+            }
             std::memcpy(&value, bytes.data(), sizeof(T));
             bytes.remove_prefix(sizeof(T));
             return value;
@@ -98,22 +163,33 @@ namespace
         {
             const auto count = Number<std::uint32_t>();
             if (count > MaximumItems || count > bytes.size())
-                throw std::runtime_error("Invalid catalog cache collection size.");
+            {
+                Fail();
+                return 0;
+            }
             return count;
         }
         std::string Text()
         {
             const auto size = Number<std::uint32_t>();
-            if (size > bytes.size()) throw std::runtime_error("Invalid catalog cache string size.");
+            if (size > bytes.size())
+            {
+                Fail();
+                return {};
+            }
             std::string result(bytes.substr(0, size));
             bytes.remove_prefix(size);
             return result;
         }
         std::filesystem::path Path()
         {
-            const auto text = Text();
-            return std::filesystem::path{std::u8string{
-                reinterpret_cast<const char8_t *>(text.data()), text.size()}};
+            auto path = PathOfUtf8(Text());
+            if (!path)
+            {
+                Fail();
+                return {};
+            }
+            return std::move(*path);
         }
         std::vector<std::string> Strings()
         {
@@ -160,8 +236,15 @@ namespace
         }
         doc.tags = in.Strings(); doc.name = in.Text(); doc.mode = in.Text();
         doc.patternOffsetMilliseconds = in.Number<double>(); doc.baseBpm = in.Number<double>();
-        doc.judgementLevel = JudgeLevel{in.Number<double>()};
-        doc.hpLevel = HpLevel{in.Number<double>()};
+        const double judgementLevel = in.Number<double>(), hpLevel = in.Number<double>();
+        // The levels were valid when written; an index that says otherwise does not hold together.
+        if (!JudgeLevel::IsValid(judgementLevel) || !HpLevel::IsValid(hpLevel))
+        {
+            in.Fail();
+            return;
+        }
+        doc.judgementLevel = JudgeLevel{judgementLevel};
+        doc.hpLevel = HpLevel{hpLevel};
         doc.romanizedName = in.Text();
         if (in.Number<std::uint8_t>() != 0) doc.previewMilliseconds = in.Number<std::int64_t>();
     }
@@ -174,6 +257,8 @@ namespace
         out.Count(cache.size());
         for (const auto &[path, entry] : cache)
         {
+            if (out.failed)
+                return;
             out.Path(path);
             out.Number(static_cast<std::int64_t>(entry.modified.time_since_epoch().count()));
             out.Number(static_cast<std::uint64_t>(entry.size));
@@ -195,7 +280,7 @@ namespace
                 out.Number(static_cast<std::uint64_t>(d.location.line));
                 out.Number(static_cast<std::uint64_t>(d.location.column)); out.Text(d.message);
             }
-            if (out.bytes.size() > MaximumBytes) throw std::runtime_error("Catalog cache exceeds its size limit.");
+            if (out.bytes.size() > MaximumBytes) out.failed = true;
         }
     }
     template <class Cache> void ReadCache(Reader &in, Cache &cache)
@@ -208,7 +293,7 @@ namespace
                 std::filesystem::file_time_type::duration{in.Number<std::int64_t>()}};
             const auto size = in.Number<std::uint64_t>();
             const auto hasNoteCount = in.Number<std::uint8_t>();
-            if (hasNoteCount > 1) throw std::runtime_error("Invalid catalog note-count availability.");
+            if (hasNoteCount > 1) return in.Fail();
             std::optional<std::size_t> noteCount;
             if (hasNoteCount) noteCount = static_cast<std::size_t>(in.Number<std::uint64_t>());
             std::optional<std::pair<double, double>> bpmRange;
@@ -221,7 +306,7 @@ namespace
             std::optional<std::string> contentHash;
             if (!hashText.empty())
             {
-                if (!IsChartHash(hashText)) throw std::runtime_error("Invalid catalog chart hash.");
+                if (!IsChartHash(hashText)) return in.Fail();
                 contentHash = std::move(hashText);
             }
             auto parsed = std::make_shared<typename Cache::mapped_type::Parsed>();
@@ -233,15 +318,18 @@ namespace
                 Diagnostic d;
                 const auto severity = in.Number<std::uint8_t>();
                 if (severity > static_cast<std::uint8_t>(DiagnosticSeverity::Error))
-                    throw std::runtime_error("Invalid catalog cache diagnostic.");
+                    return in.Fail();
                 d.severity = static_cast<DiagnosticSeverity>(severity); d.location.file = in.Path();
                 d.location.line = static_cast<std::size_t>(in.Number<std::uint64_t>());
                 d.location.column = static_cast<std::size_t>(in.Number<std::uint64_t>()); d.message = in.Text();
                 parsed->diagnostics.push_back(std::move(d));
             }
+            // A record that failed partway is not kept, and a later one would only read empty values.
+            if (in.failed)
+                return;
             if (!cache.emplace(path, typename Cache::mapped_type{modified, size, std::move(parsed),
                 noteCount, bpmRange, chartLength, chartEnd, std::move(contentHash)}).second)
-                throw std::runtime_error("Duplicate catalog cache record.");
+                return in.Fail();
         }
     }
 }
@@ -249,7 +337,9 @@ namespace
 SongCatalog SongCatalog::MetadataIndex(
     std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes)
 {
-    if (!countNotes) throw std::invalid_argument("A catalog index requires a logical note counter.");
+    if (!countNotes)
+        // style-allow(throw): every caller passes the game mode's counter; an empty one is a programming error.
+        throw std::invalid_argument("A catalog index requires a logical note counter.");
     SongCatalog catalog(std::move(countNotes));
     catalog.metadataOnly_ = true;
     catalog.cacheFile_ = std::move(cacheFile);
@@ -258,84 +348,75 @@ SongCatalog SongCatalog::MetadataIndex(
 
 void SongCatalog::ReadIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root)
 {
-    try
+    // An optional, disposable index never prevents source loading: anything but a whole, consistent file is ignored.
+    std::ifstream file(cacheFile, std::ios::binary | std::ios::ate);
+    if (!file || file.tellg() < 24 || file.tellg() > static_cast<std::streamoff>(MaximumBytes)) return;
+    std::string bytes(static_cast<std::size_t>(file.tellg()), '\0');
+    file.seekg(0);
+    for (std::size_t offset = 0; offset < bytes.size();)
     {
-        std::ifstream file(cacheFile, std::ios::binary | std::ios::ate);
-        if (!file || file.tellg() < 24 || file.tellg() > static_cast<std::streamoff>(MaximumBytes)) return;
-        std::string bytes(static_cast<std::size_t>(file.tellg()), '\0');
-        file.seekg(0);
-        for (std::size_t offset = 0; offset < bytes.size();)
-        {
-            const auto size = std::min<std::size_t>(64 * 1024, bytes.size() - offset);
-            if (!file.read(bytes.data() + offset, static_cast<std::streamsize>(size))) return;
-            offset += size;
-        }
-        Reader in{bytes};
-        if (in.Number<std::uint64_t>() != Magic || in.Number<std::uint32_t>() != SongCatalogCacheSchema ||
-            in.Number<std::uint32_t>() != SongCatalogParserRevision) return;
-        const auto checksum = in.Number<std::uint64_t>();
-        if (Checksum(in.bytes) != checksum || in.Path() != root) return;
-        // Publish only after the entire file has passed validation.
-        decltype(musicCache_) music; decltype(patternCache_) patterns; decltype(effectCache_) effects;
-        ReadCache(in, music); ReadCache(in, patterns); ReadCache(in, effects);
-        if (!in.bytes.empty()) return;
-        musicCache_ = std::move(music); patternCache_ = std::move(patterns); effectCache_ = std::move(effects);
+        const auto size = std::min<std::size_t>(64 * 1024, bytes.size() - offset);
+        if (!file.read(bytes.data() + offset, static_cast<std::streamsize>(size))) return;
+        offset += size;
     }
-    catch (...) { /* An optional, disposable index must never prevent source loading. */ }
+    Reader in{bytes};
+    if (in.Number<std::uint64_t>() != Magic || in.Number<std::uint32_t>() != SongCatalogCacheSchema ||
+        in.Number<std::uint32_t>() != SongCatalogParserRevision) return;
+    const auto checksum = in.Number<std::uint64_t>();
+    if (Checksum(in.bytes) != checksum || in.Path() != root) return;
+    // Publish only after the entire file has passed validation.
+    decltype(musicCache_) music; decltype(patternCache_) patterns; decltype(effectCache_) effects;
+    ReadCache(in, music); ReadCache(in, patterns); ReadCache(in, effects);
+    if (in.failed || !in.bytes.empty()) return;
+    musicCache_ = std::move(music); patternCache_ = std::move(patterns); effectCache_ = std::move(effects);
 }
 
 void SongCatalog::WriteIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root)
 {
-    // The index is disposable: a folder, file or rename that fails returns early and leaves it dirty for the next
-    // scan. Only a real error (an oversized collection, memory) throws, and it is dropped here for the same reason.
-    try
+    // The index is disposable: a payload the format cannot hold, or a folder, file or rename that fails, returns
+    // early and leaves it dirty for the next scan.
+    std::error_code statusError;
+    const auto status = std::filesystem::symlink_status(cacheFile, statusError);
+    if (!statusError && std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) return;
+    Writer payload;
+    payload.Path(root);
+    WriteCache(payload, musicCache_); WriteCache(payload, patternCache_); WriteCache(payload, effectCache_);
+    if (payload.failed) return;
+    Writer header;
+    header.Number(Magic); header.Number(SongCatalogCacheSchema); header.Number(SongCatalogParserRevision);
+    header.Number(Checksum(payload.bytes));
+    if (payload.bytes.size() + header.bytes.size() > MaximumBytes) return;
+    std::error_code error;
+    std::filesystem::create_directories(cacheFile.parent_path(), error);
+    if (error) return;
+    // The time, the writing thread and this catalog keep temporary names apart without a shared counter:
+    // one thread writes one index at a time, and catalogs alive at once have different addresses.
+    auto temporaryPath = cacheFile;
+    temporaryPath += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." +
+                     std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
+                     std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".tmp";
+    TemporaryFile temporary(std::move(temporaryPath));
     {
-        std::error_code statusError;
-        const auto status = std::filesystem::symlink_status(cacheFile, statusError);
-        if (!statusError && std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) return;
-        Writer payload;
-        payload.Path(root);
-        WriteCache(payload, musicCache_); WriteCache(payload, patternCache_); WriteCache(payload, effectCache_);
-        Writer header;
-        header.Number(Magic); header.Number(SongCatalogCacheSchema); header.Number(SongCatalogParserRevision);
-        header.Number(Checksum(payload.bytes));
-        if (payload.bytes.size() + header.bytes.size() > MaximumBytes) return;
-        std::error_code error;
-        std::filesystem::create_directories(cacheFile.parent_path(), error);
-        if (error) return;
-        // The time, the writing thread and this catalog keep temporary names apart without a shared counter:
-        // one thread writes one index at a time, and catalogs alive at once have different addresses.
-        auto temporaryPath = cacheFile;
-        temporaryPath += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." +
-                         std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
-                         std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".tmp";
-        TemporaryFile temporary(std::move(temporaryPath));
+        std::ofstream file(temporary.Path(), std::ios::binary | std::ios::trunc);
+        file.write(header.bytes.data(), static_cast<std::streamsize>(header.bytes.size()));
+        for (std::size_t offset = 0; offset < payload.bytes.size();)
         {
-            std::ofstream file(temporary.Path(), std::ios::binary | std::ios::trunc);
-            file.write(header.bytes.data(), static_cast<std::streamsize>(header.bytes.size()));
-            for (std::size_t offset = 0; offset < payload.bytes.size();)
-            {
-                const auto size = std::min<std::size_t>(64 * 1024, payload.bytes.size() - offset);
-                file.write(payload.bytes.data() + offset, static_cast<std::streamsize>(size));
-                offset += size;
-            }
-            file.close();
-            if (!file) return;
+            const auto size = std::min<std::size_t>(64 * 1024, payload.bytes.size() - offset);
+            file.write(payload.bytes.data() + offset, static_cast<std::streamsize>(size));
+            offset += size;
         }
+        file.close();
+        if (!file) return;
+    }
+    std::filesystem::rename(temporary.Path(), cacheFile, error);
+    if (error)
+    {
+        // Windows rename doesn't replace an existing file. A concurrent
+        // reader may rebuild during this gap; it never receives partial data.
+        std::filesystem::remove(cacheFile, error);
         std::filesystem::rename(temporary.Path(), cacheFile, error);
-        if (error)
-        {
-            // Windows rename doesn't replace an existing file. A concurrent
-            // reader may rebuild during this gap; it never receives partial data.
-            std::filesystem::remove(cacheFile, error);
-            std::filesystem::rename(temporary.Path(), cacheFile, error);
-            if (error) return;
-        }
-        temporary.Release();
-        cacheDirty_ = false;
+        if (error) return;
     }
-    catch (...)
-    {
-        // The TemporaryFile has already removed its file while unwinding.
-    }
+    temporary.Release();
+    cacheDirty_ = false;
 }
