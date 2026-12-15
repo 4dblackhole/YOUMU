@@ -288,10 +288,6 @@
   "enum-switch": 1,
   "throw": 1
  },
- "YOUMU.Assets/Source/YOUMUAssets.cpp": {
-  "catch": 5,
-  "throw": 24
- },
  "YOUMU.Chart/Automation/EffectCommandKinds.cpp": {
   "throw": 5
  },
