@@ -41,8 +41,10 @@ class TaikoEditorNotePanel final
         What what{};
         std::array<float, 4> body{};
         std::uint64_t texts{};
-        // The note's tool group; none for an ID no tool makes.
+        // The note's tool group, none for an ID no tool makes, and whether its kind has a hit count or ticks (a group
+        // holds both: Roll and Tick Roll).
         std::optional<Group> group;
+        bool hits{}, ticks{};
         // The counts' rows: a kind there is none of is pale.
         std::array<bool, Tools.size()> present{};
         [[nodiscard]] bool operator==(const Shape &) const = default;

@@ -196,6 +196,8 @@ namespace
             thumbnails.push_back(r);
         }
         std::vector<std::function<void()>> actions;
+        // Where each action's press area is.
+        std::vector<Rect> regions;
         std::vector<std::filesystem::path> images;
         std::vector<Rect> imageRectangles;
         std::vector<std::wstring> labels;
@@ -217,8 +219,9 @@ namespace
             images.push_back(path);
             imageRectangles.push_back(rect);
         }
-        void Region(Rect, std::function<void()> action) override
+        void Region(Rect r, std::function<void()> action) override
         {
+            regions.push_back(r);
             actions.push_back(std::move(action));
             selectedButtons.push_back(false);
             buttonLabels.emplace_back();
@@ -726,8 +729,8 @@ namespace
         canvas.rectangles.clear();
         canvas.rectangleColors.clear();
         state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
-        // Roll and tick roll buttons draw a gold long-note body, the balloon a Don red one; the buzz body takes its
-        // Don/Kat colour (play's note colours).
+        // The roll's button and its small variants (Roll, Tick Roll) draw a gold long-note body, the balloon a Don red
+        // one; the buzz body takes its Don/Kat colour (play's note colours). The big ones' bodies are thicker.
         const auto bodies = [&canvas](float red, float green) {
             return std::ranges::count_if(std::views::iota(std::size_t{}, canvas.rectangles.size()), [&](std::size_t i) {
                 const auto &color = canvas.rectangleColors[i];
@@ -735,7 +738,7 @@ namespace
                 return wide && std::abs(color.red - red) < .01F && std::abs(color.green - green) < .01F;
             });
         };
-        Check(bodies(1, .64F) == 2 && bodies(.95F, .25F) == 2, "Long-note tool buttons must show a long-note body.");
+        Check(bodies(1, .64F) == 3 && bodies(.95F, .25F) == 2, "Long-note tool buttons must show a long-note body.");
         canvas.actions.front()();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {700, LaneY}, false));
@@ -743,8 +746,9 @@ namespace
               "Clicking empty realtime space with the selection tool must preserve the cursor and place no note.");
     }
 
-    // Score clicks on notes: double-click moves the cursor to the note, Alt+click picks notes one by one,
-    // and a gold edge of the dragged range moves that edge.
+    // Score clicks on notes: double-click moves the cursor to the note, Ctrl+click picks notes one by one with the Q
+    // side's tools (Copy and Delete then take them; a note tool places instead), and a gold edge of the dragged range
+    // moves that edge.
     void TestTaikoScoreInteractions()
     {
         const BuiltInAssets assets = InstallTestAssets();
@@ -775,18 +779,37 @@ namespace
         Check(state.TimeMilliseconds() == secondMs, "Double-clicking empty score space must not move the cursor.");
 
         redraw();
-        state.Mode().ToggleScoreNote(state, first);
+        Check(state.Mode().ToggleScoreNote(state, first), "Select takes Ctrl+click.");
         redraw();
         state.Mode().ToggleScoreNote(state, second);
         Check(state.SelectedNoteIds() == std::set<std::size_t>{firstId, secondId},
-              "Alt+click must add each clicked note to the selection.");
+              "Ctrl+click must add each clicked note to the selection.");
         redraw();
         state.Mode().ToggleScoreNote(state, first);
         Check(state.SelectedNoteIds() == std::set<std::size_t>{secondId},
-              "Alt+click on a selected note must take it out of the selection.");
+              "Ctrl+click on a selected note must take it out of the selection.");
         state.Mode().ToggleScoreNote(state, {x({1, 2}), ScoreY});
         Check(state.SelectedNoteIds() == std::set<std::size_t>{secondId},
-              "Alt+click on empty score space must keep the selection.");
+              "Ctrl+click on empty score space must keep the selection.");
+        state.SelectTool(1);
+        Check(!state.Mode().ToggleScoreNote(state, first) && state.SelectedNoteIds() == std::set<std::size_t>{secondId},
+              "With a note tool Ctrl+click is a placement and picks nothing.");
+        state.SelectTool(InspectToolId);
+        redraw();
+        Check(state.Mode().ToggleScoreNote(state, first) &&
+                  state.SelectedNoteIds() == std::set<std::size_t>{firstId, secondId},
+              "Inspect takes Ctrl+click as Select does.");
+        state.CopySelection();
+        Accept(state.DeleteSelection());
+        Check(state.Document().Notes().empty(), "Delete takes the notes Ctrl+click picked.");
+        Accept(state.Seek(0));
+        Check(!state.PasteSelection(false).has_value() && state.Document().Notes().size() == 2,
+              "Copy took the notes Ctrl+click picked.");
+        state.Undo();
+        state.Undo();
+        Check(state.Document().FindNote(firstId).has_value() && state.Document().FindNote(secondId).has_value(),
+              "Undo brings the two notes back.");
+        state.SelectTool(SelectToolId);
 
         state.SelectNoteRange({0, {1, 8}}, {0, {7, 8}});
         redraw();
@@ -1578,9 +1601,10 @@ namespace
         const bool selectLit = std::ranges::any_of(std::views::iota(std::size_t{}, tools.rectangles.size()), [&](auto i) {
             const auto &rect = tools.rectangles[i];
             const auto &color = tools.rectangleColors[i];
-            const bool inToolColumn = rect.x >= 0 && rect.x < editor_layout::ToolButtonWidth;
+            // The Select button in the tools' strip carries the gold bar at its left.
+            const bool inToolColumn = rect.x == editor_layout::StageStripWidth;
             const bool litColor = color.red > .9F && color.blue < .3F;
-            return inToolColumn && rect.height == 3 && litColor;
+            return inToolColumn && rect.width == 3 && litColor;
         });
         Check(selectLit && !tools.actions.empty(), "Selection must start active and display the cursor/eraser icon.");
         Check(std::ranges::any_of(tools.images, [](const auto &path) { return path.filename() == L"SelectionTool.png" && std::filesystem::is_regular_file(path); }),
@@ -2322,22 +2346,77 @@ Dip: 1-3*u*(1-u)
         Check(duplicate->Document().Effects().hitSounds.contains("1"),
               "A refused Create must keep the draft unchanged.");
     }
+    // The tool bar's keys (L8): Q and W pick a side and 1..5 a tool of the current side; the current tool's key cycles
+    // its variants; each side comes back with the tool it had. Keys the current side has no tool for do nothing.
+    void TestToolKeyOrder()
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        auto &mode = static_cast<TaikoEditorMode &>(state.Mode());
+        Check(mode.CurrentTool() == SelectToolId, "The editor opens with Select.");
+        // Q, 2 (Inspect), W (Don), 3 3 3 3 3 (the four rolls and back), 2 (Big Don), Q (Inspect kept), 1, W (Big Don
+        // kept), 3 (the roll kept).
+        constexpr std::array<std::pair<std::uint16_t, int>, 13> steps{{{'Q', SelectToolId},
+                                                                        {'2', InspectToolId},
+                                                                        {'W', 1},
+                                                                        {'3', 11},
+                                                                        {'3', 13},
+                                                                        {'3', 12},
+                                                                        {'3', 14},
+                                                                        {'3', 11},
+                                                                        {'2', 3},
+                                                                        {'Q', InspectToolId},
+                                                                        {'1', SelectToolId},
+                                                                        {'W', 3},
+                                                                        {'3', 11}}};
+        for (const auto &[key, tool] : steps)
+            Check(mode.HandleToolKey(state, key) && mode.CurrentTool() == tool, "A tool key picks the expected tool.");
+        mode.HandleToolKey(state, 'Q');
+        for (const std::uint16_t key : {'3', '4', '5', 'E'})
+            Check(!mode.HandleToolKey(state, key) && mode.CurrentTool() == SelectToolId,
+                  "The Q side has two tools; other keys change nothing.");
+        // A long note being placed ends with a side change, as with any tool change.
+        mode.HandleToolKey(state, 'W');
+        Accept(state.PlaceNote({1, {}}));
+        Check(state.Mode().HasPendingPlacement(), "The roll waits for its end.");
+        Check(mode.HandleToolKey(state, 'Q') && !state.Mode().HasPendingPlacement(), "Q ends the unfinished roll.");
+        // Stress: 10000 keys in a fixed pseudo-random order always leave a tool of the current side.
+        std::uint32_t seed = 7;
+        constexpr std::array<std::uint16_t, 7> keys{'Q', 'W', '1', '2', '3', '4', '5'};
+        for (int step = 0; step < 10000; ++step)
+        {
+            seed = seed * 1664525U + 1013904223U;
+            static_cast<void>(mode.HandleToolKey(state, keys.at((seed >> 16) % keys.size())));
+            const bool note = Find(mode.CurrentTool()) != nullptr;
+            const bool select = std::ranges::find(SelectTools, mode.CurrentTool()) != SelectTools.end();
+            Check(note != select, "Every key leaves one known tool.");
+        }
+        std::cout << "Tool keys: Q 2 W 3 3 order, cycling, kept sides, unused keys, placement end, 10000 keys passed."
+                  << std::endl;
+    }
+
+    // Each note group's variants place their note types (by key, by its button and by the variant row), and the
+    // Inspector offers and applies the group's kinds. The tools fit the panel at every divider height.
     void TestTaikoToolGroups(TextCatalog &texts)
     {
-        constexpr std::array keys{'W', 'E', 'R', 'T', 'Y', 'U'};
-        const std::array<std::vector<int>, 6> groups{{{1, 2}, {3, 4, 5}, {11, 13}, {12, 14}, {15, 16}, {17, 18}}};
+        const std::array<std::vector<int>, GroupCount> groups{
+            {{1, 2}, {3, 4, 5}, {11, 13, 12, 14}, {15, 16}, {17, 18}}};
+        constexpr std::array<std::uint16_t, GroupCount> keys{'1', '2', '3', '4', '5'};
         for (std::size_t group = 0; group < groups.size(); ++group)
         {
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                                   std::make_unique<ChartEditor>(PatternDocument{}));
-            state.SelectTool(0);
+            state.SelectTool(SelectToolId);
+            Check(static_cast<TaikoEditorMode &>(state.Mode()).HandleToolKey(state, 'W'), "W picks the note side.");
             for (std::size_t variant = 0; variant <= groups[group].size(); ++variant)
             {
-                Check(static_cast<TaikoEditorMode &>(state.Mode())
-                          .HandleToolKey(state, static_cast<std::uint16_t>(keys[group])),
-                      "A grouped hotkey must be handled by the mode.");
+                // W already picked the first group's first variant.
+                if (group > 0 || variant > 0)
+                    Check(static_cast<TaikoEditorMode &>(state.Mode()).HandleToolKey(state, keys[group]),
+                          "A grouped hotkey must be handled by the mode.");
                 Accept(state.PlaceNote({static_cast<std::int64_t>(variant), {}}));
                 const int expected = groups[group][variant % groups[group].size()];
                 if (expected >= 11)
@@ -2352,7 +2431,11 @@ Dip: 1-3*u*(1-u)
             state.SelectTool(groups[group].front());
             RecordingCanvas palette;
             state.Mode().DrawTools(palette, state, texts);
-            palette.actions[1 + group]();
+            // The regions: Q, W, the five tools, then the group's variants.
+            constexpr std::size_t FirstTool = 2, FirstVariant = FirstTool + GroupCount;
+            Check(palette.actions.size() == FirstVariant + groups[group].size(),
+                  "The bar has the two sides, five tools and the group's variants.");
+            palette.actions[FirstTool + group]();
             const auto measure = static_cast<std::int64_t>(groups[group].size() + 1);
             Accept(state.PlaceNote({measure, {}}));
             const auto expected = groups[group][1];
@@ -2361,6 +2444,9 @@ Dip: 1-3*u*(1-u)
             const auto head = NotesInMeasures(state.Document(), measure, measure + 1).front()->note;
             Check(head.keyType == (expected == 18 ? 17 : expected),
                   "Pressing an active tool button must cycle its group.");
+            palette.actions.back()();
+            Check(static_cast<TaikoEditorMode &>(state.Mode()).CurrentTool() == groups[group].back(),
+                  "A variant's cell makes it the tool.");
 
             // The inspector must share precisely the same six categories as the palette.
             const std::array headNote{head.sourceOrder};
@@ -2398,6 +2484,26 @@ Dip: 1-3*u*(1-u)
             Accept(state.PlaceNote({100, {}}));
             Check(state.Document().Notes().size() == notesBefore && !state.Mode().HasPendingPlacement(),
                   "Q selection must not place another note or start another long note.");
+        }
+
+        // Every divider height (240..396) and the score's tools: the five buttons and the options column fit.
+        namespace layout = editor_layout;
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        state.SelectTool(1);
+        std::vector<Rect> panels{layout::ScorePlaces(layout::BaseWidth).tools};
+        for (int height = MinEditorSplitHeight; height <= MaxEditorSplitHeight; height += EditorSplitHeightStep)
+            panels.push_back(layout::RealtimePlaces(layout::BaseWidth, height).tools);
+        for (const Rect &panel : panels)
+        {
+            RecordingCanvas bar;
+            bar.areas.tools = panel;
+            state.Mode().DrawTools(bar, state, texts);
+            const bool inside = std::ranges::all_of(bar.regions, [&panel](const Rect &r) {
+                return r.y >= panel.y && r.y + r.height <= panel.y + panel.height;
+            });
+            Check(inside && bar.regions.size() == 2 + GroupCount + 2, "Every tool button stays inside the panel.");
         }
     }
 } // namespace
@@ -2703,7 +2809,9 @@ namespace
             Accept(state.Mode().EditScore(state, {placeX + 3, y}, true));
             Check(state.Document().Notes().size() == count, "An erasing press over or under the note erases it.");
         }
-        // A double-click or a Ctrl press picks the note of its time in the lane, and nothing above or below it.
+        // A double-click or a Ctrl press with Select picks the note of its time in the lane, and nothing above or
+        // below.
+        state.SelectTool(SelectToolId);
         redraw();
         const float donX = JudgeX + WholeNotePixels * .5F * .25F;
         for (const float outside : {LaneTop - 3, LaneTop + LaneHeight + 3})
@@ -3120,6 +3228,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestInitialSelectionAndRealtimeGrid();
     TestLaneArrangement(catalogs);
     TestVorbisAudioView(visuals, services, texts, packets);
+    TestToolKeyOrder();
     TestTaikoToolGroups(texts);
     TestInspectorAcrossViews(assets, catalogs);
     TestLongBodySelection(assets, catalogs);
