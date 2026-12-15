@@ -86,18 +86,20 @@ struct EditorEffectDefinition
     bool hasAudioBus;
     bool area;
     EditorEffectValue value;
+    // The value before the chart's first change: no effect (1x, full volume, filters open, zones off, bar lines on).
+    double neutral{};
 };
 // Order within a channel is the order of its type buttons.
 inline constexpr std::array EditorEffectDefinitions{
-    EditorEffectDefinition{EffectCommandType::ScrollSpeed, 3, false, true, EditorEffectValue::Number},
-    EditorEffectDefinition{EffectCommandType::NoteSpeed, 2, false, false, EditorEffectValue::Number},
-    EditorEffectDefinition{EffectCommandType::BusVolume, 0, true, true, EditorEffectValue::Number},
-    EditorEffectDefinition{EffectCommandType::ReverbSend, 5, true, true, EditorEffectValue::Number},
-    EditorEffectDefinition{EffectCommandType::LowPassCutoff, 6, true, true, EditorEffectValue::Number},
-    EditorEffectDefinition{EffectCommandType::HighPassCutoff, 7, true, true, EditorEffectValue::Number},
-    EditorEffectDefinition{EffectCommandType::SyncopationZone, 8, false, false, EditorEffectValue::Toggle},
-    EditorEffectDefinition{EffectCommandType::Highlight, 4, false, false, EditorEffectValue::Toggle},
-    EditorEffectDefinition{EffectCommandType::MeasureLineVisible, 1, false, false, EditorEffectValue::Toggle}};
+    EditorEffectDefinition{EffectCommandType::ScrollSpeed, 3, false, true, EditorEffectValue::Number, 1},
+    EditorEffectDefinition{EffectCommandType::NoteSpeed, 2, false, false, EditorEffectValue::Number, 1},
+    EditorEffectDefinition{EffectCommandType::BusVolume, 0, true, true, EditorEffectValue::Number, 1},
+    EditorEffectDefinition{EffectCommandType::ReverbSend, 5, true, true, EditorEffectValue::Number, 0},
+    EditorEffectDefinition{EffectCommandType::LowPassCutoff, 6, true, true, EditorEffectValue::Number, 20000},
+    EditorEffectDefinition{EffectCommandType::HighPassCutoff, 7, true, true, EditorEffectValue::Number, 20},
+    EditorEffectDefinition{EffectCommandType::SyncopationZone, 8, false, false, EditorEffectValue::Toggle, 0},
+    EditorEffectDefinition{EffectCommandType::Highlight, 4, false, false, EditorEffectValue::Toggle, 0},
+    EditorEffectDefinition{EffectCommandType::MeasureLineVisible, 1, false, false, EditorEffectValue::Toggle, 1}};
 [[nodiscard]] constexpr const EditorEffectDefinition *FindEffectDefinition(EffectCommandType type) noexcept
 {
     for (const auto &definition : EditorEffectDefinitions)

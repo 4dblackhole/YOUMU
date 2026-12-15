@@ -395,7 +395,8 @@ namespace
         looks.toggle.text = Text(fonts, ToggleTextSize, ToggleWeight, theme::BrandText);
         looks.toggle.padding = 0;
         looks.toggleOn = looks.toggle;
-        looks.toggleOn.frame.states = States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Brand);
+        // Off, it looks like any primary button that is off (MakePrimary).
+        looks.toggleOn.frame.states = States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Caption);
         looks.toggleOn.text.color = ui_colors::White;
 
         looks.headRow = MakeButton(fonts, States(ClearFill, GhostHover, GhostPressed, ClearFill), theme::Ink);
@@ -436,6 +437,15 @@ namespace
         looks.remove.text.color = theme::Danger;
         looks.excludeOn = looks.toggleOn;
         looks.excludeOn.frame.states = StateColors::Solid(SyncopationColor);
+        looks.kinds = {theme::Brand,
+                       ui_colors::Rgb(0x3F6FA8),
+                       ui_colors::Rgb(0xB7790B),
+                       theme::Brand,
+                       ui_colors::Rgb(0xB7790B),
+                       ui_colors::Rgb(0xE0353F),
+                       ui_colors::Rgb(0x2380DA),
+                       {ui_colors::Rgb(0x2A93E8), ui_colors::Rgb(0xE39A1E), ui_colors::Rgb(0x7C8DA6)},
+                       {ui_colors::Rgb(0x14A39A), ui_colors::Rgb(0xE0603A), ui_colors::Rgb(0x7A5AE0)}};
         return looks;
     }
 

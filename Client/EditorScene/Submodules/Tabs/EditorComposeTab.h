@@ -50,7 +50,7 @@ class EditorComposeTab final : public EditorFormTab
     {
         Tools,   // The mode's strip: Mode, Layout.
         Chart,   // The time axis or the score: Time, Document, Selection, Layout, Score, Mode.
-        List,    // The chosen row's list: Document, Selection, Layout, Lists.
+        List,    // The chosen row's list: Time (the cursor's rows), Document, Selection, Layout, Lists.
         Preview, // Time, Document, Layout.
         Count,
     };
@@ -75,6 +75,7 @@ class EditorComposeTab final : public EditorFormTab
     // The chart's surface: the ruler, the lane with its waveform and the chosen row's graph, or the score.
     void DrawTimeAxis();
     void DrawRuler(const EditorTimeAxis &axis);
+    void DrawStrip(const EditorTimeAxis &axis);
     void DrawWaveform(const EditorTimeAxis &axis);
     void DrawCutsAndRange(const EditorTimeAxis &axis);
     void DrawPreview();

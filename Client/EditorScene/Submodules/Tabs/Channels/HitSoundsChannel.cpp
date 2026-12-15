@@ -1,4 +1,5 @@
 #include "HitSoundsChannel.h"
+#include "../../EditorChangeMarks.h"
 #include <algorithm>
 using namespace PhantomCore;
 
@@ -43,11 +44,11 @@ void HitSoundsChannel::DrawGraph(const ComposeGraph &graph)
             continue;
         const auto choice = std::ranges::find(choices, change.keyType, &EditorSoundChoice::keyType);
         const bool first = choice == choices.begin();
-        const auto color = first ? ui_colors::Rgb(0xE0353F) : ui_colors::Rgb(0x2380DA);
+        const auto color = HitSoundColor(change.keyType, choices, view_.Theme().Compose());
         Box({x - 1, top + 3, 2, h - 6}, color);
         const auto name = choice == choices.end() ? std::to_wstring(change.keyType) : choice->label;
         Chip(x, top + h * (first ? .3F : .72F), name + L" " + Wide(change.soundIndex), color,
-             SelectedRow(effects.commands.size() + i), 16);
+             SelectedRow(effects.commands.size() + i), 16, effects.commands.size() + i);
     }
 }
 

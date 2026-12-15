@@ -48,8 +48,8 @@ EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, Tex
       parts_{{EditorRevisionWatch{EditorChange::Mode, EditorChange::Layout},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
                                   EditorChange::Layout, EditorChange::Score, EditorChange::Mode},
-              EditorRevisionWatch{EditorChange::Document, EditorChange::Selection, EditorChange::Layout,
-                                  EditorChange::Lists},
+              EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
+                                  EditorChange::Layout, EditorChange::Lists},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Layout}}}
 {
 }
@@ -464,7 +464,7 @@ void EditorComposeTab::Press(const InputState &input, Point point, bool doubleCl
     // A press on the lane or the score gives the Inspector, and Copy, Paste and Delete, back to the notes.
     const auto &places = view_.Places();
     const Rect &chart = state_->Score().View() == ComposeView::Realtime ? places.lane : places.score;
-    if (state_->InspectedRow() && chart.Contains(point))
+    if (state_->Focus() != EditorFocus::Notes && chart.Contains(point))
         state_->ClosePanel();
     // Alt+click picks notes one by one, like Ctrl+click in Explorer; it neither edits nor starts a range.
     if (input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU))

@@ -44,9 +44,10 @@ void AudioEffectsChannel::DrawGraph(const ComposeGraph &graph)
         std::string_view name;
         Color color;
     };
-    const std::array effects{EffectCurve{EffectCommandType::ReverbSend, "Rev", ui_colors::Rgb(0x14A39A)},
-                             EffectCurve{EffectCommandType::LowPassCutoff, "LP", ui_colors::Rgb(0xE0603A)},
-                             EffectCurve{EffectCommandType::HighPassCutoff, "HP", ui_colors::Rgb(0x7A5AE0)}};
+    const auto &colors = view_.Theme().Compose().kinds.audioEffects;
+    const std::array effects{EffectCurve{EffectCommandType::ReverbSend, "Rev", colors[0]},
+                             EffectCurve{EffectCommandType::LowPassCutoff, "LP", colors[1]},
+                             EffectCurve{EffectCommandType::HighPassCutoff, "HP", colors[2]}};
     const float top = graph.area.y;
     for (const auto &effect : effects)
     {
@@ -54,7 +55,7 @@ void AudioEffectsChannel::DrawGraph(const ComposeGraph &graph)
         if (track.commands.empty())
             continue;
         const bool filter = effect.type != EffectCommandType::ReverbSend;
-        const double fallback = effect.type == EffectCommandType::LowPassCutoff ? 20000 : effect.type == EffectCommandType::HighPassCutoff ? 20 : 0;
+        const double fallback = FindEffectDefinition(effect.type)->neutral;
         PlotCurve(graph, track, fallback, effect.color, Scale(graph, 0, 1, filter));
         for (std::size_t i = 0; i < track.commands.size(); ++i)
         {
