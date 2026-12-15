@@ -1,9 +1,11 @@
 #include "PlayOptionsPanel.h"
 #include "Texts/PlayOptionMarks.h"
 #include "Presentation/DisplayText.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/UiFormLooks.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -82,11 +84,7 @@ namespace
     }
     [[nodiscard]] NumberBoxComponent &BoxOf(Visual2DNode &node)
     {
-        auto *const box = node.GetComponent<NumberBoxComponent>();
-        if (box == nullptr)
-            // style-allow(throw): the constructor makes every box with its component; a missing one is a bug.
-            throw std::logic_error("A play options number box has no NumberBoxComponent.");
-        return *box;
+        return ui_node::Require<NumberBoxComponent>(node);
     }
 } // namespace
 
@@ -193,18 +191,19 @@ bool PlayOptionsPanel::SwitchOn(const Flag flag)
 
 bool &PlayOptionsPanel::FlagValue(const Flag flag)
 {
-    switch (flag)
-    {
-    case Mirror: return draft_.mirror;
-    case Random: return draft_.random.enabled;
-    case Nsv: return draft_.ignoreScrollEffects;
-    case Metronome: return draft_.metronome;
-    case MusicPitch: return draft_.preserveMusicPitch;
-    case HitPitch: return draft_.preserveHitSoundPitch;
-    case OverrideJudge: return overrideJudge_;
-    case AutoPlay: return draft_.autoPlay;
-    default: throw std::logic_error("Unknown play option flag.");
-    }
+    // Where each Flag is kept, in the enum's order.
+    using Keeper = bool &(*)(PlayOptionsPanel &);
+    static constexpr std::array<Keeper, FlagCount> keepers{
+        [](PlayOptionsPanel &panel) -> bool & { return panel.draft_.mirror; },
+        [](PlayOptionsPanel &panel) -> bool & { return panel.draft_.random.enabled; },
+        [](PlayOptionsPanel &panel) -> bool & { return panel.draft_.ignoreScrollEffects; },
+        [](PlayOptionsPanel &panel) -> bool & { return panel.draft_.metronome; },
+        [](PlayOptionsPanel &panel) -> bool & { return panel.draft_.preserveMusicPitch; },
+        [](PlayOptionsPanel &panel) -> bool & { return panel.draft_.preserveHitSoundPitch; },
+        [](PlayOptionsPanel &panel) -> bool & { return panel.overrideJudge_; },
+        [](PlayOptionsPanel &panel) -> bool & { return panel.draft_.autoPlay; },
+    };
+    return keepers[flag](*this);
 }
 
 PlayOptions::ScrollUnit &PlayOptionsPanel::UnitOf(const Box box)
