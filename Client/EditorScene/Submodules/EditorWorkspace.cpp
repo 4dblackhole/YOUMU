@@ -358,6 +358,57 @@ void EditorWorkspace::OpenPanel(EditorPanel panel)
     Changed(EditorChange::Layout);
     Changed(EditorChange::Mode);
 }
+namespace
+{
+    // Option.ini's rows and the Compose rows are the same rows in the same default order.
+    static_assert(EditorEffectRowNames.size() == editor_layout::EffectRows.size());
+    EditorPanel PanelOf(const EditorEffectRow row) noexcept
+    {
+        return editor_layout::EffectRows[static_cast<std::size_t>(row)];
+    }
+    EditorEffectRow EffectRowOf(const EditorPanel panel) noexcept
+    {
+        const auto found = std::ranges::find(editor_layout::EffectRows, panel);
+        return static_cast<EditorEffectRow>(found - editor_layout::EffectRows.begin());
+    }
+} // namespace
+
+void EditorWorkspace::SetRowOrder(const EditorRowOrder &order)
+{
+    if (rowOrder_ == order)
+        return;
+    rowOrder_ = order;
+    Changed(EditorChange::Layout);
+}
+
+EditorPanel EditorWorkspace::RowAt(const std::size_t index) const noexcept
+{
+    const auto &rows = rowOrder_.FromTop();
+    return PanelOf(rows[std::min(index, rows.size() - 1)]);
+}
+
+std::size_t EditorWorkspace::RowIndex(const EditorPanel row) const noexcept
+{
+    const auto &rows = rowOrder_.FromTop();
+    return static_cast<std::size_t>(std::ranges::find(rows, EffectRowOf(row)) - rows.begin());
+}
+
+bool EditorWorkspace::MoveRow(const EditorPanel row, const std::size_t index)
+{
+    auto rows = rowOrder_.FromTop();
+    const std::size_t from = RowIndex(row), to = std::min(index, rows.size() - 1);
+    if (from >= rows.size() || from == to)
+        return false;
+    if (from < to)
+        std::rotate(rows.begin() + static_cast<std::ptrdiff_t>(from), rows.begin() + static_cast<std::ptrdiff_t>(from) + 1,
+                    rows.begin() + static_cast<std::ptrdiff_t>(to) + 1);
+    else
+        std::rotate(rows.begin() + static_cast<std::ptrdiff_t>(to), rows.begin() + static_cast<std::ptrdiff_t>(from),
+                    rows.begin() + static_cast<std::ptrdiff_t>(from) + 1);
+    SetRowOrder(EditorRowOrder(rows));
+    return true;
+}
+
 void EditorWorkspace::ChooseRow(const EditorPanel row)
 {
     if (Focus() != EditorFocus::Notes)
