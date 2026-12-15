@@ -23,6 +23,10 @@ class EffectChannel : public ComposeChannel
     [[nodiscard]] virtual std::vector<EditorEffectSelection> Kinds() const;
     // Whether the form's selection is one of this row's kinds.
     [[nodiscard]] virtual bool Holds(const EditorEffectSelection &selection) const;
+    // The kind + and the graph add: the draft's when it is one of this row's, else the row's first.
+    [[nodiscard]] virtual EditorEffectSelection AddKind() const;
+    // Adds a change of AddKind at position with the value playing there (a zone the other state), then selects it.
+    void AddAt(const EditorActionContext &context, MusicalPosition position);
     // Whether an effect list row (commands, then hit sound changes) belongs here.
     [[nodiscard]] virtual bool Lists(std::size_t row) const;
     // A command's kind in the list.
