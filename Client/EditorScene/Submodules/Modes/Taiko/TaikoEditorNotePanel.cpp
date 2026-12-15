@@ -218,12 +218,13 @@ void TaikoEditorNotePanel::DeclareActions(const Lent &lent, const Rect body)
     const auto text = TaikoEditor(lent.catalog);
     const float y = body.y + body.height - ActionHeight, applyX = body.x + body.width - ActionWidth;
     note_.revert = lent.form.PanelButton({applyX - ActionGap - ActionWidth, y, ActionWidth, ActionHeight},
-                                         std::wstring(text.resetDraft), false, [this, lent] {
+                                         std::wstring(lent.catalog.Get("Editor.revert")), false, [this, lent] {
                                              inspector_.Revert();
                                              ShowNote(lent);
                                          });
-    note_.apply = lent.form.PanelButton({applyX, y, ActionWidth, ActionHeight}, std::wstring(text.apply), true,
-                                        [this, lent] { Apply(lent); });
+    note_.apply =
+        lent.form.PanelButton({applyX, y, ActionWidth, ActionHeight}, std::wstring(lent.catalog.Get("Editor.applyRow")),
+                              true, [this, lent] { Apply(lent); });
     lent.form.OnTyped([this, lent] { ShowTyped(lent); });
     lent.form.OnSubmitted([this, lent] { Apply(lent); });
 }

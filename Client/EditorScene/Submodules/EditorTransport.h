@@ -69,6 +69,7 @@ class EditorTransport final
     void ShowControls(const EditorWorkspace &state);
     void ShowTime(const EditorWorkspace &state);
     void ShowRange(const EditorWorkspace &state);
+    void ShowMarks(const EditorWorkspace &state);
     // Every control of the row, from its left end; the timeline takes what the others leave.
     void Place(float viewTabsWidth);
     void SeekTimeline(const PhantomCore::Action &action, const EditorActionContext &context) const;
@@ -79,6 +80,9 @@ class EditorTransport final
     // Nodes under the frame node, owned by the Canvas; Shutdown removes them.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> frame_, row_, topRule_, bottomRule_, viewsRule_, rateFrame_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> timeline_, length_; // Under row_.
+    // Over the timeline: every change of the chart as a tick of its kind's colour, and where Highlight is on as a band
+    // (EditorChangeMarks). It takes no press. Under row_.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> marks_;
     // The row's controls under row_, from Initialize until Shutdown.
     std::optional<EditorForm> form_;
     Controls controls_{};

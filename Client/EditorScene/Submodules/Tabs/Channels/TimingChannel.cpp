@@ -1,4 +1,6 @@
 #include "TimingChannel.h"
+#include "../../EditorChangeMarks.h"
+#include "../../EditorNodes.h"
 #include "../../EditorTimingKinds.h"
 #include "Presentation/DisplayText.h"
 #include <algorithm>
@@ -22,23 +24,28 @@ namespace
     {
         return std::format(L"{:g}", value);
     }
+    // The BPM in force at position: the latest BPM directive at or before it, else Base BPM.
+    double BpmAt(const IEditorDocument &document, const MusicalPosition position)
+    {
+        double bpm = document.Timeline().BaseBpm();
+        std::optional<MusicalPosition> latest;
+        for (const auto &directive : document.Timing())
+        {
+            const bool before = directive.type == TimingDirectiveType::Bpm && directive.position <= position;
+            if (before && (!latest || *latest <= directive.position))
+            {
+                latest = directive.position;
+                bpm = directive.value;
+            }
+        }
+        return bpm;
+    }
 } // namespace
 
 std::wstring TimingChannel::HeadValue(MusicalPosition cursor) const
 {
-    const auto &document = state_->Document();
-    const auto &timeline = document.Timeline();
-    double bpm = timeline.BaseBpm();
-    std::optional<MusicalPosition> latest;
-    for (const auto &directive : document.Timing())
-    {
-        const bool before = directive.type == TimingDirectiveType::Bpm && directive.position <= cursor;
-        if (before && (!latest || *latest <= directive.position))
-        {
-            latest = directive.position;
-            bpm = directive.value;
-        }
-    }
+    const auto &timeline = state_->Document().Timeline();
+    const double bpm = BpmAt(state_->Document(), cursor);
     // Lengths read in quarter notes, as in the Timing panel (4/4, 3/4 ...).
     return std::format(L"{:g} · {}", bpm, Wide(MeasureLengthText(timeline.MeasureLength(cursor.measure))));
 }
@@ -68,7 +75,7 @@ void TimingChannel::DrawGraph(const ComposeGraph &graph)
                           : directive.type == TimingDirectiveType::MeasureLength
                               ? Wide(MeasureLengthText(directive.ratio))
                               : delayText;
-        Chip(x, top + h * .5F, text, color, SelectedRow(i));
+        Chip(x, top + h * .5F, text, color, SelectedRow(i), 18, i);
     }
 }
 
@@ -77,36 +84,95 @@ std::size_t TimingChannel::ListSize() const
     return state_->Document().Timing().size();
 }
 
+std::vector<ComposeChannel::ListEntry> TimingChannel::Entries() const
+{
+    const auto &document = state_->Document();
+    const auto &looks = view_.Theme().Compose();
+    std::vector<ListEntry> entries;
+    for (std::size_t row = 0; row < document.Timing().size(); ++row)
+    {
+        const auto &directive = document.Timing()[row];
+        entries.push_back({row, directive.position, static_cast<std::size_t>(directive.type),
+                           TimingColor(directive, looks)});
+    }
+    const auto &timeline = document.Timeline();
+    std::ranges::stable_sort(entries, {}, [&timeline](const ListEntry &entry) { return timeline.Compile(entry.at); });
+    return entries;
+}
+
 void TimingChannel::DrawList(const Rect list)
 {
     const auto &timing = state_->Document().Timing();
-    const auto read = [&](const std::size_t index) -> ListRow {
+    const auto read = [&](const ListEntry &entry) -> ListCells {
         const auto &text = Texts();
-        const auto &directive = timing[index];
+        const auto &directive = timing[entry.row];
         const auto position = PositionCell(directive.position);
         if (directive.type == TimingDirectiveType::Bpm)
-            return {index, position, std::wstring(texts_->Get("Editor.bpm")), Decimal(directive.value)};
+            return {position, std::wstring(texts_->Get("Editor.bpm")), Decimal(directive.value)};
         if (directive.type == TimingDirectiveType::MeasureLength)
-            return {index, position, std::wstring(text.measureType), Wide(MeasureLengthText(directive.ratio))};
+            return {position, std::wstring(text.measureType), Wide(MeasureLengthText(directive.ratio))};
         const bool cut = directive.value < 0;
-        return {index, position, std::wstring(text.delayType),
+        return {position, std::wstring(text.delayType),
                 std::format(L"{}{:g}{}", cut ? display_text::Minus : display_text::Plus, std::abs(directive.value),
                             texts_->Get(display_text::MillisecondsSuffixKey)),
                 cut ? theme::Danger : theme::Ink};
     };
-    DrawRows(list, timing.size(), read, [](const EditorActionContext &context, const std::size_t row) {
-        auto &state = context.state;
-        if (state.ReportRefusal(
-                state.SelectListRow(row, context.view.ToggleSelection(), context.view.RangeSelection())))
-            return;
-        const auto directive = state.Document().Timing()[row];
-        state.EditTimingForm([&directive](auto &edited) {
-            edited.measure = std::to_string(directive.position.measure + 1);
-            edited.fraction = Fraction(directive.position.fraction);
-            edited.kind = TimingKindOf(directive.type);
-            TimingKind(edited.kind).Load(edited, directive);
-        });
+    DrawRows(list, Entries(), read);
+}
+
+void TimingChannel::LoadRow(EditorWorkspace &state, const std::size_t row) const
+{
+    const auto &timing = state.Document().Timing();
+    if (row >= timing.size())
+        return;
+    const auto directive = timing[row];
+    state.EditTimingForm([&directive](auto &edited) {
+        edited.measure = std::to_string(directive.position.measure + 1);
+        edited.fraction = Fraction(directive.position.fraction);
+        edited.kind = TimingKindOf(directive.type);
+        TimingKind(edited.kind).Load(edited, directive);
     });
+}
+
+void TimingChannel::AddAtCursor(const EditorActionContext &context)
+{
+    auto &state = context.state;
+    const auto kind = state.TimingForm().kind;
+    auto position = state.CursorGridPosition();
+    // A measure length starts its measure; the value is what plays there now (a delay starts at none).
+    if (!TimingKind(kind).HasBeat())
+        position.fraction = {};
+    const auto &timeline = state.Document().Timeline();
+    state.EditTimingForm([&](auto &edited) {
+        edited.measure = std::to_string(position.measure + 1);
+        edited.fraction = Fraction(position.fraction);
+        edited.bpm = Utf8(editor_nodes::NumberText(BpmAt(state.Document(), position)));
+        edited.measureLength = MeasureLengthText(timeline.MeasureLength(position.measure));
+        edited.delay = "0";
+    });
+    if (!state.ReportRefusal(state.AddTiming()))
+        SelectWritten(state);
+}
+
+void TimingChannel::SelectWritten(EditorWorkspace &state) const
+{
+    // The directive the draft wrote: of its kind at its position (a measure length at its measure's start).
+    const auto &draft = state.TimingForm();
+    const bool beat = TimingKind(draft.kind).HasBeat();
+    const auto typed = ParsePosition(draft.measure, beat ? draft.fraction : "0/1");
+    const auto *const position = std::get_if<MusicalPosition>(&typed);
+    if (position == nullptr)
+        return;
+    const auto &timing = state.Document().Timing();
+    const auto written = std::ranges::find_if(timing, [&](const TimingDirective &directive) {
+        return directive.position == *position && TimingKindOf(directive.type) == draft.kind;
+    });
+    if (written == timing.end())
+        return;
+    const auto row = static_cast<std::size_t>(written - timing.begin());
+    state.OpenPanel(channel_);
+    if (!state.ReportRefusal(state.SelectListRow(row, false, false)))
+        LoadRow(state, row);
 }
 
 void TimingChannel::ShowPanel(EditorForm &form, const Rect body)
@@ -114,16 +180,12 @@ void TimingChannel::ShowPanel(EditorForm &form, const Rect body)
     const auto &draft = state_->TimingForm();
     const auto &kind = TimingKind(draft.kind);
     const PanelShape shape{texts_->Revision(), draft.kind, kind.Cuts(draft)};
-    const bool declared = panel_.has_value() && form.Node(panel_->actions.remove) != nullptr;
+    const bool declared = panel_.has_value() && form.Node(panel_->actions.apply) != nullptr;
     if (!declared || panel_->shape != shape)
     {
         form.Reset();
         panel_ = Declare(form, body, shape);
     }
-    std::size_t selected = 0;
-    for (std::size_t row = 0; row < ListSize(); ++row)
-        selected += state_->IsListRowSelected(row) ? 1 : 0;
-    ShowActions(form, panel_->actions, selected);
     form.SetChosen(panel_->kinds, static_cast<std::size_t>(draft.kind));
     form.SetText(panel_->position.measure, Wide(draft.measure));
     if (kind.HasBeat())
@@ -181,8 +243,9 @@ TimingChannel::Panel TimingChannel::Declare(EditorForm &form, const Rect body, c
         look.color = theme::Danger;
         panel.warning = form.Label({body.x, y, body.width, WarningHeight}, L"", look);
     }
-    panel.actions = DeclareActions(
-        form, body, [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.AddTiming()); },
-        [](const EditorActionContext &context) { context.state.ReportRefusal(context.state.ApplyTimingRow()); });
+    panel.actions = DeclareActions(form, body, [this](const EditorActionContext &context) {
+        if (!context.state.ReportRefusal(context.state.ApplyTimingRow()))
+            SelectWritten(context.state);
+    });
     return panel;
 }

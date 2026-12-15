@@ -132,6 +132,14 @@ class UiTheme final
         PhantomCore::TabStyle segments;
         PhantomCore::SwitchStyle panelSwitch;
         PhantomCore::ButtonStyle remove, excludeOn;
+        // Each kind of change's colour: its mark in the list, its tick on the strip and the timeline, its curve. The
+        // buses and the audio effects in their rows' orders; the zones are zoneColors.
+        struct KindColors
+        {
+            PhantomCore::Color bpm, length, delay, scroll, note, don, kat;
+            std::array<PhantomCore::Color, 3> buses, audioEffects;
+        };
+        KindColors kinds;
     };
     [[nodiscard]] const ComposeLooks &Compose() const noexcept { return compose_; }
     // The chart editor's transport row: the Compose view tabs, play and pause and the jumps to the first and the last

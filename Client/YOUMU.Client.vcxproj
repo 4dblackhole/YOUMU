@@ -240,6 +240,7 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorPreviewPane.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp" />
     <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorChangeMarks.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.cpp" />
@@ -278,6 +279,7 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorPreviewPane.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\IComposeChannel.h" />
     <ClInclude Include="EditorScene\Submodules\ComposeAutomationTrack.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorChangeMarks.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.h" />

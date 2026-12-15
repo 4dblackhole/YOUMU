@@ -9,6 +9,9 @@
 #   경고는 오류입니다. 분석 경고는 파일별 결과 파일에 남아 고칠 때까지 매번 실패하고(CodeAnalysisTreatWarningsAsErrors),
 #   컴파일 경고가 난 파일은 오브젝트가 생기지 않아 매번 다시 컴파일됩니다(Analysis.targets의 /WX).
 #   `-Analyze -Target Rebuild`는 분석 폴더를 지우고 전부 다시 분석합니다.
+# - 종료 코드는 msbuild의 종료 코드와 로그의 오류 줄을 함께 봅니다. 솔루션 빌드는 XML이 깨져 읽지 못하는 프로젝트를
+#   오류가 아니라 경고(MSB4078)로 건너뛰고 종료 코드 0을 내므로, 그 경고를 오류로 올리고(-warnaserror:MSB4078)
+#   로그에 오류 줄이 있으면 msbuild가 0을 내도 실패로 끝냅니다.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Enter-YoumuDevShell
@@ -26,11 +29,14 @@ try {
     } else {
         $log = Join-Path $script:VerifyLogDir "build-$Configuration.log"
         $buildWarnings = Join-Path $PSScriptRoot 'BuildWarnings.targets'
-        msbuild YOUMU.sln /m /nologo /v:m /t:$Target /p:Configuration=$Configuration /p:Platform=x64 "/p:YOUMURoot=$root\" "/p:ForceImportAfterCppTargets=$buildWarnings" *> $log
+        msbuild YOUMU.sln /m /nologo /v:m /t:$Target /p:Configuration=$Configuration /p:Platform=x64 "/p:YOUMURoot=$root\" "/p:ForceImportAfterCppTargets=$buildWarnings" /warnaserror:MSB4078 *> $log
     }
     $code = $LASTEXITCODE
 }
 finally { Exit-VerifyLock $lock }
+# MSBuild 표준 오류 줄은 로캘과 상관없이 ': error MSBxxxx:' 꼴입니다(컴파일러·링커는 'error C1234:', 'fatal error LNK1104:').
+$errorLines = @(Select-String -LiteralPath $log -Pattern ': (fatal )?error [A-Za-z]+\d+' | Select-Object -First 40)
+if ($code -eq 0 -and $errorLines.Count -gt 0) { $code = 1; "msbuild exit 0 but the log has $($errorLines.Count)+ error lines -> failing" }
 "exit $code in $([int]$watch.Elapsed.TotalSeconds)s -> $log"
 Get-Content $log | Select-String -Pattern ' error |warning ' | Select-Object -First 40
 exit $code
