@@ -34,7 +34,8 @@ class RecordLaunch final
   private:
     struct Read
     {
-        std::unique_ptr<IPlayResult> result; // Null when the record keeps none.
+        std::unique_ptr<IPlayResult> result; // Null when the record keeps none, or its detail is damaged.
+        std::string problem;                 // Why a damaged detail did not load.
         PlayRecord record;
     };
     std::future<Read> job_;

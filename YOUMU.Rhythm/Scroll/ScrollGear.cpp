@@ -19,7 +19,7 @@ Lane* ScrollGear::FindLane(const std::size_t laneIndex) noexcept
 const Lane* ScrollGear::FindLane(
     const std::size_t laneIndex) const noexcept
 {
-    return const_cast<ScrollGear*>(this)->FindLane(laneIndex);
+    return laneIndex < lanes_.size() ? lanes_[laneIndex].get() : nullptr;
 }
 
 std::size_t ScrollGear::LaneCount() const noexcept

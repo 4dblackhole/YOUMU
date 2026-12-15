@@ -407,7 +407,8 @@ void PlayOptionsPanel::Close()
     if (overrideJudge_)
     {
         const double opened = draft_.judgeLevel ? draft_.judgeLevel->Value() : BoxValue(Judge);
-        candidate.judgeLevel = JudgeLevel{ChangedValue(Judge).value_or(opened)};
+        // The box keeps its number on the level grid, so a level always comes out.
+        candidate.judgeLevel = JudgeLevel::From(ChangedValue(Judge).value_or(opened));
     }
     // The boxes keep their numbers within range; only the seed is typed freely.
     const std::optional<std::uint64_t> seed = SeedOf(FieldInput(*seed_).Text());

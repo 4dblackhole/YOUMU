@@ -1,7 +1,9 @@
 #pragma once
 #include "Note/Submodules/INoteRule.h"
 #include <algorithm>
+#include <array>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 [[nodiscard]] inline NoteEvent MakeEvent(const NoteRuleContext &context,
@@ -48,22 +50,15 @@ inline void MarkRuleMissed(const NoteRuleContext &context, const RhythmTime time
 #if defined(_DEBUG)
 [[nodiscard]] inline std::wstring_view StateName(const NoteState state) noexcept
 {
-    switch (state)
-    {
-    case NoteState::Pending:
-        return L"Pending";
-    case NoteState::Active:
-        return L"Active";
-    case NoteState::AwaitingAdditionalInput:
-        return L"Awaiting input";
-    case NoteState::Holding:
-        return L"Holding";
-    case NoteState::Completed:
-        return L"Completed";
-    case NoteState::Missed:
-        return L"Missed";
-    default:
-        return L"Unknown";
-    }
+    constexpr std::array<std::pair<NoteState, std::wstring_view>, 6> Names{{
+        {NoteState::Pending, L"Pending"},
+        {NoteState::Active, L"Active"},
+        {NoteState::AwaitingAdditionalInput, L"Awaiting input"},
+        {NoteState::Holding, L"Holding"},
+        {NoteState::Completed, L"Completed"},
+        {NoteState::Missed, L"Missed"},
+    }};
+    const auto found = std::ranges::find(Names, state, &std::pair<NoteState, std::wstring_view>::first);
+    return found == Names.end() ? L"Unknown" : found->second;
 }
 #endif
