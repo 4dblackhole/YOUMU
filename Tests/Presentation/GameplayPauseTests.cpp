@@ -37,6 +37,7 @@
 #include <variant>
 #include "../TestFailureReporting.h"
 #include "../ChartFixtures.h"
+#include "../RecordStoreResults.h"
 
 using namespace PhantomCore;
 
@@ -1865,11 +1866,11 @@ namespace
             Check(summary.endReason == reason && summary.replay.has_value(), "The finished play keeps its replay.");
             Check(summary.replay->localOffsetChange == RhythmDuration{5'000}, "The replay keeps the offset change.");
             const PlayRecordStore store(database);
-            store.Save(PlayRecord::From(*result));
-            auto records = store.Query(chart, "Taiko", "", 0, 10);
+            record_results::Saved(store, PlayRecord::From(*result));
+            auto records = record_results::Records(store.Query(chart, "Taiko", "", 0, 10));
             Check(records.size() == 1, "The play is recorded once.");
-            records.front().detail = store.LoadDetail(records.front().id);
-            const auto replay = store.LoadReplay(records.front().id);
+            records.front().detail = record_results::Detail(store.LoadDetail(records.front().id));
+            const auto replay = record_results::Replay(store.LoadReplay(records.front().id));
             if (!replay)
                 throw std::runtime_error("The record of a real play must hold its replay.");
             Check(!CheckRecordReplay(records.front(), *replay),

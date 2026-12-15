@@ -2,6 +2,7 @@
 #include "Records/PlayRecordStore.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
+#include "../../RecordStoreResults.h"
 #include <algorithm>
 #include <limits>
 
@@ -38,13 +39,13 @@ namespace tests
         record.options.random.attemptProbability = .35; record.options.random.seed = UINT64_MAX;
         record.totalNotes = record.processedNotes = 1;
         for (const double level : {59., 60., 70., 71.})
-        { record.judgeLevel = level; PlayRecordStore(database).Save(record); }
+        { record.judgeLevel = level; record_results::Saved(PlayRecordStore(database), record); }
         record.judgeLevel = 65;
-        record.options.mirror = true; PlayRecordStore(database).Save(record);
-        record.options.mirror = false; record.options.random.enabled = false; PlayRecordStore(database).Save(record);
-        record.options.random.enabled = true; record.cleared = false; PlayRecordStore(database).Save(record);
-        record.completed = false; record.options.accelerate = 2; PlayRecordStore(database).Save(record);
-        const auto rows = PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20);
+        record.options.mirror = true; record_results::Saved(PlayRecordStore(database), record);
+        record.options.mirror = false; record.options.random.enabled = false; record_results::Saved(PlayRecordStore(database), record);
+        record.options.random.enabled = true; record.cleared = false; record_results::Saved(PlayRecordStore(database), record);
+        record.completed = false; record.options.accelerate = 2; record_results::Saved(PlayRecordStore(database), record);
+        const auto rows = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20));
         Require(rows.size() == 2 && rows[0].judgeLevel == JudgeLevel{70} && rows[1].judgeLevel == JudgeLevel{60},
                 "Real history uses inclusive bounds and ANDs the structured fields.");
         // Play results are Any/On/Off rows too: Random on with Cleared off finds the two plays that were not cleared.
@@ -53,14 +54,14 @@ namespace tests
         results.choices = {};
         results.choices[1] = 1;
         results.choices[8] = 2;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20).size() == 2,
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20)).size() == 2,
                 "Cleared and Completed choices filter real history.");
         results.choices[7] = 1;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20).size() == 1,
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20)).size() == 1,
                 "Completed narrows the not-cleared random plays to the finished one.");
         results.choices = {};
         results.choices[9] = 1;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20).empty(),
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20)).empty(),
                 "No stored play used the pause menu.");
         // A switched-off value row keeps its value but stops limiting the records.
         auto switched = draft;
@@ -68,7 +69,7 @@ namespace tests
         switched.SetValue(1, L"71");
         Require(!switched.IsRowOn(0), "Editing a switched-off row keeps it off.");
         filter = parsed(switched);
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20).size() == 4 &&
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20)).size() == 4 &&
                     !FormatRecordFilter(filter).IsRowOn(0) && FormatRecordFilter(filter).values[1] == L"71",
                 "Switched-off JudgeLevel bounds no longer limit records and survive reopening.");
         auto fresh = RecordFilterDraft{};
@@ -82,26 +83,26 @@ namespace tests
             auto invalid = draft; invalid.values[index] = value;
             Require(refused(invalid), "Invalid numeric drafts cannot become committed record conditions.");
         }
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20).size() == 8,
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20)).size() == 8,
                 "Filter queries preserve stored records.");
         // Max strokes, a Taiko mode option: Any keeps every count; a count shows only the records played with it.
         const auto taiko = TaikoOptionDefinitions();
         const auto parsedFor = [&](const RecordFilterDraft &source)
         { return std::get<RecordFilter>(ParseRecordFilter(source, taiko)); };
         SetTaikoMaxStrokes(record.options, 3);
-        PlayRecordStore(database).Save(record);
+        record_results::Saved(PlayRecordStore(database), record);
         RecordFilterDraft strokes;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20).size() == 9,
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20)).size() == 9,
                 "Any stroke count keeps every record.");
         strokes.modeOptions["maxStrokes"] = 3;
         const auto byStrokes = parsedFor(strokes);
-        const auto three = PlayRecordStore(database).Query(pattern, "Taiko", byStrokes.Query(taiko), 0, 20);
+        const auto three = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", byStrokes.Query(taiko), 0, 20));
         Require(byStrokes.modeOptions.Find("maxStrokes") == 3 && byStrokes.Query(taiko) == "(maxStrokes = 3)",
                 "A stroke count filters on the maxStrokes mode option.");
         Require(three.size() == 1 && TaikoMaxStrokes(three[0].options) == 3,
                 "A stroke count shows only the records played with it.");
         strokes.modeOptions["maxStrokes"] = 2;
-        Require(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20).size() == 8,
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20)).size() == 8,
                 "Two strokes finds the default-count records.");
         Require(FormatRecordFilter(byStrokes, taiko).modeOptions.at("maxStrokes") == 3,
                 "Reopening keeps the chosen stroke count.");
@@ -113,15 +114,15 @@ namespace tests
 
         // Deleting one record removes that row only; a second delete finds nothing, and a missing database
         // is left missing.
-        const auto before = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20);
-        Require(before.size() == 9 && PlayRecordStore(database).Delete(before[3].id),
+        const auto before = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20));
+        Require(before.size() == 9 && record_results::Deleted(PlayRecordStore(database).Delete(before[3].id)),
                 "A stored record can be deleted.");
-        const auto after = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20);
+        const auto after = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20));
         const bool gone = std::ranges::none_of(after, [&](const PlayRecord &r) { return r.id == before[3].id; });
         Require(after.size() == 8 && gone && after[3].id == before[4].id, "Only the deleted record is gone.");
-        Require(!PlayRecordStore(database).Delete(before[3].id), "Deleting a record that is gone finds nothing.");
+        Require(!record_results::Deleted(PlayRecordStore(database).Delete(before[3].id)), "Deleting a record that is gone finds nothing.");
         const auto missing = directory.Path() / "missing.sqlite3";
-        Require(!PlayRecordStore(missing).Delete(1) && !std::filesystem::exists(missing),
+        Require(!record_results::Deleted(PlayRecordStore(missing).Delete(1)) && !std::filesystem::exists(missing),
                 "Deleting from a missing database creates nothing.");
     }
 }

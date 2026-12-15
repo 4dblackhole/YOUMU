@@ -50,6 +50,7 @@
 #include <string>
 #include <variant>
 #include "../TestFailureReporting.h"
+#include "../RecordStoreResults.h"
 using namespace PhantomCore;
 
 void TestPlayOptionsPanel();
@@ -3905,7 +3906,7 @@ namespace
             // The newest play was left early.
             record.completed=record.cleared=i!=7;
             record.accuracy=AccuracyScore::FromRate(.90+i*.001);record.score=static_cast<std::uint32_t>(90'000'000+i*1'000);
-            PlayRecordStore(database).Save(record);
+            record_results::Saved(PlayRecordStore(database), record);
         }
         Renderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
         MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
@@ -4209,9 +4210,9 @@ namespace
             record.playedAtMilliseconds = 1'795'000'000'000 + i * 60'000;
             record.accuracy = AccuracyScore::FromRate(.90 + i * .001);
             record.score = static_cast<std::uint32_t>(90'000'000 + i * 1'000);
-            PlayRecordStore(database).Save(record);
+            record_results::Saved(PlayRecordStore(database), record);
         }
-        const auto stored = [&] { return PlayRecordStore(database).Query(patternPath, "Taiko", "", 0, 20); };
+        const auto stored = [&] { return record_results::Records(PlayRecordStore(database).Query(patternPath, "Taiko", "", 0, 20)); };
         Renderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});

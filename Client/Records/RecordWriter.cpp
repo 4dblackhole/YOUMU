@@ -33,13 +33,18 @@ struct RecordWriter::State
         PhantomCore::BackgroundWork work("save record");
         try
         {
-            PlayRecordStore(job.database).Save(job.record);
+            // The store returns its own failures (an inconsistent record, a database error).
+            if (auto error = PlayRecordStore(job.database).Save(job.record))
+            {
+                work.Failed();
+                job.status->error_ = std::move(*error);
+            }
         }
-        catch (const std::exception &error)
+        catch (const std::exception &error) // style-allow(catch): the writer thread's boundary; running out of memory must not end the thread and its queued saves.
         {
             work.Failed();
             try { job.status->error_ = error.what(); }
-            catch (...) { /* Without room for the text the save still reports that it ended. */ }
+            catch (...) { /* Without room for the text the save still reports that it ended. */ } // style-allow(catch): no memory for the text; the save still reports that it ended.
         }
         job.status->finished_.store(true, std::memory_order_release);
     }

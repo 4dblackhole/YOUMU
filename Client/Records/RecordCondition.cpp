@@ -26,18 +26,11 @@ namespace
     {
         return StartsWord(ch) || ch == '_';
     }
+    // First characters of <, >, =, ! and their two-character forms.
     [[nodiscard]] bool StartsComparison(const char ch)
     {
-        switch (ch)
-        {
-        case '<':
-        case '>':
-        case '=':
-        case '!':
-            return true;
-        default:
-            return false;
-        }
+        constexpr std::string_view First = "<>=!";
+        return First.find(ch) != std::string_view::npos;
     }
     // Second characters of <=, >=, ==, != and <>.
     [[nodiscard]] bool CompletesComparison(const char first, const char second)
