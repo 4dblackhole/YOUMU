@@ -19,6 +19,7 @@
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/EditorTimeAxis.h"
 #include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorTestInput.h"
@@ -832,199 +833,159 @@ namespace
         frame();
     }
 
-    // The open popup list anywhere in the Canvas (the overlay layer is a child of its root); null when none is open.
-    Visual2DNode *OpenPopupList(Visual2DNode &root)
-    {
-        for (std::vector<Visual2DNode *> stack{&root}; !stack.empty();)
-        {
-            Visual2DNode *node = stack.back();
-            stack.pop_back();
-            if (!node->IsVisible())
-                continue;
-            if (node->GetComponent<PopupListComponent>() != nullptr)
-                return node;
-            for (const auto &child : node->Children())
-                stack.push_back(child.get());
-        }
-        return nullptr;
-    }
-
-    // The rows of a popup list by their captions, and the caption of the row with a visible check.
-    struct PopupRows
-    {
-        std::map<std::wstring, Visual2DNode *> byCaption;
-        std::wstring checked;
-    };
-    PopupRows RowsOf(Visual2DNode &list)
-    {
-        PopupRows rows;
-        for (std::vector<Visual2DNode *> stack{&list}; !stack.empty();)
-        {
-            Visual2DNode *node = stack.back();
-            stack.pop_back();
-            const auto *label = node->Name() == "Label" ? node->GetComponent<TextVisualComponent>() : nullptr;
-            if (label != nullptr && node->IsVisible())
-            {
-                const std::wstring caption(label->Text());
-                rows.byCaption[caption] = node->Parent();
-                for (const auto &sibling : node->Parent()->Children())
-                {
-                    if (sibling->Name().starts_with("Check") && sibling->IsVisible())
-                        rows.checked = caption;
-                }
-            }
-            for (const auto &child : node->Children())
-                stack.push_back(child.get());
-        }
-        return rows;
-    }
-
-    // A tool's variants (C-8, C-9): a right press on a tool button with variants opens them as an engine popup menu with
-    // the current tool checked; a row makes its variant the tool and closes the menu; Escape and a tab change close it;
-    // a button without variants (Q) opens none and erases nothing.
-    void TestToolVariantMenu(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
-                             AudioSystem &audio)
+    // The tool bar in the editor view (L8): presses on the sides, the tools and the variant row pick as the keys do;
+    // the tool keys wait while the Beat field is typed in; Ctrl+wheel on the ruler and lane steps the Beat division by
+    // one within 1..1024 and moves neither the cursor nor the spacing; Ctrl+click on the lane picks a note and again
+    // takes it out; a note tool's Ctrl+click places; the dragged range is written under Line break.
+    void TestToolBar(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                     AudioSystem &audio)
     {
         namespace layout = editor_layout;
         const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
-        state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
-        view.Build();
-        const float y = layout::BodyTop + layout::ToolStripHeight * .5F;
-        const auto buttonX = [](const float index) {
-            return layout::ToolStripPadding + layout::ToolButtonWidth * (index + .5F);
-        };
-        // A right press and its release over the point, then a quiet frame.
-        const auto rightPress = [&](const float x) {
-            const int screenX = static_cast<int>(x * 1.5F), screenY = static_cast<int>(y * 1.5F);
-            InputStateTestAccess::RightClick(input, screenX, screenY);
-            frame();
-            InputStateTestAccess::RightRelease(input, screenX, screenY);
-            frame();
+        const auto quiet = [&] {
             InputStateTestAccess::Reset(input);
             frame();
         };
-        const auto revision = state.Document().Revision();
-        state.SelectTool(1);
-        rightPress(buttonX(1));
-        Visual2DNode *list = OpenPopupList(canvas.Root());
-        Check(list != nullptr && canvas.Overlays().OpenCount() == 1, "A right press on a tool with variants lists them.");
-        if (list == nullptr)
-            return;
-        auto rows = RowsOf(*list);
-        // A copy: choosing a row closes the menu, which destroys the list and the captions it holds.
-        const std::vector<std::wstring> items = list->GetComponent<PopupListComponent>()->Items();
-        Check(items.size() == 2 && rows.checked == items[0], "The Don/Kat menu has two rows with Don checked.");
-        PressNode(canvas, view, input, audio, *rows.byCaption.at(items[1]));
-        Check(state.Mode().PatternKey() == 2 && canvas.Overlays().OpenCount() == 0, "A row makes Kat the tool and closes.");
-        rightPress(buttonX(1));
-        list = OpenPopupList(canvas.Root());
-        Check(list != nullptr && RowsOf(*list).checked == items[1], "Reopened, the menu checks Kat.");
-        // While the menu holds the keys, the editor's tool keys wait.
-        InputStateTestAccess::Key(input, 'W');
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
-        Check(state.Mode().PatternKey() == 2 && canvas.Overlays().OpenCount() == 1, "W waits while the menu is open.");
-        InputStateTestAccess::EditKey(input, VK_ESCAPE);
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
-        Check(canvas.Overlays().OpenCount() == 0 && state.Mode().PatternKey() == 2, "Escape closes the menu, the tool stays.");
-        // Another group's menu checks nothing while Kat is the tool; a tab change closes it.
-        rightPress(buttonX(2));
-        list = OpenPopupList(canvas.Root());
-        Check(list != nullptr && RowsOf(*list).checked.empty(), "A group that is not the tool's checks no row.");
-        state.SelectTab(EditorTab::Audio);
-        view.Build();
-        Check(canvas.Overlays().OpenCount() == 0, "Leaving Compose closes the tool menu.");
+        const auto window = [](const float design) { return static_cast<int>(design * 1.5F); };
+        // A press and its release, with Ctrl held or not.
+        const auto click = [&](const Point at, const bool control) {
+            InputStateTestAccess::Click(input, window(at.x), window(at.y));
+            if (control)
+                InputStateTestAccess::Hold(input, VK_LCONTROL);
+            frame();
+            InputStateTestAccess::Release(input, window(at.x), window(at.y));
+            frame();
+            quiet();
+        };
+        const auto key = [&](const std::uint16_t code) {
+            InputStateTestAccess::Key(input, code);
+            frame();
+            quiet();
+        };
+        auto &mode = static_cast<TaikoEditorMode &>(state.Mode());
         state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        state.SelectTool(SelectToolId);
         view.Build();
-        rightPress(buttonX(0));
-        Check(canvas.Overlays().OpenCount() == 0 && state.Document().Revision() == revision,
-              "Q has no variants: no menu, nothing erased.");
+        const Rect tools = view.Places().tools;
+        const float sideX = tools.x + layout::StageStripWidth * .5F;
+        const float toolX = tools.x + layout::StageStripWidth + layout::ToolStripWidth * .5F;
+        const auto row = [&tools](const std::size_t index) {
+            return tools.y + layout::ToolButtonHeight * (static_cast<float>(index) + .5F);
+        };
+        click({sideX, row(1)}, false);
+        Check(mode.CurrentTool() == 1, "The W button picks the note side.");
+        click({toolX, row(2)}, false);
+        Check(mode.CurrentTool() == 11, "The third tool button picks the roll.");
+        click({toolX, row(2)}, false);
+        Check(mode.CurrentTool() == 13, "Pressed again, it cycles to Big Roll.");
+        const float cell = (layout::ToolOptionsWidth - 4 * 3) / 4;
+        click({tools.x + layout::ToolOptionsX + (cell + 4) * 3 + cell * .5F,
+               tools.y + layout::ToolVariantTop + layout::ToolVariantHeight * .5F},
+              false);
+        Check(mode.CurrentTool() == 14, "The fourth variant cell picks Big Tick Roll.");
+        click({sideX, row(0)}, false);
+        Check(mode.CurrentTool() == SelectToolId, "The Q button returns to Select.");
+        click({toolX, row(1)}, false);
+        Check(mode.CurrentTool() == InspectToolId, "The Q side's second tool is Inspect.");
 
-        // A press and its release in one frame (a touchpad tap, a heavy frame) open the menu too.
-        const int buttonY = static_cast<int>(y * 1.5F), wX = static_cast<int>(buttonX(1) * 1.5F);
-        InputStateTestAccess::RightTap(input, wX, buttonY);
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
-        Check(canvas.Overlays().OpenCount() == 1, "A right tap within one frame opens the menu.");
+        // While the Beat field has the keyboard the tool keys type; after Escape they pick again.
+        auto *form = FindNode(canvas.Root(), "Compose.Form");
+        auto *field = form != nullptr ? FindNode(*form, "Field.Box") : nullptr;
+        if (field == nullptr)
+            throw std::runtime_error("The Beat field is missing.");
+        PressNode(canvas, view, input, audio, *field);
+        for (const std::uint16_t code : {'W', '3', 'Q'})
+            key(code);
+        Check(mode.CurrentTool() == InspectToolId, "Tool keys wait while a field is typed in.");
         InputStateTestAccess::EditKey(input, VK_ESCAPE);
         frame();
-        InputStateTestAccess::Reset(input);
-        frame();
+        quiet();
+        key('W');
+        Check(mode.CurrentTool() == 14, "After the field, W comes back with Big Tick Roll.");
+        key('Q');
 
-        // A right press that closes the File menu opens nothing at its release.
-        InputStateTestAccess::Key(input, VK_F10);
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
-        Check(canvas.Overlays().OpenCount() == 1, "F10 opens the File menu.");
-        rightPress(buttonX(1));
-        Check(canvas.Overlays().OpenCount() == 0, "A right press that closed a menu opens no tool menu at its release.");
+        // Ctrl+wheel on the ruler and lane: the division by one, bounded; elsewhere it neither steps it nor the
+        // spacing.
+        const auto division = state.Score().division;
+        const double spacing = state.Score().realtimeZoom, time = state.TimeMilliseconds();
+        const auto &places = view.Places();
+        const Point onLane{places.lane.x + 300, places.lane.y + 40}, onRuler{places.ruler.x + 300, places.ruler.y + 10};
+        const Point onGraph{places.graph.x + 300, places.graph.y + 10};
+        const auto controlWheel = [&](const float delta, const Point at) {
+            InputStateTestAccess::WheelAt(input, delta, window(at.x), window(at.y));
+            InputStateTestAccess::Hold(input, VK_LCONTROL);
+            frame();
+            quiet();
+        };
+        Accept(state.SetDivision(16));
+        controlWheel(1, onLane);
+        Check(state.Score().division == 17 && state.TimeMilliseconds() == time, "Ctrl+wheel up on the lane: 1/17.");
+        controlWheel(-1, onRuler);
+        Check(state.Score().division == 16, "Ctrl+wheel down on the ruler: 1/16.");
+        Accept(state.SetDivision(1));
+        controlWheel(-1, onLane);
+        Check(state.Score().division == 1, "The division stops at 1/1.");
+        Accept(state.SetDivision(1024));
+        controlWheel(1, onLane);
+        Check(state.Score().division == 1024, "The division stops at 1/1024.");
+        Accept(state.SetDivision(16));
+        controlWheel(1, onGraph);
+        Check(state.Score().division == 16 && state.Score().realtimeZoom == spacing,
+              "Ctrl+wheel on the graph changes neither the division nor the spacing.");
+        Accept(state.Seek(time));
+        // Stress: 2000 turns up and down end where they began.
+        for (int turn = 0; turn < 2000; ++turn)
+            controlWheel(turn < 1000 ? 1.0F : -1.0F, onLane);
+        Check(state.Score().division == 16, "2000 turns end at the division they began from.");
 
-        // A right press that erased on the lane and is let go over a tool opens nothing.
-        const auto beforeErase = state.Document().Revision();
-        const auto laneY = static_cast<int>((view.Places().lane.y + 40) * 1.5F);
-        InputStateTestAccess::RightClick(input, static_cast<int>(700 * 1.5F), laneY);
-        frame();
-        InputStateTestAccess::RightRelease(input, wX, buttonY);
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
-        Check(canvas.Overlays().OpenCount() == 0, "A right press begun on the lane opens no tool menu at its release.");
-        // The chart stays as saved for the tests after this one.
-        if (state.Document().Revision() != beforeErase)
-            state.Undo();
+        // Ctrl+click on the lane picks the note at the judgement line and takes it out again.
+        const auto &first = state.Document().Notes().front();
+        const std::size_t head = first.note.sourceOrder;
+        Accept(state.Seek(static_cast<double>(first.timing.count()) / 1000.0));
+        state.SelectNotes({});
+        view.Build();
+        const Rect notes = view.Places().LaneNotes();
+        const Point judge{places.lane.x + layout::JudgeOffset, notes.y + notes.height * .5F};
+        click(judge, true);
+        Check(state.SelectedNoteIds().contains(head), "Ctrl+click on the lane adds the note.");
+        click(judge, true);
+        Check(!state.SelectedNoteIds().contains(head), "Ctrl+click again takes it out.");
+        state.SelectTool(1);
+        const auto revision = state.Document().Revision();
+        click(judge, true);
+        Check(state.Document().Revision() != revision && state.SelectedNoteIds().empty(),
+              "With a note tool Ctrl+click places.");
+        state.Undo();
+        state.SelectTool(SelectToolId);
 
-        // Opening the menu ends a long note being placed and keeps the note selection.
-        if (!state.Document().Notes().empty())
-        {
-            const std::array<std::size_t, 1> first{0};
-            state.SelectNotes(first);
-        }
-        const auto selected = state.SelectedNoteIds();
-        state.SelectTool(11);
-        Accept(state.PlaceNote({2, {}}));
-        Check(state.Mode().HasPendingPlacement(), "A roll waits for its end.");
-        rightPress(buttonX(3));
-        Check(canvas.Overlays().OpenCount() == 1 && !state.Mode().HasPendingPlacement() &&
-                  state.SelectedNoteIds() == selected,
-              "Opening the menu ends the unfinished roll and keeps the selection.");
-        InputStateTestAccess::EditKey(input, VK_ESCAPE);
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
+        // The dragged range under Line break, gone with the selection.
+        state.SelectNoteRange({1, {}}, {2, {}});
+        view.Build();
+        std::size_t heads = 0;
+        for (const auto id : state.SelectedNoteIds())
+            if (const auto note = state.Document().FindNote(id); note && note->head.note.sourceOrder == id)
+                ++heads;
+        const std::wstring range = std::format(L"2 · 0/1 → 3 · 0/1 · {} notes", heads);
+        Check(NodeWithText(*form, "Label", range) != nullptr, "The tools write the dragged range and its notes.");
+        state.SelectNotes({});
+        view.Build();
+        Check(NodeWithText(*form, "Label", range) == nullptr, "The range's text goes with the selection.");
 
-        // A shortcut runs with the menu open and closes it; the menu opens again afterwards.
-        const auto notesBefore = state.Document().Notes().size();
-        Accept(state.AddNote({3, {}}, 1));
-        rightPress(buttonX(1));
-        Check(canvas.Overlays().OpenCount() == 1, "The menu is open before the shortcut.");
-        InputStateTestAccess::Chord(input, VK_LCONTROL, 'Z');
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
-        Check(canvas.Overlays().OpenCount() == 0 && state.Document().Notes().size() == notesBefore,
-              "Ctrl+Z undoes with the menu open and closes it.");
-        rightPress(buttonX(1));
-        Check(canvas.Overlays().OpenCount() == 1, "After a shortcut closed it, the menu opens again.");
-        InputStateTestAccess::EditKey(input, VK_ESCAPE);
-        frame();
-        InputStateTestAccess::Reset(input);
-        frame();
-        state.SelectTool(0);
-        std::cout << "Editor tool variant menu: rows, check, choice, Escape, tab change, tap, closed-menu press, lane "
-                     "press, selection, shortcut passed."
+        // Stress: 200 side changes by presses make no nodes.
+        const std::size_t nodes = NodeCount(*form);
+        for (int round = 0; round < 200; ++round)
+            click({sideX, row(static_cast<std::size_t>(round % 2))}, false);
+        Check(NodeCount(*form) == nodes, "200 side changes make no nodes.");
+        Check(mode.CurrentTool() == 1, "The last press, W, comes back with Don, the note tool used last.");
+        state.SelectTool(SelectToolId);
+        Accept(state.SetDivision(division));
+        std::cout << "Editor tool bar: buttons, variant row, keys while typing, Ctrl+wheel division and bounds, "
+                     "Ctrl+click on the lane, note-tool Ctrl+click, range text, 200 side changes passed."
                   << std::endl;
     }
 
-    // The Compose views, tool row and heads as engine controls (C-1..C-3, C-17, C-26, C-27): the view tabs choose the
-    // view and Preview hides the Beat row; Line break toggles at the cursor's measure and lights; the heads show only in
-    // Realtime; the spacing steps stop at both ends. Short stress: 200 view changes and the spacing to both ends by
-    // presses.
     void TestComposeToolRow(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
                             AudioSystem &audio)
     {
@@ -1550,6 +1511,40 @@ namespace
         std::cout << "Editor drag over the shell passed." << std::endl;
     }
 
+    // The open popup list anywhere in the Canvas (the overlay layer is a child of its root); null when none is open.
+    Visual2DNode *OpenPopupList(Visual2DNode &root)
+    {
+        for (std::vector<Visual2DNode *> stack{&root}; !stack.empty();)
+        {
+            Visual2DNode *node = stack.back();
+            stack.pop_back();
+            if (!node->IsVisible())
+                continue;
+            if (node->GetComponent<PopupListComponent>() != nullptr)
+                return node;
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return nullptr;
+    }
+
+    // The rows of a popup list by their captions.
+    std::map<std::wstring, Visual2DNode *> PopupRowsByCaption(Visual2DNode &list)
+    {
+        std::map<std::wstring, Visual2DNode *> rows;
+        for (std::vector<Visual2DNode *> stack{&list}; !stack.empty();)
+        {
+            Visual2DNode *node = stack.back();
+            stack.pop_back();
+            const auto *label = node->Name() == "Label" ? node->GetComponent<TextVisualComponent>() : nullptr;
+            if (label != nullptr && node->IsVisible())
+                rows[std::wstring(label->Text())] = node->Parent();
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return rows;
+    }
+
     // The effect rows' order (L7): a head's grip drags its row to the gap the gold line shows, the others move only on
     // the drop; Escape, a release away from the heads or away from the window, another view, another tab and Shutdown
     // cancel. A right press on a head lists Up, Down and Reset; Alt+Up and Alt+Down move the chosen row. The order saves
@@ -1681,11 +1676,11 @@ namespace
             Check(list != nullptr && canvas.Overlays().OpenCount() == 1, "A right press on a head lists its moves.");
             if (list == nullptr)
                 return;
-            const auto rows = RowsOf(*list);
+            const auto rows = PopupRowsByCaption(*list);
             const std::wstring caption(texts.Get(key));
-            Check(rows.byCaption.contains(caption), "The row menu has its item.");
-            if (rows.byCaption.contains(caption))
-                PressNode(canvas, view, input, audio, *rows.byCaption.at(caption));
+            Check(rows.contains(caption), "The row menu has its item.");
+            if (rows.contains(caption))
+                PressNode(canvas, view, input, audio, *rows.at(caption));
             view.Build();
         };
         const auto revision = state.Document().Revision();
@@ -2727,7 +2722,7 @@ int main(int argc, char** argv)
         TestDialogCoversShell(*canvas, view, state, input, audio);
         TestDialogCoversMetadata(*canvas, view, state, input, audio, texts);
         TestAudioTools(*canvas, view, state, input, audio, texts);
-        TestToolVariantMenu(*canvas, view, state, input, audio);
+        TestToolBar(*canvas, view, state, input, audio);
         TestComposeToolRow(*canvas, view, state, input, audio);
         Accept(state.SetPlaybackRate(1));
         TestEffectRows(*canvas, view, state, input, audio, texts);

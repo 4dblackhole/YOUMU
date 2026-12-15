@@ -106,7 +106,8 @@ bool EditorComposeTab::CancelGesture() noexcept
 
 bool EditorComposeTab::UpdateRowMenu(const InputState &input, const Point point)
 {
-    // A right press on a head lists the row's moves at its release over the same head, as a tool's variants do.
+    // A right press on a head lists the row's moves at its release over the same head (a menu opened at the press
+    // would take the release as a press outside it and close).
     const bool pressed = input.WasMouseButtonPressed(MouseButton::Right);
     const bool released = input.WasMouseButtonReleased(MouseButton::Right);
     if (!pressed && !released)
@@ -127,7 +128,6 @@ bool EditorComposeTab::UpdateRowMenu(const InputState &input, const Point point)
 
 void EditorComposeTab::OpenRowMenu(const EditorPanel row, const Rect head)
 {
-    CloseToolMenu();
     CloseRowMenu();
     const std::size_t index = state_->RowIndex(row);
     const auto text = [this](const std::string_view key) { return std::wstring(texts_->Get(key)); };

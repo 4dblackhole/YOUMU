@@ -6,15 +6,16 @@
 #include <string_view>
 #include <vector>
 
+// The note tools' groups: the W side's tools 1..5, in this order. A group's tools are its variants.
 enum class Group
 {
     Small,
     Big,
     Roll,
-    TickRoll,
     Focus,
     Buzz
 };
+inline constexpr std::size_t GroupCount = 5;
 struct Tool
 {
     int id;
@@ -29,6 +30,9 @@ constexpr Tool Define(TaikoNoteType type, Group group)
 using Type = TaikoNoteType;
 // The Kat Buzz tool's ID, an editor tool only. Both Buzz tools serialize persisted ID 17 (Buzz).
 inline constexpr int KatBuzzTool = 18;
+// The Q side's tools 1 and 2: Select picks notes and ranges; Inspect picks one note by a click. No note uses either ID.
+inline constexpr int SelectToolId = 0, InspectToolId = 19;
+inline constexpr std::array SelectTools{SelectToolId, InspectToolId};
 inline constexpr std::array Tools{
     Define(Type::Don, Group::Small),
     Define(Type::Kat, Group::Small),
@@ -36,9 +40,9 @@ inline constexpr std::array Tools{
     Define(Type::BigKat, Group::Big),
     Define(Type::Purple, Group::Big),
     Define(Type::Roll, Group::Roll),
-    Define(Type::TickRoll, Group::TickRoll),
     Define(Type::BigRoll, Group::Roll),
-    Define(Type::BigTickRoll, Group::TickRoll),
+    Define(Type::TickRoll, Group::Roll),
+    Define(Type::BigTickRoll, Group::Roll),
     Define(Type::Balloon, Group::Focus),
     Define(Type::DengDeng, Group::Focus),
     Define(Type::Buzz, Group::Buzz),

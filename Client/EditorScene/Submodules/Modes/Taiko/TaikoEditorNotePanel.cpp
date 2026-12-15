@@ -104,8 +104,11 @@ void TaikoEditorNotePanel::Show(IEditorModeForm &form, IEditorContext &state, co
     if (note != nullptr)
     {
         shape.what = What::Note;
-        if (const Tool *tool = Find(inspector_.Form().tool))
+        const int kind = inspector_.Form().tool;
+        if (const Tool *tool = Find(kind))
             shape.group = tool->group;
+        shape.hits = UsesHitCount(kind);
+        shape.ticks = UsesTickDivision(kind);
     }
     else
     {

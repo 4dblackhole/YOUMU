@@ -23,6 +23,8 @@ namespace ui_colors
     namespace theme
     {
         inline constexpr auto Brand = Rgb(0x1F4C99), BrandDeep = Rgb(0x142F5E), BrandText = Rgb(0x1D4590);
+        // A tone lighter than navy: the editor's strip of tools beside the navy one of their sides.
+        inline constexpr auto ToolStrip = Rgb(0x24477F);
         inline constexpr auto Sun = Rgb(0xF2B23A);
         // The light plate of an alert and a corner toast, and the warning icon on it: a gold icon on the plate would
         // fall under 3:1 contrast, so it is darker.

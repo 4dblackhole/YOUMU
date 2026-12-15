@@ -166,7 +166,7 @@ void EditorComposeTab::DrawCutsAndRange(const EditorTimeAxis &axis)
         Box({axis.X(end) - 1, top, 2, bottom - top}, ui_colors::Rgb(0xE5484D));
     }
 
-    // The dragged beat range: a wash on the ruler, gold edges and its extent with the note count.
+    // The dragged beat range: a wash on the ruler and gold edges (its extent is written in the tools).
     const auto &range = state_->NoteSelectionRange();
     if (!range)
         return;
@@ -177,15 +177,4 @@ void EditorComposeTab::DrawCutsAndRange(const EditorTimeAxis &axis)
     for (const float x : {a, b})
         if (x >= left && x <= right)
             Box({x - 1, ruler.y, 2, ruler.height + places.lane.height}, theme::Sun);
-    std::size_t notes = 0;
-    for (const auto id : state_->SelectedNoteIds())
-        if (const auto note = document.FindNote(id); note && note->head.note.sourceOrder == id)
-            ++notes;
-    const auto label = [](MusicalPosition p) {
-        return std::format(L"{} · {}", p.measure + 1, Wide(Fraction(p.fraction)));
-    };
-    DrawComposeChip(view_, std::max(x0, left + 4) - 3, ruler.y + ruler.height * .5F,
-                    std::format(L"{} → {} · {} {}", label(range->first), label(range->second), notes,
-                                texts_->Get("Editor.notesSuffix")),
-                    theme::BrandDeep, false);
 }

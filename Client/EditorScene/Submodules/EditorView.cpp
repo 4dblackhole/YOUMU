@@ -267,7 +267,7 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
 EditorModeAreas EditorView::Areas() const noexcept
 {
     EditorModeAreas areas;
-    areas.tools = {places_.tools.x, places_.tools.y, places_.tools.width, layout::ToolStripHeight};
+    areas.tools = places_.tools;
     areas.lane = places_.lane;
     areas.laneNotes = places_.LaneNotes();
     areas.judgeX = layout::HeadWidth + layout::JudgeOffset;

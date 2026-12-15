@@ -27,6 +27,8 @@ class TaikoRealtimeView final : public TaikoComposeView
         return PlacePosition(point);
     }
     [[nodiscard]] bool SeeksOnPlace() const noexcept override { return false; }
+    void DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                       MusicalPosition begin, MusicalPosition end, int tool) override;
 
   private:
     // A long note on the lane: its body from left to right (clipped to the lane), its tail's x (end) and the lane's

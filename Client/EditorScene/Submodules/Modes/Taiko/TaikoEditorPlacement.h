@@ -30,17 +30,6 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
     return {ids.begin(), ids.end()};
 }
 
-inline bool IsSameOrdinaryNote(const IEditorDocument &document, std::span<const std::size_t> replaced,
-                               MusicalPosition position, int keyType)
-{
-    if (replaced.size() != 1)
-        return false;
-    const auto existing = document.FindNote(replaced.front());
-    if (!existing || existing->head.note.actionType != 0)
-        return false;
-    return existing->head.note.position == position && existing->head.note.keyType == keyType;
-}
-
 // The ordinary notes of found and added that lie at the time a long note ends.
 [[nodiscard]] inline LongNoteEndNotes EndNotesWith(std::vector<CompiledPatternNote> found,
                                                    std::span<const CompiledPatternNote> added)
