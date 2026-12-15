@@ -97,7 +97,10 @@ class EditorComposeTab final : public EditorFormTab
     // The divider under Preview (Realtime, EditorComposeSplit.cpp): a drag moves it by 8-pixel steps and Preview, the
     // lane and the effect rows follow at once; the release settles it (saved), a double press gives the default.
     // Escape, another view or tab, a release missed away from the window, or Shutdown put the settled height back.
+    // While the pointer is on it or drags it, the window's pointer is the up-and-down arrow.
     [[nodiscard]] bool UpdateSplit(const PhantomCore::InputState &input, PhantomCore::Point point);
+    // The hover, the press and the drag of UpdateSplit.
+    [[nodiscard]] bool FollowSplit(const PhantomCore::InputState &input, PhantomCore::Point point);
     void CancelSplitDrag() noexcept;
     // The grip's look: dragged (with a line across), hovered, or at rest.
     void ShowSplit() noexcept;
