@@ -34,7 +34,7 @@ namespace editor_layout
     inline constexpr float PreviewMaximumWidth = 704;
     // The tools: the mode's strip over the Beat rows and the Line break button.
     inline constexpr float ToolStripHeight = 52, ToolStripPadding = 4, ToolButtonWidth = 40;
-    inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96;
+    inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96, StripHeight = 12;
     // The lane from its top: the long notes' captions, the notes, the music's waveform.
     inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;
     inline constexpr float LaneNotesHeight = LaneHeight - LaneCaptionHeight - LaneWaveHeight;
@@ -64,8 +64,8 @@ namespace editor_layout
     {
         PhantomCore::Rect tools, inspector;
         // Realtime: Preview's column and the 16:9 picture centred in it; the heads' column beside the ruler, the lane
-        // and the graph; the list beside the graph.
-        PhantomCore::Rect previewColumn, preview, heads, ruler, lane, graph, list;
+        // and the effect rows; under the lane the strip of every row's changes, then the graph and the list beside it.
+        PhantomCore::Rect previewColumn, preview, heads, ruler, lane, strip, graph, list;
         // Score: the score and the strip at its right.
         PhantomCore::Rect score, scoreStrip;
         [[nodiscard]] constexpr PhantomCore::Rect LaneNotes() const noexcept
@@ -76,7 +76,7 @@ namespace editor_layout
         {
             return {lane.x, lane.y + LaneHeight - LaneWaveHeight, lane.width, LaneWaveHeight};
         }
-        // The ruler, the lane and the graph: everything on the time axis.
+        // The ruler, the lane, the strip and the graph: everything on the time axis.
         [[nodiscard]] constexpr PhantomCore::Rect TimeAxis() const noexcept
         {
             return {ruler.x, ruler.y, ruler.width, graph.y + graph.height - ruler.y};
@@ -84,9 +84,11 @@ namespace editor_layout
         // Effect row index's head, from the top.
         [[nodiscard]] constexpr PhantomCore::Rect EffectHead(const std::size_t index) const noexcept
         {
-            const float height = std::clamp(graph.height / static_cast<float>(EffectRows.size()), MinimumEffectRow,
-                                            MaximumEffectRow);
-            return {heads.x, graph.y + height * static_cast<float>(index), heads.width, height};
+            // Beside the strip and the graph.
+            const float rows = graph.y + graph.height - strip.y;
+            const float height =
+                std::clamp(rows / static_cast<float>(EffectRows.size()), MinimumEffectRow, MaximumEffectRow);
+            return {heads.x, strip.y + height * static_cast<float>(index), heads.width, height};
         }
     };
     [[nodiscard]] constexpr ComposePlaces RealtimePlaces(const float width, const float splitHeight) noexcept
@@ -103,7 +105,8 @@ namespace editor_layout
         at.heads = {0, split, HeadWidth, BodyBottom - split};
         at.ruler = {HeadWidth, split, width - HeadWidth, RulerHeight};
         at.lane = {HeadWidth, split + RulerHeight, width - HeadWidth, LaneHeight};
-        const float effects = at.lane.y + LaneHeight;
+        at.strip = {HeadWidth, at.lane.y + LaneHeight, width - HeadWidth, StripHeight};
+        const float effects = at.strip.y + StripHeight;
         at.graph = {HeadWidth, effects, right - HeadWidth, BodyBottom - effects};
         at.list = {right, effects, SideWidth, BodyBottom - effects};
         return at;

@@ -12,15 +12,12 @@ using namespace editor_ui;
 
 namespace
 {
-    // The targets in the form's order, each with its curve's colour.
+    // The targets in the form's order; their curves take the theme's bus colours in this order.
     struct BusCurve
     {
         std::string_view target;
-        Color color;
     };
-    constexpr std::array Targets{BusCurve{"HitSound", ui_colors::Rgb(0x2A93E8)},
-                                 BusCurve{"TickSound", ui_colors::Rgb(0xE39A1E)},
-                                 BusCurve{"UserInputFeedback", ui_colors::Rgb(0x7C8DA6)}};
+    constexpr std::array Targets{BusCurve{"HitSound"}, BusCurve{"TickSound"}, BusCurve{"UserInputFeedback"}};
 } // namespace
 
 std::wstring VolumeChannel::HeadValue(MusicalPosition) const
@@ -37,7 +34,7 @@ void VolumeChannel::DrawGraph(const ComposeGraph &graph)
             BuildAutomationTrack(state_->Document(), EffectCommandType::BusVolume, Targets[k].target, false);
         if (k != 0 && track.commands.empty())
             continue;
-        PlotCurve(graph, track, 1, Targets[k].color, scale);
+        PlotCurve(graph, track, 1, view_.Theme().Compose().kinds.buses[k], scale);
     }
 }
 
