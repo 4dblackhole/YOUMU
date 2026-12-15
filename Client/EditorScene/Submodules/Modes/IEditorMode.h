@@ -94,6 +94,15 @@ struct EditorToolMenu
     std::optional<std::size_t> checked;
 };
 
+// What the score's strip shows (Score view), in the score's content units: the view's top and height, the content's
+// height, the middle of the cursor's row, one row's height (a wheel step on the strip), and whether the zoom can step
+// either way.
+struct EditorScoreScroll
+{
+    double offset{}, view{}, content{}, current{}, row{};
+    bool zoomIn{}, zoomOut{};
+};
+
 struct EditorSoundChoice
 {
     int keyType{};
@@ -175,6 +184,27 @@ class IEditorMode : public IEditorAudioSource
     virtual void DrawNotePanel(IEditorModeDrawing &drawing) { static_cast<void>(drawing); }
     [[nodiscard]] virtual std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) = 0;
     [[nodiscard]] virtual std::optional<EditError> ScrollScore(IEditorContext &, int direction) = 0;
+    // The score's view, apart from the cursor (Score view): what the strip shows, none before the score was drawn;
+    // the view's top at offset (EditorScoreScroll's units); a zoom step (+1 larger) keeping anchor (frame coordinates,
+    // the score's middle when none) in place; the content moved with the pointer by delta (frame coordinates). Each
+    // tells the context when the view moved (IEditorContext::ChartViewMoved).
+    [[nodiscard]] virtual std::optional<EditorScoreScroll> ScoreScroll() const { return std::nullopt; }
+    virtual void ScrollScoreView(IEditorContext &state, double offset)
+    {
+        static_cast<void>(state);
+        static_cast<void>(offset);
+    }
+    virtual void ZoomScoreView(IEditorContext &state, int direction, std::optional<PhantomCore::Point> anchor)
+    {
+        static_cast<void>(state);
+        static_cast<void>(direction);
+        static_cast<void>(anchor);
+    }
+    virtual void PanScoreView(IEditorContext &state, PhantomCore::Point delta)
+    {
+        static_cast<void>(state);
+        static_cast<void>(delta);
+    }
     virtual bool BeginScoreSelection(IEditorContext &, PhantomCore::Point)
     {
         return false;
