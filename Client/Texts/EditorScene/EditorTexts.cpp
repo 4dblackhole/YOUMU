@@ -7,7 +7,6 @@ EditorTextSet Editor(const TextCatalog &texts)
             texts.Get("Editor.saveDirty"),
             texts.Get("Editor.fileMenu"),
             texts.Get("Editor.menuSave"),
-            texts.Get("Editor.finishLongNote"),
             texts.Get("Editor.overview"),
             texts.Get("Editor.realtime"),
             texts.Get("Editor.realtimeZoom"),

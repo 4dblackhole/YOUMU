@@ -255,13 +255,18 @@ void TaikoScoreView::DrawHeads(TaikoEditorMode &mode, IEditorModeDrawing &canvas
             continue;
         const int visual = TaikoEditorMode::VisualTool(n);
         const float radius = IsBig(n.keyType) ? bigRadius_ : normalRadius_;
+        const float alpha = mode.Replacing(n.sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
+        const auto faded = [alpha](Color color) {
+            color.alpha *= alpha;
+            return color;
+        };
         if (state.SelectedNoteIds().contains(n.sourceOrder))
             canvas.Box({point->x - radius - halo, point->y - radius - halo, (radius + halo) * 2, (radius + halo) * 2},
                        ui_colors::theme::Sun, radius + halo);
-        canvas.Box({point->x - radius - ring, point->y - radius - ring, (radius + ring) * 2, (radius + ring) * 2}, White,
-                   radius + ring);
+        canvas.Box({point->x - radius - ring, point->y - radius - ring, (radius + ring) * 2, (radius + ring) * 2},
+                   faded(White), radius + ring);
         canvas.Box({point->x - radius + ring, point->y - radius + ring, (radius - ring) * 2, (radius - ring) * 2},
-                   ColorOf(visual), radius - ring);
+                   faded(ColorOf(visual)), radius - ring);
         if (n.keyType == static_cast<int>(TaikoNoteType::Buzz))
             canvas.Box({point->x - radius * .2F, point->y - radius * .55F, radius * .4F, radius * 1.1F}, White, 1);
         mode.noteHits_.push_back({*point, n.sourceOrder, n.position});
@@ -273,7 +278,7 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
 {
     // Long notes: a bar of the note's height through the cells, a round tail, and tick marks.
     const auto &timeline = state.Document().Timeline();
-    const float zoom = view_.Zoom(), edge = Line(1.5F);
+    const float zoom = view_.Zoom();
     // Borrowed from `notes`, which outlive this call.
     const PatternNote *head{};
     for (const auto *compiled : notes)
@@ -288,22 +293,9 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
             continue;
         const float radius = IsBig(head->keyType) ? bigRadius_ : normalRadius_;
         const float thickness = radius * 2 * .82F;
-        const auto color = ColorOf(TaikoEditorMode::VisualTool(*head));
-        for (auto m = head->position.measure; m <= n.position.measure; ++m)
-        {
-            const auto *cell = CellAt(m);
-            if (!cell)
-                continue;
-            const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
-            const float from = m == head->position.measure ? static_cast<float>(head->position.fraction.Value() / length) : 0;
-            const float to = m == n.position.measure ? static_cast<float>(n.position.fraction.Value() / length) : 1;
-            const float middle = cell->laneTop + cell->laneHeight * .5F;
-            const Rect body{cell->x0 + cell->width * from, middle - thickness * .5F, cell->width * (to - from), thickness};
-            canvas.Box(body, color);
-            canvas.Box({body.x, body.y, body.width, edge}, {1, 1, 1, .9F});
-            canvas.Box({body.x, body.y + body.height - edge, body.width, edge}, {1, 1, 1, .9F});
-            mode.bodyHits_.push_back({body, head->sourceOrder});
-        }
+        auto color = ColorOf(TaikoEditorMode::VisualTool(*head));
+        color.alpha *= mode.Replacing(head->sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
+        DrawBar(canvas, timeline, head->position, n.position, thickness, color, head->sourceOrder, mode);
         const bool focus = LookOf(head->keyType).focus;
         if (const auto tail = PointOf(timeline, n.position); tail && !focus)
             canvas.Box({tail->x - thickness * .5F, tail->y - thickness * .5F, thickness, thickness}, color, thickness * .5F);
@@ -330,6 +322,42 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
         }
         head = nullptr;
     }
+}
+
+void TaikoScoreView::DrawBar(IEditorModeDrawing &canvas, const MusicalTimeline &timeline, const MusicalPosition begin,
+                             const MusicalPosition end, const float thickness, const Color color,
+                             const std::optional<std::size_t> hit, TaikoEditorMode &mode)
+{
+    const float edge = Line(1.5F);
+    for (auto m = begin.measure; m <= end.measure; ++m)
+    {
+        const auto *cell = CellAt(m);
+        if (!cell)
+            continue;
+        const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
+        const float from = m == begin.measure ? static_cast<float>(begin.fraction.Value() / length) : 0;
+        const float to = m == end.measure ? static_cast<float>(end.fraction.Value() / length) : 1;
+        const float middle = cell->laneTop + cell->laneHeight * .5F;
+        const Rect body{cell->x0 + cell->width * from, middle - thickness * .5F, cell->width * (to - from), thickness};
+        canvas.Box(body, color);
+        canvas.Box({body.x, body.y, body.width, edge}, {1, 1, 1, .9F * color.alpha});
+        canvas.Box({body.x, body.y + body.height - edge, body.width, edge}, {1, 1, 1, .9F * color.alpha});
+        if (hit)
+            mode.bodyHits_.push_back({body, *hit});
+    }
+}
+
+void TaikoScoreView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                                   const MusicalPosition begin, const MusicalPosition end, const int tool)
+{
+    const auto &timeline = state.Document().Timeline();
+    const float radius = IsBig(tool) ? bigRadius_ : normalRadius_;
+    auto color = ColorOf(tool);
+    color.alpha *= TaikoEditorMode::PlacementAlpha;
+    DrawBar(canvas, timeline, begin, end, radius * 2 * .82F, color, std::nullopt, mode);
+    for (const auto position : {end, begin})
+        if (const auto point = PointOf(timeline, position))
+            canvas.Box({point->x - radius, point->y - radius, radius * 2, radius * 2}, color, radius);
 }
 
 void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state)

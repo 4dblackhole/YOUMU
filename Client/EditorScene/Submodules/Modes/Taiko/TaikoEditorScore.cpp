@@ -7,6 +7,7 @@
 #include "TaikoEditorLayout.h"
 #include "TaikoEditorMode.h"
 #include "TaikoEditorNoteLook.h"
+#include "TaikoEditorPlacement.h"
 #include "TaikoEditorTool.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <algorithm>
@@ -36,7 +37,14 @@ void TaikoEditorMode::DrawChart(IEditorModeDrawing &canvas, const IEditorContext
     rangeEdgeHits_.clear();
     for (auto *view : views_)
         view->ClearGrid();
+    // A long note waiting for its end: from its first press to the pointer, and the notes it would replace faded.
+    replacing_.clear();
+    const auto end = hover_ ? hover_ : pending_;
+    if (pending_)
+        replacing_ = OverlappedNotes(state.Document(), std::min(*pending_, *end), std::max(*pending_, *end));
     View(state).Draw(*this, canvas, state, catalog);
+    if (pending_)
+        View(state).DrawPlacement(*this, canvas, state, std::min(*pending_, *end), std::max(*pending_, *end), tool_);
 }
 
 std::optional<Point> TaikoEditorMode::PickPoint(const IEditorContext &state, const Point point) const
@@ -163,7 +171,7 @@ const std::filesystem::path &TaikoEditorMode::SkinImage(const SkinSetSelection &
     return skinImagePaths_.emplace(std::wstring(file), InGame(skin, file)).first->second;
 }
 
-void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int type, float radius)
+void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int type, float radius, const float alpha)
 {
     const auto look = LookOf(type);
     const bool custom = look.focus;
@@ -176,9 +184,13 @@ void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int t
     // Balloon/DengDeng art is the plate as its top square with the knot or handle below (128 x 160).
     const float height = custom ? radius * 2.5F : radius * 2;
     const Rect bounds{x - radius, y - radius, radius * 2, height};
-    canvas.Image(bounds, SkinImage(canvas.Skin(), file), custom ? White : color);
+    const auto faded = [alpha](Color tint) {
+        tint.alpha *= alpha;
+        return tint;
+    };
+    canvas.Image(bounds, SkinImage(canvas.Skin(), file), faded(custom ? White : color));
     if (!custom)
-        canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), White);
+        canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), faded(White));
 }
 
 void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect place, int type, float radius)
