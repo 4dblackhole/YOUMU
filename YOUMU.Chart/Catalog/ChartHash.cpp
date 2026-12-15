@@ -19,6 +19,7 @@ namespace
     void Require(const NTSTATUS status)
     {
         if (!BCRYPT_SUCCESS(status))
+            // style-allow(throw): the system SHA-256 provider failing is a broken system, like a lost device.
             throw std::runtime_error("Cannot compute a chart hash.");
     }
 
@@ -49,7 +50,7 @@ namespace
             for (std::size_t offset = 0; offset < bytes.size(); offset += Chunk)
             {
                 const auto count = static_cast<ULONG>((std::min)(Chunk, bytes.size() - offset));
-                // CNG takes a mutable pointer but only reads the input.
+                // style-allow(const-cast): CNG's BCryptHashData takes a mutable pointer but only reads the input.
                 auto *data = reinterpret_cast<PUCHAR>(const_cast<char *>(bytes.data() + offset));
                 Require(BCryptHashData(handles_.hash, data, count, 0));
             }
@@ -99,13 +100,14 @@ namespace
         return hash.Finish();
     }
 
-    [[nodiscard]] std::string FileHash(const std::filesystem::path &path, const char *what)
+    [[nodiscard]] std::variant<std::string, HashFailure> FileHash(const std::filesystem::path &path,
+                                                                 const char *what)
     {
         auto result = HashFileBytes(path);
         if (auto *hash = std::get_if<std::string>(&result))
             return std::move(*hash);
-        throw std::runtime_error(std::string("Cannot ") + std::get<FileHashFailure>(result).step + " the " + what +
-                                 " file to hash it.");
+        return HashFailure{std::string("Cannot ") + std::get<FileHashFailure>(result).step + " the " + what +
+                           " file to hash it."};
     }
 
     [[nodiscard]] bool IsHexDigit(const char ch) noexcept
@@ -121,11 +123,6 @@ std::string ChartBytesHash(const std::string_view bytes)
     return hash.Finish();
 }
 
-std::string ChartFileHash(const std::filesystem::path &path)
-{
-    return FileHash(path, "chart");
-}
-
 std::optional<std::string> TryChartFileHash(const std::filesystem::path &path)
 {
     auto result = HashFileBytes(path);
@@ -134,7 +131,7 @@ std::optional<std::string> TryChartFileHash(const std::filesystem::path &path)
     return std::nullopt;
 }
 
-std::string AudioFileHash(const std::filesystem::path &path)
+std::variant<std::string, HashFailure> AudioFileHash(const std::filesystem::path &path)
 {
     return FileHash(path, "audio");
 }

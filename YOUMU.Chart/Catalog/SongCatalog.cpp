@@ -145,15 +145,8 @@ namespace
             std::optional<std::string> contentHash;
             if constexpr (requires { parsed.document.notes; })
             {
-                try
-                {
-                    // An unreadable file has already failed parsing; it simply has no identity.
-                    contentHash = TryChartFileHash(path);
-                }
-                catch (const std::exception &)
-                {
-                    // Hashing itself failed (CNG); the pattern still keeps its entry, without an identity.
-                }
+                // An unreadable file has already failed parsing; it simply has no identity.
+                contentHash = TryChartFileHash(path);
                 if (parsed.Succeeded() && countNotes)
                     noteCount = countNotes(parsed.document);
                 if (parsed.Succeeded())

@@ -160,6 +160,8 @@ namespace tests
     void TestSongCatalogIsolatesInvalidFiles();
     void TestSongLayout();
     void TestSongCatalogIndex();
+    void TestChartFileHashFailures();
+    void TestSongCatalogIndexDamage();
     void TestSongCatalogWithoutAudio();
     void TestSongCatalogChartLength();
     void TestChartLoadCancellation();

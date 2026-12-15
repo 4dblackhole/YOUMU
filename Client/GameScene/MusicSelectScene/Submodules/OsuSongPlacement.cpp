@@ -404,8 +404,11 @@ namespace
         // A new song folder is named by the start of its Title, for people, and its audio: the SHA-256 of the bytes,
         // all 64 digits, never shortened (user decisions 2026-11-23, 2026-12-03). Other audio with the same title
         // gets a folder of its own; nothing reads the name back.
+        auto audioHash = AudioFileHash(audio);
+        if (auto *failure = std::get_if<HashFailure>(&audioHash))
+            return std::move(failure->message);
         const auto newFolder =
-            root / (Leading(title, FolderTitleCharacters) + FromUtf8(AudioFileHash(audio)).native());
+            root / (Leading(title, FolderTitleCharacters) + FromUtf8(std::get<std::string>(audioHash)).native());
         auto found = FindSharedMusic(root, audio, newFolder);
         if (auto *problem = std::get_if<std::string>(&found))
             return std::move(*problem);

@@ -10,7 +10,7 @@
 // A record's replay as the database keeps it.
 struct RecordedReplay
 {
-    // The chart file that was played (ChartFileHash). Another file at the same path cannot play the replay.
+    // The chart file that was played (TryChartFileHash). Another file at the same path cannot play the replay.
     std::string chartHash;
     std::vector<std::byte> data; // EncodeReplay's bytes.
 };

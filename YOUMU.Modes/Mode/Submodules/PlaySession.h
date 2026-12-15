@@ -120,7 +120,7 @@ class PlaySession final
     // Undoes the judgements at or after target without a control: the Debug seek backwards, which judges active HP
     // again and drops the replay (DropReplay).
     void RewindJudgements(RhythmTime target);
-    // The chart file this session was made from (ChartFileHash); the result keeps it with the replay. None for a
+    // The chart file this session was made from (TryChartFileHash); the result keeps it with the replay. None for a
     // session made from a document.
     void SetChartHash(std::optional<std::string> hash) { chartHash_ = std::move(hash); }
     // The result of this attempt keeps no replay (a Debug seek moved the clock without a control); Reset allows it again.
