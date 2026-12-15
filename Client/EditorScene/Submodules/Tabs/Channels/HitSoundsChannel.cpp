@@ -3,7 +3,6 @@
 using namespace PhantomCore;
 
 using namespace editor_ui;
-namespace layout = editor_layout;
 
 std::wstring HitSoundsChannel::HeadValue(MusicalPosition cursor) const
 {
@@ -26,10 +25,10 @@ std::wstring HitSoundsChannel::HeadValue(MusicalPosition cursor) const
     return text;
 }
 
-void HitSoundsChannel::DrawLane(const ComposeLane &lane)
+void HitSoundsChannel::DrawGraph(const ComposeGraph &graph)
 {
     // Don changes above, Kat changes below.
-    constexpr float top = layout::ChannelTop(layout::Channel::HitSounds), h = layout::ChannelHeight(layout::Channel::HitSounds);
+    const float top = graph.area.y, h = graph.area.height;
     const auto &document = state_->Document();
     const auto &timeline = document.Timeline();
     const auto &effects = document.Effects();
@@ -39,8 +38,8 @@ void HitSoundsChannel::DrawLane(const ComposeLane &lane)
         const auto &change = effects.hitSoundChanges[i];
         if (!timeline.IsPositionActive(change.position))
             continue;
-        const float x = lane.axis.X(timeline.Compile(change.position));
-        if (!lane.Visible(x, 90))
+        const float x = graph.axis.X(timeline.Compile(change.position));
+        if (!graph.Visible(x, 90))
             continue;
         const auto choice = std::ranges::find(choices, change.keyType, &EditorSoundChoice::keyType);
         const bool first = choice == choices.begin();

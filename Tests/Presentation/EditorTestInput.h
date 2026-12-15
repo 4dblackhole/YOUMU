@@ -18,6 +18,11 @@ struct InputStateTestAccess
     }
     // Moves the pointer without clearing what the frame already holds (a wheel turn).
     static void Move(InputState &input, int x, int y) { input.SetMousePosition(x, y, true); }
+    static void WheelAt(InputState &input, float delta, int x, int y)
+    {
+        Wheel(input, delta);
+        input.SetMousePosition(x, y, true);
+    }
     static void Key(InputState &input, std::uint16_t key)
     {
         Reset(input);

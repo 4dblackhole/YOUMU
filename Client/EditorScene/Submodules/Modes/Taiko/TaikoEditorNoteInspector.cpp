@@ -120,16 +120,13 @@ void TaikoEditorNoteInspector::Draw(IEditorModeCanvas &canvas, IEditorContext &s
 {
     Refresh(state.Document());
     const auto &text = TaikoEditor(catalog);
-    // The note panel draws only while it is open (the common view gives its body then).
+    // The Inspector is lent while it edits the notes.
     const auto panel = canvas.Areas().inspector;
     if (!panel)
         return;
     const PhantomCore::Rect body = *panel;
     if (!selected_)
-    {
-        canvas.Text({body.x, body.y, body.width, 40}, std::wstring(text.selectNoteHelp), 13, ui_colors::theme::Caption);
         return;
-    }
     const auto millisecondsText = [&catalog](double milliseconds) {
         return std::vformat(catalog.Get("Result.millisecondsFormat"), std::make_wformat_args(milliseconds));
     };

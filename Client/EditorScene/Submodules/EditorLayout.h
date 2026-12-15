@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include <algorithm>
 #include <array>
+#include <cstddef>
 
 // Chart editor arrangement (UI-02). Coordinates are logical pixels of the
 // 720-high frame, measured from its top-left corner. The frame keeps the 16:9
@@ -24,26 +25,25 @@ namespace editor_layout
     inline constexpr float RateStepWidth = 24, RateValueWidth = 52;
     inline constexpr float TimelineHeight = 24, MinimumTimeline = 40, LengthWidth = 64;
 
-    // Compose: tool row above the track area of channel heads and time axis.
-    inline constexpr float ToolRowHeight = 52, TrackTop = BodyTop + ToolRowHeight;
-    inline constexpr float ToolButtonWidth = 48, ToolStripPadding = 4, ToolStripLeft = 234;
-    inline constexpr float ToolStripWidth = ToolButtonWidth * 7 + ToolStripPadding * 2;
-    // Beat: caption, 1/1..1/16 slider, value and direct 1/N input.
-    inline constexpr float BeatLeft = ToolStripLeft + ToolStripWidth + 20, BeatSliderWidth = 120;
-    // Score view only: the --- line break toggle after the Beat input.
-    inline constexpr float LineBreakLeft = BeatLeft + 38 + BeatSliderWidth + 10 + 50 + 16 + 84 + 20, LineBreakWidth = 132;
-    inline constexpr float HeadWidth = 184, HeadButtonWidth = 36, InspectorWidth = 348;
-    inline constexpr float RulerHeight = 20, LaneHeight = 96;
-    inline constexpr float LaneTop = TrackTop + RulerHeight;
+    // Compose. A divider splits the body: over it the tools, Preview and the Inspector, under it the heads, the time
+    // axis (ruler, lane and the chosen effect row's graph) and the chosen row's list. Score folds Preview: the
+    // Inspector stands under the tools and the score takes the rest.
+    inline constexpr float SideWidth = 288, SidePadding = 8, ScoreToolsHeight = 248;
+    inline constexpr float PreviewMaximumWidth = 704;
+    // The tools: the mode's strip over the Beat rows and the Line break button.
+    inline constexpr float ToolStripHeight = 52, ToolStripPadding = 4, ToolButtonWidth = 40;
+    inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96;
     // The lane from its top: the long notes' captions, the notes, the music's waveform.
     inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;
-    inline constexpr float LaneNotesTop = LaneTop + LaneCaptionHeight;
     inline constexpr float LaneNotesHeight = LaneHeight - LaneCaptionHeight - LaneWaveHeight;
-    inline constexpr float LaneWaveTop = LaneNotesTop + LaneNotesHeight;
     // The game's big note, 192 pixels, fills the notes' height.
     inline constexpr float LaneScale = LaneNotesHeight / 192.0F;
     inline constexpr float JudgeOffset = LaneHeight * .62F;
+    // The effect rows' heads share the height under the lane.
+    inline constexpr float MinimumEffectRow = 16, MaximumEffectRow = 22;
+    inline constexpr float ListHeaderHeight = 20, ListRowHeight = 20;
 
+    // What the Inspector edits: the notes, or the changes of one effect row.
     enum class Channel
     {
         Notes,
@@ -54,20 +54,71 @@ namespace editor_layout
         HitSounds,
         Zones,
     };
-    inline constexpr std::size_t ChannelCount = 7;
-    inline constexpr std::array<float, ChannelCount> ChannelHeights{LaneHeight, 44, 52, 46, 44, 42, 57};
-    [[nodiscard]] constexpr float ChannelTop(Channel channel) noexcept
+    inline constexpr std::array EffectRows{Channel::Timing,       Channel::ScrollSpeed, Channel::Volume,
+                                           Channel::AudioEffects, Channel::HitSounds,   Channel::Zones};
+
+    // The places of Compose in frame coordinates. A view that does not show a place leaves it empty.
+    struct ComposePlaces
     {
-        float top = TrackTop + RulerHeight;
-        for (std::size_t i = 0; i < static_cast<std::size_t>(channel); ++i)
-            top += ChannelHeights[i];
-        return top;
-    }
-    [[nodiscard]] constexpr float ChannelHeight(Channel channel) noexcept
+        PhantomCore::Rect tools, inspector;
+        // Realtime: Preview's column and the 16:9 picture centred in it; the heads' column beside the ruler, the lane
+        // and the graph; the list beside the graph.
+        PhantomCore::Rect previewColumn, preview, heads, ruler, lane, graph, list;
+        PhantomCore::Rect score;
+        [[nodiscard]] constexpr PhantomCore::Rect LaneNotes() const noexcept
+        {
+            return {lane.x, lane.y + LaneCaptionHeight, lane.width, LaneNotesHeight};
+        }
+        [[nodiscard]] constexpr PhantomCore::Rect LaneWave() const noexcept
+        {
+            return {lane.x, lane.y + LaneHeight - LaneWaveHeight, lane.width, LaneWaveHeight};
+        }
+        // The ruler, the lane and the graph: everything on the time axis.
+        [[nodiscard]] constexpr PhantomCore::Rect TimeAxis() const noexcept
+        {
+            return {ruler.x, ruler.y, ruler.width, graph.y + graph.height - ruler.y};
+        }
+        // Effect row index's head, from the top.
+        [[nodiscard]] constexpr PhantomCore::Rect EffectHead(const std::size_t index) const noexcept
+        {
+            const float height = std::clamp(graph.height / static_cast<float>(EffectRows.size()), MinimumEffectRow,
+                                            MaximumEffectRow);
+            return {heads.x, graph.y + height * static_cast<float>(index), heads.width, height};
+        }
+    };
+    [[nodiscard]] constexpr ComposePlaces RealtimePlaces(const float width, const float splitHeight) noexcept
     {
-        return ChannelHeights[static_cast<std::size_t>(channel)];
+        ComposePlaces at;
+        const float split = BodyTop + splitHeight, right = width - SideWidth;
+        at.tools = {0, BodyTop, SideWidth, splitHeight};
+        at.inspector = {right, BodyTop, SideWidth, splitHeight};
+        at.previewColumn = {SideWidth, BodyTop, right - SideWidth, splitHeight};
+        const auto picture = static_cast<float>(static_cast<int>(splitHeight * 16 / 9 + .5F));
+        const float previewWidth = std::min(picture, PreviewMaximumWidth);
+        at.preview = {at.previewColumn.x + (at.previewColumn.width - previewWidth) * .5F, BodyTop, previewWidth,
+                      splitHeight};
+        at.heads = {0, split, HeadWidth, BodyBottom - split};
+        at.ruler = {HeadWidth, split, width - HeadWidth, RulerHeight};
+        at.lane = {HeadWidth, split + RulerHeight, width - HeadWidth, LaneHeight};
+        const float effects = at.lane.y + LaneHeight;
+        at.graph = {HeadWidth, effects, right - HeadWidth, BodyBottom - effects};
+        at.list = {right, effects, SideWidth, BodyBottom - effects};
+        return at;
     }
-    inline constexpr float ChannelsBottom = ChannelTop(Channel::Zones) + ChannelHeights.back();
+    [[nodiscard]] constexpr ComposePlaces ScorePlaces(const float width) noexcept
+    {
+        ComposePlaces at;
+        at.tools = {0, BodyTop, SideWidth, ScoreToolsHeight};
+        at.inspector = {0, BodyTop + ScoreToolsHeight, SideWidth, BodyHeight - ScoreToolsHeight};
+        at.score = {SideWidth, BodyTop, width - SideWidth, BodyHeight};
+        return at;
+    }
+
+    // The whole rows a list of this height shows under its title.
+    [[nodiscard]] constexpr std::size_t VisibleListRows(const float listHeight) noexcept
+    {
+        return static_cast<std::size_t>(std::max(0.0F, (listHeight - ListHeaderHeight) / ListRowHeight));
+    }
 
     struct Frame
     {
@@ -80,11 +131,5 @@ namespace editor_layout
         if (logicalWidth < BaseWidth)
             return {BaseWidth, std::max(.001F, logicalWidth / BaseWidth)};
         return {std::min(logicalWidth, MaximumWidth), 1};
-    }
-
-    // Right edge of the time axis: the inspector pushes the content instead of covering it.
-    [[nodiscard]] constexpr float ContentRight(float frameWidth, bool inspectorOpen) noexcept
-    {
-        return inspectorOpen ? frameWidth - InspectorWidth : frameWidth;
     }
 } // namespace editor_layout

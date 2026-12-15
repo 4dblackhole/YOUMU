@@ -22,7 +22,6 @@ TaikoEditorTextSet TaikoEditor(const TextCatalog &texts)
             texts.Get("TaikoEditor.tickInterval"),
             texts.Get("TaikoEditor.beats"),
             texts.Get("TaikoEditor.noteInfo"),
-            texts.Get("TaikoEditor.selectNoteHelp"),
             texts.Get("TaikoEditor.startPosition"),
             texts.Get("TaikoEditor.endPosition"),
             texts.Get("TaikoEditor.hitCount"),

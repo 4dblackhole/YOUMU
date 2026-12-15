@@ -11,7 +11,7 @@ using namespace PhantomCore;
 using namespace editor_ui;
 using namespace taiko_note_look;
 
-// The play gear Preview draws in the score area: the input panel at the left, the lane to its right.
+// The play gear Preview draws in its space: the input panel at the left, the lane to its right.
 struct TaikoPreviewView::Gear
 {
     float panelLeft{}, panelTop{};
@@ -50,7 +50,7 @@ namespace
     constexpr RhythmDuration LightTime{90'000};
 } // namespace
 
-void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state, const TextCatalog &)
+void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state)
 {
     const auto &document = state.Document();
     const auto gear = DrawGear(mode, canvas);
@@ -78,13 +78,14 @@ void TaikoPreviewView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, co
     }
 }
 
-TaikoPreviewView::Gear TaikoPreviewView::DrawGear(TaikoEditorMode &mode, IEditorModeCanvas &canvas)
+TaikoPreviewView::Gear TaikoPreviewView::DrawGear(TaikoEditorMode &mode, IEditorModeDrawing &canvas)
 {
-    const auto area = mode.areas_.score;
+    const auto areas = canvas.Areas();
+    const auto area = areas.body;
     canvas.Box(area, ui_colors::Rgb(0xBCD3F7));
     // The whole BG at its own ratio inside the area (user decision); the play offset does not apply here.
-    if (mode.areas_.background)
-        canvas.ContainedImage(area, *mode.areas_.background, White);
+    if (areas.background)
+        canvas.ContainedImage(area, *areas.background, White);
     canvas.Box(area, ui_colors::Rgb(0xF0F8FF, .32F));
     const float gearTop = std::round(area.y + area.height * .5F - 160);
     Gear gear;
@@ -101,7 +102,7 @@ TaikoPreviewView::Gear TaikoPreviewView::DrawGear(TaikoEditorMode &mode, IEditor
     return gear;
 }
 
-void TaikoPreviewView::DrawMeasureLines(IEditorModeCanvas &canvas, const Gear &gear, const Scroll &scroll)
+void TaikoPreviewView::DrawMeasureLines(IEditorModeDrawing &canvas, const Gear &gear, const Scroll &scroll)
 {
     const auto &document = scroll.document;
     const auto &timeline = document.Timeline();
@@ -147,7 +148,8 @@ TaikoPreviewView::AutoPlay TaikoPreviewView::Perform(std::span<const CompiledPat
     return play;
 }
 
-void TaikoPreviewView::DrawKeys(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const Gear &gear, const AutoPlay &play)
+void TaikoPreviewView::DrawKeys(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const Gear &gear,
+                                const AutoPlay &play)
 {
     const auto &faces = TaikoPresentation.keyOverlay->faces;
     for (std::size_t i = 0; i < faces.size() && i < play.lit.size(); ++i)
@@ -175,7 +177,7 @@ void TaikoPreviewView::DrawKeys(TaikoEditorMode &mode, IEditorModeCanvas &canvas
                 L"Combo", 12, ui_colors::theme::InkSoft);
 }
 
-void TaikoPreviewView::DrawNotes(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const Gear &gear,
+void TaikoPreviewView::DrawNotes(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const Gear &gear,
                                  const Scroll &scroll, std::span<const CompiledPatternNote *const> notes)
 {
     // Passed notes disappear; a long note's head waits at the judgement circle while it lasts.

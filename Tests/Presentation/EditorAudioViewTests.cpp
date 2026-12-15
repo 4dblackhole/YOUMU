@@ -15,6 +15,7 @@
 #include "EditorSavedBandTests.h"
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorView.h"
+#include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorTestInput.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
@@ -229,7 +230,8 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<UiTheme>(fonts); // On the heap: tests keep their stack small.
         QuietTextHost host;
-        EditorView view(visuals, state, texts, skin, *themeOwner);
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, *themeOwner);
+        EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, windowSize, nullptr, nullptr, &host});
         state.SelectTab(EditorTab::Audio);
         view.Build();
@@ -344,7 +346,8 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
-        EditorView view(visuals, state, texts, skin, theme);
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         const auto build = [&] {
             view.Build();
@@ -882,9 +885,9 @@ namespace
         state.SelectTab(EditorTab::Compose);
         state.SetRealtime(true);
         view.Build();
-        const float y = layout::BodyTop + layout::ToolRowHeight * .5F;
+        const float y = layout::BodyTop + layout::ToolStripHeight * .5F;
         const auto buttonX = [](const float index) {
-            return layout::ToolStripLeft + layout::ToolStripPadding + layout::ToolButtonWidth * (index + .5F);
+            return layout::ToolStripPadding + layout::ToolButtonWidth * (index + .5F);
         };
         // A right press and its release over the point, then a quiet frame.
         const auto rightPress = [&](const float x) {
@@ -959,7 +962,7 @@ namespace
 
         // A right press that erased on the lane and is let go over a tool opens nothing.
         const auto beforeErase = state.Document().Revision();
-        const auto laneY = static_cast<int>((editor_layout::LaneTop + 40) * 1.5F);
+        const auto laneY = static_cast<int>((view.Places().lane.y + 40) * 1.5F);
         InputStateTestAccess::RightClick(input, static_cast<int>(700 * 1.5F), laneY);
         frame();
         InputStateTestAccess::RightRelease(input, wX, buttonY);
@@ -1043,10 +1046,10 @@ namespace
         pressView(ComposeView::Score);
         Check(state.Score().View() == ComposeView::Score && !heads->IsVisible() && field->IsVisible(),
               "The Score tab shows the score with the Beat row and no heads.");
-        pressView(ComposeView::Preview);
-        view.Build();
-        Check(state.Score().View() == ComposeView::Preview && !field->IsVisible() && !slider->IsVisible(),
-              "Preview hides the Beat row and its slider.");
+        auto *picture = FindNode(canvas.Root(), "Compose.Preview");
+        if (picture == nullptr)
+            throw std::runtime_error("The Preview column is missing.");
+        Check(!picture->IsVisible() && slider->IsVisible(), "Score folds Preview and keeps the division slider.");
 
         // Line break (Score): the cursor's measure 2 starts a row and the button lights; again removes it.
         pressView(ComposeView::Score);
@@ -1059,7 +1062,7 @@ namespace
             const auto colour = lineBreak->GetComponent<ButtonStyleComponent>()->Style().frame.states.normal;
             return colour.blue > .5F && colour.red < .3F;
         };
-        Check(lineBreak->IsVisible() && !lit(), "Score shows Line break unlit.");
+        Check(lineBreak->IsEnabled() && !lit(), "Score turns Line break on, unlit.");
         PressNode(canvas, view, input, audio, *lineBreak);
         Check(state.HasSystemBreakAtCursor() && lit(), "Line break starts a row at the cursor and lights.");
         PressNode(canvas, view, input, audio, *lineBreak);
@@ -1071,13 +1074,14 @@ namespace
         const std::size_t nodes = NodeCount(*form);
         const auto began = std::chrono::steady_clock::now();
         for (int round = 0; round < 200; ++round)
-            pressView(static_cast<ComposeView>(round % 3));
+            pressView(static_cast<ComposeView>(round % 2));
         const auto switched = std::chrono::steady_clock::now();
         Check(NodeCount(*form) == nodes, "200 view changes make no nodes.");
 
         // The spacing steps to its widest and narrowest and stops there; the label follows.
         pressView(ComposeView::Realtime);
         view.Build();
+        Check(picture->IsVisible() && !lineBreak->IsEnabled(), "Realtime shows Preview and turns Line break off.");
         auto *wider = NodeWithText(*heads, "Button", L"+");
         auto *narrower = NodeWithText(*heads, "Button", L"−");
         if (wider == nullptr || narrower == nullptr)
@@ -1100,7 +1104,219 @@ namespace
         };
         std::cout << "Compose tool row stress: 200 view changes " << milliseconds(began, switched) << " ms, spacing 24 "
                   << "steps " << milliseconds(switched, std::chrono::steady_clock::now()) << " ms." << std::endl;
-        std::cout << "Compose tool row: view tabs, Preview, Line break, heads and spacing ends passed." << std::endl;
+        std::cout << "Compose tools: view tabs, Preview folded, Line break, heads and spacing ends passed."
+                  << std::endl;
+    }
+
+    // The effect rows (C-18..C-25): a head chooses its row, whose graph, list and Inspector form show. At the default
+    // divider the list shows five rows; a press selects one and loads it, Add, Apply and Delete run from the Inspector,
+    // the clock buttons type the cursor's position, the curve button steps and wraps. A press on the lane gives the
+    // Inspector back to the notes. Only the parts whose numbers moved are drawn again. Short stress: 300 row changes.
+    void TestEffectRows(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                        AudioSystem &audio, const TextCatalog &texts)
+    {
+        namespace layout = editor_layout;
+        using Part = EditorComposeTab::Part;
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        Accept(state.Seek(0));
+        view.Build();
+        const auto &places = view.Places();
+        const auto pressAt = [&](const float x, const float y)
+        { PressAt(canvas, view, input, audio, {x - 640, 360 - y}); };
+        const auto pressHead = [&](const EditorPanel row) {
+            const auto index = std::ranges::find(layout::EffectRows, row) - layout::EffectRows.begin();
+            const Rect head = places.EffectHead(static_cast<std::size_t>(index));
+            pressAt(head.x + 40, head.y + head.height * .5F);
+        };
+        auto *inspector = FindNode(canvas.Root(), "Compose.Inspector");
+        if (inspector == nullptr)
+            throw std::runtime_error("The Inspector is missing.");
+        const auto pressButton = [&](const std::wstring_view caption) {
+            auto *button = NodeWithText(*inspector, "Button", caption);
+            if (button == nullptr)
+                throw std::runtime_error("The Inspector has the button.");
+            PressNode(canvas, view, input, audio, *button);
+        };
+        Check(!inspector->IsVisible() && state.Row() == EditorPanel::Timing,
+              "Compose opens on the notes with Timing chosen.");
+        pressHead(EditorPanel::Volume);
+        Check(state.Panel() == EditorPanel::Volume && state.Row() == EditorPanel::Volume && inspector->IsVisible(),
+              "A press on a head chooses the row and shows its form.");
+        pressHead(EditorPanel::Volume);
+        Check(state.Panel() == EditorPanel::Volume, "Another press keeps the chosen row.");
+
+        // Seven changes by Add: the list shows five at the default divider, and the wheel stops at its last ones.
+        const std::wstring add(texts.Get("Editor.add")), apply(texts.Get("Editor.applyRow"));
+        const auto commands = [&] { return state.Document().Effects().commands.size(); };
+        const std::size_t start = commands();
+        for (int measure = 1; measure <= 7; ++measure)
+        {
+            state.EditEffectForm([&](auto &form) {
+                form.selection = EffectCommandType::BusVolume;
+                form.audioBus = "HitSound";
+                form.startMeasure = std::to_string(measure);
+                form.startFraction = "0/1";
+                form.beginValue = "0.5";
+                form.endMeasure.clear();
+                form.endFraction.clear();
+            });
+            view.Build();
+            pressButton(add);
+        }
+        Check(commands() == start + 7, "Add writes the form as a change, once a press.");
+        Check(layout::VisibleListRows(places.list.height) == 5, "The list shows five rows at the default divider.");
+        const float rowX = places.list.x + 60;
+        const auto rowY = [&](const std::size_t index) {
+            return places.list.y + layout::ListHeaderHeight + layout::ListRowHeight * (static_cast<float>(index) + .5F);
+        };
+        for (int notch = 0; notch < 20; ++notch)
+        {
+            InputStateTestAccess::WheelAt(input, -1, static_cast<int>(rowX * 1.5F), static_cast<int>(rowY(0) * 1.5F));
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        }
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        Check(state.ListOffset() == start + 7 - 5, "The wheel stops where the last row is the fifth.");
+        Check(state.TimeMilliseconds() == 0, "The wheel over the list leaves the cursor.");
+
+        // The fifth shown row is the last change (measure 7): a press selects it and loads it into the form.
+        pressAt(rowX, rowY(4));
+        Check(state.IsListRowSelected(commands() - 1) && state.EffectForm().startMeasure == "7",
+              "A press on a row selects and loads it.");
+        // Apply replaces it, Delete removes it; neither touches the other rows.
+        state.EditEffectForm([](auto &form) { form.beginValue = "0.75"; });
+        view.Build();
+        pressButton(apply);
+        const auto atMeasure = [&](const std::int64_t measure) -> const EffectCommand * {
+            const auto &all = state.Document().Effects().commands;
+            const auto found = std::ranges::find_if(all, [&](const EffectCommand &command) {
+                return command.position.measure == measure && command.Type() == EffectCommandType::BusVolume;
+            });
+            return found == all.end() ? nullptr : &*found;
+        };
+        Check(commands() == start + 7 && atMeasure(6) != nullptr && atMeasure(6)->beginValue == .75,
+              "Apply writes the form over the selected row.");
+        pressAt(rowX, rowY(4));
+        const std::wstring remove(Editor(texts).remove);
+        pressButton(remove);
+        Check(commands() == start + 6 && atMeasure(6) == nullptr && atMeasure(5) != nullptr,
+              "Delete removes the selected row.");
+        auto *deletes = NodeWithText(*inspector, "Button", remove);
+        Check(deletes != nullptr && !deletes->IsEnabled(), "Delete is off while no row is selected.");
+
+        // Redraws: a list selection leaves Preview and the tools; a seek leaves the list and the tools.
+        const auto &compose = static_cast<const EditorComposeTab &>(view.TabOf(EditorTab::Compose));
+        const auto redraws = [&compose] {
+            return std::array{compose.Redraws(Part::Tools), compose.Redraws(Part::Chart), compose.Redraws(Part::List),
+                              compose.Redraws(Part::Preview)};
+        };
+        auto before = redraws();
+        Accept(state.SelectListRow(start, false, false));
+        view.Build();
+        auto after = redraws();
+        Check(after == std::array{before[0], before[1] + 1, before[2] + 1, before[3]},
+              "A row selection draws the graph and the list again, nothing else.");
+        before = after;
+        Accept(state.Seek(500));
+        view.Build();
+        after = redraws();
+        Check(after == std::array{before[0], before[1] + 1, before[2], before[3] + 1},
+              "A seek draws the chart and Preview again, not the list or the tools.");
+
+        // The clock buttons (captionless) type the Beat tick nearest the cursor: the start's, then the Area end's.
+        const auto clocks = [&] {
+            std::vector<Visual2DNode *> found;
+            for (const auto &child : inspector->Children())
+            {
+                const auto *label = child->Name() == "Button" ? child->GetComponent<TextVisualComponent>() : nullptr;
+                if (label != nullptr && label->Text().empty())
+                    found.push_back(child.get());
+            }
+            return found;
+        };
+        const auto seek = [&](const MusicalPosition position) {
+            Accept(state.Seek(state.Document().Timeline().Compile(position).count() / 1000.0));
+        };
+        state.EditEffectForm([](auto &form) { form.endMeasure = "9"; form.endFraction = "0/1"; });
+        seek({3, {1, 8}});
+        view.Build();
+        Check(clocks().size() == 2, "An Area has two clock buttons.");
+        PressNode(canvas, view, input, audio, *clocks().front());
+        Check(state.EffectForm().startMeasure == "4" && state.EffectForm().startFraction == "1/8",
+              "The start's clock button types the cursor's measure and beat.");
+        seek({5, {3, 4}});
+        view.Build();
+        PressNode(canvas, view, input, audio, *clocks().back());
+        Check(state.EffectForm().endMeasure == "6" && state.EffectForm().endFraction == "3/4",
+              "The end's clock button types the cursor's measure and beat.");
+
+        // The curve button steps through the built-in curves and wraps; the change keeps the one chosen.
+        state.EditEffectForm([](auto &form) { form.curve = AutomationCurve::Linear; });
+        view.Build();
+        const auto &names = Editor(texts).curves;
+        constexpr std::array steps{AutomationCurve::Linear, AutomationCurve::Exponential, AutomationCurve::Harmonic};
+        for (const std::size_t next : {1U, 2U, 0U, 1U})
+        {
+            pressButton(names[(next + 2) % 3]);
+            Check(SameCurve(state.EffectForm().curve, steps[next]),
+                  "The curve button steps to the next built-in curve and wraps.");
+        }
+        state.EditEffectForm([](auto &form) {
+            form.startMeasure = "20";
+            form.startFraction = "0/1";
+            form.endMeasure = "21";
+            form.endFraction = "0/1";
+            form.beginValue = "0.25";
+            form.endValue = "1";
+        });
+        view.Build();
+        pressButton(add);
+        const EffectCommand *const area = atMeasure(19);
+        if (area == nullptr)
+            throw std::runtime_error("Add writes the Area.");
+        Check(SameCurve(area->curve, AutomationCurve::Exponential) &&
+                  std::abs(EvaluateInterpolation(*area, .5) - .5) < 1e-9,
+              "The Area keeps and follows its curve (Exponential .25 to 1 is .5 halfway).");
+
+        // The Timing row's form: a measure length has no beat, so the clock types the measure alone.
+        pressHead(EditorPanel::Timing);
+        seek({2, {1, 4}});
+        state.EditTimingForm([](auto &form) { form.kind = EditorTimingKind::Bpm; });
+        view.Build();
+        PressNode(canvas, view, input, audio, *clocks().front());
+        Check(state.TimingForm().measure == "3" && state.TimingForm().fraction == "1/4",
+              "The Timing clock button types the cursor's measure and beat.");
+
+        // A press on the lane gives the Inspector to the notes and keeps the chosen row; Delete then acts on notes.
+        pressAt(places.lane.x + places.lane.width - 40, places.lane.y + 50);
+        Check(!state.InspectedRow() && state.Row() == EditorPanel::Timing && !inspector->IsVisible(),
+              "A press on the lane goes back to the notes and keeps the row.");
+
+        // Every row's form at once, three hundred times: the nodes come back to the same count.
+        for (const EditorPanel row : layout::EffectRows)
+            pressHead(row);
+        pressHead(EditorPanel::Timing);
+        const std::size_t nodes = NodeCount(canvas.Root());
+        const auto began = std::chrono::steady_clock::now();
+        for (int round = 0; round < 50; ++round)
+            for (const EditorPanel row : layout::EffectRows)
+                pressHead(row);
+        pressHead(EditorPanel::Timing);
+        const auto elapsed =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        Check(NodeCount(canvas.Root()) == nodes, "Changing rows leaves no nodes behind.");
+        while (state.Document().Dirty())
+            state.Undo();
+        state.ClosePanel();
+        Accept(state.Seek(0));
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        std::cout
+            << "Effect rows: heads, five list rows, select, Add, Apply, Delete, wheel end, clocks, curve, notes, own "
+               "redraws passed; 300 row changes "
+            << elapsed << " ms." << std::endl;
     }
 
     // Curves over the Metadata tab: the scrim stands above the tab's form, so its fields and buttons take no press.
@@ -1151,7 +1367,7 @@ namespace
         state.SelectNotes({});
         view.Build();
         const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
-        const int laneY = static_cast<int>((editor_layout::LaneTop + 60) * 1.5F);
+        const int laneY = static_cast<int>((view.Places().lane.y + 60) * 1.5F);
         const int footerY = static_cast<int>(698 * 1.5F);
         InputStateTestAccess::Click(input, static_cast<int>(400 * 1.5F), laneY);
         frame();
@@ -1868,120 +2084,7 @@ int main(int argc, char** argv)
         TestToolVariantMenu(*canvas, view, state, input, audio);
         TestComposeToolRow(*canvas, view, state, input, audio);
         Accept(state.SetPlaybackRate(1));
-        // Channel heads: the caption beside the icon opens and closes the panel like the icon does.
-        {
-            namespace layout = editor_layout;
-            state.SelectTab(EditorTab::Compose);
-            state.ClosePanel();
-            const auto clickAt = [&](float x, float y) {
-                view.Build();
-                clickFrame(x, y);
-            };
-            const auto middle = [](EditorPanel channel) { return layout::ChannelTop(channel) + layout::ChannelHeight(channel) * .5F; };
-            clickAt(layout::HeadButtonWidth + 40, middle(EditorPanel::Volume));
-            Check(state.Panel() == EditorPanel::Volume, "Clicking a channel caption must open its panel.");
-            clickAt(layout::HeadWidth - 20, middle(EditorPanel::Volume));
-            Check(!state.Panel(), "Clicking the open channel's head again must close its panel.");
-            clickAt(18, middle(EditorPanel::Timing));
-            Check(state.Panel() == EditorPanel::Timing, "The head icon must still open its panel.");
-            clickAt(layout::HeadButtonWidth + 30, layout::LaneTop + 20);
-            Check(state.Panel() == EditorPanel::Notes, "The lane caption must open the Notes panel.");
-            const double zoom = state.Score().realtimeZoom;
-            clickAt(layout::HeadWidth - 8 - 24 - 44 - 12, layout::LaneTop + layout::LaneHeight - 24);
-            Check(state.Panel() == EditorPanel::Notes && state.Score().realtimeZoom < zoom,
-                  "The lane head's spacing − must keep its own click.");
-            Accept(state.SetRealtimeZoom(zoom));
-            state.ClosePanel();
-        }
-        // The clock button beside a panel's position fields types in the Beat tick nearest the cursor.
-        {
-            const auto clickClock = [&](std::wstring_view measureLabel, float buttonOffset) {
-                view.Build();
-                visuals.Render({});
-                const auto label = std::ranges::find_if(renderer.packets, [measureLabel](const auto &packet) {
-                    return PacketText(packet) && PacketText(packet)->value == measureLabel;
-                });
-                Check(label != renderer.packets.end(), "The panel must label its measure field.");
-                const auto left = TransformPoint({label->bounds.x, label->bounds.y + label->bounds.height * .5F, 0},
-                                                 label->nodeTransform);
-                // The caption sits 10px above the 32px field's top edge; the button is 32px wide.
-                clickFrame(left.x + 640 + buttonOffset + 16, 360 - left.y + 10 + 16);
-            };
-            const auto seek = [&](MusicalPosition position) {
-                Accept(state.Seek(state.Document().Timeline().Compile(position).count() / 1000.0));
-            };
-            // Effect forms: measure and beat each give up 20px of their third, so the button starts 170.67px in.
-            const float effectOffset = ((editor_layout::InspectorWidth - 40 - 16) / 3 - 20 + 8) * 2;
-            state.OpenPanel(EditorPanel::Volume);
-            state.EditEffectForm([&](auto &draft) { draft.endMeasure = "9"; });
-            state.EditEffectForm([&](auto &draft) { draft.endFraction = "0/1"; });
-            seek({3, {1, 8}});
-            clickClock(L"Measure", effectOffset);
-            Check(state.EffectForm().startMeasure == "4" && state.EffectForm().startFraction == "1/8",
-                  "The start clock button must type the cursor's measure and beat.");
-            seek({5, {3, 4}});
-            clickClock(L"End measure", effectOffset);
-            Check(state.EffectForm().endMeasure == "6" && state.EffectForm().endFraction == "3/4",
-                  "The end clock button must type the cursor's measure and beat.");
-            state.EditEffectForm([&](auto &draft) { draft.endMeasure.clear(); });
-            state.EditEffectForm([&](auto &draft) { draft.endFraction.clear(); });
-            state.OpenPanel(EditorPanel::Timing);
-            state.EditTimingForm([&](auto &draft) { draft.kind = EditorTimingKind::Bpm; });
-            seek({2, {1, 4}});
-            clickClock(L"Measure", ((editor_layout::InspectorWidth - 40 - 16 - 32) * .5F + 8) * 2);
-            Check(state.TimingForm().measure == "3" && state.TimingForm().fraction == "1/4",
-                  "The Timing panel's clock button must type the cursor's measure and beat.");
-            state.ClosePanel();
-            Accept(state.Seek(0));
-        }
-        // A hit-sound Volume Area: the Curve button cycles Linear → Exponential → Harmonic and wraps.
-        // Its click runs after the frame that listed the curves, so it must not hold an iterator into it.
-        {
-            state.SelectTab(EditorTab::Compose);
-            state.OpenPanel(EditorPanel::Volume);
-            const auto &form = state.EffectForm();
-            state.EditEffectForm([&](auto &draft) { draft.selection = EffectCommandType::BusVolume; });
-            state.EditEffectForm([&](auto &draft) { draft.audioBus = "HitSound"; });
-            state.EditEffectForm([&](auto &draft) { draft.endMeasure = "3"; });
-            state.EditEffectForm([&](auto &draft) { draft.endFraction = "0/1"; });
-            state.EditEffectForm([&](auto &draft) { draft.curve = AutomationCurve::Linear; });
-            const auto clickCurve = [&] {
-                view.Build();
-                visuals.Render({});
-                const auto label = std::ranges::find_if(
-                    renderer.packets, [](const auto &packet) { return PacketText(packet) && PacketText(packet)->value == L"Curve"; });
-                Check(label != renderer.packets.end(), "The Volume Area panel must show its Curve row.");
-                const auto center = TransformPoint({label->bounds.x + label->bounds.width * .5F,
-                                                    label->bounds.y + label->bounds.height * .5F, 0},
-                                                   label->nodeTransform);
-                // The button starts 26px right of the 44px label's center.
-                clickFrame(center.x + 640 + 56, 360 - center.y);
-            };
-            for (const auto expected : {AutomationCurve::Exponential, AutomationCurve::Harmonic, AutomationCurve::Linear,
-                                        AutomationCurve::Exponential})
-            {
-                clickCurve();
-                Check(SameCurve(form.curve, expected),
-                      "The Curve button must step to the next built-in curve and wrap to Linear.");
-            }
-            state.EditEffectForm([&](auto &draft) { draft.startMeasure = "2"; });
-            state.EditEffectForm([&](auto &draft) { draft.startFraction = "0/1"; });
-            state.EditEffectForm([&](auto &draft) { draft.beginValue = "0.25"; });
-            state.EditEffectForm([&](auto &draft) { draft.endValue = "1"; });
-            Accept(state.ApplyEffect());
-            const auto &commands = state.Document().Effects().commands;
-            const auto volume = std::ranges::find_if(commands, [](const EffectCommand &command) {
-                return command.Type() == EffectCommandType::BusVolume && command.position == MusicalPosition{1, {}};
-            });
-            Check(volume != commands.end() && SameCurve(volume->curve, AutomationCurve::Exponential),
-                  "Applying the Volume Area must keep the chosen curve.");
-            Check(std::abs(EvaluateInterpolation(*volume, .5) - .5) < 1e-9,
-                  "The Volume Area must follow its curve (Exponential .25 to 1 is .5 halfway).");
-            state.Undo();
-            state.ClosePanel();
-            state.SelectTab(EditorTab::Audio);
-            view.Build();
-        }
+        TestEffectRows(*canvas, view, state, input, audio, texts);
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {
             state.SelectTab(EditorTab::Compose);
@@ -1993,7 +2096,7 @@ int main(int argc, char** argv)
             view.Build();
             // Judge line and lane centre of the 16:9 frame with no panel open, in window pixels.
             const int judgeX = static_cast<int>((editor_layout::HeadWidth + editor_layout::JudgeOffset) * 1.5F);
-            const int laneY = static_cast<int>((editor_layout::LaneNotesTop + 31) * 1.5F);
+            const int laneY = static_cast<int>((view.Places().LaneNotes().y + 31) * 1.5F);
             const auto press = [&](std::int64_t ticks) {
                 InputStateTestAccess::ClickAt(input, judgeX, laneY, ticks, 10'000'000);
                 static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));

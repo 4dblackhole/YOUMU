@@ -1,8 +1,9 @@
 #include "ComposeChannel.h"
+#include "Presentation/DisplayText.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
-#include <tuple>
 #include <utility>
 using namespace PhantomCore;
 
@@ -23,55 +24,39 @@ void DrawComposeChip(EditorView &view, float x, float middle, std::wstring text,
 
 namespace
 {
-    // A head's caption and value from the row's left and right ends (the icon column is HeadButtonWidth wide).
-    constexpr float MarkWidth = 4, RuleHeight = 1, ValueWidth = 60, ValueInset = 10;
+    // A head: the mark at its left, the caption after it and the value at its right end.
+    constexpr float MarkWidth = 4, RuleHeight = 1, CaptionInset = 16, CaptionWidth = 84, ValueInset = 8;
+    // A list: the title over the rows, then each row's columns.
+    constexpr float TitleInset = 12, TitleSize = 12, CellInset = 8, CellSize = 13, SelectedMark = 4;
+    constexpr float PositionWidth = 84, KindWidth = 92;
+    // The Inspector's last row.
+    constexpr float ActionHeight = 24, ActionWidth = 72, RemoveWidth = 88;
 } // namespace
 
-EditorAction ComposeChannel::PanelToggle(const layout::Channel channel)
+void ComposeChannel::DeclareHead(EditorForm &heads, const Rect row)
 {
-    return [channel](const EditorActionContext &context) {
-        if (context.state.Panel() == channel)
-            context.state.ClosePanel();
-        else
-            context.state.OpenPanel(channel);
-    };
-}
-
-std::pair<ButtonStyle, ButtonStyle> ComposeChannel::ColumnLooks(const ButtonStyle &closed, const ButtonStyle &open)
-{
-    std::pair<ButtonStyle, ButtonStyle> looks{closed, open};
-    looks.first.icon = looks.second.icon = view_.IconImage(icon_);
-    return looks;
-}
-
-void ComposeChannel::DeclareHead(EditorForm &heads)
-{
-    const auto &looks = view_.Theme().Editor();
-    std::tie(columnLook_, columnOpenLook_) = ColumnLooks(looks.headColumn, looks.headColumnOpen);
-    shownOpen_.reset();
-    const float top = layout::ChannelTop(channel_), h = layout::ChannelHeight(channel_);
-    head_.column = heads.Button({0, top, layout::HeadButtonWidth, h}, L"", columnLook_, PanelToggle(channel_));
-    head_.mark = heads.Box({0, top, MarkWidth, h}, looks.headMark);
-    head_.caption = heads.Button({layout::HeadButtonWidth, top, layout::HeadWidth - layout::HeadButtonWidth, h}, L"",
-                                 looks.headCaption, PanelToggle(channel_));
-    head_.value = heads.Label({layout::HeadWidth - ValueWidth - ValueInset, top, ValueWidth, h}, L"", looks.headValue,
-                              TextAlignment::Trailing);
-    head_.rule = heads.Box({0, top + h - RuleHeight, layout::HeadWidth, RuleHeight}, looks.headRule);
-}
-
-void ComposeChannel::ShowOpen(EditorForm &heads, const EditorForm::Id column, const EditorForm::Id mark)
-{
-    const bool open = state_->Panel() == channel_;
-    if (shownOpen_ == open)
-        return;
-    shownOpen_ = open;
-    heads.SetLook(column, open ? columnOpenLook_ : columnLook_);
-    heads.SetVisible(mark, open);
+    const auto &looks = view_.Theme().Compose();
+    shownChosen_.reset();
+    head_.row = heads.Button(row, L"", looks.headRow, [channel = channel_](const EditorActionContext &context)
+                             { context.state.OpenPanel(channel); });
+    head_.mark = heads.Box({row.x, row.y, MarkWidth, row.height}, looks.headMark);
+    head_.caption = heads.Label({row.x + CaptionInset, row.y, CaptionWidth, row.height}, L"", looks.headCaption);
+    const float valueX = row.x + CaptionInset + CaptionWidth;
+    head_.value = heads.Label({valueX, row.y, row.x + row.width - ValueInset - valueX, row.height}, L"",
+                              looks.headValue, TextAlignment::Trailing);
+    head_.rule = heads.Box({row.x, row.y + row.height - RuleHeight, row.width, RuleHeight}, looks.headRule);
 }
 
 void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
 {
-    ShowOpen(heads, head_.column, head_.mark);
+    const bool chosen = state_->Row() == channel_;
+    if (shownChosen_ != chosen)
+    {
+        const auto &looks = view_.Theme().Compose();
+        shownChosen_ = chosen;
+        heads.SetLook(head_.row, chosen ? looks.headRowChosen : looks.headRow);
+        heads.SetVisible(head_.mark, chosen);
+    }
     heads.SetText(head_.caption, std::wstring(texts_->Get(captionKey_)));
     heads.SetText(head_.value, HeadValue(cursor));
 }
@@ -82,9 +67,9 @@ double ComposeChannel::AutomationValueAt(EffectCommandType type, std::string_vie
     return TrackValueAt(track, Microseconds(state_->TimeMilliseconds()), fallback);
 }
 
-bool ComposeChannel::SelectedRow(std::size_t row) const
+bool ComposeChannel::SelectedRow(const std::size_t row) const
 {
-    return state_->Panel().has_value() && state_->IsListRowSelected(row);
+    return state_->Panel() == channel_ && state_->IsListRowSelected(row);
 }
 
 std::size_t ComposeChannel::RowOf(const EffectCommand &command) const
@@ -99,20 +84,22 @@ float ComposeChannel::CurveScale::Y(double value) const
     return bottom - static_cast<float>(std::clamp(t, 0.0, 1.0)) * (bottom - top);
 }
 
-ComposeChannel::CurveScale ComposeChannel::Scale(float bottomValue, float topValue, bool logarithmic) const noexcept
+ComposeChannel::CurveScale ComposeChannel::Scale(const ComposeGraph &graph, const float bottomValue,
+                                                 const float topValue, const bool logarithmic) noexcept
 {
-    const float top = layout::ChannelTop(channel_) + 6;
-    const float bottom = layout::ChannelTop(channel_) + layout::ChannelHeight(channel_) - 6;
-    return {top, bottom, bottomValue, topValue, logarithmic};
+    // Room for the dots at the values' ends.
+    constexpr float Inset = 8;
+    const Rect &area = graph.area;
+    return {area.y + Inset, area.y + area.height - Inset, bottomValue, topValue, logarithmic};
 }
 
-void ComposeChannel::PlotCurve(const ComposeLane &lane, const ComposeAutomationTrack &track, double fallback,
+void ComposeChannel::PlotCurve(const ComposeGraph &graph, const ComposeAutomationTrack &track, double fallback,
                                Color color, const CurveScale &scale)
 {
     constexpr float Step = 3;
-    const auto &axis = lane.axis;
-    float previous = scale.Y(TrackValueAt(track, axis.TimeAt(lane.left), fallback));
-    for (float x = lane.left; x < lane.right; x += Step)
+    const auto &axis = graph.axis;
+    float previous = scale.Y(TrackValueAt(track, axis.TimeAt(graph.Left()), fallback));
+    for (float x = graph.Left(); x < graph.Right(); x += Step)
     {
         const float y = scale.Y(TrackValueAt(track, axis.TimeAt(x + Step), fallback));
         Box({x, std::min(previous, y) - 1, Step, std::abs(y - previous) + 2}, color);
@@ -121,7 +108,7 @@ void ComposeChannel::PlotCurve(const ComposeLane &lane, const ComposeAutomationT
     for (std::size_t i = 0; i < track.commands.size(); ++i)
     {
         const float x = axis.X(track.spans[i].first);
-        if (!lane.Visible(x, 8))
+        if (!graph.Visible(x, 8))
             continue;
         const auto &command = *track.commands[i];
         const bool selected = SelectedRow(RowOf(command));
@@ -132,82 +119,115 @@ void ComposeChannel::PlotCurve(const ComposeLane &lane, const ComposeAutomationT
     }
 }
 
-void ComposeChannel::DrawListHeader(Rect body, std::span<const std::pair<std::wstring_view, float>> columns)
+void ComposeChannel::DrawRows(const Rect list, const std::size_t count,
+                              const std::function<ListRow(std::size_t index)> &cells,
+                              void (*const select)(const EditorActionContext &, std::size_t row))
 {
-    float x = body.x;
-    for (const auto &[caption, columnWidth] : columns)
+    Box(list, ui_colors::Rgb(0xF4F8FD));
+    Box({list.x, list.y, 1, list.height}, theme::RuleStrong);
+    Label({list.x + TitleInset, list.y, list.width - TitleInset, layout::ListHeaderHeight},
+          std::wstring(texts_->Get(captionKey_)), {TitleSize, theme::Ink, TextAlignment::Leading, 800});
+    Box({list.x, list.y + layout::ListHeaderHeight - 1, list.width, 1}, theme::RuleStrong);
+    Rect row{list.x + 1, list.y + layout::ListHeaderHeight, list.width - 1, layout::ListRowHeight};
+    if (count == 0)
     {
-        Label({x + 8, body.y, columnWidth - 8, 22}, std::wstring(caption), {13, theme::Caption, TextAlignment::Leading, 700});
-        x += columnWidth;
+        Label({row.x + CellInset, row.y, row.width, row.height}, std::wstring(display_text::NoValue),
+              {CellSize, theme::Caption, TextAlignment::Leading, 700, true});
+        return;
     }
-    Box({body.x, body.y + 25, body.width, 1}, theme::RuleStrong);
-}
-
-void ComposeChannel::DrawListRow(Rect row, std::span<const std::pair<std::wstring, float>> cells, bool selected,
-                                 bool primary, EditorAction select, Color color)
-{
-    if (selected)
+    const std::size_t visible = layout::VisibleListRows(list.height);
+    const std::size_t first = std::min(state_->ListOffset(), count - std::min(count, visible));
+    for (std::size_t index = first; index < std::min(count, first + visible); ++index)
     {
-        Box(row, primary ? White : Color{1, 1, 1, .78F});
-        Box({row.x, row.y, 4, row.height}, primary ? theme::Sun : ui_colors::Rgb(0xF2B23A, .45F));
+        const ListRow item = cells(index);
+        if (SelectedRow(item.row))
+        {
+            const bool primary = state_->ListAnchor() == item.row;
+            Box(row, primary ? White : Color{1, 1, 1, .78F});
+            Box({row.x, row.y, SelectedMark, row.height}, primary ? theme::Sun : ui_colors::Rgb(0xF2B23A, .45F));
+        }
+        Box({row.x, row.y + row.height - 1, row.width, 1}, theme::Rule);
+        const std::array<std::pair<const std::wstring *, float>, 3> columns{
+            std::pair{&item.position, PositionWidth}, std::pair{&item.kind, KindWidth},
+            std::pair{&item.value, row.width - PositionWidth - KindWidth}};
+        float x = row.x;
+        for (const auto &[text, width] : columns)
+        {
+            Label({x + CellInset, row.y, width - CellInset, row.height}, *text,
+                  {CellSize, item.color, TextAlignment::Leading, 700, true});
+            x += width;
+        }
+        // The press goes to this row's list first: the Inspector may have been on the notes.
+        Control(row, [select, channel = channel_, at = item.row](const EditorActionContext &context) {
+            context.state.OpenPanel(channel);
+            select(context, at);
+        });
+        row.y += row.height;
     }
-    Box({row.x, row.y + row.height - 1, row.width, 1}, theme::Rule);
-    float x = row.x;
-    for (const auto &[text, columnWidth] : cells)
-    {
-        Label({x + 8, row.y, columnWidth - 8, row.height}, text, {15, color, TextAlignment::Leading, 700, true});
-        x += columnWidth;
-    }
-    Control(row, std::move(select));
 }
 
-float ComposeChannel::DrawPanelActions(Rect body, std::size_t selected, EditorAction remove, EditorAction add,
-                                       EditorAction apply)
+void ComposeChannel::PanelCaptionAt(EditorForm &form, const Rect body, const float y, std::wstring text) const
 {
-    const float y = body.y + body.height - ActionHeight;
-    Box({body.x - 20, y - 10, body.width + 40, 1}, theme::Rule);
-    const std::wstring caption =
-        selected > 1 ? std::format(L"{} {}", Texts().remove, selected) : std::wstring(Texts().remove);
-    const Rect remover{body.x, y, std::max(72.0F, EstimateTextWidth(caption, 13) + 24), ActionHeight};
-    Box(remover, White);
-    Box({remover.x, remover.y, remover.width, 1}, ui_colors::Rgb(0xF1C5CF));
-    Box({remover.x, remover.y + remover.height - 1, remover.width, 1}, ui_colors::Rgb(0xF1C5CF));
-    Box({remover.x, remover.y, 1, remover.height}, ui_colors::Rgb(0xF1C5CF));
-    Box({remover.x + remover.width - 1, remover.y, 1, remover.height}, ui_colors::Rgb(0xF1C5CF));
-    Label(remover, caption, {13, selected ? theme::Danger : theme::Caption, TextAlignment::Center, 700});
-    if (selected)
-        Control(remover, std::move(remove));
-    const Rect applier{body.x + body.width - 72, y, 72, ActionHeight};
-    const Rect adder{applier.x - 8 - 64, y, 64, ActionHeight};
-    if (selected > 1)
-        Label({remover.x + remover.width + 6, y, adder.x - remover.x - remover.width - 12, ActionHeight},
-              texts_->Format("Editor.selectedCountFormat", selected), {11, theme::Caption, TextAlignment::Center, 600});
-    Button(adder, std::wstring(texts_->Get("Editor.add")), std::move(add));
-    Button(applier, std::wstring(texts_->Get("Editor.applyRow")), std::move(apply), true);
-    return y;
+    const auto &look = view_.Theme().Compose().panelCaption;
+    static_cast<void>(form.Label({body.x, y, PanelCaption - PanelGap, PanelRow}, std::move(text), look));
 }
 
-void ComposeChannel::Segmented(Rect row, std::span<const std::wstring> options, std::size_t selected,
-                               std::function<void(const EditorActionContext &, std::size_t)> choose)
+EditorForm::Id ComposeChannel::PanelChoice(EditorForm &form, const Rect row, std::vector<std::wstring> options,
+                                           EditorForm::Choose choose) const
 {
-    const float gap = 4, w = (row.width - gap * static_cast<float>(options.size() - 1)) / static_cast<float>(options.size());
-    for (std::size_t i = 0; i < options.size(); ++i)
-        Button({row.x + (w + gap) * static_cast<float>(i), row.y, w, row.height}, options[i],
-               [choose, i](const EditorActionContext &context) { choose(context, i); }, i == selected);
+    return form.Choice(row, std::move(options), view_.Theme().Compose().segments, std::move(choose));
 }
 
-void ComposeChannel::CursorPositionButton(Rect r, void (*write)(EditorWorkspace &, const std::string &,
-                                                                const std::string &))
+EditorForm::Id ComposeChannel::PanelButton(EditorForm &form, const Rect rect, std::wstring text, EditorAction action,
+                                           const bool primary) const
 {
-    Box(r, White);
-    Box({r.x, r.y, r.width, 1}, theme::RuleStrong);
-    Box({r.x, r.y + r.height - 1, r.width, 1}, theme::RuleStrong);
-    Box({r.x, r.y, 1, r.height}, theme::RuleStrong);
-    Box({r.x + r.width - 1, r.y, 1, r.height}, theme::RuleStrong);
-    Icon({r.x + (r.width - 16) * .5F, r.y + (r.height - 16) * .5F, 16, 16}, L"clock", theme::Brand);
-    Control(r, [write](const EditorActionContext &context) {
-        const auto position = context.state.CursorGridPosition();
-        write(context.state, std::to_string(position.measure + 1), Fraction(position.fraction));
-        context.state.RequestRebuild();
-    });
+    const auto &looks = view_.Theme().Compose();
+    return form.Button(rect, std::move(text), primary ? looks.toggleOn : looks.toggle, std::move(action));
+}
+
+ComposeChannel::PositionFields ComposeChannel::PanelPosition(
+    EditorForm &form, const Rect cell, EditorFieldCommit measure, std::optional<EditorFieldCommit> beat,
+    void (*const write)(EditorWorkspace &, const std::string &measure, const std::string &fraction)) const
+{
+    PositionFields fields;
+    const float clock = cell.height, room = cell.width - clock - PanelGap;
+    const float width = beat ? (room - PanelGap) * .5F : room;
+    fields.measure = form.Field({cell.x, cell.y, width, cell.height}, L"", true, std::move(measure));
+    if (beat)
+        fields.beat = form.Field({cell.x + width + PanelGap, cell.y, width, cell.height}, L"", true, std::move(*beat));
+    ButtonStyle look = view_.Theme().Compose().toggle;
+    look.icon = view_.IconImage(L"clock");
+    look.iconTint = theme::Brand;
+    look.iconSize = 14;
+    look.padding = (clock - look.iconSize) * .5F;
+    static_cast<void>(form.Button({cell.x + cell.width - clock, cell.y, clock, clock}, L"", look,
+                                  [write](const EditorActionContext &context) {
+                                      const auto position = context.state.CursorGridPosition();
+                                      write(context.state, std::to_string(position.measure + 1),
+                                            Fraction(position.fraction));
+                                  }));
+    return fields;
+}
+
+ComposeChannel::PanelActions ComposeChannel::DeclareActions(EditorForm &form, const Rect body, EditorAction add,
+                                                            EditorAction apply) const
+{
+    const float y = body.y + body.height - ActionHeight, right = body.x + body.width;
+    PanelActions actions;
+    actions.remove = form.Button({body.x, y, RemoveWidth, ActionHeight}, L"", view_.Theme().Compose().remove,
+                                 [](const EditorActionContext &context) {
+                                     context.state.ReportRefusal(context.state.DeleteSelection());
+                                 });
+    actions.add = PanelButton(form, {right - ActionWidth * 2 - PanelGap * 2, y, ActionWidth, ActionHeight},
+                              std::wstring(texts_->Get("Editor.add")), std::move(add));
+    actions.apply = PanelButton(form, {right - ActionWidth, y, ActionWidth, ActionHeight},
+                                std::wstring(texts_->Get("Editor.applyRow")), std::move(apply), true);
+    return actions;
+}
+
+void ComposeChannel::ShowActions(EditorForm &form, const PanelActions &actions, const std::size_t selected) const
+{
+    form.SetEnabled(actions.remove, selected > 0);
+    form.SetText(actions.remove,
+                 selected > 1 ? std::format(L"{} {}", Texts().remove, selected) : std::wstring(Texts().remove));
 }

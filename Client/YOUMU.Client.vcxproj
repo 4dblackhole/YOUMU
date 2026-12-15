@@ -236,10 +236,11 @@
     <ClCompile Include="EditorScene\Submodules\EditorMenuBar.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorMenuBar.h" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeTab.cpp" />
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorLaneHead.cpp" />
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorPreviewPane.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp" />
-    <ClCompile Include="EditorScene\Submodules\Tabs\Channels\NotesChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ScrollSpeedChannel.cpp" />
@@ -263,7 +264,9 @@
     <ClInclude Include="EditorScene\Submodules\EditorForm.h" />
     <ClInclude Include="EditorScene\Submodules\EditorRevisions.h" />
     <ClCompile Include="EditorScene\Submodules\EditorStage.cpp" />
+    <ClCompile Include="EditorScene\Submodules\EditorSurface.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorStage.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorSurface.h" />
     <ClInclude Include="EditorScene\Submodules\EditorSupport.h" />
     <ClCompile Include="EditorScene\Submodules\EditorTextDialog.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorView.cpp" />
@@ -271,10 +274,11 @@
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorTabBase.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorTabDrawing.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\EditorComposeTab.h" />
+    <ClInclude Include="EditorScene\Submodules\Tabs\EditorLaneHead.h" />
+    <ClInclude Include="EditorScene\Submodules\Tabs\EditorPreviewPane.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\IComposeChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeAutomationTrack.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.h" />
-    <ClInclude Include="EditorScene\Submodules\Tabs\Channels\NotesChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\TimingChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\EffectChannel.h" />
     <ClInclude Include="EditorScene\Submodules\Tabs\Channels\ScrollSpeedChannel.h" />

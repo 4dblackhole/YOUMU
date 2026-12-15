@@ -34,7 +34,7 @@ namespace
     }
 } // namespace
 
-void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, const IEditorContext &state,
+void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
                              const TextCatalog &catalog)
 {
     const auto labels = TaikoEditor(catalog);

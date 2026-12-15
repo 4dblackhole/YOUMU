@@ -49,7 +49,11 @@ class TaikoEditorMode final : public IEditorMode
         selectionDrag_.reset();
     }
     void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) override;
-    void DrawChart(IEditorModeCanvas &, const IEditorContext &, const TextCatalog &) override;
+    void DrawChart(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
+    void DrawPreview(IEditorModeDrawing &canvas, const IEditorContext &state, const TextCatalog &) override
+    {
+        preview_.Draw(*this, canvas, state);
+    }
     [[nodiscard]] std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point, const TextCatalog &) const override;
     void ChooseToolVariant(IEditorContext &, std::size_t group, std::size_t index) override;
     void DrawNotePanel(IEditorModeCanvas &canvas, IEditorContext &state, const TextCatalog &catalog) override
@@ -100,7 +104,7 @@ class TaikoEditorMode final : public IEditorMode
     TaikoScoreView score_;
     TaikoPreviewView preview_;
     // The views above in ComposeView order (borrowed from this mode's own members).
-    const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_, &preview_};
+    const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_};
     // The notes the views draw, paired as play pairs them.
     TaikoPlayableNotes playable_;
     // What the Metadata form was declared for: a change of any of these declares it again (its rows moved).

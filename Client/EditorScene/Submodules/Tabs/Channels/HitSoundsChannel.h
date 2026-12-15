@@ -7,12 +7,12 @@ class HitSoundsChannel final : public EffectChannel
 {
   public:
     HitSoundsChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
-        : EffectChannel(view, state, texts, editor_layout::Channel::HitSounds, L"drum", "Editor.channelHitSounds")
+        : EffectChannel(view, state, texts, editor_layout::Channel::HitSounds, "Editor.channelHitSounds")
     {
     }
     // The current sound of each key: the latest change at or before the cursor.
     [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
-    void DrawLane(const ComposeLane &lane) override;
+    void DrawGraph(const ComposeGraph &graph) override;
 
   private:
     [[nodiscard]] std::vector<EditorEffectSelection> Kinds() const override;

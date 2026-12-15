@@ -6,14 +6,15 @@ class AudioEffectsChannel final : public EffectChannel
 {
   public:
     AudioEffectsChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
-        : EffectChannel(view, state, texts, editor_layout::Channel::AudioEffects, L"fx", "Editor.channelAudioEffects")
+        : EffectChannel(view, state, texts, editor_layout::Channel::AudioEffects, "Editor.channelAudioEffects")
     {
     }
     // Only effects away from their neutral value are listed.
     [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
-    void DrawLane(const ComposeLane &lane) override;
+    void DrawGraph(const ComposeGraph &graph) override;
 
   private:
-    [[nodiscard]] bool ChoosesBus() const noexcept override { return true; }
-    void DrawBusRow(PhantomCore::Rect row) override;
+    [[nodiscard]] std::optional<EditorForm::Id> DeclareBus(EditorForm &form, PhantomCore::Rect body,
+                                                           float y) const override;
+    void ShowBus(EditorForm &form, EditorForm::Id bus) const override;
 };

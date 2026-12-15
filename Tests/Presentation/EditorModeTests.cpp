@@ -109,13 +109,14 @@ namespace
 namespace
 {
     // Default areas lent to a mode: editor_layout's lane and its judgement line.
-    // Score (cursor in the first row): bar lines from x 40, measures 300 wide, the first lane band
-    // centred 41.5 under the area's top (31 high below a 16-high number band, 10 below the top).
-    constexpr float JudgeX = editor_layout::HeadWidth + editor_layout::JudgeOffset, ScoreLeft = 40, MeasureWidth = 300;
+    // Score (cursor in the first row): bar lines from x 324, measures 230 wide, the first lane band centred 38 under
+    // the area's top (24 high below a 16-high number band, 10 below the top).
+    constexpr float JudgeX = editor_layout::HeadWidth + editor_layout::JudgeOffset, ScoreLeft = 324, MeasureWidth = 230;
     // The middle of the realtime lane's notes and of the score's first row.
-    constexpr float LaneTop = editor_layout::LaneTop, LaneHeight = editor_layout::LaneHeight;
-    constexpr float NotesTop = editor_layout::LaneNotesTop, NotesHeight = editor_layout::LaneNotesHeight;
-    constexpr float LaneY = NotesTop + NotesHeight * .5F, ScoreY = editor_layout::TrackTop + 41.5F;
+    constexpr auto Places = editor_layout::RealtimePlaces(editor_layout::BaseWidth, DefaultEditorSplitHeight);
+    constexpr float LaneTop = Places.lane.y, LaneHeight = Places.lane.height;
+    constexpr float NotesTop = Places.LaneNotes().y, NotesHeight = Places.LaneNotes().height;
+    constexpr float LaneY = NotesTop + NotesHeight * .5F, ScoreY = editor_layout::BodyTop + 38;
     // Taiko tools whose note is hit twice (big Don 3, big Kat 4, purple 5): two expected-hit markers.
     [[nodiscard]] constexpr bool BigOrPurple(const int tool) noexcept
     {
@@ -355,7 +356,8 @@ namespace
             canvas.Text({30, 130, 60, 40}, L"PROBE TOOL");
             canvas.Region({30, 130, 60, 40}, [&state] { state.SelectTool(70); });
         }
-        void DrawChart(IEditorModeCanvas &canvas, const IEditorContext &, const TextCatalog &) override
+        void DrawPreview(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override {}
+        void DrawChart(IEditorModeDrawing &canvas, const IEditorContext &, const TextCatalog &) override
         {
             ++chartCalls;
             if (failDrawing)
@@ -436,7 +438,8 @@ namespace
         state.ZoomAudioIn();
         Accept(state.Seek(0));
         state.SelectTab(EditorTab::Audio);
-        EditorView view(visuals, state, texts, skin, theme);
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        EditorView &view = *viewOwner;
         view.Initialize(services);
         visuals.Render({});
 
@@ -1112,7 +1115,7 @@ namespace
         const bool selectLit = std::ranges::any_of(std::views::iota(std::size_t{}, tools.rectangles.size()), [&](auto i) {
             const auto &rect = tools.rectangles[i];
             const auto &color = tools.rectangleColors[i];
-            const bool inToolColumn = rect.x >= 238 && rect.x < 286;
+            const bool inToolColumn = rect.x >= 0 && rect.x < editor_layout::ToolButtonWidth;
             const bool litColor = color.red > .9F && color.blue < .3F;
             return inToolColumn && rect.height == 3 && litColor;
         });
@@ -1141,7 +1144,7 @@ namespace
                 const auto &rect = grid.rectangles[i];
                 const float center = rect.x + rect.width * .5F;
                 // A bar line runs from the lane's top to the waveform.
-                if (rect.y == LaneTop && rect.height == editor_layout::LaneWaveTop - LaneTop)
+                if (rect.y == LaneTop && rect.height == Places.LaneWave().y - LaneTop)
                     foundBar |= std::abs(center - JudgeX) < .01F && rect.width * grid.deviceScale >= 5;
                 if (std::abs(rect.y - (NotesTop + NotesHeight * .18F)) >= .01F || std::abs(center - tickX) >= .02F)
                     continue;
@@ -1532,7 +1535,8 @@ Singular: 1/(u-0.1)^2
         state.Initialize();
         // The Volume head shows the value at the cursor, which sits on the failing point.
         Accept(state.Seek(200));
-        EditorView view(visuals, state, texts, skin, theme);
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        EditorView &view = *viewOwner;
         view.Initialize(services);
         Check(state.Status() == "curve-failure.yme:4 [HitSound] Interpolation result must be finite.",
               "A curve failure must reach the status line with its YME line instead of failing the build.");
@@ -2245,9 +2249,9 @@ namespace
         Accept(state.Mode().ActivateScore(state, {donX, LaneTop + LaneHeight - 2}));
         Check(state.TimeMilliseconds() == 500, "A double-click on the waveform moves the cursor to the note over it.");
 
-        state.SetPreview();
         RecordingCanvas preview;
-        state.Mode().DrawChart(preview, state, catalogs.Get(Language::English));
+        preview.areas.body = {0, 0, 1280, 720};
+        state.Mode().DrawPreview(preview, state, catalogs.Get(Language::English));
         constexpr float PlayLane = 152, PlayScale = 2.0F / 3.0F;
         Check(std::ranges::any_of(preview.rectangles,
                                   [](const Rect &rect) { return rect.height == PlayLane && rect.width > 1000; }),
@@ -2273,16 +2277,16 @@ namespace
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
         RecordingCanvas preview;
         preview.areas.background = "Chart BG.png";
-        state.SetPreview();
-        state.Mode().DrawChart(preview, state, texts);
-        const auto score = preview.areas.score;
+        preview.areas.body = {0, 0, 1280, 720};
+        state.Mode().DrawPreview(preview, state, texts);
+        const auto score = preview.areas.body;
         Check(preview.contained.size() == 1 && preview.thumbnails.empty(),
               "Preview must draw the whole BG once inside its area, read at the file's size.");
         Check(std::ranges::none_of(preview.images, [](const auto &image) { return image == "Chart BG.png"; }),
               "Preview must not stretch the BG over its area.");
         const auto &drawn = preview.contained.front();
         Check(NearAll({drawn.x, drawn.y, drawn.width, drawn.height}, {score.x, score.y, score.width, score.height}),
-              "Preview must fit the BG inside the whole score area.");
+              "Preview must fit the BG inside the whole play screen.");
         RecordingCanvas metadata;
         metadata.areas.background = "Chart BG.png";
         state.Mode().DrawMetadata(metadata, state, texts);
@@ -2423,7 +2427,8 @@ namespace
         const UiTheme &theme = *themeOwner;
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, EffectDocument{}));
         state.Initialize();
-        EditorView view(visuals, state, texts, skin, theme);
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        EditorView &view = *viewOwner;
         view.Initialize(services);
         const EditorActionContext context{view, state, texts};
         QuietTextHost host;
