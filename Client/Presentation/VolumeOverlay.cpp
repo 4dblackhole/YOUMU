@@ -1,9 +1,9 @@
 #include "VolumeOverlay.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 
-#include <stdexcept>
 #include <string>
 
 using namespace PhantomCore;
@@ -22,34 +22,16 @@ namespace
     // The captions' text keys, in VolumeTarget order.
     constexpr std::array<std::string_view, 3> CaptionKeys{"Volume.master", "Volume.music", "Volume.effects"};
 
-    void Paint(Visual2DNode &node, const Color colour)
-    {
-        auto *sprite = node.GetComponent<SpriteVisualComponent>();
-        if (sprite == nullptr)
-            throw std::logic_error("A volume overlay part is missing its sprite.");
-        VisualStyle style{};
-        style.normal = style.hovered = style.pressed = style.disabled = colour;
-        sprite->SetStyle(style);
-    }
-    TextVisualComponent &Text(Visual2DNode &node)
-    {
-        auto *text = node.GetComponent<TextVisualComponent>();
-        if (text == nullptr)
-            throw std::logic_error("A volume overlay label is missing its text.");
-        return *text;
-    }
 } // namespace
 
 void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *window)
 {
     window_ = Borrowed<IWindowControl>(window);
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
-    auto *canvas = canvas_.Get();
-    if (canvas == nullptr)
-        throw std::runtime_error("Failed to create the volume overlay canvas.");
-    panel_ = CreateSprite(canvas->AnchorNode(Anchor::BottomRight),
+    Visual2DCanvas &canvas = ui_node::RequireCanvas(canvas_);
+    panel_ = CreateSprite(canvas.AnchorNode(Anchor::BottomRight),
                            {-Margin - PlateWidth, BottomMargin, PlateWidth, PlateHeight}, {}, "Volume.Overlay");
-    Paint(*panel_, PlateColour);
+    ui_node::PaintSprite(*panel_, PlateColour);
     const auto numberFace = fonts_->Number(800);
     for (std::size_t i = 0; i < meters_.size(); ++i)
     {
@@ -59,17 +41,17 @@ void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *w
         meter.column->SetBounds({Padding + ColumnWidth * static_cast<float>(i), 0, ColumnWidth, PlateHeight});
         meter.label = CreateLabel(*meter.column, {0, PlateHeight - 8 - LabelHeight, ColumnWidth, LabelHeight}, L"",
                                    "Label");
-        auto &label = Text(*meter.label);
+        auto &label = ui_node::TextOf(*meter.label);
         label.SetFontSize(11);
         label.SetFontWeight(700);
         label.SetHorizontalAlignment(TextAlignment::Center);
         meter.track = CreateSprite(*meter.column, {(ColumnWidth - TrackWidth) * 0.5F, TrackBottom, TrackWidth,
                                                    TrackHeight},
                                     {}, "Track");
-        Paint(*meter.track, TrackColour);
+        ui_node::PaintSprite(*meter.track, TrackColour);
         meter.fill = CreateSprite(*meter.column, {}, {}, "Fill");
         meter.value = CreateLabel(*meter.column, {0, 8, ColumnWidth, ValueHeight}, L"", "Value");
-        auto &value = Text(*meter.value);
+        auto &value = ui_node::TextOf(*meter.value);
         value.SetFont(numberFace.font);
         value.SetFontSize(16);
         value.SetFontWeight(numberFace.weight);
@@ -150,7 +132,7 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
         auto &meter = meters_[i];
         const bool active = static_cast<VolumeTarget>(i) == target;
         const auto percent = volumes.*ChannelOf(static_cast<VolumeTarget>(i));
-        auto &label = Text(*meter.label);
+        auto &label = ui_node::TextOf(*meter.label);
         const std::wstring caption(texts_->Get(CaptionKeys[i]));
         if (label.Text() != caption)
         {
@@ -161,9 +143,9 @@ void VolumeOverlay::Refresh(const VolumeTarget target)
         const float height = TrackHeight * VolumeFillRatio(volumes, static_cast<VolumeTarget>(i));
         meter.fill->SetVisible(percent > 0);
         meter.fill->SetBounds({(ColumnWidth - TrackWidth) * 0.5F, TrackBottom, TrackWidth, height});
-        Paint(*meter.fill, active ? ui_colors::theme::Sun : ui_colors::White);
+        ui_node::PaintSprite(*meter.fill, active ? ui_colors::theme::Sun : ui_colors::White);
         const auto value = std::to_wstring(percent) + L"%";
-        if (Text(*meter.value).Text() != value)
-            Text(*meter.value).SetText(value);
+        if (ui_node::TextOf(*meter.value).Text() != value)
+            ui_node::TextOf(*meter.value).SetText(value);
     }
 }

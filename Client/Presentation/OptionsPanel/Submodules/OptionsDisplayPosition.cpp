@@ -72,7 +72,7 @@ void OptionsDisplay::CreatePositionControls()
                 contentHeight),
         L"", "Options.Position.Center");
     SetColors(*positionCenter_, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    StyleCaption(context_.Fonts(), RequireComponent<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
+    StyleCaption(context_.Fonts(), ui_node::Require<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
     AddFieldLine(content, *positionCenter_, "Options.Position.CenterLine");
 }
@@ -114,7 +114,7 @@ void OptionsDisplay::ShowPosition(const PositionView &view, const WindowPosition
     const std::array values{position.x, position.y};
     for (std::size_t axis = 0; axis < positionFields_.size(); ++axis)
     {
-        auto &text = RequireComponent<TextVisualComponent>(*positionFields_[axis]);
+        auto &text = ui_node::Require<TextVisualComponent>(*positionFields_[axis]);
         text.SetText(positionEdit_ == axis ? positionDraft_ + L"_" : std::to_wstring(values[axis]));
     }
     context_.InvalidateHitTest();
