@@ -277,6 +277,7 @@ class EditorView final : public IEditorModeDrawing
     [[nodiscard]] bool PopupOpen() const;
     // Closes every open popup menu (a shortcut or a right press while one is open).
     void ClosePopups();
+    // Opens the file's folder in Explorer; why it could not goes to the status line.
     void OpenDocumentFolder(const std::filesystem::path &path);
     void UpdateTimelineNavigation(const PhantomCore::InputState &, bool keyboardAllowed, bool pointerAllowed);
     bool UpdateKeyboard(const PhantomCore::InputState &);

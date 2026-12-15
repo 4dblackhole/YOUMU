@@ -63,15 +63,17 @@ using PcmConsumer = std::function<void(std::uint32_t channels, std::uint32_t sam
 using PcmReader = std::function<std::optional<std::string>(const std::filesystem::path&, std::stop_token,
                                                            const PcmConsumer&)>;
 // Source decoding is supplied by the host; this domain owns only PCM/FFT. A source that cannot be opened returns the
-// reader's reason; a cancelled analysis returns an empty AudioAnalysis.
+// reader's reason, as does PCM this analysis refuses (no or changing format, longer than two hours); a cancelled
+// analysis returns an empty AudioAnalysis.
 std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::path &path, std::stop_token stop,
                                                       const PcmReader &read);
 
-// Queries original sample extrema through the multiresolution peak pyramid.
+// Queries original sample extrema through the multiresolution peak pyramid. An empty viewport (no time, no or too many
+// columns) has no peaks.
 std::vector<WaveformPeak> BuildAudioWaveform(const AudioPcm &, double begin, double seconds, std::size_t columns);
 // Reanalyzes the requested pixel grid from PCM. The FFT window follows the grid:
 // about four columns long, but at least four periods of each band's frequency,
 // so a closer view shows attacks more sharply. Multiple offset clips may be
-// max-pooled into the same tile without cancelling opposite stereo phases.
+// max-pooled into the same tile without cancelling opposite stereo phases. An invalid viewport adds nothing.
 void AccumulateAudioSpectrum(SpectrumTile &, const AudioPcm &, const SpectrumRegion &,
                              double offset, std::stop_token);

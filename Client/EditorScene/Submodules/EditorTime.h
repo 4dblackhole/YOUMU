@@ -27,6 +27,7 @@ inline RhythmTime Microseconds(double milliseconds)
 {
     if (const auto time = TryMicroseconds(milliseconds))
         return *time;
+    // style-allow(throw): for times the workspace holds, kept on the clock by Seek; one off it is a bug.
     throw std::invalid_argument(std::string(EditorTimeOutOfClock));
 }
 
@@ -62,7 +63,7 @@ inline std::int64_t MeasureNearTime(const MusicalTimeline &timeline, double mill
 {
     const auto found = FindMeasureNearTime(timeline, milliseconds);
     if (const auto *refused = std::get_if<std::string_view>(&found))
-        throw std::invalid_argument(std::string(*refused));
+        throw std::invalid_argument(std::string(*refused)); // style-allow(throw): see above; none here is a bug.
     return std::get<std::int64_t>(found);
 }
 
@@ -74,8 +75,8 @@ inline std::int64_t MeasureNearTime(const MusicalTimeline &timeline, double mill
 
 inline void CheckGridDivision(const int divisionsPerWholeNote)
 {
-    if (divisionsPerWholeNote <= 0)
-        throw std::invalid_argument("Editor beat division must be positive.");
+    if (divisionsPerWholeNote <= 0) // The workspace keeps its division among the Beat divider's positive steps.
+        throw std::invalid_argument("Editor beat division must be positive."); // style-allow(throw): a bug.
 }
 
 // Grid steps in a measure: the last one may be shorter than a division.
@@ -106,9 +107,9 @@ inline void CheckGridDivision(const int divisionsPerWholeNote)
     // A time at the measure's end (rounding of the measure search) is the next measure's line.
     if (into >= length && measure + 1 < MaximumMeasureCount)
         return {measure + 1, {}};
-    const long double steps = std::floor(std::min(into, length) * divisionsPerWholeNote);
-    if (!std::isfinite(steps) || steps >= static_cast<long double>(std::numeric_limits<std::int32_t>::max()))
-        throw std::out_of_range("Editor grid position exceeds the supported range.");
+    // A time past the int32 grid range of one measure (a measure years long) snaps to the last step that fits.
+    constexpr auto LastStep = static_cast<long double>(std::numeric_limits<std::int32_t>::max() - 1);
+    const long double steps = std::min(std::floor(std::min(into, length) * divisionsPerWholeNote), LastStep);
     const auto before = static_cast<std::int64_t>(steps);
     const Rational earlier{before, divisionsPerWholeNote};
     // The next grid position: the next step, or the measure line when the measure ends first.

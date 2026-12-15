@@ -46,14 +46,17 @@ namespace
         const std::string_view maker = metadata.makers.empty() ? std::string_view{} : metadata.makers.front().name;
         return *song / SongLayout::ChartFolder / SongLayout::FolderName(maker, metadata.name);
     }
-    // Creates the file and writes and flushes every byte. Returns the error to report when a byte did not reach
-    // the disk; the handle is closed on return, so the caller can remove the file.
-    std::optional<DWORD> WriteAndFlush(const fs::path &path, const std::string &bytes)
+    std::string SystemMessage(const DWORD error)
     {
-        const PhantomCore::UniqueHandle file{
-            CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)};
-        if (!file)
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+        return std::system_category().message(static_cast<int>(error));
+    }
+    CreationFailure WriteFailure(std::string detail)
+    {
+        return {Failure::WriteFailed, std::move(detail)};
+    }
+    // Writes and flushes every byte. Returns the error to report when a byte did not reach the disk.
+    std::optional<DWORD> WriteAndFlush(const PhantomCore::UniqueHandle &file, const std::string &bytes)
+    {
         DWORD count{};
         const bool writeSucceeded =
             WriteFile(file.Get(), bytes.data(), static_cast<DWORD>(bytes.size()), &count, nullptr);
@@ -65,16 +68,25 @@ namespace
             return std::nullopt;
         return written ? flushError : error;
     }
-    void WriteNewFile(const fs::path &path, const std::string &bytes)
+    // Creates the file and fills it, or returns why not. A file this call created and could not fill is removed;
+    // a file that was already there is left alone.
+    std::optional<CreationFailure> WriteNewFile(const fs::path &path, const std::string &bytes)
     {
         if (bytes.size() > (std::numeric_limits<DWORD>::max)())
-            throw std::length_error("The new chart exceeds the file writer's size range.");
-        if (const auto failed = WriteAndFlush(path, bytes))
+            return WriteFailure("The new chart exceeds the file writer's size range.");
+        std::optional<DWORD> failed;
         {
-            std::error_code ignored;
-            fs::remove(path, ignored); // Only the file created by this call.
-            throw std::system_error(static_cast<int>(*failed), std::system_category());
-        }
+            const PhantomCore::UniqueHandle file{
+                CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr)};
+            if (!file)
+                return WriteFailure(SystemMessage(GetLastError()));
+            failed = WriteAndFlush(file, bytes);
+        } // Closed here, so the file can be removed.
+        if (!failed)
+            return std::nullopt;
+        std::error_code ignored;
+        fs::remove(path, ignored); // Only the file created by this call.
+        return WriteFailure(SystemMessage(*failed));
     }
     // Removes what Create made when a later step fails: the YMP, then the folder, which is removed
     // non-recursively so unrelated files are never removed. Commit keeps both.
@@ -104,14 +116,6 @@ namespace
         bool folderCreated_{}, patternWritten_{}, committed_{};
     };
 } // namespace
-SongCatalogPattern Create(const fs::path &songsRoot, const SongCatalogEntry &song,
-                                 const PatternDocument &metadata)
-{
-    auto created = TryCreate(songsRoot, song, metadata);
-    if (auto *failure = std::get_if<CreationFailure>(&created))
-        throw Error(std::move(*failure));
-    return std::get<SongCatalogPattern>(std::move(created));
-}
 std::variant<SongCatalogPattern, CreationFailure> TryCreate(const fs::path &songsRoot, const SongCatalogEntry &song,
                                                             const PatternDocument &metadata)
 {
@@ -156,13 +160,22 @@ std::variant<SongCatalogPattern, CreationFailure> TryCreate(const fs::path &song
         return CreationFailure{Failure::InvalidMetadata, std::move(error->message)};
     SongCatalogPattern result{pattern.sourcePath, effects.sourcePath, pattern};
     CreationRollback rollback{folder, pattern.sourcePath};
-    fs::create_directories(folder.parent_path());
-    if (!fs::create_directory(folder))
+    std::error_code error;
+    fs::create_directories(folder.parent_path(), error);
+    if (error)
+        return WriteFailure(error.message());
+    if (!fs::create_directory(folder, error))
+    {
+        if (error)
+            return WriteFailure(error.message());
         return CreationFailure{Failure::ExistingFolder, "The chart set folder already exists."};
+    }
     rollback.FolderCreated();
-    WriteNewFile(pattern.sourcePath, patternText);
+    if (auto failed = WriteNewFile(pattern.sourcePath, patternText))
+        return std::move(*failed);
     rollback.PatternWritten();
-    WriteNewFile(effects.sourcePath, effectText);
+    if (auto failed = WriteNewFile(effects.sourcePath, effectText))
+        return std::move(*failed);
     rollback.Commit();
     return result;
 }

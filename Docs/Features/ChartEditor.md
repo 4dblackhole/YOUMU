@@ -576,9 +576,11 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - `Modes/<Mode>/`에 `IEditorMode` 구현과 문구 표를 만들고 factory에 잇는다. 도구 개수·그리기 모양·방향은 모드가 정하고
   `DrawChart`가 만든 좌표를 그 모드의 `EditScore`가 해석한다.
 - Metadata는 `DrawMetadata`(읽기만 하는 그림)와 `ShowMetadata`(양식의 칸·버튼)다. 모드는 엔진 노드·UiKit을 모른다.
-- `OpenDocument`는 파일 형식에 맞는 `IEditorDocument`를 돌려준다. 새 난이도를 지원하면 `NewDocument`(파일 없는 초안)와
-  `CreateDocument`(파일을 쓰고 그 파일을 여는 요청 반환)를 구현한다. 기본 구현은 둘 다 거부한다.
-- `AudioFiles`의 `Music` 키는 음악 파형/FFT용이고 나머지 키는 `AudioMarker.sound`와 대응하는 히트사운드다.
+- `OpenDocument`는 파일 형식에 맞는 `IEditorDocument`나 열지 못한 이유를 돌려준다(`EditorDocumentOpen`). 새 난이도를
+  지원하면 `NewDocument`(파일 없는 초안)와 `CreateDocument`(파일을 쓰고 그 파일을 여는 요청, 또는 `CreationFailure`)를
+  구현한다. 기본 구현은 둘 다 이유를 돌려주며 거부한다. 디스크가 쓰기를 거부하면 `Failure::WriteFailed`이고, 만든 것은 지운다.
+- `AudioFiles`는 파일 목록이나 목록을 만들지 못한 이유(YMM이 읽히지 않음)를 돌려준다. 이유는 status line에 뜨고 분석은 시작하지 않는다.
+  `Music` 키는 음악 파형/FFT용이고 나머지 키는 `AudioMarker.sound`와 대응하는 히트사운드다.
   Taiko cue ID는 플레이와 같고 사용자 표의 사운드는 `Chart.HitSound.<index>`다. 메타데이터 화면과 오디오 파일 해석은
   모드 소유이므로 YMM 경로를 강제하지 않는다.
 
