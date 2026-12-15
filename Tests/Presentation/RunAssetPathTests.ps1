@@ -1,17 +1,18 @@
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $testRoot = Join-Path $repoRoot ('build/asset-path-tests/' + $Configuration + '-' + [guid]::NewGuid().ToString('N'))
 $objects = Join-Path $testRoot 'obj'
 New-Item -ItemType Directory -Path $objects -Force | Out-Null
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $compiledExe = Join-Path $testRoot 'AssetPathTests.exe'
+$clientObjects = Get-ClientObjects $Configuration @('OptionSettings', 'Pch')
 Push-Location $repoRoot
 try {
     & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Chart /IYOUMU.Assets/Public `
         /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/AssetPathTests.cpp `
-        "build/obj/YOUMU.Client/x64/$Configuration/OptionSettings.obj" `
-        "build/obj/YOUMU.Client/x64/$Configuration/Pch.obj" "bin/x64/$Configuration/YOUMU.Assets.lib" `
+        @clientObjects "bin/x64/$Configuration/YOUMU.Assets.lib" `
         "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" `
         "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$objects/" "/Fe$compiledExe" /link /OPT:NOICF /OPT:NOREF `

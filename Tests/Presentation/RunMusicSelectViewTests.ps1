@@ -1,9 +1,10 @@
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $units = @('Pch', 'PlayOptionsPanel', 'PlayOptionsLayout', 'UiNameDialog', 'SongSelectRecords', 'SongRecordView', 'GameDataPaths', 'MusicSelectView', 'SongBrowserPanel', 'SongDeletionPrompt', 'SongInformationPanel', 'LaneKeyBeam', 'SongLibrary', 'SongPreviewController', 'ContinuingMusic', 'SongSearchBar', 'SongSelectBoard', 'SongSelectFooter', 'SongSelectRole', 'RecordLaunch', 'OsuImportButton', 'SongBackgroundPreview', 'ChartBackgroundCrossfade', 'ScreenImageRead', 'SongFilterPanel', 'RecordFilterPanel', 'SongFavoriteTabs', 'SongFavoritesPanel', 'SongSelectFavorites', 'SongListView', 'SongSelectInput', 'SongSelectMenu', 'SongContextMenu', 'EditorOsuImport', 'OsuImportValidation', 'OsuSongPlacement', 'OsuImportAlert', 'OsuImportPanel',
     'MusicSelectTexts', 'OptionsPanel', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsDisplayResolution', 'OptionsNumberBox', 'OptionsAudio', 'OptionsInput', 'UiAlert', 'PerformanceBand', 'ToastStack', 'UiModal', 'UiKit', 'UiTheme', 'OptionsDisplay', 'ModePresentation', 'OptionSettings', 'OptionTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog')
-$objects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration $units
 $libraries = @('Modes', 'Chart', 'Rhythm', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $testObjects = "build/obj/MusicSelectViewTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null

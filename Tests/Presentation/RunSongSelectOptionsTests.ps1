@@ -1,11 +1,11 @@
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 # Song select reaches the editor's and the play loader's code, so the whole Client is linked but its entry point.
 $project = [xml](Get-Content -LiteralPath 'Client/YOUMU.Client.vcxproj' -Raw)
 $sources = $project.Project.ItemGroup.ClCompile.Include | Where-Object { $_ }
-$objects = $sources | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) } | Where-Object { $_ -ne 'Main' } |
-    ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration @($sources | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) } | Where-Object { $_ -ne 'Main' })
 $libraries = @('Editor', 'Modes', 'Chart', 'Rhythm', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $testObjects = "build/obj/SongSelectOptionsTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
