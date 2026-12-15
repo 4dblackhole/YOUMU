@@ -74,8 +74,11 @@ void TaikoEditorMode::SelectTool(int value)
     hover_.reset();
     if (const auto *selected = Find(value))
     {
-        groupTools_[static_cast<std::size_t>(selected->group)] = value;
+        noteGroup_ = static_cast<std::size_t>(selected->group);
+        groupTools_.at(noteGroup_) = value;
     }
+    else if (std::ranges::find(SelectTools, value) != SelectTools.end())
+        selectTool_ = value;
     pending_.reset();
 }
 
@@ -117,7 +120,7 @@ std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, Music
     if (View(state).SeeksOnPlace())
         if (auto refused = state.Seek(state.Document().Timeline().Compile(p).count() / 1000.0))
             return refused;
-    if (tool_ == 0)
+    if (!PlacesNotes())
     {
         state.RequestRebuild();
         return std::nullopt;

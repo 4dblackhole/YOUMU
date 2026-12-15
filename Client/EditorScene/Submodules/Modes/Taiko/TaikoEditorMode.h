@@ -32,6 +32,8 @@ class TaikoEditorMode final : public IEditorMode
     void SelectTool(int) override;
     void HandleToolKeys(IEditorContext &, const PhantomCore::InputState &) override;
     bool HandleToolKey(IEditorContext &, std::uint16_t);
+    // The current tool: a note tool's ID, SelectToolId or InspectToolId.
+    [[nodiscard]] int CurrentTool() const noexcept { return tool_; }
     std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) override;
     std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
                                                    const PatternDocument &pattern) const override;
@@ -40,11 +42,6 @@ class TaikoEditorMode final : public IEditorMode
         return pending_.has_value();
     }
     bool CancelInteraction() noexcept override;
-    bool CancelPlacement() noexcept override
-    {
-        hover_.reset();
-        return std::exchange(pending_, std::nullopt).has_value();
-    }
     void TrackPointer(IEditorContext &state, PhantomCore::Point point) override;
     void EndSelectionDrag() noexcept override
     {
@@ -56,8 +53,6 @@ class TaikoEditorMode final : public IEditorMode
     {
         preview_.Draw(*this, canvas, state);
     }
-    [[nodiscard]] std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point, const TextCatalog &) const override;
-    void ChooseToolVariant(IEditorContext &, std::size_t group, std::size_t index) override;
     void ShowNotePanel(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog) override
     {
         notePanel_.Show(form, state, catalog);
@@ -84,7 +79,7 @@ class TaikoEditorMode final : public IEditorMode
     bool BeginScoreSelection(IEditorContext &, PhantomCore::Point) override;
     bool UpdateScoreSelection(IEditorContext &, PhantomCore::Point, bool released) override;
     std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point) override;
-    void ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
+    bool ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
     std::optional<int> PatternKey() const noexcept override;
     void DrawPatternNote(IEditorModeDrawing &, PhantomCore::Point center, float radius, int key) override;
     void DrawMetadata(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
@@ -172,6 +167,9 @@ class TaikoEditorMode final : public IEditorMode
     [[nodiscard]] static std::optional<Rational> TickStep(const PatternNote &head);
     // A long note's icon: its head at the left of place and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect place, int type, float radius);
+    // A tool's picture in place (a tool button, a variant, a kind in the Inspector): a long note's icon inset from the
+    // sides, otherwise its note in the middle. A big note's radius is larger.
+    void ToolArt(IEditorModeDrawing &, PhantomCore::Rect place, int tool, float radius);
     const std::filesystem::path &SkinImage(const SkinSetSelection &skin, std::wstring_view);
     std::uint64_t skinRevision_{};
     std::map<std::wstring, std::filesystem::path, std::less<>> skinImagePaths_;
@@ -218,7 +216,14 @@ class TaikoEditorMode final : public IEditorMode
     [[nodiscard]] bool Replacing(std::size_t id) const { return std::ranges::binary_search(replacing_, id); }
     // How strongly the placement and the notes it would replace show.
     static constexpr float PlacementAlpha = .6F, ReplacedAlpha = .3F;
-    int tool_{0};
+    // The current tool, and what each side keeps while the other is in use: the Q side's tool, the W side's group and
+    // each group's variant. Q and W return to them; a tool key picks within the current side.
+    int tool_{SelectToolId}, selectTool_{SelectToolId};
+    std::size_t noteGroup_{};
+    std::array<int, GroupCount> groupTools_{1, 3, 11, 15, 17};
+    [[nodiscard]] bool PlacesNotes() const noexcept { return Find(tool_) != nullptr; }
     void ActivateGroup(IEditorContext &, std::size_t);
-    std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
+    bool ActivateTool(IEditorContext &, std::size_t index);
+    void DrawToolButtons(IEditorModeDrawing &, IEditorContext &, PhantomCore::Rect panel);
+    void DrawToolOptions(IEditorModeDrawing &, IEditorContext &, PhantomCore::Rect panel, const TextCatalog &);
 };

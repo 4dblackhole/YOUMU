@@ -19,7 +19,7 @@
 // Places the common view lends a mode for one build, in frame coordinates.
 struct EditorModeAreas
 {
-    PhantomCore::Rect tools{0, editor_layout::BodyTop, editor_layout::SideWidth, editor_layout::ToolStripHeight};
+    PhantomCore::Rect tools{DefaultPlaces().tools};
     PhantomCore::Rect lane{DefaultPlaces().lane};
     // Where the lane's notes are: under their captions and over the waveform, which the common view draws over the
     // lane.
@@ -98,17 +98,6 @@ class IEditorModeDrawing
     [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
-// A tool's variants, which a right press on its button lists: the Compose tab shows them as an engine popup menu
-// under anchor (frame coordinates) and hands the chosen one back (IEditorMode::ChooseToolVariant).
-struct EditorToolMenu
-{
-    std::size_t group{};
-    PhantomCore::Rect anchor{};
-    std::vector<std::wstring> items;
-    // The variant that is the current tool; none while a tool of another group is.
-    std::optional<std::size_t> checked;
-};
-
 // What the score's strip shows (Score view), in the score's content units: the view's top and height, the content's
 // height, the middle of the cursor's row, one row's height (a wheel step on the strip), and whether the zoom can step
 // either way.
@@ -160,31 +149,15 @@ class IEditorMode : public IEditorAudioSource
     }
     virtual bool HasPendingPlacement() const noexcept = 0;
     virtual bool CancelInteraction() noexcept = 0;
-    // Ends only a long note being placed (opening a tool's variants); the note selection and drafts stay. True when
-    // one was.
-    virtual bool CancelPlacement() noexcept { return false; }
     // A tab or panel change cut a selection drag short.
     virtual void EndSelectionDrag() noexcept {}
-    // The tool strip: the mode draws its buttons into Areas().tools and presses them through Regions.
+    // The Tools panel (Areas().tools): the mode draws its two button strips, the current tool's name and its variants
+    // there (editor_layout's Tool sizes) and presses them through Regions. The common view owns the rows under them.
     virtual void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) = 0;
     // The realtime lane's or the score's content (EditorScoreState::View), in Areas().lane or Areas().score.
     virtual void DrawChart(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
     // The play screen at the cursor with an automatic performance, in Areas().body (1280x720); it takes no press.
     virtual void DrawPreview(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
-    // The variants of the tool button under point (frame coordinates, as the last DrawTools placed them); none when
-    // it has no variants. ChooseToolVariant makes item index of that menu the tool.
-    [[nodiscard]] virtual std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point point, const TextCatalog &catalog) const
-    {
-        static_cast<void>(point);
-        static_cast<void>(catalog);
-        return std::nullopt;
-    }
-    virtual void ChooseToolVariant(IEditorContext &state, std::size_t group, std::size_t index)
-    {
-        static_cast<void>(state);
-        static_cast<void>(group);
-        static_cast<void>(index);
-    }
     // The Inspector while it edits the notes, inside Areas().inspector: the mode lists its controls on a form the
     // editor keeps (the selected note's values, or what the notes are). ShowNotePanel runs when the document, the
     // selection, the layout or the language changed: it declares the form again when its rows changed or the form no
@@ -248,9 +221,11 @@ class IEditorMode : public IEditorAudioSource
     virtual void DrawPatternNote(IEditorModeDrawing &, PhantomCore::Point, float, int)
     {
     }
-    // Alt+click on the score or lane: add the note there to the selection or take it out (Explorer-style).
-    virtual void ToggleScoreNote(IEditorContext &, PhantomCore::Point)
+    // Ctrl+click on the score or lane: add the note there to the selection or take it out (Explorer-style). False
+    // while the current tool places notes: the press is then a placement.
+    virtual bool ToggleScoreNote(IEditorContext &, PhantomCore::Point)
     {
+        return false;
     }
     // Metadata: the mode draws what only reads (headings, files, previews) into each build and lists its controls on
     // a form the editor keeps. ShowMetadata runs when the document, the layout or the language changed:
