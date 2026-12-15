@@ -104,12 +104,28 @@ void EditorSurface::Image(const Rect r, const std::filesystem::path &path, const
         DrawImage(r, image, tint);
 }
 
-void EditorSurface::DrawImage(const Rect r, const ImageHandle image, const Color tint)
+void EditorSurface::TurnedImage(const Rect r, const std::filesystem::path &path, const Color tint,
+                                const std::uint8_t quarterTurns)
+{
+    if (const ImageHandle image = LeaseSkin(path))
+        DrawImage(r, image, tint, quarterTurns);
+}
+
+std::optional<Size> EditorSurface::SkinImageSize(const std::filesystem::path &path)
+{
+    // The lease is the redraw's, as for the image drawn with this size.
+    const ImageHandle image = LeaseSkin(path);
+    return image ? visuals_->GetImageSize(image) : std::nullopt;
+}
+
+void EditorSurface::DrawImage(const Rect r, const ImageHandle image, const Color tint, const std::uint8_t quarterTurns)
 {
     DrawPacket packet{};
     packet.bounds = ToNode(r);
     packet.color = tint;
-    packet.content = ImagePacket{image};
+    ImagePacket picture{image};
+    picture.quarterTurns = quarterTurns;
+    packet.content = picture;
     stage_.Visual().AddPacket(std::move(packet));
 }
 

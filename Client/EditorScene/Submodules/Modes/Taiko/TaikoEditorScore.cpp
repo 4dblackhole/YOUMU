@@ -193,6 +193,87 @@ void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int t
         canvas.Image(bounds, SkinImage(canvas.Skin(), big ? L"bigcircleoverlay" : L"noteoverlay"), faded(White));
 }
 
+namespace
+{
+    // The skin draws long notes for a vertical lane; the editor's lanes run across, so each part turns a quarter
+    // clockwise: the body's width lies across the lane and the tail's round end points away from the head.
+    constexpr std::uint8_t AcrossLane = 1;
+
+    // Buzz ticks are diamonds, the others dots.
+    std::wstring_view TickPicture(const int type) noexcept
+    {
+        return LookOf(type).buzz ? L"BuzzTickDiamond" : L"TickMarker";
+    }
+} // namespace
+
+float TaikoEditorMode::LongNoteParts(IEditorModeDrawing &canvas, const float from, const float to, const float y,
+                                     const int type, const float diameter, const bool tail, const float alpha)
+{
+    // As play joins them (GameplayNoteView): the body from the head's centre stretched to the end, its overlay over it,
+    // and the tail whose near edge is half a head before the end. Each part's size is the skin picture's at the scale
+    // that makes the head picture `diameter` wide; a canvas that reads no sizes keeps the Default Skin's proportions.
+    const bool big = LookOf(type).big;
+    const auto &skin = canvas.Skin();
+    const auto headSize = canvas.SkinImageSize(SkinImage(skin, big ? L"bignote" : L"note"));
+    const float scale = headSize && headSize->width > 0 ? diameter / headSize->width : 0;
+    const auto sized = [&](const std::filesystem::path &part) {
+        const auto size = scale > 0 ? canvas.SkinImageSize(part) : std::nullopt;
+        return size ? PhantomCore::Size{size->width * scale, size->height * scale} : PhantomCore::Size{diameter, diameter};
+    };
+    auto color = ColorOf(type);
+    color.alpha *= alpha;
+    const Color overlay{1, 1, 1, alpha};
+    const auto &body = SkinImage(skin, big ? L"BigLNBody" : L"LNBody");
+    const float across = sized(body).width;
+    if (to > from)
+    {
+        const Rect bounds{from, y - across * .5F, to - from, across};
+        canvas.TurnedImage(bounds, body, color, AcrossLane);
+        canvas.TurnedImage(bounds, SkinImage(skin, big ? L"BigLNBodyOverlay" : L"LNBodyOverlay"), overlay, AcrossLane);
+    }
+    if (!tail)
+        return across;
+    const auto &end = SkinImage(skin, big ? L"BigLNTail" : L"LNTail");
+    const auto size = sized(end);
+    // Turned, the picture's height lies along the lane and its width across it.
+    const Rect bounds{to - diameter * .5F, y - size.width * .5F, size.height, size.width};
+    canvas.TurnedImage(bounds, end, color, AcrossLane);
+    canvas.TurnedImage(bounds, SkinImage(skin, big ? L"BigLNTailOverlay" : L"LNTailOverlay"), overlay, AcrossLane);
+    return across;
+}
+
+PhantomCore::Size TaikoEditorMode::LongNoteTickSize(IEditorModeDrawing &canvas, const int type, const float diameter)
+{
+    // The picture's size against the head as in play; without sizes the Default Skin's tick, half a note. Across the
+    // lane lies the picture's width (it turns a quarter).
+    const auto &skin = canvas.Skin();
+    const auto headSize = canvas.SkinImageSize(SkinImage(skin, LookOf(type).big ? L"bignote" : L"note"));
+    const auto tickSize = canvas.SkinImageSize(SkinImage(skin, TickPicture(type)));
+    const bool known = headSize && tickSize && headSize->width > 0;
+    if (!known)
+        return {diameter * .5F, diameter * .5F};
+    const float scale = diameter / headSize->width;
+    return {tickSize->height * scale, tickSize->width * scale};
+}
+
+void TaikoEditorMode::LongNoteTick(IEditorModeDrawing &canvas, const float x, const float y, const int type,
+                                   const PhantomCore::Size size, const float alpha)
+{
+    canvas.TurnedImage({x - size.width * .5F, y - size.height * .5F, size.width, size.height},
+                       SkinImage(canvas.Skin(), TickPicture(type)), {1, 1, 1, alpha}, AcrossLane);
+}
+
+std::optional<Rational> TaikoEditorMode::TickStep(const PatternNote &head)
+{
+    if (!UsesTickDivision(head.keyType))
+        return std::nullopt;
+    std::vector<Diagnostic> diagnostics;
+    const auto division = ReadPositiveOption(head, TickDivision, 16, diagnostics);
+    if (!division)
+        return std::nullopt;
+    return Rational{1, static_cast<std::int64_t>(*division)};
+}
+
 void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect place, int type, float radius)
 {
     // Rolls, balloons and buzzes read as long notes: a body as thick as the lane's, with a round end.
