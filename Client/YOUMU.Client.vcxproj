@@ -243,6 +243,7 @@
     <ClCompile Include="EditorScene\Submodules\EditorPreviewPlay.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeRowOrder.cpp" />
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeSplit.cpp" />
     <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorChangeMarks.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp" />

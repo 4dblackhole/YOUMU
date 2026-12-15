@@ -9,6 +9,7 @@
 #include <cmath>
 #include <iostream>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <vector>
 #include <Windows.h>
@@ -155,16 +156,20 @@ void TestEditorMenu()
     auto *bar = Find(screen.canvas.Root(), "Editor.MenuBar");
     auto *file = Find(screen.canvas.Root(), "Editor.Menu.File");
     auto *edit = Find(screen.canvas.Root(), "Editor.Menu.Edit");
+    auto *viewMenu = Find(screen.canvas.Root(), "Editor.Menu.View");
     auto *title = Find(screen.canvas.Root(), "Editor.Document.Title");
     auto *pattern = Find(screen.canvas.Root(), "Editor.Document.Pattern");
     auto *unsaved = Find(screen.canvas.Root(), "Editor.Document.Unsaved");
     if (!bar || !file || !edit)
         throw std::runtime_error("Editor menu nodes are missing.");
+    if (viewMenu == nullptr)
+        throw std::runtime_error("Editor menu nodes are missing.");
     if (!title || !pattern || !unsaved)
         throw std::runtime_error("Editor document nodes are missing.");
     const auto text = [](const Visual2DNode *node) { return std::wstring(node->GetComponent<TextVisualComponent>()->Text()); };
     Check(!menu.IsOpen() && screen.canvas.Overlays().OpenCount() == 0, "Menus must start closed.");
-    Check(text(file) == L"File" && text(edit) == L"Edit", "Menu captions remain English when explanations use Korean.");
+    Check(text(file) == L"File" && text(edit) == L"Edit" && text(viewMenu) == L"View",
+          "Menu captions remain English when explanations use Korean.");
     Check(!unsaved->IsVisible() && text(title) == L"Feathered Horizon" && text(pattern) == L"[Easy]",
           "The bar names the document and its difficulty apart.");
     menu.Show(document, true);
@@ -174,14 +179,16 @@ void TestEditorMenu()
     Check(text(file) == L"File" && text(edit) == L"Edit" && !unsaved->IsVisible(),
           "The bar shows the language and the saved state again.");
 
-    // The tabs stand between Edit and the document's names; a press on another tab names it, a locked one nothing.
+    // The tabs stand between View and the document's names; a press on another tab names it, a locked one nothing.
     const auto tab = [](const wchar_t *caption, const bool enabled) { return Tab{caption, 60, enabled}; };
     menu.ShowTabs({tab(L"Compose", true), tab(L"Audio", true), tab(L"Metadata", false)}, 0);
     screen.canvas.Update(0.0);
     auto &tabs = *menu.Tabs();
     const Rect tabsBounds = tabs.BoundsInCanvas(), editBounds = edit->BoundsInCanvas();
-    Check(tabsBounds.x > editBounds.x + editBounds.width && title->BoundsInCanvas().x > tabsBounds.x + tabsBounds.width,
-          "The tabs stand between Edit and the title.");
+    const Rect viewBounds = viewMenu->BoundsInCanvas();
+    Check(std::abs(viewBounds.x - editBounds.x - editBounds.width) < .01F, "View stands right after Edit.");
+    Check(tabsBounds.x > viewBounds.x + viewBounds.width && title->BoundsInCanvas().x > tabsBounds.x + tabsBounds.width,
+          "The tabs stand between View and the title.");
     auto &group = *tabs.GetComponent<TabGroupComponent>();
     screen.Click(CenterOf(*group.TabNode(1)));
     Check(screen.tabs == std::vector<std::size_t>{1} && screen.chosen.empty(), "A press on a tab names it once.");
@@ -203,6 +210,18 @@ void TestEditorMenu()
     const std::array editActions{EditorMenuAction::Undo, EditorMenuAction::Redo, EditorMenuAction::Copy,
                                  EditorMenuAction::Paste, EditorMenuAction::PasteWithBlanks,
                                  EditorMenuAction::FindReplace};
+    struct MenuRows
+    {
+        EditorMenu menu;
+        Visual2DNode *button;
+        std::span<const char *const> keys;
+        std::span<const EditorMenuAction> actions;
+    };
+    const std::array viewKeys{"Editor.menuResetLayout"};
+    const std::array viewActions{EditorMenuAction::ResetLayout};
+    const std::array menus{MenuRows{EditorMenu::File, file, fileKeys, fileActions},
+                           MenuRows{EditorMenu::Edit, edit, editKeys, editActions},
+                           MenuRows{EditorMenu::View, viewMenu, viewKeys, viewActions}};
     for (const Size viewport : {Size{1920, 1080}, {1280, 720}, {900, 720}, {2560, 1080}, {3840, 1080}})
     {
         screen.canvas.SetViewportSize(viewport);
@@ -215,26 +234,25 @@ void TestEditorMenu()
                   std::abs(bounds.y + bounds.height - 360 * frame.scale) < .01F,
               "Menu must span the top edge of the editor frame.");
         Check(std::abs(bounds.height - EditorMenuBar::Height * frame.scale) < .01F, "The bar is Height high.");
-        for (const EditorMenu which : {EditorMenu::File, EditorMenu::Edit})
+        for (const MenuRows &which : menus)
         {
-            const bool fileMenu = which == EditorMenu::File;
-            const std::size_t count = fileMenu ? fileActions.size() : editActions.size();
-            for (std::size_t i = 0; i < count; ++i)
+            for (std::size_t i = 0; i < which.actions.size(); ++i)
             {
-                screen.Click(CenterOf(fileMenu ? *file : *edit));
-                Check(menu.IsOpen() && screen.chosen.empty(), "A click on File or Edit opens its menu without an action.");
+                screen.Click(CenterOf(*which.button));
+                Check(menu.IsOpen() && screen.chosen.empty(),
+                      "A click on a menu's caption opens it without an action.");
                 screen.Idle();
                 Check(menu.IsOpen(), "An open menu stays open between events.");
                 Visual2DNode *list = menu.OpenList();
                 Check(list != nullptr, "The open menu has its list.");
                 // The rows in order; the menu's own captions in the current language.
-                const std::wstring caption(texts.Get(fileMenu ? fileKeys[i] : editKeys[i]));
+                const std::wstring caption(texts.Get(which.keys[i]));
                 const Visual2DNode *row = list != nullptr ? RowOf(*list, caption) : nullptr;
                 Check(row != nullptr, "Each item has its row.");
                 if (row == nullptr)
                     continue;
                 screen.Click(CenterOf(*row));
-                Check(screen.chosen.size() == 1 && screen.chosen.front() == (fileMenu ? fileActions[i] : editActions[i]),
+                Check(screen.chosen.size() == 1 && screen.chosen.front() == which.actions[i],
                       "Each row names its own action.");
                 Check(!menu.IsOpen(), "A chosen row closes the menu.");
                 screen.Idle();
@@ -307,7 +325,7 @@ void TestEditorMenu()
     const auto began = std::chrono::steady_clock::now();
     for (int round = 0; round < 200; ++round)
     {
-        menu.Toggle(round % 2 == 0 ? EditorMenu::File : EditorMenu::Edit, round % 4 < 2);
+        menu.Toggle(menus.at(static_cast<std::size_t>(round % 3)).menu, round % 4 < 2);
         screen.Idle();
         menu.Close();
         screen.Idle();

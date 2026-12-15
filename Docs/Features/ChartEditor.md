@@ -12,7 +12,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
 | 줄 | y | 높이 | 내용(왼쪽부터) |
 | --- | --- | --- | --- |
-| 메뉴 줄 | 0 | 36 | File·Edit, 화면 탭(Compose·Audio·Metadata), 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점, 모드 표시 |
+| 메뉴 줄 | 0 | 36 | File·Edit·View, 화면 탭(Compose·Audio·Metadata), 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점, 모드 표시 |
 | 본문 | 36 | 608 | 고른 화면 탭 |
 | 재생 줄 | 644 | 32 | 보기 탭(Realtime·Score), 재생/일시정지, 첫 노트·마지막 노트로 이동(Z·X와 같음), 현재 시각, 재생 속도, Metronome, 타임라인, 곡 길이 |
 | 아래 줄 | 676 | 44 | Back, 상태 문구(입력 오류·화면 구성 오류), Save(새 난이도는 Create) |
@@ -26,7 +26,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   그 시각으로 정확히 옮기고 다시 정수로 보인다. 타임라인 손잡이는 범위(채보 끝, 재생이 연 음악 길이)가
   바뀌면 다시 놓인다.
 - Curves·Find가 열린 동안 막(`Editor.DialogScrim`)이 셸과 탭의 엔진 컨트롤 위에 서서 화면 전체를 어둡게 하고 그 아래의 누르기를
-  받는다. 대화상자는 막 위의 자기 그림 층에 그리고 그 입력칸은 막 위로 올라간다. Alt+F·F10·Alt+E는 메뉴를 열지 않는다
+  받는다. 대화상자는 막 위의 자기 그림 층에 그리고 그 입력칸은 막 위로 올라간다. Alt+F·F10·Alt+E·Alt+V는 메뉴를 열지 않는다
   (대화상자가 엔진 대화상자로 옮기기 전까지).
 - 저장(Create 포함)에 성공하면 화면 가운데를 가로지르는 반투명 검은 띠(`EditorSavedBand`, 높이 96)에 `Saved`와 YMP 파일 이름을
   보인다. 2초 뒤 0.3초 동안 흐려지며 사라지고, 보이거나 흐려지는 중에 다시 저장하면 처음부터다.
@@ -36,7 +36,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
 ### Compose
 
-자리는 `editor_layout::RealtimePlaces`·`ScorePlaces`가 정한다(1280×720, 경계 높이 H = 360).
+자리는 `editor_layout::RealtimePlaces`·`ScorePlaces`가 정한다(1280×720, 경계 위 높이 H, 기본 360).
 
 | 자리 | Realtime | Score |
 | --- | --- | --- |
@@ -51,6 +51,20 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 | 띠 | 없음 | 오른쪽 끝 24. 스크롤 막대, 그 아래 확대 `+`·`−`(24×24) |
 
 - 넓은 화면에서는 가운데(Preview 열, 시간축, 악보)만 넓어진다.
+- 경계(Realtime): Preview 아래의 가로선(36 + H). 선 위아래 4px를 누르고 끌면 H가 8px 단위로 240–396 사이에서 바로 바뀐다.
+  남는 높이는 효과 영역만 받고 레인(96)·재생 줄·아래 줄과 가로 자리는 그대로다. 가운데 손잡이(80×4, 흰 테두리 60%)는 평소
+  `#8FA6C8`, 포인터가 올라가면 brand, 끄는 동안 금빛이고 그동안 금빛 선(2)이 화면을 가로지른다.
+
+  | H | Preview 그림 | 효과 영역 | 목록 행 |
+  | --- | --- | --- | --- |
+  | 240 (최소) | 427×240 | 252 | 11 |
+  | 360 (기본) | 640×360 | 132 | 5 |
+  | 396 (최대) | 704×396 | 96 | 3 |
+
+  - 떼면 그 H로 정하고 Option.ini `[Editor] SplitHeight`에 저장한다(끄는 동안은 저장하지 않는다). 모든 채보에 같다.
+  - 두 번 누르면 360. `View` → `Reset layout`은 H 360과 기본 행 순서로 함께 되돌린다.
+  - Esc, 창 밖에서 떼기, 보기·탭 바꾸기, 에디터 닫기는 끌기를 취소하고 정해 둔 H로 돌아간다.
+  - Score에는 경계가 없고 H는 그대로 남아 Realtime으로 돌아오면 끌어 둔 크기다.
 - Tools: 왼쪽 끝에 세로 막대 두 줄(44 + 52, 단추 높이 44). 그 옆 칸(192)에 도구 이름, 변형 한 줄, Beat(글·분할·입력칸·
   슬라이더), Line break(Score에서만 켜짐), 선택 구간 글(`2 · 0/1 → 3 · 0/1 · 24 notes`, 끈 구간이 있을 때만). 막대·이름·변형은
   모드가 그리는 그림이고 나머지는 엔진 컨트롤이며 뗄 때 실행한다. 단추 5개(220)는 H가 가장 낮을 때(240)도 막대 안에 든다.
@@ -94,7 +108,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   눈금을 누르면 그 행을 고르고 그 변경을 고른다(현재 시각은 그대로). 그래프의 점·칩도 같다.
 - 행 순서: 효과 행의 위부터의 순서는 플레이어의 것이다(Option.ini `[Editor] RowOrder`, 모든 채보에 같음). 줄 머리의 순서와 변경 띠에서
   위에 그리는 행을 정한다. 묶음 행 안의 줄 순서는 바뀌지 않는다. 바꾸는 방법은 셋이고, 바뀌면 바로 저장한다.
-  행 순서와 Preview 스위치는 `EditorLayoutSetting` 한 곳이 함께 저장한다(한 번 바뀌면 한 번 저장). 실패하면 상태 줄과 로그에 적고
+  경계 높이·행 순서·Preview 스위치는 `EditorLayoutSetting` 한 곳이 함께 저장한다(한 번 바뀌면 한 번 저장). 실패하면 상태 줄과 로그에 적고
   바뀐 것은 에디터를 닫을 때까지 그대로 쓰며, 다시 바뀌기 전에는 저장을 되풀이하지 않는다.
   - 끌기: 머리 왼쪽의 손잡이(폭 16, 점 2×3)를 4px 넘게 끌면 그 행의 사본(흰 바탕, 코발트 테두리 2, 행 이름)이 포인터를 따라오고
     놓일 틈에 금빛 선(2)이 보인다. 원래 자리의 머리는 흐리게(30%) 보인다. 다른 행은 놓을 때만 움직인다. 줄 머리 밖에서 놓기, 창 밖에서 떼기, Esc, 보기·탭 바꾸기, 에디터 닫기는 취소다.
@@ -385,7 +399,7 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 
 | 키·조작 | 동작 |
 | --- | --- |
-| Alt+F, F10 / Alt+E | File / Edit 메뉴(열린 메뉴면 닫음). 첫 항목을 가리키고 열린다. ↑/↓로 고르고 Enter로 실행 |
+| Alt+F, F10 / Alt+E / Alt+V | File / Edit / View 메뉴(열린 메뉴면 닫음). 첫 항목을 가리키고 열린다. ↑/↓로 고르고 Enter로 실행 |
 | Ctrl+S | 저장(새 난이도는 Create) |
 | Ctrl+Z / Ctrl+Y, Ctrl+Shift+Z | Undo / Redo |
 | Ctrl+C / Ctrl+V / Ctrl+Shift+V | 복사 / 붙여넣기 / 공백 포함 붙여넣기 |
@@ -399,14 +413,15 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 | 휠 | Score·Realtime·Audio에서 Beat 한 눈금씩 이동. 효과 목록 위에서는 목록 넘기기, Score 띠 위에서는 한 줄 스크롤 |
 | Ctrl+휠 | Realtime 눈금자·레인 위에서 Beat 분모 ±1(위 = 잘게, 1–1024에서 멈춤), Score 확대 |
 | Alt+↑/↓ | Realtime에서 고른 효과 행을 위/아래로(행 순서) |
-| Esc | 메뉴·창 닫기 → 행 끌기 취소 → 선택·배치 취소 → Inspector를 노트로 → Back 순으로 하나만 |
+| Esc | 메뉴·창 닫기 → 행·경계 끌기 취소 → 선택·배치 취소 → Inspector를 노트로 → Back 순으로 하나만 |
 
 메뉴:
 
 - File: Save, 현재 YMM·YMP·YME 각각의 폴더 열기. Edit: Undo·Redo·Copy·Paste·공백 포함 붙여넣기·Find / Replace.
+  View: Reset layout(경계 H 360, 기본 행 순서).
 - 에디터 Canvas의 엔진 팝업 메뉴다(Windows 네이티브 메뉴가 아님). 항목 오른쪽 끝에 단축키를 보인다.
 - 메뉴가 열린 동안 뒤쪽 입력(키·누르기·휠)을 막는다. 바깥 누르기(왼쪽·오른쪽)나 Esc는 메뉴만 닫는다.
-- 열린 메뉴에서 ←/→로 다른 메뉴로 옮기지 않는다. Esc로 닫고 Alt+F / Alt+E로 연다. ↑는 첫 항목에서 멈춘다.
+- 열린 메뉴에서 ←/→로 다른 메뉴로 옮기지 않는다. Esc로 닫고 Alt+F / Alt+E / Alt+V로 연다. ↑는 첫 항목에서 멈춘다.
 - 다른 메뉴가 열린 채 Ctrl 단축키를 누르면 메뉴를 닫고 그 단축키를 실행한다.
 
 도구:
@@ -486,7 +501,7 @@ Beat 눈금:
 
 ```text
 EditorScene                     조립 흐름만
-  EditorLayoutSetting           에디터가 바꾸는 배치(효과 행 순서, Preview 스위치)를 Option.ini에서 읽어 주고 바뀌면 함께 한 번 저장
+  EditorLayoutSetting           에디터가 바꾸는 배치(경계 높이, 효과 행 순서, Preview 스위치)를 Option.ini에서 읽어 주고 바뀌면 함께 한 번 저장
   EditorWorkspace               문서·모드·worker 연결·재생 객체를 단독 소유, 공통 편집 상태
     EditorRevisions             바뀐 부분(EditorChange)마다 번호. 변경 함수가 자기 부분만 올림
     IEditorMode                 도구/배치/그리기/좌표/히트사운드 정책
@@ -502,7 +517,7 @@ EditorScene                     조립 흐름만
     EditorSurface               함께 다시 그리는 그림 하나(노드 하나): 그림, 누름 영역, 그림 lease, 글 캐시. 모드에 주는 그리기 계약의 구현
     EditorStage                 한 빌드의 그림(EditorVisual)과 누름 영역. 나중에 더한 영역이 위
     EditorShell                 메뉴 줄·재생 줄·아래 줄(Back·상태 문구·Save)·저장 띠(EditorSavedBand, 저장 수가 늘면 보임). 부분마다 자기 번호가 바뀔 때만 노드를 고침
-      EditorMenuBar             File·Edit 버튼과 엔진 팝업 메뉴, 화면 탭, 문서 이름. 고른 의도와 탭만 돌려줌, 문서·모드·Scene을 모름
+      EditorMenuBar             File·Edit·View 버튼과 엔진 팝업 메뉴, 화면 탭, 문서 이름. 고른 의도와 탭만 돌려줌, 문서·모드·Scene을 모름
       EditorTransport           재생 줄: 보기 탭·재생·이동·시각·속도·Metronome·타임라인·길이
     EditorShellView             셸 버튼의 명령(EditorShellCommands)·배속 걸음·박자 분할 슬라이더
     EditorCurvesDialog / EditorFindDialog
@@ -515,6 +530,8 @@ EditorScene                     조립 흐름만
           EditorComposeChannels 시간축 그림(눈금자·그래프·파형·잘린 구간·구간 선택)
           EditorComposeRowOrder 행 순서 바꾸기(손잡이 끌기·머리 메뉴·Alt+↑/↓). 순서는 EditorWorkspace가 갖고
                                 EditorLayoutSetting이 Option.ini와 맞춘다
+          EditorComposeSplit    경계 끌기·두 번 눌러 360·손잡이 모습. 높이는 EditorView가 갖고(끄는 중의 값과 정한 값)
+                                EditorLayoutSetting이 정한 값만 Option.ini와 맞춘다
           EditorLaneHead        레인 머리(노트 수, Spacing)
           EditorPreviewPane     플레이 화면 1280×720을 줄여 잘라 내는 노드 자리, 그 안의 BG와 GameplayGearView
             EditorPreviewPlay   Preview의 플레이 세션: 작업 스레드에서 다시 만들기, 에디터 시각으로 옮기기

@@ -1834,6 +1834,222 @@ namespace
         std::cout << std::format("Editor row order passed ({:.2f} s for 100 moves, drops and menus).", seconds) << std::endl;
     }
 
+    // The divider under Preview (L6): a drag moves it by 8-pixel steps between 240 and 396 and everything below follows
+    // at once; the release settles it and only a settled height is saved. Escape, a release missed away from the
+    // window, another view or tab put the settled height back; the Score view keeps it. A double press gives 360, and
+    // View → Reset layout gives 360 and the default rows' order.
+    void TestSplit(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                   AudioSystem &audio, const TextCatalog &texts, const BuiltInAssets &assets)
+    {
+        namespace layout = editor_layout;
+        const auto frame = [&] { return view.Update({0, 0, 1, input, audio, {}}); };
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        state.SetRowOrder(EditorRowOrder{});
+        view.SetSplitHeight(DefaultEditorSplitHeight);
+        view.Build();
+        const auto px = [](const float value) { return static_cast<int>(value * 1.5F); };
+        const float middleX = view.FrameLayout().width * .5F;
+        const auto dividerY = [&] { return layout::BodyTop + static_cast<float>(view.SplitHeight()); };
+        // Presses ten seconds apart, so none is the second of a double click unless asked.
+        std::int64_t ticks = 1'000'000'000;
+        constexpr std::int64_t Frequency = 10'000'000, Apart = 100'000'000;
+        const auto pressAfter = [&](const float y, const std::int64_t after) {
+            ticks += after;
+            InputStateTestAccess::ClickAt(input, px(middleX), px(y), ticks, Frequency);
+            static_cast<void>(frame());
+        };
+        const auto press = [&](const float y) { pressAfter(y, Apart); };
+        const auto hold = [&](const float y) {
+            InputStateTestAccess::Hold(input, px(middleX), px(y));
+            static_cast<void>(frame());
+        };
+        const auto release = [&](const float y) {
+            InputStateTestAccess::Release(input, px(middleX), px(y));
+            static_cast<void>(frame());
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(frame());
+        };
+        // The heads form's marks before the row ghost's five: the line, the ring, the grip at rest, hovered, dragged.
+        const auto mark = [&](const std::size_t fromEnd) -> const Visual2DNode & {
+            const auto &children = FindNode(canvas.Root(), "Compose.Heads")->Children();
+            return *children[children.size() - fromEnd];
+        };
+        // The tab's one state (what a pointer shape would follow) and the marks that show it.
+        using Look = EditorComposeTab::SplitState;
+        const auto &compose = static_cast<const EditorComposeTab &>(view.TabOf(EditorTab::Compose));
+        const auto looks = [&](const Look look) {
+            const bool rest = mark(8).IsVisible() == (look == Look::Rest) && compose.Split() == look;
+            const bool hovered = mark(7).IsVisible() == (look == Look::Hovered);
+            const bool line = mark(10).IsVisible() == (look == Look::Dragged);
+            const bool dragged = mark(6).IsVisible() == (look == Look::Dragged) && line;
+            const bool ring = mark(9).IsVisible();
+            const bool calm = rest && hovered;
+            return calm && dragged && ring;
+        };
+        // The grip and the press area sit on the line at 36 + H, the grip in the middle (Canvas Y up).
+        const auto onLine = [&] {
+            const Rect grip = mark(8).BoundsInCanvas(), dragged = mark(6).BoundsInCanvas();
+            const float middle = 360 - dividerY();
+            const bool across = std::abs(grip.x + grip.width * .5F) < .5F;
+            const bool centred = across && std::abs(grip.y + grip.height * .5F - middle) < .5F;
+            const bool size = std::abs(grip.width - layout::SplitGripWidth) < .5F;
+            const bool together = std::abs(dragged.y - grip.y) < .5F;
+            const bool ruler = std::abs(view.Places().ruler.y - dividerY()) < .5F;
+            const bool placed = centred && size;
+            return placed && together && ruler;
+        };
+        Check(looks(Look::Rest) && onLine(), "At rest the grip is blue-grey on the line at 36 + 360.");
+        InputStateTestAccess::Reset(input);
+        InputStateTestAccess::Move(input, px(middleX), px(dividerY() + 3));
+        static_cast<void>(frame());
+        Check(looks(Look::Hovered), "The pointer within 4 of the line makes the grip brand.");
+        InputStateTestAccess::Move(input, px(middleX), px(dividerY() + 6));
+        static_cast<void>(frame());
+        Check(looks(Look::Rest), "Further away it rests again.");
+
+        // A drag: 8-pixel steps at once, clamped at 240 and 396, nothing settled until the release.
+        press(dividerY() + 2);
+        Check(looks(Look::Dragged), "A press on the divider makes the grip sun with a line across.");
+        const float pressY = dividerY() + 2;
+        const std::vector<std::pair<float, int>> steps{{3.F, 360},    {5.F, 368},   {29.F, 392},  {-33.F, 328},
+                                                        {-300.F, 240}, {250.F, 396}, {-77.F, 280}};
+        for (const auto &[travel, expected] : steps)
+        {
+            hold(pressY + travel);
+            Check(view.SplitHeight() == expected && view.SettledSplitHeight() == DefaultEditorSplitHeight && onLine(),
+                  std::format("A drag of {} shows {} at once and settles nothing.", travel, expected).c_str());
+        }
+        Check(looks(Look::Dragged), "The grip stays sun through the drag.");
+        release(pressY - 77);
+        Check(view.SettledSplitHeight() == 280 && view.SplitHeight() == 280 && onLine(), "The release settles 280.");
+        Check(!mark(6).IsVisible() && !mark(10).IsVisible(), "After the release the grip is not sun any more.");
+
+        // What puts the settled height back: Escape, a release missed away from the window, Score, another tab.
+        const auto cancels = [&](const std::string &how, const std::function<void()> &cancel) {
+            press(dividerY());
+            hold(dividerY() + 40);
+            Check(view.SplitHeight() == 320, (how + ": the drag shows 320 first.").c_str());
+            cancel();
+            Check(view.SplitHeight() == 280 && view.SettledSplitHeight() == 280, (how + " puts 280 back.").c_str());
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(frame());
+            hold(dividerY() + 80);
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(frame());
+            Check(view.SplitHeight() == 280, (how + ": the pointer moves nothing afterwards.").c_str());
+        };
+        cancels("Escape", [&] {
+            InputStateTestAccess::Hold(input, px(middleX), px(dividerY() + 40));
+            InputStateTestAccess::Hold(input, VK_ESCAPE);
+            static_cast<void>(frame());
+        });
+        cancels("A missed release", [&] {
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(frame());
+        });
+        cancels("Score", [&] {
+            state.SetRealtime(false);
+            view.Build();
+            state.SetRealtime(true);
+            view.Build();
+        });
+        cancels("Another tab", [&] {
+            state.SelectTab(EditorTab::Audio);
+            view.Build();
+            state.SelectTab(EditorTab::Compose);
+            view.Build();
+        });
+        // Score keeps H.
+        state.SetRealtime(false);
+        view.Build();
+        Check(view.SplitHeight() == 280, "Score keeps the height.");
+        state.SetRealtime(true);
+        view.Build();
+        Check(view.SplitHeight() == 280 && onLine(), "Realtime after Score shows the height dragged before.");
+
+        // A double press gives 360; two presses apart do not.
+        press(dividerY());
+        release(dividerY());
+        press(dividerY());
+        release(dividerY());
+        Check(view.SettledSplitHeight() == 280, "Two presses apart change nothing.");
+        press(dividerY());
+        release(dividerY());
+        pressAfter(dividerY(), Frequency / 5);
+        release(dividerY());
+        Check(view.SettledSplitHeight() == DefaultEditorSplitHeight && onLine(), "A double press gives 360.");
+
+        // View → Reset layout (Alt+V, then its first item) gives 360 and the default order.
+        view.SetSplitHeight(MinEditorSplitHeight);
+        static_cast<void>(state.MoveRow(EditorPanel::Zones, 0));
+        view.Build();
+        InputStateTestAccess::Chord(input, VK_LMENU, 'V');
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 1, "Alt+V opens the View menu.");
+        InputStateTestAccess::EditKey(input, VK_RETURN);
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        Check(view.SettledSplitHeight() == DefaultEditorSplitHeight && state.RowOrder() == EditorRowOrder{} &&
+                  canvas.Overlays().OpenCount() == 0,
+              "Reset layout gives 360 and the default rows' order.");
+
+        // Saved when settled, not while dragged; the next editor opens with it.
+        {
+            const ScopedTestFolder folder(std::filesystem::absolute("build/fixtures"), L"EditorSplit");
+            const auto path = folder.Path() / L"Option.ini";
+            OptionSettings options(path, assets);
+            EditorLayoutSetting setting(options, texts);
+            setting.Open(state, view);
+            Check(view.SettledSplitHeight() == DefaultEditorSplitHeight, "A new Option.ini opens 360.");
+            press(dividerY());
+            hold(dividerY() - 80);
+            setting.Save(state, view);
+            Check(!std::filesystem::exists(path), "A divider being dragged is not saved.");
+            release(dividerY());
+            setting.Save(state, view);
+            OptionSettings reloaded(path, assets);
+            Check(!reloaded.Load() && reloaded.Values().editor.splitHeight == 280, "The settled 280 is saved.");
+            view.SetSplitHeight(DefaultEditorSplitHeight);
+            EditorLayoutSetting reopened(reloaded, texts);
+            reopened.Open(state, view);
+            Check(view.SettledSplitHeight() == 280, "The next editor opens with 280.");
+            view.SetSplitHeight(DefaultEditorSplitHeight);
+        }
+
+        // Stress: 1000 drags from the minimum to the maximum and back keep the node count and the frame time.
+        view.Build();
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        const std::size_t nodes = NodeCount(canvas.Root());
+        press(dividerY());
+        const float startY = dividerY();
+        double slowest = 0;
+        const auto started = std::chrono::steady_clock::now();
+        for (int round = 0; round < 1000; ++round)
+        {
+            const auto before = std::chrono::steady_clock::now();
+            hold(startY + (round % 2 == 0 ? -200.0F : 200.0F));
+            slowest = std::max(
+                slowest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count());
+            Check(view.SplitHeight() == (round % 2 == 0 ? MinEditorSplitHeight : MaxEditorSplitHeight),
+                  "Each step lands on an end.");
+        }
+        const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        release(startY);
+        view.Build();
+        Check(view.SettledSplitHeight() == DefaultEditorSplitHeight && NodeCount(canvas.Root()) == nodes,
+              "1000 drags between the ends keep the node count and settle where released.");
+        Check(seconds < 30, "1000 drags between the ends stay quick.");
+        std::cout
+            << std::format(
+                   "Editor divider passed ({:.2f} s for 1000 drags between 240 and 396, slowest frame {:.1f} ms).",
+                   seconds, slowest)
+            << std::endl;
+    }
+
     // Bundle rows (L5), Speed and Zones: a line per kind, one of them the target. A press on another line's empty place
     // only makes it the target; a press on the target's adds a change of its kind at that Beat tick and selects it; +
     // adds the target's kind; choosing a change (its tick on the strip) makes its line the target; Overall is never the
@@ -2786,6 +3002,7 @@ int main(int argc, char** argv)
         TestEffectRows(*canvas, view, state, input, audio, texts);
         TestBundleRows(*canvas, view, state, input, audio, texts);
         TestRowOrder(*canvas, view, state, input, audio, texts, assets);
+        TestSplit(*canvas, view, state, input, audio, texts, assets);
         TestNoteInspector(*canvas, view, state, input, audio, texts);
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {
