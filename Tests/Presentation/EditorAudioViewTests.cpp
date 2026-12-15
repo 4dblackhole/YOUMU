@@ -1139,10 +1139,12 @@ namespace
                 throw std::runtime_error("The Inspector has the button.");
             PressNode(canvas, view, input, audio, *button);
         };
-        Check(!inspector->IsVisible() && state.Row() == EditorPanel::Timing,
-              "Compose opens on the notes with Timing chosen.");
+        const std::wstring notesCaption(texts.Get("Editor.channelNotes"));
+        Check(NodeWithText(*inspector, "Label", notesCaption) != nullptr && state.Row() == EditorPanel::Timing,
+              "Compose opens on the notes, counted in the Inspector, with Timing chosen.");
         pressHead(EditorPanel::Volume);
-        Check(state.Panel() == EditorPanel::Volume && state.Row() == EditorPanel::Volume && inspector->IsVisible(),
+        Check(state.Panel() == EditorPanel::Volume && state.Row() == EditorPanel::Volume &&
+                  NodeWithText(*inspector, "Label", notesCaption) == nullptr,
               "A press on a head chooses the row and shows its form.");
         pressHead(EditorPanel::Volume);
         Check(state.Panel() == EditorPanel::Volume, "Another press keeps the chosen row.");
@@ -1291,7 +1293,8 @@ namespace
 
         // A press on the lane gives the Inspector to the notes and keeps the chosen row; Delete then acts on notes.
         pressAt(places.lane.x + places.lane.width - 40, places.lane.y + 50);
-        Check(!state.InspectedRow() && state.Row() == EditorPanel::Timing && !inspector->IsVisible(),
+        Check(!state.InspectedRow() && state.Row() == EditorPanel::Timing &&
+                  NodeWithText(*inspector, "Label", notesCaption) != nullptr,
               "A press on the lane goes back to the notes and keeps the row.");
 
         // Every row's form at once, three hundred times: the nodes come back to the same count.
