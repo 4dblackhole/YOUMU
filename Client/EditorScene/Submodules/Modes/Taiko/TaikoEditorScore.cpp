@@ -39,6 +39,15 @@ void TaikoEditorMode::DrawChart(IEditorModeCanvas &canvas, const IEditorContext 
     View(state).Draw(*this, canvas, state, catalog);
 }
 
+std::optional<Point> TaikoEditorMode::PickPoint(const IEditorContext &state, const Point point) const
+{
+    const auto &view = View(state);
+    const auto area = view.EditArea(areas_);
+    if (!area || !area->Contains(point))
+        return std::nullopt;
+    return view.PickPoint(areas_, point);
+}
+
 const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(const IEditorContext &state, Point point) const
 {
     const auto nearest = std::ranges::min_element(noteHits_, {}, [point](const NoteHit &n)
@@ -49,11 +58,15 @@ const TaikoEditorMode::NoteHit *TaikoEditorMode::NoteHitAt(const IEditorContext 
     return &*nearest;
 }
 
-std::optional<std::size_t> TaikoEditorMode::NoteAt(const IEditorContext &state, Point point) const
+std::optional<std::size_t> TaikoEditorMode::NoteAt(const IEditorContext &state, const Point point) const
 {
-    if (const auto *hit = NoteHitAt(state, point))
+    const auto picked = PickPoint(state, point);
+    if (!picked)
+        return std::nullopt;
+    if (const auto *hit = NoteHitAt(state, *picked))
         return hit->order;
-    const auto body = std::ranges::find_if(bodyHits_, [point](const auto &hit) { return hit.bounds.Contains(point); });
+    const auto body =
+        std::ranges::find_if(bodyHits_, [&picked](const auto &hit) { return hit.bounds.Contains(*picked); });
     if (body != bodyHits_.end())
         return body->order;
     return std::nullopt;
@@ -61,11 +74,10 @@ std::optional<std::size_t> TaikoEditorMode::NoteAt(const IEditorContext &state, 
 
 std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point point, bool erase)
 {
-    auto &view = View(state);
-    const auto area = view.EditArea(areas_);
-    if (!area || !area->Contains(point))
+    const auto picked = PickPoint(state, point);
+    if (!picked)
         return std::nullopt;
-    const auto *nearest = NoteHitAt(state, point);
+    const auto *nearest = NoteHitAt(state, *picked);
     const bool hitsNote = nearest != nullptr;
     if (erase || tool_ == 0)
     {
@@ -85,7 +97,7 @@ std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point
         if (erase)
             return std::nullopt;
         const auto body =
-            std::ranges::find_if(bodyHits_, [point](const auto &hit) { return hit.bounds.Contains(point); });
+            std::ranges::find_if(bodyHits_, [&picked](const auto &hit) { return hit.bounds.Contains(*picked); });
         if (body != bodyHits_.end())
         {
             inspector_.Select(state.Document(), body->order);
@@ -98,7 +110,7 @@ std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point
             state.RequestRebuild();
         state.SelectNotes({});
     }
-    if (const auto p = view.PlacePosition(point))
+    if (const auto p = View(state).PlacePosition(point))
         return PlaceNote(state, *p);
     return std::nullopt;
 }
@@ -159,7 +171,7 @@ void TaikoEditorMode::Circle(IEditorModeDrawing &canvas, float x, float y, int t
     const auto look = LookOf(type);
     const bool custom = look.focus;
     const bool big = look.big;
-    const auto color = LaneColor(look.hue);
+    const auto color = ColorOf(type);
     const auto file = type == static_cast<int>(TaikoNoteType::Balloon)    ? L"Balloon"
                       : type == static_cast<int>(TaikoNoteType::DengDeng) ? L"DengDeng"
                       : big                                               ? L"bignote"
@@ -177,9 +189,7 @@ void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect button, int 
     // Rolls, balloons and buzzes read as long notes: a body as thick as the lane's, with a round end.
     const float y = button.y + 22, headX = button.x + 6 + radius, endX = button.x + button.width - 6;
     const float thickness = radius * 1.5F;
-    const auto look = LookOf(type);
-    const auto body = !look.buzz ? Gold : look.hue == NoteHue::Kat ? Kat : Don;
-    canvas.Box({headX, y - thickness * .5F, endX - headX, thickness}, body, thickness * .5F);
+    canvas.Box({headX, y - thickness * .5F, endX - headX, thickness}, ColorOf(type), thickness * .5F);
     Circle(canvas, headX, y, type, radius);
 }
 

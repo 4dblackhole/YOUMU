@@ -174,8 +174,8 @@ namespace
         screen.State().SelectTab(EditorTab::Compose);
         screen.State().SetRealtime(true);
         screen.PressSave();
-        constexpr float Middle = editor_layout::ChannelTop(editor_layout::Channel::ScrollSpeed) +
-                                 editor_layout::ChannelHeight(editor_layout::Channel::ScrollSpeed) * .5F;
+        constexpr float Middle = editor_layout::ChannelTop(editor_layout::Channel::Volume) +
+                                 editor_layout::ChannelHeight(editor_layout::Channel::Volume) * .5F;
         static_assert(Middle > 312 && Middle < 408, "The channel head lies under the band.");
         screen.PressAt(80, static_cast<int>(Middle));
         Check(screen.Shown() && screen.State().Panel().has_value(), "A press on the band opens the channel under it.");

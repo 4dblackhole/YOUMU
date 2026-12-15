@@ -14,6 +14,11 @@ class TaikoRealtimeView final : public TaikoComposeView
     {
         return areas.lane;
     }
+    [[nodiscard]] PhantomCore::Point PickPoint(const EditorModeAreas &areas,
+                                               PhantomCore::Point point) const noexcept override
+    {
+        return {point.x, areas.laneNotes.y + areas.laneNotes.height * .5F};
+    }
     [[nodiscard]] float HitRadius() const noexcept override;
     [[nodiscard]] std::optional<MusicalPosition> PlacePosition(PhantomCore::Point point) const override;
     [[nodiscard]] std::optional<MusicalPosition> DragPosition(PhantomCore::Point point) const override

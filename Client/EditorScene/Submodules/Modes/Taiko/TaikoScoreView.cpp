@@ -143,7 +143,7 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeCanvas &canvas, cons
             canvas.Box({point->x - radius - 4, point->y - radius - 4, (radius + 4) * 2, (radius + 4) * 2},
                        ui_colors::theme::Sun, radius + 4);
         canvas.Box({point->x - radius - 1, point->y - radius - 1, (radius + 1) * 2, (radius + 1) * 2}, White, radius + 1);
-        canvas.Box({point->x - radius + 1, point->y - radius + 1, (radius - 1) * 2, (radius - 1) * 2}, ScoreColor(visual),
+        canvas.Box({point->x - radius + 1, point->y - radius + 1, (radius - 1) * 2, (radius - 1) * 2}, ColorOf(visual),
                    radius - 1);
         if (n.keyType == static_cast<int>(TaikoNoteType::Buzz))
             canvas.Box({point->x - radius * .2F, point->y - radius * .55F, radius * .4F, radius * 1.1F}, White, 1);
@@ -171,7 +171,7 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeCanvas &canvas
             continue;
         const float radius = IsBig(head->keyType) ? bigRadius_ : normalRadius_;
         const float thickness = radius * 2 * .82F;
-        const auto color = ScoreColor(TaikoEditorMode::VisualTool(*head));
+        const auto color = ColorOf(TaikoEditorMode::VisualTool(*head));
         for (auto m = head->position.measure; m <= n.position.measure; ++m)
         {
             const auto *cell = CellAt(m);

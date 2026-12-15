@@ -112,9 +112,9 @@ class UiTheme final
         PhantomCore::ButtonStyle headColumn, headColumnOpen, headCaption;
         PhantomCore::ControlTextStyle headValue, rulerPosition;
         PhantomCore::Color headMark, headRule;
-        // The lane head over its cobalt picture: the column closed and open, the caption, the note count, the Spacing
-        // caption, the −/+ steps and the spacing.
-        PhantomCore::ButtonStyle laneColumn, laneColumnOpen, laneCaption, laneStep;
+        // The lane head over its cobalt picture: the caption, the note count, the Spacing caption, the −/+ steps and
+        // the spacing.
+        PhantomCore::ButtonStyle laneCaption, laneStep;
         PhantomCore::ControlTextStyle laneValue, laneSpacingCaption, laneSpacing;
         // The Zones head's row names and their On/Off states, the rows' colours (Syncopation, Highlight, bar lines) and
         // the head's fill under them.
