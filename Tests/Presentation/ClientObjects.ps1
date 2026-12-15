@@ -54,8 +54,9 @@ function Find-ClientObjectChanges([string]$ObjectPath, [string]$Key, $ReadGroups
     return ,$changed
 }
 
+# Configuration is whatever the runner accepted (Debug, Release, QA): the runner's own parameter is the one list of configurations.
 function Get-ClientObjects {
-    param([Parameter(Mandatory)][ValidateSet('Debug', 'Release')][string]$Configuration, [Parameter(Mandatory)][string[]]$Units)
+    param([Parameter(Mandatory)][string]$Configuration, [Parameter(Mandatory)][string[]]$Units)
     $directory = "build/obj/YOUMU.Client/x64/$Configuration"
     $paths = @($Units | ForEach-Object { "$directory/$_.obj" })
     $fullDirectory = [IO.Path]::GetFullPath((Join-Path $script:ClientObjectRoot $directory))
