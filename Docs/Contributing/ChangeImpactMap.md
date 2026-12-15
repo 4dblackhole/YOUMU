@@ -95,13 +95,13 @@
 | --- | --- | --- |
 | 조립·모드/문서 교체 | EditorScene, EditorWorkspace, `Modes/`, `Chart/Editing/IEditorDocument` | EditorModeTests |
 | 바뀐 부분 번호·양식·그린 영역 | EditorRevisions, EditorForm, EditorFieldEdit, EditorTextFields, EditorStage | EditorFoundationTests, EditorModeTests, EditorAudioViewTests |
-| 모드 양식(Metadata) | `Modes/IEditorModeForm`, EditorModeForm, EditorForm, `Tabs/EditorFormTab`, `Tabs/EditorMetadataTab`, `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorFoundationTests, EditorModeTests, NewDifficultyTests |
+| 모드 양식(Metadata, 노트 Inspector) | `Modes/IEditorModeForm`, EditorModeForm, EditorForm, `Tabs/EditorFormTab`, `Tabs/EditorMetadataTab`, `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorFoundationTests, EditorModeTests, NewDifficultyTests |
 | 목록 창(Chart by) | `Presentation/UiListDialog`, EditableList.h, EditorListWindow.cpp, `Modes/IEditorContext`(EditList), `Modes/Taiko/TaikoEditorMetadata.cpp` | EditorListTests |
 | 셸(메뉴 줄·화면 탭·재생 줄·아래 줄·박자 분할) | EditorShell, EditorMenuBar, EditorTransport, EditorShellView.cpp, EditorInput.cpp, `UiTheme::Editor`·`Transport` | EditorFoundationTests, EditorMenuTests, EditorAudioViewTests, NewDifficultyTests |
 | 화면 배치·Compose 효과 행·목록·Inspector·Preview 자리 | EditorLayout, EditorView, EditorSurface, EditorShellView.cpp, `Tabs/`, `Tabs/Channels/`, EditorCurvesDialog.cpp, `Modes/Taiko`, `UiTheme::Compose` | EditorModeTests, EditorAudioViewTests, EditorFoundationTests |
 | 저장 띠 | EditorSavedBand, EditorShell(ShowSaved), EditorWorkspace(Saves), `Presentation/NoticeFade.h`(개별 오프셋 알림과 함께 씀) | EditorSavedBandTests, TestNoticeFade |
 | 메뉴·선택·붙여넣기·찾기/바꾸기·대화상자 | EditorMenuBar, EditorInput.cpp, EditorSelection.cpp, EditorClipboard.cpp, EditorFindReplace, EditorAlerts.cpp | EditorMenuTests, EditorModeTests, EditorAudioViewTests, ChartEditorTests |
-| 노트·타이밍·효과 편집·Undo/Redo·저장 | TaikoEditorNoteInspector, EditorForms, `Chart/Editing/ChartEditor`, `Chart/Utility/IntervalIndex` | ChartEditorTests, ChartReviewRegressionTests, EditorModeTests, PerformanceRegressionTests |
+| 노트·타이밍·효과 편집·Undo/Redo·저장 | TaikoEditorNoteInspector(초안·Apply), TaikoEditorNotePanel(칸), EditorForms, `Chart/Editing/ChartEditor`, `Chart/Utility/IntervalIndex` | ChartEditorTests, ChartReviewRegressionTests, EditorModeTests, PerformanceRegressionTests |
 | 파형·FFT·배속·offset·메트로놈 | EditorAnalysisController, EditorSpectrumCache, `Tabs/EditorAudioTab`(도구 줄 `Tabs/EditorAudioControls`, `Tabs/EditorFormTab`), EditorPlayback, EditorMetronome, `YOUMU.Editor/Audio` | EditorAudioAnalysisTests, EditorAudioAnalysisIntegrationTests, EditorAudioViewTests, EditorMetronomeTests, EditorPlaybackTests |
 | YMM/YMP/YME 문법·효과·타이밍 | `Chart/Parsing`, `Chart/Model`, `Chart/Timing`, `Chart/Automation` | ChartParserTests, YmeEffectsTests, ChartEditorTests |
 

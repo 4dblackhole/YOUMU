@@ -97,13 +97,12 @@ class EditorWorkspace final : public IEditorContext
         return request_;
     }
     [[nodiscard]] std::optional<EditError> PlaceNote(MusicalPosition position);
-    [[nodiscard]] std::pair<double, double> TimelineRangeMilliseconds() const;
+    [[nodiscard]] std::pair<double, double> TimelineRangeMilliseconds() const override;
     // Whether the song has a background sound to play and analyse: a Music file that is not known to be unreadable.
     [[nodiscard]] bool HasMusic() const;
     [[nodiscard]] RhythmTime ChartEnd() const;
     std::optional<EditError> Seek(double milliseconds) override;
     [[nodiscard]] std::uint64_t Seeks() const noexcept override { return seeks_; }
-    [[nodiscard]] double TimelineEndMilliseconds() const override { return TimelineRangeMilliseconds().second; }
     void ChartViewMoved() noexcept override { Changed(EditorChange::Score); }
     double TimeMilliseconds() const noexcept override
     {

@@ -182,6 +182,8 @@ bool EditorView::Update(const UpdateContext &context)
         // The editor reads the wheel itself (UpdateTimelineNavigation); its controls take none.
         static_cast<void>(RouteInput(input, 0.0F));
         ProcessActions();
+        if (typedIn && !menuWasOpen)
+            CurrentTab().UpdateTypingKeys(input);
         if (auto rejected = fields_.Update(ActionContext()))
             state_->SetStatus(*rejected);
         UpdateForms();

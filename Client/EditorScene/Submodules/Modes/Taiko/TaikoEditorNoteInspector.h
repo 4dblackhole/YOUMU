@@ -4,39 +4,40 @@
 #include <optional>
 #include <string>
 
-// Owns only the selected stable ID and an unapplied property draft. The
-// document owns source notes; no rule/gameplay object is retained by the UI.
+// The one note the Inspector edits: its stable ID and an unapplied property draft. The document owns the note; no
+// rule/gameplay object is retained by the UI.
 class TaikoEditorNoteInspector final
 {
   public:
+    // Starts a draft of the note with this ID (a tail's is its head's); its partner comes with it.
     void Select(const IEditorDocument &, std::size_t);
-    bool Clear() noexcept;
-    bool IsSelected(std::size_t id) const noexcept;
-    void Draw(IEditorModeCanvas &, IEditorContext &, const TextCatalog &);
+    void Clear() noexcept;
+    // The note as the document has it now; null while none is selected or it is gone. A draft nothing was changed in
+    // follows the document.
+    [[nodiscard]] const EditorNoteSelection *Read(const IEditorDocument &);
     // Writes the draft to the selected note; returns why the draft or the document refused it, or nothing.
     [[nodiscard]] std::optional<EditError> Apply(IEditorContext &);
+    // Puts the note's own values back in the draft.
+    void Revert() { draft_ = original_; }
     struct Draft
     {
         int tool{};
         // UI measures are one-based; beat fractions use the YMP whole-note unit.
         std::string startMeasure, startBeat, endMeasure, endBeat;
+        // An empty hit count leaves it to the length (AutoHitCount).
         std::string hitCount, tickDivision, hitSound;
+        [[nodiscard]] bool operator==(const Draft &) const = default;
     };
-    Draft &Form() noexcept
-    {
-        draftChanged_ = true;
-        return draft_;
-    }
+    [[nodiscard]] Draft &Form() noexcept { return draft_; }
+    [[nodiscard]] const Draft &Original() const noexcept { return original_; }
 
   private:
-    void Refresh(const IEditorDocument &);
-    void Field(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, float y,
-               std::wstring_view label, std::string &value, float x, float width);
-    void PositionFields(IEditorModeCanvas &, IEditorContext &, const TextCatalog &, const PhantomCore::Rect &body,
-                        float y, std::wstring_view label, std::string &measure, std::string &beat);
     std::optional<EditorNoteSelection> selected_;
-    // The document revision the selection was last read at; none makes the next Refresh read it again.
+    // The document revision the note was last read at; none makes the next Read read it again.
     std::optional<std::uint64_t> revision_;
-    Draft draft_;
-    bool draftChanged_{};
+    Draft draft_, original_;
 };
+
+inline constexpr int MaximumNoteCount = 1024;
+// The hits a counted note asks for when its file names none: twelve to a whole note, at least one.
+[[nodiscard]] std::size_t AutoHitCount(const MusicalTimeline &timeline, MusicalPosition begin, MusicalPosition end);

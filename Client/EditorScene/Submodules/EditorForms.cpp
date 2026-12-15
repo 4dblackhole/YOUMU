@@ -1,4 +1,6 @@
 #include "EditorForms.h"
+#include "EditorNodes.h"
+#include "EditorSupport.h"
 #include "EditorValueParsing.h"
 #include <algorithm>
 
@@ -16,8 +18,8 @@ void EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
         draft.selection = command.Type();
         draft.startMeasure = std::to_string(command.position.measure + 1);
         draft.startFraction = Fraction(command.position.fraction);
-        draft.beginValue = std::to_string(command.beginValue);
-        draft.endValue = std::to_string(command.endValue);
+        draft.beginValue = editor_ui::Utf8(editor_nodes::NumberText(command.beginValue));
+        draft.endValue = editor_ui::Utf8(editor_nodes::NumberText(command.endValue));
         if (definition->value == EditorEffectValue::Toggle)
             draft.beginValue = draft.endValue = command.endValue >= .5 ? "1" : "0";
         if (definition->hasAudioBus)

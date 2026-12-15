@@ -61,8 +61,7 @@ std::variant<GameplayLaunchRequest, CreationFailure> TaikoEditorMode::CreateDocu
 
 bool TaikoEditorMode::CancelInteraction() noexcept
 {
-    const bool hadSelection = inspector_.Clear();
-    const bool hadInteraction = pending_.has_value() || hadSelection || selectionDrag_.has_value();
+    const bool hadInteraction = pending_.has_value() || selectionDrag_.has_value();
     selectionDrag_.reset();
     pending_.reset();
     return hadInteraction;
@@ -96,6 +95,19 @@ std::optional<MusicalPosition> TaikoEditorMode::FindRefusedNote(const IEditorDoc
     return std::nullopt;
 }
 
+void TaikoEditorMode::SelectNoteAt(IEditorContext &state, const MusicalPosition position)
+{
+    std::vector<const CompiledPatternNote *> found;
+    state.Document().NotesInMeasures(position.measure, position.measure + 1, found);
+    const auto head = std::ranges::find_if(found, [position](const CompiledPatternNote *note) {
+        return note->note.position == position && note->note.actionType != LongNoteTailAction;
+    });
+    if (head == found.end())
+        return;
+    const std::array ids{(*head)->note.sourceOrder};
+    state.SelectNotes(ids);
+}
+
 std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
 {
     // Realtime selection and placement keep the cursor and second-click grid fixed.
@@ -126,6 +138,7 @@ std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, Music
             if (auto refused = state.AddNote(begin, noteId, end, ExtraData(*selected), replaced))
                 return refused;
             pending_.reset();
+            SelectNoteAt(state, begin);
         }
     }
     else
@@ -139,6 +152,8 @@ std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, Music
             if (auto refused = state.AddNote(p, noteId, {}, {}, replaced))
                 return refused;
         }
+        // The placed note, or the same one already there, is the one the Inspector edits.
+        SelectNoteAt(state, p);
     }
     state.RequestRebuild();
     return std::nullopt;

@@ -25,6 +25,7 @@ class EditorForm final
     using Id = EditorFormId;
     using Toggle = std::function<void(const EditorActionContext &, bool on)>;
     using Choose = std::function<void(const EditorActionContext &, std::size_t index)>;
+    using Step = IEditorModeForm::Step;
     // What an action of the form meant: whether it was one of its nodes', and why a field's commit refused its text.
     struct Answer
     {
@@ -69,6 +70,17 @@ class EditorForm final
     // A field hidden while typed in is left: what was typed commits at the next Update.
     void SetVisible(Id id, bool visible);
     void SetEnabled(Id id, bool enabled);
+    // What an empty field shows while it is not typed in, and what ↑ and ↓ make of its text (StepTyped).
+    void SetPlaceholder(Id id, const std::wstring &text);
+    void SetStep(Id id, Step step);
+    // A field's text as it stands, committed or not; empty for another control.
+    [[nodiscard]] std::wstring Typed(Id id) const;
+    // Until the next Reset: typed runs after the user changed a field's text (typing, a step, Escape), submitted when
+    // Enter ended the typing in a field and its commit took the text.
+    void OnTyped(EditorAction typed) { typed_ = std::move(typed); }
+    void OnSubmitted(EditorAction submitted) { submitted_ = std::move(submitted); }
+    // ↑ (by 1) or ↓ (by -1) in the field being typed in; nothing when that field has no step.
+    void StepTyped(int by);
     // A button's look (play and pause, a value that marks a change).
     void SetLook(Id id, const PhantomCore::ButtonStyle &look);
     void Place(Id id, PhantomCore::Rect rect);
@@ -93,6 +105,7 @@ class EditorForm final
     {
         EditorFieldCommit commit;
         EditorFieldEdit edit;
+        Step step;
     };
     using Command = std::variant<std::monostate, FieldCommand, EditorAction, Toggle, Choose>;
     struct Item
@@ -143,6 +156,7 @@ class EditorForm final
     [[nodiscard]] Answer Run(std::size_t index, const Choose &choose, const PhantomCore::Action &action,
                              const EditorActionContext &context);
     [[nodiscard]] PhantomCore::TextFont LabelFont(const PhantomCore::TextFontSet &fonts, std::wstring_view text) const;
+    static void Notify(const EditorAction &listener, const EditorActionContext &context);
     // Commits a field's typed text; the commit may declare the form again, so the field is found again by id after it.
     [[nodiscard]] std::optional<std::string> CommitField(Id id, const EditorActionContext &context);
 
@@ -150,6 +164,7 @@ class EditorForm final
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> parent_; // Owned by the Canvas (see the constructor).
     std::vector<Item> items_;
     std::vector<Pending> pending_;
+    EditorAction typed_, submitted_;
     std::uint64_t generation_{};
 
   public:
