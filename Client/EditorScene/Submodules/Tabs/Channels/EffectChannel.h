@@ -1,51 +1,86 @@
 #pragma once
 #include "ComposeChannel.h"
+#include <cstdint>
+#include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
-// A channel whose panel lists YME rows (automation commands or hit sound changes) above the effect form.
-// The panel is the same for every such channel; the hooks below give each channel's kinds, list and bus row.
+// An effect row whose list holds YME rows (automation commands or hit sound changes) and whose Inspector form edits
+// them. Both are the same for every such row; the hooks below give each its kinds, its list and its bus row.
 class EffectChannel : public ComposeChannel
 {
   public:
-    void DrawPanel(PhantomCore::Rect body) final;
+    void DrawList(PhantomCore::Rect list) final;
+    [[nodiscard]] std::size_t ListSize() const final { return ListedRows().size(); }
+    void ShowPanel(EditorForm &form, PhantomCore::Rect body) final;
 
   protected:
     using ComposeChannel::ComposeChannel;
 
     // The kinds the form edits here, in the order of the type buttons.
     [[nodiscard]] virtual std::vector<EditorEffectSelection> Kinds() const;
-    // Whether the form's selection is one of this channel's kinds.
+    // Whether the form's selection is one of this row's kinds.
     [[nodiscard]] virtual bool Holds(const EditorEffectSelection &selection) const;
-    // Whether an effect list row (commands, then hit sound changes) belongs to this channel.
+    // Whether an effect list row (commands, then hit sound changes) belongs here.
     [[nodiscard]] virtual bool Lists(std::size_t row) const;
-    // The list's second column: its width, its caption and a command's cell.
-    [[nodiscard]] virtual float KindColumnWidth() const noexcept { return 104; }
-    [[nodiscard]] virtual std::string_view KindColumnKey() const noexcept { return "Editor.type"; }
+    // A command's kind in the list.
     [[nodiscard]] virtual std::wstring KindCell(const EffectCommand &command) const;
-    // A row under the type buttons that picks the audio bus (DrawBusRow); none by default.
-    [[nodiscard]] virtual bool ChoosesBus() const noexcept { return false; }
-    virtual void DrawBusRow(PhantomCore::Rect row) { static_cast<void>(row); }
+    // Declares the row at cell.y that picks the audio bus and returns the control that shows it (ShowBus); none by
+    // default.
+    [[nodiscard]] virtual std::optional<EditorForm::Id> DeclareBus(EditorForm &form, PhantomCore::Rect body,
+                                                                   float y) const
+    {
+        static_cast<void>(form);
+        static_cast<void>(body);
+        static_cast<void>(y);
+        return std::nullopt;
+    }
+    virtual void ShowBus(EditorForm &form, EditorForm::Id bus) const
+    {
+        static_cast<void>(form);
+        static_cast<void>(bus);
+    }
 
     // choices: the mode's sound choices, which name a hit sound target.
     [[nodiscard]] std::wstring EffectLabel(const EditorEffectSelection &,
                                            std::span<const EditorSoundChoice> choices) const;
 
   private:
-    // The panel's steps: the form's shape decides the list's height; the list, then the form under it.
-    struct FormShape;
-    [[nodiscard]] FormShape ShapeOf(const std::vector<EditorEffectSelection> &types) const;
-    // Draws the visible rows of this channel's list; returns how many of all its rows are selected.
-    // choices: the mode's sound choices, asked once for the whole panel.
-    [[nodiscard]] std::size_t DrawRows(PhantomCore::Rect body, std::span<const std::size_t> rows, std::size_t visibleRows,
-                                       std::span<const EditorSoundChoice> choices);
-    void DrawTypeSelector(PhantomCore::Rect row, const std::vector<EditorEffectSelection> &types, const FormShape &,
-                          std::span<const EditorSoundChoice> choices);
-    // Start position and value, Exclude, the Area switch and the Area's end with its curve.
-    void DrawFormFields(PhantomCore::Rect body, float formTop, const FormShape &);
-    // Run from the panel's controls with the view's context (EditorActionContext).
+    // Which controls the form has: a change of any declares it again.
+    struct PanelShape
+    {
+        std::uint64_t texts{};
+        std::size_t kinds{};
+        // How the value is edited; none for a mode without sound choices, whose rows can only be deleted.
+        bool editable{}, sound{}, toggle{}, exclude{};
+        // The kind may run over an Area, and the draft does.
+        bool areaSwitch{}, area{};
+        [[nodiscard]] friend bool operator==(const PanelShape &, const PanelShape &) = default;
+    };
+    struct Panel
+    {
+        PanelShape shape;
+        std::optional<EditorForm::Id> kinds, bus, toggle, value, area, excluded, endValue, curve;
+        PositionFields start;
+        std::optional<PositionFields> end;
+        std::vector<EditorForm::Id> presets;
+        PanelActions actions;
+    };
+    [[nodiscard]] std::vector<std::size_t> ListedRows() const;
+    [[nodiscard]] ListRow ReadRow(std::size_t row, std::span<const EditorSoundChoice> choices) const;
+    [[nodiscard]] PanelShape ShapeOf(const std::vector<EditorEffectSelection> &kinds) const;
+    [[nodiscard]] Panel Declare(EditorForm &form, PhantomCore::Rect body, const PanelShape &shape,
+                                const std::vector<EditorEffectSelection> &kinds) const;
+    // The controls of one row or a few of the panel at y; each returns where the next row starts.
+    [[nodiscard]] float DeclareValue(EditorForm &form, PhantomCore::Rect body, float y, Panel &panel) const;
+    [[nodiscard]] float DeclareExclude(EditorForm &form, PhantomCore::Rect body, float y, Panel &panel) const;
+    void DeclareArea(EditorForm &form, PhantomCore::Rect body, float y, Panel &panel) const;
+    void ShowValues(EditorForm &form, const Panel &panel, const std::vector<EditorEffectSelection> &kinds) const;
+    void ShowExclude(EditorForm &form, const Panel &panel) const;
+    // Run from the panel's and the list's controls with the view's context (EditorActionContext).
     static void SelectEffectRow(const EditorActionContext &, std::size_t);
     static void SelectEffectType(EditorWorkspace &, const EditorEffectSelection &);
-    void DrawExcludeChips(PhantomCore::Rect row);
-    void DrawCurveRow(PhantomCore::Rect row);
+
+    std::optional<Panel> panel_;
 };

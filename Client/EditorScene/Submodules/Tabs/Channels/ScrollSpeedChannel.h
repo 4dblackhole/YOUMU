@@ -6,9 +6,9 @@ class ScrollSpeedChannel final : public EffectChannel
 {
   public:
     ScrollSpeedChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
-        : EffectChannel(view, state, texts, editor_layout::Channel::ScrollSpeed, L"sliders", "Editor.channelScrollSpeed")
+        : EffectChannel(view, state, texts, editor_layout::Channel::ScrollSpeed, "Editor.channelScrollSpeed")
     {
     }
     [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
-    void DrawLane(const ComposeLane &lane) override;
+    void DrawGraph(const ComposeGraph &graph) override;
 };

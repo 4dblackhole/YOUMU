@@ -15,7 +15,7 @@ struct TaikoEditorTextSet
     std::wstring_view hits;
     std::wstring_view tickInterval;
     std::wstring_view beats;
-    std::wstring_view noteInfo, selectNoteHelp, startPosition, endPosition, hitCount, tickDivision, hitSound, apply,
+    std::wstring_view noteInfo, startPosition, endPosition, hitCount, tickDivision, hitSound, apply,
         resetDraft, tickCount;
     std::wstring_view measure, beatPosition;
 };

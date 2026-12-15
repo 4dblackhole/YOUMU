@@ -1,13 +1,12 @@
 #pragma once
 #include "EditorFindReplace.h"
 #include "Presentation/LiveWindow.h"
+#include "App/EditorLayoutSettings.h"
 #include "EditorLayout.h"
 #include "EditorShell.h"
-#include "EditorStage.h"
 #include "EditorSupport.h"
-#include "EditorTextCache.h"
+#include "EditorSurface.h"
 #include "EditorTextFields.h"
-#include "EditorVisual.h"
 #include "EditorWorkspace.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiListDialog.h"
@@ -21,25 +20,14 @@
 #include <span>
 #include <vector>
 
-// Text placement for the editor's own captions. Rectangles are frame
-// coordinates; the text is centred vertically in its rectangle.
-struct EditorTextStyle
-{
-    float size{14};
-    PhantomCore::Color color{editor_ui::Ink};
-    PhantomCore::TextAlignment alignment{PhantomCore::TextAlignment::Leading};
-    std::uint16_t weight{700};
-    bool number{};
-};
-
 // The editor's screen: the shell (EditorShell: menu bar, tab bar, footer), the modals (alert, Curves, Find/Replace)
 // and the order of one frame. The page under the tab bar belongs to the current IEditorTab.
 class EditorView final : public IEditorModeCanvas
 {
   public:
-    // The layers above the surface (1): fields, the shell's bars (3, EditorShell), the dialog scrim, the dialog's
-    // surface and its fields while it is open.
-    static constexpr std::int32_t FieldsZ = 2, DialogScrimZ = 4, DialogSurfaceZ = 5, DialogFieldsZ = 6;
+    // The layers: the surface and over it the parts a tab draws on surfaces of their own (1), fields, the shell's bars
+    // (3, EditorShell), the dialog scrim, the dialog's surface and its fields while it is open.
+    static constexpr std::int32_t PartsZ = 1, FieldsZ = 2, DialogScrimZ = 4, DialogSurfaceZ = 5, DialogFieldsZ = 6;
     // skin, theme: the game client's, which outlive every Scene and the views they own.
     EditorView(PhantomCore::ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
                const SkinSetSelection &skin, const UiTheme &theme);
@@ -61,16 +49,38 @@ class EditorView final : public IEditorModeCanvas
     // Frame and drawing primitives shared with the tabs (frame coordinates).
     [[nodiscard]] PhantomCore::Rect ToNode(PhantomCore::Rect) const noexcept;
     [[nodiscard]] const editor_layout::Frame &FrameLayout() const noexcept { return frame_; }
-    [[nodiscard]] float ContentRight() const noexcept;
-    // Body of the right panel under its header.
-    [[nodiscard]] PhantomCore::Rect PanelBody() const noexcept;
+    // Compose's places in this build's view and width.
+    [[nodiscard]] const editor_layout::ComposePlaces &Places() const noexcept { return places_; }
+    // The height over Compose's divider.
+    [[nodiscard]] static constexpr float SplitHeight() noexcept { return static_cast<float>(DefaultEditorSplitHeight); }
     void PlaceNode(PhantomCore::Visual2DNode &, PhantomCore::Rect) const;
-    void Label(PhantomCore::Rect, std::wstring, EditorTextStyle = {});
+    // Draws into surface for the time of draw: every drawing call below goes to it.
+    template <class Draw> void DrawInto(EditorSurface &surface, const Draw &draw)
+    {
+        struct Restore
+        {
+            PhantomCore::Borrowed<EditorSurface> &target;
+            PhantomCore::Borrowed<EditorSurface> previous;
+            ~Restore() { target = previous; }
+        } const restore{target_, target_};
+        target_ = surface;
+        draw();
+    }
+    void Label(const PhantomCore::Rect r, std::wstring text, const EditorTextStyle &style = {})
+    {
+        target_->Label(r, std::move(text), style);
+    }
     // The content Label draws for the text and style, for a packet the caller adds to its own visual in this build.
-    [[nodiscard]] PhantomCore::TextContentHandle SharedText(std::wstring_view text, const EditorTextStyle &style);
-    void Icon(PhantomCore::Rect, std::wstring_view name, PhantomCore::Color);
+    [[nodiscard]] PhantomCore::TextContentHandle SharedText(const std::wstring_view text, const EditorTextStyle &style)
+    {
+        return target_->SharedText(text, style);
+    }
+    void Icon(const PhantomCore::Rect r, const std::wstring_view name, const PhantomCore::Color tint)
+    {
+        target_->Icon(r, name, tint);
+    }
     // Controls run their action after the build, with this view's context (EditorActionContext).
-    void Control(PhantomCore::Rect, EditorAction action);
+    void Control(const PhantomCore::Rect r, EditorAction action) { target_->Control(r, std::move(action)); }
     void Button(PhantomCore::Rect r, std::wstring text, EditorAction action, bool selected = false);
     void FlatButton(PhantomCore::Rect, std::wstring, EditorAction, bool primary = false);
     // A labelled inline field over `r`; without a window it falls back to the popup editor.
@@ -88,6 +98,11 @@ class EditorView final : public IEditorModeCanvas
     // Ctrl and Shift of the last pointer update: list rows add to or extend the selection.
     [[nodiscard]] bool ToggleSelection() const noexcept { return toggleSelection_; }
     [[nodiscard]] bool RangeSelection() const noexcept { return rangeSelection_; }
+    // One of the tabs, for a test that reads how it drew.
+    [[nodiscard]] const IEditorTab &TabOf(const EditorTab tab) const noexcept
+    {
+        return *tabs_[static_cast<std::size_t>(tab)];
+    }
     // True while the last build failed and only the error, tab bar and footer are shown.
     [[nodiscard]] bool BuildFailed() const noexcept { return buildFailed_; }
 
@@ -103,16 +118,36 @@ class EditorView final : public IEditorModeCanvas
     [[nodiscard]] PhantomCore::ImageHandle IconImage(std::wstring_view name);
     // The Canvas's overlay layer (a tab's popup menu).
     [[nodiscard]] PhantomCore::Visual2DOverlayLayer &Overlays();
-    void Image(PhantomCore::Rect, const std::filesystem::path &, PhantomCore::Color) override;
-    void ContainedImage(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
-    void ContainedThumbnail(PhantomCore::Rect r, const std::filesystem::path &image, PhantomCore::Color tint) override;
-    float PixelScale() const noexcept override;
-    void Box(PhantomCore::Rect r, PhantomCore::Color color, float radius = 0) override;
-    void Text(PhantomCore::Rect r, std::wstring text, float size = 20,
-              PhantomCore::Color color = editor_ui::Ink) override;
+    void Image(const PhantomCore::Rect r, const std::filesystem::path &path, const PhantomCore::Color tint) override
+    {
+        target_->Image(r, path, tint);
+    }
+    void ContainedImage(const PhantomCore::Rect r, const std::filesystem::path &image,
+                        const PhantomCore::Color tint) override
+    {
+        target_->ContainedImage(r, image, tint);
+    }
+    void ContainedThumbnail(const PhantomCore::Rect r, const std::filesystem::path &image,
+                            const PhantomCore::Color tint) override
+    {
+        target_->ContainedThumbnail(r, image, tint);
+    }
+    float PixelScale() const noexcept override { return base_.PixelScale(); }
+    void Box(const PhantomCore::Rect r, const PhantomCore::Color color, const float radius = 0) override
+    {
+        target_->Box(r, color, radius);
+    }
+    void Text(const PhantomCore::Rect r, std::wstring text, const float size = 20,
+              const PhantomCore::Color color = editor_ui::Ink) override
+    {
+        target_->Text(r, std::move(text), size, color);
+    }
     // A mode's callbacks capture the mode and its context, which the view does not own (IEditorModeCanvas).
     void Button(PhantomCore::Rect r, std::wstring text, std::function<void()> action, bool selected = false) override;
-    void Region(PhantomCore::Rect r, std::function<void()> action) override;
+    void Region(const PhantomCore::Rect r, std::function<void()> action) override
+    {
+        target_->Region(r, std::move(action));
+    }
     void TextField(PhantomCore::Rect r, std::wstring label, std::wstring text, FieldCommit commit,
                    bool number) override;
 
@@ -121,14 +156,6 @@ class EditorView final : public IEditorModeCanvas
     // The button's face; the caller registers its control.
     void DrawButton(PhantomCore::Rect r, std::wstring text, bool selected);
     [[nodiscard]] IEditorTab &CurrentTab() const noexcept;
-    void DrawImage(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint);
-    // The chart background, kept to its ratio inside r (ContainedImage, ContainedThumbnail).
-    void DrawContained(PhantomCore::Rect r, PhantomCore::ImageHandle image, PhantomCore::Color tint);
-    // The image of path read for fit, leased for the build being drawn (see buildImages_).
-    [[nodiscard]] PhantomCore::ImageHandle LeaseForBuild(const std::filesystem::path &path, PhantomCore::ImageFit fit);
-    // A skin image (LeaseSkinImage) leased for the build being drawn; empty when neither it nor the Default Skin's
-    // decodes, and then not tried again while the shown build lacks it.
-    [[nodiscard]] PhantomCore::ImageHandle LeaseSkinForBuild(const std::filesystem::path &path);
     [[nodiscard]] std::optional<PhantomCore::Point> DesignPoint(const PhantomCore::InputState &) const;
     void DrawLetterbox();
 
@@ -138,6 +165,7 @@ class EditorView final : public IEditorModeCanvas
     void BeginBuild();
     void EndBuild();
     void FindChartFiles();
+    void PlaceCompose() noexcept;
     void BuildContent();
     void SyncInputControls();
     void SyncDivisionSlider();
@@ -186,8 +214,6 @@ class EditorView final : public IEditorModeCanvas
     void EndEditing();
     // The shell's and the tabs' forms: a field the focus left commits.
     void UpdateForms();
-    // What Box, Label, Text and Image draw into: the surface, or the dialog's own above the scrim while a dialog draws.
-    [[nodiscard]] EditorVisual &Surface() noexcept;
     // The scrim shows while Curves or Find is open, over the whole Canvas; the dialog's fields rise above it.
     void SyncDialogScrim();
     // Whether a field of the view, the shell or a tab has the keyboard.
@@ -205,6 +231,8 @@ class EditorView final : public IEditorModeCanvas
     void UpdateTimelineNavigation(const PhantomCore::InputState &, bool keyboardAllowed, bool pointerAllowed);
     bool UpdateKeyboard(const PhantomCore::InputState &);
     void UpdatePointer(const PhantomCore::UpdateContext &);
+    // The action of the topmost press area under point, in frame coordinates.
+    [[nodiscard]] std::optional<EditorAction> ActionAt(PhantomCore::Point point) const;
     void StepPlaybackRate(int direction, bool coarse);
     // Save, or Create for a new difficulty. A failure opens the alert (a rejected name or an existing
     // folder goes to the status line); returns whether the document was written.
@@ -240,25 +268,9 @@ class EditorView final : public IEditorModeCanvas
     // One page per EditorTab, in tab bar order.
     std::array<std::unique_ptr<IEditorTab>, EditorTabCount> tabs_;
     std::uint64_t textRevision_{};
-    // A file image a build drew (the chart BG of Preview and of the Metadata thumbnail, the skin images of the score
-    // and tools; an empty lease for a skin image that did not load) and its lease. The packets of the shown build keep
-    // drawing it until the next build ends, so the images of a build are leased until then: drawnImages_ for the shown
-    // build, buildImages_ for the one being drawn. Declared before `canvas`, so the Canvas goes first; Shutdown ends
-    // them after resetting it.
-    struct BuildImage
-    {
-        std::filesystem::path path;
-        std::uint32_t step{};
-        PhantomCore::ImageLease image;
-    };
-    std::vector<BuildImage> drawnImages_;
-    std::vector<BuildImage> buildImages_;
     // The icons controls keep in their styles (IconImage), by path; they last as long as the view's Canvas. Declared
-    // before `canvas` like the build images; Shutdown ends them after resetting it.
+    // before `canvas`; Shutdown ends them after resetting it.
     std::map<std::filesystem::path, PhantomCore::ImageLease> iconImages_;
-    // The image a build leased for path at a fit step; none when that build did not ask for it.
-    [[nodiscard]] static const BuildImage *FindBuilt(const std::vector<BuildImage> &images,
-                                                     const std::filesystem::path &path, std::uint32_t step);
     // Declared after tabs_: the canvas, whose nodes call back into the tabs, is destroyed first.
     PhantomCore::ScreenCanvasHandle canvas;
     // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
@@ -268,8 +280,6 @@ class EditorView final : public IEditorModeCanvas
     static constexpr int MaximumSliderDivision = 16;
     // Owned by `canvas` like the nodes above; Shutdown clears them.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> dialogScrim_;
-    PhantomCore::Borrowed<EditorVisual> dialogVisual_; // On a node of `canvas`, as the scrim.
-    bool drawingDialog_{};
     // The theme revision the division slider was styled with (a skin change restyles it).
     std::uint64_t divisionTheme_{};
     static constexpr std::int32_t DivisionSliderZ = 3;
@@ -289,15 +299,17 @@ class EditorView final : public IEditorModeCanvas
     PhantomCore::Visual2DKeyboardRouter keyboard_;
     // EngineServices::textInput (null offscreen), which outlives the view.
     PhantomCore::Borrowed<PhantomCore::ITextInputHost> textInput_;
-    // Text contents of the last build, reused by the next one while their text and style stay the same.
-    EditorTextCache textContents_;
     // Storage reused by every field declaration for its key.
     std::string fieldKey_;
     // Rectangles of this build's fields: a click elsewhere ends typing.
     std::vector<PhantomCore::Rect> fieldRects_;
-    // The drawn surface and its press areas, on `canvas` (Shutdown detaches it before the Canvas goes).
-    EditorStage stage_;
+    // What the view draws: the surface under the shell, and the open dialog's above the scrim. Both stand on nodes of
+    // `canvas` (Shutdown detaches them before it goes).
+    EditorSurface base_, dialog_;
+    // The surface the drawing calls go to (DrawInto); one of this view's or of a tab's, which lives as long.
+    PhantomCore::Borrowed<EditorSurface> target_;
     editor_layout::Frame frame_{};
+    editor_layout::ComposePlaces places_{};
     std::optional<PhantomCore::Rect> divisionRect_;
     // The chart's BG (empty when the file is missing) and the song's YMM, looked up on disk once at the start
     // of each content build; Areas hands them to every caller of that build.

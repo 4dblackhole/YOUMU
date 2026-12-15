@@ -22,12 +22,12 @@ using namespace taiko_note_look;
 
 std::optional<EditError> TaikoEditorMode::ScrollScore(IEditorContext &state, int direction)
 {
-    // Every Compose sub view (Realtime, Score, Preview) steps one grid division, the same step the Audio view uses.
+    // Both Compose views (Realtime, Score) step one grid division, the same step the Audio view uses.
     return state.Seek(StepEditorTimeline(state.Document().Timeline(), state.TimeMilliseconds(),
                                          state.Score().division, direction).count() / 1000.0);
 }
 
-void TaikoEditorMode::DrawChart(IEditorModeCanvas &canvas, const IEditorContext &state,
+void TaikoEditorMode::DrawChart(IEditorModeDrawing &canvas, const IEditorContext &state,
                                 const TextCatalog &catalog)
 {
     areas_ = canvas.Areas();

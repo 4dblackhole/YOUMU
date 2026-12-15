@@ -286,7 +286,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     {
         if (UpdateFindPointer(input, *point) || !input.WasMouseButtonPressed(MouseButton::Left))
             return;
-        if (const auto action = stage_.ActionAt(*point))
+        if (const auto action = dialog_.ActionAt(*point))
             (*action)(ActionContext());
         return;
     }
@@ -304,13 +304,22 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     // A press that grabbed the division slider belongs to it.
     if (pointer_.CapturedNode() == divisionSliderNode_->Id())
         return;
-    if (const auto action = stage_.ActionAt(*point))
+    if (const auto action = ActionAt(*point))
     {
         (*action)(ActionContext());
         return;
     }
     if (!buildFailed_)
         CurrentTab().Press(input, *point, doubleClick);
+}
+
+std::optional<EditorAction> EditorView::ActionAt(const Point point) const
+{
+    // An open dialog covers everything under it; a tab's own surfaces stand over the view's.
+    if (DialogOpen())
+        return dialog_.ActionAt(point);
+    auto action = buildFailed_ ? std::nullopt : CurrentTab().ActionAt(point);
+    return action ? action : base_.ActionAt(point);
 }
 
 bool EditorView::IsDoubleClick(const InputState &input, Point point)

@@ -196,9 +196,9 @@ namespace
     constexpr Color BackHover = ui_colors::Rgb(0x1D3F7A), BackPressed = ui_colors::Rgb(0x0E2347);
     constexpr float TransportIconSize = 16, TransportPadding = 6;
     constexpr float RateStepSize = 14, RateValueSize = 14, RateLine = 3;
-    constexpr float TransportSwitchWidth = 36, TransportSwitchHeight = 20, TransportSwitchKnob = 16;
-    constexpr float TransportSwitchInset = 2, TransportSwitchCaption = 12, TransportSwitchGap = 8;
-    constexpr Color TransportSwitchOff = ui_colors::Rgb(0x0F2A47, .2F);
+    constexpr float SmallSwitchWidth = 36, SmallSwitchHeight = 20, SmallSwitchKnob = 16;
+    constexpr float SmallSwitchInset = 2, SmallSwitchCaption = 12, SmallSwitchGap = 8;
+    constexpr Color SmallSwitchOff = ui_colors::Rgb(0x0F2A47, .2F);
     constexpr std::uint16_t RateWeight = 800;
     constexpr Color TimelineRail = ui_colors::Rgb(0x0F2A47, .14F);
     constexpr Color TimelineFill = ui_colors::Faded(theme::Brand, .55F);
@@ -221,18 +221,16 @@ namespace
     constexpr float FormSwitchWidth = 44, FormSwitchHeight = 24, FormSwitchCaptionSize = 14, SwitchCaptionGap = 12;
     constexpr std::uint16_t FormSwitchCaptionWeight = 600;
     // Compose's tool row and heads (editor_layout gives their places).
-    constexpr float ViewTabSize = 13, ViewTabRule = 3, BeatCaptionSize = 13, BeatValueSize = 20, BeatPrefixSize = 14;
+    constexpr float ViewTabSize = 13, ViewTabRule = 3, BeatCaptionSize = 12, BeatValueSize = 16, BeatPrefixSize = 13;
     constexpr Color ViewTabOff = ui_colors::Faded(theme::Caption, .45F);
-    constexpr float ToggleTextSize = 13, HeadCaptionSize = 13, HeadValueSize = 14, HeadCaptionInset = 8;
+    constexpr float ToggleTextSize = 12, HeadCaptionSize = 12, HeadValueSize = 13;
     constexpr float LaneCaptionSize = 14, LaneSpacingCaptionSize = 12, LaneStepSize = 14;
-    constexpr float LaneCountSize = 16, HeadIconSize = 18;
-    constexpr float HeadIconInset = 9, ZoneNameSize = 12, ZoneStateSize = 13;
+    constexpr float LaneCountSize = 16, PanelCaptionSize = 12;
     constexpr Color SyncopationColor = ui_colors::Rgb(0xA640E6), HighlightColor = ui_colors::Rgb(0xF29A1E);
-    constexpr Color ZoneFill = ui_colors::Rgb(0xF5F9FE);
+    constexpr Color ZoneOff = ui_colors::Rgb(0x0F2A47, .16F);
     constexpr std::uint16_t ViewTabWeight = 800, BeatCaptionWeight = 700, ComposeNumberWeight = 800, ToggleWeight = 700;
-    constexpr std::uint16_t HeadCaptionWeight = 700;
-    constexpr Color HeadColumnFill = ui_colors::Faded(ui_colors::theme::Brand, .08F),
-                                                      LaneColumnFill = ui_colors::Rgb(0xFFFFFF, .1F);
+    constexpr std::uint16_t HeadCaptionWeight = 700, PanelCaptionWeight = 600;
+    constexpr Color LaneRowHover = ui_colors::Rgb(0xFFFFFF, .1F);
     constexpr Color LaneStepFill = ui_colors::Rgb(0xFFFFFF, .12F), LaneSpacingCaption = ui_colors::Rgb(0xFFFFFF, .62F);
     // A filter row's switch: the track first, its caption after it.
     constexpr float RowSwitchWidth = 40, RowSwitchHeight = 24, RowSwitchCaptionSize = 13;
@@ -367,6 +365,80 @@ namespace
         return style;
     }
 
+    // The small round switch of the transport and the Inspector, its caption before it.
+    [[nodiscard]] SwitchStyle MakeSmallSwitch(const UiFonts &fonts)
+    {
+        SwitchStyle style = MakeSwitch();
+        style.off = SmallSwitchOff;
+        style.trackSize = {SmallSwitchWidth, SmallSwitchHeight};
+        style.knobSize = SmallSwitchKnob;
+        style.inset = SmallSwitchInset;
+        style.cornerRadius = SmallSwitchHeight * .5F;
+        style.caption = Text(fonts, SmallSwitchCaption, FormSwitchCaptionWeight, theme::Ink);
+        style.captionGap = SmallSwitchGap;
+        return style;
+    }
+
+    [[nodiscard]] UiTheme::ComposeLooks MakeComposeLooks(const UiFonts &fonts)
+    {
+        UiTheme::ComposeLooks looks;
+        const auto numberText = [&fonts](const float size, const Color colour) -> ControlTextStyle {
+            const auto face = fonts.Number(ComposeNumberWeight, false);
+            return {{face.font, {}}, size, face.weight, colour};
+        };
+        looks.beatCaption = Text(fonts, BeatCaptionSize, BeatCaptionWeight, theme::InkSoft);
+        looks.beatValue = numberText(BeatValueSize, theme::Brand);
+        looks.beatPrefix = numberText(BeatPrefixSize, theme::Caption);
+        looks.toggle =
+            MakeButton(fonts, States(ui_colors::White, PressedFill, GhostPressed, ui_colors::White), theme::BrandText);
+        looks.toggle.frame.cornerRadius = 0;
+        looks.toggle.text = Text(fonts, ToggleTextSize, ToggleWeight, theme::BrandText);
+        looks.toggle.padding = 0;
+        looks.toggleOn = looks.toggle;
+        looks.toggleOn.frame.states = States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Brand);
+        looks.toggleOn.text.color = ui_colors::White;
+
+        looks.headRow = MakeButton(fonts, States(ClearFill, GhostHover, GhostPressed, ClearFill), theme::Ink);
+        looks.headRow.frame.cornerRadius = 0;
+        looks.headRowChosen = looks.headRow;
+        looks.headRowChosen.frame.states = StateColors::Solid(ui_colors::White);
+        looks.headCaption = Text(fonts, HeadCaptionSize, HeadCaptionWeight, theme::Ink);
+        looks.headValue = numberText(HeadValueSize, theme::Brand);
+        looks.rulerPosition = numberText(HeadValueSize, theme::Brand);
+        looks.headMark = theme::Sun;
+        looks.headRule = theme::Rule;
+
+        looks.laneRow = looks.headRow;
+        looks.laneRow.frame.states = States(ClearFill, LaneRowHover, LaneStepFill, ClearFill);
+        looks.laneCaption = Text(fonts, LaneCaptionSize, HeadCaptionWeight, ui_colors::White);
+        looks.laneStep = MakeButton(fonts, States(LaneStepFill, LaneSpacingCaption, LaneRowHover, LaneStepFill),
+                                    ui_colors::White);
+        looks.laneStep.frame.cornerRadius = 0;
+        looks.laneStep.text = Text(fonts, LaneStepSize, ComposeNumberWeight, ui_colors::White);
+        looks.laneStep.padding = 0;
+        looks.laneValue = numberText(LaneCountSize, theme::Sun);
+        looks.laneSpacingCaption = Text(fonts, LaneSpacingCaptionSize, HeadCaptionWeight, LaneSpacingCaption);
+        looks.laneSpacing = numberText(LaneStepSize, ui_colors::White);
+        looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
+        looks.zoneOff = ZoneOff;
+
+        looks.panelCaption = Text(fonts, PanelCaptionSize, PanelCaptionWeight, theme::Caption);
+        TabStyle &segments = looks.segments;
+        segments.text = looks.toggle.text;
+        segments.chosenText = ui_colors::White;
+        segments.background = looks.toggle.frame.states;
+        segments.chosenBackground = looks.toggleOn.frame.states;
+        segments.border = theme::RuleStrong;
+        segments.borderThickness = 1;
+        segments.underline = ClearFill;
+        looks.panelSwitch = MakeSmallSwitch(fonts);
+        looks.remove = looks.toggle;
+        looks.remove.text.color = theme::Danger;
+        looks.excludeOn = looks.toggleOn;
+        looks.excludeOn.frame.states = StateColors::Solid(SyncopationColor);
+        return looks;
+    }
+
     [[nodiscard]] UiTheme::TransportLooks MakeTransportLooks(const UiFonts &fonts)
     {
         UiTheme::TransportLooks looks;
@@ -383,15 +455,7 @@ namespace
         looks.play.padding = TransportPadding;
         looks.play.alignment = TextAlignment::Center;
         looks.pause = looks.firstNote = looks.lastNote = looks.play;
-        auto &metronome = looks.metronome;
-        metronome = MakeSwitch();
-        metronome.off = TransportSwitchOff;
-        metronome.trackSize = {TransportSwitchWidth, TransportSwitchHeight};
-        metronome.knobSize = TransportSwitchKnob;
-        metronome.inset = TransportSwitchInset;
-        metronome.cornerRadius = TransportSwitchHeight * .5F;
-        metronome.caption = Text(fonts, TransportSwitchCaption, FormSwitchCaptionWeight, theme::Ink);
-        metronome.captionGap = TransportSwitchGap;
+        looks.metronome = MakeSmallSwitch(fonts);
 
         looks.rateStep = MakeButton(fonts, States(ui_colors::White, PressedFill, GhostPressed, ui_colors::White), theme::Brand);
         looks.rateStep.frame.cornerRadius = 0;
@@ -491,55 +555,6 @@ namespace
         looks.formSwitch.trackSize = {FormSwitchWidth, FormSwitchHeight};
         looks.formSwitch.caption = Text(fonts, FormSwitchCaptionSize, FormSwitchCaptionWeight, theme::Ink);
         looks.formSwitch.captionGap = SwitchCaptionGap;
-
-        const auto numberText = [&fonts](const float size, const Color colour) -> ControlTextStyle {
-            const auto face = fonts.Number(ComposeNumberWeight, false);
-            return {{face.font, {}}, size, face.weight, colour};
-        };
-        looks.beatCaption = Text(fonts, BeatCaptionSize, BeatCaptionWeight, theme::InkSoft);
-        looks.beatValue = numberText(BeatValueSize, theme::Brand);
-        looks.beatPrefix = numberText(BeatPrefixSize, theme::Caption);
-        looks.toggle = MakeButton(fonts, States(ui_colors::White, PressedFill, GhostPressed, ui_colors::White), theme::BrandText);
-        looks.toggle.frame.cornerRadius = 0;
-        looks.toggle.text = Text(fonts, ToggleTextSize, ToggleWeight, theme::BrandText);
-        looks.toggle.padding = 0;
-        looks.toggleOn = looks.toggle;
-        looks.toggleOn.frame.states = States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Brand);
-        looks.toggleOn.text.color = ui_colors::White;
-
-        // A head's icon column: the icon alone, inset from its left edge; open, it turns cobalt with a white icon.
-        looks.headColumn = MakeButton(fonts, States(HeadColumnFill, GhostHover, GhostPressed, HeadColumnFill), theme::Brand);
-        looks.headColumn.frame.cornerRadius = 0;
-        looks.headColumn.padding = HeadIconInset;
-        looks.headColumn.iconSize = HeadIconSize;
-        looks.headColumn.iconTint = theme::Brand;
-        looks.headColumn.alignment = TextAlignment::Leading;
-        looks.headColumnOpen = looks.headColumn;
-        looks.headColumnOpen.frame.states = States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Brand);
-        looks.headColumnOpen.iconTint = ui_colors::White;
-        looks.headCaption = MakeButton(fonts, States(ClearFill, GhostHover, GhostPressed, ClearFill), theme::Ink);
-        looks.headCaption.frame.cornerRadius = 0;
-        looks.headCaption.text = Text(fonts, HeadCaptionSize, HeadCaptionWeight, theme::Ink);
-        looks.headCaption.padding = HeadCaptionInset;
-        looks.headCaption.alignment = TextAlignment::Leading;
-        looks.headValue = numberText(HeadValueSize, theme::Brand);
-        looks.rulerPosition = numberText(HeadValueSize, theme::Brand);
-        looks.headMark = theme::Sun;
-        looks.headRule = theme::Rule;
-        looks.laneCaption = looks.headCaption;
-        looks.laneCaption.frame.states = States(ClearFill, LaneColumnFill, LaneStepFill, ClearFill);
-        looks.laneCaption.text = Text(fonts, LaneCaptionSize, HeadCaptionWeight, ui_colors::White);
-        looks.laneStep = MakeButton(fonts, States(LaneStepFill, LaneSpacingCaption, LaneColumnFill, LaneStepFill), ui_colors::White);
-        looks.laneStep.frame.cornerRadius = 0;
-        looks.laneStep.text = Text(fonts, LaneStepSize, ComposeNumberWeight, ui_colors::White);
-        looks.laneStep.padding = 0;
-        looks.laneValue = numberText(LaneCountSize, theme::Sun);
-        looks.laneSpacingCaption = Text(fonts, LaneSpacingCaptionSize, HeadCaptionWeight, LaneSpacingCaption);
-        looks.laneSpacing = numberText(LaneStepSize, ui_colors::White);
-        looks.zoneName = Text(fonts, ZoneNameSize, HeadCaptionWeight, theme::Ink);
-        looks.zoneState = numberText(ZoneStateSize, theme::Brand);
-        looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
-        looks.zoneFill = ZoneFill;
 
         looks.audioStep = MakeButton(fonts, States(AudioStepFill, PressedFill, GhostPressed, AudioStepFill), theme::Brand);
         looks.audioStep.frame.cornerRadius = 0;
@@ -753,7 +768,7 @@ UiTheme::UiTheme(const UiFonts &fonts)
       dangerButton_(Underlined(MakeButton(fonts, States(SecondaryFill, theme::DangerSurface, PressedFill, SecondaryFill),
                                           theme::Danger),
                                DangerUnderline, theme::Danger)),
-      editor_(MakeEditorLooks(fonts)), transport_(MakeTransportLooks(fonts)),
+      editor_(MakeEditorLooks(fonts)), compose_(MakeComposeLooks(fonts)), transport_(MakeTransportLooks(fonts)),
       replay_(MakeReplayLooks(fonts, editor_, transport_))
 {
 }
@@ -768,6 +783,7 @@ void UiTheme::Refresh(const SkinSetSelection &skin, ScreenVisual2DManager &visua
     percentSlider_ = MakePercentSlider(*fonts_);
     ApplySlider(percentSlider_, skin, visuals, held, "Options", "Slider");
     editor_ = MakeEditorLooks(*fonts_);
+    compose_ = MakeComposeLooks(*fonts_);
     transport_ = MakeTransportLooks(*fonts_);
     ApplySlant(editor_.back, skin, visuals, held, "Buttons.SlantRight", false);
     ApplySlant(editor_.save, skin, visuals, held, "Buttons.SlantLeft", true);

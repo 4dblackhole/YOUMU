@@ -56,8 +56,6 @@ class EditorTabDrawing
     [[nodiscard]] float PixelScale() const noexcept { return view_.PixelScale(); }
     [[nodiscard]] EditorTextSet Texts() const noexcept { return view_.Texts(); }
     [[nodiscard]] EditorModeAreas Areas() const noexcept { return view_.Areas(); }
-    [[nodiscard]] float ContentRight() const noexcept { return view_.ContentRight(); }
-    [[nodiscard]] PhantomCore::Rect PanelBody() const noexcept { return view_.PanelBody(); }
 
     // The view owns every tab (EditorView::tabs_) and a tab owns its parts, so the view outlives them; the
     // view's own references to the workspace and texts outlive the view (EditorView).

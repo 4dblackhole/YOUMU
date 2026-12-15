@@ -51,7 +51,7 @@ bool TaikoEditorMode::UpdateScoreSelection(IEditorContext &state, Point point, b
 
 std::optional<EditError> TaikoEditorMode::ActivateScore(IEditorContext &state, Point point)
 {
-    // A read-only view (Preview) and a press outside the drawn chart have no notes to pick.
+    // A press outside the drawn chart has no note to pick.
     const auto picked = PickPoint(state, point);
     if (!picked)
         return std::nullopt;
