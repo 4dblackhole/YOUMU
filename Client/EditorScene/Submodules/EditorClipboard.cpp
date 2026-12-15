@@ -1,7 +1,7 @@
 #include "EditorWorkspace.h"
+#include "EditorNoteIds.h"
 #include "Utility/IntervalIndex.h"
 #include <array>
-#include <limits>
 
 namespace
 {
@@ -96,17 +96,15 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::NoteList::Paste(Ed
     std::vector<PatternNote> added;
     std::vector<std::pair<MusicalPosition, MusicalPosition>> intervals;
     auto pattern = document.Pattern();
-    std::size_t nextId = 0;
-    for (const auto &note : pattern.notes)
-    {
-        if (note.sourceOrder == std::numeric_limits<std::size_t>::max())
-            throw std::overflow_error("Note ID space exhausted.");
-        nextId = std::max(nextId, note.sourceOrder + 1);
-    }
+    // A head each, and a tail for a long note.
+    const auto tails = std::ranges::count_if(copied.notes, [](const auto &note) { return note.tail.has_value(); });
+    const auto pastedIds = copied.notes.size() + static_cast<std::size_t>(tails);
+    auto firstId = NewNoteIds(pattern, pastedIds);
+    if (auto *const exhausted = std::get_if<EditError>(&firstId))
+        return std::move(*exhausted);
+    std::size_t nextId = std::get<std::size_t>(firstId);
     for (const auto &note : copied.notes)
     {
-        if (nextId > std::numeric_limits<std::size_t>::max() - 2)
-            throw std::overflow_error("Note ID space exhausted.");
         auto head = note.head;
         head.position = timeline.AddWholeNotes(anchor, note.headOffset);
         head.sourceOrder = nextId++;

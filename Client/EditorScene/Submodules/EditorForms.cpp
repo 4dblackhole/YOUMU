@@ -4,7 +4,7 @@
 #include "EditorValueParsing.h"
 #include <algorithm>
 
-void EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
+std::optional<std::string> EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
 {
     auto draft = *this;
     draft.endMeasure.clear();
@@ -14,7 +14,7 @@ void EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
         const auto &command = effects.commands[row];
         const auto *definition = FindEffectDefinition(command.Type());
         if (!definition)
-            throw std::runtime_error("This effect is preserved; its editor is not supported.");
+            return "This effect is preserved; its editor is not supported.";
         draft.selection = command.Type();
         draft.startMeasure = std::to_string(command.position.measure + 1);
         draft.startFraction = Fraction(command.position.fraction);
@@ -43,6 +43,7 @@ void EditorEffectForm::Load(const EffectDocument &effects, std::size_t row)
         draft.beginValue = change.soundIndex;
     }
     *this = std::move(draft);
+    return std::nullopt;
 }
 std::variant<EffectDocument, EditError> EditorEffectForm::Apply(const EffectDocument &source) const
 {

@@ -1,6 +1,5 @@
 #include "EditorScene.h"
 #include "GameFlow/YOUMUSceneIds.h"
-#include <stdexcept>
 
 using namespace PhantomCore;
 
@@ -24,14 +23,7 @@ void EditorScene::Initialize(const EngineServices &services)
 }
 void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
-    try
-    {
-        workspace_.UpdateAnalysis();
-    }
-    catch (const std::exception &error)
-    {
-        workspace_.SetStatus(error.what());
-    }
+    workspace_.UpdateAnalysis();
     if (view_.Update(context))
     {
         static_cast<void>(scenes.ChangeScene(EditorSongSelectSceneId));

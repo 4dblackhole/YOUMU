@@ -23,9 +23,8 @@ class TaikoEditorMode final : public IEditorMode
     {
         return "Taiko";
     }
-    std::unique_ptr<IEditorDocument> OpenDocument(
-        const GameplayLaunchRequest &) const override;
-    std::unique_ptr<IEditorDocument> NewDocument(const GameplayLaunchRequest &) const override;
+    EditorDocumentOpen OpenDocument(const GameplayLaunchRequest &) const override;
+    EditorDocumentOpen NewDocument(const GameplayLaunchRequest &) const override;
     std::variant<GameplayLaunchRequest, CreationFailure> CreateDocument(const IEditorDocument &,
                                                                         const GameplayLaunchRequest &) const override;
     void SelectTool(int) override;
@@ -81,8 +80,8 @@ class TaikoEditorMode final : public IEditorMode
     void ShowMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &) override;
     std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override;
     std::wstring_view SoundEffectHelp(const TextCatalog &) const override;
-    std::map<std::string, std::filesystem::path> AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
-                                                            const SkinSetSelection &skin) const override;
+    AudioFileList AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
+                             const SkinSetSelection &skin) const override;
     AudioMarkerList AudioMarkers(const IEditorDocument &) const override;
 
   private:

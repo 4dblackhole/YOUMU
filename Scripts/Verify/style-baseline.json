@@ -30,69 +30,6 @@
  "Client/Diagnostics/StressDriver.cpp": {
   "throw": 1
  },
- "Client/EditorScene/EditorScene.cpp": {
-  "catch": 1
- },
- "Client/EditorScene/Submodules/EditorAlerts.cpp": {
-  "catch": 2
- },
- "Client/EditorScene/Submodules/EditorAnalysisController.cpp": {
-  "catch": 9
- },
- "Client/EditorScene/Submodules/EditorClipboard.cpp": {
-  "throw": 2
- },
- "Client/EditorScene/Submodules/EditorFindReplace.cpp": {
-  "throw": 2
- },
- "Client/EditorScene/Submodules/EditorForms.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/EditorForms.h": {
-  "enum-switch": 1
- },
- "Client/EditorScene/Submodules/EditorInput.cpp": {
-  "catch": 1,
-  "throw": 3
- },
- "Client/EditorScene/Submodules/EditorPatternCreation.cpp": {
-  "throw": 4
- },
- "Client/EditorScene/Submodules/EditorPlayback.cpp": {
-  "catch": 3,
-  "throw": 1
- },
- "Client/EditorScene/Submodules/EditorTextDialog.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/EditorTime.h": {
-  "throw": 4
- },
- "Client/EditorScene/Submodules/EditorView.cpp": {
-  "catch": 1
- },
- "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
-  "catch": 1,
-  "throw": 1
- },
- "Client/EditorScene/Submodules/Modes/EditorModeFactory.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/Modes/IEditorMode.h": {
-  "throw": 2
- },
- "Client/EditorScene/Submodules/Modes/Taiko/TaikoEditorAudio.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.cpp": {
-  "throw": 5
- },
- "Client/EditorScene/Submodules/Modes/Taiko/TaikoRealtimeView.cpp": {
-  "enum-switch": 1
- },
- "Client/EditorScene/Submodules/Tabs/EditorAudioTab.cpp": {
-  "catch": 1
- },
  "Client/GameFlow/ChartLoadJob.cpp": {
   "catch": 1,
   "throw": 1
@@ -280,12 +217,6 @@
  },
  "YOUMU.Chart/Utility/RationalNumber.cpp": {
   "throw": 5
- },
- "YOUMU.Editor/Audio/EditorAudioAnalysis.cpp": {
-  "throw": 5
- },
- "YOUMU.Editor/Audio/Submodules/AudioDecode.cpp": {
-  "throw": 2
  },
  "YOUMU.Modes/Mode/ModeInputLayout.cpp": {
   "enum-switch": 1,
