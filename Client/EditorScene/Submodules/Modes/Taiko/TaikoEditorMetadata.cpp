@@ -69,9 +69,10 @@ namespace
     constexpr float ColumnGap = 48, ColumnInset = 24, TopInset = 14, HeadingRoom = 36, RowStep = 62;
     constexpr float FieldDrop = 20, FieldHeight = 32, FieldGap = 10;
     constexpr float EditListWidth = 88, EditListGap = 8;
-    constexpr float ThumbnailWidth = 128, ThumbnailHeight = 72, ThumbnailRoom = 140;
+    // The BG as the play screen shows it, in a 16:9 box as wide as its column; its path and x/y under it.
+    constexpr float ScreenWidth = 1280, ScreenHeight = 720, BackgroundGap = 8, OffsetFieldWidth = 72;
     constexpr float SoundStep = 42, TableWidth = 140, TableHeight = 32, TableGap = 12;
-    // What only reads: headings, the file captions over their values, the hit sound rows' id and path, the thumbnail's
+    // What only reads: headings, the file captions over their values, the hit sound rows' id and path, the BG box's
     // "NO IMAGE" in its middle.
     constexpr float HeadingSize = 16, HeadingHeight = 22, CaptionSize = 12, CaptionHeight = 18;
     constexpr float ValueDrop = 26, ValueSize = 14, ValueHeight = 22;
@@ -90,6 +91,14 @@ namespace
         columns.lefts[2] = columns.lefts[1] + columns.widths[1] + ColumnGap;
         columns.top = body.y + TopInset;
         return columns;
+    }
+
+    // The BG box of the files column, under the music and effect file rows.
+    [[nodiscard]] PhantomCore::Rect BackgroundBox(const Columns &columns) noexcept
+    {
+        const float width = columns.widths[1];
+        return {columns.lefts[1], columns.top + HeadingRoom + RowStep * 2 + FieldDrop, width,
+                width * ScreenHeight / ScreenWidth};
     }
 
     // A pattern value's field under its caption in a row RowStep high.
@@ -217,18 +226,23 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     canvas.Text({x1, y + ValueDrop, w1, ValueHeight},
                 p.effectFile.empty() ? std::wstring(display_text::NoValue) : p.effectFile.wstring(),
                 ValueSize, ui_colors::theme::InkSoft);
-    y += RowStep;
-    // BG: the whole image beside its path and x/y offset. It shows which image the chart uses, so the offset does not
-    // move it; Preview and the play screen show where the offset puts it.
+    // BG (under those two rows): the play screen's picture of it (cover, then the x/y offset) over its path and offset.
     const auto preview = canvas.Areas().background;
-    const PhantomCore::Rect thumbnail{x1, y + FieldDrop, ThumbnailWidth, ThumbnailHeight};
-    canvas.Box(thumbnail, ui_colors::theme::ImageWell);
+    const PhantomCore::Rect box = BackgroundBox(columns);
+    canvas.Box(box, ui_colors::theme::ImageWell);
     if (!preview)
-        canvas.Text({thumbnail.x + (thumbnail.width - NoImageWidth) * .5F + NoImageIndent, thumbnail.y + (thumbnail.height - NoImageHeight) * .5F,
-                     NoImageWidth, NoImageHeight},
+        canvas.Text({box.x + (box.width - NoImageWidth) * .5F + NoImageIndent,
+                     box.y + (box.height - NoImageHeight) * .5F, NoImageWidth, NoImageHeight},
                     L"NO IMAGE", NoImageSize, ui_colors::theme::Caption);
     else
-        canvas.ContainedThumbnail(thumbnail, *preview, {1, 1, 1, 1});
+    {
+        // The offset is in play screen units (720 high); the box shows that screen smaller.
+        const float scale = box.height / ScreenHeight;
+        canvas.CoveredThumbnail(box, *preview,
+                                {static_cast<float>(p.backgroundOffsetX) * scale,
+                                 static_cast<float>(p.backgroundOffsetY) * scale},
+                                {1, 1, 1, 1});
+    }
 
     // Hit sounds: one row per sound; the button below them edits the table as text (ShowMetadata).
     const float x2 = lefts[2], w2 = widths[2];
@@ -318,16 +332,16 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     ids.offset = field(FieldIn(x0 + half0 + FieldGap, y, half0), std::wstring(text.offsetMilliseconds),
                        NumberValue([](auto &d, double value) { d.patternOffsetMilliseconds = value; }), true);
 
-    // Files: the BG's path and its x/y offset in 1280x720 logical units, beside the thumbnail DrawMetadata draws.
-    const float x1 = columns.lefts[1], w1 = columns.widths[1];
-    const float bgTop = columns.top + HeadingRoom + RowStep * 2;
-    const float bgLeft = x1 + ThumbnailRoom, bgWidth = w1 - ThumbnailRoom, halfBg = (bgWidth - FieldGap) * .5F;
-    ids.background = field(FieldIn(bgLeft, bgTop, bgWidth), std::wstring(catalog.Get("Editor.backgroundFile")),
+    // Files: under the BG box DrawMetadata draws, the BG's path and its x/y offset in 1280x720 logical units.
+    const PhantomCore::Rect box = BackgroundBox(columns);
+    const float x1 = box.x, w1 = box.width, bgTop = box.y + box.height + BackgroundGap;
+    const float pathWidth = w1 - (OffsetFieldWidth + FieldGap) * 2, offsetX = x1 + pathWidth + FieldGap;
+    ids.background = field(FieldIn(x1, bgTop, pathWidth), std::wstring(catalog.Get("Editor.backgroundFile")),
                            TextValue([](auto &d, const auto &value) { d.backgroundFile = std::filesystem::path(Wide(value)); }),
                            false);
-    ids.backgroundX = field(FieldIn(bgLeft, bgTop + RowStep, halfBg), L"x",
+    ids.backgroundX = field(FieldIn(offsetX, bgTop, OffsetFieldWidth), L"x",
                             NumberValue([](auto &d, double value) { d.backgroundOffsetX = value; }), true);
-    ids.backgroundY = field(FieldIn(bgLeft + halfBg + FieldGap, bgTop + RowStep, halfBg), L"y",
+    ids.backgroundY = field(FieldIn(offsetX + OffsetFieldWidth + FieldGap, bgTop, OffsetFieldWidth), L"y",
                             NumberValue([](auto &d, double value) { d.backgroundOffsetY = value; }), true);
 
     // Hit sounds: the button under the rows edits the table in the Windows text editor (it has many lines).

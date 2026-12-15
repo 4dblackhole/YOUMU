@@ -69,6 +69,9 @@ flowchart LR
   이어 재생할 음악(`ContinuingMusic`, move 전용).
 - 전환은 언제나 지연된 `SceneManager::ChangeScene`이다. 활성 Scene의 `Update`가 끝난 뒤 적용된다.
 - Scene은 조립과 전환만 맡는다. 일은 `Submodules/`의 Controller(논리·오디오)와 View/Presenter(Canvas·노드)가 한다.
+- 한 Scene의 `Submodules/`를 다른 Scene이 include하는 곳은 하나다: `EditorScene` → `GameScene/RhythmTestScene/Submodules`의
+  기어 그리기 부품(`GameplayGearView`·`PlayBackground`·`GameplaySupport`). 반대 방향은 없다. 에디터 Preview가 플레이 화면과
+  같은 부품으로 그리기 위해서다.
 - 창 크기는 엔진의 살아 있는 조회(`EngineServices::window`)가 소유한다. Scene과 View는 시작이나 Initialize 때 크기 사본을
   두지 않는다([실행 흐름](ExecutionFlow.md#시작)).
 - 노트 규칙은 소리·화면을 부르지 않는다. `NoteEvent`·`AudioCueRequest`·정확도 값을 내고 Client가 소리와 그림으로 바꾼다.

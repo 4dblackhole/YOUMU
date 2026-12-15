@@ -82,5 +82,7 @@ struct EditorLayoutSettings
 {
     int splitHeight{DefaultEditorSplitHeight};
     EditorRowOrder rowOrder;
+    // Whether edits make Compose's Preview again; off, it keeps the play it shows until turned on.
+    bool previewLive{true};
     [[nodiscard]] bool operator==(const EditorLayoutSettings &) const = default;
 };

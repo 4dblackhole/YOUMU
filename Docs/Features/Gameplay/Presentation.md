@@ -19,11 +19,12 @@
 | --- | --- |
 | `GameplaySessionController`(`Client/GameFlow`) | 시간·입력·모드 공통 상태머신. 오디오는 `GameplayAudioSession`, 표시할 이벤트는 `GameplayFeedback`으로 넘김 |
 | `GameplayPresenter` | 플레이 Canvas 소유, 아래 View에 초기화·갱신 위임 |
+| `GameplayGearView` | 기어 띠·입력 패널·레인·키빔·판정원과 아래 기어 View. 플레이 화면과 에디터 Preview가 같이 쓴다 |
 | `GameplayLayout` / `GameplayFeedbackVisuals` | 배치 / 판정 문구·정확도·오류 표시 연결 |
 | `GameplayNoteView` | 노트·롱노트 몸통·tick·마디선·풍선/뎅뎅 처리 연출·남은 타수 배지 |
 | `GameplayInputView` | 키 표시와 섬광 |
 | `GameplayJudgementView` | 하단 타이밍 인디케이터와 판정 글자 |
-| `GameplayStatisticsView` / `GameplayProgressView` / `GameplayHpView` / `GameplayHighlightView` | 콤보·점수·판정 수 / 진행바 / HP 게이지 / Highlight |
+| `GameplayComboView` / `GameplayStatisticsView` / `GameplayProgressView` / `GameplayHpView` / `GameplayHighlightView` | 콤보 / 점수·판정 수 / 진행바 / HP 게이지 / Highlight |
 | `GameplayLoadingSettings`, `LoadingStartWait` | 로딩 화면의 플레이 설정 판, 시작 대기 |
 | `GameplaySkipButton` | [SKIP](#skip) 버튼 그림과 클릭(이동 여부와 이동은 컨트롤러) |
 | `ReplayStage` | [리플레이](Replay.md#재생)일 때만: 조작 부품의 명령을 컨트롤러에 넘기고, 기록된 HP를 갖고, 끝난 뒤 갈 곳을 정함 |
@@ -63,7 +64,7 @@
   | 로딩·플레이 | 화면을 덮는 하늘색 판 |
   | 리절트 | 화면을 덮는 스킨 Sky |
 
-- 에디터의 BG 미리보기는 오프셋 없이 그림 전체를 넣는다([ChartEditor](../ChartEditor.md)).
+- 에디터의 Preview와 Metadata BG 미리보기도 같은 규칙이다([ChartEditor](../ChartEditor.md)).
 - 같은 정적 BG를 선곡·로딩·플레이·리절트가 쓴다. BGA·MP4 등 영상은 미정이다.
 - 배경 밝기 옵션(Display, 0~100%, 기본 100%): `GameplayPresenter::ConfigureBackgroundBrightness`가 배경 그림(없으면 하늘색)의
   RGB에 곱한다. 0%는 검정, 알파는 그대로다. 로딩 배경도 같은 밝기다.
