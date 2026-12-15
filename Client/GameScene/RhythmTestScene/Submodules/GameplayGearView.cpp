@@ -68,8 +68,7 @@ void GameplayGearView::Initialize(ScreenVisual2DManager &visuals, const TextCata
 
     images_.laneLight = LeaseSkinImage(visuals, *skin_, InGameSkinAssetPath(*skin_, L"LaneLight"));
     keyBeam_.Initialize(lane, images_.laneLight.Get(), ScaledImageSize(visuals, images_.laneLight.Get()));
-    noteView_.Attach(canvas, screen, lane);
-    noteView_.Initialize(visuals);
+    noteView_.Initialize(visuals, canvas, screen, lane);
 
     images_.judgementCircle = LeaseSkinImage(visuals, *skin_, InGameSkinAssetPath(*skin_, L"JudgementCircle"));
     const auto judgementImage = images_.judgementCircle.Get();

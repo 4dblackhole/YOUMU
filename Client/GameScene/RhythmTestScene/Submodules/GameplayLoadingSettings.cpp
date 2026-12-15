@@ -1,4 +1,5 @@
 #include "GameplayLoadingSettings.h"
+#include "GameplaySupport.h"
 #include "Presentation/DisplayText.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
@@ -61,12 +62,9 @@ namespace
 
 void GameplayLoadingSettings::Create(const std::uint32_t width, const std::uint32_t height)
 {
-    handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
-    auto *canvas = handle_.Get();
-    if (canvas == nullptr)
-        throw std::runtime_error("Failed to create the loading play settings Canvas.");
-    canvas->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
-    auto &root = canvas->AnchorNode(Anchor::MiddleRight);
+    auto &canvas = CreatePlayCanvas(*visuals_, handle_, CanvasOrder);
+    canvas.SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
+    auto &root = canvas.AnchorNode(Anchor::MiddleRight);
     // +Y is up. The plate hangs left of the right-middle anchor; its children use the plate's
     // own space (origin at its bottom-left), so a row measured from the top sits at y(...).
     plate_ = CreatePanel(root, {-RightMargin - PlateWidth, -PlateHeight * 0.5F, PlateWidth, PlateHeight},
