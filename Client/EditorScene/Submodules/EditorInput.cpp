@@ -278,6 +278,8 @@ bool EditorView::UpdateKeyboard(const InputState &input)
 void EditorView::UpdatePointer(const UpdateContext &context)
 {
     const auto &input = context.input;
+    // A press the shell or a dialog takes below is no target's.
+    pressedNow_ = false;
     toggleSelection_ = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     rangeSelection_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
     const auto point = DesignPoint(input);
@@ -300,8 +302,9 @@ void EditorView::UpdatePointer(const UpdateContext &context)
             (*action)(ActionContext());
         return;
     }
-    // Before the tab's gestures, which may read it (a double press on Compose's divider).
-    doubleClick_ = input.WasMouseButtonPressed(MouseButton::Left) && IsDoubleClick(input, *point);
+    // Before the tab's gestures: the divider asks about a double press on itself.
+    if (input.WasMouseButtonPressed(MouseButton::Left))
+        RecordPress(input, *point);
     // A failed build shows no tab body, so only the shell takes the pointer.
     if (!buildFailed_ && CurrentTab().UpdatePointer(input, *point))
         return;
@@ -321,7 +324,7 @@ void EditorView::UpdatePointer(const UpdateContext &context)
         return;
     }
     if (!buildFailed_)
-        CurrentTab().Press(input, *point, doubleClick_);
+        CurrentTab().Press(input, *point, DoublePressOn(PressTarget::Chart));
 }
 
 std::optional<EditorAction> EditorView::ActionAt(const Point point) const
@@ -333,27 +336,39 @@ std::optional<EditorAction> EditorView::ActionAt(const Point point) const
     return action ? action : base_.ActionAt(point);
 }
 
-bool EditorView::IsDoubleClick(const InputState &input, Point point)
+void EditorView::RecordPress(const InputState &input, const Point point)
 {
-    // Two left presses within the system double-click time and a few design pixels; a third starts over.
+    pairedTarget_.reset();
     const auto events = input.Events();
     const auto press = std::ranges::find_if(events, [](const InputEvent &event) {
         const auto *press = std::get_if<InputEvent::MouseButtonPress>(&event.kind);
         return press != nullptr && press->button == MouseButton::Left;
     });
     if (press == events.end())
-        return false;
-    const auto previous = std::exchange(lastPress_, PointerPress{press->performanceCounterTicks, point});
+        return;
+    pressedNow_ = true;
+    const auto previous = std::exchange(lastPress_, PointerPress{press->performanceCounterTicks, point, std::nullopt});
     const auto frequency = input.PerformanceCounterFrequency();
     if (!previous || frequency <= 0)
-        return false;
+        return;
     const double elapsedMs = static_cast<double>(press->performanceCounterTicks - previous->ticks) * 1000.0 /
                              static_cast<double>(frequency);
     const bool nearby = std::abs(point.x - previous->point.x) <= 4 && std::abs(point.y - previous->point.y) <= 4;
     const bool inTime = elapsedMs >= 0 && elapsedMs <= static_cast<double>(GetDoubleClickTime());
-    if (!nearby || !inTime)
+    if (nearby && inTime)
+        pairedTarget_ = previous->target;
+}
+
+bool EditorView::DoublePressOn(const PressTarget target) noexcept
+{
+    if (!pressedNow_ || !lastPress_.has_value())
         return false;
+    lastPress_->target = target;
+    if (pairedTarget_ != target)
+        return false;
+    // A third press starts over.
     lastPress_.reset();
+    pairedTarget_.reset();
     return true;
 }
 
