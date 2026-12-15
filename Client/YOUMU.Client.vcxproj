@@ -553,9 +553,9 @@
   <ImportGroup Label="ExtensionTargets" />
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorPlacement.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteInspector.h" /></ItemGroup>
-<ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.h" /></ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNoteInspector.cpp" /></ItemGroup>
-<ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.cpp" /></ItemGroup>
+  <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\Taiko\TaikoEditorNotePanel.cpp" /></ItemGroup>
   <ItemGroup>
     <ClCompile Include="GameScene\ResultScene\ResultScene.cpp" />
     <ClInclude Include="Records\RecordWriter.h" />
