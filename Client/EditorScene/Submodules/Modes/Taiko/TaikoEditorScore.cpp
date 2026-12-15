@@ -89,7 +89,7 @@ std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point
     HoldScorePlace(state);
     const auto *nearest = NoteHitAt(state, *picked);
     const bool hitsNote = nearest != nullptr;
-    if (erase || tool_ == 0)
+    if (erase || !PlacesNotes())
     {
         if (hitsNote)
         {
@@ -115,6 +115,12 @@ std::optional<EditError> TaikoEditorMode::EditScore(IEditorContext &state, Point
             return std::nullopt;
         }
         state.SelectNotes({});
+        // Inspect only picks: a click beside the notes leaves the cursor where it is.
+        if (tool_ == InspectToolId)
+        {
+            state.RequestRebuild();
+            return std::nullopt;
+        }
     }
     if (const auto p = View(state).PlacePosition(point))
         return PlaceNote(state, *p);
@@ -283,19 +289,22 @@ void TaikoEditorMode::LongNoteIcon(IEditorModeDrawing &canvas, Rect place, int t
     Circle(canvas, headX, y, type, radius);
 }
 
+void TaikoEditorMode::ToolArt(IEditorModeDrawing &canvas, const Rect place, const int tool, const float radius)
+{
+    constexpr float BigScale = 1.4F, LongInset = 4;
+    const float size = IsBig(tool) ? radius * BigScale : radius;
+    const Tool *const known = Find(tool);
+    if (known != nullptr && FindTaikoNote(static_cast<int>(known->note))->longNote)
+        LongNoteIcon(canvas, {place.x + LongInset, place.y, place.width - LongInset * 2, place.height}, tool, size);
+    else
+        Circle(canvas, place.x + place.width * .5F, place.y + place.height * .5F, tool, size);
+}
+
 void TaikoEditorMode::DrawNotePanel(IEditorModeDrawing &drawing)
 {
-    constexpr float KindRadius = 7, BigKindScale = 1.4F, KindInset = 4;
+    constexpr float KindRadius = 7;
     for (const auto &[place, tool] : notePanel_.Kinds())
-    {
-        const float radius = IsBig(tool) ? KindRadius * BigKindScale : KindRadius;
-        const Tool *const known = Find(tool);
-        if (known != nullptr && FindTaikoNote(static_cast<int>(known->note))->longNote)
-            LongNoteIcon(drawing, {place.x + KindInset, place.y, place.width - KindInset * 2, place.height}, tool,
-                         radius);
-        else
-            Circle(drawing, place.x + place.width * .5F, place.y + place.height * .5F, tool, radius);
-    }
+        ToolArt(drawing, place, tool, KindRadius);
 }
 
 void TaikoEditorMode::DrawPatternNote(IEditorModeDrawing &canvas, Point center, float radius, int key)

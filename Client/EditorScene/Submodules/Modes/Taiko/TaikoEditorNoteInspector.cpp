@@ -126,18 +126,23 @@ std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
             return EditError{*rejected};
         end = std::get<MusicalPosition>(typedEnd);
     }
+    // A kind of the same group may count hits where the note had ticks (Roll and Tick Roll): the other goes.
     if (UsesHitCount(draft_.tool))
     {
         if (auto refused = CheckCount(draft_.hitCount, true))
             return refused;
         SetOption(head, "HitCount", draft_.hitCount, true);
     }
+    else
+        SetOption(head, "HitCount", "", true);
     if (UsesTickDivision(draft_.tool))
     {
         if (auto refused = CheckCount(draft_.tickDivision, false))
             return refused;
         SetOption(head, "TickDivision", draft_.tickDivision);
     }
+    else
+        SetOption(head, "TickDivision", "");
     if (head.keyType == static_cast<int>(TaikoNoteType::Buzz))
         SetOption(head, "Action", draft_.tool == KatBuzzTool ? "Kat" : "Don");
     if (UsesHitCount(draft_.tool))
