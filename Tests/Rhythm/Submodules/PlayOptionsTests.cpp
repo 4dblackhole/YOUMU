@@ -206,11 +206,12 @@ namespace tests
             Require(played.Succeeded() && played.session->Options().modeOptions.Find("maxStrokes") == 2,
                     "A session keeps the default max strokes it played with, for its result and record.");
             ModeInputLayout fixed{"Fixed", {{"A", "A", 1, {'A', 'S'}}}, false};
-            bool fixedRejected{};
-            try { static_cast<void>(LimitKeysPerBinding(fixed, 1)); }
-            catch (const std::invalid_argument &) { fixedRejected = true; }
-            Require(fixedRejected && LimitKeysPerBinding(fixed, 2).bindings.front().keys.size() == 2,
+            const auto fixedRejected = std::holds_alternative<std::string>(LimitKeysPerBinding(fixed, 1));
+            const auto fixedKept = LimitKeysPerBinding(fixed, 2);
+            Require(fixedRejected && std::get<ModeInputLayout>(fixedKept).bindings.front().keys.size() == 2,
                     "A layout without empty slots cannot drop a key.");
+            Require(std::holds_alternative<std::string>(LimitKeysPerBinding(fixed, 0)),
+                    "A binding must keep at least one key.");
         }
         options.play.random.enabled = true;
         options.play.random.attemptProbability = 0;
@@ -692,7 +693,7 @@ namespace tests
         Require(loaded.detail == record.detail && PlayRecordStore(database).LoadDetail(loaded.id + 1).empty(),
                 "The detail reads back byte for byte; a missing record has none.");
         const auto restored = loaded.LoadKeptResult();
-        const auto *taiko = dynamic_cast<const TaikoPlayResult *>(restored.get());
+        const auto *taiko = dynamic_cast<const TaikoPlayResult *>(restored.result.get());
         Require(taiko != nullptr, "A Taiko record restores a Taiko result.");
         const auto &r = taiko->summary;
         Require(r.accuracy.Units() == 97'531'400 && r.score == 97'531'400, "Accuracy and score survive the record.");
@@ -710,22 +711,17 @@ namespace tests
         Require(record.detail.starts_with("taiko-result 3"), "Result details are written as version 3.");
         auto version2 = record.detail;
         version2.replace(0, std::string_view("taiko-result 3").size(), "taiko-result 2");
-        bool skipInVersion2Refused = false;
-        try
-        {
-            static_cast<void>(LoadTaikoResultDetail(s, version2));
-        }
-        catch (const std::exception &)
-        {
-            skipInVersion2Refused = true;
-        }
-        Require(skipInVersion2Refused, "A version 2 detail cannot name a Skip control.");
+        const auto skipInVersion2 = LoadTaikoResultDetail(s, version2);
+        Require(std::holds_alternative<std::string>(skipInVersion2) &&
+                    std::get<std::string>(skipInVersion2) == "Damaged result detail.",
+                "A version 2 detail cannot name a Skip control.");
         auto withoutSkip = result;
         withoutSkip.summary.controls.pop_back();
         auto version2WithoutSkip = SaveTaikoResultDetail(withoutSkip);
         version2WithoutSkip.replace(0, std::string_view("taiko-result 3").size(), "taiko-result 2");
-        const auto old = LoadTaikoResultDetail(withoutSkip.summary, version2WithoutSkip);
-        Require(old != nullptr && old->summary.controls.size() == 2, "A version 2 detail still reads.");
+        const auto oldLoad = LoadTaikoResultDetail(withoutSkip.summary, version2WithoutSkip);
+        const auto *old = std::get_if<std::unique_ptr<TaikoPlayResult>>(&oldLoad);
+        Require(old != nullptr && (*old)->summary.controls.size() == 2, "A version 2 detail still reads.");
         Require(r.controls[0].pauseMenuShown && r.controls[0].inputIndex == 3, "Control marker fields survive the record.");
         Require(r.hpGauges.size() == 1 && r.hpGauges[0].percent == 83.25, "HP gauges survive the record.");
         Require(r.hpGauges[0].passed && r.hpHistory.has_value(), "The gauge clear and the HP curve survive the record.");
@@ -752,15 +748,9 @@ namespace tests
         {
             auto damaged = loaded;
             damaged.detail = std::move(detail);
-            // No detail restores nothing; a damaged one throws.
-            try
-            {
-                return damaged.LoadKeptResult() == nullptr;
-            }
-            catch (const std::runtime_error &)
-            {
-                return true;
-            }
+            // No detail restores nothing; a damaged one gives its problem.
+            const auto refused = damaged.LoadKeptResult();
+            return !refused.Succeeded() && (damaged.detail.empty() || !refused.problem.empty());
         };
         auto badGrade = record.detail;
         badGrade.replace(badGrade.find(" 4 0\n"), 5, " 9 0\n");

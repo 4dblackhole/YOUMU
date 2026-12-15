@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <format>
 #include <tuple>
+#include <type_traits>
 #include <sstream>
 using namespace editor_ui;
 
@@ -55,9 +56,26 @@ namespace
             const auto number = ParseNumber(value);
             if (const auto *rejected = std::get_if<std::string>(&number))
                 return *rejected;
-            set(d, std::get<double>(number));
-            return std::nullopt;
+            // A setter may refuse the number itself (LevelValue); a plain one only writes it.
+            if constexpr (std::is_void_v<decltype(set(d, std::get<double>(number)))>)
+            {
+                set(d, std::get<double>(number));
+                return std::nullopt;
+            }
+            else
+                return set(d, std::get<double>(number));
         };
+    }
+    // A level field (judgement, HP): a typo or a value off the level grid is rejected with the level's own words.
+    template <class Level, class Set> Apply LevelValue(Set set)
+    {
+        return NumberValue([set](PatternDocument &d, double value) -> std::optional<std::string> {
+            const auto level = Level::From(value);
+            if (!level)
+                return std::string(Level::Requirement);
+            set(d, *level);
+            return std::nullopt;
+        });
     }
     // Three columns: the pattern's own values, its files, and the hit-sound table.
     struct Columns
@@ -323,9 +341,9 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
                      TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }), false);
     y += RowStep;
     ids.judgement = field(FieldIn(x0, y, half0), std::wstring(catalog.Get("Editor.accuracyDifficulty")),
-                          NumberValue([](auto &d, double value) { d.judgementLevel = JudgeLevel{value}; }), true);
+                          LevelValue<JudgeLevel>([](auto &d, JudgeLevel level) { d.judgementLevel = level; }), true);
     ids.hp = field(FieldIn(x0 + half0 + FieldGap, y, half0), std::wstring(catalog.Get("Editor.hp")),
-                   NumberValue([](auto &d, double value) { d.hpLevel = HpLevel{value}; }), true);
+                   LevelValue<HpLevel>([](auto &d, HpLevel level) { d.hpLevel = level; }), true);
     y += RowStep;
     ids.baseBpm = field(FieldIn(x0, y, half0), std::wstring(text.baseBpm),
                         NumberValue([](auto &d, double value) { d.baseBpm = value; }), true);

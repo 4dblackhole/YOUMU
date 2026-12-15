@@ -45,9 +45,8 @@ class IPlayGameMode
         std::stop_token stop = {}) const = 0;
     // Rebuilds a recorded result from the summary its record restored and the detail its result saved
     // (IPlayResult::SaveDetail).
-    // Throws when the detail is damaged or the mode keeps none.
-    [[nodiscard]] virtual std::unique_ptr<IPlayResult> LoadResult(PlayResultSummary summary,
-                                                                  std::string_view detail) const;
+    // A damaged detail, and a mode that keeps none, are refused with the reason.
+    [[nodiscard]] virtual PlayResultLoad LoadResult(PlayResultSummary summary, std::string_view detail) const;
     // The perfect play of `session`, made by this mode, as a replay to run on it or on another session of the same chart
     // and options (Mode/Replay/AutoPlay.h). It uses the mode's default keys (InputLayout), not the player's. Nothing
     // for a mode that cannot play itself.

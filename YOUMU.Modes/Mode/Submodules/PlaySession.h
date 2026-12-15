@@ -95,16 +95,16 @@ class PlaySession final
         RhythmTime time) const;
     [[nodiscard]] std::string_view AutomationError() const noexcept
     {
-        return automationFault_ ? std::string_view{automationFault_->text} : std::string_view{};
+        return automation_.fault ? std::string_view{automation_.fault->text} : std::string_view{};
     }
     // The "file:line" prefix of AutomationError and the rest after it, for a display that names both.
     [[nodiscard]] std::string_view AutomationErrorLocation() const noexcept
     {
-        return AutomationError().substr(0, automationFault_ ? automationFault_->locationLength : 0);
+        return AutomationError().substr(0, automation_.fault ? automation_.fault->locationLength : 0);
     }
     [[nodiscard]] std::string_view AutomationErrorCause() const noexcept
     {
-        const auto rest = AutomationError().substr(automationFault_ ? automationFault_->locationLength : 0);
+        const auto rest = AutomationError().substr(automation_.fault ? automation_.fault->locationLength : 0);
         return rest.starts_with(' ') ? rest.substr(1) : rest;
     }
     void Reset() noexcept;
@@ -153,6 +153,15 @@ class PlaySession final
     {
         std::string text;
         std::size_t locationLength{};
+    };
+    // What EvaluateAutomation last computed: a cache of a const query, kept for the next call at the same time.
+    struct AutomationCache
+    {
+        std::optional<RhythmTime> time;
+        std::vector<AutomationValue> values;
+        std::vector<std::pair<std::size_t, std::size_t>> indices;
+        std::vector<std::optional<double>> lastValues;
+        std::optional<AutomationFault> fault;
     };
     // A step of attempt_ that the current judgements come from.
     struct JudgementStep
@@ -207,11 +216,8 @@ class PlaySession final
     std::vector<CompiledEffectCommand> effects_;
     ScrollAutomation scroll_;
     std::map<std::pair<EffectCommandType, std::string>, std::vector<std::size_t>> effectTracks_;
-    mutable std::optional<RhythmTime> automationTime_;
-    mutable std::vector<AutomationValue> automationValues_;
-    mutable std::vector<std::pair<std::size_t, std::size_t>> automationIndices_;
-    mutable std::vector<std::optional<double>> automationLastValues_;
-    mutable std::optional<AutomationFault> automationFault_;
+    // style-allow(mutable): the cache of the const EvaluateAutomation; the session is used on one thread.
+    mutable AutomationCache automation_;
     std::vector<MeasureLinePresentationInfo> measureLines_;
     std::map<SoundId, std::filesystem::path> hitSoundFiles_;
     std::map<SoundId, std::vector<TimedSoundOverride>, std::less<>> soundOverrides_;

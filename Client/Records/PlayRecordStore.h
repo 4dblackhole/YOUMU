@@ -34,9 +34,9 @@ struct PlayRecord
     std::optional<RecordedReplay> replay;
     static PlayRecord From(const IPlayResult &result);
     // The result screen's data again: these columns plus the mode's detail, with the chart's
-    // pattern name the caller knows. Null when the record keeps no detail (none was saved, the record is
-    // gone, or its mode is not installed); throws when the detail is damaged.
-    [[nodiscard]] std::unique_ptr<IPlayResult> LoadKeptResult(std::string patternName = {}) const;
+    // pattern name the caller knows. No result and no problem when the record keeps no detail (none was saved, the
+    // record is gone, or its mode is not installed); the problem when the detail is damaged.
+    [[nodiscard]] PlayResultLoad LoadKeptResult(std::string patternName = {}) const;
 };
 class PlayRecordStore final
 {
