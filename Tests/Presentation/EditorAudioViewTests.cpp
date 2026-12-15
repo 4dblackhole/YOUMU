@@ -1421,6 +1421,33 @@ namespace
         if (apply == nullptr)
             throw std::runtime_error("The Inspector has Apply.");
         Check(!apply->IsEnabled(), "Apply waits for a change.");
+        // Off, Apply is a pale brand plate (the button at 40% over the panel) whose caption still reads.
+        {
+            const auto &style = apply->GetComponent<ButtonStyleComponent>()->Style();
+            const Color panel = ui_colors::Rgb(0xF4F8FD);
+            const auto over = [&panel](const Color top) {
+                const auto mix = [&top](const float a, const float b) { return a * top.alpha + b * (1 - top.alpha); };
+                return Color{mix(top.red, panel.red), mix(top.green, panel.green), mix(top.blue, panel.blue), 1};
+            };
+            const auto luminance = [](const Color c) {
+                const auto linear = [](const float v) {
+                    return v <= .04045F ? v / 12.92F : std::pow((v + .055F) / 1.055F, 2.4F);
+                };
+                return .2126F * linear(c.red) + .7152F * linear(c.green) + .0722F * linear(c.blue);
+            };
+            const Color plate = over(style.frame.states.ColorFor(ControlState::Disabled));
+            const Color caption{style.disabledText.red * style.disabledText.alpha +
+                                    plate.red * (1 - style.disabledText.alpha),
+                                style.disabledText.green * style.disabledText.alpha +
+                                    plate.green * (1 - style.disabledText.alpha),
+                                style.disabledText.blue * style.disabledText.alpha +
+                                    plate.blue * (1 - style.disabledText.alpha),
+                                1};
+            const float lighter = std::max(luminance(plate), luminance(caption));
+            const float darker = std::min(luminance(plate), luminance(caption));
+            Check((lighter + .05F) / (darker + .05F) >= 2, "The off Apply's caption stands out from its plate.");
+            Check(plate.blue > plate.red && plate.blue > .75F, "The off Apply is a pale brand plate, not grey.");
+        }
         auto &hits = *boxes[4]->Children().back()->GetComponent<TextFieldComponent>();
         PressNode(canvas, view, input, audio, *boxes[4]);
         Check(hits.HasKeyboardFocus(), "A press puts the keyboard in the hits field.");

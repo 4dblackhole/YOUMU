@@ -399,9 +399,13 @@ namespace
         looks.toggle.text = Text(fonts, ToggleTextSize, ToggleWeight, theme::BrandText);
         looks.toggle.padding = 0;
         looks.toggleOn = looks.toggle;
-        // Off, it looks like any primary button that is off (MakePrimary).
-        looks.toggleOn.frame.states = States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Caption);
+        // Off (Apply with nothing to apply), the whole button shows at 40%: a pale brand plate whose white caption
+        // still reads. White over the plate is what the button at 40% over the panel comes to.
+        constexpr float OffOpacity = .4F;
+        looks.toggleOn.frame.states =
+            States(theme::Brand, PrimaryHover, theme::BrandDeep, ui_colors::Faded(theme::Brand, OffOpacity));
         looks.toggleOn.text.color = ui_colors::White;
+        looks.toggleOn.disabledText = ui_colors::White;
 
         looks.headRow = MakeButton(fonts, States(ClearFill, GhostHover, GhostPressed, ClearFill), theme::Ink);
         looks.headRow.frame.cornerRadius = 0;
