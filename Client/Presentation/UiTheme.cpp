@@ -424,6 +424,9 @@ namespace
         looks.zoneOff = ZoneOff;
         looks.bundleOff = ui_colors::Rgb(0x7C8DA6, .2F);
         looks.bundleTarget = ui_colors::Faded(theme::Sun, .14F);
+        looks.headGrip = ui_colors::Rgb(0x7C8DA6);
+        looks.headGhost = ui_colors::Faded(ui_colors::White, .8F);
+        looks.headGhostEdge = theme::Brand;
 
         looks.panelCaption = Text(fonts, PanelCaptionSize, PanelCaptionWeight, theme::Caption);
         TabStyle &segments = looks.segments;
