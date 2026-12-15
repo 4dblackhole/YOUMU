@@ -5,6 +5,16 @@ namespace layout = editor_layout;
 
 bool EditorComposeTab::UpdateSplit(const InputState &input, const Point point)
 {
+    const bool took = FollowSplit(input, point);
+    // Asked for in each Update that sees the pointer on the divider: anything that skips this (a menu open, the pointer
+    // away from the window, another view or tab) gives the arrow back.
+    if (Split() != SplitState::Rest)
+        view_.RequestPointerShape(PointerShape::ResizeVertical);
+    return took;
+}
+
+bool EditorComposeTab::FollowSplit(const InputState &input, const Point point)
+{
     if (!splitDrag_.has_value())
     {
         const bool realtime = state_->Score().View() == ComposeView::Realtime;

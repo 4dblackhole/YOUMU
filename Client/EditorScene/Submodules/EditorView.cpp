@@ -79,6 +79,7 @@ void EditorView::Initialize(const EngineServices &services)
     fieldsNode_ = node->CreateChild("Editor.Fields");
     fieldsNode_->SetZIndex(FieldsZ);
     textInput_ = Borrowed<ITextInputHost>(services.textInput);
+    windowControl_ = Borrowed<IWindowControl>(services.windowControl);
     fields_.Initialize(*fieldsNode_, services.textInput);
     ReloadSize();
     Build();
@@ -135,6 +136,12 @@ void EditorView::PlaceCompose() noexcept
     const bool realtime = state_->Score().View() == ComposeView::Realtime;
     const float split = static_cast<float>(SplitHeight());
     places_ = realtime ? layout::RealtimePlaces(frame_.width, split) : layout::ScorePlaces(frame_.width);
+}
+
+void EditorView::RequestPointerShape(const PointerShape shape) const noexcept
+{
+    if (windowControl_)
+        windowControl_->RequestPointerShape(shape);
 }
 
 void EditorView::SetSplitHeight(const int height) noexcept

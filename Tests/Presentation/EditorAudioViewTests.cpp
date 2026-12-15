@@ -1834,15 +1834,41 @@ namespace
         std::cout << std::format("Editor row order passed ({:.2f} s for 100 moves, drops and menus).", seconds) << std::endl;
     }
 
+    // The window control the editor asks for its pointer. Take reads an Update's request as Run shows it: the last one,
+    // or the arrow after an Update that asked for none.
+    class PointerWindow final : public IWindowControl
+    {
+      public:
+        WindowResolution ClientSize() const noexcept override { return {1920, 1080}; }
+        std::vector<WindowResolution> DisplayResolutions() const override { return {}; }
+        bool SetClientSize(WindowResolution, std::string &error) override
+        {
+            error = "This test window keeps its size.";
+            return false;
+        }
+        void RequestPointerShape(const PointerShape shape) noexcept override { requested_ = shape; }
+        [[nodiscard]] PointerShape Take() noexcept { return std::exchange(requested_, PointerShape::Arrow); }
+
+      private:
+        PointerShape requested_{PointerShape::Arrow};
+    };
+
     // The divider under Preview (L6): a drag moves it by 8-pixel steps between 240 and 396 and everything below follows
     // at once; the release settles it and only a settled height is saved. Escape, a release missed away from the
     // window, another view or tab put the settled height back; the Score view keeps it. A double press gives 360, and
-    // View → Reset layout gives 360 and the default rows' order.
+    // View → Reset layout gives 360 and the default rows' order. Hovered or dragged, the window's pointer is the
+    // up-and-down arrow; anywhere else, in Score, on another tab, under an open menu or after a cancel, the arrow.
     void TestSplit(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
-                   AudioSystem &audio, const TextCatalog &texts, const BuiltInAssets &assets)
+                   AudioSystem &audio, const TextCatalog &texts, const BuiltInAssets &assets, PointerWindow &window)
     {
         namespace layout = editor_layout;
-        const auto frame = [&] { return view.Update({0, 0, 1, input, audio, {}}); };
+        // The pointer the window shows after the last Update.
+        PointerShape shown = window.Take();
+        const auto frame = [&] {
+            const bool leave = view.Update({0, 0, 1, input, audio, {}});
+            shown = window.Take();
+            return leave;
+        };
         state.SelectTab(EditorTab::Compose);
         state.SetRealtime(true);
         state.ClosePanel();
@@ -1885,8 +1911,10 @@ namespace
             const bool line = mark(10).IsVisible() == (look == Look::Dragged);
             const bool dragged = mark(6).IsVisible() == (look == Look::Dragged) && line;
             const bool ring = mark(9).IsVisible();
+            const bool pointer = shown == (look == Look::Rest ? PointerShape::Arrow : PointerShape::ResizeVertical);
             const bool calm = rest && hovered;
-            return calm && dragged && ring;
+            const bool marks = calm && dragged;
+            return marks && ring && pointer;
         };
         // The grip and the press area sit on the line at 36 + H, the grip in the middle (Canvas Y up).
         const auto onLine = [&] {
@@ -1961,6 +1989,47 @@ namespace
             state.SelectTab(EditorTab::Compose);
             view.Build();
         });
+        // The pointer away from the divider, in Score, on another tab, under an open menu and after a cancel.
+        const auto pointerAt = [&](const float y) {
+            InputStateTestAccess::Reset(input);
+            InputStateTestAccess::Move(input, px(middleX), px(y));
+            static_cast<void>(frame());
+            return shown;
+        };
+        Check(pointerAt(dividerY() - 4) == PointerShape::ResizeVertical, "4 above the line the pointer is up-and-down.");
+        Check(pointerAt(dividerY() - 6) == PointerShape::Arrow, "6 above it the arrow.");
+        state.SetRealtime(false);
+        view.Build();
+        Check(pointerAt(dividerY()) == PointerShape::Arrow, "Score has no divider: the arrow where it was.");
+        state.SetRealtime(true);
+        view.Build();
+        state.SelectTab(EditorTab::Audio);
+        view.Build();
+        Check(pointerAt(dividerY()) == PointerShape::Arrow, "Another tab: the arrow where the divider was.");
+        state.SelectTab(EditorTab::Compose);
+        view.Build();
+        Check(pointerAt(dividerY()) == PointerShape::ResizeVertical, "Back on Compose the divider is up-and-down again.");
+        // A menu opened over the hovered divider takes the pointer: the arrow until it closes.
+        InputStateTestAccess::Chord(input, VK_LMENU, 'V');
+        InputStateTestAccess::Move(input, px(middleX), px(dividerY()));
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 1 && shown == PointerShape::Arrow, "Under an open menu the arrow.");
+        InputStateTestAccess::EditKey(input, VK_ESCAPE);
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 0, "Escape closes the View menu.");
+        Check(pointerAt(dividerY()) == PointerShape::ResizeVertical, "With the menu closed the divider is up-and-down.");
+        // Dragged 40 below the line (outside its press area) it stays up-and-down; Escape gives the arrow at once.
+        press(dividerY());
+        hold(dividerY() + 40);
+        Check(shown == PointerShape::ResizeVertical, "A drag away from the line keeps the up-and-down arrow.");
+        InputStateTestAccess::Hold(input, px(middleX), px(dividerY() + 40));
+        InputStateTestAccess::Hold(input, VK_ESCAPE);
+        static_cast<void>(frame());
+        Check(view.SplitHeight() == 280 && shown == PointerShape::Arrow, "Escape cancels the drag and gives the arrow.");
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        Check(shown == PointerShape::Arrow, "With the pointer gone from the window the arrow.");
+
         // Score keeps H.
         state.SetRealtime(false);
         view.Build();
@@ -2789,9 +2858,10 @@ int main(int argc, char** argv)
         TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
         // On the heap like the theme: main's stack is near its limit.
         ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        PointerWindow pointerWindow;     // The same: the view borrows it as its window control.
         const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
-        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize, &pointerWindow});
         const auto hasText = [&](const std::wstring_view text)
         {
             return std::ranges::any_of(renderer.packets,
@@ -3002,7 +3072,7 @@ int main(int argc, char** argv)
         TestEffectRows(*canvas, view, state, input, audio, texts);
         TestBundleRows(*canvas, view, state, input, audio, texts);
         TestRowOrder(*canvas, view, state, input, audio, texts, assets);
-        TestSplit(*canvas, view, state, input, audio, texts, assets);
+        TestSplit(*canvas, view, state, input, audio, texts, assets, pointerWindow);
         TestNoteInspector(*canvas, view, state, input, audio, texts);
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {
