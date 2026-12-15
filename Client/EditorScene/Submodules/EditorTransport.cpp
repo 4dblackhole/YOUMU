@@ -1,4 +1,8 @@
 #include "EditorTransport.h"
+#include "EditorChangeMarks.h"
+#include "EditorTime.h"
+#include "EditorVisual.h"
+#include "Presentation/UiColors.h"
 #include "EditorLayout.h"
 #include "EditorNodes.h"
 #include "Presentation/DisplayText.h"
@@ -16,7 +20,7 @@ namespace layout = editor_layout;
 
 namespace
 {
-    constexpr std::int32_t RowZ = 3;
+    constexpr std::int32_t RowZ = 3, MarksZ = 1;
     constexpr float RuleThickness = 1, RowHeight = layout::TransportHeight, Middle = RowHeight * .5F;
     // The timeline's thumb travels between these insets of the drawn track.
     constexpr float TimelineInset = 4;
@@ -56,6 +60,9 @@ void EditorTransport::Initialize(Visual2DNode &frame, TextCatalog &texts, Editor
     viewsRule_ = CreatePanel(*row_, {}, "Editor.Transport.ViewsRule");
     rateFrame_ = CreatePanel(*row_, {}, "Editor.Rate.Frame");
     timeline_ = ui_kit::Slider(theme_->Transport().timeline, *row_, {}, {0, 1, 0}, 0, 0, "Editor timeline");
+    marks_ = row_->CreateChild("Editor.Timeline.Marks");
+    marks_->AddComponent<EditorVisual>();
+    marks_->SetZIndex(MarksZ);
     length_ = CreateLabel(*row_, {}, L"", "Editor.Length");
     Declare(std::move(commands));
     Restyle();
@@ -111,7 +118,7 @@ void EditorTransport::Shutdown() noexcept
     controls_ = {};
     // The row's id is kept and every borrow into it ends before the frame removes it.
     const auto row = row_ ? std::optional<NodeId>{row_->Id()} : std::nullopt;
-    for (auto *node : {&row_, &topRule_, &bottomRule_, &viewsRule_, &rateFrame_, &timeline_, &length_})
+    for (auto *node : {&row_, &topRule_, &bottomRule_, &viewsRule_, &rateFrame_, &timeline_, &length_, &marks_})
         node->Reset();
     if (row)
         static_cast<void>(frame_->RemoveChild(*row));
@@ -207,6 +214,7 @@ void EditorTransport::Place(const float viewTabsWidth)
     const float lengthX = width_ - layout::TransportGap - layout::LengthWidth;
     const float timelineWidth = std::max(layout::MinimumTimeline, lengthX - layout::TransportGap - x);
     timeline_->SetBounds(Centred(x + TimelineInset, timelineWidth - TimelineInset * 2, layout::TimelineHeight));
+    marks_->SetBounds(timeline_->Bounds());
     length_->SetBounds(Line({lengthX, 0, layout::LengthWidth, RowHeight}, theme_->Transport().length.size, RowHeight));
 }
 
@@ -215,6 +223,37 @@ void EditorTransport::ShowRange(const EditorWorkspace &state)
     range_ = state.TimelineRangeMilliseconds();
     editor_nodes::ShowText(theme_->Fonts(), *length_, editor_nodes::TimeText(range_.second), theme_->Transport().length,
                            TextAlignment::Leading);
+    ShowMarks(state);
+}
+
+void EditorTransport::ShowMarks(const EditorWorkspace &state)
+{
+    // Where the thumb's middle passes: the timeline less half its knob at each end. Ticks above the track, the band
+    // under it (the node's own coordinates are Y-up from its bottom-left).
+    constexpr float TickWidth = 1, TickHeight = 5, TickRise = 4, BandHeight = 3, BandDrop = 5, ShortestBand = 2;
+    constexpr Color HighlightBand = ui_colors::Rgb(0xF29A1E, .75F);
+    auto &visual = *marks_->GetComponent<EditorVisual>();
+    visual.Clear();
+    const Size size = marks_->NodeSize();
+    const float knob = theme_->Transport().timeline.knobSize.width, track = size.width - knob;
+    const auto [begin, end] = range_;
+    const double length = std::max(end - begin, 1.0);
+    const auto &timeline = state.Document().Timeline();
+    const auto x = [&](const RhythmTime time) {
+        const double milliseconds = static_cast<double>(time.count()) / 1000.0;
+        return knob * .5F + static_cast<float>(std::clamp((milliseconds - begin) / length, 0.0, 1.0)) * track;
+    };
+    const float middle = size.height * .5F;
+    for (const auto &[from, to] : HighlightSpans(state.Document(), Microseconds(end)))
+        visual.AddRectangle({x(from), middle - BandDrop - BandHeight, std::max(ShortestBand, x(to) - x(from)), BandHeight},
+                            HighlightBand, 0);
+    // The rows from the bottom up: a higher row's tick stands over a lower one's.
+    const auto choices = state.Mode().SoundChoices(*texts_);
+    const auto marks = ChangeMarks(state.Document(), theme_->Compose(), choices);
+    for (auto mark = marks.rbegin(); mark != marks.rend(); ++mark)
+        visual.AddRectangle({std::round(x(timeline.Compile(mark->position))), middle + TickRise, TickWidth, TickHeight},
+                            mark->color, 0);
+    visual.Finish();
 }
 
 void EditorTransport::ShowControls(const EditorWorkspace &state)

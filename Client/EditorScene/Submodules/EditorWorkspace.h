@@ -118,6 +118,10 @@ class EditorWorkspace final : public IEditorContext
     {
         return *mode_;
     }
+    const IEditorMode &Mode() const noexcept
+    {
+        return *mode_;
+    }
     EditorAnalysisController &Analysis() noexcept
     {
         return analysis_;
