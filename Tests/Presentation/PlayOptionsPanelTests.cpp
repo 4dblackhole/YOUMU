@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <memory>
 #include <Windows.h>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -255,6 +256,53 @@ namespace
         canvas.Update(0.0);
         Check(countNodes(canvas.Root()) == nodesBefore, "Replacing the mode option cards 300 times keeps one set.");
         std::cout << "Play options switch rows: name and switch presses passed." << std::endl;
+    }
+
+    // Each switch keeps its value in its own option: one press changes that option and none of the others, and a
+    // second press puts it back. The opening after the first press shows the switch turned (a pitch switch shows its
+    // option inverted).
+    void TestEachSwitchKeepsItsOwnOption()
+    {
+        constexpr std::size_t ModePaneSwitches = 2;
+        const auto values = [](const PlayOptions &options) {
+            return std::array<bool, 7>{options.mirror,          options.random.enabled,       options.ignoreScrollEffects,
+                                       options.metronome,       options.preserveMusicPitch,   options.preserveHitSoundPitch,
+                                       options.autoPlay};
+        };
+        const std::array<const char *, 7> names{"PlayOptions.mirror",     "PlayOptions.random",   "PlayOptions.ignoreScroll",
+                                                "PlayOptions.metronome",  "PlayOptions.musicPitch", "PlayOptions.hitPitch",
+                                                "PlayOptions.autoPlay"};
+        for (std::size_t slot = 0; slot < names.size(); ++slot)
+        {
+            Fixture f;
+            auto &panel = *f.panel;
+            const auto applied = [&panel] {
+                panel.Close();
+                return panel.TakeApplied().value();
+            };
+            // Mirror and Random are on the Mode tab, the others on General, where each opening starts.
+            const auto press = [&] {
+                if (slot < ModePaneSwitches)
+                    f.Click("PlayOptions.Tab.Mode");
+                f.canvas->Update(0.0);
+                f.Click(names[slot]);
+            };
+            panel.Open({}, Taiko());
+            f.canvas->Update(0.0);
+            const auto before = values(PlayOptions{});
+            const bool shownBefore = SwitchOn(*f.canvas, names[slot]);
+            press();
+            const PlayOptions pressed = applied();
+            const auto after = values(pressed);
+            for (std::size_t other = 0; other < after.size(); ++other)
+                Check((after[other] != before[other]) == (other == slot), "A switch changes its own option and no other.");
+            panel.Open(pressed, Taiko());
+            f.canvas->Update(0.0);
+            Check(SwitchOn(*f.canvas, names[slot]) != shownBefore, "The next opening shows the pressed switch turned.");
+            press();
+            Check(values(applied()) == before, "A second press puts the option back.");
+        }
+        std::cout << "Play options switches: each keeps its own option." << std::endl;
     }
 
     // Auto: the last card of General's right column. It stays on from opening to opening, counts as one on the badge,
@@ -752,6 +800,7 @@ void TestPlayOptionsPanel()
     TestSwitchRowPress();
     TestPanes();
     TestAutoPlaySwitch();
+    TestEachSwitchKeepsItsOwnOption();
     TestUnits();
     TestUntouchedValuesKept();
     TestPitchSwitches();

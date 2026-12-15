@@ -1,6 +1,6 @@
 #include "Presentation/UiKit.h"
+#include "Presentation/NodeParts.h"
 
-#include <stdexcept>
 #include <utility>
 
 using namespace PhantomCore;
@@ -45,22 +45,8 @@ Visual2DNode &ui_kit::Dropdown(const DropdownStyle &look, Visual2DNode &parent, 
 
 DropdownComponent &ui_kit::DropdownOf(Visual2DNode &node)
 {
-    auto *dropdown = node.GetComponent<DropdownComponent>();
-    if (dropdown == nullptr)
-        throw std::logic_error("A drop-down node is made by ui_kit::Dropdown."); // style-allow(throw): a programming error, not user data.
-    return *dropdown;
+    return ui_node::Require<DropdownComponent>(node);
 }
-
-namespace
-{
-    template <class Component> Component &Need(Visual2DNode &node, const char *maker)
-    {
-        auto *component = node.GetComponent<Component>();
-        if (component == nullptr)
-            throw std::logic_error(maker); // style-allow(throw): a programming error, not user data.
-        return *component;
-    }
-} // namespace
 
 Visual2DNode &ui_kit::Button(const ButtonStyle &look, Visual2DNode &parent, const Rect bounds, std::wstring text,
                              std::string name)
@@ -108,7 +94,7 @@ void ui_kit::ShowSwitch(Visual2DNode &node, const bool on, const bool enabled)
 
 SwitchComponent &ui_kit::SwitchOf(Visual2DNode &node)
 {
-    return Need<SwitchComponent>(node, "A switch node is made by ui_kit::Switch.");
+    return ui_node::Require<SwitchComponent>(node);
 }
 
 Visual2DNode &ui_kit::Tabs(const TabStyle &look, Visual2DNode &parent, const float gap, std::string name)
@@ -120,7 +106,7 @@ Visual2DNode &ui_kit::Tabs(const TabStyle &look, Visual2DNode &parent, const flo
 
 TabGroupComponent &ui_kit::TabsOf(Visual2DNode &node)
 {
-    return Need<TabGroupComponent>(node, "A tab node is made by ui_kit::Tabs.");
+    return ui_node::Require<TabGroupComponent>(node);
 }
 
 Visual2DNode &ui_kit::Slider(const SliderStyle &look, Visual2DNode &parent, const Rect bounds, const SliderRange range,
@@ -133,7 +119,7 @@ Visual2DNode &ui_kit::Slider(const SliderStyle &look, Visual2DNode &parent, cons
 
 SliderComponent &ui_kit::SliderOf(Visual2DNode &node)
 {
-    return Need<SliderComponent>(node, "A slider node is made by ui_kit::Slider.");
+    return ui_node::Require<SliderComponent>(node);
 }
 
 namespace
@@ -179,8 +165,5 @@ TooltipContent ui_kit::Hint(std::wstring label, std::wstring_view keys, std::wst
 
 ScrollViewComponent &ui_kit::View(Visual2DNode &scrollView)
 {
-    auto *view = scrollView.GetComponent<ScrollViewComponent>();
-    if (view == nullptr)
-        throw std::logic_error("A scroll view node is made by ui_kit::ScrollView."); // style-allow(throw): a programming error, not user data.
-    return *view;
+    return ui_node::Require<ScrollViewComponent>(scrollView);
 }

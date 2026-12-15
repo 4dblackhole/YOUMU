@@ -1,10 +1,12 @@
 #include "UiAlert.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -29,14 +31,11 @@ namespace
                                                    Transparent = ui_colors::Rgb(0xFFFFFF, 0);
     constexpr auto WarningIcon = ui_colors::theme::SunOnPlate;
 
+    // The top band's colour of each AlertKind, in the enum's order.
+    constexpr std::array<Color, 3> BandColours{ui_colors::theme::Danger, ui_colors::theme::Sun, ui_colors::theme::Brand};
     [[nodiscard]] Color BandColour(const AlertKind kind) noexcept
     {
-        switch (kind)
-        {
-        case AlertKind::Warning: return ui_colors::theme::Sun;
-        case AlertKind::Info: return ui_colors::theme::Brand;
-        default: return ui_colors::theme::Danger;
-        }
+        return BandColours[static_cast<std::size_t>(kind)];
     }
     [[nodiscard]] Color IconColour(const AlertKind kind) noexcept
     {
@@ -46,23 +45,10 @@ namespace
     {
         return {bounds.x, parentHeight - bounds.y - bounds.height, bounds.width, bounds.height};
     }
-    template <typename Component> Component &Require(Visual2DNode &node)
-    {
-        auto *component = node.GetComponent<Component>();
-        if (component == nullptr)
-            throw std::logic_error("An alert node is missing a required component.");
-        return *component;
-    }
-    void Paint(Visual2DNode &node, const Color colour)
-    {
-        VisualStyle style{};
-        style.normal = style.hovered = style.pressed = style.disabled = colour;
-        Require<SpriteVisualComponent>(node).SetStyle(style);
-    }
     Visual2DNode &Fill(Visual2DNode &parent, std::string name, const Color colour)
     {
         auto &node = CreateSprite(parent, {}, {}, std::move(name));
-        Paint(node, colour);
+        ui_node::PaintSprite(node, colour);
         return node;
     }
     Visual2DNode &Text(Visual2DNode &parent, std::string name)
@@ -72,7 +58,7 @@ namespace
     void StyleText(Visual2DNode &node, std::wstring value, const TextFont &font, const float size,
                    const std::uint16_t weight, const Color colour, const TextAlignment alignment)
     {
-        auto &text = Require<TextVisualComponent>(node);
+        auto &text = ui_node::Require<TextVisualComponent>(node);
         if (text.Text() != value)
             text.SetText(std::move(value));
         text.SetFont(font);
@@ -118,7 +104,7 @@ UiAlert::UiAlert(Visual2DCanvas &canvas, const SkinSetSelection &skin, const UiT
       modal_(canvas, theme.Dialog(), "Alert")
 {
     panel_ = modal_.Panel();
-    Paint(*panel_, PanelColour);
+    ui_node::PaintSprite(*panel_, PanelColour);
     band_ = Fill(*panel_, "Alert.Band", BandColour(AlertKind::Error));
     icon_ = CreateSprite(*panel_, {}, {}, "Alert.Icon");
     title_ = Text(*panel_, "Alert.Title");
@@ -166,7 +152,7 @@ void UiAlert::MakeButtons()
 void UiAlert::Show(AlertContent content)
 {
     if (content.buttons.empty())
-        throw std::invalid_argument("An alert needs at least one button.");
+        throw std::invalid_argument("An alert needs at least one button."); // style-allow(throw): a mistake in the code that shows the alert, not user data.
     // Open lists, menus and hints close; a dialog open below stays there, under the alert.
     canvas_->Overlays().CloseTier(OverlayTier::Popup);
     canvas_->Overlays().CloseTier(OverlayTier::Hint);
@@ -175,15 +161,15 @@ void UiAlert::Show(AlertContent content)
     keysReady_ = false;
 
     const auto colour = BandColour(content_.kind);
-    Paint(*band_, colour);
-    Paint(*detailLine_, colour);
+    ui_node::PaintSprite(*band_, colour);
+    ui_node::PaintSprite(*detailLine_, colour);
     // The skin's white line icon, tinted; without the skin it stays out rather than drawing a square.
     const auto *const key = content_.kind == AlertKind::Info ? "Icons.info" : "Icons.alert";
     auto image = visuals_ != nullptr ? LeaseSkinImage(*visuals_, *skin_, skin_->Image("Common", key)) : ImageLease{};
-    Paint(*icon_, image ? IconColour(content_.kind) : Transparent);
+    ui_node::PaintSprite(*icon_, image ? IconColour(content_.kind) : Transparent);
     if (image)
     {
-        Require<SpriteVisualComponent>(*icon_).SetImage(image.Get());
+        ui_node::Require<SpriteVisualComponent>(*icon_).SetImage(image.Get());
         iconImage_ = std::move(image);
     }
 
@@ -193,7 +179,7 @@ void UiAlert::Show(AlertContent content)
     StyleText(*message_, message, fonts_->Text(message), MessageSize, 500, ui_colors::theme::InkSoft,
               TextAlignment::Leading);
     StyleText(*detail_, WrapText(content_.detail, DetailSize, DetailTextWidth),
-              TextFont{TextFontSource::System, L"Consolas"}, DetailSize, 500, ui_colors::theme::Ink,
+              UiFonts::Code(), DetailSize, 500, ui_colors::theme::Ink,
               TextAlignment::Leading);
     message_->SetVisible(!content_.message.empty());
     detailBox_->SetVisible(!content_.detail.empty());
@@ -221,21 +207,21 @@ Visual2DNode *UiAlert::ButtonNode(const std::size_t index) const noexcept
 
 float UiAlert::TextHeight(Visual2DNode &node, const float estimate) const
 {
-    const auto measured = Require<TextVisualComponent>(node).MeasuredSize();
+    const auto measured = ui_node::Require<TextVisualComponent>(node).MeasuredSize();
     return measured ? measured->height : estimate;
 }
 
 float UiAlert::TextWidth(Visual2DNode &node, const float estimate) const
 {
-    const auto measured = Require<TextVisualComponent>(node).MeasuredSize();
+    const auto measured = ui_node::Require<TextVisualComponent>(node).MeasuredSize();
     return measured ? measured->width : estimate;
 }
 
 std::vector<float> UiAlert::Measurements() const
 {
     std::vector<float> sizes;
-    const auto &message = Require<TextVisualComponent>(*message_).Text();
-    const auto &detail = Require<TextVisualComponent>(*detail_).Text();
+    const auto &message = ui_node::Require<TextVisualComponent>(*message_).Text();
+    const auto &detail = ui_node::Require<TextVisualComponent>(*detail_).Text();
     sizes.push_back(TextHeight(*message_, LineCount(message) * MessageLine));
     sizes.push_back(TextHeight(*detail_, LineCount(detail) * DetailLine));
     for (std::size_t i = 0; i < content_.buttons.size(); ++i)

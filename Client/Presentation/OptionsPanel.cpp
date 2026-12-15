@@ -73,7 +73,7 @@ void OptionsPanel::CreateFrame()
     leftAnchor.SetZIndex(100);
     dim_ = CreatePanel(leftAnchor, {}, "Options.ScreenDim");
     dim_->SetZIndex(99);
-    RequireComponent<SpriteVisualComponent>(*dim_).SetCornerRadius(0.0F);
+    ui_node::Require<SpriteVisualComponent>(*dim_).SetCornerRadius(0.0F);
     dim_->AddComponent<ScreenCoverComponent>();
     dim_->SetVisible(false);
     panel_ = CreatePanel(leftAnchor, {-PanelWidth, -PanelHeight * 0.5F, PanelWidth, PanelHeight}, "Options.Panel");
@@ -108,7 +108,7 @@ void OptionsPanel::CreateFrame()
     statusIcon_ = CreateSprite(*footer_, {}, {}, "Icon");
     ApplyIcon(icons_.emplace_back(Icon{*statusIcon_, "Icons.alert", {}}));
     statusLabel_ = CreateLabel(*footer_, {}, L"", "Options.Status");
-    StyleCaption(theme_->Fonts(), RequireComponent<TextVisualComponent>(*statusLabel_), 13, 400,
+    StyleCaption(theme_->Fonts(), ui_node::Require<TextVisualComponent>(*statusLabel_), 13, 400,
                  ui_colors::theme::Danger);
     footer_->SetVisible(false);
 }
@@ -132,7 +132,7 @@ void OptionsPanel::SetIconKey(Visual2DNode &icon, std::string key)
 {
     const auto entry = std::ranges::find_if(icons_, [&icon](const Icon &held) { return &held.node.get() == &icon; });
     if (entry == icons_.end())
-        throw std::logic_error("An options icon must be created before its key changes.");
+        throw std::logic_error("An options icon must be created before its key changes."); // style-allow(throw): a mistake in the calling code, not user data.
     if (entry->key == key)
         return;
     entry->key = std::move(key);
@@ -142,7 +142,7 @@ void OptionsPanel::SetIconKey(Visual2DNode &icon, std::string key)
 void OptionsPanel::ApplyIcon(Icon &icon)
 {
     auto image = visuals_ ? LeaseSkinImage(*visuals_, *skin_, skin_->Image("Common", icon.key)) : ImageLease{};
-    auto &sprite = RequireComponent<SpriteVisualComponent>(icon.node.get());
+    auto &sprite = ui_node::Require<SpriteVisualComponent>(icon.node.get());
     // Without an icon image the node would draw a solid tinted square, so it stays transparent.
     auto style = sprite.Style();
     const float alpha = image ? 1.0F : 0.0F;
@@ -504,7 +504,7 @@ void OptionsPanel::RefreshStatus()
     const auto value = WrapText(StatusText(error), 13, StatusTextWidth);
     SetCaption(theme_->Fonts(), *statusLabel_, value);
     const auto colour = error ? ui_colors::theme::Danger : WarningColor;
-    RequireComponent<TextVisualComponent>(*statusLabel_).SetTextColor(colour);
+    ui_node::Require<TextVisualComponent>(*statusLabel_).SetTextColor(colour);
     SetPanelColor(*statusBar_, colour);
     TintIcon(*statusIcon_, colour);
     const auto lines = 1 + std::ranges::count(value, L'\n');

@@ -227,45 +227,6 @@
  "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
   "throw": 2
  },
- "Client/Presentation/LaneKeyBeam.cpp": {
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel.cpp": {
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsInput.cpp": {
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsPanelStyle.h": {
-  "enum-switch": 1,
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsRail.cpp": {
-  "throw": 1
- },
- "Client/Presentation/PerformanceBand.cpp": {
-  "throw": 3
- },
- "Client/Presentation/PlayOptionsPanel.cpp": {
-  "enum-switch": 1,
-  "throw": 1
- },
- "Client/Presentation/SkinVisualComponent.cpp": {
-  "throw": 3
- },
- "Client/Presentation/UiAlert.cpp": {
-  "enum-switch": 1,
-  "throw": 2
- },
- "Client/Presentation/UiErrorLine.cpp": {
-  "throw": 2
- },
- "Client/Presentation/UiModal.cpp": {
-  "throw": 1
- },
- "Client/Presentation/VolumeOverlay.cpp": {
-  "throw": 3
- },
  "Client/Records/PlayRecordStore.cpp": {
   "throw": 15
  },

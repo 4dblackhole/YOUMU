@@ -1240,6 +1240,9 @@ namespace
             Check(std::ranges::find(outputs, std::wstring(L"WASAPI")) != outputs.end() &&
                       std::ranges::find(outputs, std::wstring(L"ASIO")) != outputs.end(),
                   "Output names stay WASAPI and ASIO.");
+            // Every backend reads its own caption: none empty, none shared.
+            const std::set<std::wstring> distinct(outputs.begin(), outputs.end());
+            Check(distinct.size() == outputs.size() && !distinct.contains(L""), "Each output backend has its own caption.");
         }
         // The offset is the engine's number box, driven as a Scene drives it: a click types into it, Enter saves
         // and ends the typing, Escape puts the saved value back, and a sideways drag changes it.
@@ -1661,6 +1664,17 @@ namespace
         const auto band = FindNode(canvas.Root(), "Alert.Band").BoundsInCanvas();
         Check(band.height == 4 && std::abs(band.y + band.height - (panel.y + panel.height)) < .01F,
               "A 4px severity band tops the panel.");
+        // Each severity has its own band colour (a table in the enum's order).
+        const std::array<std::pair<AlertKind, Color>, 3> kindColours{{{AlertKind::Error, ui_colors::theme::Danger},
+                                                                       {AlertKind::Warning, ui_colors::theme::Sun},
+                                                                       {AlertKind::Info, ui_colors::theme::Brand}}};
+        for (const auto &[kind, expected] : kindColours)
+        {
+            alert.Show({kind, L"Title", L"Message", L"", {{L"OK", true}}});
+            const Color shown = FindNode(canvas.Root(), "Alert.Band").GetComponent<SpriteVisualComponent>()->Style().normal;
+            Check(SameColor(shown, expected), "Each alert severity tops its panel with its own band colour.");
+        }
+        alert.Show(unsaved);
         const auto discard = alert.ButtonNode(0)->BoundsInCanvas(), cancel = alert.ButtonNode(1)->BoundsInCanvas();
         const auto save = alert.ButtonNode(2)->BoundsInCanvas();
         Check(std::abs(save.x + save.width - (panel.x + panel.width - 28)) < .01F &&

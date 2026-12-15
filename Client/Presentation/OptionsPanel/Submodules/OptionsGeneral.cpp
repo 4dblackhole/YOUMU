@@ -51,7 +51,7 @@ void OptionsGeneral::CreateSongsControls()
                          contentHeight),
         L"", "Options.Songs.Browse");
     SetColors(*songsBrowse_, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    StyleCaption(context_.Fonts(), RequireComponent<TextVisualComponent>(*songsBrowse_), 13, 800,
+    StyleCaption(context_.Fonts(), ui_node::Require<TextVisualComponent>(*songsBrowse_), 13, 800,
                  ui_colors::theme::BrandText,
                  TextAlignment::Center);
     AddFieldLine(content, *songsBrowse_, "Options.Songs.BrowseLine");
@@ -61,7 +61,7 @@ void OptionsGeneral::CreateSongsControls()
     SetColors(*songsDefault_, {1, 1, 1, 0}, ui_colors::Faded(ui_colors::theme::Brand, .06F),
               ui_colors::Faded(ui_colors::theme::Brand, .12F),
               {1, 1, 1, 0});
-    auto &defaultText = RequireComponent<TextVisualComponent>(*songsDefault_);
+    auto &defaultText = ui_node::Require<TextVisualComponent>(*songsDefault_);
     StyleCaption(context_.Fonts(), defaultText, 13, 800, ui_colors::theme::BrandText);
     defaultText.SetContentBounds({12, 0, 160 - 24, ButtonHeight});
 }

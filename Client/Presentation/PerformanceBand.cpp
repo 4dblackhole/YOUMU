@@ -1,11 +1,11 @@
 #include "PerformanceBand.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/DisplayText.h"
 
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 
 using namespace PhantomCore;
 
@@ -17,26 +17,10 @@ namespace
     constexpr auto BandColour = ui_colors::Faded(ui_colors::theme::BrandDeep, .86F);
     constexpr Color NameColour{1, 1, 1, .62F}, RuleColour{1, 1, 1, .3F};
 
-    void Paint(Visual2DNode &node, const Color colour)
-    {
-        auto *sprite = node.GetComponent<SpriteVisualComponent>();
-        if (sprite == nullptr)
-            throw std::logic_error("A performance band part is missing its sprite.");
-        VisualStyle style{};
-        style.normal = style.hovered = style.pressed = style.disabled = colour;
-        sprite->SetStyle(style);
-    }
-    TextVisualComponent &Text(Visual2DNode &node)
-    {
-        auto *text = node.GetComponent<TextVisualComponent>();
-        if (text == nullptr)
-            throw std::logic_error("A performance band label is missing its text.");
-        return *text;
-    }
     // Width before the renderer has measured a string.
     float Width(Visual2DNode &node, const float size)
     {
-        const auto &text = Text(node);
+        const auto &text = ui_node::TextOf(node);
         if (const auto measured = text.MeasuredSize())
             return measured->width;
         float width = 0;
@@ -46,7 +30,7 @@ namespace
     }
     void SetText(Visual2DNode &node, const std::wstring &value)
     {
-        auto &text = Text(node);
+        auto &text = ui_node::TextOf(node);
         if (text.Text() != value)
             text.SetText(value);
     }
@@ -55,18 +39,16 @@ namespace
 void PerformanceBand::Initialize(ScreenVisual2DManager &visuals)
 {
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
-    auto *canvas = canvas_.Get();
-    if (canvas == nullptr)
-        throw std::runtime_error("Failed to create the performance band canvas.");
-    band_ = canvas->AnchorNode(Anchor::BottomRight).CreateChild("Performance.Band");
+    Visual2DCanvas &canvas = ui_node::RequireCanvas(canvas_);
+    band_ = canvas.AnchorNode(Anchor::BottomRight).CreateChild("Performance.Band");
     body_ = CreateSprite(*band_, {}, {}, "Body");
-    Paint(*body_, BandColour);
+    ui_node::PaintSprite(*body_, BandColour);
     // The left edge leans like "/": a clipped strip holds a turned rectangle whose left side is the edge.
     auto &edge = band_->CreateChild("Edge");
     edge.SetBounds({0, 0, Slant, Height});
     edge.SetClipRect({0, 0, Slant, Height});
     slant_ = CreateSprite(edge, {}, {}, "Slant");
-    Paint(*slant_, BandColour);
+    ui_node::PaintSprite(*slant_, BandColour);
     slant_->SetPivot({0, 0});
     slant_->SetSize({Slant * 3, Height * 3});
     slant_->SetPosition({0, 0});
@@ -140,18 +122,18 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
     {
         Parts parts;
         parts.name = CreateLabel(*band_, {}, L"", "Name");
-        auto &nameText = Text(*parts.name);
+        auto &nameText = ui_node::TextOf(*parts.name);
         nameText.SetFontSize(NameSize);
         nameText.SetFontWeight(600);
         nameText.SetTextColor(NameColour);
         parts.value = CreateLabel(*band_, {}, L"", "Value");
-        auto &valueText = Text(*parts.value);
+        auto &valueText = ui_node::TextOf(*parts.value);
         valueText.SetFont(numberFace.font);
         valueText.SetFontSize(NumberSize);
         valueText.SetFontWeight(numberFace.weight);
         valueText.SetTextColor(ui_colors::White);
         parts.rule = CreateSprite(*band_, {}, {}, "Rule");
-        Paint(*parts.rule, RuleColour);
+        ui_node::PaintSprite(*parts.rule, RuleColour);
         parts_.push_back(parts);
     }
     for (std::size_t i = 0; i < parts_.size(); ++i)
@@ -163,7 +145,7 @@ void PerformanceBand::BuildSegments(const PerformanceStatistics *performance)
         if (!used)
             continue;
         SetText(*parts_[i].name, segments_[i].name);
-        Text(*parts_[i].name).SetFont(fonts_->Text(segments_[i].name));
+        ui_node::TextOf(*parts_[i].name).SetFont(fonts_->Text(segments_[i].name));
         SetText(*parts_[i].value, segments_[i].value);
     }
     Layout();
