@@ -157,6 +157,19 @@ class TaikoEditorMode final : public IEditorMode
                                                const MetadataShape &shape);
     // A note's art; alpha fades it (a placement's preview, a note it would replace).
     void Circle(IEditorModeDrawing &, float x, float y, int type, float radius, float alpha = 1);
+    // A long note as play draws it, across the lane (TaikoEditorScore.cpp): the body from x `from` to `to` at y, the
+    // tail at `to` when tail is set, one tick at x. diameter is the head's on screen; the parts keep the skin's sizes
+    // against its head picture; alpha fades them as Circle does. LongNoteParts returns the body's height (its press
+    // area).
+    float LongNoteParts(IEditorModeDrawing &, float from, float to, float y, int type, float diameter, bool tail,
+                        float alpha = 1);
+    // A tick's size on screen (once per long note) and one tick at x.
+    [[nodiscard]] PhantomCore::Size LongNoteTickSize(IEditorModeDrawing &, int type, float diameter);
+    void LongNoteTick(IEditorModeDrawing &, float x, float y, int type, PhantomCore::Size size, float alpha = 1);
+    // A long note's tick step (its TickDivision, in whole notes): ticks run from a step after the head to the tail, at
+    // most MaximumTicks. None for a note without ticks.
+    static constexpr int MaximumTicks = 1024;
+    [[nodiscard]] static std::optional<Rational> TickStep(const PatternNote &head);
     // A long note's icon: its head at the left of place and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect place, int type, float radius);
     const std::filesystem::path &SkinImage(const SkinSetSelection &skin, std::wstring_view);
