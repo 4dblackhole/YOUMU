@@ -90,8 +90,17 @@ class EditorView final : public IEditorModeDrawing
     void DragSplit(std::optional<int> height) noexcept;
     // View → Reset layout: the default height and the default effect rows' order.
     void ResetLayout();
-    // Whether the left press of this pointer update is the second of a double click.
-    [[nodiscard]] bool DoubleClicked() const noexcept { return doubleClick_; }
+    // What took a left press. A double press counts only when both presses were taken by the same target; a press a
+    // gesture took (a row's grip, the score's strip, an Alt drag) or a control took is no target's.
+    enum class PressTarget : std::uint8_t
+    {
+        Divider, // Compose's divider under Preview.
+        Chart,   // A press the tab's Press takes (the lane, the score, the ruler).
+    };
+    // Whether the left press of this pointer update is the second of a double press on target: within the system
+    // double-click time and a few design pixels of the last press, which target took too. Asking marks this press as
+    // target's; none is marked outside the update of a press. A third press starts over.
+    [[nodiscard]] bool DoublePressOn(PressTarget target) noexcept;
     void PlaceNode(PhantomCore::Visual2DNode &, PhantomCore::Rect) const;
     // Draws into surface for the time of draw: every drawing call below goes to it.
     template <class Draw> void DrawInto(EditorSurface &surface, const Draw &draw)
@@ -391,10 +400,16 @@ class EditorView final : public IEditorModeDrawing
     {
         std::int64_t ticks;
         PhantomCore::Point point;
+        std::optional<PressTarget> target;
     };
     std::optional<PointerPress> lastPress_;
-    [[nodiscard]] bool IsDoubleClick(const PhantomCore::InputState &, PhantomCore::Point);
-    bool toggleSelection_{}, rangeSelection_{}, shiftDown_{}, doubleClick_{};
+    // The target of the last press when this update's left press came close enough after it; none otherwise.
+    std::optional<PressTarget> pairedTarget_;
+    // True in the update of a left press (DoublePressOn marks it then).
+    bool pressedNow_{};
+    // Keeps this update's left press as the last one and finds whether it came close after the one before.
+    void RecordPress(const PhantomCore::InputState &, PhantomCore::Point);
+    bool toggleSelection_{}, rangeSelection_{}, shiftDown_{};
     // The pointer of this Update in the Canvas, as the router takes it; wheel only while the alert is open.
     [[nodiscard]] PhantomCore::PointerInput PointerOf(const PhantomCore::InputState &input, float wheel) const;
     // Ends a press on the editor's own controls (a slider hidden, a failed build, an open menu). An open alert keeps
