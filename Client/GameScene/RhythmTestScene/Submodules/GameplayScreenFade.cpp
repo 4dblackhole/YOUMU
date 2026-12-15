@@ -1,4 +1,5 @@
 #include "GameplayScreenFade.h"
+#include "GameplaySupport.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,12 +20,9 @@ void GameplayScreenFade::Present(const double opacity, const std::uint32_t width
         return;
     if (!handle_)
     {
-        handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
-        auto *canvas = handle_.Get();
-        if (canvas == nullptr)
-            throw std::runtime_error("Failed to create the gameplay screen fade Canvas.");
-        canvas->SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
-        cover_ = CreatePanel(canvas->CreateNode(Anchor::Center, "Gameplay.ScreenFade"),
+        auto &canvas = CreatePlayCanvas(*visuals_, handle_, CanvasOrder);
+        canvas.SetViewportSize({static_cast<float>(width), static_cast<float>(height)});
+        cover_ = CreatePanel(canvas.CreateNode(Anchor::Center, "Gameplay.ScreenFade"),
                               {-CoverExtent * 0.5F, -CoverExtent * 0.5F, CoverExtent, CoverExtent},
                               "Gameplay.ScreenFade.Cover");
     }

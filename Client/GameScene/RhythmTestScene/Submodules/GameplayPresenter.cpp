@@ -9,12 +9,7 @@ void GameplayPresenter::Initialize(const EngineServices &,
                                    const PlaySession &session)
 {
     session_ = &session;
-    canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
-        {{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight});
-    auto *const canvas = canvasHandle_.Get();
-    if (!canvas)
-        throw std::runtime_error("Failed to create the gameplay screen Canvas.");
-    CreatePresentation(*canvas);
+    CreatePresentation(CreatePlayCanvas(*screenVisuals_, canvasHandle_));
     gear_.Bind(session);
 }
 
