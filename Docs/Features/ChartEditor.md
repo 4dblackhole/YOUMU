@@ -120,6 +120,11 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 - 노트 그림은 선택한 스킨의 InGame PNG(없으면 내장 기본본)에 플레이의 노트 색을 곱한다(`TaikoEditorNoteLook.h`의 `ColorOf`,
   모든 보기 공통). 풍선·뎅뎅의 헤드는 색이 든 PNG 그대로다. 몸통도 같은 표의 색이다: 풍선은 Don 적색, 버즈는 동·캇 색,
   롤·뎅뎅은 금색. 롱노트 헤드에 종류와 요구 연타 수 또는 틱 간격을 적는다.
+- Score와 Realtime의 롱노트는 플레이와 같은 스킨 그림으로 잇는다(`TaikoEditorMode::LongNoteParts`·`LongNoteTick`):
+  머리 중심에서 끝까지 늘인 `LNBody`(큰 롤은 `BigLNBody`)와 그 overlay, 끝에서 머리 반지름만큼 앞에서 시작하는 `LNTail`과 overlay
+  (풍선·뎅뎅은 꼬리 없음), 틱은 `TickMarker`, 버즈는 `BuzzTickDiamond`. 크기는 플레이처럼 머리 그림 폭이 지름이 되는 배율이다.
+  스킨 그림은 세로 레인용이라 에디터의 가로 레인에서는 시계 방향으로 90° 돌려 그린다(엔진 `ImagePacket::quarterTurns`).
+  화면에서 2px보다 가까운 틱은 하나만 그린다. Score의 머리 크기 비율(일반 · 큰)과 금빛 선택 표시는 그대로다.
   틱 간격 표시는 4분음표가 한 박이고 파일의 `TickDivision`은 온음표 분할이다(16 → 1/4박).
 
 ### Inspector와 목록

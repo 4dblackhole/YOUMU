@@ -132,6 +132,15 @@ class EditorView final : public IEditorModeDrawing
     {
         target_->ContainedThumbnail(r, image, tint);
     }
+    void TurnedImage(const PhantomCore::Rect r, const std::filesystem::path &path, const PhantomCore::Color tint,
+                     const std::uint8_t quarterTurns) override
+    {
+        target_->TurnedImage(r, path, tint, quarterTurns);
+    }
+    [[nodiscard]] std::optional<PhantomCore::Size> SkinImageSize(const std::filesystem::path &path) override
+    {
+        return target_->SkinImageSize(path);
+    }
     float PixelScale() const noexcept override { return base_.PixelScale(); }
     void Box(const PhantomCore::Rect r, const PhantomCore::Color color, const float radius = 0) override
     {
