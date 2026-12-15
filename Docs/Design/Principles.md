@@ -87,6 +87,9 @@
   `std::optional`·오류 문자열·상태 enum으로 돌려준다(Rust의 `Result`). 성공·실패만 알리는 호출은
   `std::optional<std::string>`(실패 이유, 성공이면 비어 있음)을 돌려주고 bool과 `std::string&` 출력 인자를 함께 쓰지 않는다.
 - **예외는 실제 오류에만.** 깨진 파일, 장치 손실 등이다. 일부러 오류를 넣는 테스트와 크래시 시험은 대상이 아니다.
+- **계약 위반은 그 자리에서 멈춘다.** 호출자가 전제 조건을 어긴 것(잘못된 인자, 순서를 어긴 호출, 있어야 할 노드·Scene이 없음)은
+  이 프로그램의 버그다. 값으로 돌려주지도 던지지도 않고 `FailContract`(`YOUMU.Contract/ContractFailure.h`)를 부른다
+  ([ERR-01](Decisions.md#err-01-계약-위반)).
 
 ### 읽기 쉬운 코드
 
@@ -105,6 +108,7 @@
 | [ID-01](Decisions.md#id-01-제품과-이름) | 제품·EXE 이름, 이름 범위 |
 | [ARC-01](Decisions.md#arc-01-구조와-소유권) | 저장소·모듈·Scene·소유권 |
 | [ARC-02](Decisions.md#arc-02-빌린-포인터-검사) | 빌린 포인터(`Borrowed<T>`)와 Debug 엄격 검사 |
+| [ERR-01](Decisions.md#err-01-계약-위반) | 계약 위반은 `FailContract`로 기록·덤프·종료 |
 | [TIME-01](Decisions.md#time-01-시간과-입력) | 단일 시계, Raw Input, DSP, 판정 순서 |
 | [FMT-01](Decisions.md#fmt-01-파일-형식과-편집-원본) | 형식 분리, 곡 폴더, 원본 좌표 |
 | [LOAD-01](Decisions.md#load-01-로딩과-캐시) | 비동기 목록·세션, 자원 준비, 캐시 |

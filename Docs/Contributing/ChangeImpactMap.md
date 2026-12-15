@@ -55,6 +55,7 @@
 | 문구·언어·글꼴·색 | `Client/Texts`, UiColors.h, UiFonts.h, UiTheme, `YOUMU.Assets/Assets/Fonts` | RunLanguageFileTests, 해당 화면 러너 |
 | 스킨·자산·배포 | `App/SkinManifest`, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
 | 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
+| 계약 위반(`FailContract`) | `YOUMU.Contract/ContractFailure.h`, `Diagnostics/ContractFailureReport.cpp`, `Tests/Rhythm/Submodules/ContractFailureReport.cpp`, `Tests/Presentation/ClientObjects.ps1`(러너마다 보고 함수 링크) | TestContractReport, RunCrashDiagnosticsTests(`contract`) |
 | 시작·Scene 수명·launch snapshot | `Client/App`, `Client/GameFlow`, 각 Scene 주 파일 | SceneStateTests, ResultPresentationTests, smoke |
 | 엔진 API·GPU·장치 수명 | PhantomCore 저장소([EngineOverview](../../Dependencies/PhantomCore/Docs/EngineOverview.md)) | 엔진 저장소 회귀 |
 
@@ -125,7 +126,7 @@
 
 | 그림·표 | 근거 코드 |
 | --- | --- |
-| [프로젝트 의존·층](../Architecture/Overview.md#저장소와-프로젝트-의존) | 각 `.vcxproj`의 `ProjectReference`, `Scripts/CheckArchitecture.ps1` |
+| [프로젝트 의존·층](../Architecture/Overview.md#저장소와-프로젝트-의존) | 각 `.vcxproj`의 `ProjectReference`·include 경로(`YOUMU.Contract`), `Scripts/CheckArchitecture.ps1` |
 | [Scene 클래스와 수명](../Architecture/Overview.md#화면scene) | `App/YOUMUGame`, `GameFlow/YOUMUSceneIds.h`, 각 Scene 헤더 |
 | [플레이 클래스](../Architecture/Gameplay.md#클래스) | RhythmTestScene, GameplaySessionController, GameplayAudioSession, GameplayPresenter, PlaySession, ScrollGear, TaikoSessionBuilder |
 | [플레이 상태 전이](../Architecture/Gameplay.md#상태-전이) | `PlayState`, GameplaySessionController, GameplayInput.cpp, GameplayPause.cpp |

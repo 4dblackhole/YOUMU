@@ -8,6 +8,7 @@ namespace tests
     void TestSongFilters();
     void TestSongFavoritesPersistence();
     void TestSongFavoritesMigration();
+    void TestContractReport();
     void TestSongFavoriteSelection();
     void TestSongDeletionPlan();
     void TestHpFormat();

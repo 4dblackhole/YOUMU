@@ -53,6 +53,7 @@
     <ClCompile Include="Diagnostics\RecentStatistics.cpp"><Filter>Diagnostics</Filter></ClCompile>
     <ClInclude Include="Diagnostics\RecentStatistics.h"><Filter>Diagnostics</Filter></ClInclude>
     <ClCompile Include="Diagnostics\CrashDumpLog.cpp"><Filter>Diagnostics</Filter></ClCompile>
+    <ClCompile Include="Diagnostics\ContractFailureReport.cpp"><Filter>Diagnostics</Filter></ClCompile>
     <ClInclude Include="Diagnostics\CrashDumpLog.h"><Filter>Diagnostics</Filter></ClInclude>
     <ClCompile Include="Diagnostics\BackgroundWorkLog.cpp"><Filter>Diagnostics</Filter></ClCompile>
     <ClInclude Include="Diagnostics\BackgroundWorkLog.h"><Filter>Diagnostics</Filter></ClInclude>

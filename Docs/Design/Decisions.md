@@ -69,6 +69,22 @@
 
 상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: 엔진 `BorrowedTests`, `GameplayAudioRetirementTests`(곡 선택 미리듣기가 `Shutdown`에서 `AudioSystem`을 놓음), Debug smoke·러너, QA smoke와 `CrashDiagnosticsTests`의 `--crash-test=borrow`, `check_style.py`.
 
+## ERR-01 계약 위반
+
+근거: 사용자 확정. 구현: `YOUMU.Contract/ContractFailure.h`, `Client/Diagnostics/ContractFailureReport.cpp`(기존 throw를 옮기는 것은
+각 영역의 정리 작업).
+
+- 전제 조건 위반(이 프로그램의 버그)은 `FailContract(what)`으로 즉시 기록하고 crash 덤프를 남긴 뒤 `std::terminate`로 끝낸다.
+  이유: 버그가 난 자리의 스택이 덤프에 남고, 예외로 풀려 나가며 엉뚱한 곳에서 잡히거나 정상 흐름처럼 보이지 않는다.
+- 예상할 수 있는 실패(없는 파일, 사용자 입력·파일의 형식 오류, 취소)는 계약 위반이 아니다. 값으로 돌려준다.
+- `ContractFailure.h`는 표준 라이브러리만 include하고, 모든 층이 include 경로로 쓴다(`ProjectReference` 없음). 이유: 도메인
+  라이브러리도 Client·엔진에 의존하지 않고 쓰며, 나중에 폴더를 그대로 정적 라이브러리로 만들 수 있다.
+- 기록은 링크 때 붙는 보고 함수 `ReportContractFailure`가 한다. 실행 파일마다 하나를 정의하고 런타임 등록은 없다. 이유: 전역
+  가변 상태 없이 기록 방법을 프로그램이 정한다. 게임은 stderr·디버거와 엔진 `NoteCrashCause`에 넘겨, 덤프 comment와 로그의
+  `crash cause:` 줄에 남긴다(빌림 검사 실패와 같은 경로).
+
+상세: [CrashDiagnostics](../Features/CrashDiagnostics.md#덤프-파일). 검증: `TestContractReport`, `CrashDiagnosticsTests`의 `--crash-test=contract`(Debug·Release·QA).
+
 ## TIME-01 시간과 입력
 
 근거: 프로젝트 계약. 구현: 구현.

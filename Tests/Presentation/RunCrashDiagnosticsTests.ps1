@@ -1,8 +1,8 @@
 param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug')
 # 크래시 진단 기록: 단위 검사(실행 인자, 최근 통계, 로그 파일 보관·폴더 이름 가림, 장치 끊김·치명적 오류·멈춤·크래시 줄,
 # 진행 중인 작업 줄, 감시 모드의 작업 시작·끝 줄, 원인 글 줄과 그 소스 경로)를 돌린 뒤,
-# 게임 exe를 숨김 창으로 아홉 번 실행해(정상, 감시 모드, 그래픽 장치 일부러 제거, Update 일부러 멈춤, 예외 던지기, 일부러 죽기,
-# 빌림 위반, 크래시 시험 두 개, 알 수 없는 크래시 시험) 로그 파일의 내용과 덤프 파일을 확인합니다.
+# 게임 exe를 숨김 창으로 열 번 실행해(정상, 감시 모드, 그래픽 장치 일부러 제거, Update 일부러 멈춤, 예외 던지기, 일부러 죽기,
+# 빌림 위반, 계약 위반(FailContract), 크래시 시험 두 개, 알 수 없는 크래시 시험) 로그 파일의 내용과 덤프 파일을 확인합니다.
 # QA는 늘 감시 모드라 정상 실행이 mode: watch (QA build)이고, 장치 제거 실행이 -gpu-process.dmp를 남깁니다.
 # 로그와 덤프는 --log-dir로 build/ 아래 임시 폴더에 쓰므로 게임 폴더의 Data/Logs·Data/Crash를 건드리지 않습니다.
 $ErrorActionPreference = 'Stop'
@@ -109,6 +109,14 @@ try {
             Expected = @('crash test none', 'startup error: --crash-test=borrow needs a build that checks borrows (Debug or QA)')
             Absent = @('scene: ', 'crash test: removing', 'exit code') }
     }
+    # A broken contract stops every build in std::terminate (exit code 3 in an automated run): the log's crash cause and the
+    # dump's comment carry the report, its source file relative to the repository.
+    $brokenContract = 'contract failed: crash test: a precondition broken on purpose at '
+    $runs += @{ Name = 'contract'; Arguments = @('--smoke-lobby', '--crash-test=contract'); ExitCode = 3; Dump = 'terminate'
+        DumpText = $brokenContract
+        Expected = @('crash test contract', 'crash test: breaking a contract', 'crash: std::terminate, ', 'dump written: youmu-',
+            "crash cause: ${brokenContract}Client\App\YOUMUGame.cpp(", ') in ', 'recent statistics, ')
+        Absent = @('exit code', "at $repoRoot") }
     foreach ($run in $runs) {
         $logFolder = Join-Path $testRoot ('logs-' + $run.Name)
         $arguments = $run.Arguments + ('--log-dir="' + $logFolder + '"')
