@@ -32,6 +32,8 @@ class TaikoEditorMode final : public IEditorMode
     void SelectTool(int) override;
     void HandleToolKeys(IEditorContext &, const PhantomCore::InputState &) override;
     bool HandleToolKey(IEditorContext &, std::uint16_t);
+    // The current tool: a note tool's ID, SelectToolId or InspectToolId.
+    [[nodiscard]] int CurrentTool() const noexcept { return tool_; }
     std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) override;
     std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
                                                    const PatternDocument &pattern) const override;
@@ -40,10 +42,7 @@ class TaikoEditorMode final : public IEditorMode
         return pending_.has_value();
     }
     bool CancelInteraction() noexcept override;
-    bool CancelPlacement() noexcept override
-    {
-        return std::exchange(pending_, std::nullopt).has_value();
-    }
+    void TrackPointer(IEditorContext &state, PhantomCore::Point point) override;
     void EndSelectionDrag() noexcept override
     {
         selectionDrag_.reset();
@@ -54,8 +53,6 @@ class TaikoEditorMode final : public IEditorMode
     {
         preview_.Draw(*this, canvas, state);
     }
-    [[nodiscard]] std::optional<EditorToolMenu> ToolMenuAt(PhantomCore::Point, const TextCatalog &) const override;
-    void ChooseToolVariant(IEditorContext &, std::size_t group, std::size_t index) override;
     void ShowNotePanel(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog) override
     {
         notePanel_.Show(form, state, catalog);
@@ -82,7 +79,7 @@ class TaikoEditorMode final : public IEditorMode
     bool BeginScoreSelection(IEditorContext &, PhantomCore::Point) override;
     bool UpdateScoreSelection(IEditorContext &, PhantomCore::Point, bool released) override;
     std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point) override;
-    void ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
+    bool ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
     std::optional<int> PatternKey() const noexcept override;
     void DrawPatternNote(IEditorModeDrawing &, PhantomCore::Point center, float radius, int key) override;
     void DrawMetadata(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
@@ -153,20 +150,26 @@ class TaikoEditorMode final : public IEditorMode
     // Declares the whole Metadata form (TaikoEditorMetadata.cpp).
     [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
                                                const MetadataShape &shape);
-    void Circle(IEditorModeDrawing &, float x, float y, int type, float radius);
+    // A note's art; alpha fades it (a placement's preview, a note it would replace).
+    void Circle(IEditorModeDrawing &, float x, float y, int type, float radius, float alpha = 1);
     // A long note as play draws it, across the lane (TaikoEditorScore.cpp): the body from x `from` to `to` at y, the
     // tail at `to` when tail is set, one tick at x. diameter is the head's on screen; the parts keep the skin's sizes
-    // against its head picture. LongNoteParts returns the body's height (its press area).
-    float LongNoteParts(IEditorModeDrawing &, float from, float to, float y, int type, float diameter, bool tail);
+    // against its head picture; alpha fades them as Circle does. LongNoteParts returns the body's height (its press
+    // area).
+    float LongNoteParts(IEditorModeDrawing &, float from, float to, float y, int type, float diameter, bool tail,
+                        float alpha = 1);
     // A tick's size on screen (once per long note) and one tick at x.
     [[nodiscard]] PhantomCore::Size LongNoteTickSize(IEditorModeDrawing &, int type, float diameter);
-    void LongNoteTick(IEditorModeDrawing &, float x, float y, int type, PhantomCore::Size size);
+    void LongNoteTick(IEditorModeDrawing &, float x, float y, int type, PhantomCore::Size size, float alpha = 1);
     // A long note's tick step (its TickDivision, in whole notes): ticks run from a step after the head to the tail, at
     // most MaximumTicks. None for a note without ticks.
     static constexpr int MaximumTicks = 1024;
     [[nodiscard]] static std::optional<Rational> TickStep(const PatternNote &head);
     // A long note's icon: its head at the left of place and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect place, int type, float radius);
+    // A tool's picture in place (a tool button, a variant, a kind in the Inspector): a long note's icon inset from the
+    // sides, otherwise its note in the middle. A big note's radius is larger.
+    void ToolArt(IEditorModeDrawing &, PhantomCore::Rect place, int tool, float radius);
     const std::filesystem::path &SkinImage(const SkinSetSelection &skin, std::wstring_view);
     std::uint64_t skinRevision_{};
     std::map<std::wstring, std::filesystem::path, std::less<>> skinImagePaths_;
@@ -206,10 +209,21 @@ class TaikoEditorMode final : public IEditorMode
         if (state.Score().View() == ComposeView::Score)
             score_.HoldPlace();
     }
-    std::optional<MusicalPosition> pending_;
-    int tool_{0};
+    // A long note's first press, and where its end follows the pointer until the second.
+    std::optional<MusicalPosition> pending_, hover_;
+    // The notes the long note being placed would replace, drawn faded (sorted IDs); empty while none is placed.
+    std::vector<std::size_t> replacing_;
+    [[nodiscard]] bool Replacing(std::size_t id) const { return std::ranges::binary_search(replacing_, id); }
+    // How strongly the placement and the notes it would replace show.
+    static constexpr float PlacementAlpha = .6F, ReplacedAlpha = .3F;
+    // The current tool, and what each side keeps while the other is in use: the Q side's tool, the W side's group and
+    // each group's variant. Q and W return to them; a tool key picks within the current side.
+    int tool_{SelectToolId}, selectTool_{SelectToolId};
+    std::size_t noteGroup_{};
+    std::array<int, GroupCount> groupTools_{1, 3, 11, 15, 17};
+    [[nodiscard]] bool PlacesNotes() const noexcept { return Find(tool_) != nullptr; }
     void ActivateGroup(IEditorContext &, std::size_t);
-    // Selects the note whose head is at position, when there is one.
-    static void SelectNoteAt(IEditorContext &, MusicalPosition position);
-    std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
+    bool ActivateTool(IEditorContext &, std::size_t index);
+    void DrawToolButtons(IEditorModeDrawing &, IEditorContext &, PhantomCore::Rect panel);
+    void DrawToolOptions(IEditorModeDrawing &, IEditorContext &, PhantomCore::Rect panel, const TextCatalog &);
 };

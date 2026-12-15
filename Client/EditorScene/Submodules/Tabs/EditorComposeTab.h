@@ -110,12 +110,12 @@ class EditorComposeTab final : public EditorFormTab
     [[nodiscard]] static PhantomCore::Rect StripThumb(const EditorScoreScroll &scroll, PhantomCore::Rect rail,
                                                       const PhantomCore::ScrollbarStyle &style);
     void DrawStrip();
+    [[nodiscard]] std::wstring SelectionText() const;
+    [[nodiscard]] bool OverLane(std::optional<PhantomCore::Point> point) const;
+    void StepDivision(int direction);
     void ShowZoom();
-    // A drag on the strip's rail or an Alt press on the score: it moves the score's view until the release. An Alt
-    // press released within DragThreshold picks the note there instead (ToggleScoreNote).
+    // A drag on the strip's rail or an Alt press on the score: it moves the score's view until the release.
     bool UpdateScoreView(const PhantomCore::InputState &input, PhantomCore::Point point);
-    void OpenToolMenu(const EditorToolMenu &menu);
-    void CloseToolMenu() noexcept;
 
     EditorLaneHead laneHead_;
     TimingChannel timing_;
@@ -129,7 +129,7 @@ class EditorComposeTab final : public EditorFormTab
 
     struct Tools
     {
-        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor, zoomIn, zoomOut, rowMenuAnchor;
+        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, selection, zoomIn, zoomOut, rowMenuAnchor;
     };
     Tools tools_{};
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
@@ -148,23 +148,16 @@ class EditorComposeTab final : public EditorFormTab
     // What the Inspector's form was last shown for (an effect row, or the notes); it starts empty for another.
     std::optional<EditorPanel> inspected_;
     EditorPartWatches<Part> parts_;
-    // Beat follows the view and the division; Line break the cursor's measure; the heads the time, the document, the
-    // chosen row and the spacing; the Inspector the draft, the selected rows or notes, and the chart's length.
-    EditorRevisionWatch toolsWatch_{EditorChange::Layout, EditorChange::Score};
+    // Beat follows the view and the division, the selection's text the selected notes; Line break the cursor's
+    // measure; the heads the time, the document, the chosen row and the spacing; the Inspector the draft, the selected
+    // rows or notes, and the chart's length.
+    EditorRevisionWatch toolsWatch_{EditorChange::Layout, EditorChange::Score, EditorChange::Selection,
+                                    EditorChange::Document};
     EditorRevisionWatch lineBreakWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout};
     EditorRevisionWatch headsWatch_{EditorChange::Time, EditorChange::Document, EditorChange::Layout,
                                     EditorChange::Score};
     EditorRevisionWatch inspectorWatch_{EditorChange::Document, EditorChange::Selection, EditorChange::Layout,
                                         EditorChange::Forms, EditorChange::Timeline};
-    // The open variant menu: its group and its overlay; a tab or panel change closes it.
-    struct ToolMenu
-    {
-        std::size_t group{};
-        PhantomCore::OverlayId overlay{};
-    };
-    std::optional<ToolMenu> toolMenu_;
-    // The tool group a right press began over; its release over the same group opens the menu.
-    std::optional<std::size_t> rightPressGroup_;
     // A row's head pressed on its grip: the row and where the press was; moving once it went past DragThreshold.
     struct RowDrag
     {
@@ -210,5 +203,4 @@ class EditorComposeTab final : public EditorFormTab
         bool operator==(const ThumbState &) const = default;
     };
     ThumbState thumb_, drawnThumb_;
-    EditorRevisionWatch toolMenuWatch_{EditorChange::Layout};
 };

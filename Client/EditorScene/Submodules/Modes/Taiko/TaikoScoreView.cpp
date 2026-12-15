@@ -258,10 +258,12 @@ void TaikoScoreView::DrawHeads(TaikoEditorMode &mode, IEditorModeDrawing &canvas
             continue;
         const int visual = TaikoEditorMode::VisualTool(n);
         const float radius = IsBig(n.keyType) ? bigRadius_ : normalRadius_;
+        // A note the long note being placed would replace is faded.
+        const float alpha = mode.Replacing(n.sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
         if (state.SelectedNoteIds().contains(n.sourceOrder))
             canvas.Box({point->x - radius - halo, point->y - radius - halo, (radius + halo) * 2, (radius + halo) * 2},
                        ui_colors::theme::Sun, radius + halo);
-        mode.Circle(canvas, point->x, point->y, visual, radius);
+        mode.Circle(canvas, point->x, point->y, visual, radius, alpha);
         mode.noteHits_.push_back({*point, n.sourceOrder, n.position});
     }
 }
@@ -286,22 +288,10 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
             continue;
         const float diameter = (IsBig(head->keyType) ? bigRadius_ : normalRadius_) * 2;
         const int visual = TaikoEditorMode::VisualTool(*head);
-        const bool tail = !LookOf(head->keyType).focus;
-        for (auto m = head->position.measure; m <= n.position.measure; ++m)
-        {
-            const auto *cell = CellAt(m);
-            if (!cell)
-                continue;
-            const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
-            const float from = m == head->position.measure ? static_cast<float>(head->position.fraction.Value() / length) : 0;
-            const float to = m == n.position.measure ? static_cast<float>(n.position.fraction.Value() / length) : 1;
-            const float middle = cell->laneTop + cell->laneHeight * .5F;
-            const float x = cell->x0 + cell->width * from, width = cell->width * (to - from);
-            // A body that runs on to the next row has its tail only where it ends.
-            const bool ends = tail && m == n.position.measure;
-            const float across = mode.LongNoteParts(canvas, x, x + width, middle, visual, diameter, ends);
-            mode.bodyHits_.push_back({{x, middle - across * .5F, width, across}, head->sourceOrder});
-        }
+        // A note the long note being placed would replace is faded.
+        const float alpha = mode.Replacing(head->sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
+        DrawLongBody(mode, canvas, timeline, {head->position, n.position, visual, diameter, alpha},
+                     head->sourceOrder);
         if (const auto step = TaikoEditorMode::TickStep(*head))
         {
             std::optional<Point> drawn;
@@ -314,7 +304,7 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
                 const bool crowded = sameRow && std::abs(tick->x - drawn->x) < MinimumNoteTickGap;
                 if (tick && !crowded)
                 {
-                    mode.LongNoteTick(canvas, tick->x, tick->y, visual, tickSize);
+                    mode.LongNoteTick(canvas, tick->x, tick->y, visual, tickSize, alpha);
                     drawn = tick;
                 }
                 position = timeline.AddWholeNotes(position, *step);
@@ -322,6 +312,41 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
         }
         head = nullptr;
     }
+}
+
+void TaikoScoreView::DrawLongBody(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const MusicalTimeline &timeline,
+                                  const LongBody &body, const std::optional<std::size_t> hit)
+{
+    // Through the cells from begin to end; a body that runs on to the next row has its tail only where it ends, and
+    // the notes play processes in the middle of the screen have none.
+    const bool tail = !LookOf(body.type).focus;
+    for (auto m = body.begin.measure; m <= body.end.measure; ++m)
+    {
+        const auto *cell = CellAt(m);
+        if (!cell)
+            continue;
+        const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
+        const float from = m == body.begin.measure ? static_cast<float>(body.begin.fraction.Value() / length) : 0;
+        const float to = m == body.end.measure ? static_cast<float>(body.end.fraction.Value() / length) : 1;
+        const float middle = cell->laneTop + cell->laneHeight * .5F;
+        const float x = cell->x0 + cell->width * from, width = cell->width * (to - from);
+        const bool ends = tail && m == body.end.measure;
+        const float across =
+            mode.LongNoteParts(canvas, x, x + width, middle, body.type, body.diameter, ends, body.alpha);
+        if (hit)
+            mode.bodyHits_.push_back({{x, middle - across * .5F, width, across}, *hit});
+    }
+}
+
+void TaikoScoreView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                                   const MusicalPosition begin, const MusicalPosition end, const int tool)
+{
+    // The long note's pictures as DrawBodies draws them, faded, and its head.
+    const auto &timeline = state.Document().Timeline();
+    const float radius = IsBig(tool) ? bigRadius_ : normalRadius_;
+    DrawLongBody(mode, canvas, timeline, {begin, end, tool, radius * 2, TaikoEditorMode::PlacementAlpha}, std::nullopt);
+    if (const auto point = PointOf(timeline, begin))
+        mode.Circle(canvas, point->x, point->y, tool, radius, TaikoEditorMode::PlacementAlpha);
 }
 
 void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state)
