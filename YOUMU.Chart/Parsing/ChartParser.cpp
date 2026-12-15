@@ -5,15 +5,15 @@ namespace
     template <typename Document, typename Parse>
     ParseResult<Document> ParseFile(const std::filesystem::path &path, Parse parse)
     {
-        std::string text, error;
-        if (!ReadUtf8File(path, text, error))
+        auto text = ReadUtf8File(path);
+        if (auto *error = std::get_if<FileReadError>(&text))
         {
             ParseResult<Document> result;
             result.document.sourcePath = path;
-            AddDiagnostic(result.diagnostics, path, 0, error);
+            AddDiagnostic(result.diagnostics, path, 0, std::move(error->message));
             return result;
         }
-        return parse(text, path);
+        return parse(std::get<std::string>(text), path);
     }
 }
 

@@ -1,8 +1,30 @@
 #include "Automation/ScrollAutomation.h"
 #include "Automation/InterpolationExpression.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <stdexcept>
+
+namespace
+{
+// A piece is split while its quadratic integral differs from its halves' by more than this many microseconds,
+// at most this many times, and a track holds at most this many pieces.
+constexpr long double SubdivisionTolerance = .001L;
+constexpr unsigned MaximumSubdivisionDepth = 20;
+constexpr std::size_t MaximumPieces = 65536;
+
+// The Whole scroll speed `c` plays at `time`, or why it has none there.
+std::variant<double, EditError> WholeScrollValue(const CompiledEffectCommand &c, long double time)
+{
+const auto sample = TryEvaluateInterpolation(c.command, static_cast<double>(
+    (time - static_cast<long double>(c.timing.count())) / static_cast<long double>(c.duration.count())));
+if (const auto *fault = std::get_if<InterpolationFault>(&sample))
+    return EditError{std::string(InterpolationFaultMessage(*fault))};
+const double value = std::get<double>(sample);
+if (!std::isfinite(value) || value <= 0)
+    return EditError{"Whole scroll interpolation must remain positive and finite."};
+return value;
+}
+} // namespace
 
 long double ScrollAutomation::Integral(const Piece &p, long double x)
 {
@@ -11,15 +33,24 @@ const long double a = 2 * (p.first - 2 * p.middle + p.last);
 const long double b = 4 * p.middle - 3 * p.first - p.last;
 return (p.end - p.begin) * x * (p.first + x * (b / 2 + x * a / 3));
 }
-ScrollAutomation::ScrollAutomation(const std::vector<CompiledEffectCommand> &commands)
+std::variant<ScrollAutomation, EditError> ScrollAutomation::TryCreate(
+    const std::vector<CompiledEffectCommand> &commands)
 {
 std::vector<CompiledEffectCommand> track;
 for (const auto &c : commands)
     if (c.command.Type() == EffectCommandType::ScrollSpeed)
         track.push_back(c);
 std::ranges::stable_sort(track, {}, &CompiledEffectCommand::timing);
-if (track.empty())
-    return;
+ScrollAutomation automation;
+if (!track.empty())
+{
+    if (auto error = automation.Compile(track))
+        return std::move(*error);
+}
+return automation;
+}
+std::optional<EditError> ScrollAutomation::Compile(const std::vector<CompiledEffectCommand> &track)
+{
 firstTime_ = static_cast<long double>(track.front().timing.count());
 cumulative_ = firstTime_;
 for (std::size_t i = 0; i < track.size(); ++i)
@@ -32,7 +63,10 @@ for (std::size_t i = 0; i < track.size(); ++i)
         ? static_cast<long double>(track[i + 1].timing.count()) : start + duration;
     const long double rampEnd = std::min(start + duration, next);
     if (rampEnd > start)
-        Subdivide(c, start, rampEnd, 0);
+    {
+        if (auto error = Subdivide(c, start, rampEnd, 0))
+            return error;
+    }
     const long double holdBegin = std::max(start, rampEnd);
     if (next > holdBegin)
     {
@@ -45,34 +79,38 @@ for (std::size_t i = 0; i < track.size(); ++i)
     lastTime_ = next;
     lastValue_ = c.command.endValue;
 }
+return std::nullopt;
 }
-void ScrollAutomation::Subdivide(const CompiledEffectCommand &c, long double begin, long double end, unsigned depth)
+std::optional<EditError> ScrollAutomation::Subdivide(const CompiledEffectCommand &c, long double begin, long double end,
+                                                     unsigned depth)
 {
-const auto value = [&c](long double time) {
-    const double v =
-        EvaluateInterpolation(c.command, static_cast<double>(
-            (time - static_cast<long double>(c.timing.count())) /
-            static_cast<long double>(c.duration.count())));
-    if (!std::isfinite(v) || v <= 0)
-        throw std::invalid_argument("Whole scroll interpolation must remain positive and finite.");
-    return v;
-};
 const long double mid = (begin + end) / 2;
-const Piece p{begin, end, cumulative_, value(begin), value(mid), value(end)};
-const Piece left{begin, mid, 0, p.first, value((begin + mid) / 2), p.middle};
-const Piece right{mid, end, 0, p.middle, value((mid + end) / 2), p.last};
-const long double error = std::abs(Integral(p, 1) - Integral(left, 1) - Integral(right, 1));
-if (error > .001L && depth < 20)
+// The ends and middle of the piece, then the middles of its halves; the first sample without a value stops it.
+const std::array<long double, 5> times{begin, mid, end, (begin + mid) / 2, (mid + end) / 2};
+std::array<double, 5> values{};
+for (std::size_t i = 0; i < times.size(); ++i)
 {
-    Subdivide(c, begin, mid, depth + 1);
-    Subdivide(c, mid, end, depth + 1);
-    return;
+    auto sample = WholeScrollValue(c, times[i]);
+    if (auto *error = std::get_if<EditError>(&sample))
+        return std::move(*error);
+    values[i] = std::get<double>(sample);
 }
-if (pieces_.size() >= 65536)
-    throw std::invalid_argument("Whole scroll curve exceeds the compilation limit.");
+const Piece p{begin, end, cumulative_, values[0], values[1], values[2]};
+const Piece left{begin, mid, 0, p.first, values[3], p.middle};
+const Piece right{mid, end, 0, p.middle, values[4], p.last};
+const long double error = std::abs(Integral(p, 1) - Integral(left, 1) - Integral(right, 1));
+if (error > SubdivisionTolerance && depth < MaximumSubdivisionDepth)
+{
+    if (auto failure = Subdivide(c, begin, mid, depth + 1))
+        return failure;
+    return Subdivide(c, mid, end, depth + 1);
+}
+if (pieces_.size() >= MaximumPieces)
+    return EditError{"Whole scroll curve exceeds the compilation limit."};
 pieces_.push_back(p);
 cumulative_ += Integral(p, 1);
 minimum_ = std::min({minimum_, p.first, p.middle, p.last, left.middle, right.middle});
+return std::nullopt;
 }
 long double ScrollAutomation::At(RhythmTime time) const
 {

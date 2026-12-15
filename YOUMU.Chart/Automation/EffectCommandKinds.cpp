@@ -44,12 +44,13 @@ namespace
     class VolumeKind final : public IEffectCommandKind
     {
       public:
-        void AcceptParsedTarget(EffectCommand &command, const std::string_view target) const override
+        [[nodiscard]] std::optional<EditError> AcceptParsedTarget(EffectCommand &command,
+                                                                  const std::string_view target) const override
         {
             if (!IsHitSoundBus(target))
-                throw std::invalid_argument("Volume targets hit sounds: HitSound, "
-                                            "TickSound or UserInputFeedback.");
+                return EditError{"Volume targets hit sounds: HitSound, TickSound or UserInputFeedback."};
             SetEffectBus(command.kind, target);
+            return std::nullopt;
         }
         [[nodiscard]] std::optional<EditError> CheckValue(double value) const override
         {
@@ -76,11 +77,13 @@ namespace
         explicit constexpr AudioBusKind(std::string_view name) noexcept : name_(name)
         {
         }
-        void AcceptParsedTarget(EffectCommand &command, const std::string_view target) const override
+        [[nodiscard]] std::optional<EditError> AcceptParsedTarget(EffectCommand &command,
+                                                                  const std::string_view target) const override
         {
             if (!IsAudioBus(target))
-                throw std::invalid_argument("Unknown audio bus.");
+                return EditError{"Unknown audio bus."};
             SetEffectBus(command.kind, target);
+            return std::nullopt;
         }
         void WriteCommand(std::ostream &out, const EffectCommand &command) const override
         {
@@ -99,11 +102,13 @@ namespace
             : name_(name), excludesDivisions_(excludesDivisions)
         {
         }
-        void AcceptParsedTarget(EffectCommand &command, const std::string_view target) const override
+        [[nodiscard]] std::optional<EditError> AcceptParsedTarget(EffectCommand &command,
+                                                                  const std::string_view target) const override
         {
             if (command.endPosition || (target != "ON" && target != "OFF"))
-                throw std::invalid_argument("Zone state requires a point and ON/OFF.");
+                return EditError{"Zone state requires a point and ON/OFF."};
             command.beginValue = command.endValue = target == "ON" ? 1 : 0;
+            return std::nullopt;
         }
         [[nodiscard]] bool TakesValues() const noexcept override
         {
@@ -136,10 +141,12 @@ namespace
     class MeasureLineKind final : public IEffectCommandKind
     {
       public:
-        void AcceptParsedTarget(EffectCommand &, const std::string_view target) const override
+        [[nodiscard]] std::optional<EditError> AcceptParsedTarget(EffectCommand &,
+                                                                  const std::string_view target) const override
         {
             if (!target.empty())
-                throw std::invalid_argument("MeasureLineVisible has no target.");
+                return EditError{"MeasureLineVisible has no target."};
+            return std::nullopt;
         }
         void WriteCommand(std::ostream &out, const EffectCommand &) const override
         {
