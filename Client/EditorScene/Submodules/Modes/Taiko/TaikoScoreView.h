@@ -61,8 +61,9 @@ class TaikoScoreView final : public TaikoComposeView
                     std::span<const CompiledPatternNote *const>);
     void DrawRangeAndCursor(TaikoEditorMode &, IEditorModeDrawing &, const IEditorContext &);
     // A long note's bar through the cells from begin to end, in color (DrawBodies, DrawPlacement).
-    void DrawBar(IEditorModeDrawing &canvas, const MusicalTimeline &timeline, MusicalPosition begin, MusicalPosition end,
-                 float thickness, PhantomCore::Color color, std::optional<std::size_t> hit, TaikoEditorMode &mode);
+    void DrawBar(IEditorModeDrawing &canvas, const MusicalTimeline &timeline, MusicalPosition begin,
+                 MusicalPosition end, float thickness, PhantomCore::Color color, std::optional<std::size_t> hit,
+                 TaikoEditorMode &mode);
     // A drawn length of `units` content units, never thinner than one device pixel.
     [[nodiscard]] float Line(float units) const noexcept { return std::max(units * view_.Zoom(), pixel_); }
 
