@@ -486,6 +486,7 @@
     <ClInclude Include="Presentation\RankName.h" />
     <ClInclude Include="Presentation\DisplayText.h" />
     <ClInclude Include="Presentation\NodeParts.h" />
+    <ClInclude Include="Presentation\UiCanvas.h" />
     <ClInclude Include="Presentation\UiFonts.h" />
     <ClCompile Include="Presentation\UiAlert.cpp" />
     <ClInclude Include="Presentation\UiAlert.h" />
@@ -525,6 +526,7 @@
     <ClCompile Include="Texts\TextCatalog.cpp" />
     <ClInclude Include="Texts\TextCatalog.h" />
     <ClInclude Include="Texts\PlayOptionMarks.h" />
+    <ClInclude Include="Texts\Utf8Text.h" />
   </ItemGroup>
   <ItemGroup><ClCompile Include="EditorScene\Submodules\Modes\EditorModeFactory.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="EditorScene\Submodules\Modes\EditorModeFactory.h" /></ItemGroup>

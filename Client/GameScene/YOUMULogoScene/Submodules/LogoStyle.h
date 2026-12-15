@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "Presentation/SkinVisualComponent.h"
+#include "Presentation/UiCanvas.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <algorithm>
@@ -10,8 +11,8 @@
 // Title screen (UI-02), authored in logical pixels on a 1280x720 screen with a top-left origin.
 namespace logo_ui
 {
-    constexpr PhantomCore::Size ReferenceSize{1280.0F, 720.0F};
-    constexpr float MaximumWidth = 2560.0F; // 32:9. Wider screens get side bands.
+    constexpr PhantomCore::Size ReferenceSize = ui_canvas::ReferenceSize;
+    constexpr float MaximumWidth = ui_canvas::MaximumWidth; // Wider screens get side bands.
     constexpr PhantomCore::Size MenuButton{463.0F / 1.5F, 52.0F};
     constexpr float MenuTop = 344.0F;
     constexpr float MenuPitch = 64.0F;

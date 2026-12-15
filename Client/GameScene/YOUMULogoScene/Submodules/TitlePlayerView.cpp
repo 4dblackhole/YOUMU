@@ -294,20 +294,12 @@ void TitlePlayerView::ApplyArtwork(const std::optional<std::filesystem::path> &p
 
 std::optional<ImageLease> TitlePlayerView::LeaseArtwork(const std::filesystem::path &path)
 {
-    try
-    {
-        auto leased = visuals_->TryLeaseImage(path, artworkFit_);
-        auto *const found = std::get_if<ImageLease>(&leased);
-        // Artwork that does not load keeps the empty box, like the failures caught below.
-        if (found == nullptr || !DrawableImageSize(*visuals_, found->Get()))
-            return std::nullopt;
-        return std::move(*found);
-    }
-    catch (const std::exception &)
-    {
-        // Missing or corrupt artwork keeps the empty box until the song changes.
+    auto leased = visuals_->TryLeaseImage(path, artworkFit_);
+    auto *const found = std::get_if<ImageLease>(&leased);
+    // Missing or corrupt artwork keeps the empty box until the song changes.
+    if (found == nullptr || !DrawableImageSize(*visuals_, found->Get()))
         return std::nullopt;
-    }
+    return std::move(*found);
 }
 
 bool TitlePlayerView::ArtworkTooSmall() const noexcept

@@ -1,9 +1,11 @@
 #include "ResultScene.h"
 #include "Presentation/SceneWheel.h"
+#include "Presentation/UiCanvas.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Submodules/ResultViewFactory.h"
 #include <stdexcept>
 #include "Records/PlayRecordStore.h"
+#include "Texts/Utf8Text.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <Windows.h>
@@ -17,22 +19,9 @@ namespace
     // SQLite reports UTF-8; standard library errors may use the system code page.
     std::wstring DecodeError(const std::string &text)
     {
-        if (text.empty())
-            return {};
-        UINT codePage = CP_UTF8;
-        DWORD flags = MB_ERR_INVALID_CHARS;
-        int length = MultiByteToWideChar(codePage, flags, text.data(), static_cast<int>(text.size()), nullptr, 0);
-        if (length <= 0)
-        {
-            codePage = CP_ACP;
-            flags = 0;
-            length = MultiByteToWideChar(codePage, flags, text.data(), static_cast<int>(text.size()), nullptr, 0);
-        }
-        if (length <= 0)
-            return L"?";
-        std::wstring result(static_cast<std::size_t>(length), L'\0');
-        MultiByteToWideChar(codePage, flags, text.data(), static_cast<int>(text.size()), result.data(), length);
-        return result;
+        if (auto wide = utf8_text::ToWide(text))
+            return std::move(*wide);
+        return utf8_text::ToWide(text, CP_ACP).value_or(L"?");
     }
 } // namespace
 
@@ -68,7 +57,7 @@ void ResultScene::Initialize(const EngineServices &services)
     window_.Borrow(services.window);
     if (!recordPath_)
         return;
-    recordStatusCanvas_ = visuals_->CreateOwnedCanvas({{1280,720}, CanvasScaleMode::FixedHeight});
+    recordStatusCanvas_ = visuals_->CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight});
     auto *canvas = recordStatusCanvas_.Get();
     if (!canvas) throw std::runtime_error("Failed to create the record status canvas.");
     // Save line in the bottom bar, right after the Back block.
@@ -203,7 +192,7 @@ void ResultScene::Run(ResultCommand::Back, SceneManager &scenes)
 bool ResultScene::Advance(Launch &launch, SceneManager &scenes, const double deltaSeconds)
 {
     const auto progress = launch.run->Advance(scenes, result_);
-    switch (progress.state)
+    switch (progress.state) // style-allow(enum-switch): the three outcomes of one call, handled where the answer arrives.
     {
     case IResultLaunch::Progress::State::Loading:
         // The result keeps animating but takes no input while the chart opens.

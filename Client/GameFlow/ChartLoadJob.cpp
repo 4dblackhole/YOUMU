@@ -38,8 +38,8 @@ struct ChartLoadWorkers::State
             // lock. Shutdown drains queued ownership without starting work.
             if (stop.stop_requested() || operation.cancellation.stop_requested())
                 continue;
-            try { operation.execute(stop); }
-            catch (...) { /* packaged_task normally stores errors in its future. */ }
+            // The operation is a packaged_task (StartChartLoad), which keeps its error in the future instead of throwing.
+            operation.execute(stop);
         }
     }
 
