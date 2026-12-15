@@ -51,9 +51,10 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 | 띠 | 없음 | 오른쪽 끝 24. 스크롤 막대, 그 아래 확대 `+`·`−`(24×24) |
 
 - 넓은 화면에서는 가운데(Preview 열, 시간축, 악보)만 넓어진다.
-- Tools: 노트 도구 띠(모드가 그리는 그림), Beat(글·분할·입력칸·슬라이더), Line break(Score에서만 켜짐), 롱노트 끝을 기다릴 때의
-  안내. 도구 띠 말고는 엔진 컨트롤이고 뗄 때 실행한다.
-- Realtime: 눈금자(마디 번호·박·눈금, 누르면 그 시각) → 레인 → 띠 → 고른 효과 행의 그래프를 같은 시간축에 놓는다.
+- Tools: 왼쪽 끝에 세로 막대 두 줄(44 + 52, 단추 높이 44). 그 옆 칸(192)에 도구 이름, 변형 한 줄, Beat(글·분할·입력칸·
+  슬라이더), Line break(Score에서만 켜짐), 선택 구간 글(`2 · 0/1 → 3 · 0/1 · 24 notes`, 끈 구간이 있을 때만). 막대·이름·변형은
+  모드가 그리는 그림이고 나머지는 엔진 컨트롤이며 뗄 때 실행한다. 단추 5개(220)는 H가 가장 낮을 때(240)도 막대 안에 든다.
+- Realtime: 눈금자(마디 번호·박·눈금, 누르면 그 시각) → 레인 → 변경 띠 → 고른 효과 행의 그래프를 같은 시간축에 놓는다.
   금빛 세로선이 현재 시각(판정선), 음수 delay로 잘린 구간은 빨간 빗금이다.
 
   | 레인 안(위에서부터) | 높이 | 내용 |
@@ -67,11 +68,25 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   | 효과 행 | 그래프 | 머리의 값 |
   | --- | --- | --- |
   | Timing | BPM·마디 길이·delay 칩 | BPM · 마디 길이 |
-  | Scroll speed | Whole 곡선, Separate 금빛 표지 | Whole |
+  | Speed | 묶음: Scroll·Note 곡선과 Overall 자리 | Scroll · Note · — |
   | Volume | 대상별 곡선 | HitSound |
   | Audio FX | Reverb send·Low-pass·High-pass(쓰는 효과만) | 기본값이 아닌 것 |
   | Hit sounds | 동/캇 소리 바뀜 | 동 · 캇 소리 |
-  | Zones | Syncopation·Highlight·Bar lines 세 줄 | 켜진 것이 색으로 보이는 네모 셋 |
+  | Zones | 묶음: Syncopation·Highlight·Bar lines | 켜진 것이 색으로 보이는 네모 셋 |
+
+- 묶음 행(Speed·Zones, `BundleChannel`): 그래프를 종류마다 한 줄씩 위아래로 나누고 줄 이름을 그래프 오른쪽 끝에 적는다.
+  줄 하나가 편집 대상이다(금빛 왼쪽 막대, 옅은 금빛 바탕). 처음 대상은 첫 줄이고, 편집 세션에만 남는다(저장하지 않음).
+
+  | 누름 | 결과 |
+  | --- | --- |
+  | 대상이 아닌 줄의 빈 곳 | 그 줄이 대상이 된다. 더하지 않는다 |
+  | 대상 줄의 빈 곳 | 누른 자리에서 가장 가까운 Beat 눈금에 대상 종류의 변경을 더하고 고른다. 값은 그 자리의 지금 값(Zone은 반대 상태) |
+  | 목록의 `+` | 현재 시각의 Beat 눈금에 대상 종류를 더한다 |
+  | 점·칩, 띠의 눈금, 목록의 행 | 그 변경을 고르고 그 종류의 줄이 대상이 된다 |
+
+  - Speed의 Overall 줄은 효과가 아직 없어 자리만 둔다(옅은 바탕, 고를 수 없음, 머리의 값 `—`).
+  - 화면 이름은 Scroll·Note이고 YME의 종류 이름은 `#ScrollSpeed Whole`·`#ScrollSpeed Separate` 그대로다.
+  - Scroll·Note 줄은 0.4×~2× 곡선과 1× 점선이다. Note는 지점형이라 계단 모양이다.
 
 - 효과 행의 머리를 누르면(뗄 때) 그 행을 고른다(금빛 표지). 고른 행의 그래프와 목록이 보인다. Inspector는 그 행의 변경을
   고를 때 그 칸을 보인다. 고른 행은 편집 세션에만 남고 처음은 Timing이다. 레인 머리의 이름 줄을 누르면 Inspector가 노트로 돌아간다.
@@ -81,7 +96,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
   | 종류 | 색 |
   | --- | --- |
   | Timing | BPM `#1F4C99` · Length `#3F6FA8` · Delay `#B7790B` |
-  | Scroll speed | Whole `#1F4C99` · Separate `#B7790B` |
+  | Speed | Scroll `#1F4C99` · Note `#B7790B` · Overall 자리 `#7C8DA6`(옅게) |
   | Volume | HitSound `#2A93E8` · TickSound `#E39A1E` · Feedback `#7C8DA6` |
   | Audio FX | Reverb `#14A39A` · Low-pass `#E0603A` · High-pass `#7A5AE0` |
   | Hit sounds | 동 `#E0353F` · 캇 `#2380DA` |
@@ -89,9 +104,9 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
   색은 `UiTheme::ComposeLooks`의 `kinds`·`zoneColors` 한 곳이고, 목록·띠·타임라인·그래프가 같은 색을 쓴다(`EditorChangeMarks`).
 - Realtime 시간축: 현재 시각(ms)이 판정선이고 노트의 컴파일 시각 차이(차트 offset·delay 포함)가 간격이다.
-  속도는 Base BPM 고정이며 Whole·Separate 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
+  속도는 Base BPM 고정이며 Scroll·Note 속도 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
   노트·롱노트·마디선·그리드·선택·스냅·그래프가 이 축을 함께 쓴다.
-- Spacing(레인 머리 −/+, Ctrl+휠): 25·35·50·70·100·140·200·280·400%. 처음 50%. 레인·서클 크기는 그대로이고 시간축
+- Spacing(레인 머리 −/+): 25·35·50·70·100·140·200·280·400%. 처음 50%. 레인·서클 크기는 그대로이고 시간축
   배율만 바뀐다. 100%는 게임과 같은 간격(Base BPM의 16분음표 = 일반 노트 지름의 85%)이다.
 - Realtime 그리드: 현재 마디의 앞 1마디부터 뒤 63마디까지, 마디당 최대 4096개. 틱 색은 약분한 박자 위치의 분모로 정하고
   같은 위치는 더 큰 음표의 색이다(색·굵기는 `TaikoRealtimeView.cpp`).
@@ -192,7 +207,7 @@ Inspector가 노트를 고치는 동안(`TaikoEditorNotePanel`, 모드가 `IEdit
 - Timing: BPM·Length·Delay. 음수 delay는 잘라 내는 구간을 경고한다. 마디 길이는 마디 단위로 적용한다(이월 규칙).
   마디 밖으로 넘친 노트는 초과분을 다음 마디로 이월한다. 마디 밖 BPM·효과가 생기거나 롱노트 시작·끝이 역전·일치하는
   변경은 전체를 거부하고 원본을 보존한다.
-- Scroll speed(Whole·Separate), Volume, Audio FX: Area 스위치와 끝 위치·To·Curve를 둔다.
+- Speed(Scroll·Note), Volume, Audio FX: Area 스위치와 끝 위치·To·Curve를 둔다.
   - Volume 대상: HitSound·TickSound·UserInputFeedback. Music·UI 대상은 검증 오류.
   - Audio FX 버스: Music·HitSound·TickSound·UserInputFeedback.
   - Curve: Linear·Exponential·Harmonic과 YME `[Interpolation]`의 사용자 곡선. `Curves…`가 곡선 편집 창을 연다.
@@ -301,7 +316,7 @@ Metadata 탭:
 Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레인과 바꾸기 레인은 창을 열 때의 Beat 눈금으로
 1~4마디(−/+) 길이다. 한 마디는 온음표 하나(4/4)이고 칸은 Beat 눈금 한 칸이다. 처음 구간은 한 박(4분음표)이다.
 
-- 레인 칸을 누르면 지금 고른 짧은 노트 도구(W 동/캇, E 큰 동/큰 캇/보라)의 노트를 놓고 우클릭은 지운다.
+- 레인 칸을 누르면 지금 고른 짧은 노트 도구(W 쪽 1 동/캇, 2 큰 동/큰 캇/보라)의 노트를 놓고 우클릭은 지운다.
   롱노트 계열은 패턴에 넣지 않는다.
 - 금빛 두 막대(레인 위아래로 튀어나온 부분을 끌기)가 패턴 구간이다. 구간은 노트 앞뒤 공백을 포함하고 양 끝도 구간이다.
 - 일치: 채보의 같은 길이 구간이 패턴의 노트(종류·위치)만 정확히 가지고 다른 노트가 없어야 한다. 구간에 롱노트가 걸치면
@@ -323,8 +338,8 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
   다중 선택은 노트 종류를 하나로 바꾸지 않는다.
 - 구간의 금빛 가장자리를 끌면 그 끝만 옮기고 옮긴 구간으로 노트를 다시 고른다. 가장자리 위에 노트가 있으면 노트 클릭이 먼저이므로
   레인 위아래로 튀어나온 부분을 잡는다.
-- Alt+클릭은 노트를 하나씩 선택에 더하거나 뺀다(롱노트는 시작·끝 함께). 고른 노트가 하나면 Inspector가 그 노트를 보인다.
-  Score에서는 4px 안에서 뗄 때만이고, 더 끌면 보는 자리를 옮긴다.
+- Ctrl+클릭은 Q 쪽 도구(Select·Inspect)에서 노트를 하나씩 선택에 더하거나 뺀다(롱노트는 시작·끝 함께). 고른 노트가 하나면
+  Inspector가 그 노트를 보인다. 노트 도구에서는 Ctrl+클릭도 놓는다. Score의 Alt+끌기는 보는 자리만 옮기고 고르지 않는다.
 - 목록의 선택은 [Inspector와 목록](#inspector와-목록)과 같다.
 
 복사·붙여넣기:
@@ -366,13 +381,13 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 | Ctrl+C / Ctrl+V / Ctrl+Shift+V | 복사 / 붙여넣기 / 공백 포함 붙여넣기 |
 | Ctrl+F | 찾기·바꾸기 |
 | Delete | 선택 삭제 |
-| Q | 선택 도구(진입 시 활성). 미완성 롱노트 배치를 취소한다 |
-| W·E·R·T·Y·U | 노트 도구 묶음 |
+| Q / W | 선택 쪽 / 노트 쪽. 그 쪽에서 마지막에 쓴 도구로 돌아간다(진입 시 Select). 미완성 롱노트 배치를 취소한다 |
+| 1–5 | 지금 쪽의 도구. 고른 도구의 키를 다시 누르면 변형이 돈다 |
 | Space | 재생/일시정지(모든 탭). Ctrl/Alt 조합과 열린 메뉴에서는 동작하지 않는다 |
 | Z / X | 첫 노트 / 마지막 노트로 이동(아래) |
 | ←/→ | 1ms 이동 |
 | 휠 | Score·Realtime·Audio에서 Beat 한 눈금씩 이동. 효과 목록 위에서는 목록 넘기기, Score 띠 위에서는 한 줄 스크롤 |
-| Ctrl+휠 | Realtime Spacing, Score 확대 |
+| Ctrl+휠 | Realtime 눈금자·레인 위에서 Beat 분모 ±1(위 = 잘게, 1–1024에서 멈춤), Score 확대 |
 | Esc | 메뉴·창 닫기 → 선택·배치 취소 → Inspector를 노트로 → Back 순으로 하나만 |
 
 메뉴:
@@ -383,21 +398,27 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 - 열린 메뉴에서 ←/→로 다른 메뉴로 옮기지 않는다. Esc로 닫고 Alt+F / Alt+E로 연다. ↑는 첫 항목에서 멈춘다.
 - 다른 메뉴가 열린 채 Ctrl 단축키를 누르면 메뉴를 닫고 그 단축키를 실행한다.
 
-노트 도구:
+도구:
 
-W 동/캇, E 큰 동/큰 캇/보라, R 롤/큰 롤, T 틱롤/큰 틱롤, Y 풍선/뎅뎅, U 동 버즈/캇 버즈.
+| 쪽 | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| Q | Select | Inspect | | | |
+| W | 동/캇 | 큰 동/큰 캇/보라 | 롤/큰 롤/틱롤/큰 틱롤 | 풍선/뎅뎅 | 동 버즈/캇 버즈 |
 
-- 선택된 버튼이나 키를 다시 누르면 묶음 안의 다음 변형으로 순환한다. 다른 묶음에서 돌아오면 이전 변형을 기억한다.
-  버튼 아래 점이 현재 변형이다. 우클릭을 떼면 그 묶음의 변형 목록(엔진 팝업 메뉴, 현재 도구에 체크)을 연다. 목록이 열린
-  동안 에디터 키·누름은 목록의 것이고, Esc·밖 누름·탭이나 Inspector 대상 바꿈이 닫는다.
+- 왼쪽 줄은 Q·W, 오른쪽 줄은 고른 쪽의 도구다. 고른 Q·W는 오른쪽 줄과 같은 색으로 이어지고 고른 도구는 왼쪽 금빛 막대로 보인다.
+  단추 오른쪽 위에 키, 변형이 있는 도구는 오른쪽 아래에 작은 삼각형이 있다.
+- 고른 단추나 키를 다시 누르면 묶음 안의 다음 변형으로 순환한다. 다른 묶음·쪽에서 돌아오면 이전 변형을 기억한다.
+  옆 칸의 변형 한 줄(4칸)을 누르면 그 변형이 도구가 된다.
+- Select는 노트를 고르고 박자 구간을 끈다. Inspect는 누른 노트 하나만 고른다(구간을 끌지 않고, 빈 곳을 누르면 선택만 푼다).
 
 노트 놓기·지우기(Score·Realtime 레인):
 
-- 좌클릭으로 추가, 노트 우클릭으로 삭제. 롱노트는 두 번 클릭한다. 도구를 바꾸거나 Esc를 누르면 미완성 배치를 취소한다.
+- 좌클릭으로 추가, 노트 우클릭으로 삭제. 노트 도구는 노트를 고르지 않는다(고르기는 Q의 선택 도구만).
+- 롱노트는 두 번 클릭한다. 첫 클릭 뒤에는 포인터를 따라 몸통과 끝이 Beat 눈금에 붙어 흐리게 보이고(끝이 시작보다 앞이면
+  그 사이), 두 번째 클릭이 놓는다. 그동안 대체될 노트는 흐리게 보인다. 도구를 바꾸거나 Esc를 누르면 취소한다.
 - 새 노트의 구간(롱노트는 시작~끝)과 하나라도 겹치는 기존 노트를 모두 지우고 새 노트로 대체한다(Taiko는 레인 하나).
-  롱노트는 머리·몸통·끝 어디가 겹쳐도 통째로 대체한다(보기에서 빠진 겹친 롱노트 포함). 지운 노트와 새 노트는 Undo 한 번이다.
-- 같은 위치에 같은 종류의 일반 노트를 다시 놓으면 기존 노트(ID·히트사운드 옵션)를 그대로 둔다.
-- 놓은 노트(그대로 둔 노트 포함, 롱노트는 두 번째 클릭 뒤)를 고른다. Inspector가 바로 그 노트를 보인다.
+  같은 위치의 같은 종류도 새 노트로 바꾼다. 롱노트는 머리·몸통·끝 어디가 겹쳐도 통째로 대체한다(보기에서 빠진 겹친 롱노트 포함).
+  지운 노트와 새 노트는 Undo 한 번이다.
 - 두 번째 끝점 검증이 실패하면 문서를 보존하고 미완성 시작점을 유지한다.
 
 노트 고르기·고치기(Q):
@@ -475,20 +496,20 @@ EditorScene                     조립 흐름만
     IEditorTab                  탭 본문의 그리기·입력 계약(Submodules/Tabs)
       EditorFormTab             자기 양식(EditorForm)을 가진 탭: 액션·포커스 확정·컨트롤 위 누름·현재 탭일 때만 보임
         EditorComposeTab        Tools 양식, 줄 머리 양식, Inspector 양식(효과 행이나 모드의 노트 칸)과 그 위의 모드 그림,
-                                그림 셋(도구 띠·시간축이나 악보·목록)과 Preview, Preview 스위치.
-                                그림마다 EditorSurface와 자기 번호. 도구 변형 메뉴(엔진 팝업)
+                                그림 셋(도구 막대·시간축이나 악보·목록)과 Preview, Preview 스위치.
+                                그림마다 EditorSurface와 자기 번호
           EditorComposeChannels 시간축 그림(눈금자·그래프·파형·잘린 구간·구간 선택)
           EditorLaneHead        레인 머리(노트 수, Spacing)
           EditorPreviewPane     플레이 화면 1280×720을 줄여 잘라 내는 노드 자리, 그 안의 BG와 GameplayGearView
             EditorPreviewPlay   Preview의 플레이 세션: 작업 스레드에서 다시 만들기, 에디터 시각으로 옮기기
           IComposeChannel       효과 행마다 머리·그래프·목록·Inspector 양식(Tabs/Channels)
+            BundleChannel       종류마다 줄을 나눈 묶음 행(Speed·Zones)과 편집 대상
         EditorAudioTab          파형·스펙트럼(EditorAudioSelection)과 도구 줄 양식(EditorAudioControls, 자기 번호일 때만)
         EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)
-    IEditorModeDrawing          모드에 주는 Box/Text/Image/Region 그리기 계약(빌드마다). 도구 띠는 이것만 받고
-                                변형 목록은 ToolMenuAt·ChooseToolVariant로 말한다
+    IEditorModeDrawing          모드에 주는 Box/Text/Image/Region 그리기 계약(빌드마다). 도구 막대·이름·변형은 이것만 받는다
     IEditorModeForm             모드가 칸·버튼 목록만 말하는 양식 계약(Metadata, 노트 Inspector).
                                 EditorModeForm이 EditorForm으로 만든다. 입력 중 알림·Enter·↑↓·흐린 값도 이것으로
   EditorInput                   공통 입력 연결, 남은 키·휠·포인터를 현재 탭에 전달

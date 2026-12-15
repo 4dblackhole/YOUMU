@@ -32,8 +32,15 @@ namespace editor_layout
     // The score's strip at its right: the scroll rail over the two zoom buttons, as tall as it is wide.
     inline constexpr float ScoreStripWidth = 24;
     inline constexpr float PreviewMaximumWidth = 704;
-    // The tools: the mode's strip over the Beat rows and the Line break button.
-    inline constexpr float ToolStripHeight = 52, ToolStripPadding = 4, ToolButtonWidth = 40;
+    // The tools: two button strips down the left edge (the sides Q and W, then the chosen side's tools 1..5), and
+    // beside them the options column: the mode's tool name and variant row over the Beat rows, Line break and the
+    // selection.
+    inline constexpr float StageStripWidth = 44, ToolStripWidth = 52, ToolButtonHeight = 44;
+    inline constexpr float ToolOptionsX = StageStripWidth + ToolStripWidth + SidePadding;
+    inline constexpr float ToolOptionsWidth = SideWidth - ToolOptionsX - SidePadding;
+    inline constexpr float ToolNameHeight = 20, ToolVariantHeight = 32;
+    inline constexpr float ToolVariantTop = SidePadding + ToolNameHeight + SidePadding;
+    inline constexpr float BeatTop = ToolVariantTop + ToolVariantHeight + SidePadding;
     inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96, StripHeight = 12;
     // The lane from its top: the long notes' captions, the notes, the music's waveform.
     inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;

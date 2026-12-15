@@ -68,8 +68,14 @@ void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
 
 double ComposeChannel::AutomationValueAt(EffectCommandType type, std::string_view target, double fallback) const
 {
+    return AutomationValueAt(type, target, fallback, Microseconds(state_->TimeMilliseconds()));
+}
+
+double ComposeChannel::AutomationValueAt(const EffectCommandType type, const std::string_view target,
+                                         const double fallback, const RhythmTime at) const
+{
     const auto track = BuildAutomationTrack(state_->Document(), type, target, target.empty());
-    return TrackValueAt(track, Microseconds(state_->TimeMilliseconds()), fallback);
+    return TrackValueAt(track, at, fallback);
 }
 
 bool ComposeChannel::SelectedRow(const std::size_t row) const

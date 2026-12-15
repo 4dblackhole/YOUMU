@@ -1,38 +1,45 @@
 #include "ScrollSpeedChannel.h"
 #include "Presentation/DisplayText.h"
+#include <array>
 #include <format>
 using namespace PhantomCore;
 
 using namespace editor_ui;
 namespace theme = ui_colors::theme;
 
-std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition cursor) const
+namespace
 {
-    return std::format(L"{:.2f}{}", state_->Document().EffectValueAt(EffectCommandType::ScrollSpeed, cursor),
-                       texts_->Get(display_text::MultiplierSuffixKey));
+    // The lines' names are the kinds' labels (Editor.effectTypes: 3 Whole, 2 Separate).
+    constexpr std::array SpeedLines{BundleChannel::Line{EffectCommandType::ScrollSpeed, "Editor.effectTypes.3"},
+                                    BundleChannel::Line{EffectCommandType::NoteSpeed, "Editor.effectTypes.2"},
+                                    BundleChannel::Line{std::nullopt, "Editor.speedOverall"}};
+    // The curves' range: the band's bottom is .4x and its top 2x.
+    constexpr float SlowestShown = .4F, FastestShown = 2;
+    constexpr float DashStep = 6, DashWidth = 3;
+} // namespace
+
+ScrollSpeedChannel::ScrollSpeedChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
+    : BundleChannel(view, state, texts, editor_layout::Channel::ScrollSpeed, "Editor.channelScrollSpeed", SpeedLines)
+{
 }
 
-void ScrollSpeedChannel::DrawGraph(const ComposeGraph &graph)
+std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition) const
 {
-    const auto &document = state_->Document();
-    const auto whole = BuildAutomationTrack(document, EffectCommandType::ScrollSpeed, {}, true);
-    const auto scale = Scale(graph, .4F, 2, false);
-    PlotCurve(graph, whole, 1, theme::Brand, scale);
+    return std::format(L"{:.2f} · {:.2f} · {}", AutomationValueAt(EffectCommandType::ScrollSpeed, {}, 1),
+                       AutomationValueAt(EffectCommandType::NoteSpeed, {}, 1), display_text::NoValue);
+}
+
+void ScrollSpeedChannel::DrawLine(const ComposeGraph &band, const std::size_t index)
+{
+    const auto type = Lines()[index].type;
+    if (!type)
+        return;
+    const auto &kinds = view_.Theme().Compose().kinds;
+    const auto scale = Scale(band, SlowestShown, FastestShown, false);
+    // 1x dashed under the curve.
     const float one = scale.Y(1);
-    for (float x = graph.Left(); x < graph.Right(); x += 6)
-        Box({x, one, 3, 1}, ui_colors::Faded(ui_colors::theme::Brand, .35F));
-    const auto separate = BuildAutomationTrack(document, EffectCommandType::NoteSpeed, {}, true);
-    for (std::size_t i = 0; i < separate.commands.size(); ++i)
-    {
-        const float x = graph.axis.X(separate.spans[i].first);
-        if (!graph.Visible(x, 40))
-            continue;
-        const auto &command = *separate.commands[i];
-        const float y = scale.Y(command.beginValue);
-        const bool selected = SelectedRow(RowOf(command));
-        Box({x - 5, y - 5, 10, 10}, selected ? theme::BrandDeep : theme::Sun, 2);
-        Label({x + 9, y - 8, 60, 16},
-              std::format(L"{:g}{}", command.beginValue, texts_->Get(display_text::MultiplierSuffixKey)),
-              {12, theme::BrandDeep, TextAlignment::Leading, 800, true});
-    }
+    for (float x = band.Left(); x < band.Right(); x += DashStep)
+        Box({x, one, DashWidth, 1}, ui_colors::Faded(theme::Brand, .35F));
+    const auto track = BuildAutomationTrack(state_->Document(), *type, {}, true);
+    PlotCurve(band, track, 1, *type == EffectCommandType::ScrollSpeed ? kinds.scroll : kinds.note, scale);
 }

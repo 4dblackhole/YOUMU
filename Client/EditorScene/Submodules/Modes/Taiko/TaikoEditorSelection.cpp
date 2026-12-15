@@ -10,7 +10,8 @@ using namespace taiko_editor_layout;
 
 bool TaikoEditorMode::BeginScoreSelection(IEditorContext &state, Point point)
 {
-    if (tool_ != 0)
+    // Only Select drags a range; Inspect picks one note by a click (EditScore).
+    if (tool_ != SelectToolId)
         return false;
     const auto area = View(state).EditArea(areas_);
     if (!area || !area->Contains(point))
@@ -70,12 +71,14 @@ std::optional<EditError> TaikoEditorMode::ActivateScore(IEditorContext &state, P
     return std::nullopt;
 }
 
-void TaikoEditorMode::ToggleScoreNote(IEditorContext &state, Point point)
+bool TaikoEditorMode::ToggleScoreNote(IEditorContext &state, Point point)
 {
+    if (PlacesNotes())
+        return false;
     const auto order = NoteAt(state, point);
     const auto note = order ? state.Document().FindNote(*order) : std::nullopt;
     if (!note)
-        return;
+        return true;
     // Selection keeps heads and tails; a long note is added or removed as one.
     std::vector<std::size_t> ids;
     const auto head = note->head.note.sourceOrder;
@@ -90,4 +93,5 @@ void TaikoEditorMode::ToggleScoreNote(IEditorContext &state, Point point)
         ids.push_back(head);
     state.SelectNotes(ids);
     state.RequestRebuild();
+    return true;
 }
