@@ -2,7 +2,7 @@
 
 #include "App/AssetPaths.h"
 #include "Catalog/SongCatalog.h"
-#include "ContractFailure.h"
+#include "Contract/ContractFailure.h"
 #include "EditorScene/EditorScene.h"
 #include "GameFlow/GameplayReplay.h"
 #include "GameFlow/GameplayRetry.h"
@@ -16,7 +16,7 @@
 #include "Texts/GameIdentity.h"
 #include "App/GameDataPaths.h"
 #include "Diagnostics/GameDiagnostics.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Diagnostics/GraphicsSwitches.h"
 #include "Diagnostics/StressDriver.h"
 #include "Records/LocalOffsetStore.h"

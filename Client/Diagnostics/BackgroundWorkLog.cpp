@@ -1,6 +1,6 @@
 #include "Diagnostics/BackgroundWorkLog.h"
 
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 
 #include <algorithm>
 #include <array>

@@ -1,6 +1,6 @@
 #include "TestSupport.h"
 #include "TestCases.h"
-#include "ContractFailure.h"
+#include "Contract/ContractFailure.h"
 #include <array>
 #include <string>
 

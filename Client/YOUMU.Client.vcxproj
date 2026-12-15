@@ -78,7 +78,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(IntDir)Generated;$(ProjectDir);$(ProjectDir)..\Dependencies\PhantomCore\Engine\SDK;$(ProjectDir)..\YOUMU.Rhythm;$(ProjectDir)..\YOUMU.Chart;$(ProjectDir)..\YOUMU.Modes;$(ProjectDir)..\YOUMU.Assets\Public;$(ProjectDir)..\YOUMU.Editor;$(ProjectDir)..\YOUMU.Contract;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir)Generated;$(ProjectDir);$(ProjectDir)..\Dependencies\PhantomCore\Engine\SDK;$(ProjectDir)..\YOUMU.Rhythm;$(ProjectDir)..\YOUMU.Chart;$(ProjectDir)..\YOUMU.Modes;$(ProjectDir)..\YOUMU.Assets\Public;$(ProjectDir)..\YOUMU.Editor;$(ProjectDir)..\YOUMU.Diagnostics;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;UNICODE;_UNICODE;YOUMU_GRAPHICS_SWITCHES=$(YoumuGraphicsSwitchesValue);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
@@ -173,8 +173,12 @@
     <ClInclude Include="App\GameDataPaths.h" />
     <ClCompile Include="App\FolderOpener.cpp" />
     <ClInclude Include="App\FolderOpener.h" />
-    <ClCompile Include="Diagnostics\GameLog.cpp" />
-    <ClInclude Include="Diagnostics\GameLog.h" />
+    <!-- A self-contained folder (Overview): compiled here without the Client's precompiled header. -->
+    <ClCompile Include="..\YOUMU.Diagnostics\GameLog\GameLog.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+    </ClCompile>
+    <ClInclude Include="..\YOUMU.Diagnostics\GameLog\GameLog.h" />
     <ClCompile Include="Diagnostics\RecentStatistics.cpp" />
     <ClInclude Include="Diagnostics\RecentStatistics.h" />
     <ClCompile Include="Diagnostics\CrashDumpLog.cpp" />

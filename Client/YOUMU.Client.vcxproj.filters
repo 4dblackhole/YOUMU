@@ -4,6 +4,9 @@
     <Filter Include="App" />
     <Filter Include="Audio" />
     <Filter Include="Diagnostics" />
+    <Filter Include=".." />
+    <Filter Include="..\YOUMU.Diagnostics" />
+    <Filter Include="..\YOUMU.Diagnostics\GameLog" />
     <Filter Include="Records" />
     <Filter Include="EditorScene" />
     <Filter Include="EditorScene\Submodules" />
@@ -48,8 +51,8 @@
     <ClInclude Include="App\GameDataPaths.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\FolderOpener.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\FolderOpener.h"><Filter>App</Filter></ClInclude>
-    <ClCompile Include="Diagnostics\GameLog.cpp"><Filter>Diagnostics</Filter></ClCompile>
-    <ClInclude Include="Diagnostics\GameLog.h"><Filter>Diagnostics</Filter></ClInclude>
+    <ClCompile Include="..\YOUMU.Diagnostics\GameLog\GameLog.cpp"><Filter>..\YOUMU.Diagnostics\GameLog</Filter></ClCompile>
+    <ClInclude Include="..\YOUMU.Diagnostics\GameLog\GameLog.h"><Filter>..\YOUMU.Diagnostics\GameLog</Filter></ClInclude>
     <ClCompile Include="Diagnostics\RecentStatistics.cpp"><Filter>Diagnostics</Filter></ClCompile>
     <ClInclude Include="Diagnostics\RecentStatistics.h"><Filter>Diagnostics</Filter></ClInclude>
     <ClCompile Include="Diagnostics\CrashDumpLog.cpp"><Filter>Diagnostics</Filter></ClCompile>

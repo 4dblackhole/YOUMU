@@ -1,5 +1,5 @@
 #include "GameFlow/GameplayReplay.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include <algorithm>
 #include <array>

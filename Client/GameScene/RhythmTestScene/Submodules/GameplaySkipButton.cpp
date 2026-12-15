@@ -1,7 +1,7 @@
 #include "GameplaySkipButton.h"
 #include "App/AssetPaths.h"
 #include "GameplaySupport.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Presentation/SkinVisualComponent.h"
 
 

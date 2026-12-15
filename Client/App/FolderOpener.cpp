@@ -1,5 +1,5 @@
 #include "App/FolderOpener.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "GameFlow/SongDeletion.h"
 
 #include <Windows.h>

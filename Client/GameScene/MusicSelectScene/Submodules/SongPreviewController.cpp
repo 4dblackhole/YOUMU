@@ -1,6 +1,6 @@
 #include "SongPreviewController.h"
 #include "App/MusicLoadMode.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "SongSelectLayout.h"
 #include <algorithm>
 using namespace PhantomCore;

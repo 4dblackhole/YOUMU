@@ -39,7 +39,7 @@ function Test-GameLog([string]$Name, [string]$Folder, [string[]]$Expected, [stri
 Push-Location $repoRoot
 try {
     & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE `
-        /IClient /ITests/Presentation /IYOUMU.Chart /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK `
+        /IClient /IYOUMU.Diagnostics /ITests/Presentation /IYOUMU.Chart /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK `
         Tests/Presentation/CrashDiagnosticsTests.cpp @clientObjects "bin/x64/$libraryConfiguration/YOUMU.Assets.lib" `
         "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$objects/" "/Fe$testExe" /link /OPT:NOICF /OPT:NOREF `

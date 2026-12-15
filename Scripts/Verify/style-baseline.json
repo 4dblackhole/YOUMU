@@ -20,10 +20,6 @@
  "Client/Diagnostics/GameDiagnostics.cpp": {
   "catch": 4
  },
- "Client/Diagnostics/GameLog.cpp": {
-  "catch": 2,
-  "global-mutable": 3
- },
  "Client/Diagnostics/RecentStatistics.h": {
   "mutable": 2
  },
