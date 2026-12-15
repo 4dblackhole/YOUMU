@@ -15,8 +15,7 @@ void GameplayPresenter::Initialize(const EngineServices &,
     if (!canvas)
         throw std::runtime_error("Failed to create the gameplay screen Canvas.");
     CreatePresentation(*canvas);
-    noteView_.Initialize(*screenVisuals_, session);
-    noteView_.SetLaneLayout(laneWidth_, judgementLocalY_);
+    gear_.Bind(session);
 }
 
 bool GameplayPresenter::PrepareAssets(const EngineServices &services)
@@ -24,23 +23,10 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
     if (preparingImages_.empty())
     {
         std::vector<std::filesystem::path> paths;
-        GameplayNoteView::AppendImagePaths(*skin_, paths);
-        for (const auto file : {L"Gear.Band",
-                                L"Hud.ScorePanel",
+        GameplayGearView::AppendImagePaths(*skin_, paths);
+        for (const auto file : {L"Hud.ScorePanel",
                                 L"Hud.JudgeCountsPanel",
                                 L"Hud.TimingPanel",
-                                L"InputPanel",
-                                L"LaneLight",
-                                L"JudgementCircle",
-                                L"Highlight.Glow",
-                                L"Highlight.Ring",
-                                L"Lane",
-                                L"KeyButtonLeftKat",
-                                L"KeyButtonLeftDon",
-                                L"KeyButtonRightDon",
-                                L"KeyButtonRightKat",
-                                L"KeyLight",
-                                L"KeyPressFlash",
                                 L"Progress.Background",
                                 L"Progress.Track",
                                 L"Progress.Fill",
@@ -150,27 +136,23 @@ void GameplayPresenter::OnResize()
 
 RhythmTime GameplayPresenter::InitialTimelineTime() const
 {
-    return noteView_.InitialTimelineTime();
+    return gear_.InitialTimelineTime();
 }
 
 void GameplayPresenter::Shutdown() noexcept
 {
-    keyBeam_.Shutdown();
     judgementView_.Shutdown();
     progressView_.Shutdown();
     hpView_.Shutdown();
     statisticsView_.Shutdown();
-    noteView_.Shutdown();
-    highlightView_.Shutdown();
+    gear_.Shutdown();
     preparingImages_.clear();
     preparedImages_ = 0;
-    inputView_.Shutdown();
     shownAccuracy_.reset();
     nodes_.reset();
     canvasHandle_.Reset();
     // With the Canvas gone, ending the aliases forgets the skin paths they answered, so the next play tries them
     // again, and releases the fallbacks and the placeholder.
-    images_ = {};
     aliases_.clear();
     placeholder_.Reset();
     session_ = nullptr;
@@ -186,18 +168,14 @@ void GameplayPresenter::ApplyFeedback(const GameplayFeedback &feedback)
 
 void GameplayPresenter::ApplyFeedback(const GameplayNoteFeedback &feedback)
 {
-    if (feedback.keyPressed)
-        keyBeam_.OnKeyPressed(feedback.result);
     PresentJudgementFeedback(feedback);
-    noteView_.ApplyFeedback(feedback);
+    gear_.ApplyFeedback(feedback);
 }
 
 void GameplayPresenter::ApplyFeedback(GameplayVisualReset) noexcept
 {
-    keyBeam_.Reset();
     judgementView_.Reset();
-    highlightView_.Reset();
-    noteView_.ClearCompletionEffects();
+    gear_.Reset();
 }
 
 void GameplayPresenter::UpdatePresentation(const RhythmTime time)
@@ -208,11 +186,10 @@ void GameplayPresenter::UpdatePresentation(const RhythmTime time)
 #if defined(_DEBUG)
     UpdateDebugPresentation(time);
 #endif
-    noteView_.Update(time);
-    highlightView_.Update(*session_, time);
+    gear_.Update(time);
 }
 
 void GameplayPresenter::UpdateInputPresentation(const PlayKeyState &keys, const double deltaSeconds)
 {
-    inputView_.Update(session_->InputLayout(), keys, deltaSeconds);
+    gear_.UpdateInput(keys, deltaSeconds);
 }

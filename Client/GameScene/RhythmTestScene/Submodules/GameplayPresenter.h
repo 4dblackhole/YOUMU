@@ -8,17 +8,14 @@
 #include "GameplayStatisticsView.h"
 #include "PhantomCore.h"
 #include "Mode/PlayGameMode.h"
-#include "Presentation/LaneKeyBeam.h"
 #include "Texts/TextCatalog.h"
-#include "GameplayNoteView.h"
-#include "GameplayInputView.h"
-#include "GameplayHighlightView.h"
+#include "GameplayGearView.h"
 #include "Judgement/AccuracyScore.h"
 #include <functional>
 #include <array>
 #include <optional>
 
-// Composes the gameplay screen: background, scroll gear and lane and HUD views.
+// Composes the gameplay screen: background, the scroll gear (GameplayGearView) and HUD views.
 // Each view owns its own nodes and state; the presenter places them and forwards
 // session time, feedback and input. The Scene shows diagnostics on the shared
 // screen error line, including BackgroundWarning.
@@ -29,7 +26,7 @@ class GameplayPresenter final
     GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
                       const SkinSetSelection &skin, const UiFonts &fonts)
         : screenVisuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), judgementView_(skin, fonts),
-          noteView_(skin, fonts)
+          gear_(skin, fonts)
     {
     }
     void Initialize(const PhantomCore::EngineServices &services,
@@ -45,7 +42,7 @@ class GameplayPresenter final
     // Percent from the launch request, shared by every mode's lane key beam.
     void ConfigureKeyBeamOpacity(const int percent) noexcept
     {
-        keyBeam_.SetOpacity(static_cast<float>(percent) / 100.0F);
+        gear_.SetKeyBeamOpacity(static_cast<float>(percent) / 100.0F);
     }
     // Percent of the background's brightness (osu!'s background dim): 0 draws it black,
     // 100 as the image is. Applies at once when the play screen already exists.
@@ -69,7 +66,7 @@ class GameplayPresenter final
     }
     void AdvanceEffects(double delta)
     {
-        keyBeam_.Update(delta);
+        gear_.AdvanceEffects(delta);
         judgementView_.Update(delta);
     }
     // The window changed size: lays the play screen out for its Canvas again.
@@ -100,9 +97,6 @@ class GameplayPresenter final
     void UpdateBackgroundLayout();
 
     void CreatePresentation(PhantomCore::Visual2DCanvas &canvas);
-    void CreateLaneVisuals();
-    void CreateLaneSurface();
-    void UpdateLaneSurfaceLayout(const float laneLength);
     void UpdatePresentationLayout();
     void UpdateAccuracyPresentation();
 #if defined(_DEBUG)
@@ -119,12 +113,6 @@ class GameplayPresenter final
     // goes first; Shutdown also ends them after it.
     PhantomCore::ImageLease placeholder_;
     std::vector<PhantomCore::ImageAliasLease> aliases_;
-    // The gear's skin images, leased when the presentation is made; ended in Shutdown after the Canvas.
-    struct Images
-    {
-        PhantomCore::ImageLease gearBand, inputPanel, laneLight, judgementCircle, lane;
-    };
-    Images images_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
     // The Canvas of canvasHandle_ and this presenter's nodes, which it owns (its views' too): from Initialize until
     // Shutdown.
@@ -137,12 +125,6 @@ class GameplayPresenter final
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> accuracyIndicator;
         // Debug builds only; null in Release.
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> noteDebugLabel;
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> scrollGearRoot;
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> scrollGearBorder;
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> laneRoot;
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> inputPresentationRoot;
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> inputPanel;
-        std::vector<std::reference_wrapper<PhantomCore::Visual2DNode>> laneTiles;
     };
     // Also makes the progress and HP views, which stand between these nodes.
     [[nodiscard]] Nodes CreateNodes(PhantomCore::Visual2DCanvas &canvas);
@@ -153,13 +135,11 @@ class GameplayPresenter final
     const PlaySession *session_{};
     // The views lease the images their nodes draw and keep the leases past their Shutdown, because Shutdown removes
     // the Canvas after theirs; the leases end with the view or are replaced by its next Initialize.
-    LaneKeyBeam keyBeam_;
     GameplayJudgementView judgementView_;
     GameplayProgressView progressView_;
     GameplayHpView hpView_;
     GameplayStatisticsView statisticsView_;
-    GameplayNoteView noteView_;
-    GameplayHighlightView highlightView_;
+    GameplayGearView gear_;
     // A skin image to prepare, and the Default Skin image that replaces it after it failed.
     struct SkinImage
     {
@@ -172,11 +152,6 @@ class GameplayPresenter final
     std::vector<SkinImage> preparingImages_;
     std::size_t preparedImages_{};
     std::optional<std::string> skinWarning_;
-    GameplayInputView inputView_;
     // The accuracy the accuracy label shows; empty while it shows EmptyAccuracyText, as it does when created.
     std::optional<AccuracyScore> shownAccuracy_;
-    float laneWidth_{152.0F};
-    float laneTileLength_{42.0F};
-    float judgementLocalY_{76.0F};
-    PhantomCore::Size inputPanelSize_{152.0F, 152.0F};
 };

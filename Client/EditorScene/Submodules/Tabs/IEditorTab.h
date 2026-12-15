@@ -22,6 +22,8 @@ class IEditorTab
     virtual void Show(bool current) { static_cast<void>(current); }
     // Draws the tab body for one build. Only the current tab draws.
     virtual void Build() = 0;
+    // Every frame after the build, for the current tab: what moves on its own (Compose's Preview).
+    virtual void Advance(double deltaSeconds) { static_cast<void>(deltaSeconds); }
     // A build failed: hide retained nodes until the next successful build.
     virtual void BuildFailed() noexcept {}
     // After the body is drawn: whether the tab's input nodes take the pointer.

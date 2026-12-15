@@ -28,6 +28,9 @@ class EditorChartHeader
     [[nodiscard]] const std::string &Mode() const noexcept { return pattern_.mode; }
     [[nodiscard]] const std::filesystem::path &BackgroundFile() const noexcept { return pattern_.backgroundFile; }
     [[nodiscard]] double PatternOffsetMilliseconds() const noexcept { return pattern_.patternOffsetMilliseconds; }
+    // The BG's centre offset in play screen units (x right, y up).
+    [[nodiscard]] double BackgroundOffsetX() const noexcept { return pattern_.backgroundOffsetX; }
+    [[nodiscard]] double BackgroundOffsetY() const noexcept { return pattern_.backgroundOffsetY; }
     [[nodiscard]] const std::vector<std::int64_t> &SystemBreakMeasures() const noexcept
     {
         return pattern_.systemBreakMeasures;
