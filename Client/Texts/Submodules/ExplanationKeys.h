@@ -7,7 +7,7 @@
 // The pause menu's Resume and Rewind values follow the selected language by the user's decision.
 inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "Editor.selectionHelp",
-    "Editor.offsetAudioHelp", "Editor.finishLongNote", "Editor.timingHelp", "Editor.metadataHelp",
+    "Editor.offsetAudioHelp", "Editor.timingHelp", "Editor.metadataHelp",
     "Editor.audioHelp", "Editor.analyzingAudio", "Editor.delayCutFormat", "Editor.curveValid", "Editor.curveNameError",
     "Editor.curvePositionFormat", "Editor.audioSelectionHelp", "Editor.discardChanges", "Editor.saveFailedMessage",
     "Editor.pasteFailedMessage", "Editor.noteAtLongEndFormat",

@@ -213,6 +213,13 @@ class IEditorMode : public IEditorAudioSource
     {
         return false;
     }
+    // The pointer over the editor this frame (frame coordinates), for what the chart shows following it: a long note's
+    // body and end while it waits for its second press.
+    virtual void TrackPointer(IEditorContext &state, PhantomCore::Point point)
+    {
+        static_cast<void>(state);
+        static_cast<void>(point);
+    }
     // Double-click on the score or lane, after the first click's EditScore: move the cursor to the note there.
     [[nodiscard]] virtual std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point)
     {

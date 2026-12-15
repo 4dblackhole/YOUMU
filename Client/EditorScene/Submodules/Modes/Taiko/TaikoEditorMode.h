@@ -42,8 +42,10 @@ class TaikoEditorMode final : public IEditorMode
     bool CancelInteraction() noexcept override;
     bool CancelPlacement() noexcept override
     {
+        hover_.reset();
         return std::exchange(pending_, std::nullopt).has_value();
     }
+    void TrackPointer(IEditorContext &state, PhantomCore::Point point) override;
     void EndSelectionDrag() noexcept override
     {
         selectionDrag_.reset();
@@ -153,7 +155,8 @@ class TaikoEditorMode final : public IEditorMode
     // Declares the whole Metadata form (TaikoEditorMetadata.cpp).
     [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
                                                const MetadataShape &shape);
-    void Circle(IEditorModeDrawing &, float x, float y, int type, float radius);
+    // A note's art; alpha fades it (a placement's preview, a note it would replace).
+    void Circle(IEditorModeDrawing &, float x, float y, int type, float radius, float alpha = 1);
     // A long note's icon: its head at the left of place and the body running right, as in the lane.
     void LongNoteIcon(IEditorModeDrawing &, PhantomCore::Rect place, int type, float radius);
     const std::filesystem::path &SkinImage(const SkinSetSelection &skin, std::wstring_view);
@@ -195,10 +198,14 @@ class TaikoEditorMode final : public IEditorMode
         if (state.Score().View() == ComposeView::Score)
             score_.HoldPlace();
     }
-    std::optional<MusicalPosition> pending_;
+    // A long note's first press, and where its end follows the pointer until the second.
+    std::optional<MusicalPosition> pending_, hover_;
+    // The notes the long note being placed would replace, drawn faded (sorted IDs); empty while none is placed.
+    std::vector<std::size_t> replacing_;
+    [[nodiscard]] bool Replacing(std::size_t id) const { return std::ranges::binary_search(replacing_, id); }
+    // How strongly the placement and the notes it would replace show.
+    static constexpr float PlacementAlpha = .6F, ReplacedAlpha = .3F;
     int tool_{0};
     void ActivateGroup(IEditorContext &, std::size_t);
-    // Selects the note whose head is at position, when there is one.
-    static void SelectNoteAt(IEditorContext &, MusicalPosition position);
     std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
 };

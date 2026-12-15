@@ -126,7 +126,9 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
             if (end > left)
             {
                 const Rect body{left, centerY - thickness * .5F, end - left, thickness};
-                canvas.Box(body, ColorOf(TaikoEditorMode::VisualTool(*realtimeHead)), thickness * .5F);
+                auto color = ColorOf(TaikoEditorMode::VisualTool(*realtimeHead));
+                color.alpha *= mode.Replacing(realtimeHead->sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
+                canvas.Box(body, color, thickness * .5F);
                 if (realtimeHead)
                     mode.bodyHits_.push_back({body, realtimeHead->sourceOrder});
             }
@@ -151,9 +153,31 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
             canvas.Box({x - radius - SelectionRing, centerY - radius - SelectionRing,
                         (radius + SelectionRing) * 2, (radius + SelectionRing) * 2},
                        ui_colors::theme::Sun, radius + SelectionRing);
-        mode.Circle(canvas, x, centerY, TaikoEditorMode::VisualTool(n.note), radius);
+        const float alpha = mode.Replacing(n.note.sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
+        mode.Circle(canvas, x, centerY, TaikoEditorMode::VisualTool(n.note), radius, alpha);
         mode.noteHits_.push_back({{x, centerY}, n.note.sourceOrder, n.note.position});
     }
+}
+
+void TaikoRealtimeView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                                      const MusicalPosition begin, const MusicalPosition end, const int tool)
+{
+    // The same axis Draw used.
+    const auto &timeline = state.Document().Timeline();
+    const auto axis =
+        EditorTimeAxis::Realtime(timeline, state.Score().realtimeZoom, mode.areas_.judgeX, state.TimeMilliseconds());
+    const auto lane = mode.areas_.lane, notes = mode.areas_.laneNotes;
+    const float centerY = notes.y + notes.height * .5F, right = lane.x + lane.width;
+    const float head = axis.X(timeline.Compile(begin)), tail = axis.X(timeline.Compile(end));
+    const float radius = EditorTimeAxis::NormalHeadDiameter * .5F * (IsBig(tool) ? 1.5F : 1.0F);
+    const float thickness = radius * 1.5F, left = std::max(head, lane.x), stop = std::min(tail, right);
+    auto color = ColorOf(tool);
+    color.alpha *= TaikoEditorMode::PlacementAlpha;
+    if (stop > left)
+        canvas.Box({left, centerY - thickness * .5F, stop - left, thickness}, color, thickness * .5F);
+    for (const float x : {tail, head})
+        if (x >= lane.x && x <= right)
+            mode.Circle(canvas, x, centerY, tool, radius, TaikoEditorMode::PlacementAlpha);
 }
 
 float TaikoRealtimeView::HitRadius() const noexcept

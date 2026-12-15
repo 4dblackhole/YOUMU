@@ -24,6 +24,8 @@ class TaikoScoreView final : public TaikoComposeView
     [[nodiscard]] std::optional<MusicalPosition> PlacePosition(PhantomCore::Point point) const override;
     [[nodiscard]] std::optional<MusicalPosition> DragPosition(PhantomCore::Point point) const override;
     [[nodiscard]] bool SeeksOnPlace() const noexcept override { return true; }
+    void DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                       MusicalPosition begin, MusicalPosition end, int tool) override;
 
     // What the strip shows, as the last draw left it; none before the first.
     [[nodiscard]] std::optional<EditorScoreScroll> Scroll() const noexcept;
@@ -58,6 +60,9 @@ class TaikoScoreView final : public TaikoComposeView
     void DrawBodies(TaikoEditorMode &, IEditorModeDrawing &, const IEditorContext &,
                     std::span<const CompiledPatternNote *const>);
     void DrawRangeAndCursor(TaikoEditorMode &, IEditorModeDrawing &, const IEditorContext &);
+    // A long note's bar through the cells from begin to end, in color (DrawBodies, DrawPlacement).
+    void DrawBar(IEditorModeDrawing &canvas, const MusicalTimeline &timeline, MusicalPosition begin, MusicalPosition end,
+                 float thickness, PhantomCore::Color color, std::optional<std::size_t> hit, TaikoEditorMode &mode);
     // A drawn length of `units` content units, never thinner than one device pixel.
     [[nodiscard]] float Line(float units) const noexcept { return std::max(units * view_.Zoom(), pixel_); }
 

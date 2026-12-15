@@ -27,6 +27,8 @@ class TaikoRealtimeView final : public TaikoComposeView
         return PlacePosition(point);
     }
     [[nodiscard]] bool SeeksOnPlace() const noexcept override { return false; }
+    void DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing &canvas, const IEditorContext &state,
+                       MusicalPosition begin, MusicalPosition end, int tool) override;
 
   private:
     // The drawn grid positions of the last build by x; input snaps to what was drawn.
