@@ -133,7 +133,35 @@ void EditorView::PlaceNode(Visual2DNode &target, Rect r) const
 void EditorView::PlaceCompose() noexcept
 {
     const bool realtime = state_->Score().View() == ComposeView::Realtime;
-    places_ = realtime ? layout::RealtimePlaces(frame_.width, SplitHeight()) : layout::ScorePlaces(frame_.width);
+    const float split = static_cast<float>(SplitHeight());
+    places_ = realtime ? layout::RealtimePlaces(frame_.width, split) : layout::ScorePlaces(frame_.width);
+}
+
+void EditorView::SetSplitHeight(const int height) noexcept
+{
+    const int shown = SplitHeight();
+    splitHeight_ = FitEditorSplitHeight(height);
+    draggedSplit_.reset();
+    if (SplitHeight() == shown)
+        return;
+    PlaceCompose();
+    state_->RequestRebuild();
+}
+
+void EditorView::DragSplit(const std::optional<int> height) noexcept
+{
+    const int shown = SplitHeight();
+    draggedSplit_ = height.has_value() ? std::optional{FitEditorSplitHeight(*height)} : std::nullopt;
+    if (SplitHeight() == shown)
+        return;
+    PlaceCompose();
+    state_->RequestRebuild();
+}
+
+void EditorView::ResetLayout()
+{
+    SetSplitHeight(DefaultEditorSplitHeight);
+    state_->SetRowOrder(EditorRowOrder{});
 }
 
 std::optional<Point> EditorView::DesignPoint(const InputState &input) const

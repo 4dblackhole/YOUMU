@@ -55,18 +55,30 @@ namespace
         MenuItem{EditorMenuAction::Paste, "Editor.menuPaste", "Keys.paste"},
         MenuItem{EditorMenuAction::PasteWithBlanks, "Editor.menuPasteWithBlanks", "Keys.pasteWithBlanks"},
         MenuItem{EditorMenuAction::FindReplace, "Editor.menuFindReplace", "Keys.findReplace"}};
-    // The bar's parts from its left end: File, Edit, the tabs, then the document; the mode badge at the right end.
-    constexpr float FileWidth = 56, EditWidth = 58, NameGap = 8, EdgeGap = 16;
-    constexpr float TabsLeft = FileWidth + EditWidth + editor_layout::TabsGap;
+    constexpr std::array ViewItems{MenuItem{EditorMenuAction::ResetLayout, "Editor.menuResetLayout", ""}};
+    // The bar's parts from its left end: File, Edit, View, the tabs, then the document; the mode badge at the right
+    // end.
+    constexpr float FileWidth = 56, EditWidth = 58, ViewWidth = 60, NameGap = 8, EdgeGap = 16;
+    constexpr float TabsLeft = FileWidth + EditWidth + ViewWidth + editor_layout::TabsGap;
     constexpr float BadgeWidth = 93, BadgeHeight = 24, BadgeTop = 6, NewWidth = 40, NewHeight = 18, DotSize = 8;
     constexpr float LineShare = 1.36F;
     // With the shell's other bars: under the dialog scrim, so an open dialog takes the presses on the tabs.
     constexpr std::int32_t BarZ = 3;
     constexpr float DotRadius = 4;
 
+    // Each menu's items and caption key, in EditorMenu order.
+    struct MenuOf
+    {
+        std::span<const MenuItem> items;
+        std::string_view caption;
+    };
+    constexpr std::array Menus{MenuOf{FileItems, "Editor.fileMenu"}, MenuOf{EditItems, "Editor.editMenu"},
+                               MenuOf{ViewItems, "Editor.viewMenu"}};
+    constexpr std::array AllMenus{EditorMenu::File, EditorMenu::Edit, EditorMenu::View};
+
     [[nodiscard]] std::span<const MenuItem> Items(const EditorMenu menu) noexcept
     {
-        return menu == EditorMenu::Edit ? std::span<const MenuItem>{EditItems} : std::span<const MenuItem>{FileItems};
+        return Menus.at(static_cast<std::size_t>(menu)).items;
     }
 
     void Tint(Visual2DNode &node, const Color color)
@@ -91,6 +103,7 @@ void EditorMenuBar::Initialize(Visual2DCanvas &canvas, Visual2DNode &parent, Tex
     const auto &look = theme_->Editor().menuButton;
     file_ = ui_kit::Button(look, *bar_, {0, 0, FileWidth, Height}, L"File", "Editor.Menu.File");
     edit_ = ui_kit::Button(look, *bar_, {FileWidth, 0, EditWidth, Height}, L"Edit", "Editor.Menu.Edit");
+    view_ = ui_kit::Button(look, *bar_, {FileWidth + EditWidth, 0, ViewWidth, Height}, L"View", "Editor.Menu.View");
     tabs_ = ui_kit::Tabs(theme_->Editor().tabs, *bar_, editor_layout::TabGap, "Editor.Tabs");
     tabsRight_ = TabsLeft;
     title_ = CreateLabel(*bar_, {}, L"", "Editor.Document.Title");
@@ -115,8 +128,8 @@ void EditorMenuBar::Restyle()
     Tint(*dirtyDot_, looks.unsaved);
     Tint(*newBadge_, looks.newBadge);
     Tint(*modeBadge_, looks.modeBadge);
-    for (Visual2DNode *button : {file_.Get(), edit_.Get()})
-        button->GetComponent<ButtonStyleComponent>()->SetStyle(looks.menuButton);
+    for (const EditorMenu menu : AllMenus)
+        ButtonOf(menu).GetComponent<ButtonStyleComponent>()->SetStyle(looks.menuButton);
     TabStyle tabs = looks.tabs;
     tabs.gap = editor_layout::TabGap;
     ui_kit::TabsOf(*tabs_).SetStyle(std::move(tabs));
@@ -170,8 +183,8 @@ void EditorMenuBar::Show(const EditorMenuDocument &document, const bool dirty)
     const UiFonts &fonts = theme_->Fonts();
     const auto &looks = theme_->Editor();
     using editor_nodes::ShowText;
-    Caption(*file_, std::wstring(texts_->Get("Editor.fileMenu")));
-    Caption(*edit_, std::wstring(texts_->Get("Editor.editMenu")));
+    for (const EditorMenu menu : AllMenus)
+        Caption(ButtonOf(menu), std::wstring(texts_->Get(Menus.at(static_cast<std::size_t>(menu)).caption)));
     ShowText(fonts, *title_, document_.title, looks.title, TextAlignment::Leading);
     ShowText(fonts, *artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, looks.artist,
              TextAlignment::Leading);
@@ -198,7 +211,8 @@ void EditorMenuBar::ShowTabs(std::vector<Tab> tabs, const std::size_t chosen)
 
 Visual2DNode &EditorMenuBar::ButtonOf(const EditorMenu menu) const noexcept
 {
-    return menu == EditorMenu::Edit ? *edit_ : *file_;
+    const std::array buttons{file_.Get(), edit_.Get(), view_.Get()};
+    return *buttons.at(static_cast<std::size_t>(menu));
 }
 
 bool EditorMenuBar::IsOpen() const noexcept
@@ -253,7 +267,7 @@ EditorMenuBar::Answer EditorMenuBar::Handle(const Action &action)
         return {};
     if (action.source == tabs_->Id())
         return {true, std::nullopt, action.SelectedIndex()};
-    for (const EditorMenu menu : {EditorMenu::File, EditorMenu::Edit})
+    for (const EditorMenu menu : AllMenus)
     {
         if (action.source == ButtonOf(menu).Id())
             return HandleMenu(menu, action);
@@ -292,6 +306,7 @@ void EditorMenuBar::Shutdown() noexcept
     bar_.Reset();
     file_.Reset();
     edit_.Reset();
+    view_.Reset();
     tabs_.Reset();
     title_.Reset();
     artist_.Reset();
