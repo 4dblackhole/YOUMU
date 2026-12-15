@@ -235,7 +235,8 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<UiTheme>(fonts); // On the heap: tests keep their stack small.
         QuietTextHost host;
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, *themeOwner);
+        ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, *themeOwner, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, windowSize, nullptr, nullptr, &host});
         state.SelectTab(EditorTab::Audio);
@@ -351,7 +352,8 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         const auto build = [&] {
@@ -1236,24 +1238,24 @@ namespace
         pressHead(EditorPanel::Volume);
         view.Build();
 
-        // Redraws: a list selection leaves Preview and the tools; a seek leaves the list and the tools.
+        // Redraws: a list selection leaves the tools; a seek leaves the tools. Preview is not a drawn part: it follows
+        // the time every frame (EditorPreviewPane).
         const auto &compose = static_cast<const EditorComposeTab &>(view.TabOf(EditorTab::Compose));
         const auto redraws = [&compose] {
-            return std::array{compose.Redraws(Part::Tools), compose.Redraws(Part::Chart), compose.Redraws(Part::List),
-                              compose.Redraws(Part::Preview)};
+            return std::array{compose.Redraws(Part::Tools), compose.Redraws(Part::Chart), compose.Redraws(Part::List)};
         };
         auto before = redraws();
         Accept(state.SelectListRow(start, false, false));
         view.Build();
         auto after = redraws();
-        Check(after == std::array{before[0], before[1] + 1, before[2] + 1, before[3]},
+        Check(after == std::array{before[0], before[1] + 1, before[2] + 1},
               "A row selection draws the graph and the list again, nothing else.");
         before = after;
         Accept(state.Seek(500));
         view.Build();
         after = redraws();
-        Check(after == std::array{before[0], before[1] + 1, before[2] + 1, before[3] + 1},
-              "A seek draws the chart, the list (its cursor rows) and Preview again, not the tools.");
+        Check(after == std::array{before[0], before[1] + 1, before[2] + 1},
+              "A seek draws the chart and the list (its cursor rows) again, not the tools.");
 
         // The clock buttons (captionless) type the Beat tick nearest the cursor: the start's, then the Area end's.
         const auto clocks = [&] {
@@ -2248,7 +2250,8 @@ int main(int argc, char** argv)
         FixedWindowSize windowSize{{1920, 1080}};
         TextCatalog texts(std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "Client/Texts/Languages");
         // On the heap like the theme: main's stack is near its limit.
-        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme);
+        ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
+        const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize({meshes, textRendering, renderer, audio, windowSize});
         const auto hasText = [&](const std::wstring_view text)

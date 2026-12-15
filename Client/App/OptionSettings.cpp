@@ -670,6 +670,8 @@ namespace
             editor.splitHeight = FitEditorSplitHeight(ReadInteger<int>(value).value_or(DefaultEditorSplitHeight));
         else if (key == "RowOrder")
             editor.rowOrder = ReadRowOrder(value);
+        else if (key == "PreviewLive")
+            editor.previewLive = ReadInteger<int>(value).value_or(1) != 0;
     }
 
     [[nodiscard]] Problem ReadDiagnostics(OptionValues &values, const std::string_view key,
@@ -952,7 +954,8 @@ std::optional<std::string> OptionSettings::Save(const OptionValues &values)
              << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
              << "\r\nRewindMeasures=" << values.pauseRewindMeasures
              << "\r\n\r\n[Editor]\r\nSplitHeight=" << values.editor.splitHeight
-             << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder) << DiagnosticsSection(values);
+             << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder)
+             << "\r\nPreviewLive=" << (values.editor.previewLive ? 1 : 0) << DiagnosticsSection(values);
         for (const auto &[mode, bindings] : values.modeKeys)
         {
             file << "\r\n[Keys." << mode << "]\r\n";

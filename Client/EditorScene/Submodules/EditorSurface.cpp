@@ -129,24 +129,27 @@ void EditorSurface::DrawImage(const Rect r, const ImageHandle image, const Color
     stage_.Visual().AddPacket(std::move(packet));
 }
 
-void EditorSurface::ContainedImage(const Rect r, const std::filesystem::path &image, const Color tint)
+void EditorSurface::CoveredThumbnail(const Rect r, const std::filesystem::path &path, const Point offset,
+                                     const Color tint)
 {
-    DrawContained(r, Lease(image, {}), tint);
-}
-
-void EditorSurface::ContainedThumbnail(const Rect r, const std::filesystem::path &image, const Color tint)
-{
-    // Read just large enough for the box on screen; a larger window reads it again at the next size step.
-    DrawContained(r, Lease(image, ImageFitFor({r.width, r.height}, PixelScale())), tint);
-}
-
-void EditorSurface::DrawContained(const Rect r, const ImageHandle image, const Color tint)
-{
-    // A BG file that does not decode leaves its place empty (the game log names the file): the rest of the screen
-    // stays.
+    // Read just large enough for the box on screen; a larger window reads it again at the next size step. A BG file
+    // that does not decode leaves its place empty (the game log names the file): the rest of the screen stays.
+    const ImageHandle image = Lease(path, ImageFitFor({r.width, r.height}, PixelScale()));
     if (!image)
         return;
-    DrawImage(ContainedImageBounds(r, visuals_->GetImageSize(image)), image, tint);
+    const auto size = visuals_->GetImageSize(image);
+    // An image without a size (a renderer that reports none) fills the box, as Image does.
+    const auto crop = size ? CropChartBackground(r, size, offset) : std::optional{ChartBackgroundCrop{r}};
+    if (!crop)
+        return;
+    DrawPacket packet{};
+    packet.bounds = ToNode(crop->bounds);
+    packet.color = tint;
+    ImagePacket picture{image};
+    picture.uvScale = crop->uvScale;
+    picture.uvOffset = crop->uvOffset;
+    packet.content = picture;
+    stage_.Visual().AddPacket(std::move(packet));
 }
 
 const EditorSurface::DrawnImage *EditorSurface::Find(const std::vector<DrawnImage> &images,

@@ -59,21 +59,21 @@ void GameplayNoteView::AppendImagePaths(const SkinSetSelection &skin, std::vecto
         paths.push_back(InGameSkinAssetPath(skin, file));
 }
 
-void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &laneRoot)
+void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &hudRoot, Visual2DNode &laneRoot)
 {
     canvas_ = canvas;
+    hudRoot_ = hudRoot;
     laneRoot_ = laneRoot;
     // Note order is local to this layer, above the key beam and judgement circle.
     noteRoot_ = laneRoot.CreateChild("Lane.Notes");
     noteRoot_->SetZIndex(4);
 }
 
-void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, const PlaySession &session)
+void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals)
 {
     if (!laneRoot_)
         throw std::logic_error("Note visuals require a Lane root.");
     visuals_ = visuals;
-    session_ = &session;
     noteImages_.clear();
     for (const auto file : NoteImageKeys)
         static_cast<void>(NoteImage(file));
@@ -82,7 +82,17 @@ void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, const PlaySess
     for (const auto file : {L"note", L"bignote", L"Balloon", L"DengDeng"})
         largestHeadRadius_ = std::max(largestHeadRadius_, ScaledImageSize(visuals, NoteImage(file)).width * .5F);
     ResolveNoteArt(visuals);
+}
+
+void GameplayNoteView::Bind(const PlaySession &session)
+{
+    RemoveNoteVisuals();
+    completionEffects_.clear();
+    session_ = &session;
+    // The projection of an earlier session goes first: Bind only adds this one's notes.
+    visibility_.Reset();
     visibility_.Bind(session.Gear());
+    UpdateTravelLayout();
 }
 
 void GameplayNoteView::ResolveNoteArt(const ScreenVisual2DManager &visuals)
@@ -113,10 +123,23 @@ void GameplayNoteView::ResolveNoteArt(const ScreenVisual2DManager &visuals)
     art_.counter = sprite(L"Hud.HitCountBadge");
 }
 
-void GameplayNoteView::SetLaneLayout(const float laneWidth, const float judgementLocalY)
+void GameplayNoteView::Unbind() noexcept
+{
+    RemoveNoteVisuals();
+    completionEffects_.clear();
+    for (auto &line : measureLineVisuals_)
+        line.node->SetVisible(false);
+    visibility_.Reset();
+    session_ = nullptr;
+}
+
+void GameplayNoteView::SetLaneLayout(const float laneWidth, const float judgementLocalY, const Rect laneOnHud,
+                                     const float pixelScale)
 {
     laneWidth_ = laneWidth;
     judgementLocalY_ = judgementLocalY;
+    laneOnHud_ = laneOnHud;
+    pixelScale_ = pixelScale;
     UpdateTravelLayout();
 }
 
@@ -127,7 +150,9 @@ RhythmTime GameplayNoteView::InitialTimelineTime() const
 
 void GameplayNoteView::Shutdown() noexcept
 {
-    noteVisuals_.clear();
+    // The HUD nodes are not under the lane: they go here, so a Canvas that stays (the editor's Preview) keeps none.
+    // The rest goes with the lane, whose owner removes it.
+    RemoveNoteVisuals();
     visibility_.Reset();
     art_ = {};
     presentationGeneration_ = 0;
@@ -138,6 +163,7 @@ void GameplayNoteView::Shutdown() noexcept
     noteTravelDistance_ = 1.0F;
     pixelsPerWholeNote_ = 1.0F;
     noteRoot_.Reset();
+    hudRoot_.Reset();
     laneRoot_.Reset();
     canvas_.Reset();
     session_ = nullptr;
@@ -256,7 +282,7 @@ void GameplayNoteView::UpdateTickVisuals(NoteVisualLayers &layers, const NotePre
     const auto &ticks = presentation.tickTimes;
     const float speed = static_cast<float>(presentation.scrollMultiplier);
     // Bands start at the note's own time, so the anchor's distance from it shifts every offset.
-    ScreenMarkThinning thinning(MinimumTickScreenDistance, canvas_ != nullptr ? canvas_->PixelScale() : 1.0F);
+    ScreenMarkThinning thinning(MinimumTickScreenDistance, pixelScale_);
     const float bandOrigin = TravelPixelsAt(anchor, layers.timing, speed);
     const auto first = ticks.begin() + static_cast<std::ptrdiff_t>(std::min(processedTicks, ticks.size()));
     const long double distance = session_->ScrollDistance(time, {});
@@ -329,7 +355,7 @@ void GameplayNoteView::CreateNoteVisual(const INote &note)
 
     // Long-note parts first, then the head, then the HUD-level focus art and badge.
     look.CreateParts(layers, {.art = art_,
-                              .hudRoot = canvas_->Root(),
+                              .hudRoot = hudRoot_,
                               .fonts = fonts_,
                               .ambientColor = NoteColor(session_->InputLayout().modeId, visualKind),
                               .id = note.Id(),
@@ -481,7 +507,7 @@ void GameplayNoteView::PresentHitCounter(NoteVisualLayers &layers, const NotePro
     if (!focus)
     {
         // The lane is rotated, so its local judgement offset runs along the screen's x axis.
-        const auto lane = laneRoot_->BoundsInCanvas();
+        const Rect &lane = laneOnHud_;
         origin = {lane.x + judgementLocalY_ + RollBadgeOffset, lane.y + lane.height - RollBadgeTopInset - style.height};
     }
     layers.counter->SetBounds({origin.x, origin.y, width, style.height});
@@ -562,17 +588,34 @@ void GameplayNoteView::RemoveUnusedNoteVisuals()
             continue;
         }
         // Model IDs/images stay cached, so seeking backward can recreate visuals.
-        // Remove independent HUD nodes before the Lane subtree owning long parts.
-        // The layers end their borrows before their nodes go. A note has these three roots, so their ids stay on the
-        // stack (notes leave often during play); a root the note does not have has none.
-        const std::array roots{&it->second.processing, &it->second.counter, &it->second.root};
-        std::array<std::optional<NodeId>, roots.size()> ids{};
-        for (std::size_t index = 0; index < roots.size(); ++index)
-            if (*roots[index])
-                ids[index] = (*roots[index])->Id();
-        it = noteVisuals_.erase(it);
-        for (const auto &id : ids)
-            if (id)
-                static_cast<void>(canvas_->RemoveNode(*id));
+        it = RemoveNoteVisual(it);
     }
+}
+
+void GameplayNoteView::RemoveNoteVisuals() noexcept
+{
+    presentedNoteIds_.clear();
+    while (!noteVisuals_.empty())
+        static_cast<void>(RemoveNoteVisual(noteVisuals_.begin()));
+}
+
+std::unordered_map<NoteId, NoteVisualLayers>::iterator GameplayNoteView::RemoveNoteVisual(
+    const std::unordered_map<NoteId, NoteVisualLayers>::iterator note) noexcept
+{
+    // Remove independent HUD nodes before the Lane subtree owning long parts. The layers end their borrows (the map
+    // entry goes; a copy would keep borrowing) before their nodes go. A note has these three roots, so their ids stay
+    // on the stack (notes leave often during play); a root the note does not have has none.
+    const NoteVisualLayers &layers = note->second;
+    const std::array roots{&layers.processing, &layers.counter, &layers.root};
+    std::array<std::optional<NodeId>, roots.size()> ids{};
+    for (std::size_t index = 0; index < roots.size(); ++index)
+        if (*roots[index])
+            ids[index] = (*roots[index])->Id();
+    const auto next = noteVisuals_.erase(note);
+    if (canvas_ == nullptr)
+        return next;
+    for (const auto &id : ids)
+        if (id)
+            static_cast<void>(canvas_->RemoveNode(*id));
+    return next;
 }

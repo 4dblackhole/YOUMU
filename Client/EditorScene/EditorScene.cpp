@@ -1,4 +1,5 @@
 #include "EditorScene.h"
+#include "Diagnostics/GameLog.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include <stdexcept>
 
@@ -7,10 +8,12 @@ using namespace PhantomCore;
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
                          GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                          TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
-                         const OptionSettings &options)
+                         OptionSettings &options, ChartLoadWorkers &workers)
     : workspace_(skin, request.Snapshot(), nullptr, request.TakeValidatedDocument()), analysis_(analysis),
-      view_(visuals, workspace_, texts, skin, theme), options_(options), appliedVolumes_(workspace_.StartVolumes())
+      view_(visuals, workspace_, texts, skin, theme, workers), options_(options),
+      appliedVolumes_(workspace_.StartVolumes()), previewLiveSaved_(options.Values().editor.previewLive)
 {
+    view_.SetPreviewLive(previewLiveSaved_);
 }
 EditorScene::~EditorScene() = default;
 void EditorScene::Initialize(const EngineServices &services)
@@ -35,12 +38,27 @@ void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)
         static_cast<void>(scenes.ChangeScene(EditorSongSelectSceneId));
         return;
     }
-    if (options_->Values().volumes != appliedVolumes_)
+    SyncOptions();
+    workspace_.UpdatePlayback();
+    view_.Advance(context.deltaSeconds);
+}
+void EditorScene::SyncOptions()
+{
+    const auto &values = options_->Values();
+    if (values.volumes != appliedVolumes_)
     {
-        appliedVolumes_ = options_->Values().volumes;
+        appliedVolumes_ = values.volumes;
         workspace_.SetVolumes(appliedVolumes_);
     }
-    workspace_.UpdatePlayback();
+    view_.SetPlayLook({values.backgroundBrightness, values.keyBeamOpacity});
+    if (view_.PreviewLive() == previewLiveSaved_)
+        return;
+    previewLiveSaved_ = view_.PreviewLive();
+    auto candidate = values;
+    candidate.editor.previewLive = previewLiveSaved_;
+    // A switch that could not be saved still works until the editor closes; it is not tried again until turned.
+    if (const auto error = options_->Save(candidate))
+        game_log::Write("The Preview switch was not saved: " + *error);
 }
 void EditorScene::OnResize(std::uint32_t, std::uint32_t)
 {
