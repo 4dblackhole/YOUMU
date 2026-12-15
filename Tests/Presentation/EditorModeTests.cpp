@@ -2578,7 +2578,9 @@ namespace
         };
         // The chart: three notes (a roll is one), by kind, its length and Base BPM.
         show();
-        Check(form.Shows(L"3") && count(0) == L"1" && count(1) == L"1" && count(5) == L"1" && count(2) == L"0",
+        const auto counts = [&] { return std::array{count(0), count(1), count(5), count(2)}; };
+        using Counts = std::array<std::wstring, 4>;
+        Check(form.Shows(L"3") && counts() == Counts{L"1", L"1", L"1", L"0"},
               "With nothing selected the Inspector counts the chart's notes by kind.");
         Check(form.Shows(L"120") && form.Shows(texts.Get("MusicSelect.durationLabel")),
               "The chart's length and BPM show.");
@@ -2594,7 +2596,9 @@ namespace
         Check(form.Shows(text.toolVariants[5]) && !apply.enabled && !revert.enabled,
               "A note shows its kind; Revert and Apply wait for a change.");
         auto fields = form.Fields();
-        Check(fields.size() == 6 && fields[0]->typed == "2" && fields[1]->typed == "0/1" && fields[3]->typed == "1/2",
+        const auto typed = [&fields](const std::size_t index) { return fields[index]->typed; };
+        Check(fields.size() == 6 &&
+                  std::array{typed(0), typed(1), typed(3)} == std::array<std::string, 3>{"2", "0/1", "1/2"},
               "The roll's start and end show one-based measures and whole-note fractions.");
         // Typing shows the time at once and turns the buttons on, before anything is committed.
         form.Type(*fields[1], "1/4");
@@ -2651,7 +2655,7 @@ namespace
         const std::array both{ids(0), ids(1)};
         state.SelectNotes(both);
         show();
-        Check(form.Shows(L"2") && count(0) == L"1" && count(1) == L"1" && count(5) == L"0" &&
+        Check(form.Shows(L"2") && counts() == Counts{L"1", L"1", L"0", L"0"} &&
                   !form.Shows(texts.Get("MusicSelect.durationLabel")),
               "Several notes show their counts, without the chart's length.");
 
