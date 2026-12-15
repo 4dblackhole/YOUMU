@@ -128,6 +128,14 @@ namespace
         const auto don = TintedColor(face, NoteColor("Taiko", NoteVisualKind::Don));
         Check(Near(DominantColor(balloon), don), "The balloon's tool picture shows the colour a Don note shows.");
         Check(!Near(DominantColor(dengDeng), don), "The DengDeng's tool picture is a drum face, not a red balloon.");
+        // The tool strip's line icons are white and tinted by the strip (lit or dimmed).
+        const std::array<unsigned, 2> lineSize{96, 96};
+        for (const auto *name : {"ToolMarquee.png", "ToolDraw.png", "ToolCursor.png"})
+        {
+            Check(fs::is_regular_file(folder / name) && PngSize(folder / name) == lineSize,
+                  "A tool strip icon must be in the skin, 96 x 96.");
+            Check(Near(DominantColor(folder / name), {255, 255, 255}), "A tool strip icon is white.");
+        }
     }
     void ManifestChecks(const fs::path &root, const fs::path &defaults)
     {
