@@ -18,14 +18,13 @@ namespace
             throw std::logic_error("Built-in English language data is invalid.");
         return std::move(parsed.entries);
     }
+    // The language's file in LanguageCodes order; English for a value that names no language.
     std::size_t Index(Language language) noexcept
     {
-        switch (language)
-        {
-        case Language::Korean: return 0;
-        case Language::Japanese: return 2;
-        default: return 1;
-        }
+        for (std::size_t index = 0; index < LanguageCodes.size(); ++index)
+            if (LanguageCodes[index].first == language)
+                return index;
+        return 1;
     }
 }
 TextCatalog::TextCatalog(const BuiltInAssets &assets) : TextCatalog(assets.UserAssetRoot() / L"Languages")

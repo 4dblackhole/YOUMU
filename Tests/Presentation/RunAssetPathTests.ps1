@@ -12,7 +12,7 @@ Push-Location $repoRoot
 try {
     & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Chart /IYOUMU.Assets/Public `
         /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/AssetPathTests.cpp `
-        @clientObjects "bin/x64/$Configuration/YOUMU.Assets.lib" `
+        @clientObjects "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.ClientLogic.lib" `
         "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" `
         "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$objects/" "/Fe$compiledExe" /link /OPT:NOICF /OPT:NOREF `

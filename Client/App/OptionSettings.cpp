@@ -1,4 +1,5 @@
 #include "OptionSettings.h"
+#include "App/FileAccess.h"
 #include "YOUMUAssets.h"
 #include "Mode/PlayGameModeFactory.h"
 #include <algorithm>
@@ -20,15 +21,19 @@ using namespace PhantomCore;
 
 namespace
 {
+    // The Windows display languages that pick a game language by default; any other picks English.
+    constexpr std::array<std::pair<int, Language>, 2> DefaultLanguages{{
+        {LANG_KOREAN, Language::Korean},
+        {LANG_JAPANESE, Language::Japanese},
+    }};
     OptionValues DefaultValues()
     {
         OptionValues values;
-        switch (PRIMARYLANGID(GetUserDefaultUILanguage()))
-        {
-        case LANG_KOREAN: values.language = Language::Korean; break;
-        case LANG_JAPANESE: values.language = Language::Japanese; break;
-        default: values.language = Language::English; break;
-        }
+        values.language = Language::English;
+        const LANGID display = PRIMARYLANGID(GetUserDefaultUILanguage());
+        for (const auto &[windows, language] : DefaultLanguages)
+            if (windows == display)
+                values.language = language;
         return values;
     }
     std::string_view Trim(std::string_view value)
@@ -73,35 +78,38 @@ namespace
         return result;
     }
 
-    // Empty for an output the file cannot name (NoSound).
-    std::optional<std::string_view> OutputName(const AudioOutputBackend output)
+    // An option's values and their names in Option.ini.
+    template <class Value, std::size_t Count> using NameTable = std::array<std::pair<Value, std::string_view>, Count>;
+    // The value's name; empty for a value the file cannot name.
+    template <class Value, std::size_t Count>
+    std::optional<std::string_view> NameIn(const NameTable<Value, Count> &table, const Value value) noexcept
     {
-
-        switch (output)
-        {
-        case AudioOutputBackend::Automatic: return "Automatic";
-        case AudioOutputBackend::Wasapi: return "WASAPI";
-        case AudioOutputBackend::Asio: return "ASIO";
-        default: return std::nullopt;
-        }
+        for (const auto &[known, name] : table)
+            if (known == value)
+                return name;
+        return std::nullopt;
+    }
+    // The value with this name, or nothing.
+    template <class Value, std::size_t Count>
+    std::optional<Value> ValueIn(const NameTable<Value, Count> &table, const std::string_view name) noexcept
+    {
+        for (const auto &[value, known] : table)
+            if (known == name)
+                return value;
+        return std::nullopt;
     }
 
+    constexpr NameTable<WindowMode, 2> WindowModeNames{{
+        {WindowMode::Windowed, "windowed"},
+        {WindowMode::Borderless, "borderless"},
+    }};
     std::optional<std::string_view> WindowModeName(const WindowMode mode)
     {
-        switch (mode)
-        {
-        case WindowMode::Windowed: return "windowed";
-        case WindowMode::Borderless: return "borderless";
-        default: return std::nullopt;
-        }
+        return NameIn(WindowModeNames, mode);
     }
-
     std::optional<WindowMode> ReadWindowMode(const std::string_view value)
     {
-        for (const auto mode : {WindowMode::Windowed, WindowMode::Borderless})
-            if (WindowModeName(mode) == value)
-                return mode;
-        return std::nullopt;
+        return ValueIn(WindowModeNames, value);
     }
 
     // WindowX and WindowY are read one at a time; either one alone leaves the other axis at 0.
@@ -162,23 +170,19 @@ namespace
                std::to_string(values.renderRateOverrideHz.value_or(0)) + "\r\n";
     }
 
+    constexpr NameTable<RenderRateMode, 3> RenderRateNames{{
+        {RenderRateMode::Display, "display"},
+        {RenderRateMode::DisplayDouble, "double"},
+        {RenderRateMode::Unlimited, "unlimited"},
+    }};
     std::optional<std::string_view> RenderRateName(const RenderRateMode mode)
     {
-        switch (mode)
-        {
-        case RenderRateMode::Display: return "display";
-        case RenderRateMode::DisplayDouble: return "double";
-        case RenderRateMode::Unlimited: return "unlimited";
-        default: return std::nullopt;
-        }
+        return NameIn(RenderRateNames, mode);
     }
 
     std::optional<RenderRateMode> ReadRenderRate(const std::string_view value)
     {
-        for (const auto mode : {RenderRateMode::Display, RenderRateMode::DisplayDouble, RenderRateMode::Unlimited})
-            if (RenderRateName(mode) == value)
-                return mode;
-        return std::nullopt;
+        return ValueIn(RenderRateNames, value);
     }
 
     bool IsSingleLine(const std::string_view value)
@@ -344,15 +348,7 @@ namespace
 
     bool IsSupportedLanguage(const Language language)
     {
-        switch (language)
-        {
-        case Language::Korean:
-        case Language::English:
-        case Language::Japanese:
-            return true;
-        default:
-            return false;
-        }
+        return !LanguageCode(language).empty();
     }
 
     bool IsValidWindowExtent(const std::uint32_t extent)
@@ -427,7 +423,7 @@ namespace
             !overrideHz || (*overrideHz >= MinRenderRateOverrideHz && *overrideHz <= MaxRenderRateOverrideHz);
         if (!overrideInRange)
             return "RenderRateOverrideHz must be 0 or 10..5000.";
-        if (!OutputName(values.audioOutput))
+        if (!AudioOutputName(values.audioOutput))
             return "Invalid audio output option.";
         if (!RenderRateName(values.renderRate))
             return "Invalid render rate option.";
@@ -558,10 +554,9 @@ namespace
     {
         if (key == "Language")
         {
-            if (value == "ko") values.language = Language::Korean;
-            else if (value == "en") values.language = Language::English;
-            else if (value == "ja") values.language = Language::Japanese;
-            else return "Language must be ko, en or ja.";
+            const auto language = LanguageOfCode(value);
+            if (!language) return "Language must be ko, en or ja.";
+            values.language = *language;
         }
         else if (key == "SkinSet") return ReadText(values.skinSet, value);
         else if (key == "GlobalOffsetMs")
@@ -700,10 +695,9 @@ namespace
         else if (key == "Output")
         {
 
-            if (value == "Automatic") values.audioOutput = AudioOutputBackend::Automatic;
-            else if (value == "WASAPI") values.audioOutput = AudioOutputBackend::Wasapi;
-            else if (value == "ASIO") values.audioOutput = AudioOutputBackend::Asio;
-            else return "Output must be Automatic, WASAPI or ASIO.";
+            const auto output = ValueIn(SavedAudioOutputs, value);
+            if (!output) return "Output must be Automatic, WASAPI or ASIO.";
+            values.audioOutput = *output;
         }
         else if (key == "DriverIndex")
         {
@@ -784,6 +778,11 @@ namespace
     }
 }
 
+std::optional<std::string_view> AudioOutputName(const AudioOutputBackend output) noexcept
+{
+    return NameIn(SavedAudioOutputs, output);
+}
+
 std::string GraphicsAdapterSetting(const GraphicsDeviceDiagnosticsConfig &graphics)
 {
     struct Setting
@@ -825,93 +824,84 @@ std::optional<std::string> OptionSettings::Load()
         KeepUnreadFile();
         return message;
     };
-    try
+    auto candidate = DefaultValues();
+    std::error_code unknown;
+    const bool exists = std::filesystem::exists(path_, unknown);
+    if (unknown)
+        return unusable(FileSystemProblem(unknown, path_));
+    if (!exists)
     {
-        auto candidate = DefaultValues();
-        if (!std::filesystem::exists(path_))
-        {
-            if (auto failed = Save(candidate))
-                return unusable(std::move(*failed));
-            return std::nullopt;
-        }
-        std::ifstream file(path_, std::ios::binary);
-        if (!file) return unusable("Unable to read Option.ini.");
-        // A value that cannot be used keeps its default and the rest of the file still counts (risk report
-        // item 11). The file as it was read is kept as Option.ini.bad before the next save replaces it.
-        std::vector<std::string> problems;
-        std::string section, line;
-        bool firstLine = true;
-        std::size_t lineNumber = 0;
-        while (std::getline(file, line))
-        {
-            ++lineNumber;
-            if (line.size() > 8192)
-            {
-                problems.push_back("line " + std::to_string(lineNumber) + " is too long");
-                continue;
-            }
-            std::string_view text = line;
-            if (firstLine && text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
-            firstLine = false;
-            text = Trim(text);
-            if (text.empty() || text.front() == ';' || text.front() == '#') continue;
-            if (text.front() == '[' && text.back() == ']')
-            {
-                section = Trim(text.substr(1, text.size() - 2));
-                continue;
-            }
-            const auto separator = text.find('=');
-            if (separator == std::string_view::npos)
-            {
-                problems.push_back("line " + std::to_string(lineNumber) + " is missing '='");
-                continue;
-            }
-            const auto key = Trim(text.substr(0, separator));
-            const OptionValues before = candidate;
-            auto problem = ReadValue(candidate, section, key, Trim(text.substr(separator + 1)));
-            if (!problem)
-                problem = ValidateFields(candidate);
-            if (problem)
-            {
-                candidate = before;
-                problems.push_back(section + "." + std::string(key) + ": " + *problem);
-            }
-        }
-        if (!file.eof())
-            problems.push_back("the rest of the file could not be read");
-        file.close();
-        RepairRestartKey(candidate, problems);
-        RepairSkipKey(candidate, problems);
-        if (auto problem = Validate(candidate))
-            return unusable(std::move(*problem));
-        values_ = std::move(candidate);
-        loadWarning_ = JoinProblems(problems);
-        ++revision_;
-        if (loadWarning_)
-            KeepUnreadFile();
-        return loadWarning_;
+        if (auto failed = Save(candidate))
+            return unusable(std::move(*failed));
+        return std::nullopt;
     }
-    catch (const std::exception &exception)
+    std::ifstream file(path_, std::ios::binary);
+    if (!file) return unusable("Unable to read Option.ini.");
+    // A value that cannot be used keeps its default and the rest of the file still counts (risk report
+    // item 11). The file as it was read is kept as Option.ini.bad before the next save replaces it.
+    std::vector<std::string> problems;
+    std::string section, line;
+    bool firstLine = true;
+    std::size_t lineNumber = 0;
+    while (std::getline(file, line))
     {
-        return unusable(exception.what());
+        ++lineNumber;
+        if (line.size() > 8192)
+        {
+            problems.push_back("line " + std::to_string(lineNumber) + " is too long");
+            continue;
+        }
+        std::string_view text = line;
+        if (firstLine && text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
+        firstLine = false;
+        text = Trim(text);
+        if (text.empty() || text.front() == ';' || text.front() == '#') continue;
+        if (text.front() == '[' && text.back() == ']')
+        {
+            section = Trim(text.substr(1, text.size() - 2));
+            continue;
+        }
+        const auto separator = text.find('=');
+        if (separator == std::string_view::npos)
+        {
+            problems.push_back("line " + std::to_string(lineNumber) + " is missing '='");
+            continue;
+        }
+        const auto key = Trim(text.substr(0, separator));
+        const OptionValues before = candidate;
+        auto problem = ReadValue(candidate, section, key, Trim(text.substr(separator + 1)));
+        if (!problem)
+            problem = ValidateFields(candidate);
+        if (problem)
+        {
+            candidate = before;
+            problems.push_back(section + "." + std::string(key) + ": " + *problem);
+        }
     }
+    if (!file.eof())
+        problems.push_back("the rest of the file could not be read");
+    file.close();
+    RepairRestartKey(candidate, problems);
+    RepairSkipKey(candidate, problems);
+    if (auto problem = Validate(candidate))
+        return unusable(std::move(*problem));
+    values_ = std::move(candidate);
+    loadWarning_ = JoinProblems(problems);
+    ++revision_;
+    if (loadWarning_)
+        KeepUnreadFile();
+    return loadWarning_;
 }
 
 // The next save rewrites Option.ini from the values in use, so a file with values that could not be used is copied
 // to Option.ini.bad first: the user can still see or restore what was there. A failed copy only costs that copy.
 void OptionSettings::KeepUnreadFile() const noexcept
 {
-    try
-    {
-        auto bad = path_;
-        bad += L".bad";
-        std::error_code ignored;
-        if (std::filesystem::exists(path_, ignored))
-            std::filesystem::copy_file(path_, bad, std::filesystem::copy_options::overwrite_existing, ignored);
-    }
-    catch (const std::exception &)
-    {
-    }
+    auto bad = path_;
+    bad += L".bad";
+    std::error_code ignored;
+    if (std::filesystem::exists(path_, ignored))
+        std::filesystem::copy_file(path_, bad, std::filesystem::copy_options::overwrite_existing, ignored);
 }
 
 std::optional<std::string> OptionSettings::Save(const OptionValues &values)
@@ -924,62 +914,54 @@ std::optional<std::string> OptionSettings::Save(const OptionValues &values)
         std::filesystem::remove(temporary, ignored);
         return message;
     };
-    try
+    if (auto problem = Validate(values))
+        return failed(std::move(*problem));
+    // Validate has checked that every name and text below can be written.
+    // Allocate the publication candidate before replacing the persisted file.
+    OptionValues candidate = values;
+    std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+    file << "[General]\r\nLanguage=" << LanguageCode(values.language)
+         << "\r\nSkinSet=" << EncodeUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
+         << "\r\nSongsPath=" << EncodeUtf8(values.songsPath.wstring()).value()
+         << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
+         << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
+         << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")
+         << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
+         << "\r\nBackgroundBrightness=" << values.backgroundBrightness
+         << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
+         << "\r\n\r\n[Audio]\r\nMiddleware=" << values.audioMiddleware
+         << "\r\nOutput=" << AudioOutputName(values.audioOutput).value() << "\r\nDriverIndex="
+         << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
+         << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master
+         << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
+         << "\r\nDspBufferLength=" << values.dspBufferLength
+         << "\r\nMusicLoading="
+         << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
+         << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
+         << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
+         << "\r\nRewindMeasures=" << values.pauseRewindMeasures
+         << "\r\n\r\n[Editor]\r\nSplitHeight=" << values.editor.splitHeight
+         << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder)
+         << "\r\nPreviewLive=" << (values.editor.previewLive ? 1 : 0) << DiagnosticsSection(values);
+    for (const auto &[mode, bindings] : values.modeKeys)
     {
-        if (auto problem = Validate(values))
-            return failed(std::move(*problem));
-        // Validate has checked that every name and text below can be written.
-        // Allocate the publication candidate before replacing the persisted file.
-        OptionValues candidate = values;
-        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        const auto language = values.language == Language::Korean ? "ko" : values.language == Language::Japanese ? "ja" : "en";
-        file << "[General]\r\nLanguage=" << language
-             << "\r\nSkinSet=" << EncodeUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
-             << "\r\nSongsPath=" << EncodeUtf8(values.songsPath.wstring()).value()
-             << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
-             << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
-             << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")
-             << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
-             << "\r\nBackgroundBrightness=" << values.backgroundBrightness
-             << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
-             << "\r\n\r\n[Audio]\r\nMiddleware=" << values.audioMiddleware
-             << "\r\nOutput=" << OutputName(values.audioOutput).value() << "\r\nDriverIndex="
-             << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
-             << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master
-             << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
-             << "\r\nDspBufferLength=" << values.dspBufferLength
-             << "\r\nMusicLoading="
-             << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
-             << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
-             << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
-             << "\r\nRewindMeasures=" << values.pauseRewindMeasures
-             << "\r\n\r\n[Editor]\r\nSplitHeight=" << values.editor.splitHeight
-             << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder)
-             << "\r\nPreviewLive=" << (values.editor.previewLive ? 1 : 0) << DiagnosticsSection(values);
-        for (const auto &[mode, bindings] : values.modeKeys)
+        file << "\r\n[Keys." << mode << "]\r\n";
+        for (const auto &[id, keys] : bindings)
         {
-            file << "\r\n[Keys." << mode << "]\r\n";
-            for (const auto &[id, keys] : bindings)
-            {
-                file << id << '=';
-                for (std::size_t i = 0; i < keys.size(); ++i)
-                    file << (i ? "," : "") << keys[i];
-                file << "\r\n";
-            }
+            file << id << '=';
+            for (std::size_t i = 0; i < keys.size(); ++i)
+                file << (i ? "," : "") << keys[i];
+            file << "\r\n";
         }
-        file.close();
-        // The new contents reach the disk before the rename publishes them, so a power cut leaves the old file or
-        // the new one, never an empty Option.ini.
-        if (!file || !FlushToDisk(temporary) ||
-            !MoveFileExW(temporary.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            return failed("Unable to save Option.ini beside the executable.");
-        values_ = std::move(candidate);
-        loadWarning_.reset();
-        ++revision_;
-        return std::nullopt;
     }
-    catch (const std::exception &exception)
-    {
-        return failed(exception.what());
-    }
+    file.close();
+    // The new contents reach the disk before the rename publishes them, so a power cut leaves the old file or
+    // the new one, never an empty Option.ini.
+    if (!file || !FlushToDisk(temporary) ||
+        !MoveFileExW(temporary.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return failed("Unable to save Option.ini beside the executable.");
+    values_ = std::move(candidate);
+    loadWarning_.reset();
+    ++revision_;
+    return std::nullopt;
 }

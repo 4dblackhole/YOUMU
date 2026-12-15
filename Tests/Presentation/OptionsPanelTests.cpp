@@ -13,6 +13,8 @@
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
 
+#include <tuple>
+#include <vector>
 #include <memory>
 #include <optional>
 #include <Windows.h>
@@ -487,6 +489,39 @@ namespace
         }
         Check(!settings.Save(settings.Values()) && !settings.LoadWarning(),
               "A successful user save must clear the startup warning.");
+        // Every name Option.ini knows reads and writes back as the same value; a name it does not know keeps the
+        // default and the next good file reads again.
+        const std::vector<std::tuple<std::string, Language, AudioOutputBackend, WindowMode, RenderRateMode>> named{
+            {"ko", Language::Korean, AudioOutputBackend::Automatic, WindowMode::Windowed, RenderRateMode::Display},
+            {"en", Language::English, AudioOutputBackend::Wasapi, WindowMode::Borderless, RenderRateMode::DisplayDouble},
+            {"ja", Language::Japanese, AudioOutputBackend::Asio, WindowMode::Windowed, RenderRateMode::Unlimited}};
+        for (const auto &[code, language, output, mode, rate] : named)
+        {
+            const std::string outputName{AudioOutputName(output).value_or("")};
+            const std::string modeName = mode == WindowMode::Windowed ? "windowed" : "borderless";
+            const std::string rateName = rate == RenderRateMode::Display ? "display"
+                                         : rate == RenderRateMode::DisplayDouble ? "double" : "unlimited";
+            const std::string text = "[General]\nLanguage=" + code + "\n[Display]\nWindowMode=" + modeName +
+                                     "\nRenderRate=" + rateName + "\n[Audio]\nOutput=" + outputName + "\n";
+            { std::ofstream file(path); file << text; }
+            Check(!settings.Load() && settings.Values().language == language && settings.Values().audioOutput == output,
+                  "Language and output names read.");
+            Check(settings.Values().windowMode == mode && settings.Values().renderRate == rate,
+                  "Window mode and render rate names read.");
+            Check(!settings.Save(settings.Values()), "The named values save.");
+            std::ifstream saved(path, std::ios::binary);
+            const std::string written{std::istreambuf_iterator<char>(saved), {}};
+            Check(written.find("Language=" + code + "\r\n") != std::string::npos &&
+                      written.find("Output=" + outputName + "\r\n") != std::string::npos,
+                  "The saved file names the same language and output.");
+        }
+        { std::ofstream file(path); file << "[Audio]\nOutput=NoSound\n"; }
+        Check(settings.Load().has_value() && settings.Values().audioOutput == AudioOutputBackend::Automatic,
+              "Option.ini never names NoSound; the output stays at its default.");
+        { std::ofstream file(path); file << "[Audio]\nOutput=ASIO\n"; }
+        Check(!settings.Load() && settings.Values().audioOutput == AudioOutputBackend::Asio,
+              "A good output name reads after a refused one.");
+        Check(!settings.Save(settings.Values()) && !settings.LoadWarning(), "The good values save again.");
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(!settings.Load() && settings.Values().restartKey == DefaultRestartKey &&
