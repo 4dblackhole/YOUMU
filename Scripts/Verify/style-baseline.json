@@ -289,17 +289,7 @@
   "throw": 1
  },
  "YOUMU.Chart/Automation/EffectCommandKinds.cpp": {
-  "throw": 5
- },
- "YOUMU.Chart/Automation/EffectValidation.cpp": {
   "throw": 1
- },
- "YOUMU.Chart/Automation/InterpolationExpression.cpp": {
-  "enum-switch": 3,
-  "throw": 3
- },
- "YOUMU.Chart/Automation/ScrollAutomation.cpp": {
-  "throw": 2
  },
  "YOUMU.Chart/Catalog/ChartHash.cpp": {
   "const-cast": 1,
@@ -320,14 +310,6 @@
  },
  "YOUMU.Chart/Editing/ChartEditorHistory.cpp": {
   "throw": 2
- },
- "YOUMU.Chart/Parsing/Submodules/EffectParser.cpp": {
-  "catch": 2,
-  "throw": 18
- },
- "YOUMU.Chart/Parsing/Submodules/ParserSupport.h": {
-  "bool-out-error": 1,
-  "catch": 1
  },
  "YOUMU.Chart/Timing/MetronomeBeats.h": {
   "throw": 1

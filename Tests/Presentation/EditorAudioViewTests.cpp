@@ -1309,7 +1309,7 @@ namespace
         if (area == nullptr)
             throw std::runtime_error("Apply writes the Area.");
         Check(SameCurve(area->curve, AutomationCurve::Exponential) &&
-                  std::abs(EvaluateInterpolation(*area, .5) - .5) < 1e-9,
+                  std::abs(std::get<double>(TryEvaluateInterpolation(*area, .5)) - .5) < 1e-9,
               "The Area keeps and follows its curve (Exponential .25 to 1 is .5 halfway).");
 
         // The Timing row: + adds the BPM playing at the cursor; its clock types the cursor's measure and beat.

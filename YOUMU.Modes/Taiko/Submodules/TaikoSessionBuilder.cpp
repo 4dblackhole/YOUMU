@@ -57,8 +57,16 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     const AccuracyRange &syncopationRange = session->AddAccuracyRange(AccuracyRange("Taiko.Syncopation", judgeLevel,
         AccuracyRange::DefaultLevel50Bands(), RhythmDuration{10'000}));
 
+    // A problem with the whole effect file stops the load alone, at the chart's first line, as TaikoMode reports
+    // its own checks.
+    const auto failed = [&pattern](const EditError &error) {
+        ModeLoadResult failure;
+        failure.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, error.message});
+        return failure;
+    };
     MusicalTimeline timeline(pattern, options.globalOffset);
-    ValidateEffectPositions(effects, timeline);
+    if (const auto error = CheckEffectPositions(effects, timeline))
+        return failed(*error);
     auto compiledEffects = timeline.CompileEffects(effects);
     if (options.play.ignoreScrollEffects)
         std::erase_if(compiledEffects, [](const auto &effect) {
@@ -119,7 +127,8 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
         return result;
     }
     session->SetMeasureLines(std::get<std::vector<MeasureLinePresentationInfo>>(std::move(measureLines)));
-    session->SetEffects(std::move(compiledEffects));
+    if (const auto error = session->SetEffects(std::move(compiledEffects)))
+        return failed(*error);
     if (options.play.metronome && !timeline.MeasureSpans().empty())
         session->metronomeBeats = CompileQuarterBeats(timeline,
             static_cast<std::int64_t>(timeline.MeasureSpans().size()) - 1, timeline.MeasureSpans().back().end);
