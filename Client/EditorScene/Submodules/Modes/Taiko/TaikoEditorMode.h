@@ -176,5 +176,7 @@ class TaikoEditorMode final : public IEditorMode
     std::optional<MusicalPosition> pending_;
     int tool_{0};
     void ActivateGroup(IEditorContext &, std::size_t);
+    // Selects the note whose head is at position, when there is one.
+    static void SelectNoteAt(IEditorContext &, MusicalPosition position);
     std::array<int, 6> groupTools_{1, 3, 11, 12, 15, 17};
 };

@@ -752,7 +752,9 @@ namespace
         Accept(state.PlaceNote({0, {3, 4}}));
         const auto &notes = state.Document().Notes();
         const auto firstId = notes.front().note.sourceOrder, secondId = notes.back().note.sourceOrder;
+        Check(state.SelectedNoteIds() == std::set<std::size_t>{secondId}, "The note placed last is the one selected.");
         state.SelectTool(0);
+        state.SelectNotes({});
         Accept(state.Seek(0));
         RecordingCanvas canvas;
         const auto redraw = [&] { state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean)); };
@@ -1798,7 +1800,8 @@ Singular: 1/(u-0.1)^2
             state.Mode().ShowNotePanel(panel, state, catalogs.Get(language));
             const auto fields = panel.Fields();
             Check(panel.Shows(catalogs.Get(language).Get("Editor.position")) && panel.Shows(L"2250.000 ms") &&
-                      std::ranges::none_of(fields, [](const auto *field) { return field->text.find(L"ms") != std::wstring::npos; }),
+                      std::ranges::none_of(fields, [](const auto *field)
+                                           { return field->text.find(L"ms") != std::wstring::npos; }),
                   "The inspector must localize musical fields and leave derived milliseconds read-only.");
         }
         // BPM edits recompile time without changing the selected musical source or its IDs.
@@ -2068,7 +2071,8 @@ Dip: 1-3*u*(1-u)
             {
                 RecordingForm panel;
                 state.Mode().ShowNotePanel(panel, state, texts);
-                const auto kinds = std::ranges::find_if(panel.items, [](const auto &item) { return item.options != 0; });
+                const auto kinds =
+                    std::ranges::find_if(panel.items, [](const auto &item) { return item.options != 0; });
                 Check(kinds != panel.items.end() && kinds->options == groups[group].size(),
                       "The inspector offers the kinds of the note's category.");
                 const std::size_t index = (variant + 2) % groups[group].size();
@@ -2576,7 +2580,8 @@ namespace
         show();
         Check(form.Shows(L"3") && count(0) == L"1" && count(1) == L"1" && count(5) == L"1" && count(2) == L"0",
               "With nothing selected the Inspector counts the chart's notes by kind.");
-        Check(form.Shows(L"120") && form.Shows(texts.Get("MusicSelect.durationLabel")), "The chart's length and BPM show.");
+        Check(form.Shows(L"120") && form.Shows(texts.Get("MusicSelect.durationLabel")),
+              "The chart's length and BPM show.");
 
         // The roll: its kinds, positions and times; nothing to revert or apply yet.
         const auto ids = [&](const std::size_t index) { return state.Document().Pattern().notes[index].sourceOrder; };
@@ -2594,7 +2599,8 @@ namespace
         // Typing shows the time at once and turns the buttons on, before anything is committed.
         form.Type(*fields[1], "1/4");
         Check(form.Shows(L"2500.000 ms") && apply.enabled && revert.enabled, "Typing shows the time and the buttons.");
-        Check(state.Document().FindNote(ids(2))->head.note.position == MusicalPosition{1, {}}, "Typing writes nothing.");
+        Check(state.Document().FindNote(ids(2))->head.note.position == MusicalPosition{1, {}},
+              "Typing writes nothing.");
         // Enter commits the field and applies the draft.
         form.Enter(*fields[1]);
         Check(state.Document().FindNote(ids(2))->head.note.position == MusicalPosition{1, {1, 4}},
@@ -2620,7 +2626,8 @@ namespace
         form.Type(*form.Fields()[0], "7");
         form.Commit(*form.Fields()[0]);
         form.Press(form.With(std::wstring(text.resetDraft)));
-        Check(form.Fields()[0]->typed == "2" && !form.With(std::wstring(text.apply)).enabled, "Revert drops the draft.");
+        Check(form.Fields()[0]->typed == "2" && !form.With(std::wstring(text.apply)).enabled,
+              "Revert drops the draft.");
 
         // A refused Apply keeps what was typed: a long note cannot end before it starts.
         form.Type(*form.Fields()[2], "1");
@@ -2648,6 +2655,28 @@ namespace
                   !form.Shows(texts.Get("MusicSelect.durationLabel")),
               "Several notes show their counts, without the chart's length.");
 
+        // A placed note is the one selected, the same note placed again too; a long note after its end.
+        const auto selectedHead = [&] {
+            const auto note = state.Document().FindNote(*state.SelectedNoteIds().begin());
+            return note ? note->head.note : PatternNote{};
+        };
+        state.SelectTool(1);
+        Accept(state.PlaceNote({3, {}}));
+        Check(state.SelectedNoteIds().size() == 1 && selectedHead().position == MusicalPosition{3, {}},
+              "A placed note is selected.");
+        state.SelectNotes({});
+        Accept(state.PlaceNote({3, {}}));
+        Check(state.SelectedNoteIds().size() == 1 && selectedHead().keyType == 1, "Placing it again selects it.");
+        state.SelectTool(11);
+        Accept(state.PlaceNote({4, {}}));
+        Check(selectedHead().position == MusicalPosition{3, {}}, "A long note's start leaves the selection.");
+        Accept(state.PlaceNote({4, {1, 2}}));
+        Check(state.SelectedNoteIds().size() == 2 && selectedHead().position == MusicalPosition{4, {}} &&
+                  selectedHead().keyType == 11,
+              "A placed long note is selected with both ends.");
+        show();
+        Check(form.Shows(text.toolVariants[5]), "The Inspector shows the placed note.");
+
         // Stress: 500 selections over two kinds declare the rows only when the kind changes.
         PatternDocument many;
         many.baseBpm = 120;
@@ -2662,7 +2691,8 @@ namespace
             busy.SelectNotes(one);
             busy.Mode().ShowNotePanel(stressed, busy, texts);
         }
-        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+        const auto elapsed =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         Check(stressed.resets == 1 && stressed.items.size() < 40, "Notes of one group keep the rows.");
         std::cout << "Note Inspector: counts, typing, Enter, Apply, Revert, hits, refusal, selection passed; 500 "
                      "selections "
