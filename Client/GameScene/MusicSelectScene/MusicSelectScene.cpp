@@ -1,6 +1,7 @@
 #include "MusicSelectScene.h"
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
+#include "Contract/ContractFailure.h"
 #include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
 #include "Catalog/SongLayout.h"
@@ -11,7 +12,6 @@
 #include "GameFlow/SongLibrary.h"
 #include "Submodules/SongSelectionText.h"
 #include "Submodules/OsuImportAlert.h"
-#include <stdexcept>
 #include <utility>
 
 using namespace PhantomCore;
@@ -106,7 +106,7 @@ bool MusicSelectScene::Run(SongSelectCommand::Back &, SceneManager &scenes)
 {
     keepPlaybackOnExit_ = role_->KeepsMusicOnBack();
     if (!scenes.ChangeScene(LogoSceneId))
-        throw std::runtime_error("Failed to return to the title Scene.");
+        FailContract("Failed to return to the title Scene."); // Scenes are registered at startup.
     return true;
 }
 bool MusicSelectScene::Run(SongSelectCommand::Launch &, SceneManager &)
@@ -122,22 +122,21 @@ bool MusicSelectScene::Run(SongSelectCommand::ConvertOsu &, SceneManager &)
     if (selection_.CatalogLoading() || osuImport_.Busy())
         return false;
     library_->ReleaseAudio();
-    try
+    auto chosen = SelectOsuFolder(*texts_);
+    if (auto *problem = std::get_if<std::string>(&chosen))
     {
-        if (auto folder = SelectOsuFolder(*texts_))
-        {
-            osuImportFolder_ = folder->filename().native();
-            // The scan converts into a temporary folder; Songs changes only after the user chose.
-            osuImport_.StartScan(*folder, library_->CatalogRoot());
-            selection_.SetCatalogLoading(true);
-            selection_.ClearLaunchError();
-            view_.RebuildVisibleSongs();
-        }
-    }
-    catch (const std::exception &error)
-    {
-        selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern, error.what());
+        selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Pattern, std::move(*problem));
         view_.RefreshSelectionPresentation();
+        return false;
+    }
+    if (const auto &folder = std::get<std::optional<std::filesystem::path>>(chosen))
+    {
+        osuImportFolder_ = folder->filename().native();
+        // The scan converts into a temporary folder; Songs changes only after the user chose.
+        osuImport_.StartScan(*folder, library_->CatalogRoot());
+        selection_.SetCatalogLoading(true);
+        selection_.ClearLaunchError();
+        view_.RebuildVisibleSongs();
     }
     return false;
 }
@@ -232,7 +231,7 @@ bool MusicSelectScene::Run(SongSelectCommand::CreateDifficulty &, SceneManager &
     selection_.ClearLaunchError();
     launchRequest_.Set(std::move(request));
     if (!scenes.ChangeScene(EditorSceneId))
-        throw std::runtime_error("Failed to enter the editor scene.");
+        FailContract("Failed to enter the editor scene.");
     return true;
 }
 bool MusicSelectScene::Run(SongSelectCommand::EditPattern &, SceneManager &)
@@ -361,7 +360,7 @@ bool MusicSelectScene::PollPatternLoad(SceneManager &scenes)
     }
     launchRequest_.SetValidated(std::move(loaded->request), std::get<PreparedPlay>(std::move(loaded->result)));
     if (!scenes.ChangeScene(RhythmTestSceneId))
-        throw std::runtime_error("Failed to enter transient gameplay.");
+        FailContract("Failed to enter transient gameplay.");
     return true;
 }
 
@@ -380,7 +379,7 @@ bool MusicSelectScene::PollEditorLoad(SceneManager &scenes)
     launchRequest_.SetValidatedDocument(std::move(loaded->request),
                                         std::get<std::unique_ptr<IEditorDocument>>(std::move(loaded->result)));
     if (!scenes.ChangeScene(EditorSceneId))
-        throw std::runtime_error("Failed to enter the editor scene.");
+        FailContract("Failed to enter the editor scene.");
     return true;
 }
 
@@ -411,7 +410,7 @@ bool MusicSelectScene::PollRecordOpen(SceneManager &scenes)
     launchRequest_.Set(std::move(opened.request));
     recordedResults_->PutRecorded(std::move(opened.result), std::move(opened.record));
     if (!scenes.ChangeScene(ResultSceneId))
-        throw std::runtime_error("Failed to open the record's result.");
+        FailContract("Failed to open the record's result.");
     return true;
 }
 

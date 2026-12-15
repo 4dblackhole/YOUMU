@@ -45,7 +45,7 @@ struct OsuPlacement
 // Holds the Songs import lock, stages every file outside Songs, checks the staged files and
 // publishes them. Existing files are never replaced and a failure removes only what this call
 // created. Returns the placement, or why the chart was not placed: what PlanOsuPlacement refuses, another
-// import holding the lock, an existing chart set, or a different background with the same name (UTF-8). A file
-// system or write failure throws std::runtime_error with a UTF-8 message.
+// import holding the lock, an existing chart set, a different background with the same name, or a file system or
+// write failure (UTF-8).
 [[nodiscard]] std::variant<OsuPlacement, std::string> PlaceConvertedOsuChart(const std::filesystem::path &songsRoot,
                                                                             const ConvertedOsuChart &chart);

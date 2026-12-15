@@ -57,13 +57,12 @@ namespace
                "},\"sourceObjects\":" + std::string(objects) + skippedField + ",\"noteRows\":" + std::string(rows) +
                ",\"warnings\":[{\"extra\":[true,false,null,-0.5e2]}]}";
     }
-    // A chart that cannot be played comes back as a problem; a converter that broke its contract throws.
+    // A chart that cannot be played and a converter that broke its contract both come back as a problem.
     void Rejected(std::string_view output, const fs::path &folder)
     {
-        bool rejected{};
-        try { rejected = std::holds_alternative<std::string>(ValidateConvertedOsuResult(output, folder)); }
-        catch (const std::exception &) { rejected = true; }
-        Check(rejected, "Invalid result was accepted.");
+        const auto result = ValidateConvertedOsuResult(output, folder);
+        const auto *problem = std::get_if<std::string>(&result);
+        Check(problem != nullptr && !problem->empty(), "Invalid result was accepted.");
     }
     ConvertedOsuChart Validated(std::variant<ConvertedOsuChart, std::string> result)
     {
@@ -143,9 +142,25 @@ namespace
         auto duplicate = valid;
         duplicate.insert(1, "\"sourceObjects\":1,");
         Rejected(duplicate, folder);
+        // A converter that broke its contract is told as a value too, and the next good result still validates.
+        const auto problemOf = [](std::string_view output, const fs::path &at) {
+            const auto result = ValidateConvertedOsuResult(output, at);
+            const auto *problem = std::get_if<std::string>(&result);
+            return problem ? *problem : std::string{};
+        };
+        Check(problemOf("{}", folder) == "Invalid converter JSON v1 result.", "A malformed result says so.");
+        Validated(ValidateConvertedOsuResult(valid, folder));
+        auto missingFile = valid;
+        const auto effects = JsonPath(folder / L"맵 [Oni].yme");
+        missingFile.replace(missingFile.find(effects), effects.size(), JsonPath(folder / L"gone.yme"));
+        Check(problemOf(missingFile, folder).starts_with("File system error "),
+              "A file the result names but the folder lacks is a file system problem.");
+        Validated(ValidateConvertedOsuResult(valid, folder));
         // Files outside the folder the converter was told to use are not accepted.
         fs::create_directories(folder / "inner");
         Rejected(valid, folder / "inner");
+        Check(problemOf(valid, folder / "inner") == "Converted file is outside the conversion folder.",
+              "A file outside the conversion folder says so.");
         auto otherEffects = pattern;
         otherEffects.effectFile = "other.yme";
         Write(patternFile, ChartEditor::WritePattern(otherEffects));
@@ -188,15 +203,11 @@ namespace
             return chart;
         }
     };
-    // A placement refuses the chart by returning why, or fails for real by throwing.
+    // Why a placement refused the chart or failed; both come back as a value.
     template <typename Function> std::string Fails(Function function)
     {
-        try
-        {
-            const auto result = function();
-            if (const auto *problem = std::get_if<std::string>(&result)) return *problem;
-        }
-        catch (const std::exception &error) { return error.what(); }
+        const auto result = function();
+        if (const auto *problem = std::get_if<std::string>(&result)) return *problem;
         throw std::runtime_error("Expected placement failure.");
     }
     void NoStagingLeft(const fs::path &parent)

@@ -21,7 +21,7 @@
 | 곡 카드·검색·정렬·이동 | MusicSelectView, SongSelectInput.cpp, SongListView, SongBrowserPanel, SongSearchBar, SongSelectionState | SceneStateTests, RunMusicSelectViewTests |
 | 게임/에디터 곡 선택의 차이·진입 로딩 | SongSelectRole, SongSelectPurpose, SongSelectUi, PendingLaunch, RecordLaunch, EditorDocumentLoader, `GameFlow/PlaySessionLoader`, MusicSelectScene | RunMusicSelectViewTests, EditorModeTests, RunSkinTests |
 | 곡 필터 | SongFilter, SongFilterPanel; 채보 길이는 `Chart/Catalog/SongCatalogIndex` | TestSongFilters, TestSongFilterRows, TestSongCatalogChartLength, RunMusicSelectViewTests |
-| 컬렉션(즐겨찾기) | SongFavorites/Json, SongFavoriteTabs, SongFavoritesPanel, SongSelectFavorites.cpp, `Chart/Catalog/ChartHash` | SongFavoritesTests, TestSongCatalogIndex, RunMusicSelectViewTests |
+| 컬렉션(즐겨찾기) | SongFavorites/Json, JsonReader, `App/FileAccess`, SongFavoriteTabs, SongFavoritesPanel, SongSelectFavorites.cpp, `Chart/Catalog/ChartHash` | SongFavoritesTests, TestJsonReader, TestSongCatalogIndex, RunMusicSelectViewTests |
 | 화면 틀·곡 정보·기록 줄·하단 띠 | SongSelectLayout.h, SongSelectBoard, SongInformationPanel, SongSelectFooter, SongRecordView, `Presentation/RankName.h` | RunMusicSelectViewTests, RunSkinTests, ResultPresentationTests |
 | 채보 BG | SongBackgroundPreview, ChartBackgroundCrossfade, `Presentation/BackgroundLayout.h`, `Presentation/ScreenImageRead`, PlayBackground; 쓰는 곳 TitlePlayerView, RhythmTestScene, TaikoResultView, EditorView | TestBackgroundCacheLimit, TestBackgroundScreenSteps, TestChartBackgroundCrossfade, TestBackgroundCrossfade, RunTitlePlayerTests, GameplayPauseTests(`--play-background`), TestPlayBackgroundScreenSteps, ResultPresentationTests, TestChartBackgroundBounds, TestImageBoxes, TestChartBackgroundPreviews, TestCoveredImageFits |
 | 곡 목록·곡 폴더 배치·캐시·비동기 로딩 | `GameFlow/ChartLoadJob`, SongCatalogLoader, `Chart/Catalog`(SongCatalog, SongLayout, SongsFolderStamp), PlaySessionLoader, 다시 탐색하는 때(`SongLibrary::CheckSongsFolder`·`PollSongsFolderCheck`, 엔진 `UpdateContext::cameToFront`) | ChartLoadingTests, SongCatalogTests, SongsFolderStampTests, MusicSelectViewTests, GameplayPauseTests |
@@ -29,7 +29,7 @@
 | 타이틀·음악 플레이어 | `YOUMULogoScene`(+`Submodules`: TitlePlayerView, LogoView, LogoInput.cpp) | RunTitlePlayerTests, RunSkinTests |
 | 곡·채보 표기(로마자 줄) | `Chart/Model/Submodules/NotationText`, MusicParser, PatternParser, SongSelectionText.h, OptionsDisplay, 변환기 | TestRomanizedNotation, TestRomanizedMakers, TestSongSelectionNotation, RunMusicSelectViewTests, RunOptionsPanelTests, RunOsuImportValidationTests |
 | 우클릭 메뉴·삭제 | 엔진 PopupMenu·PopupList, UiTheme(ContextMenu), SongContextMenu, SongDeletionPrompt, SongSelectMenu.cpp, SongSelectCommand.h, `GameFlow/SongDeletion` | SongDeletionTests, TestSongContextMenu, TestDeletionPrompt |
-| 새 난이도·.osu 가져오기 | `EditorScene/Submodules/EditorPatternCreation`, EditorOsuImport, OsuImportValidation, OsuSongPlacement, OsuImportPanel, OsuImportAlert, OsuImportButton | RunNewDifficultyTests, TestNewDifficultyDraft, RunOsuImportValidationTests, RunMusicSelectViewTests |
+| 새 난이도·.osu 가져오기 | `EditorScene/Submodules/EditorPatternCreation`, EditorOsuImport, OsuImportValidation(JsonReader), OsuSongPlacement(`App/FileAccess`), OsuImportPanel, OsuImportAlert, OsuImportButton | RunNewDifficultyTests, TestNewDifficultyDraft, RunOsuImportValidationTests, RunMusicSelectViewTests |
 
 ## 옵션·공용 UI·자산
 

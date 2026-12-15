@@ -1,4 +1,6 @@
 #include "EditorOsuImport.h"
+#include "App/FileAccess.h"
+#include "Contract/ContractFailure.h"
 #include "OsuImportValidation.h"
 #include "SongSelectionText.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
@@ -8,11 +10,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cwctype>
-#include <fstream>
 #include <memory>
 #include <mutex>
 #include <shobjidl.h>
-#include <stdexcept>
+#include <span>
 #include <stop_token>
 #include <system_error>
 #include <variant>
@@ -23,13 +24,14 @@ namespace
 {
     namespace fs = std::filesystem;
     using PhantomCore::UniqueHandle;
-    // The handle a Win32 call returned; a call that gave none throws with its error, as the import reports it.
-    [[nodiscard]] UniqueHandle Required(const HANDLE value)
+    // The most a converter may write to stdout or stderr.
+    constexpr std::uintmax_t CaptureLimit = 16 * 1024 * 1024;
+    constexpr int FolderAttempts = 100;
+
+    // Why the last Win32 call failed, as the import reports it: the system's text for its error code.
+    std::string LastWin32Problem()
     {
-        UniqueHandle handle(value);
-        if (!handle)
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        return handle;
+        return std::system_category().message(static_cast<int>(GetLastError()));
     }
     std::wstring Quote(std::wstring_view value)
     {
@@ -49,40 +51,67 @@ namespace
         result.append(slashes * 2, L'\\');
         return result + L'\"';
     }
+    // The import's private temporary folder for every converter output; removed with its owner. Empty until
+    // Create made it.
     class Capture final
     {
       public:
-        Capture()
-        {
-            const auto parent = fs::temp_directory_path();
-            const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-            for (int retry = 0; retry < 100; ++retry)
-            {
-                path = parent / (L"YOUMU-osu-" + std::to_wstring(nonce) + L"-" + std::to_wstring(retry));
-                if (fs::create_directory(path))
-                    return;
-            }
-            throw std::runtime_error("Cannot create converter output capture.");
-        }
+        Capture() = default;
         ~Capture()
         {
             std::error_code ignored;
-            fs::remove_all(path, ignored);
+            if (!path_.empty())
+                fs::remove_all(path_, ignored);
         }
         Capture(const Capture &) = delete;
         Capture &operator=(const Capture &) = delete;
-        fs::path path;
+        // Why the folder could not be made, or nothing when it was.
+        [[nodiscard]] std::optional<std::string> Create()
+        {
+            std::error_code error;
+            const auto parent = fs::temp_directory_path(error);
+            if (error)
+                return FileSystemProblem(error, parent);
+            const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+            for (int retry = 0; retry < FolderAttempts; ++retry)
+            {
+                auto candidate = parent / (L"YOUMU-osu-" + std::to_wstring(nonce) + L"-" + std::to_wstring(retry));
+                if (fs::create_directory(candidate, error))
+                {
+                    path_ = std::move(candidate);
+                    return std::nullopt;
+                }
+                if (error)
+                    return FileSystemProblem(error, candidate);
+            }
+            return "Cannot create converter output capture.";
+        }
+        [[nodiscard]] const fs::path &Path() const noexcept
+        {
+            return path_;
+        }
+
+      private:
+        fs::path path_;
     };
-    std::string ReadCapture(const fs::path &path)
+    // What a converter wrote to stdout or stderr.
+    struct CapturedText
     {
-        const auto size = fs::file_size(path);
-        if (size > 16 * 1024 * 1024)
-            throw std::runtime_error("Converter output exceeds 16 MiB.");
-        std::ifstream input(path, std::ios::binary);
-        std::string text(static_cast<std::size_t>(size), '\0');
-        if (!input.read(text.data(), static_cast<std::streamsize>(text.size())))
-            throw std::runtime_error("Cannot read converter output.");
-        return text;
+        std::string text;
+    };
+    // The captured text, or why it cannot be read.
+    std::variant<CapturedText, std::string> ReadCapture(const fs::path &path)
+    {
+        std::error_code error;
+        const auto size = fs::file_size(path, error);
+        if (error)
+            return FileSystemProblem(error, path);
+        if (size > CaptureLimit)
+            return "Converter output exceeds 16 MiB.";
+        auto text = ReadWholeFile(path);
+        if (!text)
+            return "Cannot read converter output.";
+        return CapturedText{std::move(*text)};
     }
     // How a converter run ended. A cancelled or timed-out converter was terminated with its Job object.
     struct RunEnd
@@ -97,18 +126,21 @@ namespace
         DWORD code{};
     };
     // Makes a Job object kill its processes when its last handle closes, so a converter never outlives this run
-    // (or the game, if the game ends first).
-    void KillOnClose(const UniqueHandle &job)
+    // (or the game, if the game ends first). Why it could not, or nothing.
+    std::optional<std::string> KillOnClose(const UniqueHandle &job)
     {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if (!SetInformationJobObject(job.Get(), JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+            return LastWin32Problem();
+        return std::nullopt;
     }
     // Waits for the converter in short slices, so Cancel and the time limit act within one slice.
-    RunEnd WaitForConverter(const HANDLE process, const HANDLE job, const std::stop_token stop)
+    std::variant<RunEnd, std::string> WaitForConverter(const HANDLE process, const HANDLE job,
+                                                       const std::stop_token stop)
     {
         constexpr DWORD SliceMilliseconds = 50;
+        constexpr DWORD TerminateWaitMilliseconds = 5000;
         const auto deadline = std::chrono::steady_clock::now() + EditorOsuImport::ConverterTimeLimit;
         for (;;)
         {
@@ -116,93 +148,141 @@ namespace
             if (waited == WAIT_OBJECT_0)
                 break;
             if (waited != WAIT_TIMEOUT)
-                throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+                return LastWin32Problem();
             const bool cancelled = stop.stop_requested();
             if (!cancelled && std::chrono::steady_clock::now() < deadline)
                 continue;
             TerminateJobObject(job, 1);
-            static_cast<void>(WaitForSingleObject(process, 5000));
-            return {cancelled ? RunEnd::Kind::Cancelled : RunEnd::Kind::TimedOut, 1};
+            static_cast<void>(WaitForSingleObject(process, TerminateWaitMilliseconds));
+            return RunEnd{cancelled ? RunEnd::Kind::Cancelled : RunEnd::Kind::TimedOut, 1};
         }
         DWORD code{};
         if (!GetExitCodeProcess(process, &code))
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        return {RunEnd::Kind::Exited, code};
+            return LastWin32Problem();
+        return RunEnd{RunEnd::Kind::Exited, code};
     }
-    RunEnd Run(const fs::path &exe, std::wstring command, const fs::path &directory, const std::stop_token stop)
+    // The converter's standard handles: files of the run's folder for its output and NUL for its input. Each is
+    // inheritable and handed to the converter alone.
+    struct StandardHandles
+    {
+        UniqueHandle output, errors, input;
+    };
+    std::variant<StandardHandles, std::string> OpenStandardHandles(const fs::path &directory)
     {
         SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
-        const auto output = Required(CreateFileW((directory / L"stdout").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
-                                                 &security, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        const auto errors = Required(CreateFileW((directory / L"stderr").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
-                                                 &security, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
-        const auto input = Required(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security,
-                                                OPEN_EXISTING, 0, nullptr));
-        SIZE_T size{};
-        InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
-        if (!size || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
-            throw std::runtime_error("Cannot query process handle-list storage.");
-        std::vector<std::byte> storage(size);
-        auto *attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-        if (!attributes || !InitializeProcThreadAttributeList(attributes, 1, 0, &size))
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        const auto cleanup = std::unique_ptr<_PROC_THREAD_ATTRIBUTE_LIST, decltype(&DeleteProcThreadAttributeList)>(
-            attributes, DeleteProcThreadAttributeList);
-        HANDLE inherited[]{output.Get(), errors.Get(), input.Get()};
-        if (!UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited),
-                                       nullptr, nullptr))
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+        const auto written = [&](const wchar_t *name) {
+            return UniqueHandle(CreateFileW((directory / name).c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security,
+                                            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
+        };
+        StandardHandles handles;
+        handles.output = written(L"stdout");
+        if (!handles.output)
+            return LastWin32Problem();
+        handles.errors = written(L"stderr");
+        if (!handles.errors)
+            return LastWin32Problem();
+        handles.input = UniqueHandle(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &security,
+                                                 OPEN_EXISTING, 0, nullptr));
+        if (!handles.input)
+            return LastWin32Problem();
+        return handles;
+    }
+    // A thread attribute list that limits the handles the converter inherits to `inherited`. Deleted with it.
+    class InheritedHandles final
+    {
+      public:
+        InheritedHandles() = default;
+        ~InheritedHandles()
+        {
+            if (initialized_)
+                DeleteProcThreadAttributeList(List());
+        }
+        InheritedHandles(const InheritedHandles &) = delete;
+        InheritedHandles &operator=(const InheritedHandles &) = delete;
+        // Why the list could not be made, or nothing. `inherited` must live until the process is created.
+        [[nodiscard]] std::optional<std::string> Limit(std::span<HANDLE> inherited)
+        {
+            SIZE_T size{};
+            InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+            if (!size || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+                return "Cannot query process handle-list storage.";
+            storage_.resize(size);
+            if (!InitializeProcThreadAttributeList(List(), 1, 0, &size))
+                return LastWin32Problem();
+            initialized_ = true;
+            if (!UpdateProcThreadAttribute(List(), 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited.data(),
+                                           inherited.size_bytes(), nullptr, nullptr))
+                return LastWin32Problem();
+            return std::nullopt;
+        }
+        [[nodiscard]] LPPROC_THREAD_ATTRIBUTE_LIST List() noexcept
+        {
+            return reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage_.data());
+        }
+
+      private:
+        std::vector<std::byte> storage_;
+        bool initialized_{};
+    };
+    std::variant<RunEnd, std::string> Run(const fs::path &exe, std::wstring command, const fs::path &directory,
+                                          const std::stop_token stop)
+    {
+        auto opened = OpenStandardHandles(directory);
+        if (auto *problem = std::get_if<std::string>(&opened))
+            return std::move(*problem);
+        const auto &standard = std::get<StandardHandles>(opened);
+        HANDLE inherited[]{standard.output.Get(), standard.errors.Get(), standard.input.Get()};
+        InheritedHandles attributes;
+        if (auto problem = attributes.Limit(inherited))
+            return std::move(*problem);
         STARTUPINFOEXW startup{};
         startup.StartupInfo.cb = sizeof(startup);
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        startup.StartupInfo.hStdOutput = output.Get();
-        startup.StartupInfo.hStdError = errors.Get();
-        startup.StartupInfo.hStdInput = input.Get();
-        startup.lpAttributeList = attributes;
-        const auto job = Required(CreateJobObjectW(nullptr, nullptr));
-        KillOnClose(job);
+        startup.StartupInfo.hStdOutput = standard.output.Get();
+        startup.StartupInfo.hStdError = standard.errors.Get();
+        startup.StartupInfo.hStdInput = standard.input.Get();
+        startup.lpAttributeList = attributes.List();
+        const UniqueHandle job(CreateJobObjectW(nullptr, nullptr));
+        if (!job)
+            return LastWin32Problem();
+        if (auto problem = KillOnClose(job))
+            return std::move(*problem);
         PROCESS_INFORMATION process{};
         // Suspended until it is in the Job object, so not even its first instruction runs outside it.
         if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, TRUE,
                             CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
                             &startup.StartupInfo, &process))
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
-        const auto processHandle = Required(process.hProcess);
-        const auto threadHandle = Required(process.hThread);
+            return LastWin32Problem();
+        const UniqueHandle processHandle(process.hProcess);
+        const UniqueHandle threadHandle(process.hThread);
         if (!AssignProcessToJobObject(job.Get(), processHandle.Get()))
         {
-            const auto error = GetLastError();
+            auto problem = LastWin32Problem();
             TerminateProcess(processHandle.Get(), 1);
-            throw std::system_error(static_cast<int>(error), std::system_category());
+            return problem;
         }
         if (ResumeThread(threadHandle.Get()) == static_cast<DWORD>(-1))
-            throw std::system_error(static_cast<int>(GetLastError()), std::system_category());
+            return LastWin32Problem();
         return WaitForConverter(processHandle.Get(), job.Get(), stop);
     }
-    std::string Utf8(const fs::path &path)
-    {
-        const auto text = path.generic_u8string();
-        return {reinterpret_cast<const char *>(text.data()), text.size()};
-    }
-    // The .osu files directly inside the folder, in name order.
-    std::vector<fs::path> OsuFiles(const fs::path &folder)
+    // The .osu files directly inside the folder, in name order, or why the folder cannot be read.
+    std::variant<std::vector<fs::path>, std::string> OsuFiles(const fs::path &folder)
     {
         std::vector<fs::path> files;
-        for (const auto &entry : fs::directory_iterator(folder))
+        std::error_code error;
+        for (fs::directory_iterator entry(folder, error), end; !error && entry != end; entry.increment(error))
         {
-            auto extension = entry.path().extension().native();
+            auto extension = entry->path().extension().native();
             std::ranges::transform(extension, extension.begin(),
                                    [](const wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
-            if (entry.is_regular_file() && extension == L".osu")
-                files.push_back(entry.path());
+            std::error_code unknown;
+            if (entry->is_regular_file(unknown) && extension == L".osu")
+                files.push_back(entry->path());
         }
+        if (error)
+            return FileSystemProblem(error, folder);
         std::ranges::sort(files);
         return files;
-    }
-    void RequireDialog(const HRESULT result)
-    {
-        if (FAILED(result))
-            throw std::runtime_error("Cannot open the osu! folder dialog (" + std::to_string(result) + ").");
     }
 } // namespace
 
@@ -210,7 +290,7 @@ namespace
 // after that worker's future is ready, so no lock is needed.
 struct EditorOsuImport::Session
 {
-    Capture stage; // Every converter output of this import; deleted with the session.
+    Capture stage; // Every converter output of this import; made by the scan, deleted with the session.
     fs::path songsRoot;
     // Parallel to the scan's difficulties; a failed difficulty keeps an empty chart.
     std::vector<ConvertedOsuChart> charts;
@@ -239,7 +319,10 @@ namespace
             return "The converter did not finish within 10 minutes and was stopped.";
         if (end.code == 0)
             return std::nullopt;
-        auto problem = ReadCapture(work / L"stderr");
+        auto captured = ReadCapture(work / L"stderr");
+        if (auto *problem = std::get_if<std::string>(&captured))
+            return std::move(*problem);
+        auto problem = std::get<CapturedText>(std::move(captured)).text;
         if (problem.empty())
             problem = "Converter failed (exit " + std::to_string(end.code) + ").";
         return problem;
@@ -250,12 +333,21 @@ namespace
                                                          const fs::path &map, const fs::path &work)
     {
         const auto output = work / L"files";
-        fs::create_directories(output);
+        std::error_code error;
+        fs::create_directories(output, error);
+        if (error)
+            return FileSystemProblem(error, output);
         const auto command =
             Quote(exe.native()) + L" --input " + Quote(map.native()) + L" --output-dir " + Quote(output.native());
-        if (auto problem = RunProblem(Run(exe, command, work, session.cancel.get_token()), work))
+        auto ran = Run(exe, command, work, session.cancel.get_token());
+        if (auto *problem = std::get_if<std::string>(&ran))
             return std::move(*problem);
-        auto validated = ValidateConvertedOsuResult(ReadCapture(work / L"stdout"), output);
+        if (auto problem = RunProblem(std::get<RunEnd>(ran), work))
+            return std::move(*problem);
+        auto captured = ReadCapture(work / L"stdout");
+        if (auto *problem = std::get_if<std::string>(&captured))
+            return std::move(*problem);
+        auto validated = ValidateConvertedOsuResult(std::get<CapturedText>(captured).text, output);
         if (auto *const chart = std::get_if<ConvertedOsuChart>(&validated))
             chart->sourceFolder = map.parent_path();
         return validated;
@@ -276,61 +368,52 @@ namespace
         row.source = map;
         const auto index = session.charts.size();
         session.charts.emplace_back();
-        session.labels.push_back(Utf8(map.filename()));
-        try
+        session.labels.push_back(Utf8Path(map.filename()));
+        auto converted = Convert(session, exe, map, session.stage.Path() / std::to_wstring(index));
+        if (auto *problem = std::get_if<std::string>(&converted))
         {
-            auto converted = Convert(session, exe, map, session.stage.path / std::to_wstring(index));
-            if (auto *problem = std::get_if<std::string>(&converted))
-            {
-                row.state = Difficulty::Failed{std::move(*problem)};
-                return row;
-            }
-            auto chart = std::get<ConvertedOsuChart>(std::move(converted));
-            row.chart = Difficulty::Chart{chart.pattern.name,
-                                          chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front().name};
-            row.state = PlacementState(session.songsRoot, chart);
-            session.labels.back() = row.chart->name;
-            session.charts.back() = std::move(chart);
+            row.state = Difficulty::Failed{std::move(*problem)};
+            return row;
         }
-        catch (const std::exception &error)
-        {
-            row.state = Difficulty::Failed{error.what()};
-        }
+        auto chart = std::get<ConvertedOsuChart>(std::move(converted));
+        row.chart = Difficulty::Chart{chart.pattern.name,
+                                      chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front().name};
+        row.state = PlacementState(session.songsRoot, chart);
+        session.labels.back() = row.chart->name;
+        session.charts.back() = std::move(chart);
         return row;
     }
     OsuImportScan Scan(EditorOsuImport::Session &session, const fs::path &folder, const fs::path &exe)
     {
         PhantomCore::BackgroundWork work("convert osu! folder");
-        try
-        {
-            const auto maps = OsuFiles(folder);
-            if (maps.empty())
-            {
-                work.Failed();
-                return "The folder holds no .osu file: " + Utf8(folder);
-            }
-            std::vector<Difficulty> difficulties;
-            // Cancel is checked before every file and ends the converter that is running.
-            for (const auto &map : maps)
-            {
-                session.Report(difficulties.size(), maps.size(), map.filename().native());
-                if (session.cancel.stop_requested())
-                    break;
-                difficulties.push_back(ConvertDifficulty(session, exe, map));
-            }
-            if (session.cancel.stop_requested())
-            {
-                work.Cancelled();
-                return OsuScanCancelled{};
-            }
-            session.Report(maps.size(), maps.size(), {});
-            return difficulties;
-        }
-        catch (const std::exception &error)
-        {
+        const auto failed = [&work](std::string problem) -> OsuImportScan {
             work.Failed();
-            return std::string(error.what());
+            return problem;
+        };
+        if (auto problem = session.stage.Create())
+            return failed(std::move(*problem));
+        auto listed = OsuFiles(folder);
+        if (auto *problem = std::get_if<std::string>(&listed))
+            return failed(std::move(*problem));
+        const auto &maps = std::get<std::vector<fs::path>>(listed);
+        if (maps.empty())
+            return failed("The folder holds no .osu file: " + Utf8Path(folder));
+        std::vector<Difficulty> difficulties;
+        // Cancel is checked before every file and ends the converter that is running.
+        for (const auto &map : maps)
+        {
+            session.Report(difficulties.size(), maps.size(), map.filename().native());
+            if (session.cancel.stop_requested())
+                break;
+            difficulties.push_back(ConvertDifficulty(session, exe, map));
         }
+        if (session.cancel.stop_requested())
+        {
+            work.Cancelled();
+            return OsuScanCancelled{};
+        }
+        session.Report(maps.size(), maps.size(), {});
+        return difficulties;
     }
     EditorOsuImportResult Place(EditorOsuImport::Session &session, const std::vector<std::size_t> &chosen)
     {
@@ -352,24 +435,21 @@ namespace
             const auto fail = [&](const std::string_view problem) {
                 result.failures += label + ": " + std::string(problem) + "\n";
             };
-            // A refusal comes back as the result; a file system or write failure is thrown.
-            try
+            if (index >= session.charts.size())
             {
-                const auto &chart = session.charts.at(index);
-                const auto placed = PlaceConvertedOsuChart(session.songsRoot, chart);
-                if (const auto *problem = std::get_if<std::string>(&placed))
-                {
-                    fail(*problem);
-                    continue;
-                }
-                result.changed = true;
-                if (chart.slowTempoPoints != 0)
-                    result.differences += label + ": BPM < 15 x " + std::to_string(chart.slowTempoPoints) + "\n";
+                fail("No such difficulty.");
+                continue;
             }
-            catch (const std::exception &error)
+            const auto &chart = session.charts[index];
+            const auto placed = PlaceConvertedOsuChart(session.songsRoot, chart);
+            if (const auto *problem = std::get_if<std::string>(&placed))
             {
-                fail(error.what());
+                fail(*problem);
+                continue;
             }
+            result.changed = true;
+            if (chart.slowTempoPoints != 0)
+                result.differences += label + ": BPM < 15 x " + std::to_string(chart.slowTempoPoints) + "\n";
         }
         if (cancelled)
             work.Cancelled();
@@ -377,27 +457,41 @@ namespace
             work.Failed();
         return result;
     }
+    // Why the folder dialog failed, as the import reports it.
+    std::string DialogProblem(const HRESULT result)
+    {
+        return "Cannot open the osu! folder dialog (" + std::to_string(result) + ").";
+    }
 } // namespace
 
-std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts)
+std::variant<std::optional<std::filesystem::path>, std::string> SelectOsuFolder(const TextCatalog &texts)
 {
     const auto apartment = PhantomCore::ComApartment::TryEnter(COINIT_APARTMENTTHREADED);
     Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
-    RequireDialog(CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)));
+    HRESULT result = CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
     DWORD options{};
-    RequireDialog(dialog->GetOptions(&options));
-    RequireDialog(dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST |
-                                     FOS_NOCHANGEDIR));
-    RequireDialog(dialog->SetTitle(std::wstring(MusicSelect(texts).convertOsu).c_str()));
+    if (SUCCEEDED(result))
+        result = dialog->GetOptions(&options);
+    constexpr DWORD FolderOptions = FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
+    if (SUCCEEDED(result))
+        result = dialog->SetOptions(options | FolderOptions);
+    if (SUCCEEDED(result))
+        result = dialog->SetTitle(std::wstring(MusicSelect(texts).convertOsu).c_str());
+    if (FAILED(result))
+        return DialogProblem(result);
     const auto shown = dialog->Show(GetActiveWindow());
     if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED))
-        return {};
-    RequireDialog(shown);
+        return std::nullopt;
+    result = shown;
     Microsoft::WRL::ComPtr<IShellItem> item;
-    RequireDialog(dialog->GetResult(&item));
+    if (SUCCEEDED(result))
+        result = dialog->GetResult(&item);
     PWSTR raw{};
-    RequireDialog(item->GetDisplayName(SIGDN_FILESYSPATH, &raw));
+    if (SUCCEEDED(result))
+        result = item->GetDisplayName(SIGDN_FILESYSPATH, &raw);
     const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> text(raw, &CoTaskMemFree);
+    if (FAILED(result))
+        return DialogProblem(result);
     return fs::path(text.get());
 }
 
@@ -427,7 +521,7 @@ std::optional<OsuImportProgress> EditorOsuImport::Progress() const
 void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::path songsRoot)
 {
     if (Busy())
-        throw std::logic_error("An osu! import is already running.");
+        FailContract("An osu! import is already running.");
     session_ = std::make_unique<Session>();
     session_->songsRoot = std::move(songsRoot);
     session_->Report(0, 0, {});
@@ -439,19 +533,12 @@ std::optional<OsuImportScan> EditorOsuImport::PollScan()
 {
     if (!scan_.valid() || scan_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
         return {};
-    try
-    {
-        return scan_.get();
-    }
-    catch (const std::exception &error)
-    {
-        return OsuImportScan{std::string(error.what())};
-    }
+    return scan_.get();
 }
 void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
 {
     if (Busy() || !session_)
-        throw std::logic_error("An osu! import can place difficulties only after its scan finished.");
+        FailContract("An osu! import can place difficulties only after its scan finished.");
     session_->Report(0, chosen.size(), {});
     placement_ = std::async(std::launch::async,
                             [&session = *session_, chosen = std::move(chosen)] { return Place(session, chosen); });
@@ -460,15 +547,7 @@ std::optional<EditorOsuImportResult> EditorOsuImport::PollPlacement()
 {
     if (!placement_.valid() || placement_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
         return {};
-    EditorOsuImportResult result;
-    try
-    {
-        result = placement_.get();
-    }
-    catch (const std::exception &error)
-    {
-        result = {.failures = error.what()};
-    }
+    auto result = placement_.get();
     session_.reset(); // The converter outputs are no longer needed.
     return result;
 }

@@ -560,7 +560,7 @@ void SongPreviewController::StopPreviewSlot(PreviewSlot &slot) noexcept
             std::string ignoredError;
             static_cast<void>(audioPlayback_->Stop(*slot.playbackId, ignoredError));
         }
-        catch (...)
+        catch (...) // style-allow(catch): Stop's error text may fail to allocate; this noexcept cleanup must go on.
         {
         }
     }
