@@ -6,6 +6,7 @@ param(
     [switch]$FullResult
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 if (-not $FmodRoot) { throw 'Set FMOD_ROOT or pass -FmodRoot with the installed SDK path.' }
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 if ($Effects) { $runtime += '/DTEST_YME_EFFECTS' }
@@ -14,7 +15,7 @@ $units = @('Pch', 'GameplayPresenter', 'GameplayLayout', 'GameplayNoteView', 'No
     'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog', 'GameplayAudioRouter', 'ContinuingMusic',
     'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'TaikoResultPanels', 'TaikoResultGraphView',
     'TaikoResultHero', 'TaikoResultRing', 'ResultTexts', 'UiTheme', 'UiKit')
-$objects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration $units
 $libraries = @('Rhythm', 'Chart', 'Modes', 'Assets', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $objectDirectory = "build/obj/AllNotesGameplayTests/$Configuration"
 New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null

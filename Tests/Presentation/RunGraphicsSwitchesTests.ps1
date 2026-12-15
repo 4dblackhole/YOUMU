@@ -4,11 +4,12 @@ param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 # switches to the engine. Then checks that the Client project turns the MSBuild property into that definition.
 # Option.ini copies are written under build/, never next to the game.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $testRoot = Join-Path $repoRoot ('build/graphics-switches-tests/' + $Configuration + '-' + [guid]::NewGuid().ToString('N'))
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $units = @('Pch', 'OptionSettings', 'TextCatalog', 'LanguageFile')
-$clientObjects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$clientObjects = Get-ClientObjects $Configuration $units
 $libraries = @('Modes', 'Chart', 'Rhythm', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 
 Push-Location $repoRoot

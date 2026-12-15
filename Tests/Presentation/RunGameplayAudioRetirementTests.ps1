@@ -3,9 +3,10 @@ param(
     [string]$FmodRoot = $env:FMOD_ROOT
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 if (!$FmodRoot) { throw 'Set FMOD_ROOT or pass -FmodRoot.' }
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd','/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$objects = @('Pch','GameplayAudioRouter', 'ContinuingMusic', 'SongPreviewController', 'GameLog') | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration @('Pch','GameplayAudioRouter', 'ContinuingMusic', 'SongPreviewController', 'GameLog')
 $libraries = @('Modes','Rhythm','Chart','ClientLogic','Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $testObjects = "build/obj/GameplayAudioRetirementTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null

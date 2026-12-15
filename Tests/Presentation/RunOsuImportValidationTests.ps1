@@ -1,7 +1,8 @@
 param([ValidateSet('Debug','Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd','/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$objects = @('Pch','OsuImportValidation','OsuSongPlacement') | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration @('Pch','OsuImportValidation','OsuSongPlacement')
 $libraries = @('Modes','Chart','Rhythm') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $testObjects = "build/obj/OsuImportValidationTests/$Configuration"
 New-Item -ItemType Directory -Force $testObjects | Out-Null

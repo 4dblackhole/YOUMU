@@ -3,12 +3,13 @@ param(
     [string]$FmodRoot = $env:FMOD_ROOT
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 if (-not $FmodRoot) { throw 'Set FMOD_ROOT or pass -FmodRoot with the installed SDK path.' }
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $units = @('Pch', 'GameplayPresenter', 'PlayBackground', 'ScreenImageRead', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility',
     'GameplayFeedbackVisuals', 'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView', 'UiErrorLine', 'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayStatisticsView', 'LaneKeyBeam',
     'GameplayTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'ModePresentation', 'GameLog')
-$objects = $units | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$objects = Get-ClientObjects $Configuration $units
 $libraries = @('Rhythm', 'Chart', 'Modes', 'Assets', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $objectDirectory = "build/obj/GameplayJudgementTests/$Configuration"
 New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null
@@ -17,7 +18,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Gameplay judgement test build failed.' }
 & "./bin/x64/$Configuration/GameplayJudgementTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay judgement test failed.' }
 # The lane key beam's own regression (fade, grade colours, POOR, layout, clip and node reuse) links only its unit.
-$beamObjects = @('Pch', 'LaneKeyBeam') | ForEach-Object { "build/obj/YOUMU.Client/x64/$Configuration/$_.obj" }
+$beamObjects = Get-ClientObjects $Configuration @('Pch', 'LaneKeyBeam')
 $beamDirectory = "build/obj/LaneKeyBeamTests/$Configuration"
 New-Item -ItemType Directory -Path $beamDirectory -Force | Out-Null
 & cl /nologo /utf-8 /std:c++20 /EHsc /W4 /analyze @runtime /DNOMINMAX /IClient /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/LaneKeyBeamTests.cpp @beamObjects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$beamDirectory/" "/Febin/x64/$Configuration/LaneKeyBeamTests.exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$FmodRoot/api/core/lib/x64" user32.lib gdi32.lib ole32.lib

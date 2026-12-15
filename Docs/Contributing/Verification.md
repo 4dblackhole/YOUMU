@@ -104,6 +104,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `check_links.py` | `[파일…]`(비우면 추적하는 md 전부, `Dependencies` 제외) | 상대 링크와 제목 앵커. 깨지면 종료 코드 1 |
 
 - 러너 이름은 `Tests/Presentation/Run<이름>.ps1`의 `<이름>`이다. "전부"는 측정 하네스 `GameplayTimingProbe`를 뺀다.
+- **오래된 오브젝트**: 러너는 `Tests/Presentation/ClientObjects.ps1`의 `Get-ClientObjects`로 링크할 Client 오브젝트를 받는다. 오브젝트가 없거나 MSBuild 빌드 기록(`YOUMU.Client.tlog`)에 적힌 입력(.cpp·헤더)보다 오래되면 링크 전에 `Build.ps1 -Configuration <구성>`을 안내하며 멈춘다. `Build.ps1 -Analyze`와 병합은 이 오브젝트를 새로 만들지 않는다.
 - **smoke**: Client 프로젝트의 `TargetPath` exe만 실행한다(`smoke exe:` 줄). 없거나, 이미 있던 `Option.ini`를 바꾸거나, 게임이
   끝날 때 `ImageLease`가 남았으면(로그의 `image leases left at shutdown`, 화면보다 오래 산 소유자) 실패한다.
   C++ 예외를 하나라도 던졌으면 종료 코드 3이다([smoke의 예외 검사](../Features/CrashDiagnostics.md#smoke의-예외-검사)).
