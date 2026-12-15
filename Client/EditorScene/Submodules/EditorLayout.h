@@ -35,6 +35,11 @@ namespace editor_layout
     // The tools: the mode's strip over the Beat rows and the Line break button.
     inline constexpr float ToolStripHeight = 52, ToolStripPadding = 4, ToolButtonWidth = 40;
     inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96, StripHeight = 12;
+    // An effect row's head starts with the grip that moves the row.
+    inline constexpr float HeadGripWidth = 16;
+    // A press that moves this far is a drag (the score's Alt+drag, an effect row's grip), as the selection drag counts
+    // it.
+    inline constexpr float DragThreshold = 4;
     // The lane from its top: the long notes' captions, the notes, the music's waveform.
     inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;
     inline constexpr float LaneNotesHeight = LaneHeight - LaneCaptionHeight - LaneWaveHeight;

@@ -230,7 +230,8 @@ bool EditorView::UpdateKeyboard(const InputState &input)
             CloseFind();
         return false;
     }
-    if (input.WasKeyPressed(VK_ESCAPE))
+    // A gesture of the tab's own (a row being moved) takes Escape first.
+    if (input.WasKeyPressed(VK_ESCAPE) && !CurrentTab().CancelGesture())
     {
         // Escape clears the nearest state first: selection or placement, the panel, then the editor.
         const bool selectedNotes = !state_->SelectedNoteIds().empty() || state_->NoteSelectionRange().has_value();
@@ -262,6 +263,8 @@ bool EditorView::UpdateKeyboard(const InputState &input)
     }
     if (!controlDown && !altDown)
         CurrentTab().UpdateKeys(input);
+    if (altDown && !controlDown)
+        CurrentTab().UpdateAltKeys(input);
     if (input.WasKeyPressed(VK_LEFT) && state_->ReportRefusal(state_->Seek(state_->TimeMilliseconds() - 1)))
         return false;
     if (input.WasKeyPressed(VK_RIGHT) && state_->ReportRefusal(state_->Seek(state_->TimeMilliseconds() + 1)))
@@ -281,7 +284,9 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     // A new press on a control of the shell (a footer button, the timeline, a tab) is that control's. A drag that began
     // below keeps going over the shell, so its release ends it.
     const bool pressed = input.WasMouseButtonPressed(MouseButton::Left) || input.WasMouseButtonPressed(MouseButton::Right);
-    if (pressed && PointerOnShell())
+    // A right press the tab takes over its own controls (an effect row's menu) reaches it.
+    const bool tabRightPress = input.WasMouseButtonPressed(MouseButton::Right) && CurrentTab().TakesRightPress(*point);
+    if (pressed && !tabRightPress && PointerOnShell())
         return;
     // The Find/Replace dialog is modal: its lanes take presses and drags, then its buttons.
     if (findOpen_)

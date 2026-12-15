@@ -1,5 +1,6 @@
 #pragma once
 #include "App/OptionSettings.h"
+#include "EditorRowOrderSetting.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiTheme.h"
 #include "GameFlow/GameplayLaunchStore.h"
@@ -15,11 +16,11 @@ class EditorScene final : public PhantomCore::GameScene
   public:
     // request is read only here: the launch and its validated document are taken on construction.
     // analysis: the game client's audio analysis worker, skin and theme its skin selection and UI theme, options its
-    // settings (all outlive every Scene).
+    // settings (all outlive every Scene). The editor saves its rows' order to options when the player changes it.
     EditorScene(PhantomCore::ScreenVisual2DManager &visuals,
                 GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                 TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
-                const OptionSettings &options);
+                OptionSettings &options);
     ~EditorScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void Update(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes) override;
@@ -37,4 +38,5 @@ class EditorScene final : public PhantomCore::GameScene
     // Volume changes saved while editing (Alt+wheel) reach the playback; it started with the launch request's.
     PhantomCore::Borrowed<const OptionSettings> options_; // The game client's (see the constructor).
     AudioVolumes appliedVolumes_;
+    EditorRowOrderSetting rowOrder_;
 };

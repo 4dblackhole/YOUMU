@@ -7,10 +7,12 @@ using namespace PhantomCore;
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
                          GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                          TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
-                         const OptionSettings &options)
+                         OptionSettings &options)
     : workspace_(skin, request.Snapshot(), nullptr, request.TakeValidatedDocument()), analysis_(analysis),
-      view_(visuals, workspace_, texts, skin, theme), options_(options), appliedVolumes_(workspace_.StartVolumes())
+      view_(visuals, workspace_, texts, skin, theme), options_(options), appliedVolumes_(workspace_.StartVolumes()),
+      rowOrder_(options, texts)
 {
+    rowOrder_.Open(workspace_);
 }
 EditorScene::~EditorScene() = default;
 void EditorScene::Initialize(const EngineServices &services)
@@ -41,6 +43,7 @@ void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)
         workspace_.SetVolumes(appliedVolumes_);
     }
     workspace_.UpdatePlayback();
+    rowOrder_.Save(workspace_);
 }
 void EditorScene::OnResize(std::uint32_t, std::uint32_t)
 {

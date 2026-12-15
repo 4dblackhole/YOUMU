@@ -36,6 +36,12 @@ class EditorComposeTab final : public EditorFormTab
     void BuildFailed() noexcept override;
     void Build() override;
     void UpdateKeys(const PhantomCore::InputState &input) override;
+    // Alt+↑/↓ moves the chosen effect row up or down.
+    void UpdateAltKeys(const PhantomCore::InputState &input) override;
+    // Escape ends a row being moved; the order stays.
+    [[nodiscard]] bool CancelGesture() noexcept override;
+    // A right press on an effect row's head opens its menu at the release.
+    [[nodiscard]] bool TakesRightPress(PhantomCore::Point point) const override;
     void UpdateTypingKeys(const PhantomCore::InputState &input) override;
     void Wheel(int direction, std::optional<PhantomCore::Point> point, bool control) override;
     bool UpdatePointer(const PhantomCore::InputState &input, PhantomCore::Point point) override;
@@ -62,6 +68,23 @@ class EditorComposeTab final : public EditorFormTab
     // The tool rows' controls and the heads, declared once (again after a skin change).
     void Declare();
     void DeclareTools();
+    // The heads in the workspace's row order, and the moved row's ghost and drop line over them.
+    void DeclareHeads();
+    // An effect row's order: its head's grip drags it (UpdateRowDrag), a right press on its head lists Up, Down and
+    // Reset (released over the same head), Alt+↑/↓ moves the chosen one. Moving shows the row's ghost under the pointer
+    // and a gold line where it would go; releasing outside the heads, Escape, another view or tab, or Shutdown cancel.
+    [[nodiscard]] bool UpdateRowDrag(const PhantomCore::InputState &input, PhantomCore::Point point);
+    [[nodiscard]] bool UpdateRowMenu(const PhantomCore::InputState &input, PhantomCore::Point point);
+    // The index from the top of the effect row head under point; none off the heads.
+    [[nodiscard]] std::optional<std::size_t> HeadAt(PhantomCore::Point point) const;
+    void OpenRowMenu(EditorPanel row, PhantomCore::Rect head);
+    // Opens a popup menu below at, from the form's anchor placed there; 0 when it could not open.
+    PhantomCore::OverlayId OpenMenuBelow(EditorForm::Id anchor, PhantomCore::Rect at,
+                                         const std::vector<PhantomCore::PopupMenuItem> &items);
+    void ChooseRowMenuItem(EditorPanel row, std::size_t item);
+    void CloseRowMenu() noexcept;
+    void CancelRowDrag() noexcept;
+    [[nodiscard]] IComposeChannel &ChannelOf(EditorPanel row) const;
     void ForgetAll() noexcept;
     // The surfaces' clips and Preview's place for the current view.
     void PlaceParts();
@@ -106,7 +129,7 @@ class EditorComposeTab final : public EditorFormTab
 
     struct Tools
     {
-        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor, zoomIn, zoomOut;
+        EditorForm::Id beatCaption, division, prefix, customDivision, lineBreak, menuAnchor, zoomIn, zoomOut, rowMenuAnchor;
     };
     Tools tools_{};
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
@@ -142,6 +165,34 @@ class EditorComposeTab final : public EditorFormTab
     std::optional<ToolMenu> toolMenu_;
     // The tool group a right press began over; its release over the same group opens the menu.
     std::optional<std::size_t> rightPressGroup_;
+    // A row's head pressed on its grip: the row and where the press was; moving once it went past DragThreshold.
+    struct RowDrag
+    {
+        EditorPanel row{};
+        float startY{};
+        bool moving{};
+    };
+    std::optional<RowDrag> rowDrag_;
+    // On the heads' form: the moved row's ghost (its edge, fill and caption) and the drop line.
+    struct RowGhost
+    {
+        EditorForm::Id edge, fill, caption;
+    };
+    RowGhost rowGhost_{};
+    EditorForm::Id dropLine_{};
+    // Shows the ghost at rect with row's caption, or hides it with the drop line.
+    void ShowRowGhost(EditorPanel row, PhantomCore::Rect at);
+    void HideRowMarks() noexcept;
+    // The order the heads were declared in; another order declares them again.
+    EditorRowOrder headsOrder_;
+    // The open row menu: its row and its overlay; and the row a right press began over.
+    struct RowMenu
+    {
+        EditorPanel row{};
+        PhantomCore::OverlayId overlay{};
+    };
+    std::optional<RowMenu> rowMenu_;
+    std::optional<EditorPanel> rightPressRow_;
     // A press that moves the score's view: on the strip's rail (grab: from the thumb's top to the pointer) or an Alt
     // press on the score (moved: past DragThreshold).
     struct ScoreDrag

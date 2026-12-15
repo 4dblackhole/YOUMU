@@ -14,6 +14,7 @@
 #include "EditorModeTests.h"
 #include "EditorPlaybackTests.h"
 #include "EditorSavedBandTests.h"
+#include "EditorScene/EditorRowOrderSetting.h"
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/EditorTimeAxis.h"
@@ -1549,6 +1550,238 @@ namespace
         std::cout << "Editor drag over the shell passed." << std::endl;
     }
 
+    // The effect rows' order (L7): a head's grip drags its row to the gap the gold line shows, the others move only on
+    // the drop; Escape, a release away from the heads or away from the window, another view, another tab and Shutdown
+    // cancel. A right press on a head lists Up, Down and Reset; Alt+Up and Alt+Down move the chosen row. The order saves
+    // to Option.ini once and the next editor opens with it; a save that fails shows in the status line.
+    void TestRowOrder(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                      AudioSystem &audio, const TextCatalog &texts, const BuiltInAssets &assets)
+    {
+        namespace layout = editor_layout;
+        using P = EditorPanel;
+        const auto frame = [&] { return view.Update({0, 0, 1, input, audio, {}}); };
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        state.SetRowOrder(EditorRowOrder{});
+        view.Build();
+        const auto &places = view.Places();
+        const Rect first = places.EffectHead(0);
+        const auto px = [](const float value) { return static_cast<int>(value * 1.5F); };
+        const float gripX = first.x + layout::HeadGripWidth * .5F, captionX = first.x + 60;
+        const auto rowY = [&](const std::size_t index) { return first.y + first.height * (static_cast<float>(index) + .5F); };
+        const auto gapY = [&](const std::size_t gap) { return first.y + first.height * static_cast<float>(gap); };
+        const auto order = [&] {
+            std::vector<P> rows;
+            for (std::size_t index = 0; index < layout::EffectRows.size(); ++index)
+                rows.push_back(state.RowAt(index));
+            return rows;
+        };
+        const std::vector<P> defaults(layout::EffectRows.begin(), layout::EffectRows.end());
+        // The moved row's ghost (its edge first) and the drop line: the heads form's last four controls.
+        Visual2DNode *heads = FindNode(canvas.Root(), "Compose.Heads");
+        const auto marks = [&]() -> std::pair<const Visual2DNode *, const Visual2DNode *> {
+            heads = FindNode(canvas.Root(), "Compose.Heads");
+            const auto &children = heads->Children();
+            return {children[children.size() - 4].get(), children.back().get()};
+        };
+        const auto lineTop = [&] { return 360 - marks().second->BoundsInCanvas().y - marks().second->BoundsInCanvas().height; };
+        Check(heads != nullptr && !marks().first->IsVisible() && !marks().second->IsVisible(),
+              "The ghost and the drop line hide while no row moves.");
+        // A grip press at row from, held at y, then (drop) let go there.
+        const auto press = [&](const std::size_t from) {
+            InputStateTestAccess::Click(input, px(gripX), px(rowY(from)));
+            static_cast<void>(frame());
+        };
+        const auto hold = [&](const float x, const float y) {
+            InputStateTestAccess::Hold(input, px(x), px(y));
+            static_cast<void>(frame());
+        };
+        const auto release = [&](const float x, const float y) {
+            InputStateTestAccess::Release(input, px(x), px(y));
+            static_cast<void>(frame());
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(frame());
+            view.Build();
+        };
+
+        // Zones from the bottom to the top: below the threshold nothing shows; past it the ghost follows and the gold
+        // line marks gap 0; the drop puts Zones first and the heads follow.
+        press(5);
+        hold(gripX, rowY(5) - layout::DragThreshold + 1);
+        Check(!marks().first->IsVisible(), "A grip press that moved less than the threshold shows no ghost.");
+        hold(gripX, gapY(0) + 2);
+        Check(marks().first->IsVisible() && marks().second->IsVisible() && std::abs(lineTop() - gapY(0) + 1) < .5F,
+              "Past the threshold the ghost follows and the gold line marks the gap above the first row.");
+        Check(order() == defaults, "The other rows move only on the drop.");
+        release(gripX, gapY(0) + 2);
+        Check(order() == std::vector<P>{P::Zones, P::Timing, P::ScrollSpeed, P::Volume, P::AudioEffects, P::HitSounds},
+              "The drop puts Zones first.");
+        Check(!marks().first->IsVisible() && !marks().second->IsVisible(), "The drop hides the ghost and the line.");
+        PressAt(canvas, view, input, audio, {captionX - 640, 360 - rowY(0)});
+        Check(state.Row() == P::Zones, "The first head is Zones now.");
+        PressAt(canvas, view, input, audio, {gripX - 640, 360 - rowY(1)});
+        Check(state.Row() == P::Zones, "A grip press without a move chooses nothing.");
+        // Dropped on its own gaps, a row stays.
+        for (const std::size_t gap : {1, 2})
+        {
+            press(1);
+            hold(gripX, gapY(gap) + 2);
+            release(gripX, gapY(gap) + 2);
+        }
+        Check(order()[1] == P::Timing, "A row dropped next to itself stays.");
+
+        const auto cancels = [&](const std::string &how, const std::function<void()> &cancel) {
+            const auto before = order();
+            press(0);
+            hold(gripX, gapY(4) + 2);
+            cancel();
+            release(gripX, gapY(4) + 2);
+            Check(order() == before && !marks().first->IsVisible() && !marks().second->IsVisible(), (how + " cancels.").c_str());
+        };
+        cancels("Escape", [&] {
+            InputStateTestAccess::Hold(input, px(gripX), px(gapY(4) + 2));
+            InputStateTestAccess::Hold(input, static_cast<std::uint16_t>(VK_ESCAPE));
+            Check(!frame() && !state.Panel(), "Escape ends the drag only: the editor stays.");
+        });
+        cancels("A release away from the heads", [&] {
+            hold(places.heads.x + places.heads.width + 80, gapY(4));
+            Check(!marks().second->IsVisible(), "Away from the heads the gold line hides.");
+            release(places.heads.x + places.heads.width + 80, gapY(4));
+        });
+        cancels("A release missed away from the window", [&] {
+            InputStateTestAccess::Reset(input);
+            InputStateTestAccess::Move(input, px(gripX), px(gapY(4) + 2));
+            static_cast<void>(frame());
+        });
+        cancels("Another view", [&] {
+            state.SetRealtime(false);
+            view.Build();
+            state.SetRealtime(true);
+            view.Build();
+        });
+        cancels("Another tab", [&] {
+            state.SelectTab(EditorTab::Audio);
+            view.Build();
+            state.SelectTab(EditorTab::Compose);
+            view.Build();
+        });
+
+        // The head's menu at the release over the same head: Up, Down, Reset.
+        const auto menu = [&](const std::size_t index) {
+            InputStateTestAccess::RightClick(input, px(captionX), px(rowY(index)));
+            static_cast<void>(frame());
+            InputStateTestAccess::RightRelease(input, px(captionX), px(rowY(index)));
+            static_cast<void>(frame());
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(frame());
+        };
+        const auto choose = [&](const std::string_view key) {
+            Visual2DNode *list = OpenPopupList(canvas.Root());
+            Check(list != nullptr && canvas.Overlays().OpenCount() == 1, "A right press on a head lists its moves.");
+            if (list == nullptr)
+                return;
+            const auto rows = RowsOf(*list);
+            const std::wstring caption(texts.Get(key));
+            Check(rows.byCaption.contains(caption), "The row menu has its item.");
+            if (rows.byCaption.contains(caption))
+                PressNode(canvas, view, input, audio, *rows.byCaption.at(caption));
+            view.Build();
+        };
+        const auto revision = state.Document().Revision();
+        menu(2);
+        choose("Editor.rowUp");
+        Check(order()[1] == P::ScrollSpeed && canvas.Overlays().OpenCount() == 0, "Up moves the row up and closes.");
+        menu(1);
+        choose("Editor.rowDown");
+        Check(order()[2] == P::ScrollSpeed, "Down moves it back.");
+        menu(0);
+        choose("Editor.rowUp");
+        Check(order()[0] == P::Zones && canvas.Overlays().OpenCount() == 1, "Up on the first row cannot be chosen.");
+        InputStateTestAccess::EditKey(input, VK_ESCAPE);
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        InputStateTestAccess::RightClick(input, px(captionX), px(rowY(0)));
+        static_cast<void>(frame());
+        InputStateTestAccess::RightRelease(input, px(captionX), px(rowY(3)));
+        static_cast<void>(frame());
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        Check(canvas.Overlays().OpenCount() == 0, "A right press let go over another head opens nothing.");
+        menu(3);
+        choose("Editor.rowReset");
+        Check(order() == defaults && state.Document().Revision() == revision, "Reset gives the default order; the chart stays.");
+
+        // Alt+Up and Alt+Down move the chosen row, and stop at the ends.
+        state.ChooseRow(P::Volume);
+        const auto alt = [&](const std::uint16_t key) {
+            InputStateTestAccess::Chord(input, VK_LMENU, key);
+            static_cast<void>(frame());
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(frame());
+            view.Build();
+        };
+        alt(VK_UP);
+        Check(state.RowIndex(P::Volume) == 1 && state.Row() == P::Volume, "Alt+Up moves the chosen row up.");
+        alt(VK_UP);
+        alt(VK_UP);
+        Check(state.RowIndex(P::Volume) == 0, "Alt+Up stops at the top.");
+        for (int step = 0; step < 7; ++step)
+            alt(VK_DOWN);
+        Check(state.RowIndex(P::Volume) == 5, "Alt+Down stops at the bottom.");
+
+        // Saved once and opened again; a save that fails says so.
+        const ScopedTestFolder folder(std::filesystem::absolute("build/fixtures"), L"EditorRowOrder");
+        const auto path = folder.Path() / L"Option.ini";
+        {
+            OptionSettings options(path, assets);
+            EditorRowOrderSetting setting(options, texts);
+            const EditorRowOrder moved = state.RowOrder();
+            setting.Open(state);
+            Check(state.RowOrder() == EditorRowOrder{}, "A new Option.ini opens the default order.");
+            state.SetRowOrder(moved);
+            setting.Save(state);
+            OptionSettings reloaded(path, assets);
+            Check(!reloaded.Load() && reloaded.Values().editor.rowOrder == moved, "The moved order is saved.");
+            state.SetRowOrder(EditorRowOrder{});
+            EditorRowOrderSetting reopened(reloaded, texts);
+            reopened.Open(state);
+            Check(state.RowOrder() == moved, "The next editor opens with the saved order.");
+            OptionSettings unavailable(folder.Path() / "missing" / "Option.ini", assets);
+            EditorRowOrderSetting failing(unavailable, texts);
+            state.SetStatus("");
+            failing.Save(state);
+            Check(!state.Status().empty(), "A save that fails shows in the status line.");
+        }
+
+        // A short stress: 300 moves and drops keep the heads' node count and stay quick.
+        state.SetRowOrder(EditorRowOrder{});
+        view.Build();
+        const std::size_t nodes = NodeCount(canvas.Root());
+        const auto started = std::chrono::steady_clock::now();
+        for (int step = 0; step < 100; ++step)
+        {
+            alt(step % 2 == 0 ? VK_DOWN : VK_UP);
+            press(static_cast<std::size_t>(step % 6));
+            hold(gripX, gapY(static_cast<std::size_t>((step * 5) % 7)) + 2);
+            release(gripX, gapY(static_cast<std::size_t>((step * 5) % 7)) + 2);
+            menu(static_cast<std::size_t>(step % 6));
+            InputStateTestAccess::EditKey(input, VK_ESCAPE);
+            static_cast<void>(frame());
+        }
+        const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        InputStateTestAccess::Reset(input);
+        static_cast<void>(frame());
+        view.Build();
+        Check(NodeCount(canvas.Root()) == nodes && canvas.Overlays().OpenCount() == 0,
+              "Moving rows again and again keeps the node count.");
+        state.SetRowOrder(EditorRowOrder{});
+        state.SetStatus("");
+        view.Build();
+        std::cout << std::format("Editor row order passed ({:.2f} s for 100 moves, drops and menus).", seconds) << std::endl;
+    }
+
     // Bundle rows (L5), Speed and Zones: a line per kind, one of them the target. A press on another line's empty place
     // only makes it the target; a press on the target's adds a change of its kind at that Beat tick and selects it; +
     // adds the target's kind; choosing a change (its tick on the strip) makes its line the target; Overall is never the
@@ -2499,6 +2732,7 @@ int main(int argc, char** argv)
         Accept(state.SetPlaybackRate(1));
         TestEffectRows(*canvas, view, state, input, audio, texts);
         TestBundleRows(*canvas, view, state, input, audio, texts);
+        TestRowOrder(*canvas, view, state, input, audio, texts, assets);
         TestNoteInspector(*canvas, view, state, input, audio, texts);
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {
@@ -2613,8 +2847,18 @@ int main(int argc, char** argv)
         Check(hasText(L"−") && hasText(L"+") && hasText(L"Spacing"),
               "Realtime view must expose the note spacing buttons and current spacing.");
         Check(hasText(L"50%"), "Realtime view must expose the note spacing buttons and current spacing.");
+        {
+            // The window closes while a row is being moved: the drag ends with the view and the order stays.
+            const Rect head = view.Places().EffectHead(0);
+            const int gripX = static_cast<int>((head.x + editor_layout::HeadGripWidth * .5F) * 1.5F);
+            InputStateTestAccess::Click(input, gripX, static_cast<int>((head.y + head.height * .5F) * 1.5F));
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+            InputStateTestAccess::Hold(input, gripX, static_cast<int>((head.y + head.height * 4) * 1.5F));
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        }
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Editor Canvas survived shutdown");
+        Check(state.RowOrder() == EditorRowOrder{}, "Closing during a row's move keeps the order.");
         state.SetRealtime(false);
         TestAudioOffsetField(state, meshes, textRendering, audio, texts);
         TestSpectrumTextures(state, meshes, textRendering, audio, texts, [&] {
