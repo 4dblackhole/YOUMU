@@ -63,11 +63,11 @@ class RecentStatistics final
     // Holds busy_ for one scope when Enter got it.
     class Hold;
 
-    mutable std::atomic_flag busy_;
+    mutable std::atomic_flag busy_; // style-allow(mutable): the lock a const reader (crash handler, stall watch) takes.
     std::array<StatisticsSample, Capacity> samples_{};
     // WriteToLog copies the samples here: a handler that runs on a nearly exhausted stack still has room.
     // Two threads ending the run at once would only interleave their lines.
-    mutable std::array<StatisticsSample, Capacity> logCopy_{};
+    mutable std::array<StatisticsSample, Capacity> logCopy_{}; // style-allow(mutable): WriteToLog's scratch copy, off the handler's stack.
     std::size_t next_{};
     std::size_t count_{};
 
