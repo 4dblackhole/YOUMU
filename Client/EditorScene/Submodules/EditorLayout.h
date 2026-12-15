@@ -44,6 +44,11 @@ namespace editor_layout
     inline constexpr float BeatTop = ToolVariantTop + ToolVariantHeight + SidePadding;
     inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96, StripHeight = 12;
     inline constexpr float SplitHit = 4, SplitGripWidth = 80, SplitGripHeight = 4;
+    // An effect row's head starts with the grip that moves the row.
+    inline constexpr float HeadGripWidth = 16;
+    // A press that moves this far is a drag (the score's Alt+drag, an effect row's grip), as the selection drag counts
+    // it.
+    inline constexpr float DragThreshold = 4;
     // The lane from its top: the long notes' captions, the notes, the music's waveform.
     inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;
     inline constexpr float LaneNotesHeight = LaneHeight - LaneCaptionHeight - LaneWaveHeight;

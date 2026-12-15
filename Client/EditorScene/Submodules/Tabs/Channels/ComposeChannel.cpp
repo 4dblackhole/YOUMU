@@ -27,6 +27,9 @@ namespace
 {
     // A head: the mark at its left, the caption after it and the value at its right end.
     constexpr float MarkWidth = 4, RuleHeight = 1, CaptionInset = 16, CaptionWidth = 84, ValueInset = 8;
+    // The grip's dots: two columns of three, a step apart, from the grip's left.
+    constexpr float GripDot = 2, GripStep = 4, GripLeft = 5;
+    constexpr int GripColumns = 2, GripRows = 3;
     // A list: the title with + and Delete over the rows, then each row's colour mark and columns.
     constexpr float TitleInset = 12, TitleSize = 12, CellInset = 8, CellSize = 13, KindMark = 4;
     constexpr float AddWidth = 24, AddSize = 16, RemoveWidth = 56, HeadButtonHeight = 18, HeadButtonInset = 4;
@@ -42,8 +45,16 @@ void ComposeChannel::DeclareHead(EditorForm &heads, const Rect row)
 {
     const auto &looks = view_.Theme().Compose();
     shownChosen_.reset();
-    head_.row = heads.Button(row, L"", looks.headRow, [channel = channel_](const EditorActionContext &context)
+    // The grip is not part of the button: a press on it moves the row (EditorComposeTab).
+    head_.row = heads.Button({row.x + layout::HeadGripWidth, row.y, row.width - layout::HeadGripWidth, row.height}, L"",
+                             looks.headRow, [channel = channel_](const EditorActionContext &context)
                              { context.state.ChooseRow(channel); });
+    const float gripTop = row.y + (row.height - GripStep * (GripRows - 1) - GripDot) * .5F;
+    for (int column = 0; column < GripColumns; ++column)
+        for (int dot = 0; dot < GripRows; ++dot)
+            static_cast<void>(heads.Box({row.x + GripLeft + GripStep * static_cast<float>(column),
+                                         gripTop + GripStep * static_cast<float>(dot), GripDot, GripDot},
+                                        looks.headGrip));
     head_.mark = heads.Box({row.x, row.y, MarkWidth, row.height}, looks.headMark);
     head_.caption = heads.Label({row.x + CaptionInset, row.y, CaptionWidth, row.height}, L"", looks.headCaption);
     const float valueX = row.x + CaptionInset + CaptionWidth;

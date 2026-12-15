@@ -98,6 +98,8 @@
     <ClInclude Include="Audio\AudioEffectValues.h"><Filter>Audio</Filter></ClInclude>
     <ClCompile Include="EditorScene\EditorScene.cpp"><Filter>EditorScene</Filter></ClCompile>
     <ClInclude Include="EditorScene\EditorScene.h"><Filter>EditorScene</Filter></ClInclude>
+    <ClCompile Include="EditorScene\EditorLayoutSetting.cpp"><Filter>EditorScene</Filter></ClCompile>
+    <ClInclude Include="EditorScene\EditorLayoutSetting.h"><Filter>EditorScene</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorAnalysisController.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorAnalysisController.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorSpectrumCache.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
@@ -123,6 +125,7 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorPreviewPane.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\EditorPreviewPlay.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeRowOrder.cpp"><Filter>EditorScene\Submodules\Tabs</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\EditorChangeMarks.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp"><Filter>EditorScene\Submodules\Tabs\Channels</Filter></ClCompile>

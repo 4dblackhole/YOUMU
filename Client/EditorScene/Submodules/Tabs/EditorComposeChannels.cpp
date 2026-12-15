@@ -39,8 +39,9 @@ void EditorComposeTab::DrawStrip(const EditorTimeAxis &axis)
     const auto &timeline = state_->Document().Timeline();
     for (std::size_t index = channels_.size(); index-- > 0;)
     {
-        IComposeChannel &channel = *channels_[index];
-        const bool open = state_->Panel() == layout::EffectRows[index];
+        const EditorPanel row = state_->RowAt(index);
+        IComposeChannel &channel = ChannelOf(row);
+        const bool open = state_->Panel() == row;
         for (const auto &change : channel.Entries())
         {
             const float x = std::round(axis.X(timeline.Compile(change.at)));

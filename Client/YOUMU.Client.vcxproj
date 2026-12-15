@@ -216,7 +216,9 @@
     <ClInclude Include="Audio\ContinuingMusic.h" />
     <ClInclude Include="Audio\AudioEffectValues.h" />
     <ClCompile Include="EditorScene\EditorScene.cpp" />
+    <ClCompile Include="EditorScene\EditorLayoutSetting.cpp" />
     <ClInclude Include="EditorScene\EditorScene.h" />
+    <ClInclude Include="EditorScene\EditorLayoutSetting.h" />
     <ClCompile Include="EditorScene\Submodules\EditorAnalysisController.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorAnalysisController.h" />
     <ClCompile Include="EditorScene\Submodules\EditorSpectrumCache.cpp" />
@@ -240,6 +242,7 @@
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorPreviewPane.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorPreviewPlay.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeChannels.cpp" />
+    <ClCompile Include="EditorScene\Submodules\Tabs\EditorComposeRowOrder.cpp" />
     <ClCompile Include="EditorScene\Submodules\ComposeAutomationTrack.cpp" />
     <ClCompile Include="EditorScene\Submodules\EditorChangeMarks.cpp" />
     <ClCompile Include="EditorScene\Submodules\Tabs\Channels\ComposeChannel.cpp" />

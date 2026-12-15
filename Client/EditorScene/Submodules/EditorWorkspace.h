@@ -193,6 +193,16 @@ class EditorWorkspace final : public IEditorContext
     // Chooses the effect row whose graph and list show. An effect row the Inspector had passes to it; the notes keep
     // the Inspector, and Copy, Paste and Delete.
     void ChooseRow(EditorPanel row);
+    // The effect rows' order from the top, the player's ([Editor] RowOrder in Option.ini; the scene reads it in and
+    // saves what changes): the heads' order, and the strip draws a higher row over a lower one. Each change raises
+    // Layout.
+    [[nodiscard]] const EditorRowOrder &RowOrder() const noexcept { return rowOrder_; }
+    void SetRowOrder(const EditorRowOrder &order);
+    // The effect row at index from the top, and a row's index.
+    [[nodiscard]] EditorPanel RowAt(std::size_t index) const noexcept;
+    [[nodiscard]] std::size_t RowIndex(EditorPanel row) const noexcept;
+    // Puts row at index from the top (clamped), the others keeping their order; false when nothing moved.
+    bool MoveRow(EditorPanel row, std::size_t index);
     // The effect row the Inspector edits: the open one while a change of its list is selected; none while it edits
     // the notes.
     [[nodiscard]] std::optional<EditorPanel> InspectedRow() const noexcept
@@ -404,6 +414,7 @@ class EditorWorkspace final : public IEditorContext
     EditorTab tab_{EditorTab::Compose};
     std::optional<EditorPanel> panel_;
     EditorPanel row_{EditorPanel::Timing};
+    EditorRowOrder rowOrder_;
     bool rebuild_{true};
     std::string status_;
     // The last failure ReportAutomationError showed; the same text is not shown again.
