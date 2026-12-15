@@ -4,6 +4,7 @@
 #include "Automation/InterpolationExpression.h"
 #include "Catalog/SongCatalog.h"
 #include "Editing/ChartEditor.h"
+#include "Parsing/ChartParser.h"
 #include "EditorMenuTests.h"
 #include "DrawPacketQueries.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
@@ -1548,6 +1549,136 @@ namespace
         std::cout << "Editor drag over the shell passed." << std::endl;
     }
 
+    // Bundle rows (L5), Speed and Zones: a line per kind, one of them the target. A press on another line's empty place
+    // only makes it the target; a press on the target's adds a change of its kind at that Beat tick and selects it; +
+    // adds the target's kind; choosing a change (its tick on the strip) makes its line the target; Overall is never the
+    // target. The kinds read Scroll and Note on screen and stay Whole and Separate in the YME.
+    void TestBundleRows(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
+                        AudioSystem &audio, const TextCatalog &texts)
+    {
+        namespace layout = editor_layout;
+        state.SelectTab(EditorTab::Compose);
+        state.SetRealtime(true);
+        state.ClosePanel();
+        Accept(state.SetDivision(16));
+        Accept(state.Seek(0));
+        view.Build();
+        const auto &places = view.Places();
+        const auto pressAt = [&](const float x, const float y) { PressAt(canvas, view, input, audio, {x - 640, 360 - y}); };
+        const auto pressHead = [&](const EditorPanel row) {
+            const auto index = std::ranges::find(layout::EffectRows, row) - layout::EffectRows.begin();
+            const Rect head = places.EffectHead(static_cast<std::size_t>(index));
+            pressAt(head.x + 40, head.y + head.height * .5F);
+        };
+        const auto axis = EditorTimeAxis::Realtime(state.Document().Timeline(), state.Score().realtimeZoom,
+                                                   view.Areas().judgeX, state.TimeMilliseconds());
+        const auto xOf = [&](const MusicalPosition at) { return axis.X(state.Document().Timeline().Compile(at)); };
+        const Rect &graph = places.graph;
+        const auto lineY = [&](const std::size_t line) { return graph.y + graph.height * (static_cast<float>(line) + .5F) / 3; };
+        const auto &commands = state.Document().Effects().commands;
+        const auto count = [&](const EffectCommandType type) {
+            return std::ranges::count_if(commands, [type](const EffectCommand &command) { return command.Type() == type; });
+        };
+        const auto added = [&](const EffectCommandType type, const MusicalPosition at) {
+            return std::ranges::any_of(commands, [&](const EffectCommand &command) {
+                return command.Type() == type && command.position == at;
+            });
+        };
+
+        pressHead(EditorPanel::ScrollSpeed);
+        Check(state.Row() == EditorPanel::ScrollSpeed, "The Speed head chooses the Speed row.");
+        const auto total = commands.size();
+        const auto notes = count(EffectCommandType::NoteSpeed), scrolls = count(EffectCommandType::ScrollSpeed);
+        const MusicalPosition noteAt{1, {1, 2}}, scrollAt{1, {3, 4}};
+        // Note is not the target yet: the first press only makes it the target.
+        pressAt(xOf(noteAt), lineY(1));
+        Check(commands.size() == total, "A press on another line's empty place only makes it the target.");
+        pressAt(xOf(noteAt), lineY(1));
+        Check(count(EffectCommandType::NoteSpeed) == notes + 1 && added(EffectCommandType::NoteSpeed, noteAt),
+              "A press on the target line adds a change of its kind at that Beat tick.");
+        Check(state.ListAnchor().has_value() && commands[*state.ListAnchor()].Type() == EffectCommandType::NoteSpeed,
+              "The added change is selected.");
+        // Overall is a place only: a press there changes nothing and + still adds Note.
+        pressAt(xOf({2, {}}), lineY(2));
+        Check(commands.size() == total + 1, "A press on Overall adds nothing.");
+        Accept(state.Seek(state.Document().Timeline().Compile({2, {1, 4}}).count() / 1000.0));
+        view.Build();
+        const Rect &list = places.list;
+        const float headY = list.y + layout::ListHeaderHeight * .5F;
+        const auto pressAdd = [&] { pressAt(list.x + list.width - 4 - 56 - 12, headY); };
+        pressAdd();
+        Check(count(EffectCommandType::NoteSpeed) == notes + 2, "+ adds the target's kind.");
+        Accept(state.Seek(0));
+        view.Build();
+        // Scroll: once to make it the target, once to add.
+        pressAt(xOf(scrollAt), lineY(0));
+        Check(count(EffectCommandType::ScrollSpeed) == scrolls, "The first press on Scroll only makes it the target.");
+        pressAt(xOf(scrollAt), lineY(0));
+        Check(added(EffectCommandType::ScrollSpeed, scrollAt), "The second adds a Scroll change there.");
+        // Choosing the Note change by its tick on the strip makes Note the target again: + adds Note.
+        pressAt(xOf(noteAt), places.strip.y + places.strip.height * .5F);
+        Check(state.ListAnchor().has_value() && commands[*state.ListAnchor()].Type() == EffectCommandType::NoteSpeed,
+              "The strip's tick selects the Note change.");
+        Accept(state.Seek(state.Document().Timeline().Compile({2, {3, 4}}).count() / 1000.0));
+        view.Build();
+        const auto notesNow = count(EffectCommandType::NoteSpeed);
+        pressAdd();
+        Check(count(EffectCommandType::NoteSpeed) == notesNow + 1, "Choosing a change makes its line the target.");
+
+        // Zones: Highlight becomes the target, then its press adds On where it is off.
+        Accept(state.Seek(0));
+        pressHead(EditorPanel::Zones);
+        view.Build();
+        const MusicalPosition highlightAt{1, {1, 4}};
+        const auto highlights = count(EffectCommandType::Highlight);
+        pressAt(xOf(highlightAt), lineY(1));
+        Check(count(EffectCommandType::Highlight) == highlights, "The first press on Highlight only makes it the target.");
+        pressAt(xOf(highlightAt), lineY(1));
+        const auto highlight = std::ranges::find_if(commands, [&](const EffectCommand &command) {
+            return command.Type() == EffectCommandType::Highlight && command.position == highlightAt;
+        });
+        Check(highlight != commands.end() && highlight->beginValue >= .5, "The Highlight line adds On where it is off.");
+
+        // Short stress: 200 presses moving the target between Syncopation and Bar lines add nothing and make no nodes.
+        const std::size_t nodes = NodeCount(canvas.Root()), zoneTotal = commands.size();
+        const auto swing = std::chrono::steady_clock::now();
+        for (int press = 0; press < 200; ++press)
+            pressAt(xOf({2, {1, 2}}), lineY(press % 2 == 0 ? 0 : 2));
+        const auto swingMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - swing).count();
+        Check(commands.size() == zoneTotal && NodeCount(canvas.Root()) == nodes,
+              "Moving the target adds no change and no node.");
+
+        // On screen Scroll and Note; in the YME Whole and Separate, read back as the same kinds.
+        const auto &kinds = Editor(texts).effectTypes;
+        Check(kinds[3] == L"Scroll" && kinds[2] == L"Note", "The speed kinds read Scroll and Note.");
+        const std::string yme = ChartEditor::WriteEffects(state.Document().Effects());
+        Check(yme.find("#ScrollSpeed Whole") != std::string::npos && yme.find("#ScrollSpeed Separate") != std::string::npos,
+              "The YME keeps the kind names Whole and Separate.");
+        const auto parsed = ChartParser{}.ParseEffect(yme);
+        Check(parsed.Succeeded() && parsed.document.commands.size() == commands.size(), "The YME reads back.");
+        // The YME groups changes by section: compare the kinds and places as sets.
+        const auto kindsAndPlaces = [](const std::vector<EffectCommand> &all) {
+            std::vector<std::pair<int, std::string>> keys;
+            for (const auto &command : all)
+                keys.emplace_back(static_cast<int>(command.Type()),
+                                  std::to_string(command.position.measure) + ":" + Fraction(command.position.fraction));
+            std::ranges::sort(keys);
+            return keys;
+        };
+        Check(kindsAndPlaces(parsed.document.commands) == kindsAndPlaces(commands),
+              "Each change keeps its kind and place over the YME.");
+        // The five changes this test added go again.
+        for (int edit = 0; edit < 5; ++edit)
+            state.Undo();
+        Check(commands.size() == total, "Undo takes the added changes back.");
+        state.ClosePanel();
+        pressHead(EditorPanel::Timing);
+        view.Build();
+        std::cout << "Editor bundle rows: target by press, add on the target, +, chosen change, Overall, Zones, texts "
+                     "and YME round trip passed; 200 target presses in "
+                  << swingMs << " ms." << std::endl;
+    }
+
     // The score's strip and Alt+drag in the editor view (L9): the wheel on the strip scrolls a row, a press on the rail
     // brings the thumb's middle there and a drag follows the pointer, Alt+drag moves the view and an Alt tap does not, the
     // zoom buttons step and stop at the ends, Ctrl+wheel zooms; none of them moves the cursor. The strip and the buttons
@@ -2169,7 +2300,7 @@ int main(int argc, char** argv)
         Check(hasText(std::wstring(state.Document().Dirty() ? Editor(texts).saveDirty
                                                             : Editor(texts).save)),
               "Existing footer Save must remain available.");
-        Check(hasText(L"Compose") && hasText(L"Notes") && hasText(L"Scroll speed"),
+        Check(hasText(L"Compose") && hasText(L"Notes") && hasText(L"Speed"),
               "Compose must stack the channel heads without the audio analysis tracks.");
         Check(!hasText(L"Waveform"), "Compose must stack the channel heads without the audio analysis tracks.");
         Accept(state.Seek(state.Document().Notes().front().timing.count() / 1000.0 + 1000));
@@ -2367,6 +2498,7 @@ int main(int argc, char** argv)
         TestComposeToolRow(*canvas, view, state, input, audio);
         Accept(state.SetPlaybackRate(1));
         TestEffectRows(*canvas, view, state, input, audio, texts);
+        TestBundleRows(*canvas, view, state, input, audio, texts);
         TestNoteInspector(*canvas, view, state, input, audio, texts);
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {

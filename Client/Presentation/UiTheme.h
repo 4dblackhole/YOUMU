@@ -126,6 +126,8 @@ class UiTheme final
         // The zones' colours (Syncopation, Highlight, bar lines) and a zone's square while it is off.
         std::array<PhantomCore::Color, 3> zoneColors;
         PhantomCore::Color zoneOff;
+        // A bundle row's lines (Speed, Zones): a line kept for a kind to come, and the target line.
+        PhantomCore::Color bundleOff, bundleTarget;
         // The Inspector: a row's caption, one of a few options, a small switch, Delete, and an Exclude preset that is
         // on.
         PhantomCore::ControlTextStyle panelCaption;
