@@ -67,9 +67,9 @@ void EditorComposeTab::Initialize(Visual2DNode &editorNode)
     heads_.emplace(view_.Theme(), *headsNode_);
     inspector_.emplace(view_.Theme(), *inspectorNode_);
     noteForm_.emplace(*inspector_, view_.Theme(), view_);
-    Visual2DNode &art = inspectorNode_->CreateChild("Compose.Inspector.Art");
-    art.SetZIndex(1);
-    inspectorArt_.Attach(*visuals_, art);
+    inspectorArtNode_ = inspectorNode_->CreateChild("Compose.Inspector.Art");
+    inspectorArtNode_->SetZIndex(1);
+    inspectorArt_.Attach(*visuals_, *inspectorArtNode_);
     // Sized first: a form places its controls from its node's top-left.
     Resize();
     Declare();
@@ -134,6 +134,7 @@ void EditorComposeTab::Shutdown() noexcept
     inspector_.reset();
     inspected_.reset();
     headsNode_.Reset();
+    inspectorArtNode_.Reset();
     inspectorNode_.Reset();
     tools_ = {};
     for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &inspectorArt_})
@@ -153,6 +154,8 @@ void EditorComposeTab::Resize()
         const Size size = FormNode().NodeSize();
         headsNode_->SetBounds({0, 0, size.width, size.height});
         inspectorNode_->SetBounds({0, 0, size.width, size.height});
+        // A surface's node stands at the middle of its space.
+        inspectorArtNode_->SetBounds({size.width * .5F, size.height * .5F, 0, 0});
         for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &inspectorArt_})
             surface->SetSpace({frame_.width, layout::Height}, PixelScale());
         // The Inspector's controls stand at its right edge, which the width moves.
