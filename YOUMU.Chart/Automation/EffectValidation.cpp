@@ -5,16 +5,6 @@
 #include "Timing/MusicalTimeline.h"
 #include <cmath>
 #include <limits>
-#include <stdexcept>
-
-namespace
-{
-    void ThrowIf(const std::optional<EditError> &error)
-    {
-        if (error)
-            throw std::invalid_argument(error->message);
-    }
-} // namespace
 
 std::optional<EditError> CheckEffectValue(EffectCommandType type, double value)
 {
@@ -109,29 +99,4 @@ std::optional<EditError> CheckEffectPositions(const EffectDocument &document, co
             return EditError{"Hit sound change starts outside its measure."};
     }
     return std::nullopt;
-}
-
-void ValidateEffectValue(EffectCommandType type, double value)
-{
-    ThrowIf(CheckEffectValue(type, value));
-}
-
-void ValidateEffectCommand(const EffectCommand &command)
-{
-    ThrowIf(CheckEffectCommand(command));
-}
-
-void ResolveEffectInterpolations(EffectDocument &document)
-{
-    ThrowIf(TryResolveEffectInterpolations(document));
-}
-
-void ValidateEffectDocument(const EffectDocument &document)
-{
-    ThrowIf(CheckEffectDocument(document));
-}
-
-void ValidateEffectPositions(const EffectDocument &document, const MusicalTimeline &timeline)
-{
-    ThrowIf(CheckEffectPositions(document, timeline));
 }
