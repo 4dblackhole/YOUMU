@@ -12,13 +12,14 @@ class SmallNoteKind final : public ITaikoNoteKind
 {
   public:
     explicit constexpr SmallNoteKind(const TaikoAction side) noexcept : side_(side) {}
-    TaikoNoteParts MakeTapNote(const PatternNote &source) const override
+    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
     {
-        return {std::make_unique<TapInputRule>(ActionValue(side_)), MakeTapSoundPolicy(NoteSound(source, side_))};
+        return {std::make_unique<TapInputRule>(ActionValue(side_)),
+                MakeTapSoundPolicy(names, NoteSound(source, side_))};
     }
     std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &,
-                                                   std::vector<Diagnostic> &diagnostics) const override
+                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
+                                                   InternedNameTable &) const override
     {
         return RejectLongNote(head.note, diagnostics);
     }
@@ -48,14 +49,14 @@ class BigNoteKind final : public ITaikoNoteKind
 {
   public:
     explicit constexpr BigNoteKind(const TaikoAction side) noexcept : side_(side) {}
-    TaikoNoteParts MakeTapNote(const PatternNote &source) const override
+    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
     {
         return {std::make_unique<CountedHitInputRule>(ActionValue(side_), 2, JudgementGrade::Good),
-                MakeBigSoundPolicy(NoteSound(source, side_, true), NoteSound(source, side_))};
+                MakeBigSoundPolicy(names, NoteSound(source, side_, true), NoteSound(source, side_))};
     }
     std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &,
-                                                   std::vector<Diagnostic> &diagnostics) const override
+                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
+                                                   InternedNameTable &) const override
     {
         return RejectLongNote(head.note, diagnostics);
     }
@@ -86,13 +87,13 @@ class BigNoteKind final : public ITaikoNoteKind
 class PurpleNoteKind final : public ITaikoNoteKind
 {
   public:
-    TaikoNoteParts MakeTapNote(const PatternNote &source) const override
+    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
     {
         auto policy = std::make_unique<MappedNoteSoundPolicy>();
         for (const TaikoAction inputAction : {TaikoAction::Don, TaikoAction::Kat})
         {
             policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
-                                      .cue = Cue(NoteSound(source, inputAction)),
+                                      .cue = Cue(names, NoteSound(source, inputAction)),
                                       .inputAction = ActionValue(inputAction)});
         }
         return {std::make_unique<SequenceInputRule>(
@@ -101,8 +102,8 @@ class PurpleNoteKind final : public ITaikoNoteKind
                 std::move(policy)};
     }
     std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &,
-                                                   std::vector<Diagnostic> &diagnostics) const override
+                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
+                                                   InternedNameTable &) const override
     {
         return RejectLongNote(head.note, diagnostics);
     }
@@ -126,10 +127,13 @@ class PurpleNoteKind final : public ITaikoNoteKind
 class UnknownNoteKind final : public ITaikoNoteKind
 {
   public:
-    TaikoNoteParts MakeTapNote(const PatternNote &source) const override { return MakeKatTapNote(source); }
+    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
+    {
+        return MakeKatTapNote(source, names);
+    }
     std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &,
-                                                   std::vector<Diagnostic> &diagnostics) const override
+                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
+                                                   InternedNameTable &) const override
     {
         return RejectLongNote(head.note, diagnostics);
     }
@@ -149,10 +153,10 @@ class UnknownNoteKind final : public ITaikoNoteKind
 };
 } // namespace
 
-TaikoNoteParts MakeKatTapNote(const PatternNote &source)
+TaikoNoteParts MakeKatTapNote(const PatternNote &source, InternedNameTable &names)
 {
     return {std::make_unique<TapInputRule>(ActionValue(TaikoAction::Kat)),
-            MakeTapSoundPolicy(NoteSound(source, TaikoAction::Kat))};
+            MakeTapSoundPolicy(names, NoteSound(source, TaikoAction::Kat))};
 }
 
 std::optional<TaikoLongNoteParts> RejectLongNote(const PatternNote &head, std::vector<Diagnostic> &diagnostics)

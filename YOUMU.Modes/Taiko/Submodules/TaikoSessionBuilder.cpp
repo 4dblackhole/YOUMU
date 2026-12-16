@@ -273,7 +273,7 @@ void TaikoSessionBuilder::AddTapNote(const CompiledPatternNote &compiledNote, No
     const AccuracyRange &profile = build.RangeAt(source.position);
     build.transform.Apply(source);
     const TaikoNoteType type = static_cast<TaikoNoteType>(source.keyType);
-    TaikoNoteParts parts = TaikoNoteKindOf(source.keyType).MakeTapNote(source);
+    TaikoNoteParts parts = TaikoNoteKindOf(source.keyType).MakeTapNote(source, build.session.Names());
     const NoteId noteId = build.nextId++;
     build.lane.AddNote(std::make_unique<RuleBasedNote>(noteId, compiledNote.timing, profile, std::move(parts.rule),
                                                        std::move(parts.soundPolicy)));
@@ -293,9 +293,7 @@ std::optional<std::string> TaikoSessionBuilder::ConfigureInput(PlaySession &sess
     auto inputMapping = InputMappingOf(inputLayout);
     session.SetInputLayout(std::move(inputLayout));
     session.SetInputMapping(std::move(inputMapping));
-    session.SetFreeInputCue(ActionValue(TaikoAction::Don),
-                            Cue(DonFreeInput, "UserInputFeedback"));
-    session.SetFreeInputCue(ActionValue(TaikoAction::Kat),
-                            Cue(KatFreeInput, "UserInputFeedback"));
+    session.SetFreeInputCue(ActionValue(TaikoAction::Don), Cue(session.Names(), DonFreeInput, "UserInputFeedback"));
+    session.SetFreeInputCue(ActionValue(TaikoAction::Kat), Cue(session.Names(), KatFreeInput, "UserInputFeedback"));
     return std::nullopt;
 }
