@@ -4,6 +4,7 @@
 #include "TestAssets.h"
 #include <algorithm>
 #include <stdexcept>
+#include "../ChartFixtures.h"
 
 void TestEditorMetronome()
 {
@@ -23,7 +24,7 @@ void TestEditorMetronome()
     pattern.patternOffsetMilliseconds = 100;
     pattern.timing = {{{0, {1, 2}}, TimingDirectiveType::Bpm, 240},
                       {{0, {3, 4}}, TimingDirectiveType::DelayMilliseconds, 250}};
-    ChartEditor document(pattern, {}, RhythmDuration{100'000});
+    auto document = MakeEditor(pattern, {}, RhythmDuration{100'000});
     const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
     const std::vector<AudioMarker> hits{{.25, "Don"}};
     const BuiltInAssets assets = InstallTestAssets();

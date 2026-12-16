@@ -1,5 +1,6 @@
 #include "Mode/PlayGameModeFactory.h"
 #include "TestSupport.h"
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -79,13 +80,13 @@ namespace tests
             "[Zone]\n1,1/4,#Highlight ON\n",
             "offset.yme");
         Require(parsed.Succeeded(), "Offset effect fixture parses.");
-        const MusicalTimeline original(pattern);
+        const auto original = MakeTimeline(pattern);
         const auto before = original.CompileEffects(parsed.document);
         const auto ticks = original.CompileSubdivisions(pattern.notes[0].position, pattern.notes[1].position, 16);
         for (const std::int64_t us : {-100'000, 100'000})
         {
             const RhythmDuration shift{us};
-            ChartEditor editor(pattern, parsed.document, shift);
+            auto editor = MakeEditor(pattern, parsed.document, shift);
             const auto &timeline = editor.Timeline();
             Require(!editor.Dirty() && editor.Pattern().patternOffsetMilliseconds == 125 &&
                         editor.Pattern().notes[0].position == pattern.notes[0].position,

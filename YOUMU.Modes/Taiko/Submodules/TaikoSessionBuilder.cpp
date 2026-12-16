@@ -64,7 +64,10 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
         failure.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, error.message});
         return failure;
     };
-    MusicalTimeline timeline(pattern, options.globalOffset);
+    auto built = MusicalTimeline::TryCreate(pattern, options.globalOffset);
+    if (const auto *rejection = std::get_if<TimelineRejection>(&built))
+        return failed(rejection->error);
+    auto &timeline = std::get<MusicalTimeline>(built);
     if (const auto error = CheckEffectPositions(effects, timeline))
         return failed(*error);
     auto compiledEffects = timeline.CompileEffects(effects);

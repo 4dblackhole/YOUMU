@@ -66,36 +66,52 @@ while (measure < destination)
 }
 }
 
-void WriteFile(const std::filesystem::path &path, const std::string &text)
+// Writes the whole text; false when the file cannot be created or written.
+[[nodiscard]] bool WriteFile(const std::filesystem::path &path, const std::string &text)
 {
 std::ofstream file(path, std::ios::binary | std::ios::trunc);
-file.exceptions(std::ios::badbit | std::ios::failbit);
 file.write(text.data(), static_cast<std::streamsize>(text.size()));
 file.close();
+return static_cast<bool>(file);
 }
 
-void ValidateSavePaths(std::span<const std::filesystem::path> paths)
+// Two files of one save must not be one file: by name (ignoring case) or on disk. A path the user typed may not
+// resolve, so every failure is a value.
+std::optional<EditError> CheckSavePaths(std::span<const std::filesystem::path> paths)
 {
 std::vector<std::filesystem::path> resolved;
 resolved.reserve(paths.size());
 for (const auto &path : paths)
-    resolved.push_back(std::filesystem::weakly_canonical(std::filesystem::absolute(path)));
+{
+    std::error_code error;
+    auto absolute = std::filesystem::absolute(path, error);
+    if (!error)
+        absolute = std::filesystem::weakly_canonical(absolute, error);
+    if (error)
+        return EditError{"Could not resolve editor save paths."};
+    resolved.push_back(std::move(absolute));
+}
+// One file seen through two paths; a path that does not exist yet is no file.
+const auto sameFile = [](const std::filesystem::path &left, const std::filesystem::path &right) {
+    std::error_code error;
+    const bool same = std::filesystem::equivalent(left, right, error);
+    return same && !error;
+};
 for (std::size_t i = 0; i < paths.size(); ++i)
     for (std::size_t j = 0; j < i; ++j)
     {
 #ifdef _WIN32
         const auto comparison = CompareStringOrdinal(resolved[i].c_str(), -1, resolved[j].c_str(), -1, TRUE);
         if (comparison == 0)
-            throw std::runtime_error("Could not compare editor save paths.");
+            return EditError{"Could not compare editor save paths."};
         const bool sameName = comparison == CSTR_EQUAL;
 #else
         const bool sameName = resolved[i] == resolved[j];
 #endif
-        const bool sameFile = std::filesystem::exists(paths[i]) && std::filesystem::exists(paths[j]) &&
-                              std::filesystem::equivalent(paths[i], paths[j]);
-        if (sameName || sameFile)
-            throw std::invalid_argument("YMP, YME and their recovery files must have distinct save paths.");
+        if (sameName || sameFile(paths[i], paths[j]))
+            return EditError{"YMP, YME and their recovery files must have distinct save paths."};
     }
+return std::nullopt;
 }
 
 void WritePosition(std::ostream &out, MusicalPosition p)
@@ -149,19 +165,21 @@ if (next == index.begin() || std::prev(next)->first.first != type)
 return std::prev(next)->second;
 }
 
-// Throws std::invalid_argument where the curve has no value (MusicalTimeline::EffectValueAt).
-double IndexedEffectValue(const auto &index, const MusicalTimeline &timeline, EffectCommandType type,
-                      MusicalPosition position, double fallback = 1)
+// The note speed compiled at `position`, 1 without a command. A compiled speed is note data, not a display value: a
+// curve with no value there, or a speed that is not positive and finite, stops the edit.
+std::variant<double, EditError> IndexedNoteSpeed(const auto &index, const MusicalTimeline &timeline,
+                                                 MusicalPosition position)
 {
-const auto *command = FindIndexedEffect(index, timeline, type, position);
-return command ? timeline.EffectValueAt(*command, position) : fallback;
-}
-
-std::optional<EditError> CheckNoteSpeed(double speed)
-{
+const auto *command = FindIndexedEffect(index, timeline, EffectCommandType::NoteSpeed, position);
+if (command == nullptr)
+    return 1.0;
+const auto sample = timeline.TryEffectValueAt(*command, position);
+if (const auto *fault = std::get_if<InterpolationFault>(&sample))
+    return EditError{std::string(InterpolationFaultMessage(*fault))};
+const double speed = std::get<double>(sample);
 if (!std::isfinite(speed) || speed <= 0)
     return EditError{"Combined note speed must be positive and finite."};
-return std::nullopt;
+return speed;
 }
 
 bool IsValidPosition(MusicalPosition position, const MusicalTimeline &timeline)
@@ -234,16 +252,10 @@ return CheckEffectPositions(effects, timeline);
 }
 } // namespace
 
-ChartEditor::ChartEditor(PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset)
-: ChartEditor(Unchecked{}, std::move(pattern), std::move(effects), runtimeOffset)
-{
-if (const auto error = Finish())
-    throw std::invalid_argument(error->message);
-}
-
-ChartEditor::ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset)
+ChartEditor::ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset,
+                         MusicalTimeline timeline)
 : pattern_(std::move(pattern)), effects_(std::move(effects)), runtimeOffset_(runtimeOffset),
-  timeline_(pattern_, runtimeOffset_)
+  timeline_(std::move(timeline))
 {
 if (effects_.sourcePath.empty() && !pattern_.sourcePath.empty())
     effects_.sourcePath = pattern_.sourcePath.parent_path() / (pattern_.effectFile.empty()
@@ -253,7 +265,11 @@ if (effects_.sourcePath.empty() && !pattern_.sourcePath.empty())
 std::variant<ChartEditor, EditError> ChartEditor::TryCreate(PatternDocument pattern, EffectDocument effects,
                                                             RhythmDuration runtimeOffset)
 {
-ChartEditor created(Unchecked{}, std::move(pattern), std::move(effects), runtimeOffset);
+auto timeline = MusicalTimeline::TryCreate(pattern, runtimeOffset);
+if (auto *rejection = std::get_if<TimelineRejection>(&timeline))
+    return std::move(rejection->error);
+ChartEditor created(Unchecked{}, std::move(pattern), std::move(effects), runtimeOffset,
+                    std::move(std::get<MusicalTimeline>(timeline)));
 if (auto error = created.Finish())
     return std::move(*error);
 return std::move(created);
@@ -326,8 +342,11 @@ return std::nullopt;
 }
 
 ChartEditor::ChartEditor(const ChartEditor &source)
-: ChartEditor(source.Pattern(), source.Effects(), source.runtimeOffset_)
+: ChartEditor(Unchecked{}, source.Pattern(), source.Effects(), source.runtimeOffset_, source.timeline_)
 {
+// The source passed these checks when it was made; its copy failing them is a programming error.
+if (const auto error = Finish())
+    throw std::logic_error("A copied chart failed the checks its source passed: " + error->message);
 nextNoteId_ = source.nextNoteId_;
 audioSourceRevision_ = source.audioSourceRevision_;
 dirty_ = source.dirty_;
@@ -401,13 +420,14 @@ std::variant<CompiledPatternNote, EditError> ChartEditor::CompileNote(PatternNot
 {
 if (!IsValidPosition(note.position, timeline_))
     return EditError{"Note is outside its measure."};
-const auto time = timeline_.Compile(note.position);
-// A compiled speed is note data, not a display value: a curve with no value here stops the edit (it throws).
-const auto speed = IndexedEffectValue(effectIndex_, timeline_, EffectCommandType::NoteSpeed, note.position);
-if (auto error = CheckNoteSpeed(speed))
+if (auto error = timeline_.CheckPosition(note.position))
     return std::move(*error);
+const auto time = timeline_.Compile(note.position);
+const auto speed = IndexedNoteSpeed(effectIndex_, timeline_, note.position);
+if (const auto *error = std::get_if<EditError>(&speed))
+    return *error;
 const bool active = timeline_.IsPositionActive(note.position);
-return CompiledPatternNote{std::move(note), time, speed, active};
+return CompiledPatternNote{std::move(note), time, std::get<double>(speed), active};
 }
 
 const std::vector<TimingDirective> &ChartEditor::Timing() const
@@ -590,10 +610,13 @@ CommitHistory(history);
 return std::nullopt;
 }
 
+// History restores states that passed the checks when they were recorded; one failing them now is a programming error.
 void ChartEditor::ReplaceData(PatternDocument pattern, EffectDocument effects)
 {
-ChartEditor replacement(std::move(pattern), std::move(effects), runtimeOffset_);
-PublishReplacement(std::move(replacement));
+auto created = TryCreate(std::move(pattern), std::move(effects), runtimeOffset_);
+if (const auto *error = std::get_if<EditError>(&created))
+    throw std::logic_error("A recorded chart state failed its checks again: " + error->message);
+PublishReplacement(std::move(std::get<ChartEditor>(created)));
 }
 
 void ChartEditor::PublishReplacement(ChartEditor &&replacement)
@@ -619,7 +642,10 @@ timingPattern.timing = std::move(timing);
 // Only the final source position is needed to bound the measure cache.
 if (!noteTree_.empty())
     timingPattern.notes.push_back({noteTree_.rbegin()->second.note.position});
-MusicalTimeline timeline(timingPattern, runtimeOffset_);
+auto built = MusicalTimeline::TryCreate(timingPattern, runtimeOffset_);
+if (auto *rejection = std::get_if<TimelineRejection>(&built))
+    return std::move(rejection->error);
+auto &timeline = std::get<MusicalTimeline>(built);
 const auto &effects = Effects();
 if (auto error = CheckDocument(timingPattern, effects, timeline))
     return error;
@@ -649,14 +675,16 @@ for (auto &[key, note] : noteTree_)
 {
     if (auto error = CheckNote(note.note, effects, timeline))
         return error;
-    const auto time = timeline.Compile(note.note.position);
-    const auto speed =
-        IndexedEffectValue(effectsByTime, timeline, EffectCommandType::NoteSpeed, note.note.position);
-    if (auto error = CheckNoteSpeed(speed))
+    // The new timeline saw only the last note; every note's N/D must compute exactly with the new timing.
+    if (auto error = timeline.CheckPosition(note.note.position))
         return error;
+    const auto time = timeline.Compile(note.note.position);
+    const auto speed = IndexedNoteSpeed(effectsByTime, timeline, note.note.position);
+    if (const auto *error = std::get_if<EditError>(&speed))
+        return *error;
     times.emplace(TimeKey{time, key.second}, key);
-    speedIndex.emplace(speed, key.second);
-    updates.push_back({&note, time, speed, timeline.IsPositionActive(note.note.position)});
+    speedIndex.emplace(std::get<double>(speed), key.second);
+    updates.push_back({&note, time, std::get<double>(speed), timeline.IsPositionActive(note.note.position)});
 }
 
 HistoryState before, after;
@@ -714,11 +742,11 @@ decltype(noteSpeedIndex_) speedIndex;
 speeds.reserve(noteTree_.size());
 for (auto &[key, note] : noteTree_)
 {
-    const auto speed = IndexedEffectValue(index, timeline_, EffectCommandType::NoteSpeed, key.first);
-    if (auto error = CheckNoteSpeed(speed))
-        return error;
-    speeds.emplace_back(&note, speed);
-    speedIndex.emplace(speed, key.second);
+    const auto speed = IndexedNoteSpeed(index, timeline_, key.first);
+    if (const auto *error = std::get_if<EditError>(&speed))
+        return *error;
+    speeds.emplace_back(&note, std::get<double>(speed));
+    speedIndex.emplace(std::get<double>(speed), key.second);
 }
 const bool sourcesChanged = effects.sourcePath != effects_.sourcePath || effects.hitSounds != effects_.hitSounds;
 
@@ -959,7 +987,10 @@ std::erase_if(pattern.timing, [measure](const TimingDirective &d) {
     return d.type == TimingDirectiveType::MeasureLength && d.position.measure == measure;
 });
 pattern.timing.push_back({{measure, {}}, TimingDirectiveType::MeasureLength, 0, length});
-const MusicalTimeline changed(pattern, runtimeOffset_);
+const auto built = MusicalTimeline::TryCreate(pattern, runtimeOffset_);
+if (const auto *rejection = std::get_if<TimelineRejection>(&built))
+    return rejection->error;
+const auto &changed = std::get<MusicalTimeline>(built);
 for (auto &note : pattern.notes)
 {
     if (note.position.fraction >= changed.MeasureLength(note.position.measure))
@@ -1076,7 +1107,8 @@ struct SavePaths
     std::filesystem::path pattern, effect, patternTemp, effectTemp, patternBackup, effectBackup;
 };
 
-SavePaths BuildSavePaths(const std::filesystem::path &patternPath, const std::filesystem::path &effectFile)
+std::variant<SavePaths, EditError> BuildSavePaths(const std::filesystem::path &patternPath,
+                                                  const std::filesystem::path &effectFile)
 {
 SavePaths paths;
 paths.pattern = patternPath;
@@ -1091,12 +1123,14 @@ paths.effectBackup = paths.effect;
 paths.effectBackup += L".editor.bak";
 const std::array all{paths.pattern, paths.effect, paths.patternTemp, paths.effectTemp, paths.patternBackup,
                      paths.effectBackup};
-ValidateSavePaths(all);
+if (auto error = CheckSavePaths(all))
+    return std::move(*error);
 return paths;
 }
 
-// The texts must read back as the same documents before any file is touched.
-void VerifyRoundTrip(const std::string &patternText, const std::string &effectText)
+// The texts must read back as the same documents before any file is touched. Text the user typed (a name with a line
+// break) may not, so this is a value.
+std::optional<EditError> CheckRoundTrip(const std::string &patternText, const std::string &effectText)
 {
 const ChartParser parser;
 const auto parsedPattern = parser.ParsePattern(patternText);
@@ -1104,7 +1138,8 @@ const auto parsedEffects = parser.ParseEffect(effectText);
 const bool reparsed = parsedPattern.Succeeded() && parsedEffects.Succeeded();
 if (!reparsed || ChartEditor::WritePattern(parsedPattern.document) != patternText ||
     ChartEditor::WriteEffects(parsedEffects.document) != effectText)
-    throw std::runtime_error("Serialized chart failed validation; originals were not modified.");
+    return EditError{"Serialized chart failed validation; originals were not modified."};
+return std::nullopt;
 }
 
 // Stages and installs both files. Dropped before Commit, it undoes what it did: removes the installed files,
@@ -1121,27 +1156,27 @@ class SaveTransaction final
     SaveTransaction(const SaveTransaction &) = delete;
     SaveTransaction &operator=(const SaveTransaction &) = delete;
 
-    void Stage(const std::string &patternText, const std::string &effectText) const
+    // A file the user has open elsewhere, a full disk or a read-only folder stops the save; the destructor then
+    // undoes what was done.
+    [[nodiscard]] std::optional<EditError> Stage(const std::string &patternText, const std::string &effectText) const
     {
-        WriteFile(paths_.patternTemp, patternText);
-        WriteFile(paths_.effectTemp, effectText);
+        if (!WriteFile(paths_.patternTemp, patternText) || !WriteFile(paths_.effectTemp, effectText))
+            return EditError{"Could not write the staged chart files."};
+        return std::nullopt;
     }
-    void Install()
+    [[nodiscard]] std::optional<EditError> Install()
     {
-        if (std::filesystem::exists(paths_.pattern))
-        {
-            std::filesystem::rename(paths_.pattern, paths_.patternBackup);
-            backedPattern_ = true;
-        }
-        if (std::filesystem::exists(paths_.effect))
-        {
-            std::filesystem::rename(paths_.effect, paths_.effectBackup);
-            backedEffect_ = true;
-        }
-        std::filesystem::rename(paths_.patternTemp, paths_.pattern);
+        if (auto error = MoveAside(paths_.pattern, paths_.patternBackup, backedPattern_))
+            return error;
+        if (auto error = MoveAside(paths_.effect, paths_.effectBackup, backedEffect_))
+            return error;
+        if (auto error = Move(paths_.patternTemp, paths_.pattern))
+            return error;
         installedPattern_ = true;
-        std::filesystem::rename(paths_.effectTemp, paths_.effect);
+        if (auto error = Move(paths_.effectTemp, paths_.effect))
+            return error;
         installedEffect_ = true;
+        return std::nullopt;
     }
     // Both files are in place: the backups are no longer needed.
     void Commit() noexcept
@@ -1155,6 +1190,28 @@ class SaveTransaction final
     }
 
   private:
+    [[nodiscard]] static std::optional<EditError> Move(const std::filesystem::path &from,
+                                                       const std::filesystem::path &to)
+    {
+        std::error_code error;
+        std::filesystem::rename(from, to, error);
+        if (error)
+            return EditError{"Could not replace the chart files: " + error.message()};
+        return std::nullopt;
+    }
+    // Keeps an existing file as its backup; a file that does not exist yet has none.
+    [[nodiscard]] static std::optional<EditError> MoveAside(const std::filesystem::path &file,
+                                                            const std::filesystem::path &backup, bool &backed)
+    {
+        std::error_code error;
+        if (!std::filesystem::exists(file, error))
+            return error ? std::optional{EditError{"Could not replace the chart files: " + error.message()}}
+                         : std::nullopt;
+        if (auto failure = Move(file, backup))
+            return failure;
+        backed = true;
+        return std::nullopt;
+    }
     void RollBack() const noexcept
     {
         std::error_code ignored;
@@ -1175,22 +1232,32 @@ class SaveTransaction final
     bool committed_{};
 };
 
-// Recovery files left by an interrupted save are reported, not overwritten; I/O failures throw.
+// Recovery files left by an interrupted save are reported, not overwritten. A file or folder that cannot be written
+// is reported too, after the transaction has undone what it did.
 std::optional<EditError> InstallFiles(const SavePaths &paths, const std::string &patternText,
                                       const std::string &effectText)
 {
-if (!paths.effect.parent_path().empty()) std::filesystem::create_directories(paths.effect.parent_path());
+std::error_code error;
+if (!paths.effect.parent_path().empty())
+    std::filesystem::create_directories(paths.effect.parent_path(), error);
+if (error)
+    return EditError{"Could not create the chart folder: " + error.message()};
 
 // Stage both files first and retain recoverable backups if any replace
-// fails. Existing backups are never overwritten.
+// fails. Existing backups are never overwritten. A path that cannot be checked counts as present.
 for (const auto &path : {paths.patternTemp, paths.effectTemp, paths.patternBackup, paths.effectBackup})
-    if (std::filesystem::exists(path))
+{
+    const bool present = std::filesystem::exists(path, error);
+    if (present || error)
         return EditError{"Editor recovery files exist; recover/remove them before saving."};
+}
 SaveTransaction transaction(paths);
 // Staging can fail after creating either temporary file. It belongs to
 // the same rollback boundary as installing the two completed files.
-transaction.Stage(patternText, effectText);
-transaction.Install();
+if (auto failure = transaction.Stage(patternText, effectText))
+    return failure;
+if (auto failure = transaction.Install())
+    return failure;
 transaction.Commit();
 return std::nullopt;
 }
@@ -1203,10 +1270,14 @@ if (pattern_.sourcePath.empty())
 auto savedPattern = Pattern();
 if (savedPattern.effectFile.empty())
     savedPattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
-auto paths = BuildSavePaths(pattern_.sourcePath, savedPattern.effectFile);
+auto built = BuildSavePaths(pattern_.sourcePath, savedPattern.effectFile);
+if (auto *error = std::get_if<EditError>(&built))
+    return std::move(*error);
+auto &paths = std::get<SavePaths>(built);
 const std::string patternText = WritePattern(savedPattern);
 const std::string effectText = WriteEffects(Effects());
-VerifyRoundTrip(patternText, effectText);
+if (auto error = CheckRoundTrip(patternText, effectText))
+    return error;
 auto historyPaths = PrepareSavedHistoryPaths(savedPattern.effectFile);
 if (auto error = InstallFiles(paths, patternText, effectText))
     return error;

@@ -144,13 +144,10 @@
   "throw": 1
  },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
-  "catch": 4
+  "catch": 3
  },
  "YOUMU.Chart/Editing/ChartEditor.cpp": {
-  "throw": 13
- },
- "YOUMU.Chart/Editing/ChartEditor.h": {
-  "mutable": 9
+  "throw": 11
  },
  "YOUMU.Chart/Editing/ChartEditorHistory.cpp": {
   "throw": 2
@@ -159,10 +156,10 @@
   "throw": 1
  },
  "YOUMU.Chart/Timing/MusicalTimeline.cpp": {
-  "throw": 20
+  "throw": 12
  },
  "YOUMU.Chart/Utility/RationalNumber.cpp": {
-  "throw": 5
+  "throw": 4
  },
  "YOUMU.Modes/Mode/ModeInputLayout.cpp": {
   "enum-switch": 1,

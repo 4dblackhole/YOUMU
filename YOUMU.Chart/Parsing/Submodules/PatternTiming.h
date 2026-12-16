@@ -1,5 +1,6 @@
 #pragma once
 #include "ParserSupport.h"
+#include "Timing/MusicalTimeline.h"
 
 inline void ParseStandaloneTimingCommand(const std::string_view line,
                                          const std::int64_t measure,
@@ -186,4 +187,48 @@ inline void RemoveOutOfMeasureEntries(ParseResult<PatternDocument> &result)
                                     DiagnosticSeverity::Warning);
                       return true;
                   });
+}
+
+// Removes the timing directive or note at `entry`'s line; false when no entry has that line.
+[[nodiscard]] inline bool RemoveEntryAt(PatternDocument &document, const SourceLocation &entry)
+{
+    const auto atLine = [&entry](const auto &item) {
+        return item.source.line == entry.line && item.source.file == entry.file;
+    };
+    if (const auto directive = std::ranges::find_if(document.timing, atLine); directive != document.timing.end())
+    {
+        document.timing.erase(directive);
+        return true;
+    }
+    if (const auto note = std::ranges::find_if(document.notes, atLine); note != document.notes.end())
+    {
+        document.notes.erase(note);
+        return true;
+    }
+    return false;
+}
+
+// A hand-edited file may hold a line the timeline cannot time (a fraction too fine to compute exactly, a time past the
+// microsecond clock). Each such directive or note is ignored with a Warning on its line, and the rest loads. A header
+// value it cannot time (Base BPM, Pattern Offset) stays an error of the file. Each ignored line rebuilds the timeline
+// once; a file without one builds it once.
+inline void RemoveUntimeableEntries(ParseResult<PatternDocument> &result)
+{
+    // A file that already failed reports its own errors first.
+    if (!result.Succeeded())
+        return;
+    while (true)
+    {
+        const auto timeline = MusicalTimeline::TryCreate(result.document);
+        const auto *rejection = std::get_if<TimelineRejection>(&timeline);
+        if (rejection == nullptr)
+            return;
+        if (!rejection->entry || !RemoveEntryAt(result.document, *rejection->entry))
+        {
+            AddDiagnostic(result.diagnostics, result.document.sourcePath, 1, rejection->error.message);
+            return;
+        }
+        AddDiagnostic(result.diagnostics, rejection->entry->file, rejection->entry->line,
+                      rejection->error.message + " The line was ignored.", DiagnosticSeverity::Warning);
+    }
 }

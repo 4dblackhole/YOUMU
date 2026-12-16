@@ -18,9 +18,8 @@
 class ChartEditor final : public IEditorDocument
 {
   public:
-    // Throws std::invalid_argument with the EditError of a document that breaks a rule (loading a file).
-    ChartEditor(PatternDocument pattern, EffectDocument effects = {}, RhythmDuration runtimeOffset = {});
-    // The same construction for a document the user is editing, where a broken rule is an expected value.
+    // The editor of a document, or the first rule the document breaks. A file the user wrote or an edit may break
+    // one, so this is a value.
     [[nodiscard]] static std::variant<ChartEditor, EditError> TryCreate(PatternDocument pattern,
                                                                         EffectDocument effects = {},
                                                                         RhythmDuration runtimeOffset = {});
@@ -100,7 +99,8 @@ class ChartEditor final : public IEditorDocument
     struct Unchecked
     {
     };
-    ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset);
+    ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset,
+                MusicalTimeline timeline);
     [[nodiscard]] std::optional<EditError> Finish();
     struct HistoryState
     {
@@ -151,8 +151,12 @@ class ChartEditor final : public IEditorDocument
     std::size_t tailCount_{};
     // Empty until a note edit, and in a copy or a replacement of the whole document.
     std::optional<EditorNotePatch> lastNotePatch_;
+    // Lazy long-note range indices: the const range queries rebuild them once per edit (EnsureLongIntervalIndices).
+    // style-allow(mutable): a cache of the note trees that const readers fill.
     mutable IntervalIndex<RhythmTime, std::size_t> longTimeIntervals_;
+    // style-allow(mutable): a cache of the note trees that const readers fill.
     mutable IntervalIndex<std::int64_t, std::size_t> longMeasureIntervals_;
+    // style-allow(mutable): the revision the caches above were built at.
     mutable std::uint64_t longIntervalRevision_{};
     std::multimap<MusicalPosition, TimingDirective> timingTree_;
     std::multimap<MusicalPosition, EffectCommand> effectTree_;
@@ -164,15 +168,23 @@ class ChartEditor final : public IEditorDocument
     // failure. The document keeps it because its keys are this document's commands (in effectTree_ and the Effects()
     // snapshot); DisplayFallback clears it once Revision moves on, so no key outlives its command, and a copy starts
     // empty. The const queries update it, as PlaySession's const EvaluateAutomation does its track values.
+    // style-allow(mutable): display memory that the const value queries update, as PlaySession's tracks are.
     mutable AutomationFallback displayFallback_;
+    // style-allow(mutable): the revision the display memory belongs to.
     mutable std::uint64_t displayFallbackRevision_{};
     [[nodiscard]] AutomationFallback &DisplayFallback() const;
+    // Lazy read-only projections of the trees (Pattern(), Effects(), Notes(), Timing()): rebuilt once after an edit
+    // when read, never while drawing or hit testing.
+    // style-allow(mutable): a projection of the trees that const readers fill.
     mutable PatternDocument pattern_;
+    // style-allow(mutable): a projection of the trees that const readers fill.
     mutable EffectDocument effects_;
     RhythmDuration runtimeOffset_{}; // Session option; never serialized as chart data.
     MusicalTimeline timeline_;
     ScrollAutomation scroll_;
+    // style-allow(mutable): a projection of the trees that const readers fill.
     mutable std::vector<CompiledPatternNote> notes_;
+    // style-allow(mutable): which projections are out of date.
     mutable bool patternNotesDirty_{true}, timingDirty_{true}, effectsDirty_{true}, notesDirty_{true};
     std::size_t nextNoteId_{};
     std::uint64_t audioSourceRevision_{1};

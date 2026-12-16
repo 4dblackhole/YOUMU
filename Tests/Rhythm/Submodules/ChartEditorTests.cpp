@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -10,7 +11,7 @@ namespace tests
             PatternDocument pattern;
             pattern.sourcePath = saved.Path() / "metadata.ymp";
             pattern.name = "Before";
-            ChartEditor document(pattern);
+            auto document = MakeEditor(pattern);
             pattern.name = "After";
             RequireEdit(document.Replace(pattern, document.Effects()));
             RequireSaved(document.Save());
@@ -33,7 +34,7 @@ namespace tests
             pattern.sourcePath = saved.Path() / "preview.ymp";
             pattern.name = "Before";
             pattern.previewMilliseconds = 61234;
-            ChartEditor document(pattern);
+            auto document = MakeEditor(pattern);
             pattern.name = "After";
             RequireEdit(document.Replace(pattern, document.Effects()));
             RequireSaved(document.Save());
@@ -59,7 +60,7 @@ namespace tests
         // undo/redo together, and a stale ID rejects the edit before anything changes.
         void CheckReplacingAddNote()
         {
-            ChartEditor document(PatternDocument{});
+            auto document = MakeEditor(PatternDocument{});
             RequireEdit(document.AddNote({0, {}}, 1));
             RequireEdit(document.AddNote({1, {}}, 11, MusicalPosition{2, {}}));
             const auto don = document.Notes().front().note.sourceOrder;
@@ -99,7 +100,7 @@ namespace tests
             CheckSavedMetadataHistory();
             CheckPreviewTimeKept();
             CheckReplacingAddNote();
-            ChartEditor bounded(PatternDocument{});
+            auto bounded = MakeEditor(PatternDocument{});
             for (int i = 0; i < 40; ++i)
                 RequireEdit(bounded.AddNote({0, {i, 64}}, 1));
             for (int i = 0; i < 32; ++i)
@@ -110,7 +111,7 @@ namespace tests
                 bounded.Redo();
             Require(!bounded.CanRedo() && bounded.Notes().size() == 40, "Redo must restore all retained actions.");
 
-            ChartEditor notes(PatternDocument{});
+            auto notes = MakeEditor(PatternDocument{});
             RequireEdit(notes.AddNote({0, {1, 4}}, 1));
             const auto id = notes.Notes().front().note.sourceOrder;
             notes.Undo();
@@ -160,7 +161,7 @@ namespace tests
             Require(notes.Notes().front().scrollMultiplier == 2 && notes.Notes().front().timing == compiled,
                     "Timing/effects redo must recompile the original values.");
 
-            ChartEditor longNotes(PatternDocument{});
+            auto longNotes = MakeEditor(PatternDocument{});
             RequireEdit(longNotes.AddNote({0, {}}, 11, MusicalPosition{1, {}}));
             const auto head = longNotes.Notes().front().note.sourceOrder;
             longNotes.DeleteNote(head);
@@ -179,7 +180,7 @@ namespace tests
             TemporaryDirectory saved("youmu-history-save");
             PatternDocument pattern;
             pattern.sourcePath = saved.Path() / "history.ymp";
-            ChartEditor document(pattern);
+            auto document = MakeEditor(pattern);
             RequireEdit(document.AddNote({0, {}}, 1));
             RequireSaved(document.Save());
             RequireEdit(document.AddNote({0, {1, 4}}, 2));
@@ -208,7 +209,7 @@ namespace tests
 
         {
             PatternDocument pattern;
-            ChartEditor document(pattern);
+            auto document = MakeEditor(pattern);
             const auto revision = document.Revision();
             for (const double level : {0.0, 101.0, 50.001})
             {
@@ -236,7 +237,7 @@ namespace tests
             pattern.notes = {{{0, {}}, 11, 1, {}, {"HitCount=3", "Custom=keep"}, {}, 10},
                              {{0, {1, 2}}, 11, 2, {}, {}, {}, 11},
                              {{2, {}}, 1, 0, {}, {}, {}, 12}};
-            ChartEditor document(pattern);
+            auto document = MakeEditor(pattern);
             auto selected = document.FindNote(11);
             Require(selected && selected->head.note.sourceOrder == 10 && selected->tail->note.sourceOrder == 11,
                     "Tail selection must resolve a stable head/tail pair.");
@@ -294,7 +295,7 @@ namespace tests
             PatternDocument source;
             source.baseBpm = 120;
             source.notes = {{{0, {}}, 11, 1, {}, {}, {}, 90}, {{10, {}}, 11, 2, {}, {}, {}, 2}};
-            ChartEditor indexed(source);
+            auto indexed = MakeEditor(source);
             Require(
                 NotesInMeasures(indexed, 4, 5).size() == 2 &&
                     NotesInTimeRange(indexed, RhythmTime{8'000'000}, RhythmTime{9'000'000}).size() == 2,
@@ -355,7 +356,7 @@ namespace tests
         p.baseBpm = 120;
         p.makers = {PatternMaker{"테스트", "Test"}, PatternMaker{"둘째", "Second"}};
         p.tags = {"editor"};
-        ChartEditor editor(p);
+        auto editor = MakeEditor(p);
         RequireEdit(editor.AddNote({0, {1, 4}}, 1));
         RequireEdit(editor.AddNote({0, {3, 4}}, 11, MusicalPosition{1, {3, 4}}, {"8"}));
         RequireEdit(editor.SetMeasureLength(0, {2, 4}));
@@ -363,7 +364,7 @@ namespace tests
                     editor.Pattern().notes[1].position == MusicalPosition{1, {1, 4}},
                 "Only overflowing note positions must carry into later measures with exact "
                 "remainders.");
-        ChartEditor collapsed(p);
+        auto collapsed = MakeEditor(p);
         RequireEdit(collapsed.AddNote({0, {3, 4}}, 11, MusicalPosition{1, {1, 4}}));
         bool rejected = false;
         try
@@ -390,7 +391,7 @@ namespace tests
             variable.timing = {{{1, {}}, TimingDirectiveType::MeasureLength, 0, {3, 4}},
                                {{1, {1, 4}}, TimingDirectiveType::Bpm, 240},
                                {{2, {1, 4}}, TimingDirectiveType::DelayMilliseconds, 250}};
-            const MusicalTimeline indexed(variable);
+            const auto indexed = MakeTimeline(variable);
             const MusicalPosition first{0, {3, 4}}, last{2, {1, 4}};
             const auto distance = indexed.WholeNotesBetween(first, last);
             Require(distance == Rational{5, 4} && indexed.AddWholeNotes(first, distance) == last &&
@@ -476,7 +477,7 @@ namespace tests
                 "Saving must preserve Unicode metadata, hit sound table and exact compiled note "
                 "timing.");
         Require(ChartParser{}.ParseEffectFile(yme).document.hitSounds == effects.hitSounds &&
-                MusicalTimeline(parsed.document).CompileNotes(parsed.document)[0].timing == editor.Notes()[0].timing,
+                MakeTimeline(parsed.document).CompileNotes(parsed.document)[0].timing == editor.Notes()[0].timing,
                 "Saving must preserve Unicode metadata, hit sound table and exact compiled note "
                 "timing.");
         RequireSaved(editor.Save());

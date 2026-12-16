@@ -5,6 +5,7 @@
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoSoundIds.h"
 #include <format>
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -378,7 +379,7 @@ namespace tests
                 Require(loaded.Succeeded() && loaded.session->PlayableNoteCount() == 2, "Both notes play.");
                 Require(loaded.diagnostics.size() == 1 && warnings(loaded, "same time as the end") == 1,
                         "The note is reported once.");
-                const ChartEditor editor(chart->Pattern());
+                const auto editor = MakeEditor(chart->Pattern());
                 const auto preview = BuildTaikoAudioPreview(chart->Pattern(), {}, editor.Timeline(), editor.Notes());
                 Require(std::ranges::count_if(preview.cues, [](const TaikoPreviewCue &cue)
                                               { return cue.time == RollTail && cue.sound == KatHit; }) == 1,
