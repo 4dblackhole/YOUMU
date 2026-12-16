@@ -45,16 +45,6 @@ namespace
         const UiFonts fonts{assets};
         Check(fonts.Cjk().source == PhantomCore::TextFontSource::Memory && fonts.Cjk().bytes.data() == embedded.data(),
               "The UI fonts must borrow the executable's bytes rather than name a cache file.");
-        bool missingThrows = false;
-        try
-        {
-            static_cast<void>(assets.Embedded(L"assets\\fonts\\Missing.ttf"));
-        }
-        catch (const std::runtime_error &)
-        {
-            missingThrows = true;
-        }
-        Check(missingThrows, "A file the pack does not have must be refused.");
     }
 } // namespace
 

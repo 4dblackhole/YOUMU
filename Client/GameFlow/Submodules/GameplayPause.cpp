@@ -1,7 +1,7 @@
 #include "GameFlow/GameplaySessionController.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 
 using namespace PhantomCore;
 
@@ -41,7 +41,7 @@ void GameplaySessionController::StopClockAt(const std::int64_t ticks)
 bool GameplaySessionController::ResumeFromPause(const UpdateContext &context, RhythmDuration leadIn)
 {
     if (leadIn < RhythmDuration{} || leadIn > MaximumResumeLeadIn)
-        throw std::invalid_argument("Resume lead-in must be between 0 and 3 seconds.");
+        FailContract("Resume lead-in must be between 0 and 3 seconds.");
     if (!pauseMenuOpen_ || !CanContinue())
         return false;
     // Preserve note rules, judgement history and score. Only the transport moves; a zero lead-in
@@ -109,7 +109,7 @@ bool GameplaySessionController::RewindFromPause(const UpdateContext &context, st
     if (!pauseMenuOpen_ || !CanContinue())
         return false;
     if (measures == 0)
-        throw std::invalid_argument("Rewind requires at least one measure.");
+        FailContract("Rewind requires at least one measure.");
     const auto &spans = session_->Timeline().MeasureSpans();
     RhythmTime target = std::min(initialTime_, time_);
     if (!spans.empty() && time_ >= spans.front().begin)

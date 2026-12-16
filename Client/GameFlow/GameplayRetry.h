@@ -5,8 +5,8 @@
 #include "GameScene/ResultScene/IResultLaunch.h"
 #include "Records/LocalOffsetStore.h"
 #include "PhantomCore.h"
+#include "Contract/ContractFailure.h"
 #include <filesystem>
-#include <stdexcept>
 #include <utility>
 
 // Retry from the result screen (after a play or from a record) starts the play the way song select does:
@@ -40,7 +40,7 @@ class GameplayRetry final : public IResultLaunch
             return {Progress::State::Failed, std::move(*problem)};
         store_.SetValidated(played_, std::get<PreparedPlay>(std::move(*loaded)));
         if (!scenes.ChangeScene(RhythmTestSceneId))
-            throw std::runtime_error("Failed to retry the completed pattern.");
+            FailContract("Failed to retry the completed pattern."); // an unregistered Scene
         return {Progress::State::Entered, {}};
     }
     void Cancel() noexcept override { loader_.Cancel(); }

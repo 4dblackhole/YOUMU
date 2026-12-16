@@ -21,6 +21,7 @@ public:
     ChartLoadWorkers(const ChartLoadWorkers&) = delete;
     ChartLoadWorkers& operator=(const ChartLoadWorkers&) = delete;
     // The operation must not throw (StartChartLoad passes a packaged_task, which stores its error in the future).
+    // An empty operation is a mistake in the calling code (FailContract).
     void Enqueue(std::stop_token cancellation, std::function<void(std::stop_token)> operation);
 
 private:

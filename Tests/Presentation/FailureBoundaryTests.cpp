@@ -1,4 +1,5 @@
 #include "AssetPack.h"
+#include "Contract/ContractFailure.h"
 #include "YOUMUAssets.h"
 #include "Parsing/Submodules/ParserSupport.h"
 
@@ -12,6 +13,12 @@
 #include <string_view>
 #include <vector>
 #include "../TestFailureReporting.h"
+
+// This test never breaks a contract; the program only needs the report function YOUMU.Assets links against.
+void ReportContractFailure(const std::string_view report) noexcept
+{
+    static_cast<void>(std::fprintf(stderr, "%.*s\n", static_cast<int>(report.size()), report.data()));
+}
 
 namespace
 {

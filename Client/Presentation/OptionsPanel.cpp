@@ -9,6 +9,7 @@
 #include "Presentation/SkinVisualComponent.h"
 
 #include "Texts/Options/OptionTexts.h"
+#include "Contract/ContractFailure.h"
 #include <Windows.h>
 
 #include <algorithm>
@@ -132,7 +133,7 @@ void OptionsPanel::SetIconKey(Visual2DNode &icon, std::string key)
 {
     const auto entry = std::ranges::find_if(icons_, [&icon](const Icon &held) { return &held.node.get() == &icon; });
     if (entry == icons_.end())
-        throw std::logic_error("An options icon must be created before its key changes."); // style-allow(throw): a mistake in the calling code, not user data.
+        FailContract("An options icon must be created before its key changes.");
     if (entry->key == key)
         return;
     entry->key = std::move(key);

@@ -2,8 +2,8 @@
 #include "GameFlow/SongLibrary.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionText.h"
+#include "Contract/ContractFailure.h"
 #include <cmath>
-#include <stdexcept>
 
 using namespace PhantomCore;
 
@@ -149,12 +149,12 @@ void YOUMULogoScene::Run(LogoMenuCommand::StartGame, SceneManager &scenes)
     // The song heard here stays selected and audible in song select.
     keepPlaybackOnExit_ = true;
     if (!scenes.ChangeScene(LobbySceneId))
-        throw std::runtime_error("Failed to enter the song select Scene.");
+        FailContract("Failed to enter the song select Scene.");
 }
 void YOUMULogoScene::Run(LogoMenuCommand::OpenEditor, SceneManager &scenes)
 {
     if (!scenes.ChangeScene(EditorSongSelectSceneId))
-        throw std::runtime_error("Failed to enter the editor song-select Scene.");
+        FailContract("Failed to enter the editor song-select Scene.");
 }
 void YOUMULogoScene::Run(LogoMenuCommand::Quit, SceneManager &scenes) { scenes.Quit(); }
 void YOUMULogoScene::Render(const RenderContext &)
