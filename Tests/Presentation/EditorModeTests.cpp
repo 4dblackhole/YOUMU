@@ -1149,6 +1149,16 @@ namespace
         const auto *const unsearched = std::get_if<EditorMessage>(&found);
         Check(unsearched != nullptr && *unsearched == EditorMessage::Keyed("Editor.errors.rationalAddition"),
               "A search whose window overflows must be refused with the reason.");
+        // At a very slow tempo a whole note lasts 2.4e14 us, so measure 65,536's line lies past the clock: a time
+        // between measure 32,768's line and the clock's end sends the measure search over it.
+        PatternDocument slow;
+        slow.baseBpm = 1e-6;
+        EditorWorkspace slowState(skin, CreateEditorMode("Taiko"), MakeEditorPtr(slow));
+        const auto slowTime = slowState.TimeMilliseconds();
+        Check(slowState.Seek(8.5e15) ==
+                  EditorMessage::Literal("Compiled chart time exceeds the microsecond clock range."),
+              "A seek whose measure search meets a line off the clock must be refused with the chart's reason.");
+        Check(slowState.TimeMilliseconds() == slowTime, "A refused seek leaves the cursor where it was.");
     }
 
     // Score rows start at measure 1 and at each YMP system break (---), then every four measures.
@@ -1264,10 +1274,10 @@ namespace
             Accept(state.Seek(static_cast<double>(state.Document().Timeline().Compile({measure, {}}).count()) / 1000.0 + 1));
         };
         seekMeasure(2);
-        Check(!state.HasSystemBreakAtCursor(), "A new chart has no system breaks.");
+        Check(!std::get<bool>(state.HasSystemBreakAtCursor()), "A new chart has no system breaks.");
         Accept(state.ToggleSystemBreak());
         Check(state.Document().Pattern().systemBreakMeasures == std::vector<std::int64_t>{2} &&
-                  state.HasSystemBreakAtCursor(),
+                  std::get<bool>(state.HasSystemBreakAtCursor()),
               "The --- toggle must make the cursor's measure start a score row.");
         Check(ChartEditor::WritePattern(state.Document().Pattern()).find("\n---\n") != std::string::npos,
               "A system break must be saved as --- in the YMP.");
@@ -1975,11 +1985,13 @@ namespace
             grid.push_back({3, {}});
             for (std::size_t i = 0; i + 1 < grid.size(); ++i)
             {
-                Check(state.CursorGridPosition() == grid[i] && grid[i].fraction.Denominator() <= division,
+                Check(std::get<MusicalPosition>(state.CursorGridPosition()) == grid[i] &&
+                          grid[i].fraction.Denominator() <= division,
                       "The cursor's grid position is the measure's step, a reduced fraction of the division.");
                 const double before = state.TimeMilliseconds();
                 Accept(state.Mode().ScrollScore(state, 1));
-                Check(state.CursorGridPosition() == grid[i + 1], "One wheel step moves to the next grid position.");
+                Check(std::get<MusicalPosition>(state.CursorGridPosition()) == grid[i + 1],
+                      "One wheel step moves to the next grid position.");
                 Check(std::abs(state.TimeMilliseconds() - before - (milliseconds(grid[i + 1]) - milliseconds(grid[i]))) <
                           .002,
                       "One wheel step lasts the grid step at the tempo in force.");
@@ -1987,7 +1999,8 @@ namespace
             for (std::size_t i = grid.size() - 1; i > 0; --i)
             {
                 Accept(state.Mode().ScrollScore(state, -1));
-                Check(state.CursorGridPosition() == grid[i - 1], "A wheel step back returns to the previous position.");
+                Check(std::get<MusicalPosition>(state.CursorGridPosition()) == grid[i - 1],
+                      "A wheel step back returns to the previous position.");
             }
         }
         // The note values themselves (a whole note is 240,000 / BPM ms) at 1/4.
@@ -1999,7 +2012,8 @@ namespace
         };
         Check(std::abs(step({0, {}}) - 500) < .002, "At 120 BPM a 1/4 step is a quarter note, 500 ms.");
         Check(std::abs(step({1, {}}) - 1000.0 / 3) < .002, "At 180 BPM a 1/4 step is a quarter note, 333 ms.");
-        Check(std::abs(step({1, {1, 2}}) - 800.0 / 3) < .002 && state.CursorGridPosition() == MusicalPosition{2, {}},
+        Check(std::abs(step({1, {1, 2}}) - 800.0 / 3) < .002 &&
+                  std::get<MusicalPosition>(state.CursorGridPosition()) == MusicalPosition{2, {}},
               "The 7/10 measure ends with a 1/5 step (267 ms at 180 BPM) on the next measure's line.");
         Check(std::abs(step({2, {1, 4}}) - 500) < .002,
               "A step across the BPM change at 3/8 is 1/8 at 180 BPM and 1/8 at 90 BPM, 500 ms.");

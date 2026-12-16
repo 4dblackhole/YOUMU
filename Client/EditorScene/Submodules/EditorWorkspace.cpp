@@ -149,9 +149,8 @@ std::optional<EditorMessage> EditorWorkspace::PrepareAudioPreview()
         constexpr double ShortestMetronomeSeconds = 8.0;
         const double end = std::max(ChartEnd().count() / 1'000'000.0,
                                     analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
-        metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(),
-                           analysis_.Markers());
-        return std::nullopt;
+        return EditorMessage::From(metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(),
+                                                      analysis_.FilesRevision(), analysis_.Markers()));
     }
     // style-allow(catch): the chart's timing queries (YOUMU.Chart) throw on a chart they cannot compile.
     catch (const std::exception &error)
@@ -239,14 +238,18 @@ std::optional<EditorMessage> EditorWorkspace::SetRealtimeZoom(const double facto
     Changed(EditorChange::Score);
     return std::nullopt;
 }
-bool EditorWorkspace::HasSystemBreakAtCursor() const
+std::variant<bool, EditError> EditorWorkspace::HasSystemBreakAtCursor() const
 {
-    const auto measure = MeasureNearTime(Document().Timeline(), timeMs_);
-    return std::ranges::binary_search(Document().Header().SystemBreakMeasures(), measure);
+    auto measure = MeasureNearTime(Document().Timeline(), timeMs_);
+    if (auto *const refused = std::get_if<EditError>(&measure))
+        return std::move(*refused);
+    return std::ranges::binary_search(Document().Header().SystemBreakMeasures(), std::get<std::int64_t>(measure));
 }
 std::optional<EditorMessage> EditorWorkspace::ToggleSystemBreak()
 {
-    const auto measure = MeasureNearTime(Document().Timeline(), timeMs_);
+    std::int64_t measure{};
+    if (auto refused = Assign(measure, MeasureNearTime(Document().Timeline(), timeMs_)))
+        return refused;
     if (measure <= 0)
         return EditorMessage::Keyed("Editor.errors.firstMeasureRow");
     auto pattern = Document().Pattern();
@@ -315,6 +318,8 @@ std::optional<EditorMessage> EditorWorkspace::Seek(double milliseconds)
     const auto measure = FindMeasureNearTime(Document().Timeline(), milliseconds);
     if (const auto *refused = std::get_if<std::string_view>(&measure))
         return EditorMessage::Keyed(*refused);
+    if (const auto *refused = std::get_if<EditError>(&measure))
+        return EditorMessage::From(*refused);
     if (auto failed = playback_.Seek(Microseconds(milliseconds)))
         return std::move(*failed);
     timeMs_ = milliseconds;

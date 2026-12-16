@@ -147,7 +147,9 @@ void TimingChannel::AddAtCursor(const EditorActionContext &context)
 {
     auto &state = context.state;
     const auto kind = state.TimingForm().kind;
-    auto position = state.CursorGridPosition();
+    MusicalPosition position;
+    if (state.ReportRefusal(Assign(position, state.CursorGridPosition())))
+        return;
     // A measure length starts its measure; the value is what plays there now (a delay starts at none).
     if (!TimingKind(kind).HasBeat())
         position.fraction = {};

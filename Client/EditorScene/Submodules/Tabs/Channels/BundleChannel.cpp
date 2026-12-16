@@ -63,8 +63,11 @@ void BundleChannel::PressLine(const EditorActionContext &context, const ComposeG
     if (!pointer)
         return;
     const double milliseconds = graph.axis.TimeAt(pointer->x).count() / 1000.0;
-    AddAt(context, NearestGridPosition(context.state.Document().Timeline(), milliseconds,
-                                       context.state.Score().division));
+    MusicalPosition position;
+    const auto nearest =
+        NearestGridPosition(context.state.Document().Timeline(), milliseconds, context.state.Score().division);
+    if (!context.state.ReportRefusal(Assign(position, nearest)))
+        AddAt(context, position);
 }
 
 void BundleChannel::SelectChange(const EditorActionContext &context, const std::size_t row, const bool seek)

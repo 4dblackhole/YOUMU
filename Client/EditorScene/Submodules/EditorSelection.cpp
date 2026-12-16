@@ -172,7 +172,7 @@ std::optional<EditorMessage> EditorWorkspace::CopySelection()
     return std::nullopt;
 }
 
-MusicalPosition EditorWorkspace::CursorGridPosition() const
+std::variant<MusicalPosition, EditError> EditorWorkspace::CursorGridPosition() const
 {
     return NearestGridPosition(Document().Timeline(), timeMs_, score_.division);
 }
@@ -187,7 +187,10 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::PasteSelection(boo
     const bool empty = std::visit([](const auto &clip) { return clip.Empty(); }, clipboard_->items);
     if (!includeBlanks && empty)
         return std::nullopt;
-    if (auto refused = list.Paste(*this, *clipboard_, CursorGridPosition(), includeBlanks))
+    MusicalPosition anchor;
+    if (auto refused = Assign(anchor, CursorGridPosition()))
+        return std::move(*refused);
+    if (auto refused = list.Paste(*this, *clipboard_, anchor, includeBlanks))
         return refused;
     ClearEditSelection();
     return std::nullopt;

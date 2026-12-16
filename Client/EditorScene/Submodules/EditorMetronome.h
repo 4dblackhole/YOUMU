@@ -24,9 +24,11 @@ class EditorMetronome final
     }
     // skin: where the click sounds come from.
     // key: which document and edit the beat grid is compiled from (EditorWorkspace::DocumentKey).
-    void Prepare(const SkinSetSelection &skin, const IEditorDocument &, EditorDocumentKey key, double endSeconds,
-                 const std::map<std::string, std::filesystem::path> &, std::uint64_t filesRevision,
-                 const std::vector<AudioMarker> &);
+    // Why the beats cannot be placed (a measure line off the clock); nothing is published then.
+    [[nodiscard]] std::optional<EditError> Prepare(const SkinSetSelection &skin, const IEditorDocument &,
+                                                   EditorDocumentKey key, double endSeconds,
+                                                   const std::map<std::string, std::filesystem::path> &,
+                                                   std::uint64_t filesRevision, const std::vector<AudioMarker> &);
     const auto &Files() const noexcept
     {
         return files_;

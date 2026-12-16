@@ -290,12 +290,15 @@ ComposeChannel::PositionFields ComposeChannel::PanelPosition(
     look.iconTint = theme::Brand;
     look.iconSize = 14;
     look.padding = (clock - look.iconSize) * .5F;
-    static_cast<void>(form.Button({cell.x + cell.width - clock, cell.y, clock, clock}, L"", look,
-                                  [write](const EditorActionContext &context) {
-                                      const auto position = context.state.CursorGridPosition();
-                                      write(context.state, std::to_string(position.measure + 1),
-                                            Fraction(position.fraction));
-                                  }));
+    static_cast<void>(
+        form.Button({cell.x + cell.width - clock, cell.y, clock, clock}, L"", look,
+                    [write](const EditorActionContext &context)
+                    {
+                        MusicalPosition position;
+                        if (context.state.ReportRefusal(Assign(position, context.state.CursorGridPosition())))
+                            return;
+                        write(context.state, std::to_string(position.measure + 1), Fraction(position.fraction));
+                    }));
     return fields;
 }
 

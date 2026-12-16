@@ -135,8 +135,9 @@ class EditorWorkspace final : public IEditorContext
     std::optional<EditorMessage> SetFirstMeasure(std::int64_t) override;
     [[nodiscard]] std::optional<EditorMessage> SetDivision(std::int64_t);
     void SetRealtime(bool);
-    // A YMP system break (---) makes the cursor's measure start a new score row; measure 1 always starts one.
-    [[nodiscard]] bool HasSystemBreakAtCursor() const;
+    // A YMP system break (---) makes the cursor's measure start a new score row; measure 1 always starts one. Why
+    // the cursor's measure cannot be found (a measure line off the clock) instead.
+    [[nodiscard]] std::variant<bool, EditError> HasSystemBreakAtCursor() const;
     [[nodiscard]] std::optional<EditorMessage> ToggleSystemBreak();
     // Every part changed (the mode's requests and what is not yet narrowed): the whole screen redraws.
     void RequestRebuild() noexcept override
@@ -248,8 +249,9 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] std::optional<BlockRefusal> PasteSelection(bool includeBlanks);
     // Replaces the notes by an edited block's result as one edit, unless the mode refuses a note of it.
     [[nodiscard]] std::optional<BlockRefusal> ReplaceNotes(PatternDocument pattern);
-    // The Beat divider tick nearest the cursor: the paste destination and the panels' "current position".
-    [[nodiscard]] MusicalPosition CursorGridPosition() const;
+    // The Beat divider tick nearest the cursor: the paste destination and the panels' "current position". Why it has
+    // none (a measure line off the clock) instead.
+    [[nodiscard]] std::variant<MusicalPosition, EditError> CursorGridPosition() const;
     [[nodiscard]] std::optional<EditorMessage> DeleteSelection();
     void Undo();
     void Redo();

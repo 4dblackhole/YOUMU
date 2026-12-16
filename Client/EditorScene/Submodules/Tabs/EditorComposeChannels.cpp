@@ -71,8 +71,11 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
     Box(graph, {1, 1, 1, .72F});
     const auto &timeline = state_->Document().Timeline();
     const int division = state_->Score().division;
-    const auto first = MeasureNearTime(timeline, axis.TimeAt(ruler.x).count() / 1000.0);
-    const auto last = MeasureNearTime(timeline, axis.TimeAt(right).count() / 1000.0);
+    std::int64_t first{}, last{};
+    if (auto refused = Assign(first, MeasureNearTime(timeline, axis.TimeAt(ruler.x).count() / 1000.0)))
+        return view_.FailBuild(std::move(*refused));
+    if (auto refused = Assign(last, MeasureNearTime(timeline, axis.TimeAt(right).count() / 1000.0)))
+        return view_.FailBuild(std::move(*refused));
     for (auto m = std::max<std::int64_t>(0, first - 1); m <= std::min(last + 1, MaximumMeasureCount - 1); ++m)
     {
         MusicalTimeline::MeasureTimeSpan span;

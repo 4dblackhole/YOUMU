@@ -24,8 +24,11 @@ using namespace taiko_note_look;
 std::optional<EditorMessage> TaikoEditorMode::ScrollScore(IEditorContext &state, int direction)
 {
     // Both Compose views (Realtime, Score) step one grid division, the same step the Audio view uses.
-    return state.Seek(StepEditorTimeline(state.Document().Timeline(), state.TimeMilliseconds(),
-                                         state.Score().division, direction).count() / 1000.0);
+    RhythmTime stepped;
+    if (auto refused = Assign(stepped, StepEditorTimeline(state.Document().Timeline(), state.TimeMilliseconds(),
+                                                          state.Score().division, direction)))
+        return refused;
+    return state.Seek(stepped.count() / 1000.0);
 }
 
 void TaikoEditorMode::DrawChart(IEditorModeDrawing &canvas, const IEditorContext &state,

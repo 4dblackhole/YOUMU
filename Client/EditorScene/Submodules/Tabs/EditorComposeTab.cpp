@@ -31,9 +31,8 @@ namespace
     constexpr Color PanelFill = ui_colors::Rgb(0xF4F8FD);
 
     // The cursor's grid position (the one a step moves from): its measure and the reduced whole-note fraction in it.
-    std::wstring PositionLabel(const MusicalTimeline &timeline, const double milliseconds, const int division)
+    std::wstring PositionLabel(const MusicalPosition position)
     {
-        const auto position = NearestGridPosition(timeline, milliseconds, division);
         return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
     }
 } // namespace
@@ -432,7 +431,10 @@ void EditorComposeTab::ShowLineBreak()
 {
     // --- starts a new score row at the cursor's measure; lit while that measure already starts one.
     const auto &looks = view_.Theme().Compose();
-    FormOf().SetLook(tools_.lineBreak, state_->HasSystemBreakAtCursor() ? looks.toggleOn : looks.toggle);
+    bool lit{};
+    if (auto refused = Assign(lit, state_->HasSystemBreakAtCursor()))
+        return view_.FailBuild(std::move(*refused));
+    FormOf().SetLook(tools_.lineBreak, lit ? looks.toggleOn : looks.toggle);
     FormOf().SetText(tools_.lineBreak, L"---  " + std::wstring(texts_->Get("Editor.lineBreak")));
 }
 
@@ -444,8 +446,12 @@ void EditorComposeTab::ShowHeads()
     laneHead_.Show(*heads_);
     for (auto *channel : channels_)
         channel->ShowHead(*heads_, cursor);
-    heads_->SetText(rulerPosition_, PositionLabel(state_->Document().Timeline(), state_->TimeMilliseconds(),
-                                                  state_->Score().division));
+    MusicalPosition grid;
+    const auto nearest =
+        NearestGridPosition(state_->Document().Timeline(), state_->TimeMilliseconds(), state_->Score().division);
+    if (auto refused = Assign(grid, nearest))
+        return view_.FailBuild(std::move(*refused));
+    heads_->SetText(rulerPosition_, PositionLabel(grid));
 }
 
 std::variant<MusicalPosition, EditError> EditorComposeTab::HeadPosition() const
