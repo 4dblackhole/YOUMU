@@ -13,6 +13,7 @@
 #include <iterator>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <vector>
 #include "../TestFailureReporting.h"
 
@@ -46,6 +47,21 @@ namespace
         Check(fonts.Cjk().source == PhantomCore::TextFontSource::Memory && fonts.Cjk().bytes.data() == embedded.data(),
               "The UI fonts must borrow the executable's bytes rather than name a cache file.");
     }
+
+    // The calls a caller must not make: each ends the process through FailContract (exit code 3, one report line on
+    // stderr), so the runner starts this program once per case and checks that. Returns whether the case is known.
+    bool BreakContract(const BuiltInAssets &assets, const std::wstring_view name)
+    {
+        if (name == L"missing-name")
+            static_cast<void>(assets.Embedded(L"assets\\fonts\\Missing.ttf"));
+        else if (name == L"escaping-path")
+            static_cast<void>(assets.Resolve(L"..\\Option.ini"));
+        else if (name == L"absolute-path")
+            static_cast<void>(assets.Embedded(L"C:\\Windows\\win.ini"));
+        else
+            return false;
+        return true;
+    }
 } // namespace
 
 int wmain(int argc, wchar_t *argv[])
@@ -53,13 +69,22 @@ int wmain(int argc, wchar_t *argv[])
     ReportTestFailuresWithoutWindows();
     try
     {
-        if (argc != 3)
+        constexpr std::wstring_view contractOption = L"--contract-test=";
+        const bool contractTest = argc == 4 && std::wstring_view(argv[3]).starts_with(contractOption);
+        if (argc != 3 && !contractTest)
             throw std::runtime_error("Expected asset root and executable directory arguments.");
         const std::filesystem::path expectedAssets(argv[1]);
         const std::filesystem::path expectedExecutable(argv[2]);
 
         // The test owns its built-in assets the way wWinMain does and lends them to the options below.
         const BuiltInAssets assets = InstallTestAssets();
+        if (contractTest)
+        {
+            // Reaching the next line means the call returned: the runner expects the process to have ended.
+            Check(BreakContract(assets, std::wstring_view(argv[3]).substr(contractOption.size())),
+                  "A contract test must name a known case.");
+            return 0;
+        }
         Check(assets.ExecutableDirectory() == expectedExecutable,
               "Executable location must be independent of the working directory.");
         Check(FindExecutableDirectory() == expectedExecutable,
