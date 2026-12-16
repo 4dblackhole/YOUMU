@@ -79,7 +79,9 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
             if (x >= lane.x && x <= right)
                 mode.rangeEdgeHits_.push_back({{x - 5, lane.y, 10, lane.height}, otherEdge});
     }
-    const auto currentMeasure = MeasureNearTime(timeline, state.TimeMilliseconds());
+    std::int64_t currentMeasure{};
+    if (auto refused = Assign(currentMeasure, MeasureNearTime(timeline, state.TimeMilliseconds())))
+        return canvas.FailBuild(std::move(*refused));
     const auto gridBegin = std::max<std::int64_t>(0, currentMeasure - 1);
     const auto visibleBegin = axis.TimeAt(lane.x - bigRadius);
     const auto visibleEnd = axis.TimeAt(right + bigRadius);

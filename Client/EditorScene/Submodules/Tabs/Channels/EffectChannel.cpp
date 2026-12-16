@@ -264,7 +264,9 @@ EditorEffectSelection EffectChannel::AddKind() const
 
 void EffectChannel::AddAtCursor(const EditorActionContext &context)
 {
-    AddAt(context, context.state.CursorGridPosition());
+    MusicalPosition position;
+    if (!context.state.ReportRefusal(Assign(position, context.state.CursorGridPosition())))
+        AddAt(context, position);
 }
 
 void EffectChannel::AddAt(const EditorActionContext &context, const MusicalPosition position)

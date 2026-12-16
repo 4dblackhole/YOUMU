@@ -141,9 +141,14 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
     normalRadius_ = LaneHeight * .5F * NormalShare * zoom;
     bigRadius_ = LaneHeight * .5F * BigShare * zoom;
     const auto &breaks = state.Document().Header().SystemBreakMeasures();
-    const auto current = MeasureNearTime(timeline, state.TimeMilliseconds());
+    std::int64_t current{};
+    if (auto refused = Assign(current, MeasureNearTime(timeline, state.TimeMilliseconds())))
+        return canvas.FailBuild(std::move(*refused));
     const auto currentRow = ScoreRowIndex(breaks, current);
+    // The timeline's end past the clock or the measures shows every measure.
     const auto end = FindMeasureNearTime(timeline, state.TimelineRangeMilliseconds().second);
+    if (const auto *const refused = std::get_if<EditError>(&end))
+        return canvas.FailBuild(EditorMessage::From(*refused));
     const auto endMeasure = std::max(current, std::holds_alternative<std::int64_t>(end) ? std::get<std::int64_t>(end)
                                                                                         : MaximumMeasureCount - 1);
     const double viewHeight = area.height / zoom;

@@ -1039,9 +1039,10 @@ namespace
         };
         Check(lineBreak->IsEnabled() && !lit(), "Score turns Line break on, unlit.");
         PressNode(canvas, view, input, audio, *lineBreak);
-        Check(state.HasSystemBreakAtCursor() && lit(), "Line break starts a row at the cursor and lights.");
+        Check(std::get<bool>(state.HasSystemBreakAtCursor()) && lit(),
+              "Line break starts a row at the cursor and lights.");
         PressNode(canvas, view, input, audio, *lineBreak);
-        Check(!state.HasSystemBreakAtCursor() && !lit(), "Line break again removes it.");
+        Check(!std::get<bool>(state.HasSystemBreakAtCursor()) && !lit(), "Line break again removes it.");
         state.Undo();
         state.Undo();
 
