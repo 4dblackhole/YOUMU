@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 #include "Utility/IntervalIndex.h"
 #include <set>
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -41,7 +42,7 @@ namespace tests
             pattern.notes.push_back({{measure, {}}, 11, 1, {}, {}, {}, i * 2});
             pattern.notes.push_back({{measure + 1, {1, 2}}, 11, 2, {}, {}, {}, i * 2 + 1});
         }
-        ChartEditor editor(pattern);
+        auto editor = MakeEditor(pattern);
         const auto query = [&]
         { return NotesInTimeRange(editor, RhythmTime{1'000'000}, RhythmTime{1'100'000}); };
         Require(query().size() == 2, "A viewport between both endpoints must retain its long note.");

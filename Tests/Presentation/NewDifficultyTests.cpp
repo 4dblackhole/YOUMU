@@ -9,6 +9,7 @@
 #include <variant>
 #include <string_view>
 #include "../TestFailureReporting.h"
+#include "../ChartFixtures.h"
 
 namespace
 {
@@ -75,7 +76,7 @@ int main()
         const auto parsed = ChartParser{}.ParsePatternFile(created.patternPath);
         const auto effects = ChartParser{}.ParseEffectFile(*created.effectPath);
         Check(parsed.Succeeded() && effects.Succeeded(), "New pair must parse.");
-        ChartEditor editor(parsed.document, effects.document);
+        auto editor = MakeEditor(parsed.document, effects.document);
         Check(editor.Notes().empty() && parsed.document.timing.empty() && effects.document.commands.empty(),
               "New chart defaults and empty score.");
         Check(parsed.document.baseBpm == 120 && parsed.document.patternOffsetMilliseconds == 0 &&

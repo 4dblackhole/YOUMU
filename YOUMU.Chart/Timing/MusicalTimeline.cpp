@@ -6,21 +6,33 @@
 #include <cstdint>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <tuple>
 
 namespace
 {
     constexpr long double MicrosecondsPerWholeNoteAtBpmOne = 240'000'000.0L;
+    constexpr std::string_view OutsideClock = "Compiled chart time exceeds the microsecond clock range.";
+    constexpr std::string_view TooFine = "This N/D is too fine to compute exactly with the chart's other fractions.";
+    constexpr std::string_view LengthsTooFine = "The measure lengths are too fine or too long to compute exactly.";
+
+    [[nodiscard]] bool IsClockTime(long double microseconds)
+    {
+        using Time = RhythmTime;
+        const bool aboveLowest = microseconds > static_cast<long double>(std::numeric_limits<Time::rep>::lowest());
+        return std::isfinite(microseconds) && aboveLowest &&
+               microseconds < static_cast<long double>(std::numeric_limits<Time::rep>::max());
+    }
 
     RhythmTime CheckedTime(long double microseconds)
     {
         using Time = RhythmTime;
-        if (!std::isfinite(microseconds) ||
-            microseconds <= static_cast<long double>(std::numeric_limits<Time::rep>::lowest()) ||
-            microseconds >= static_cast<long double>(std::numeric_limits<Time::rep>::max()))
-            throw std::overflow_error("Compiled chart time exceeds the microsecond clock range.");
+        if (!IsClockTime(microseconds))
+            throw std::overflow_error(std::string(OutsideClock));
         return Time{static_cast<Time::rep>(std::llround(microseconds))};
     }
 
@@ -30,31 +42,158 @@ namespace
     }
 } // namespace
 
+std::variant<MusicalTimeline, TimelineRejection> MusicalTimeline::TryCreate(const PatternDocument &pattern,
+                                                                            RhythmDuration runtimeOffset)
+{
+    MusicalTimeline timeline(pattern, runtimeOffset);
+    if (auto rejection = timeline.Build(pattern))
+        return std::move(*rejection);
+    return timeline;
+}
+
 MusicalTimeline::MusicalTimeline(const PatternDocument &pattern, RhythmDuration runtimeOffset)
     : runtimeOffset_(runtimeOffset), baseBpm_(pattern.baseBpm),
       offsetMilliseconds_(pattern.patternOffsetMilliseconds)
 {
-    if (!std::isfinite(baseBpm_) || baseBpm_ <= 0.0)
-    {
-        throw std::invalid_argument("Base BPM must be finite and greater than zero.");
-    }
-    if (!std::isfinite(offsetMilliseconds_))
-    {
-        throw std::invalid_argument("Pattern offset must be finite.");
-    }
+}
 
+// Each step relies on the rules the steps before it checked: prefix sums need entries in range, time points need the
+// prefix sums, and the clock and note checks need the time points. Every 64-bit fraction sum the build and the
+// compiled entries need is computed as a value first, so the throwing arithmetic after it never overflows.
+std::optional<TimelineRejection> MusicalTimeline::Build(const PatternDocument &pattern)
+{
+    if (!std::isfinite(baseBpm_) || baseBpm_ <= 0.0)
+        return TimelineRejection{{"Base BPM must be finite and greater than zero."}, std::nullopt};
+    if (!std::isfinite(offsetMilliseconds_))
+        return TimelineRejection{{"Pattern offset must be finite."}, std::nullopt};
+    if (auto rejection = CheckEntries(pattern))
+        return rejection;
     directives_ = pattern.timing;
-    BuildMeasurePrefixSums(pattern);
+    if (auto rejection = BuildMeasurePrefixSums(pattern))
+        return rejection;
     std::ranges::stable_sort(directives_, [](const TimingDirective &left, const TimingDirective &right)
                              {
                                  return left.position < right.position;
                              });
-    BuildTimePoints();
+    if (auto rejection = BuildTimePoints())
+        return rejection;
+    if (auto rejection = CheckClock())
+        return rejection;
+    if (auto rejection = CheckNotes(pattern))
+        return rejection;
     measureSpans_.reserve(measureLengths_.size());
     for (std::size_t i = 0; i < measureLengths_.size(); ++i)
     {
         measureSpans_.push_back(BuildMeasureSpan(static_cast<std::int64_t>(i)));
     }
+    return std::nullopt;
+}
+
+// The rules each entry keeps on its own. A delay's place inside its measure needs the measure lengths, so
+// BuildTimePoints checks it.
+std::optional<TimelineRejection> MusicalTimeline::CheckEntries(const PatternDocument &pattern) const
+{
+    for (const TimingDirective &directive : pattern.timing)
+    {
+        if (!IsMeasureInRange(directive.position.measure))
+            return TimelineRejection{{"A timing directive must use a measure in 0..99,999."}, directive.source};
+        const bool length = directive.type == TimingDirectiveType::MeasureLength;
+        if (length && directive.ratio <= Rational{0, 1})
+            return TimelineRejection{{"A measure length must be greater than zero."}, directive.source};
+        const bool usableValue = std::isfinite(directive.value);
+        if (directive.type == TimingDirectiveType::Bpm && !(usableValue && directive.value > 0))
+            return TimelineRejection{{"A BPM directive must be finite and greater than zero."}, directive.source};
+        if (directive.type == TimingDirectiveType::DelayMilliseconds && !usableValue)
+            return TimelineRejection{{"A delay must be finite and inside its measure's closed end."}, directive.source};
+    }
+    for (const PatternNote &note : pattern.notes)
+    {
+        if (!IsMeasureInRange(note.position.measure))
+            return TimelineRejection{{"A note must use a measure in 0..99,999."}, note.source};
+    }
+    return std::nullopt;
+}
+
+std::optional<Rational> MusicalTimeline::TryWholeNotes(const MusicalPosition position) const noexcept
+{
+    if (position.measure < 0 || position.measure > MaximumMeasureCount)
+        return std::nullopt;
+    const auto measure = static_cast<std::size_t>(position.measure);
+    if (measure < measureLengths_.size())
+        return measurePrefixSums_[measure].TryAdd(position.fraction);
+    // A measure after the last entry repeats the last length.
+    const auto additional = static_cast<Rational::Representation>(measure - measureLengths_.size());
+    const auto extra = measureLengths_.back().TryMultiply(additional);
+    const auto start = extra ? measurePrefixSums_.back().TryAdd(*extra) : std::nullopt;
+    return start ? start->TryAdd(position.fraction) : std::nullopt;
+}
+
+std::optional<long double> MusicalTimeline::TryMicroseconds(const Rational &position) const noexcept
+{
+    const auto next = std::ranges::upper_bound(timePoints_, position, {}, &TimePoint::position);
+    const TimePoint &point = next == timePoints_.begin() ? timePoints_.front() : *std::prev(next);
+    const auto elapsed = position.TrySubtract(point.position);
+    if (!elapsed)
+        return std::nullopt;
+    return point.timeAfterMicroseconds +
+           elapsed->Value() * MicrosecondsPerWholeNoteAtBpmOne / static_cast<long double>(point.bpm);
+}
+
+std::optional<EditError> MusicalTimeline::CheckPosition(const MusicalPosition position) const
+{
+    const auto wholeNotes = TryWholeNotes(position);
+    const auto microseconds = wholeNotes ? TryMicroseconds(*wholeNotes) : std::nullopt;
+    if (!microseconds)
+        return EditError{std::string(TooFine)};
+    if (!IsClockTime(*microseconds))
+        return EditError{std::string(OutsideClock)};
+    return std::nullopt;
+}
+
+// Each note compiles on its own (CompileNotes), so each is checked as an outside position would be.
+std::optional<TimelineRejection> MusicalTimeline::CheckNotes(const PatternDocument &pattern) const
+{
+    for (const PatternNote &note : pattern.notes)
+        if (auto error = CheckPosition(note.position))
+            return TimelineRejection{std::move(*error), note.source};
+    return std::nullopt;
+}
+
+TimelineRejection MusicalTimeline::RejectDirective(const std::size_t directive, std::string message) const
+{
+    return TimelineRejection{EditError{std::move(message)}, directives_[directive].source};
+}
+
+// Every compiled time lies on one time point's segment: from its position to the next point's, the last one up to the
+// end of the last measure. A segment is linear, so its two ends bound it. The measure starts compile too (the measure
+// spans), each against the point before it.
+std::optional<TimelineRejection> MusicalTimeline::CheckClock() const
+{
+    const auto reject = [this](const TimePoint &point, std::string_view message) {
+        return point.directive ? RejectDirective(*point.directive, std::string(message))
+                               : TimelineRejection{{std::string(message)}, std::nullopt};
+    };
+    for (std::size_t i = 0; i < timePoints_.size(); ++i)
+    {
+        const TimePoint &point = timePoints_[i];
+        const bool lastPoint = i + 1 == timePoints_.size();
+        const Rational &segmentEnd = lastPoint ? measurePrefixSums_.back() : timePoints_[i + 1].position;
+        const auto length = segmentEnd.TrySubtract(point.position);
+        if (!length)
+            return reject(point, TooFine);
+        const long double last =
+            point.timeAfterMicroseconds + length->Value() * MicrosecondsPerWholeNoteAtBpmOne / point.bpm;
+        if (!IsClockTime(point.timeAfterMicroseconds) || !IsClockTime(last))
+            return reject(point, OutsideClock);
+    }
+    for (const Rational &start : measurePrefixSums_)
+    {
+        if (TryMicroseconds(start))
+            continue;
+        const auto next = std::ranges::upper_bound(timePoints_, start, {}, &TimePoint::position);
+        return reject(next == timePoints_.begin() ? timePoints_.front() : *std::prev(next), TooFine);
+    }
+    return std::nullopt;
 }
 
 std::pair<double, double> MusicalTimeline::BpmRange() const noexcept
@@ -291,80 +430,82 @@ Rational MusicalTimeline::MeasureLength(const std::int64_t measure) const
                : measureLengths_.back();
 }
 
-void MusicalTimeline::BuildMeasurePrefixSums(const PatternDocument &pattern)
+// CheckEntries has kept every measure in range and every length positive. A sum that overflows names the length
+// directive in force there.
+std::optional<TimelineRejection> MusicalTimeline::BuildMeasurePrefixSums(const PatternDocument &pattern)
 {
     std::int64_t maximumMeasure = 0;
-    std::map<std::int64_t, Rational> measureChanges;
-    for (const TimingDirective &directive : directives_)
+    // The last length directive of each measure wins.
+    std::map<std::int64_t, std::size_t> measureChanges;
+    for (std::size_t i = 0; i < directives_.size(); ++i)
     {
-        if (directive.position.measure < 0 || directive.position.measure >= MaximumMeasureCount)
-        {
-            throw std::invalid_argument("A timing directive must use a measure in 0..99,999.");
-        }
+        const TimingDirective &directive = directives_[i];
         maximumMeasure = std::max(maximumMeasure, directive.position.measure);
         if (directive.type == TimingDirectiveType::MeasureLength)
-        {
-            if (directive.ratio <= Rational{0, 1})
-            {
-                throw std::invalid_argument("A measure length must be greater than zero.");
-            }
-            measureChanges[directive.position.measure] = directive.ratio;
-        }
+            measureChanges[directive.position.measure] = i;
     }
     for (const PatternNote &note : pattern.notes)
-    {
-        if (note.position.measure < 0 || note.position.measure >= MaximumMeasureCount)
-        {
-            throw std::invalid_argument("A note must use a measure in 0..99,999.");
-        }
         maximumMeasure = std::max(maximumMeasure, note.position.measure);
-    }
 
     measureLengths_.reserve(static_cast<std::size_t>(maximumMeasure + 1));
     measurePrefixSums_.reserve(static_cast<std::size_t>(maximumMeasure + 2));
     measurePrefixSums_.push_back(Rational{0, 1});
 
     Rational currentLength{1, 1};
+    std::optional<std::size_t> currentDirective;
     for (std::int64_t measure = 0; measure <= maximumMeasure; ++measure)
     {
         if (const auto change = measureChanges.find(measure); change != measureChanges.end())
         {
-            currentLength = change->second;
+            currentDirective = change->second;
+            currentLength = directives_[change->second].ratio;
+        }
+        const auto next = measurePrefixSums_.back().TryAdd(currentLength);
+        if (!next)
+        {
+            // Whole measures of the default length never overflow, so a length directive is in force.
+            return RejectDirective(currentDirective.value_or(0), std::string(LengthsTooFine));
         }
         measureLengths_.push_back(currentLength);
-        measurePrefixSums_.push_back(measurePrefixSums_.back() + currentLength);
+        measurePrefixSums_.push_back(*next);
     }
+    return std::nullopt;
 }
 
-void MusicalTimeline::BuildTimePoints()
+// CheckEntries has kept every BPM positive and finite and every delay finite; a delay must also lie inside its
+// measure's closed end, and every time point inside the clock.
+std::optional<TimelineRejection> MusicalTimeline::BuildTimePoints()
 {
     struct Change
     {
         std::optional<double> bpm;
         long double delayMicroseconds{};
+        std::size_t directive{};
     };
     std::map<Rational, Change> changes;
-    for (const auto &directive : directives_)
+    for (std::size_t i = 0; i < directives_.size(); ++i)
     {
+        const TimingDirective &directive = directives_[i];
         if (directive.type == TimingDirectiveType::MeasureLength)
             continue;
-        auto &change = changes[PositionToWholeNotes(directive.position)];
+        const auto position = TryWholeNotes(directive.position);
+        if (!position)
+            return RejectDirective(i, std::string(TooFine));
+        auto &change = changes[*position];
+        change.directive = i;
         if (directive.type == TimingDirectiveType::Bpm)
         {
-            if (!std::isfinite(directive.value) || directive.value <= 0)
-                throw std::invalid_argument("A BPM directive must be finite and greater than zero.");
             change.bpm = directive.value;
+            continue;
         }
-        else
-        {
-            if (!std::isfinite(directive.value) || directive.position.fraction < Rational{} ||
-                directive.position.fraction > MeasureLength(directive.position.measure))
-                throw std::invalid_argument("A delay must be finite and inside its measure's closed end.");
-            change.delayMicroseconds += static_cast<long double>(directive.value) * 1'000;
-        }
+        const bool afterStart = directive.position.fraction >= Rational{};
+        if (!afterStart || directive.position.fraction > MeasureLength(directive.position.measure))
+            return RejectDirective(i, "A delay must be finite and inside its measure's closed end.");
+        change.delayMicroseconds += static_cast<long double>(directive.value) * 1'000;
     }
     const long double offset = static_cast<long double>(offsetMilliseconds_) * 1'000 + runtimeOffset_.count();
-    static_cast<void>(CheckedTime(offset));
+    if (!IsClockTime(offset))
+        return TimelineRejection{{std::string(OutsideClock)}, std::nullopt};
     timePoints_.push_back({{}, offset, offset, baseBpm_});
     activeTimePoints_ = timePoints_;
     timePoints_.reserve(changes.size() + 1);
@@ -372,10 +513,14 @@ void MusicalTimeline::BuildTimePoints()
     for (const auto &[position, change] : changes)
     {
         const auto &previous = activeTimePoints_.back();
-        const long double before = previous.timeAfterMicroseconds + (position - previous.position).Value() *
-                                                                        MicrosecondsPerWholeNoteAtBpmOne /
-                                                                        previous.bpm;
+        const auto elapsed = position.TrySubtract(previous.position);
+        if (!elapsed)
+            return RejectDirective(change.directive, std::string(TooFine));
+        const long double before =
+            previous.timeAfterMicroseconds + elapsed->Value() * MicrosecondsPerWholeNoteAtBpmOne / previous.bpm;
         const long double after = before + change.delayMicroseconds;
+        if (!IsClockTime(after))
+            return RejectDirective(change.directive, std::string(OutsideClock));
         const auto target = CheckedTime(after);
         long double retainedGap =
             std::max(0.0L, change.delayMicroseconds) * previous.bpm / MicrosecondsPerWholeNoteAtBpmOne;
@@ -385,10 +530,11 @@ void MusicalTimeline::BuildTimePoints()
         const auto &anchor = activeTimePoints_.back();
         const TimePoint point{
             position,   before, after, change.bpm.value_or(anchor.bpm), anchor.gapWholePrefix + retainedGap,
-            gapPosition};
+            gapPosition, change.directive};
         timePoints_.push_back(point);
         activeTimePoints_.push_back(point);
     }
+    return std::nullopt;
 }
 
 std::pair<Rational, long double> MusicalTimeline::RemoveElapsedInterval(const Rational &position,
@@ -544,11 +690,11 @@ const EffectCommand *MusicalTimeline::FindEffectAt(const EffectDocument &effects
     return selected;
 }
 
-double MusicalTimeline::EffectValueAt(const EffectDocument &effects, EffectCommandType type,
-                                      MusicalPosition position, double defaultValue) const
+InterpolationResult MusicalTimeline::TryEffectValueAt(const EffectDocument &effects, EffectCommandType type,
+                                                      MusicalPosition position, double defaultValue) const
 {
     const auto *selected = FindEffectAt(effects, type, position);
-    return selected ? EffectValueAt(*selected, position) : defaultValue;
+    return selected ? TryEffectValueAt(*selected, position) : InterpolationResult{defaultValue};
 }
 
 double MusicalTimeline::EffectValueAt(const EffectDocument &effects, EffectCommandType type,
@@ -557,14 +703,6 @@ double MusicalTimeline::EffectValueAt(const EffectDocument &effects, EffectComma
 {
     const auto *selected = FindEffectAt(effects, type, position);
     return selected ? fallback.Resolve(*selected, TryEffectValueAt(*selected, position)) : defaultValue;
-}
-
-double MusicalTimeline::EffectValueAt(const EffectCommand &c, MusicalPosition position) const
-{
-    const auto sample = TryEffectValueAt(c, position);
-    if (const auto *fault = std::get_if<InterpolationFault>(&sample))
-        throw std::invalid_argument(std::string(InterpolationFaultMessage(*fault)));
-    return std::get<double>(sample);
 }
 
 InterpolationResult MusicalTimeline::TryEffectValueAt(const EffectCommand &c, MusicalPosition position) const

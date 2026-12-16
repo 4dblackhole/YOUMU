@@ -2,10 +2,22 @@
 
 #include "Automation/AutomationFallback.h"
 #include "Model/Submodules/CompiledChart.h"
+#include "Model/Submodules/EditError.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
+
+// Why a pattern cannot be timed: the rule it breaks, and the timing directive or note that breaks it. A header value
+// (Base BPM, Pattern Offset) has no entry.
+struct TimelineRejection
+{
+    EditError error;
+    std::optional<SourceLocation> entry;
+};
 
 class MusicalTimeline final
 {
@@ -16,7 +28,15 @@ class MusicalTimeline final
         long double wholeNotes{};
         MusicalPosition sourceBegin{};
     };
-    explicit MusicalTimeline(const PatternDocument &pattern, RhythmDuration runtimeOffset = {});
+    // The timeline of a pattern, or the first entry it cannot time. A hand-edited file or an edit may break a rule,
+    // so this is a value. Every position the pattern holds, and every position up to the last measure, is computed
+    // exactly and lands inside the microsecond clock; the queries below rely on that.
+    [[nodiscard]] static std::variant<MusicalTimeline, TimelineRejection> TryCreate(
+        const PatternDocument &pattern, RhythmDuration runtimeOffset = {});
+    // Whether a note or effect position compiles: its fraction sums with its measure start in 64 bits, and its time
+    // lies inside the clock (TryCreate checks the pattern's own notes this way). The caller has kept it inside its
+    // measure range.
+    [[nodiscard]] std::optional<EditError> CheckPosition(MusicalPosition position) const;
 
     [[nodiscard]] RhythmTime Compile(MusicalPosition position) const;
     [[nodiscard]] std::vector<CompiledPatternNote> CompileNotes(
@@ -53,17 +73,15 @@ class MusicalTimeline final
     [[nodiscard]] MeasureTimeSpan MeasureSpan(std::int64_t measure) const;
     [[nodiscard]] const EffectCommand *FindEffectAt(const EffectDocument &, EffectCommandType,
                                                     MusicalPosition) const;
-    // Throws std::invalid_argument where the curve has no value (EffectValueAt of the command below).
-    [[nodiscard]] double EffectValueAt(const EffectDocument &effects, EffectCommandType type,
-                                       MusicalPosition position, double defaultValue = 1) const;
+    // The value of the command of `type` in effect at `position` (`defaultValue` without one), or the fault where its
+    // curve has none.
+    [[nodiscard]] InterpolationResult TryEffectValueAt(const EffectDocument &effects, EffectCommandType type,
+                                                       MusicalPosition position, double defaultValue = 1) const;
     // The display form: where the curve has no value, `fallback`'s last good value of it, else its From value
     // (AutomationFallback), which also keeps the failure. It does not throw for one.
     [[nodiscard]] double EffectValueAt(const EffectDocument &effects, EffectCommandType type,
                                        MusicalPosition position, AutomationFallback &fallback,
                                        double defaultValue = 1) const;
-    // Throws std::invalid_argument with InterpolationFaultMessage, as a compiled note speed does in an edit;
-    // TryEffectValueAt is the same evaluation as a value.
-    [[nodiscard]] double EffectValueAt(const EffectCommand &, MusicalPosition) const;
     [[nodiscard]] InterpolationResult TryEffectValueAt(const EffectCommand &, MusicalPosition) const;
 
   private:
@@ -75,10 +93,22 @@ class MusicalTimeline final
         double bpm{120.0};
         long double gapWholePrefix{};
         Rational gapPosition{};
+        // The last directive (index into directives_) that set this point; none for the Base BPM origin.
+        std::optional<std::size_t> directive;
     };
 
-    void BuildMeasurePrefixSums(const PatternDocument &pattern);
-    void BuildTimePoints();
+    // Takes the header values only; TryCreate builds the rest.
+    MusicalTimeline(const PatternDocument &pattern, RhythmDuration runtimeOffset);
+    [[nodiscard]] std::optional<TimelineRejection> Build(const PatternDocument &pattern);
+    [[nodiscard]] std::optional<TimelineRejection> CheckEntries(const PatternDocument &pattern) const;
+    [[nodiscard]] std::optional<TimelineRejection> CheckClock() const;
+    [[nodiscard]] std::optional<TimelineRejection> CheckNotes(const PatternDocument &pattern) const;
+    // The checked forms of PositionToWholeNotes and MicrosecondsAt: nothing where a fraction sum would overflow.
+    [[nodiscard]] std::optional<Rational> TryWholeNotes(MusicalPosition position) const noexcept;
+    [[nodiscard]] std::optional<long double> TryMicroseconds(const Rational &position) const noexcept;
+    [[nodiscard]] TimelineRejection RejectDirective(std::size_t directive, std::string message) const;
+    [[nodiscard]] std::optional<TimelineRejection> BuildMeasurePrefixSums(const PatternDocument &pattern);
+    [[nodiscard]] std::optional<TimelineRejection> BuildTimePoints();
     std::pair<Rational, long double> RemoveElapsedInterval(const Rational &, RhythmTime target,
                                                            long double after);
     struct RemovedSpan

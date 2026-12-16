@@ -3,6 +3,7 @@
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -309,7 +310,7 @@ Mode: Taiko
         pattern.timing.push_back(TimingDirective{.position = {0, Rational{1, 4}},
                                                         .type = TimingDirectiveType::Bpm,
                                                         .value = 240.0});
-        const MusicalTimeline timeline(pattern);
+        const auto timeline = MakeTimeline(pattern);
         const std::vector<RhythmTime> ticks =
             timeline.CompileSubdivisions({0, Rational{0, 1}}, {0, Rational{1, 2}}, 4);
         Require(ticks == std::vector<RhythmTime>{RhythmTime{0}, RhythmTime{500'000},
@@ -340,14 +341,14 @@ Mode: Taiko
 
         pattern.timing = {{{0, {}}, TimingDirectiveType::MeasureLength, 0, {3, 4}},
                           {{1, {}}, TimingDirectiveType::DelayMilliseconds, 100}};
-        const MusicalTimeline measures(pattern);
+        const auto measures = MakeTimeline(pattern);
         const auto crossBarTicks = measures.CompileSubdivisions({0, {1, 2}}, {1, {1, 4}}, 4);
         Require(crossBarTicks == std::vector<RhythmTime>{RhythmTime{1'000'000},
                                                                  RhythmTime{1'600'000},
                                                                  RhythmTime{2'100'000}},
                 "A tail tick must survive a changed measure length and positive delay across a bar.");
         pattern.timing = {{{0, {1, 2}}, TimingDirectiveType::DelayMilliseconds, -750}};
-        const MusicalTimeline cut(pattern);
+        const auto cut = MakeTimeline(pattern);
         Require(!cut.IsPositionActive({0, {1, 4}}) &&
                     cut.CompileSubdivisions({0, {}}, {0, {1, 4}}, 16) ==
                         std::vector<RhythmTime>{RhythmTime{}, RhythmTime{125'000}},
@@ -606,7 +607,7 @@ Mode: Taiko
                 "The removed long note's Warning must point at its head line and name its tail line.");
         Require(loaded.diagnostics.front().location.line == InsideKeptLine, "The ordinary note inside A stays ignored.");
 
-        const ChartEditor editor(pattern);
+        const auto editor = MakeEditor(pattern);
         Require(DrawnLongNotes(editor) == expected, "The editor's views must draw the long notes play keeps.");
         Require(PreviewTimes(pattern, editor) == std::vector{at(0), at(4.5), at(5), at(9)},
                 "The audio preview must sound the notes play keeps.");
@@ -633,7 +634,7 @@ Mode: Taiko
                     "A long note starting on the end of the earlier one must be removed, even of another type.");
             Require(touchingLoad.diagnostics.size() == 1 && touchingLoad.diagnostics.front().location.line == headLine,
                     "The touching long note's Warning must point at its head line.");
-            const ChartEditor touchingEditor(touching);
+            const auto touchingEditor = MakeEditor(touching);
             Require(DrawnLongNotes(touchingEditor) == std::vector<Span>{{at(0), at(4)}} &&
                         PreviewTimes(touching, touchingEditor) == std::vector{at(0)},
                     "The editor and the preview must leave out the touching long note too.");
