@@ -1,13 +1,14 @@
+#include "../../ChartFixtures.h"
 #include "Automation/AutomationCurves.h"
 #include "Automation/AutomationFallback.h"
 #include "Automation/EffectCommandKinds.h"
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
+#include "ContractCases.h"
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestSupport.h"
 #include <limits>
-#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -50,6 +51,16 @@ namespace tests
         Require(session.MinimumScrollMultiplier() <= .25 &&
                     std::abs(session.ScrollDistance(lines[1].timing, {}) - 5'000'000) < 1e-9,
                 "Slow measure lines must extend the visible horizon and share Whole integration with notes.");
+        // A chart cannot bring a bar multiplier that does not scroll: the YME parser refuses a value that is not finite
+        // (EffectParser), and the session build refuses a curve that is not positive and finite at a bar
+        // (ScrollSpeedAt, TestNoteSpeedFaultDiagnostic). One that reaches the session anyway is a caller's bug and ends
+        // the process.
+        const auto nanSpeed = ChartParser{}.ParseEffect("[Speed]\n1,0/1,#ScrollSpeed Separate,Value=nan\n", "nan.yme");
+        Require(!nanSpeed.Succeeded() && !nanSpeed.diagnostics.empty() &&
+                    nanSpeed.diagnostics.front().message.find("Effect value must be finite.") != std::string::npos,
+                "A YME scroll speed that is not a number must be refused when the file loads.");
+        RequireContractFailure("non-finite-measure-line",
+                               "Measure-line scroll multiplier must be positive and finite.");
 
         pattern.timing = {{{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1500}};
         pattern.notes = {{{1, {1, 4}}, 1}, {{2, {}}, 1}};
@@ -60,6 +71,12 @@ namespace tests
         Require(line.timing == RhythmTime{1'000'000} && line.scrollMultiplier == 3 &&
                     loaded.session->FindNotePresentation(1)->scrollMultiplier == line.scrollMultiplier,
                 "A clipped bar and note at its surviving source start must use identical Separate speed.");
+    }
+
+    void BreakNonFiniteMeasureLine()
+    {
+        PlaySession session;
+        session.SetMeasureLines({{RhythmTime{}, std::numeric_limits<double>::quiet_NaN()}});
     }
 
     void TestDelayEffectTimeConsistency()

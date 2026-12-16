@@ -1,3 +1,5 @@
+#include "../TestFailureReporting.h"
+#include "Submodules/ContractCases.h"
 #include "Submodules/TestCases.h"
 #include <cstdlib>
 #include <exception>
@@ -6,7 +8,6 @@
 #include <optional>
 #include <string_view>
 #include <vector>
-#include "../TestFailureReporting.h"
 
 using namespace tests;
 
@@ -17,6 +18,15 @@ int main(const int argumentCount, char *arguments[])
     std::optional<std::filesystem::path> traceDirectory;
     std::string_view filter;
     bool listOnly = false;
+    constexpr std::string_view ContractOption = "--contract-test=";
+    if (argumentCount == 2 && std::string_view(arguments[1]).starts_with(ContractOption))
+    {
+        // A second run for a contract test (ContractCases.h): the call ends the process, so returning is a failure.
+        const auto name = std::string_view(arguments[1]).substr(ContractOption.size());
+        const bool known = BreakContract(name);
+        std::cerr << (known ? "The contract case returned: " : "Unknown contract case: ") << name << '\n';
+        return EXIT_FAILURE;
+    }
     for (int i = 1; i < argumentCount; ++i)
     {
         const std::string_view argument = arguments[i];
@@ -130,6 +140,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestExpiredInputOrdering", TestExpiredInputOrdering},
         {"TestAuthoritativeHeldInputs", TestAuthoritativeHeldInputs},
         {"TestMappedLaneInput", TestMappedLaneInput},
+        {"TestInvalidLaneMapping", TestInvalidLaneMapping},
         {"TestPlayGameModeRegistry", TestPlayGameModeRegistry},
         {"TestLargeNoteSoundState", TestLargeNoteSoundState},
         {"TestHoldTicksAreExactlyOnce", TestHoldTicksAreExactlyOnce},
