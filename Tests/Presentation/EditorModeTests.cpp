@@ -1088,6 +1088,12 @@ namespace
               "A long note starting after the end of another must be accepted.");
         Check(CheckPlacement(state.Document(), {2, {}}, 11, MusicalPosition{3, {1, 2}}).has_value(),
               "A long note ending on the start of another must be refused.");
+        // Play also drops a long note whose ticks cannot be computed exactly (each end is fine in measure 0: 1/2^62 and
+        // 1/3, not their difference), so placing one is refused too.
+        const auto ticks =
+            CheckPlacement(state.Document(), {0, {1, 4611686018427387904}}, 12, MusicalPosition{0, {1, 3}});
+        Check(ticks && ticks->Key() == "Editor.errors.longNoteTicks",
+              "A long note whose ticks cannot be computed must be refused.");
 
         // A zero-length second click is still rejected and keeps the first endpoint.
         const auto kept = state.Document().Revision();
@@ -1243,17 +1249,30 @@ namespace
         const auto refused = state.ReplaceNotes(std::move(replaced));
         Check(refused && std::get<EditorWorkspace::RefusedNote>(*refused).position == Delayed,
               "A replacement on a long note's end must be refused at its position.");
+        // A block that brings a long note whose ticks cannot be computed is refused at its head.
+        auto untimed = document.Pattern();
+        const MusicalPosition tinyHead{0, {1, 4611686018427387904}};
+        untimed.notes.push_back({.position = tinyHead, .keyType = 12, .actionType = 1, .sourceOrder = 200});
+        untimed.notes.push_back({.position = {0, {1, 3}}, .keyType = 12, .actionType = 2, .sourceOrder = 201});
+        const auto ticksRefused = state.ReplaceNotes(std::move(untimed));
+        const auto *ticksNote = ticksRefused ? std::get_if<EditorWorkspace::RefusedNote>(&*ticksRefused) : nullptr;
+        Check(ticksNote != nullptr && ticksNote->position == tinyHead &&
+                  ticksNote->formatKey == "Editor.longNoteTicksFormat",
+              "A replacement bringing a long note without exact ticks must be refused at its head.");
         TextCatalog texts(assets);
         std::set<std::wstring> messages;
         for (const auto language : {Language::English, Language::Korean, Language::Japanese})
         {
             texts.SetLanguage(language);
-            const auto message = texts.Format("Editor.noteAtLongEndFormat", 7, std::wstring(L"1/2"));
-            Check(message.find(L"7") != std::wstring::npos && message.find(L"1/2") != std::wstring::npos,
-                  "The message must name the measure and the beat in every language.");
-            messages.insert(message);
+            for (const auto *key : {"Editor.noteAtLongEndFormat", "Editor.longNoteTicksFormat"})
+            {
+                const auto message = texts.Format(key, 7, std::wstring(L"1/2"));
+                Check(message.find(L"7") != std::wstring::npos && message.find(L"1/2") != std::wstring::npos,
+                      "The message must name the measure and the beat in every language.");
+                messages.insert(message);
+            }
         }
-        Check(messages.size() == 3, "Each language must have its own text.");
+        Check(messages.size() == 6, "Each language must have its own text.");
 
         // A timing edit moves times, not notes, so it is never refused for this.
         auto plain = source;
@@ -2874,7 +2893,7 @@ namespace
             std::vector<CompiledPatternNote> copies;
             for (const auto *note : found)
                 copies.push_back(*note);
-            const auto kept = PlayableInSourceOrder(std::move(copies));
+            const auto kept = PlayableInSourceOrder(std::move(copies), document.Timeline());
             for (const auto dropped : overlapped)
                 Check(std::ranges::none_of(kept, [dropped](const auto &note) { return note.note.sourceOrder == dropped; }),
                       "A long note starting inside an earlier one must be dropped with its tail.");
@@ -3669,8 +3688,8 @@ namespace
 
         // Hits: Auto is twelve to a whole note (the roll is a quarter of one long now: 3).
         auto &hits = *form.Fields()[4];
-        Check(hits.typed.empty() && hits.placeholder == std::to_wstring(AutoHitCount(state.Document().Timeline(),
-                                                                                      {1, {1, 4}}, {1, {1, 2}})),
+        const auto automatic = AutoHitCount(state.Document().Timeline(), {1, {1, 4}}, {1, {1, 2}});
+        Check(automatic == 3 && hits.typed.empty() && hits.placeholder == std::to_wstring(*automatic),
               "An empty hit count shows the automatic one, pale.");
         form.Press(form.With(L"+"));
         Check(form.Fields()[4]->typed == "4" && !form.With(std::wstring(text.autoHits)).lit, "+ starts from Auto.");

@@ -239,11 +239,8 @@ class EditorWorkspace final : public IEditorContext
     bool IsListRowSelected(std::size_t) const noexcept;
     // Why the selection could not be copied (the last copy stays then, as when nothing is selected).
     [[nodiscard]] std::optional<EditorMessage> CopySelection();
-    // The position of a note the mode refuses in a block edit (IEditorMode::FindRefusedNote); the view words it.
-    struct RefusedNote
-    {
-        MusicalPosition position;
-    };
+    // A note the mode refuses in a block edit (IEditorMode::FindRefusedNote); the view words it.
+    using RefusedNote = RefusedBlockNote;
     using BlockRefusal = std::variant<EditorMessage, RefusedNote>;
     // The copied block is all-or-nothing: a refusal leaves the document as it was.
     [[nodiscard]] std::optional<BlockRefusal> PasteSelection(bool includeBlanks);

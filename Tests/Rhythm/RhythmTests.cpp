@@ -191,6 +191,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestTaikoClosedTailTicks", TestTaikoClosedTailTicks},
         {"TestLongNoteKeepsFirstHead", TestLongNoteKeepsFirstHead},
         {"TestLongNoteOverlapRule", TestLongNoteOverlapRule},
+        {"TestUncomputableLongNotesAreRemoved", TestUncomputableLongNotesAreRemoved},
         {"TestTaikoUsesOneLaneForEveryNoteType", TestTaikoUsesOneLaneForEveryNoteType},
         {"TestTaikoInputBindings", TestTaikoInputBindings},
         {"TestModeInputOverrides", TestModeInputOverrides},

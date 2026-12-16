@@ -33,8 +33,8 @@ class TaikoEditorMode final : public IEditorMode
     // The current tool: a note tool's ID, SelectToolId or InspectToolId.
     [[nodiscard]] int CurrentTool() const noexcept { return tool_; }
     std::optional<EditorMessage> PlaceNote(IEditorContext &, MusicalPosition) override;
-    std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
-                                                   const PatternDocument &pattern) const override;
+    std::optional<RefusedBlockNote> FindRefusedNote(const IEditorDocument &document,
+                                                    const PatternDocument &pattern) const override;
     bool HasPendingPlacement() const noexcept override
     {
         return pending_.has_value();

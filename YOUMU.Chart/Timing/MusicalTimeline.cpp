@@ -9,7 +9,6 @@
 #include <map>
 #include <numeric>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -20,6 +19,8 @@ namespace
     constexpr std::string_view OutsideClock = "Compiled chart time exceeds the microsecond clock range.";
     constexpr std::string_view TooFine = "This N/D is too fine to compute exactly with the chart's other fractions.";
     constexpr std::string_view LengthsTooFine = "The measure lengths are too fine or too long to compute exactly.";
+    constexpr std::string_view TicksUncomputable =
+        "The ticks of this span cannot be computed exactly within the clock.";
 
     [[nodiscard]] bool IsClockTime(long double microseconds)
     {
@@ -33,8 +34,7 @@ namespace
     {
         using Time = RhythmTime;
         if (!IsClockTime(microseconds))
-            // style-allow(throw): editor input reaches it until its callers use the Try form.
-            throw std::overflow_error(std::string(OutsideClock));
+            FailContract(OutsideClock);
         return Time{static_cast<Time::rep>(std::llround(microseconds))};
     }
 
@@ -263,42 +263,57 @@ std::vector<CompiledEffectCommand> MusicalTimeline::CompileEffects(const EffectD
     return result;
 }
 
-std::vector<std::pair<std::size_t, std::size_t>> MusicalTimeline::SubdivisionRanges(MusicalPosition begin,
-                                                                                    MusicalPosition end,
-                                                                                    std::size_t divisions) const
+std::variant<MusicalTimeline::SubdivisionRangeList, EditError> MusicalTimeline::TrySubdivisionRanges(
+    MusicalPosition begin, MusicalPosition end, std::size_t divisions) const
 {
+    const EditError refused{std::string(TicksUncomputable)};
     if (divisions == 0)
-        return {};
+        return SubdivisionRangeList{};
     if (divisions > static_cast<std::size_t>(std::numeric_limits<Rational::Representation>::max()))
         FailContract("The musical subdivision denominator is too large.");
-    const auto first = PositionToWholeNotes(begin), last = PositionToWholeNotes(end);
-    if (last <= first)
-        return {};
+    const auto first = TryWholeNotes(begin), last = TryWholeNotes(end);
+    if (!first || !last)
+        return refused;
+    if (*last <= *first)
+        return SubdivisionRangeList{};
     const auto denominator = static_cast<Rational::Representation>(divisions);
-    const auto ceilCount = [&](const Rational &position)
+    // The grid steps from `first` to `position`, rounded up; none where they cannot be counted exactly.
+    const auto ceilCount = [&](const Rational &position) -> std::optional<std::size_t>
     {
-        if (position <= first)
+        if (position <= *first)
             return std::size_t{0};
-        const auto scaled = (position - first) * denominator;
-        const auto count =
-            scaled.Numerator() / scaled.Denominator() + (scaled.Numerator() % scaled.Denominator() != 0 ? 1 : 0);
+        const auto elapsed = position.TrySubtract(*first);
+        const auto scaled = elapsed ? elapsed->TryMultiply(denominator) : std::nullopt;
+        if (!scaled)
+            return std::nullopt;
+        const auto rounding = scaled->Numerator() % scaled->Denominator() != 0 ? 1 : 0;
+        const auto count = scaled->Numerator() / scaled->Denominator() + rounding;
         if (static_cast<std::uint64_t>(count) > std::numeric_limits<std::size_t>::max())
             FailContract("The musical subdivision count is too large.");
         return static_cast<std::size_t>(count);
     };
-    const auto count = ceilCount(last);
-    std::vector<std::pair<std::size_t, std::size_t>> result;
+    const auto count = ceilCount(*last);
+    if (!count)
+        return refused;
+    SubdivisionRangeList result;
     std::size_t cursor = 0;
     // Find removed grid-index intervals without allocating or iterating their ticks.
-    auto span = std::ranges::upper_bound(removedSpans_, first, {}, &RemovedSpan::end);
-    for (; span != removedSpans_.end() && span->anchor < last && cursor < count; ++span)
+    auto span = std::ranges::upper_bound(removedSpans_, *first, {}, &RemovedSpan::end);
+    for (; span != removedSpans_.end() && span->anchor < *last && cursor < *count; ++span)
     {
-        const auto removedEnd = std::min(count, ceilCount(span->end));
+        const auto spanEnd = ceilCount(span->end);
+        if (!spanEnd)
+            return refused;
+        const auto removedEnd = std::min(*count, *spanEnd);
         auto low = cursor, high = removedEnd;
         while (low < high)
         {
             const auto middle = low + (high - low) / 2;
-            if (Contains(*span, first + Rational{static_cast<Rational::Representation>(middle), denominator}))
+            const auto tick = first->TryAdd(Rational{static_cast<Rational::Representation>(middle), denominator});
+            const auto removed = tick ? TryContains(*span, *tick) : std::nullopt;
+            if (!removed)
+                return refused;
+            if (*removed)
                 high = middle;
             else
                 low = middle + 1;
@@ -307,46 +322,88 @@ std::vector<std::pair<std::size_t, std::size_t>> MusicalTimeline::SubdivisionRan
             result.emplace_back(cursor, low);
         cursor = removedEnd;
     }
-    if (cursor < count)
-        result.emplace_back(cursor, count);
+    if (cursor < *count)
+        result.emplace_back(cursor, *count);
     return result;
 }
 
-std::vector<RhythmTime> MusicalTimeline::CompileSubdivisions(MusicalPosition begin, MusicalPosition end,
-                                                                     std::size_t divisions) const
+std::variant<std::vector<RhythmTime>, EditError> MusicalTimeline::TryCompileSubdivisions(MusicalPosition begin,
+                                                                                         MusicalPosition end,
+                                                                                         std::size_t divisions) const
 {
-    const auto ranges = SubdivisionRanges(begin, end, divisions);
+    const EditError refused{std::string(TicksUncomputable)};
+    auto found = TrySubdivisionRanges(begin, end, divisions);
+    if (auto *error = std::get_if<EditError>(&found))
+        return std::move(*error);
+    const auto &ranges = std::get<SubdivisionRangeList>(found);
     std::size_t count = 0;
     for (const auto &[first, last] : ranges)
         count += last - first;
-    const auto origin = PositionToWholeNotes(begin);
-    const auto length = PositionToWholeNotes(end) - origin;
+    const auto origin = TryWholeNotes(begin), target = TryWholeNotes(end);
+    const auto length = origin && target ? target->TrySubtract(*origin) : std::nullopt;
+    if (!length)
+        return refused;
     // Decide alignment before conversion to microseconds: rounding must not create a tail tick.
-    const bool includeTail = divisions != 0 && length >= Rational{} &&
-                             (length * static_cast<Rational::Representation>(divisions)).Denominator() == 1 &&
-                             IsPositionActive(end);
+    const auto steps = static_cast<Rational::Representation>(divisions);
+    bool includeTail = false;
+    if (divisions != 0 && *length >= Rational{})
+    {
+        const auto scaled = length->TryMultiply(steps);
+        if (!scaled)
+            return refused;
+        const auto tailActive = scaled->Denominator() == 1 ? TryIsActive(*target) : std::optional<bool>{false};
+        if (!tailActive)
+            return refused;
+        includeTail = *tailActive;
+    }
     std::vector<RhythmTime> result;
     result.reserve(count + (includeTail ? 1 : 0));
     for (const auto &[first, last] : ranges)
         for (std::size_t i = first; i < last; ++i)
         {
-            result.push_back(CompileAbsolute(origin + Rational{static_cast<Rational::Representation>(i),
-                                                               static_cast<Rational::Representation>(divisions)}));
+            const auto tick = origin->TryAdd(Rational{static_cast<Rational::Representation>(i), steps});
+            const auto time = tick ? TryTime(*tick) : std::nullopt;
+            if (!time)
+                return refused;
+            result.push_back(*time);
         }
-    if (includeTail)
-        result.push_back(Compile(end));
+    if (!includeTail)
+        return result;
+    const auto tailTime = TryTime(*target);
+    if (!tailTime)
+        return refused;
+    result.push_back(*tailTime);
     return result;
+}
+
+std::vector<RhythmTime> MusicalTimeline::CompileSubdivisions(MusicalPosition begin, MusicalPosition end,
+                                                             std::size_t divisions) const
+{
+    auto ticks = TryCompileSubdivisions(begin, end, divisions);
+    if (const auto *refused = std::get_if<EditError>(&ticks))
+        FailContract(refused->message);
+    return std::move(std::get<std::vector<RhythmTime>>(ticks));
+}
+
+std::variant<std::size_t, EditError> MusicalTimeline::TryCountSubdivisions(MusicalPosition begin, MusicalPosition end,
+                                                                          std::size_t divisions) const
+{
+    auto found = TrySubdivisionRanges(begin, end, divisions);
+    if (auto *error = std::get_if<EditError>(&found))
+        return std::move(*error);
+    std::size_t count = 0;
+    for (const auto &[first, last] : std::get<SubdivisionRangeList>(found))
+        count += last - first;
+    return count;
 }
 
 std::size_t MusicalTimeline::CountSubdivisions(MusicalPosition begin, MusicalPosition end,
                                                std::size_t divisions) const
 {
-    std::size_t count = 0;
-    for (const auto &[first, last] : SubdivisionRanges(begin, end, divisions))
-    {
-        count += last - first;
-    }
-    return count;
+    auto count = TryCountSubdivisions(begin, end, divisions);
+    if (const auto *refused = std::get_if<EditError>(&count))
+        FailContract(refused->message);
+    return std::get<std::size_t>(count);
 }
 
 std::vector<RhythmTime> MusicalTimeline::CompileMeasureStarts() const
@@ -366,6 +423,29 @@ bool MusicalTimeline::Contains(const RemovedSpan &span, const Rational &position
     if (position < span.anchor || position >= span.end)
         return false;
     return position >= span.firstRemovedAnchor || CompileAbsolute(position) >= span.target;
+}
+
+std::optional<bool> MusicalTimeline::TryContains(const RemovedSpan &span, const Rational &position) const noexcept
+{
+    if (position < span.anchor || position >= span.end)
+        return false;
+    if (position >= span.firstRemovedAnchor)
+        return true;
+    const auto time = TryTime(position);
+    if (!time)
+        return std::nullopt;
+    return *time >= span.target;
+}
+
+std::optional<bool> MusicalTimeline::TryIsActive(const Rational &position) const noexcept
+{
+    const auto next = std::ranges::upper_bound(removedSpans_, position, {}, &RemovedSpan::end);
+    if (next == removedSpans_.end())
+        return true;
+    const auto removed = TryContains(*next, position);
+    if (!removed)
+        return std::nullopt;
+    return !*removed;
 }
 
 const MusicalTimeline::RemovedSpan *MusicalTimeline::RemovedAt(const Rational &position) const
@@ -436,8 +516,7 @@ MusicalTimeline::MeasureTimeSpan MusicalTimeline::MeasureSpan(std::int64_t measu
 {
     auto span = TryMeasureSpan(measure);
     if (const auto *refused = std::get_if<EditError>(&span))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::get<MeasureTimeSpan>(span);
 }
 
@@ -589,12 +668,10 @@ Rational MusicalTimeline::PositionToWholeNotes(const MusicalPosition position) c
 {
     // The end sentinel is needed for measure-boundary queries, but not file entries.
     if (position.measure < 0 || position.measure > MaximumMeasureCount)
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument("A musical position exceeds the supported measure range.");
+        FailContract("A musical position exceeds the supported measure range.");
     const auto wholeNotes = TryWholeNotes(position);
     if (!wholeNotes)
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::overflow_error(std::string(TooFine));
+        FailContract(TooFine);
     return *wholeNotes;
 }
 
@@ -655,8 +732,7 @@ MusicalPosition MusicalTimeline::PositionAtWholeNotes(const Rational &beat) cons
 {
     auto position = TryPositionAtWholeNotes(beat);
     if (const auto *refused = std::get_if<EditError>(&position))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::get<MusicalPosition>(position);
 }
 
@@ -680,8 +756,7 @@ MusicalPosition MusicalTimeline::AddWholeNotes(MusicalPosition position, const R
 {
     auto result = TryAddWholeNotes(position, delta);
     if (const auto *refused = std::get_if<EditError>(&result))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::get<MusicalPosition>(result);
 }
 
@@ -790,4 +865,12 @@ long double MusicalTimeline::MicrosecondsAt(const Rational &position) const
 RhythmTime MusicalTimeline::CompileAbsolute(const Rational &position) const
 {
     return CheckedTime(MicrosecondsAt(position));
+}
+
+std::optional<RhythmTime> MusicalTimeline::TryTime(const Rational &position) const noexcept
+{
+    const auto microseconds = TryMicroseconds(position);
+    if (!microseconds || !IsClockTime(*microseconds))
+        return std::nullopt;
+    return RhythmTime{static_cast<RhythmTime::rep>(std::llround(*microseconds))};
 }

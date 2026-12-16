@@ -411,6 +411,50 @@ Mode: Taiko
             }
     }
 
+    // GAME-06: a long note whose ticks cannot be computed exactly (each end alone is fine: 1/2^62 and 1/3, but not
+    // their difference) is removed with its end and warned at its head; it holds no time, so a long note starting
+    // inside it is kept.
+    void TestUncomputableLongNotesAreRemoved()
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120.0;
+        const auto line = [&pattern](const std::size_t number, const MusicalPosition position, const TaikoNoteType type,
+                                     const TaikoPatternAction action) {
+            pattern.notes.push_back({.position = position, .keyType = static_cast<int>(type),
+                                     .actionType = static_cast<int>(action), .source = {"ticks.ymp", number, 1},
+                                     .sourceOrder = number});
+        };
+        const Rational tiny{1, 4611686018427387904};
+        const auto start = TaikoPatternAction::LongNoteStart, end = TaikoPatternAction::LongNoteEnd;
+        line(10, {0, tiny}, TaikoNoteType::TickRoll, start);
+        line(11, {0, {1, 3}}, TaikoNoteType::TickRoll, end);
+        line(20, {0, tiny}, TaikoNoteType::Roll, start);
+        line(21, {0, {1, 3}}, TaikoNoteType::Roll, end);
+        line(30, {0, {1, 4}}, TaikoNoteType::Roll, start);
+        line(31, {0, {1, 2}}, TaikoNoteType::Roll, end);
+        line(40, {1, {1, 4}}, TaikoNoteType::Don, TaikoPatternAction::Down);
+
+        TaikoMode taiko;
+        const auto loaded = taiko.CreateSession(pattern);
+        Require(loaded.Succeeded(), "A chart with uncomputable long notes still loads.");
+        const auto &notes = loaded.session->Gear().Lanes().front().Notes();
+        Require(notes.size() == 2 && notes.front().Timing() == RhythmTime{500'000},
+                "Only the roll inside the removed spans and the Don play.");
+        const auto warned = [&loaded](const std::size_t head, const std::string &end) {
+            return std::ranges::any_of(loaded.diagnostics, [&](const Diagnostic &diagnostic) {
+                const bool atHead = diagnostic.severity == DiagnosticSeverity::Warning && diagnostic.location.line == head;
+                const bool why = diagnostic.message.find("cannot be computed exactly") != std::string::npos;
+                return atHead && why && diagnostic.message.find("line " + end) != std::string::npos;
+            });
+        };
+        Require(loaded.diagnostics.size() == 2 && warned(10, "11") && warned(20, "21"),
+                "Each removed long note is warned at its head, naming its end line.");
+        const auto timeline = MakeTimeline(pattern);
+        Require(PlayableInSourceOrder(timeline.CompileNotes(pattern), timeline).size() == 3,
+                "The editor's playable notes drop the same long notes.");
+    }
+
     void TestLongNoteKeepsFirstHead()
     {
         PatternDocument pattern;
@@ -503,7 +547,7 @@ Mode: Taiko
         {
             std::vector<Span> spans;
             std::optional<CompiledPatternNote> head;
-            for (const auto &note : PlayableInSourceOrder(editor.Notes()))
+            for (const auto &note : PlayableInSourceOrder(editor.Notes(), editor.Timeline()))
             {
                 if (note.note.actionType == 1 && !head)
                     head = note;

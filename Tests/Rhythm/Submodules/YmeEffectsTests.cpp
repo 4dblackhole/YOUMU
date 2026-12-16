@@ -180,7 +180,7 @@ Ramp: From+(To-From)*u
                 pattern.notes = {{begin, type, 1, {}, {"HitCount=2", "TickDivision=16", "Action=Kat"}, {}, 10},
                                  {end, type, 2, {}, {}, {}, 11}};
                 auto editor = MakeEditor(pattern);
-                const auto playable = PlayableInSourceOrder(editor.Notes());
+                const auto playable = PlayableInSourceOrder(editor.Notes(), editor.Timeline());
                 auto loaded = TaikoMode{}.CreateSession(pattern);
                 Require(loaded.Succeeded(), "All Taiko long types must support negative-delay endpoint rules.");
                 const auto &notes = loaded.session->Gear().Lanes().front().Notes();

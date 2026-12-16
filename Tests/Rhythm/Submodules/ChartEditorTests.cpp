@@ -390,16 +390,8 @@ namespace tests
                             indexed.Compile({1, {1, 4}}).count() ==
                         250'000,
                     "Only the final microsecond conversion applies the indexed BPM.");
-            bool beforeStart = false;
-            try
-            {
-                static_cast<void>(indexed.AddWholeNotes({}, {-1, 4}));
-            }
-            catch (const std::invalid_argument &)
-            {
-                beforeStart = true;
-            }
-            Require(beforeStart, "Musical subtraction before the first measure must be rejected.");
+            Require(std::holds_alternative<EditError>(indexed.TryAddWholeNotes({}, {-1, 4})),
+                    "Musical subtraction before the first measure must be rejected.");
         }
 
         auto pattern = editor.Pattern();

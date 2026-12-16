@@ -18,25 +18,31 @@ enum class LongNotePlace : std::uint8_t
     AtEnd
 };
 
+class MusicalTimeline;
+
 // A Taiko chart's notes in authored order (musical position, then source ID), paired before gameplay sorts by
 // timestamp: a negative delay may move a tail before its head without changing either source ID. Taiko has one
 // lane, so the long-note rule (Model/Submodules/LongNotePairing.h) sees every note of the chart.
 struct TaikoResolvedNotes
 {
     // Without the ordinary notes a negative delay skips and without Reversed long notes, which play drops silently.
+    // Overlapped and Uncomputable long notes stay for their Warning.
     std::vector<CompiledPatternNote> notes;
     // What the long-note rule makes of each note, at the same index; a partner is an index into `notes`.
     std::vector<LongNoteRole> roles;
     // Where each note that is not a long-note endpoint lies; Outside for an endpoint.
     std::vector<LongNotePlace> places;
 };
-[[nodiscard]] TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes);
+// Long notes whose ticks the timeline cannot compute exactly (ITaikoNoteKind::TicksComputable) are Uncomputable.
+[[nodiscard]] TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes,
+                                                   const MusicalTimeline &timeline);
 
 // The AtEnd notes by source ID and time, sorted. An edit makes a new one exactly when its result has an entry that the
 // chart before it lacks.
 using LongNoteEndNotes = std::set<std::pair<std::size_t, RhythmTime>>;
 [[nodiscard]] LongNoteEndNotes NotesAtLongNoteEnds(const TaikoResolvedNotes &chart);
 
-// The notes play keeps, in authored order: ResolveTaikoNotes without Overlapped long notes. The long notes left
-// do not overlap, so pairing each head with the next tail of its type finds the same pairs.
-[[nodiscard]] std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes);
+// The notes play keeps, in authored order: ResolveTaikoNotes without Overlapped and Uncomputable long notes. The long
+// notes left do not overlap, so pairing each head with the next tail of its type finds the same pairs.
+[[nodiscard]] std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes,
+                                                                    const MusicalTimeline &timeline);

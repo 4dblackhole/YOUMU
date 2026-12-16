@@ -7,6 +7,7 @@
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <algorithm>
 #include <limits>
+#include <set>
 using namespace PhantomCore;
 
 using namespace editor_ui;
@@ -90,20 +91,32 @@ void TaikoEditorMode::SelectTool(int value)
     pending_.reset();
 }
 
-std::optional<MusicalPosition> TaikoEditorMode::FindRefusedNote(const IEditorDocument &document,
-                                                                const PatternDocument &pattern) const
+std::optional<RefusedBlockNote> TaikoEditorMode::FindRefusedNote(const IEditorDocument &document,
+                                                                 const PatternDocument &pattern) const
 {
-    // A note beyond the last measure has no time; the document's own check refuses it and says so.
-    if (!std::ranges::all_of(pattern.notes, [](const PatternNote &note) { return note.position.measure < MaximumMeasureCount; }))
+    // A note beyond the last measure, too fine for the chart's fractions or off the clock has no time; the document's
+    // own check refuses it and says so.
+    const auto &timeline = document.Timeline();
+    const auto timed = [&timeline](const PatternNote &note)
+    { return note.position.measure < MaximumMeasureCount && !timeline.CheckPosition(note.position); };
+    if (!std::ranges::all_of(pattern.notes, timed))
         return std::nullopt;
-    const auto before = NotesAtLongNoteEnds(ResolveTaikoNotes(document.Notes()));
-    const auto after = ResolveTaikoNotes(document.Timeline().CompileNotes(pattern));
+    const auto before = ResolveTaikoNotes(document.Notes(), timeline);
+    const auto endNotes = NotesAtLongNoteEnds(before);
+    std::set<std::size_t> uncomputable;
+    for (std::size_t i = 0; i < before.notes.size(); ++i)
+        if (before.roles[i].fate == LongNoteFate::Uncomputable)
+            uncomputable.insert(before.notes[i].note.sourceOrder);
+    const auto after = ResolveTaikoNotes(timeline.CompileNotes(pattern), timeline);
     // A block edit gives its notes new IDs, so a pair it brings is never one the document had.
     for (std::size_t i = 0; i < after.notes.size(); ++i)
     {
         const auto &note = after.notes[i];
-        if (after.places[i] == LongNotePlace::AtEnd && !before.contains({note.note.sourceOrder, note.timing}))
-            return note.note.position;
+        const auto id = note.note.sourceOrder;
+        if (after.roles[i].fate == LongNoteFate::Uncomputable && !uncomputable.contains(id))
+            return RefusedBlockNote{note.note.position, "Editor.longNoteTicksFormat"};
+        if (after.places[i] == LongNotePlace::AtEnd && !endNotes.contains({id, note.timing}))
+            return RefusedBlockNote{note.note.position, "Editor.noteAtLongEndFormat"};
     }
     return std::nullopt;
 }
@@ -124,9 +137,13 @@ void TaikoEditorMode::TrackPointer(IEditorContext &state, const Point point)
 
 std::optional<EditorMessage> TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
 {
+    // A drawn grid position may lie off the clock or be too fine for the chart's fractions.
+    const auto &timeline = state.Document().Timeline();
+    if (auto refused = EditorMessage::From(timeline.CheckPosition(p)))
+        return refused;
     // Realtime selection and placement keep the cursor and second-click grid fixed.
     if (View(state).SeeksOnPlace())
-        if (auto refused = state.Seek(state.Document().Timeline().Compile(p).count() / 1000.0))
+        if (auto refused = state.Seek(timeline.Compile(p).count() / 1000.0))
             return refused;
     // A tool that places no note (selection, inspection) only shows the new cursor.
     const auto *selected = Find(tool_);
@@ -146,9 +163,10 @@ std::optional<EditorMessage> TaikoEditorMode::PlaceNote(IEditorContext &state, M
             const auto &begin = std::min(*pending_, p);
             const auto &end = std::max(*pending_, p);
             const auto replaced = OverlappedNotes(state.Document(), begin, end);
-            if (auto refused = CheckPlacement(state.Document(), begin, noteId, end, {}, replaced))
+            auto extra = ExtraData(*selected);
+            if (auto refused = CheckPlacement(state.Document(), begin, noteId, end, {}, replaced, extra))
                 return refused;
-            if (auto refused = state.AddNote(begin, noteId, end, ExtraData(*selected), replaced))
+            if (auto refused = state.AddNote(begin, noteId, end, std::move(extra), replaced))
                 return refused;
             pending_.reset();
             hover_.reset();

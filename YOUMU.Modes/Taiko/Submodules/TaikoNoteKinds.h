@@ -52,6 +52,10 @@ class ITaikoNoteKind
                                                                          const MusicalTimeline &timeline,
                                                                          std::vector<Diagnostic> &diagnostics,
                                                                          InternedNameTable &names) const = 0;
+    // Whether play and the preview can compute the ticks (or default hit count) of a long note of this type from head
+    // to tail exactly; GAME-06 drops one they cannot. True for a type with no long form.
+    [[nodiscard]] virtual bool TicksComputable(const PatternNote &head, const PatternNote &tail,
+                                               const MusicalTimeline &timeline) const = 0;
     // The Don/Kat side Mirror and Random may swap; nothing for a note they leave alone.
     [[nodiscard]] virtual std::optional<bool> KatSide(const PatternNote &note) const = 0;
     // Called only for a note KatSide answered.

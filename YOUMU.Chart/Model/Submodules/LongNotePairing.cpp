@@ -39,7 +39,8 @@ namespace
     }
 } // namespace
 
-std::vector<LongNoteRole> ResolveLongNotes(const std::span<const LongNoteMark> lane)
+std::vector<LongNoteRole> ResolveLongNotes(const std::span<const LongNoteMark> lane,
+                                          const LongNoteComputable &computable)
 {
     std::vector<LongNoteRole> roles(lane.size());
     PairInAuthoredOrder(lane, roles);
@@ -59,6 +60,8 @@ std::vector<LongNoteRole> ResolveLongNotes(const std::span<const LongNoteMark> l
         const auto begin = lane[head].timing;
         if (tail && lane[*tail].timing < begin)
             SetPairFate(roles, head, LongNoteFate::Reversed);
+        else if (tail && computable && !computable(head, *tail))
+            SetPairFate(roles, head, LongNoteFate::Uncomputable);
         else if (heldUntil && begin <= *heldUntil)
             SetPairFate(roles, head, LongNoteFate::Overlapped);
         else if (tail)

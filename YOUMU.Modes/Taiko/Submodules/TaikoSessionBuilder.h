@@ -4,6 +4,7 @@
 #include "Note/Submodules/NoteSoundPolicy.h"
 #include <memory>
 #include <string>
+#include <string_view>
 
 class EffectLookup;
 struct LongNoteRole;
@@ -49,8 +50,9 @@ class TaikoSessionBuilder final
     static void ReportOverlappedHead(std::size_t index, const TaikoResolvedNotes &chart, NoteBuild &build);
     static void PairLongNote(std::size_t index, const TaikoResolvedNotes &chart, NoteBuild &build);
     [[nodiscard]] static bool IsUnendedHead(const TaikoResolvedNotes &chart, std::size_t index);
-    [[nodiscard]] static std::string OverlappedLongNoteMessage(const TaikoResolvedNotes &chart,
-                                                               const LongNoteRole &role);
+    // "Removed a long note that <why>", naming the end line removed with it.
+    [[nodiscard]] static std::string RemovedLongNoteMessage(const TaikoResolvedNotes &chart, const LongNoteRole &role,
+                                                            std::string_view why);
     static void AddTapNote(const CompiledPatternNote &compiledNote, NoteBuild &build);
     // Why the player's keys cannot play with these options, or nothing once the session takes them.
     [[nodiscard]] static std::optional<std::string> ConfigureInput(PlaySession &session, ModeInputLayout inputLayout,

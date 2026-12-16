@@ -218,6 +218,11 @@ std::int64_t TaikoScoreView::DrawCells(IEditorModeDrawing &canvas, const IEditor
             for (int i = 0; i < count; ++i)
             {
                 const MusicalPosition p{m, {i, subdivisions}};
+                if (auto refused = EditorMessage::From(timeline.CheckPosition(p)))
+                {
+                    canvas.FailBuild(std::move(*refused));
+                    return measure;
+                }
                 const float x = x0 + width * static_cast<float>(p.fraction.Value() / length);
                 if (!timeline.IsPositionActive(p))
                 {
