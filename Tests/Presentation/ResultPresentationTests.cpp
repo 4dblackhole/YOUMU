@@ -345,17 +345,17 @@ namespace
     // one converts again.
     void TestUtf8Text()
     {
-        Check(utf8_text::ToWide("") == std::optional<std::wstring>{L""}, "An empty text converts to an empty one.");
-        Check(utf8_text::ToWide("Song 1") == std::optional<std::wstring>{L"Song 1"}, "A plain text converts.");
-        Check(utf8_text::ToWide("\xED\x95\x9C\xEA\xB8\x80") == std::optional<std::wstring>{L"\xD55C\xAE00"},
-              "Korean UTF-8 converts to its UTF-16.");
+        Check(utf8_text::ToDisplay("") == L"", "An empty text shows as an empty one.");
+        Check(utf8_text::ToDisplay("Song 1") == L"Song 1", "A plain text shows as it is.");
+        Check(utf8_text::ToDisplay("\xED\x95\x9C\xEA\xB8\x80") == L"\xD55C\xAE00", "Korean UTF-8 shows as its UTF-16.");
         for (const char *broken : {"\xC3\x28", "\xED\x95", "\xFF", "a\x80"})
         {
-            Check(!utf8_text::ToWide(broken).has_value(), "Broken UTF-8 gives nothing.");
-            Check(utf8_text::ToWideOr(broken, L"?") == L"?", "Broken UTF-8 gives the stand-in.");
-            Check(utf8_text::ToWide("ok") == std::optional<std::wstring>{L"ok"}, "A good text converts after a broken one.");
+            Check(!utf8::ToWide(broken).has_value(), "Broken UTF-8 gives nothing.");
+            Check(utf8::ToWideOr(broken, L"?") == L"?", "Broken UTF-8 gives the stand-in.");
+            Check(!utf8_text::ToDisplay(broken).empty(), "Broken UTF-8 still shows a text (the system code page or \"?\").");
+            Check(utf8_text::ToDisplay("ok") == L"ok", "A good text shows after a broken one.");
         }
-        Check(utf8_text::ToWide("plain", CP_ACP) == std::optional<std::wstring>{L"plain"}, "The system code page converts a plain text.");
+        Check(utf8_text::FromSystemCodePage("plain") == std::optional<std::wstring>{L"plain"}, "The system code page reads a plain text.");
     }
     void TestChartBackground()
     {

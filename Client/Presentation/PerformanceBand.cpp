@@ -3,6 +3,7 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/DisplayText.h"
+#include "Presentation/UiCanvas.h"
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +39,7 @@ namespace
 
 void PerformanceBand::Initialize(ScreenVisual2DManager &visuals)
 {
-    canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    canvas_ = visuals.CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     Visual2DCanvas &canvas = ui_node::RequireCanvas(canvas_);
     band_ = canvas.AnchorNode(Anchor::BottomRight).CreateChild("Performance.Band");
     body_ = CreateSprite(*band_, {}, {}, "Body");

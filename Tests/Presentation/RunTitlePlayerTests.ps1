@@ -9,7 +9,7 @@ $objects = Get-ClientObjects $Configuration $units
 $libraries = @('Assets', 'Modes', 'Chart', 'Rhythm', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $testObjects = "build/obj/TitlePlayerTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
-& cl /nologo /analyze /W4 /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm `
+& cl /nologo /analyze /W4 /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Text /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/TitlePlayerTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$testObjects/" "/Febin/x64/$Configuration/TitlePlayerTests.exe" /link /OPT:NOICF /OPT:NOREF `
     "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib comdlg32.lib

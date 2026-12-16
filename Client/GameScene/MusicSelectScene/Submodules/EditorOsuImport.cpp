@@ -5,6 +5,7 @@
 #include "SongSelectionText.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include "YOUMUAssets.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
 #include <chrono>
@@ -368,7 +369,7 @@ namespace
         row.source = map;
         const auto index = session.charts.size();
         session.charts.emplace_back();
-        session.labels.push_back(Utf8Path(map.filename()));
+        session.labels.push_back(utf8::GenericPathToUtf8Lossy(map.filename()));
         auto converted = Convert(session, exe, map, session.stage.Path() / std::to_wstring(index));
         if (auto *problem = std::get_if<std::string>(&converted))
         {
@@ -397,7 +398,7 @@ namespace
             return failed(std::move(*problem));
         const auto &maps = std::get<std::vector<fs::path>>(listed);
         if (maps.empty())
-            return failed("The folder holds no .osu file: " + Utf8Path(folder));
+            return failed("The folder holds no .osu file: " + utf8::GenericPathToUtf8Lossy(folder));
         std::vector<Difficulty> difficulties;
         // Cancel is checked before every file and ends the converter that is running.
         for (const auto &map : maps)

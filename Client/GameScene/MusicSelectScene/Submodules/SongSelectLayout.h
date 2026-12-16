@@ -6,6 +6,7 @@
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/UiCanvas.h"
 #include <algorithm>
 #include <cmath>
 #include <cwctype>
@@ -32,8 +33,8 @@ namespace song_select
     // top-left origin. The screen keeps that height; a wider screen only widens the middle.
     namespace layout
     {
-        constexpr PhantomCore::Size CanvasSize{1280.0F, 720.0F};
-        constexpr float MaximumWidth = 2560.0F; // 32:9. Wider screens get side bands.
+        constexpr PhantomCore::Size CanvasSize = ui_canvas::ReferenceSize;
+        constexpr float MaximumWidth = ui_canvas::MaximumWidth; // 32:9. Wider screens get side bands.
         constexpr float Margin = 32.0F;
         constexpr float BodyTop = 24.0F;
         constexpr float BodyHeight = 608.0F;

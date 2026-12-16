@@ -16,6 +16,7 @@
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Texts/GameIdentity.h"
 #include "Texts/TextCatalog.h"
+#include "Utf8/Utf8.h"
 
 #include <Windows.h>
 
@@ -131,11 +132,8 @@ namespace
         const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
         const std::wstring_view full(path, length);
         const auto name = full.substr(full.find_last_of(L'\\') + 1);
-        char narrow[MAX_PATH]{};
-        WideCharToMultiByte(CP_UTF8, 0, name.data(), static_cast<int>(name.size()), narrow, MAX_PATH - 1, nullptr,
-                            nullptr);
         const auto offset = reinterpret_cast<std::uintptr_t>(address) - reinterpret_cast<std::uintptr_t>(module);
-        return std::format("{}+0x{:x}", narrow, offset);
+        return std::format("{}+0x{:x}", utf8::ToUtf8Lossy(name), offset);
     }
 
     void ReportThrownExceptions(const ThrownExceptionWatch &watch)
@@ -157,11 +155,8 @@ namespace
     {
         game_log::WriteNow(std::string("startup error: ") + error);
         // Both startup failure paths decode UTF-8 and use the shared game name.
-        const int length = MultiByteToWideChar(CP_UTF8, 0, error, -1, nullptr, 0);
-        std::wstring message(static_cast<std::size_t>(std::max(length, 1)), L'\0');
-        if (length > 0)
-            MultiByteToWideChar(CP_UTF8, 0, error, -1, message.data(), length);
-        else
+        std::wstring message = utf8::ToWideLossy(error);
+        if (message.empty())
         {
             // Without installed assets the folder rule is applied once more; one catalog either way.
             const std::filesystem::path userAssets =

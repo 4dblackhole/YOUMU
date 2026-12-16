@@ -1,6 +1,7 @@
 #include "Automation/EffectValidation.h"
 #include "Automation/InterpolationExpression.h"
 #include "Mode/PlayGameMode.h"
+#include "Utf8/Utf8.h"
 
 #include <algorithm>
 #include <cmath>
@@ -389,8 +390,7 @@ void PlaySession::RecordAutomationError(const CompiledEffectCommand &effect, con
 {
     if (automation_.fault)
         return;
-    const auto path = effect.command.source.file.generic_u8string();
-    std::string text = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
+    std::string text = utf8::GenericPathToUtf8Lossy(effect.command.source.file) + ":" +
                        std::to_string(effect.command.source.line);
     const std::size_t locationLength = text.size();
     text += " [" + std::string(EffectTarget(effect.command)) + "] ";

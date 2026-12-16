@@ -66,7 +66,4 @@ namespace game_log
 
     // The file of this run; empty without a Session or when it could not be opened. Not for handlers: it copies.
     [[nodiscard]] std::filesystem::path CurrentFile();
-
-    // Log lines are UTF-8; names and paths in the game are wide.
-    [[nodiscard]] std::string ToUtf8(std::wstring_view text);
 } // namespace game_log

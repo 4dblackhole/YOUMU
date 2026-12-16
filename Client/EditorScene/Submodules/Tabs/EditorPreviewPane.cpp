@@ -5,6 +5,7 @@
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
+#include "Utf8/Utf8.h"
 #include <cmath>
 
 using namespace PhantomCore;
@@ -36,7 +37,7 @@ void EditorPreviewPane::Initialize(ScreenVisual2DManager &visuals, const Borrowe
     else
     {
         gearImages_.clear();
-        game_log::Write("Preview shows no gear: no size for " + game_log::ToUtf8(missing->wstring()));
+        game_log::Write("Preview shows no gear: no size for " + utf8::PathToUtf8Lossy(*missing));
     }
     LayoutBackground();
 }

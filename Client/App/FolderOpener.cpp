@@ -1,6 +1,7 @@
 #include "App/FolderOpener.h"
 #include "GameLog/GameLog.h"
 #include "GameFlow/SongDeletion.h"
+#include "Utf8/Utf8.h"
 
 #include <Windows.h>
 #include <objbase.h>
@@ -39,7 +40,7 @@ void ExplorerFolderOpener::Open(const std::filesystem::path &folder)
                 const auto problem = target ? TryOpenFolderInExplorer(*target)
                                             : std::optional<std::string>("No part of the folder exists.");
                 if (problem)
-                    game_log::Write("open folder " + game_log::ToUtf8(folder.wstring()) + ": " + *problem);
+                    game_log::Write("open folder " + utf8::PathToUtf8Lossy(folder) + ": " + *problem);
             }
             // The apartment is left before the next open may start.
             opening_.store(false);

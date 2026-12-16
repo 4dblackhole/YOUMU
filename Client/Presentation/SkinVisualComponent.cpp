@@ -2,6 +2,7 @@
 #include "Presentation/NodeParts.h"
 #include "App/SkinSetSelection.h"
 #include "GameLog/GameLog.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <iterator>
 #include <utility>
@@ -140,7 +141,7 @@ ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection
         if (auto *const image = std::get_if<ImageLease>(&defaulted))
             return std::move(*image);
     }
-    game_log::Write("skin image not loaded: " + game_log::ToUtf8(path.wstring()) + ": " +
+    game_log::Write("skin image not loaded: " + utf8::PathToUtf8Lossy(path) + ": " +
                     std::get<std::string>(leased));
     return {};
 }

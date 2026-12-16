@@ -3,6 +3,7 @@
 #include "JsonReader.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Parsing/ChartParser.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <array>
 #include <optional>
@@ -35,7 +36,7 @@ namespace
             in.Fail();
             return {};
         }
-        return std::filesystem::path(std::u8string_view(reinterpret_cast<const char8_t *>(value.data()), value.size()));
+        return utf8::PathFromUtf8Lossy(value);
     }
     std::optional<ConvertedFiles> ReadConverterResult(const std::string_view output)
     {

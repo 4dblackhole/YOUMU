@@ -12,6 +12,8 @@
 #include <system_error>
 #include <vector>
 
+#include "Utf8/Utf8.h"
+
 namespace game_log
 {
     namespace
@@ -53,8 +55,8 @@ namespace game_log
         // the shorter name says more.
         void RememberHiddenFolders(const std::filesystem::path &gameFolder)
         {
-            processLog.hiddenFolders[0] = {ToUtf8(gameFolder.lexically_normal().wstring()), "<game>"};
-            processLog.hiddenFolders[1] = {ToUtf8(UserProfileFolder()), "%USERPROFILE%"};
+            processLog.hiddenFolders[0] = {utf8::PathToUtf8Lossy(gameFolder.lexically_normal()), "<game>"};
+            processLog.hiddenFolders[1] = {utf8::ToUtf8Lossy(UserProfileFolder()), "%USERPROFILE%"};
         }
 
         // The hidden folder that starts the text, the game folder first; none when no folder starts it.
@@ -204,18 +206,6 @@ namespace game_log
     void WriteNow(const std::string_view prefix, const std::string_view line) noexcept
     {
         WriteLine(prefix, line, true);
-    }
-
-    std::string ToUtf8(const std::wstring_view text)
-    {
-        if (text.empty())
-            return {};
-        const int length =
-            WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
-        std::string result(static_cast<std::size_t>(std::max(length, 0)), '\0');
-        WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), result.data(), length, nullptr,
-                            nullptr);
-        return result;
     }
 
     void WritePlain(const std::string_view line) noexcept

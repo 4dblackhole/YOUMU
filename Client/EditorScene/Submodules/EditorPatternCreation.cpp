@@ -2,6 +2,7 @@
 #include "Catalog/SongLayout.h"
 #include "Editing/ChartEditor.h"
 #include "Parsing/ChartParser.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
 #include <limits>
@@ -30,7 +31,7 @@ namespace
     {
         if (!IsFilenameComponent(name))
             return CreationFailure{Failure::InvalidName, "Difficulty name must be one valid filename component."};
-        auto path = fs::path(std::u8string(reinterpret_cast<const char8_t *>(name.data()), name.size()));
+        auto path = utf8::PathFromUtf8Lossy(name);
         const bool dotPath = path == L"." || path == L"..";
         if (path.has_root_path() || path != path.filename() || dotPath)
             return CreationFailure{Failure::InvalidName, "Difficulty name must not be a path."};
