@@ -1328,6 +1328,7 @@ namespace
                 CheckCompletionEscape(ctx);
                 CheckOtherInputSource(ctx);
                 CheckTransientVoices(ctx);
+                CheckMetronomeAcrossSessions(ctx);
                 controller_->OpenPauseMenu(ctx);
                 controller_->RetryFromPause(ctx);
                 CheckRetryFade(*controller_, ctx);
@@ -2795,8 +2796,47 @@ namespace
             controller.Shutdown();
         }
 
+        // The metronome's cue names are the audio session's own: a retry replaces the play session (and the table of
+        // its cue names), and the next attempt's beats still sound through the same registered clips.
+        void CheckMetronomeAcrossSessions(const UpdateContext &ctx)
+        {
+            GameplayAudioSession audio(playback_, skins_);
+            const GameplayLaunchRequest request; // No music: only the metronome is registered beside the hit sounds.
+            const std::array beats{MetronomeBeat{RhythmTime{20'000}, true}, MetronomeBeat{RhythmTime{60'000}, false}};
+            for (int attempt = 0; attempt < 2; ++attempt)
+            {
+                auto session = std::make_unique<PlaySession>();
+                PlayOptions options;
+                options.metronome = true;
+                session->SetPlayOptions(options, 120);
+                if (attempt == 0)
+                {
+                    audio.Register(ctx.audio, *session, request);
+                    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+                    while (audio.PollResourcesNow() == AudioResourceState::Loading &&
+                           std::chrono::steady_clock::now() < deadline)
+                        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                }
+                const auto clock = ctx.audio.CaptureClockSnapshot();
+                RhythmTimer timer;
+                timer.Start(clock.performanceCounterTicks, clock.performanceCounterFrequency, RhythmTime{});
+                timer.AnchorDspClock(RhythmTime{}, clock.dspClock, clock.sampleRate);
+                audio.SeekMetronome(beats, {});
+                const auto before = playback_.PlaybackCount();
+                audio.ScheduleMetronome(beats, {}, 1.0, timer);
+                Check(playback_.PlaybackCount() == before + beats.size(),
+                      "Every beat of each attempt sounds, also after the play session was replaced.");
+                audio.StopAllVoices();
+                session.reset(); // As a retry does: the play session and its cue names go.
+            }
+            audio.StopAllVoices();
+        }
+
         void CheckTransientVoices(const UpdateContext &ctx)
         {
+            InternedNameTable names; // The test's own cue names; the router finds them by text.
+            const auto cueOf = [&names](const char *sound)
+            { return AudioCueRequest{names.Intern(sound), names.Intern("HitSound")}; };
             for (bool musicPitch : {false,true}) for (bool hitPitch : {false,true})
             {
                 GameplayAudioRouter optionRouter(playback_); std::string error;
@@ -2817,7 +2857,8 @@ namespace
                 error = optionRouter.ConfigurePlayback(options).value_or(std::string{});
                 Check(error.empty(), error.c_str());
                 Check(stretchRequests.size()==requests+(musicPitch?1:0),"Only preserved BGM requests offline stretch.");
-                const std::array<AudioCueRequest,1> hit{{{"Probe.Hit"}}};optionRouter.PlayNow(hit);
+                const std::array<AudioCueRequest, 1> hit{cueOf("Probe.Hit")};
+                optionRouter.PlayNow(hit);
                 Check(sampleSettings.back().pitch==(hitPitch?1.0F:1.5F),"Hit pitch can be selected independently.");
                 auto ready=optionRouter.PrepareMusicAt(RhythmTime{500'000});
                 const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{2};
@@ -2827,7 +2868,8 @@ namespace
                 const auto clock=ctx.audio.CaptureClockSnapshot();RhythmTimer timer;
                 timer.Start(clock.performanceCounterTicks,clock.performanceCounterFrequency,RhythmTime{},1.5);
                 timer.AnchorDspClock(RhythmTime{},clock.dspClock,clock.sampleRate);
-                std::array<AudioCueRequest,2> clicks{{{"Gameplay.Metronome.Beat"},{"Gameplay.Metronome.Beat"}}};
+                std::array<AudioCueRequest, 2> clicks{cueOf("Gameplay.Metronome.Beat"),
+                                                      cueOf("Gameplay.Metronome.Beat")};
                 clicks[0].timelineTime=RhythmTime{200'000};clicks[1].timelineTime=RhythmTime{700'000};
                 const auto before=playback_.PlaybackCount();optionRouter.Schedule(clicks,timer);
                 Check(playback_.PlaybackCount()==before+2&&sampleSettings.back().pitch==1,"Future metronome clicks are polyphonic and keep their pitch.");
@@ -2841,7 +2883,7 @@ namespace
             Check(!router.RegisterSound("Music.Track", "probe-music.mp3", AudioLoadMode::StreamAsyncAccurate),
                   "The background music must load.");
             const auto voicesBefore = playback_.PlaybackCount();
-            const std::array<AudioCueRequest, 1> cue{{{"Probe.Hit"}}};
+            const std::array<AudioCueRequest, 1> cue{cueOf("Probe.Hit")};
             router.PlayNow(cue);
             Check(playback_.PlaybackCount() == voicesBefore + 1, "The old hit sound must actually be playing.");
             const auto samplesBefore = sampleStarts;

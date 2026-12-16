@@ -1,65 +1,60 @@
 #include "TaikoSoundPolicy.h"
 #include "TaikoBuildSupport.h"
 
-std::unique_ptr<const INoteSoundPolicy> MakeTapSoundPolicy(std::string soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeTapSoundPolicy(InternedNameTable &names, std::string soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
-    policy->Bind(
-        SoundBinding{.eventType = NoteEventType::HitAccepted, .cue = Cue(std::move(soundId))});
+    policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted, .cue = Cue(names, std::move(soundId))});
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> MakeBigSoundPolicy(std::string firstSoundId, std::string secondSoundId)
+std::unique_ptr<const INoteSoundPolicy> MakeBigSoundPolicy(InternedNameTable &names, std::string firstSoundId,
+                                                           std::string secondSoundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
-                                      .maximumGrade = JudgementGrade::Good,
-                                      .hitIndex = 0,
-                                      .cue = Cue(std::move(firstSoundId)),
-                                      .stopAfterMatch = true});
+                              .maximumGrade = JudgementGrade::Good,
+                              .hitIndex = 0,
+                              .cue = Cue(names, std::move(firstSoundId)),
+                              .stopAfterMatch = true});
     policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
-                                      .maximumGrade = JudgementGrade::Good,
-                                      .hitIndex = 1,
-                                      .cue = Cue(std::move(secondSoundId)),
-                                      .stopAfterMatch = true});
+                              .maximumGrade = JudgementGrade::Good,
+                              .hitIndex = 1,
+                              .cue = Cue(names, std::move(secondSoundId)),
+                              .stopAfterMatch = true});
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> MakeTickSoundPolicy(const std::string &soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeTickSoundPolicy(InternedNameTable &names, const std::string &soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     for (const TaikoAction action : {TaikoAction::Don, TaikoAction::Kat})
     {
-        policy->Bind(SoundBinding{
-            .eventType = NoteEventType::TickAccepted,
-            .cue = Cue(soundId.empty() ? InputSound(action) : soundId, "TickSound"),
-            .inputAction = ActionValue(action)});
+        policy->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted,
+                                  .cue = Cue(names, soundId.empty() ? InputSound(action) : soundId, "TickSound"),
+                                  .inputAction = ActionValue(action)});
     }
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> MakeBalloonSoundPolicy(std::string soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeBalloonSoundPolicy(InternedNameTable &names, std::string soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
-    policy->Bind(SoundBinding{
-        .eventType = NoteEventType::HitAccepted,
-        .cue = Cue(soundId.empty() ? DonHit : std::move(soundId), "TickSound")});
-    policy->Bind(SoundBinding{.eventType = NoteEventType::Completed,
-                                      .cue = Cue(BalloonPop)});
+    policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
+                              .cue = Cue(names, soundId.empty() ? DonHit : std::move(soundId), "TickSound")});
+    policy->Bind(SoundBinding{.eventType = NoteEventType::Completed, .cue = Cue(names, BalloonPop)});
     return policy;
 }
 
-std::unique_ptr<const INoteSoundPolicy> MakeAlternatingSoundPolicy(
-    const std::string &soundId)
+std::unique_ptr<const INoteSoundPolicy> MakeAlternatingSoundPolicy(InternedNameTable &names, const std::string &soundId)
 {
     auto policy = std::make_unique<MappedNoteSoundPolicy>();
     for (const TaikoAction action : {TaikoAction::Don, TaikoAction::Kat})
     {
-        policy->Bind(SoundBinding{
-            .eventType = NoteEventType::HitAccepted,
-            .cue = Cue(soundId.empty() ? InputSound(action) : soundId, "TickSound"),
-            .stopAfterMatch = true,
-            .inputAction = ActionValue(action)});
+        policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
+                                  .cue = Cue(names, soundId.empty() ? InputSound(action) : soundId, "TickSound"),
+                                  .stopAfterMatch = true,
+                                  .inputAction = ActionValue(action)});
     }
     return policy;
 }
