@@ -557,7 +557,8 @@ bool EditorWorkspace::HasMusic() const
     return !playback_.DroppedMusicOf(analysis_.FilesRevision());
 }
 // Where the chart itself ends: the last note. Without a background sound the measure after the last note's is the end,
-// so that the notes are not cut off at it (user decision 12-03).
+// so that the notes are not cut off at it (user decision 12-03). A next measure whose line is off the clock (a very
+// slow tempo) counts as none, as past the last measure.
 RhythmTime EditorWorkspace::ChartEnd() const
 {
     const auto notes = Document().NoteTimeRange();
@@ -567,8 +568,10 @@ RhythmTime EditorWorkspace::ChartEnd() const
     const auto &timeline = Document().Timeline();
     const auto measure = FindMeasureNearTime(timeline, last.count() / 1000.0);
     const auto *found = std::get_if<std::int64_t>(&measure);
-    const bool hasNext = found != nullptr && *found + 1 < MaximumMeasureCount;
-    return hasNext ? std::max(last, timeline.Compile({*found + 1, {}})) : last;
+    if (found == nullptr || *found + 1 >= MaximumMeasureCount)
+        return last;
+    const MusicalPosition next{*found + 1, {}};
+    return timeline.CheckPosition(next) ? last : std::max(last, timeline.Compile(next));
 }
 std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
 {
