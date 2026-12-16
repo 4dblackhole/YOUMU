@@ -26,51 +26,14 @@
  "Client/Diagnostics/StressDriver.cpp": {
   "throw": 1
  },
- "Client/GameScene/MusicSelectScene/MusicSelectScene.cpp": {
-  "catch": 1,
-  "throw": 5
- },
  "Client/GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h": {
   "catch": 1,
-  "throw": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/EditorOsuImport.cpp": {
-  "catch": 5,
-  "throw": 16
- },
- "Client/GameScene/MusicSelectScene/Submodules/MusicSelectView.cpp": {
-  "throw": 2
- },
- "Client/GameScene/MusicSelectScene/Submodules/OsuImportValidation.cpp": {
-  "enum-switch": 1,
-  "throw": 4
- },
- "Client/GameScene/MusicSelectScene/Submodules/OsuSongPlacement.cpp": {
-  "catch": 3,
   "throw": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.cpp": {
   "catch": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
-  "catch": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.cpp": {
-  "catch": 4,
-  "throw": 10
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesJson.cpp": {
-  "enum-switch": 1,
-  "throw": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesPanel.cpp": {
-  "catch": 1,
-  "throw": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongFilterPanel.cpp": {
-  "enum-switch": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongPreviewController.cpp": {
   "catch": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.cpp": {
