@@ -64,7 +64,8 @@ void TestEditorTextFieldFonts()
     auto &parent = canvas.Root().CreateChild("Editor.Fields");
     EditorTextFields fields{theme};
     fields.Initialize(parent, &host);
-    const auto accept = [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; };
+    const auto accept = [](const EditorActionContext &, const std::string &) -> std::optional<EditorMessage>
+    { return std::nullopt; };
     const auto declare = [&] {
         fields.Begin();
         fields.Declare("Base BPM", {0, 0, 120, 24}, L"120", accept, true);
@@ -158,12 +159,17 @@ namespace
         if (refused)
             throw std::runtime_error(refused->message);
     }
+    void Accept(const std::optional<EditorMessage> &refused)
+    {
+        if (refused)
+            throw std::runtime_error(std::string(refused->Describe()));
+    }
     void Accept(const std::optional<EditorWorkspace::BlockRefusal> &refused)
     {
         if (!refused)
             return;
-        const auto *error = std::get_if<EditError>(&*refused);
-        throw std::runtime_error(error ? error->message : "The mode refused a note of the block.");
+        const auto *error = std::get_if<EditorMessage>(&*refused);
+        throw std::runtime_error(error ? std::string(error->Describe()) : "The mode refused a note of the block.");
     }
     void AcceptSave(const std::optional<EditorWorkspace::SaveRefusal> &refused)
     {
@@ -545,7 +551,7 @@ namespace
         {
             selected = id;
         }
-        std::optional<EditError> PlaceNote(IEditorContext &state, MusicalPosition p) override
+        std::optional<EditorMessage> PlaceNote(IEditorContext &state, MusicalPosition p) override
         {
             if (auto refused = state.AddNote(p, selected))
                 return refused;
@@ -576,14 +582,14 @@ namespace
             canvas.Box({650, 200, 40, 500}, {.2F, .4F, .8F, 1});
             canvas.Text({600, 160, 200, 30}, L"PROBE CHART");
         }
-        std::optional<EditError> EditScore(IEditorContext &state, Point point, bool erase) override
+        std::optional<EditorMessage> EditScore(IEditorContext &state, Point point, bool erase) override
         {
             if (!erase)
                 return PlaceNote(state, {static_cast<std::int64_t>(point.y / 100), {}});
             state.DeleteNote(0);
             return std::nullopt;
         }
-        std::optional<EditError> ScrollScore(IEditorContext &state, int direction) override
+        std::optional<EditorMessage> ScrollScore(IEditorContext &state, int direction) override
         {
             return state.SetFirstMeasure(state.Score().firstMeasure + direction);
         }
@@ -608,7 +614,7 @@ namespace
                                  const SkinSetSelection &) const override
         {
             if (audioFilesError)
-                return {{}, audioFilesError};
+                return {{}, EditorMessage::Literal(*audioFilesError)};
             return {audioFiles, std::nullopt};
         }
         AudioMarkerList AudioMarkers(const IEditorDocument &) const override
@@ -639,7 +645,7 @@ namespace
         EditorWorkspace state(skin, std::move(mode), std::make_unique<ProbeDocument>());
         state.InitializeAnalysis(analysisWorker);
         state.UpdateAnalysis();
-        Check(state.Status() == "Probe YMM does not parse." && !state.Analysis().Running() &&
+        Check(state.Status() == EditorMessage::Literal("Probe YMM does not parse.") && !state.Analysis().Running() &&
                   state.Analysis().Data().sounds.empty(),
               "Sounds that cannot be listed must show the reason and start no analysis.");
         probe.audioFilesError.reset();
@@ -901,7 +907,9 @@ namespace
         const auto before = chart.Notes().size();
         const NotePattern blank{8, 16, 0, 4, {}};
         const auto refusedBlank = ReplaceNotePattern(chart, blank, matches);
-        Check(std::holds_alternative<EditError>(refusedBlank) && chart.Notes().size() == before,
+        const auto *const blankRefusal = std::get_if<EditorMessage>(&refusedBlank);
+        Check(blankRefusal != nullptr && *blankRefusal == EditorMessage::Keyed("Editor.errors.replacementEmpty") &&
+                  chart.Notes().size() == before,
               "An empty replacement must be refused with a reason and change nothing.");
         Accept(chart.Replace(std::get<PatternDocument>(ReplaceNotePattern(chart, replacement, matches)),
                              chart.Effects()));
@@ -2251,12 +2259,14 @@ Singular: 1/(u-0.1)^2
         const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize(services);
-        Check(state.Status() == "curve-failure.yme:4 [HitSound] Interpolation result must be finite.",
+        Check(state.Status() ==
+                  EditorMessage::Literal("curve-failure.yme:4 [HitSound] Interpolation result must be finite."),
               "A curve failure must reach the status line with its YME line instead of failing the build.");
-        state.SetStatus("Later status.");
+        state.SetStatus(EditorMessage::Literal("Later status."));
         view.Build();
         view.Build();
-        Check(state.Status() == "Later status.", "A curve failure drawn again must not be reported again.");
+        Check(state.Status() == EditorMessage::Literal("Later status."),
+              "A curve failure drawn again must not be reported again.");
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "The curve failure view must release its canvases.");
     }
@@ -3605,7 +3615,7 @@ namespace
         form.Commit(*form.Fields()[2]);
         const auto revision = state.Document().Revision();
         form.Press(form.With(std::wstring(texts.Get("Editor.applyRow"))));
-        Check(state.Document().Revision() == revision && !state.Status().empty(), "A refused Apply says why.");
+        Check(state.Document().Revision() == revision && !state.Status().Empty(), "A refused Apply says why.");
         show();
         Check(form.Fields()[2]->typed == "1", "A refused Apply keeps the draft.");
         // Another note drops the draft and shows its own values.
@@ -3756,8 +3766,14 @@ namespace
         fields.Initialize(parent, &host);
         std::string committed;
         fields.Begin();
-        fields.Declare("Name", {0, 0, 200, 30}, L"", [&committed](const EditorActionContext &, const std::string &typed)
-                       -> std::optional<std::string> { committed = typed; return std::nullopt; }, false);
+        fields.Declare(
+            "Name", {0, 0, 200, 30}, L"",
+            [&committed](const EditorActionContext &, const std::string &typed) -> std::optional<EditorMessage>
+            {
+                committed = typed;
+                return std::nullopt;
+            },
+            false);
         fields.End();
         Visual2DKeyboardRouter keyboard;
         Check(keyboard.Focus(canvas, parent.Children()[0]->Id(), &host), "The editor field takes the focus.");
@@ -3894,8 +3910,9 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const UpdateContext update{0, 0, 1, input, services.audio, {}};
     Check(!view.Update(update), "Drawing error must not leave the editor.");
     visuals.Render({});
-    Check(state.Status() == "Injected chart drawing failure." && hasText(L"Injected chart drawing failure.") &&
-          !state.NeedsRebuild(), "Drawing failure must render its status and stop automatic retry.");
+    Check(state.Status() == EditorMessage::Literal("Injected chart drawing failure.") &&
+              hasText(L"Injected chart drawing failure.") && !state.NeedsRebuild(),
+          "Drawing failure must render its status and stop automatic retry.");
     Check(probe->chartCalls == oldCalls + 1, "Drawing failure must render its status and stop automatic retry.");
     static_cast<void>(view.Update(update));
     Check(probe->chartCalls == oldCalls + 1, "A failed build retried without a new action.");

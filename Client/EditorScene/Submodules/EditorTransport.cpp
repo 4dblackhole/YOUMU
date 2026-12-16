@@ -301,7 +301,7 @@ void EditorTransport::SeekTimeline(const Action &action, const EditorActionConte
     context.state.ReportRefusal(context.state.Seek(std::round(std::lerp(begin, end, value))));
 }
 
-std::optional<std::string> EditorTransport::Update(const EditorActionContext &context)
+std::optional<EditorMessage> EditorTransport::Update(const EditorActionContext &context)
 {
     return form_.has_value() ? form_->Update(context) : std::nullopt;
 }

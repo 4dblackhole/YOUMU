@@ -209,7 +209,7 @@ bool EditorView::Update(const UpdateContext &context)
     // style-allow(catch): an action's real error goes to the status line, not out of the editor.
     catch (const std::exception &e)
     {
-        state_->SetStatus(e.what());
+        state_->SetStatus(EditorMessage::Literal(e.what()));
     }
     if (state_->NeedsRebuild())
         Build();
@@ -418,20 +418,21 @@ void EditorView::ExecuteMenuAction(EditorMenuAction action)
 namespace
 {
     // Opens the folder that holds the file in Explorer, or returns why it did not.
-    std::optional<std::string> ShowFolderOf(const std::filesystem::path &path)
+    std::optional<EditorMessage> ShowFolderOf(const std::filesystem::path &path)
     {
         if (path.empty())
-            return "The current document has no file location.";
+            return EditorMessage::Keyed("Editor.errors.noFileLocation");
         std::error_code error;
         const auto directory = std::filesystem::absolute(path, error).parent_path();
         if (error || !std::filesystem::is_directory(directory, error))
-            return "The current document folder does not exist.";
+            return EditorMessage::Keyed("Editor.errors.folderMissing");
         // ShellExecute returns a value above 32 when it succeeds.
         constexpr INT_PTR LastShellError = 32;
         const auto result = reinterpret_cast<INT_PTR>(
             ShellExecuteW(GetActiveWindow(), L"open", directory.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
         if (result <= LastShellError)
-            return "Could not open the document folder (ShellExecute error " + std::to_string(result) + ").";
+            return EditorMessage::Keyed("Editor.errors.folderOpenFailed",
+                                        {EditorMessage::Literal(std::to_string(result))});
         return std::nullopt;
     }
 } // namespace

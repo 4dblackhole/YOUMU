@@ -1,5 +1,6 @@
 #pragma once
 #include "Editing/IEditorDocument.h"
+#include "EditorScene/Submodules/EditorMessage.h"
 #include <map>
 #include <optional>
 #include <span>
@@ -36,6 +37,6 @@ using PatternScope = std::optional<std::pair<MusicalPosition, MusicalPosition>>;
 // The document's pattern with every match removed and `replacement` placed at each match's window
 // start. A replacement note replaces the notes it lands on (a long note whole), as click placement does.
 // An empty replacement, or a chart with no note ID left, is refused with the reason.
-[[nodiscard]] std::variant<PatternDocument, EditError> ReplaceNotePattern(const IEditorDocument &,
-                                                                         const NotePattern &replacement,
-                                                                         std::span<const PatternMatch> matches);
+[[nodiscard]] std::variant<PatternDocument, EditorMessage> ReplaceNotePattern(const IEditorDocument &,
+                                                                              const NotePattern &replacement,
+                                                                              std::span<const PatternMatch> matches);

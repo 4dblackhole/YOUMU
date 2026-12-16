@@ -1,5 +1,6 @@
 #pragma once
 #include "Editing/IEditorDocument.h"
+#include "EditorScene/Submodules/EditorMessage.h"
 #include "Presentation/EditableList.h"
 #include <algorithm>
 #include <array>
@@ -44,10 +45,10 @@ struct EditorScoreState
         return next == SpacingLevels.begin() ? std::nullopt : std::optional<double>{*std::prev(next)};
     }
     // Why a typed beat division cannot be used, or nothing when the score can show it.
-    [[nodiscard]] static std::optional<std::string> CheckDivision(std::int64_t value)
+    [[nodiscard]] static std::optional<EditorMessage> CheckDivision(std::int64_t value)
     {
         if (value < 1 || value > 1024)
-            return "Division must be 1..1024.";
+            return EditorMessage::Keyed("Editor.errors.divisionRange");
         return std::nullopt;
     }
 
@@ -72,12 +73,12 @@ struct EditorDocumentKey
 struct EditorListRequest
 {
     EditableList list;
-    std::function<std::optional<EditError>(std::vector<EditableListRow>)> apply;
+    std::function<std::optional<EditorMessage>(std::vector<EditableListRow>)> apply;
 };
 
 // Modes can inspect the score and submit edits, but cannot access the worker,
 // launch request, other mode, or common view's internal rebuild flag.
-// An edit the document or the context refuses (an overlapping note, a time out of range) returns its EditError and
+// An edit the document or the context refuses (an overlapping note, a time out of range) returns its EditorMessage and
 // changes nothing; the caller decides where it shows. Only real failures (I/O, exhausted note IDs) throw.
 class IEditorContext
 {
@@ -86,9 +87,9 @@ class IEditorContext
     virtual const IEditorDocument &Document() const noexcept = 0;
     [[nodiscard]] virtual EditorDocumentKey DocumentKey() const noexcept = 0;
     virtual const EditorScoreState &Score() const noexcept = 0;
-    [[nodiscard]] virtual std::optional<EditError> SetFirstMeasure(std::int64_t) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> SetFirstMeasure(std::int64_t) = 0;
     virtual double TimeMilliseconds() const noexcept = 0;
-    [[nodiscard]] virtual std::optional<EditError> Seek(double milliseconds) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> Seek(double milliseconds) = 0;
     // How many times Seek moved the cursor (the user's moves); playback moving it does not count.
     [[nodiscard]] virtual std::uint64_t Seeks() const noexcept = 0;
     // The mode's own view of the chart moved (the score's scroll or zoom): the chart draws again.
@@ -102,14 +103,14 @@ class IEditorContext
     virtual void EditList(EditorListRequest request) = 0;
     // Shows a refusal in the status line, as the view does with one returned to it; true when there was one.
     // For a mode's button actions, which return nothing to the view.
-    virtual bool ReportRefusal(std::optional<EditError> refused) = 0;
-    [[nodiscard]] virtual std::optional<EditError> Replace(PatternDocument, EffectDocument) = 0;
-    [[nodiscard]] virtual std::optional<EditError> AddNote(MusicalPosition, int keyType,
-                                                           std::optional<MusicalPosition> end = {},
-                                                           std::vector<std::string> extra = {},
-                                                           std::span<const std::size_t> replaced = {}) = 0;
-    [[nodiscard]] virtual std::optional<EditError> UpdateNote(std::size_t, PatternNote,
-                                                              std::optional<MusicalPosition>) = 0;
+    virtual bool ReportRefusal(std::optional<EditorMessage> refused) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> Replace(PatternDocument, EffectDocument) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> AddNote(MusicalPosition, int keyType,
+                                                               std::optional<MusicalPosition> end = {},
+                                                               std::vector<std::string> extra = {},
+                                                               std::span<const std::size_t> replaced = {}) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> UpdateNote(std::size_t, PatternNote,
+                                                                  std::optional<MusicalPosition>) = 0;
     virtual void DeleteNote(std::size_t sourceOrder) = 0;
     virtual const std::set<std::size_t> &SelectedNoteIds() const noexcept = 0;
     virtual void SelectNotes(std::span<const std::size_t>) = 0;

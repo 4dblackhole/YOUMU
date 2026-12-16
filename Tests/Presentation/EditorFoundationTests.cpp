@@ -1,5 +1,7 @@
 #include "EditorFoundationTests.h"
-#include "QuietTextHost.h"
+#include "../ChartFixtures.h"
+#include "CanvasQueries.h"
+#include "DrawPacketQueries.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
 #include "EditorScene/Submodules/EditorLayout.h"
@@ -14,31 +16,31 @@
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "EditorScene/Submodules/Tabs/EditorPreviewPane.h"
-#include "Presentation/UiKit.h"
 #include "Parsing/ChartParser.h"
+#include "Presentation/UiKit.h"
+#include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
-#include "CanvasQueries.h"
-#include "DrawPacketQueries.h"
 #include "TestAssets.h"
 #include <algorithm>
 #include <array>
-#include <tuple>
 #include <chrono>
+#include <cmath>
+#include <crtdbg.h>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <crtdbg.h>
-#include <cmath>
 #include <functional>
-#include <thread>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <regex>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
+#include <tuple>
 #include <variant>
 #include <vector>
-#include "../ChartFixtures.h"
 
 using namespace PhantomCore;
 
@@ -123,7 +125,7 @@ namespace
         raises("Seek", {EditorChange::Time}, [&] { static_cast<void>(state.Seek(500)); });
         raises("SelectTool", {EditorChange::Mode}, [&] { state.SelectTool(1); });
         raises("SetDivision", {EditorChange::Score}, [&] { static_cast<void>(state.SetDivision(8)); });
-        raises("SetStatus", {EditorChange::Status}, [&] { state.SetStatus("Probe"); });
+        raises("SetStatus", {EditorChange::Status}, [&] { state.SetStatus(EditorMessage::Literal("Probe")); });
         // Changing the tab, the panel or the view also ends the mode's interaction (its tool menu, a drag).
         raises("SelectTab", {EditorChange::Layout, EditorChange::Mode}, [&] { state.SelectTab(EditorTab::Metadata); });
         raises("SelectTab back", {EditorChange::Layout, EditorChange::Mode},
@@ -165,13 +167,15 @@ namespace
         parent.SetBounds({0, 0, 800, 600});
         EditorForm form{theme, parent};
         std::vector<std::string> taken;
-        const auto id = form.Field({10, 40, 200, 30}, L"Name", false,
-                                   [&taken](const EditorActionContext &, const std::string &typed) -> std::optional<std::string> {
-                                       if (typed == "bad")
-                                           return "Refused.";
-                                       taken.push_back(typed);
-                                       return std::nullopt;
-                                   });
+        const auto id =
+            form.Field({10, 40, 200, 30}, L"Name", false,
+                       [&taken](const EditorActionContext &, const std::string &typed) -> std::optional<EditorMessage>
+                       {
+                           if (typed == "bad")
+                               return EditorMessage::Literal("Refused.");
+                           taken.push_back(typed);
+                           return std::nullopt;
+                       });
         Check(form.Count() == 1 && parent.Children().size() == 2, "A field and its caption are two nodes.");
         // The field's box takes the rect; the text sits inset in it.
         const Rect bounds = parent.Children()[0]->Bounds();
@@ -187,7 +191,7 @@ namespace
 
         field.SetText(L"bad");
         auto answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
-        Check(answer.handled && answer.refused == "Refused.", "A refused commit says why.");
+        Check(answer.handled && answer.refused == EditorMessage::Literal("Refused."), "A refused commit says why.");
         Check(taken.empty() && field.Text() == L"bad", "A refused commit keeps the text for correction.");
         field.SetText(L"good");
         answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
@@ -250,10 +254,12 @@ namespace
         int declarations = 0;
         EditorForm::Id id{};
         std::function<void()> declare;
-        const EditorFieldCommit commit = [&](const EditorActionContext &, const std::string &typed) -> std::optional<std::string> {
+        const EditorFieldCommit commit = [&](const EditorActionContext &,
+                                             const std::string &typed) -> std::optional<EditorMessage>
+        {
             taken.push_back(typed);
             declare();
-            return typed == "bad" ? std::optional<std::string>{"Refused."} : std::nullopt;
+            return typed == "bad" ? std::optional{EditorMessage::Literal("Refused.")} : std::nullopt;
         };
         declare = [&] {
             form.Reset();
@@ -272,7 +278,8 @@ namespace
         Check(FieldOf(form, id).Text().empty(), "An old id does not reach the new field.");
         FieldOf(form, id).SetText(L"bad");
         answer = form.Handle(ActionOf(form, id, Action::TextSubmitted{}), context);
-        Check(answer.refused == "Refused." && taken.size() == 2, "A refusal from a commit that declared the form is reported.");
+        Check(answer.refused == EditorMessage::Literal("Refused.") && taken.size() == 2,
+              "A refusal from a commit that declared the form is reported.");
 
         Visual2DKeyboardRouter keyboard;
         Check(keyboard.Focus(canvas, form.Node(id)->Id(), &host), "The new field takes the focus.");
@@ -297,7 +304,9 @@ namespace
         parent.SetBounds({0, 0, 800, 600});
         EditorForm form{theme, parent};
         std::vector<std::string> taken;
-        const EditorFieldCommit keep = [&taken](const EditorActionContext &, const std::string &typed) -> std::optional<std::string> {
+        const EditorFieldCommit keep = [&taken](const EditorActionContext &,
+                                                const std::string &typed) -> std::optional<EditorMessage>
+        {
             taken.push_back(typed);
             return std::nullopt;
         };
@@ -343,8 +352,14 @@ namespace
         std::vector<std::string> declaredTaken;
         const auto declareName = [&] {
             fields.Begin();
-            fields.Declare("Name", {0, 0, 200, 30}, L"", [&declaredTaken](const EditorActionContext &, const std::string &typed)
-                           -> std::optional<std::string> { declaredTaken.push_back(typed); return std::nullopt; }, false);
+            fields.Declare(
+                "Name", {0, 0, 200, 30}, L"",
+                [&declaredTaken](const EditorActionContext &, const std::string &typed) -> std::optional<EditorMessage>
+                {
+                    declaredTaken.push_back(typed);
+                    return std::nullopt;
+                },
+                false);
             fields.End();
         };
         declareName();
@@ -373,6 +388,48 @@ namespace
 
     // A number field's commit: other text is refused with its reason, a number goes to the workspace, and making the
     // commit allocates nothing (it holds one function pointer).
+    // Editor messages are keys with arguments read from the text table when shown; chart and system reasons are text
+    // as given. Every key the editor's code names is in the table, so no refusal shows as an empty status line.
+    void TestEditorMessages(const TextCatalog &texts)
+    {
+        const auto shown = [&texts](const EditorMessage &message) { return message.Show(texts); };
+        Check(EditorMessage{}.Empty() && shown(EditorMessage{}).empty(), "No message shows nothing.");
+        Check(shown(EditorMessage::Keyed("Editor.errors.divisionRange")) == L"Division must be 1..1024.",
+              "A keyed message shows its text.");
+        Check(shown(EditorMessage::Keyed("Editor.errors.folderOpenFailed", {EditorMessage::Literal("5")})) ==
+                  L"Could not open the document folder (ShellExecute error 5).",
+              "An argument fills the message's {}.");
+        const auto literal = EditorMessage::Literal("curve.yme:4 [HitSound] \u00e9 {}");
+        Check(shown(literal) == L"curve.yme:4 [HitSound] \u00e9 {}" && literal.Describe() == literal.LiteralText(),
+              "A literal shows as given, {} included.");
+        // The status line's list of sounds that did not analyse nests a keyed reason and the rest of the list.
+        const auto rest = EditorMessage::Keyed(
+            "Editor.errors.soundFailed",
+            {EditorMessage::Literal("Don"), EditorMessage::Literal("bad"), EditorMessage::Literal({})});
+        const auto list = EditorMessage::Keyed(
+            "Editor.errors.soundFailed",
+            {EditorMessage::Literal("Music"), EditorMessage::Keyed("Editor.errors.analysisFailed"), rest});
+        Check(shown(list) == L"Music: Audio analysis failed.; Don: bad; ", "A message argument shows translated.");
+        Check(shown(EditorMessage::Keyed("Editor.errors.hitSoundNoFile")) == L"An editor hit sound has no file: {}",
+              "A {} with no argument stays.");
+        Check(EditorMessage::From(std::optional<EditError>{}) == std::nullopt &&
+                  EditorMessage::From(EditError{"Chart refusal."}) == EditorMessage::Literal("Chart refusal."),
+              "A chart library refusal is text as given.");
+        const std::regex named(R"re("(Editor\.errors\.\w+)")re");
+        std::set<std::string> keys;
+        for (const auto &entry : std::filesystem::recursive_directory_iterator("Client"))
+        {
+            if (!entry.is_regular_file())
+                continue;
+            std::ifstream file(entry.path(), std::ios::binary);
+            const std::string source{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+            for (std::sregex_iterator found(source.begin(), source.end(), named), end; found != end; ++found)
+                keys.insert((*found)[1].str());
+        }
+        Check(keys.size() > 50, "The editor names its messages by key.");
+        for (const auto &key : keys)
+            Check(!texts.Get(key).empty(), ("The text table has no " + key).c_str());
+    }
     void TestNumberCommit(const EditorActionContext &context)
     {
         const EditorNumberApply seek = [](EditorWorkspace &state, const double milliseconds) {
@@ -401,9 +458,12 @@ namespace
         const ControlTextStyle look{{}, 14, 400, {1, 1, 1, 1}};
         return {form.Label({0, 0, 200, 20}, L"Title", look),
                 form.Field({0, 60, 200, 30}, L"BPM", true,
-                           [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; }),
-                form.Button({0, 100, 120, 32}, L"Apply", theme.PrimaryButton(), [&clicks](const EditorActionContext &) { ++clicks; }),
-                form.Switch({0, 140, 300, 32}, L"Snap", [&on](const EditorActionContext &, const bool value) { on = value; }),
+                           [](const EditorActionContext &, const std::string &) -> std::optional<EditorMessage>
+                           { return std::nullopt; }),
+                form.Button({0, 100, 120, 32}, L"Apply", theme.PrimaryButton(),
+                            [&clicks](const EditorActionContext &) { ++clicks; }),
+                form.Switch({0, 140, 300, 32}, L"Snap",
+                            [&on](const EditorActionContext &, const bool value) { on = value; }),
                 form.Choice({0, 180, 300, 28}, {L"A", L"B", L"C"}, theme.CompactTabs(),
                             [&chosen](const EditorActionContext &, const std::size_t index) { chosen = index; })};
     }
@@ -520,7 +580,7 @@ namespace
         };
         redrawn("nothing", {}, {}, [] {});
         redrawn("Seek", {}, {Row::Time}, [&] { static_cast<void>(state.Seek(250)); });
-        redrawn("SetStatus", {Part::Status}, {}, [&] { state.SetStatus("Probe status"); });
+        redrawn("SetStatus", {Part::Status}, {}, [&] { state.SetStatus(EditorMessage::Literal("Probe status")); });
         redrawn("SetPlaybackRate", {}, {Row::Controls, Row::Time},
                 [&] { static_cast<void>(state.SetPlaybackRate(1.5)); });
         redrawn("ToggleMetronome", {}, {Row::Controls, Row::Time}, [&] {
@@ -573,7 +633,7 @@ namespace
         static_cast<void>(state.Seek(500));
         shell.Refresh(state);
         Check(status.Text() == L"Written over", "A change of another part leaves the status line alone.");
-        state.SetStatus("Probe status 2");
+        state.SetStatus(EditorMessage::Literal("Probe status 2"));
         shell.Refresh(state);
         Check(status.Text() == L"Probe status 2", "The status line shows its own change.");
         // The status line reads between Back and Save.
@@ -589,7 +649,8 @@ namespace
             throw std::runtime_error("The transport has its time field.");
         Check(timeField->IsEnabled(), "The time field takes typing while stopped.");
         if (const auto refused = state.TogglePlayback())
-            throw std::runtime_error("Playback must start for the time field check: " + refused->message);
+            throw std::runtime_error("Playback must start for the time field check: " +
+                                     std::string(refused->Describe()));
         shell.Refresh(state);
         const std::wstring running{timeField->GetComponent<TextFieldComponent>()->Text()};
         Check(!timeField->IsEnabled() && running.find(L':') != std::wstring::npos,
@@ -1347,6 +1408,7 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestFormField(theme, context);
     TestFormControls(theme, context);
     TestNumberCommit(context);
+    TestEditorMessages(texts);
     TestFormReentry(theme, context);
     TestLeaveRules(theme, context);
     TestFormStress(theme);

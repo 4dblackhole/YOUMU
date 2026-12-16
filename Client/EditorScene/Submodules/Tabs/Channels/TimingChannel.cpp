@@ -213,8 +213,10 @@ TimingChannel::Panel TimingChannel::Declare(EditorForm &form, const Rect body, c
     const auto &text = Texts();
     const auto &kind = TimingKind(shape.kind);
     // What is typed goes into the draft as it is; Add and Apply check it.
-    const auto field = [](std::string EditorTimingForm::*const member) -> EditorFieldCommit {
-        return [member](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+    const auto field = [](std::string EditorTimingForm::*const member) -> EditorFieldCommit
+    {
+        return [member](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+        {
             context.state.EditTimingForm([&](auto &edited) { edited.*member = typed; });
             return std::nullopt;
         };

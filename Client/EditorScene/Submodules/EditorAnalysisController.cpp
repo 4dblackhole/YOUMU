@@ -21,7 +21,7 @@ struct EditorAnalysisJob
     std::atomic<bool> ready{};
     // Becomes the controller's shared analysis_ (see there); the worker writes it before it publishes `ready`.
     std::shared_ptr<const AnalysisBatch> result;
-    std::optional<std::string> failure;
+    std::optional<EditorMessage> failure;
 };
 
 // The worker thread and its queue. The thread borrows this state, which AudioAnalysisWorker keeps behind a
@@ -85,18 +85,31 @@ struct EditorSpectrumJob
     std::atomic<bool> ready{};
     // Moves into the tile cache, which shares tiles with the Audio tab; written before `ready` is published.
     std::shared_ptr<const SpectrumTile> result;
-    std::optional<std::string> failure;
+    std::optional<EditorMessage> failure;
     bool reported{}; // a failure already shown; only read/written by the editor thread
 };
 
 namespace
 {
     constexpr std::size_t MusicTrack = 0, TrackCount = 2;
+    constexpr std::string_view AnalysisFailed = "Editor.errors.analysisFailed";
+
+    // The status line's list of sounds that did not analyse ("<id>: <why>; " each), or none when all did.
+    std::optional<EditorMessage> SoundFailures(const std::vector<std::pair<std::string, EditorMessage>> &failures)
+    {
+        if (failures.empty())
+            return std::nullopt;
+        auto rest = EditorMessage::Literal({});
+        for (auto failure = failures.rbegin(); failure != failures.rend(); ++failure)
+            rest = EditorMessage::Keyed("Editor.errors.soundFailed",
+                                        {EditorMessage::Literal(failure->first), failure->second, std::move(rest)});
+        return rest;
+    }
 
     // Runs worker work and returns why it failed. Expected failures already come back as values (a source that does not
     // open or that analysis refuses, a cancelled pass); what reaches here is a real error, such as memory or data the
     // engine decoder cannot decode, which it reports by throwing. The editor shows the reason in its status line.
-    template <typename Work> std::optional<std::string> WorkFailure(Work &&work, const std::string_view unnamed)
+    template <typename Work> std::optional<EditorMessage> WorkFailure(Work &&work, const std::string_view unnamed)
     {
         try
         {
@@ -105,11 +118,11 @@ namespace
         }
         catch (const std::exception &error) // style-allow(catch): a real error on the worker becomes the status reason.
         {
-            return error.what();
+            return EditorMessage::Literal(error.what());
         }
         catch (...) // style-allow(catch): an error with no message still ends this work, not the worker.
         {
-            return std::string(unnamed);
+            return EditorMessage::Keyed(unnamed);
         }
     }
 
@@ -125,18 +138,21 @@ namespace
         {
             if (stop.stop_requested())
                 return;
-            std::optional<std::string> unanalysed;
-            const auto failure = WorkFailure([&] {
-                auto analyzed = AnalyzeAudio(path, stop, TryDecodeAudioPcm);
-                if (std::string *const refused = std::get_if<std::string>(&analyzed))
-                    unanalysed = std::move(*refused);
-                else
-                    result->sounds.emplace(id, std::get<AudioAnalysis>(std::move(analyzed)));
-            }, "Audio analysis failed.");
+            std::optional<EditorMessage> unanalysed;
+            const auto failure = WorkFailure(
+                [&]
+                {
+                    auto analyzed = AnalyzeAudio(path, stop, TryDecodeAudioPcm);
+                    if (std::string *const refused = std::get_if<std::string>(&analyzed))
+                        unanalysed = EditorMessage::Literal(std::move(*refused));
+                    else
+                        result->sounds.emplace(id, std::get<AudioAnalysis>(std::move(analyzed)));
+                },
+                AnalysisFailed);
             if (failure)
                 unanalysed = failure;
             if (unanalysed)
-                result->errors += id + ": " + *unanalysed + "; ";
+                result->errors.emplace_back(id, std::move(*unanalysed));
         }
         job.result = std::move(result);
         job.ready.store(true, std::memory_order_release);
@@ -228,7 +244,7 @@ EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &docum
             auto next = std::make_shared<EditorAnalysisJob>();
             worker_->Enqueue([next, files] {
                 BackgroundWork work("analyze editor sounds");
-                if (auto failure = WorkFailure([&] { AnalyzeFiles(*next, files); }, "Audio analysis failed."))
+                if (auto failure = WorkFailure([&] { AnalyzeFiles(*next, files); }, AnalysisFailed))
                 {
                     work.Failed();
                     next->failure = std::move(failure);
@@ -257,9 +273,7 @@ EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &docum
     analyzedFilesRevision_ = filesRevision_;
     ++analysisRevision_;
     job_.reset();
-    if (!analysis_->errors.empty())
-        return {true, analysis_->errors};
-    return {true, {}};
+    return {true, SoundFailures(analysis_->errors)};
 }
 
 std::optional<double> EditorAnalysisController::MusicDurationSeconds() const
@@ -283,9 +297,9 @@ bool EditorAnalysisController::MusicUnreadable() const
     return analysisFiles.contains("Music") && !analysis_->sounds.contains("Music");
 }
 
-std::optional<std::string> EditorAnalysisController::CacheAudioMarkers(const IEditorDocument &document,
-                                                                       const EditorDocumentKey key,
-                                                                       const IEditorAudioSource &mode)
+std::optional<EditorMessage> EditorAnalysisController::CacheAudioMarkers(const IEditorDocument &document,
+                                                                         const EditorDocumentKey key,
+                                                                         const IEditorAudioSource &mode)
 {
     if (audioMarkerDocument_ == key && audioMarkerMode == &mode)
         return std::nullopt;
@@ -346,7 +360,7 @@ void EditorAnalysisController::StartSpectrumJob(const EditorSpectrumRequest &req
         BackgroundWork work("draw editor spectrum");
         std::shared_ptr<SpectrumTile> result;
         if (auto failure = WorkFailure([&] { result = DrawSpectrumTile(request, *data, markers, stop); },
-                                       "Detailed audio analysis failed."))
+                                       "Editor.errors.detailedAnalysisFailed"))
         {
             work.Failed();
             job->failure = std::move(failure);

@@ -139,7 +139,7 @@ class IEditorMode : public IEditorAudioSource
     {
     }
     // The edits below return why the context or the mode refused them (IEditorContext), or nothing.
-    [[nodiscard]] virtual std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> PlaceNote(IEditorContext &, MusicalPosition) = 0;
     // A block edit (paste, pattern replacement) turns document into pattern, with the same timing: where the first note
     // is that the mode would not let the user place there, or nothing. What the document already had is not counted.
     [[nodiscard]] virtual std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
@@ -170,8 +170,8 @@ class IEditorMode : public IEditorAudioSource
         static_cast<void>(catalog);
     }
     virtual void DrawNotePanel(IEditorModeDrawing &drawing) { static_cast<void>(drawing); }
-    [[nodiscard]] virtual std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) = 0;
-    [[nodiscard]] virtual std::optional<EditError> ScrollScore(IEditorContext &, int direction) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> EditScore(IEditorContext &, PhantomCore::Point, bool erase) = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> ScrollScore(IEditorContext &, int direction) = 0;
     // The score's view, apart from the cursor (Score view): what the strip shows, none before the score was drawn;
     // the view's top at offset (EditorScoreScroll's units); a zoom step (+1 larger) keeping anchor (frame coordinates,
     // the score's middle when none) in place; the content moved with the pointer by delta (frame coordinates). Each
@@ -209,7 +209,7 @@ class IEditorMode : public IEditorAudioSource
         static_cast<void>(point);
     }
     // Double-click on the score or lane, after the first click's EditScore: move the cursor to the note there.
-    [[nodiscard]] virtual std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point)
+    [[nodiscard]] virtual std::optional<EditorMessage> ActivateScore(IEditorContext &, PhantomCore::Point)
     {
         return std::nullopt;
     }

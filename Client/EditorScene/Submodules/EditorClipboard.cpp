@@ -100,7 +100,7 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::NoteList::Paste(Ed
     const auto tails = std::ranges::count_if(copied.notes, [](const auto &note) { return note.tail.has_value(); });
     const auto pastedIds = copied.notes.size() + static_cast<std::size_t>(tails);
     auto firstId = NewNoteIds(pattern, pastedIds);
-    if (auto *const exhausted = std::get_if<EditError>(&firstId))
+    if (auto *const exhausted = std::get_if<EditorMessage>(&firstId))
         return std::move(*exhausted);
     std::size_t nextId = std::get<std::size_t>(firstId);
     for (const auto &note : copied.notes)
@@ -188,7 +188,7 @@ class EditorWorkspace::TimingList final : public EditorWorkspace::ListKind
             auto event = item.value;
             event.position = timeline.AddWholeNotes(anchor, item.offset);
             if (event.type == TimingDirectiveType::MeasureLength && event.position.fraction != Rational{})
-                return EditError{"A measure-length change must be pasted at a measure start."};
+                return EditorMessage::Keyed("Editor.errors.measureLengthPasteStart");
             replaced.emplace(event.position, event.type);
             added.push_back(std::move(event));
         }

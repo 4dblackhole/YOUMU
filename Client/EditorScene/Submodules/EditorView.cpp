@@ -408,7 +408,7 @@ void EditorView::Build()
     {
         // Drop partial packets and their callbacks. Keep navigation and time
         // correction available, with no automatic retry until the next action.
-        state_->SetStatus(error.what());
+        state_->SetStatus(EditorMessage::Literal(error.what()));
         buildFailed_ = true;
         for (auto &tab : tabs_)
             tab->BuildFailed();
@@ -417,7 +417,7 @@ void EditorView::Build()
         divisionSliderNode_->SetVisible(false);
         pointer_.InvalidateHitTest();
         Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
-        Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, Wide(state_->Status()),
+        Label({24, layout::BodyTop + 16, frame_.width - 48, 24}, state_->Status().Show(*texts_),
               {14, ui_colors::theme::Danger, TextAlignment::Leading, 700});
         SyncInputControls();
         EndBuild();

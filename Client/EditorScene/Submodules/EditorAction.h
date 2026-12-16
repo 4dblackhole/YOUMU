@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorScene/Submodules/EditorMessage.h"
 #include <functional>
 #include <optional>
 #include <string>
@@ -20,6 +21,6 @@ struct EditorActionContext
 
 using EditorAction = std::function<void(const EditorActionContext &)>;
 // A field's commit: why it rejects the typed text (UTF-8), or nothing when it takes it.
-using EditorFieldCommit = std::function<std::optional<std::string>(const EditorActionContext &, const std::string &)>;
+using EditorFieldCommit = std::function<std::optional<EditorMessage>(const EditorActionContext &, const std::string &)>;
 // Called with a field's text after every change, before its commit.
 using EditorFieldTyping = std::function<void(const EditorActionContext &, const std::string &)>;

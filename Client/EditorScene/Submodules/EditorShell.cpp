@@ -159,7 +159,7 @@ void EditorShell::ShowTabs(const EditorWorkspace &state)
 
 void EditorShell::ShowStatus(const EditorWorkspace &state)
 {
-    editor_nodes::ShowText(theme_->Fonts(), *status_, editor_ui::Wide(state.Status()), theme_->Editor().status,
+    editor_nodes::ShowText(theme_->Fonts(), *status_, state.Status().Show(*texts_), theme_->Editor().status,
                            TextAlignment::Leading);
 }
 
@@ -189,7 +189,7 @@ EditorShell::Answer EditorShell::Handle(const Action &action, const EditorAction
     return {footer.handled, {}, std::move(footer.refused)};
 }
 
-std::optional<std::string> EditorShell::Update(const EditorActionContext &context)
+std::optional<EditorMessage> EditorShell::Update(const EditorActionContext &context)
 {
     return transport_.Update(context);
 }

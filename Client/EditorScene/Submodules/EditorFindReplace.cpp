@@ -129,12 +129,12 @@ std::vector<PatternMatch> FindNotePattern(const IEditorDocument &document, const
     return matches;
 }
 
-std::variant<PatternDocument, EditError> ReplaceNotePattern(const IEditorDocument &document,
-                                                           const NotePattern &replacement,
-                                                           std::span<const PatternMatch> matches)
+std::variant<PatternDocument, EditorMessage> ReplaceNotePattern(const IEditorDocument &document,
+                                                                const NotePattern &replacement,
+                                                                std::span<const PatternMatch> matches)
 {
     if (replacement.notes.empty() || replacement.begin >= replacement.end)
-        return EditError{"Draw at least one note in the replacement pattern."};
+        return EditorMessage::Keyed("Editor.errors.replacementEmpty");
     const auto &timeline = document.Timeline();
     auto pattern = document.Pattern();
     std::set<std::size_t> removed;
@@ -157,7 +157,7 @@ std::variant<PatternDocument, EditError> ReplaceNotePattern(const IEditorDocumen
     }
     // New IDs follow every ID the chart held, removed notes included, as before the removal.
     auto firstId = NewNoteIds(pattern, placed.size());
-    if (auto *const exhausted = std::get_if<EditError>(&firstId))
+    if (auto *const exhausted = std::get_if<EditorMessage>(&firstId))
         return std::move(*exhausted);
     std::size_t nextId = std::get<std::size_t>(firstId);
     std::erase_if(pattern.notes, [&removed](const PatternNote &note) { return removed.contains(note.sourceOrder); });

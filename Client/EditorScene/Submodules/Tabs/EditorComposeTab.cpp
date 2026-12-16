@@ -138,16 +138,17 @@ void EditorComposeTab::DeclareTools()
         form.Label({right - FieldWidth - PrefixWidth, top, PrefixWidth, BeatHeight}, L"1/", looks.beatPrefix);
     tools_.customDivision =
         form.Field({right - FieldWidth, top + (BeatHeight - FieldHeight) * .5F, FieldWidth, FieldHeight}, L"", true,
-                   [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+                   [](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+                   {
                        if (typed.empty())
                            return std::nullopt;
                        const auto division = ParseInteger(typed);
-                       if (const auto *rejected = std::get_if<std::string>(&division))
+                       if (const auto *rejected = std::get_if<EditorMessage>(&division))
                            return *rejected;
                        if (auto refused = EditorScoreState::CheckDivision(std::get<std::int64_t>(division)))
                            return refused;
                        if (auto refused = context.state.SetDivision(std::get<std::int64_t>(division)))
-                           return std::move(refused->message);
+                           return refused;
                        return std::nullopt;
                    });
     tools_.lineBreak = form.Button({Left, layout::BodyTop + LineBreakTop, LineBreakWidth, LineBreakHeight}, L"",
@@ -619,7 +620,7 @@ IEditorTab::Answer EditorComposeTab::Handle(const Action &action, const EditorAc
     return {};
 }
 
-std::optional<std::string> EditorComposeTab::UpdateFields(const EditorActionContext &context)
+std::optional<EditorMessage> EditorComposeTab::UpdateFields(const EditorActionContext &context)
 {
     auto refused = EditorFormTab::UpdateFields(context);
     auto inspected = inspector_.has_value() ? inspector_->Update(context) : std::nullopt;

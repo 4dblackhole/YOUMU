@@ -68,6 +68,11 @@ namespace
         if (refused)
             throw std::runtime_error(refused->message);
     }
+    void Accept(const std::optional<EditorMessage> &refused)
+    {
+        if (refused)
+            throw std::runtime_error(std::string(refused->Describe()));
+    }
     void AcceptSave(const std::optional<EditorWorkspace::SaveRefusal> &refused)
     {
         if (refused)
@@ -270,7 +275,7 @@ namespace
         Check(offsetNow() == 12.5 && state.Document().Revision() == revision + 1, "Enter commits the typed offset.");
         field.SetText(L"99999999999999999999");
         key(VK_RETURN);
-        Check(offsetNow() == 12.5 && !state.Status().empty(), "An offset out of the clock is refused with its reason.");
+        Check(offsetNow() == 12.5 && !state.Status().Empty(), "An offset out of the clock is refused with its reason.");
         key(VK_ESCAPE);
         Check(field.Text() == L"12.5", "Escape brings the document's offset back.");
         state.Undo();
@@ -301,7 +306,8 @@ namespace
         Check(divisionField.HasKeyboardFocus(), "A press puts the keyboard in the Beat field.");
         divisionField.SetText(L"1025");
         key(VK_RETURN);
-        Check(state.Score().division == division && state.Status() == "Division must be 1..1024.",
+        Check(state.Score().division == division &&
+                  state.Status() == EditorMessage::Keyed("Editor.errors.divisionRange"),
               "1/1025 is refused with its reason.");
         divisionField.SetText(L"24");
         key(VK_RETURN);
@@ -1804,9 +1810,9 @@ namespace
             Check(state.RowOrder() == moved && !view.PreviewLive(), "The next editor opens with the saved arrangement.");
             OptionSettings unavailable(folder.Path() / "missing" / "Option.ini", assets);
             EditorLayoutSetting failing(unavailable, texts);
-            state.SetStatus("");
+            state.SetStatus({});
             failing.Save(state, view);
-            Check(!state.Status().empty(), "A save that fails shows in the status line.");
+            Check(!state.Status().Empty(), "A save that fails shows in the status line.");
             view.SetPreviewLive(true);
         }
 
@@ -1832,7 +1838,7 @@ namespace
         Check(NodeCount(canvas.Root()) == nodes && canvas.Overlays().OpenCount() == 0,
               "Moving rows again and again keeps the node count.");
         state.SetRowOrder(EditorRowOrder{});
-        state.SetStatus("");
+        state.SetStatus({});
         view.Build();
         std::cout << std::format("Editor row order passed ({:.2f} s for 100 moves, drops and menus).", seconds) << std::endl;
     }
@@ -2928,7 +2934,11 @@ int main(int argc, char** argv)
             state.UpdateAnalysis();
         }
         Check(!state.Analysis().Running(), "Audio worker did not finish within 120 seconds");
-        Check(state.Analysis().Data().errors.empty(), state.Analysis().Data().errors.c_str());
+        const auto &unanalysed = state.Analysis().Data().errors;
+        const std::string firstFailure =
+            unanalysed.empty() ? std::string{}
+                               : unanalysed.front().first + ": " + std::string(unanalysed.front().second.Describe());
+        Check(unanalysed.empty(), firstFailure.c_str());
         std::cout << "Editor source analysis elapsed_ms="
                   << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - analysisStarted).count()
                   << '\n';
