@@ -841,7 +841,7 @@ namespace
         auto &options=taiko->summary.playOptions;
         options.scrollSpeed=2;options.ignoreScrollEffects=true;options.metronome=true;options.mirror=true;
         options.random.enabled=true;options.random.seed=987654321;options.random.attemptProbability=.35;
-        options.accelerate=1.5;options.judgeLevel=60;SetTaikoMaxStrokes(options,3);
+        options.accelerate=1.5;options.judgeLevel=JudgeLevel{60};SetTaikoMaxStrokes(options,3);
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
         const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
@@ -1146,7 +1146,7 @@ namespace
         TextCatalog texts("Client/Texts/Languages");MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
         FixedWindowSize windowSize{{1280, 720}};
         PatternDocument pattern;pattern.sourcePath=patternPath;pattern.mode="Taiko";
-        PlaySessionOptions options;options.play.random.enabled=true;options.play.random.seed=123;options.play.judgeLevel=65;
+        PlaySessionOptions options;options.play.random.enabled=true;options.play.random.seed=123;options.play.judgeLevel=JudgeLevel{65};
         auto loaded=TaikoMode(options).CreateSession(pattern);
         Check(loaded.Succeeded(),"Result persistence fixture loads its actual session summary.");
         auto result=loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{});

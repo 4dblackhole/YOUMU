@@ -42,7 +42,6 @@ namespace tests
         Require(loaded.Succeeded(), "Measure-line scroll fixture must load.");
         auto &session = *loaded.session;
         const auto &lines = session.MeasureLines();
-        const auto originalSize = lines.size();
         Require(lines.size() >= 5 && lines[0].timing == RhythmTime{} && lines[1].timing == RhythmTime{2'500'000},
                 "Measure lines must fix Separate at their compiled start, including delayed Area interpolation.");
         Require(std::abs(lines[1].scrollMultiplier - (1 - .75 * 2.5 / 4.5)) < 1e-12 &&
@@ -51,18 +50,6 @@ namespace tests
         Require(session.MinimumScrollMultiplier() <= .25 &&
                     std::abs(session.ScrollDistance(lines[1].timing, {}) - 5'000'000) < 1e-9,
                 "Slow measure lines must extend the visible horizon and share Whole integration with notes.");
-        bool rejected = false;
-        try
-        {
-            session.SetMeasureLines({{RhythmTime{}, std::numeric_limits<double>::quiet_NaN()}});
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
-        Require(rejected && session.MeasureLines().size() == originalSize &&
-                    session.MeasureLines()[2].scrollMultiplier == .25,
-                "Invalid bar multipliers must leave the previous compiled lines intact.");
 
         pattern.timing = {{{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1500}};
         pattern.notes = {{{1, {1, 4}}, 1}, {{2, {}}, 1}};

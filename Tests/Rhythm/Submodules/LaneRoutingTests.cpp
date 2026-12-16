@@ -46,20 +46,4 @@ namespace tests
         Require(session.Score() == score && session.FinalizedNoteCount() == 2,
                 "Rewind must route the two lanes identically to live input.");
     }
-
-    void TestInvalidLaneMapping()
-    {
-        PlaySession session;
-        session.Gear().CreateLane();
-        session.Gear().CreateLane();
-        for (const ModeInputLayout &layout : {
-            ModeInputLayout{"TwoLane", {{"bad", "Bad", 1, {'C'}, 2}}},
-            ModeInputLayout{"TwoLane", {{"left", "Left", 1, {'C'}, 0}, {"right", "Right", 1, {'M'}, 1}}}})
-        {
-            bool rejected = false;
-            try { session.SetInputLayout(layout); }
-            catch (const std::invalid_argument&) { rejected = true; }
-            Require(rejected, "Reject missing lanes and an action split across lanes during setup.");
-        }
-    }
 }

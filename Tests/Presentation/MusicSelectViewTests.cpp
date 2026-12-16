@@ -3925,7 +3925,7 @@ namespace
         for(int i=0;i<8;++i)
         {
             record.detail=i==6?judgedDetail:std::string{};record.pauseMenuUsed=i==6;record.maximumCombo=i==6?321:0;
-            record.options.random.enabled=i%2==0;record.judgeLevel=record.options.random.enabled?70:50;
+            record.options.random.enabled=i%2==0;record.judgeLevel=record.options.random.enabled?JudgeLevel{70}:JudgeLevel{50};
             // One plain play used three strokes; every row shows its count, the default 2 included.
             SetTaikoMaxStrokes(record.options,i==3?3:2);
             // The newest play was left early.

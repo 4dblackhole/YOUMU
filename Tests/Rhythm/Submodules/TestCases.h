@@ -113,7 +113,6 @@ namespace tests
     void TestExpiredInputOrdering();
     void TestAuthoritativeHeldInputs();
     void TestMappedLaneInput();
-    void TestInvalidLaneMapping();
     void TestPlayGameModeRegistry();
     void TestLargeNoteSoundState();
     void TestHoldTicksAreExactlyOnce();

@@ -1,4 +1,5 @@
 #include "Taiko/Results/TaikoResultCollector.h"
+#include "Contract/ContractFailure.h"
 #include "Taiko/Submodules/TaikoNoteKinds.h"
 #include <algorithm>
 #include <cmath>
@@ -46,7 +47,7 @@ TaikoResultCollector::TaikoResultCollector(PlayResultSummary summary, std::size_
 void TaikoResultCollector::RegisterNote(NoteId id, TaikoNoteType type, RhythmTime time)
 {
     if (!result_ || !noteIndices_.emplace(id, result_->notes.size()).second)
-        throw std::logic_error("Result note IDs must be unique.");
+        FailContract("Result note IDs must be unique.");
     result_->notes.push_back({id, type, time});
     tallies_.emplace_back();
 }
@@ -304,7 +305,7 @@ void TaikoResultCollector::Summarize()
 std::unique_ptr<IPlayResult> TaikoResultCollector::TakeResult(PlayOutcome outcome)
 {
     if (!result_)
-        throw std::logic_error("The play result was already transferred.");
+        FailContract("The play result was already transferred.");
     std::move(outcome).MoveInto(result_->summary);
     Summarize();
     return std::move(result_);

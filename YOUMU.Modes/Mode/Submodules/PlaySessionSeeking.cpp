@@ -1,3 +1,4 @@
+#include "Contract/ContractFailure.h"
 #include "PlaySession.h"
 #include <stdexcept>
 
@@ -52,7 +53,7 @@ void PlaySession::Rewind(const RhythmTime from, const RhythmTime to)
 void PlaySession::RewindJudgements(RhythmTime target)
 {
     if (target == RhythmTime::min())
-        throw std::invalid_argument("The rewind target cannot be the minimum clock value.");
+        FailContract("The rewind target cannot be the minimum clock value.");
     // Keep strictly earlier operations, in their original execution order.
     // Resume may have preserved state while moving the clock backwards, so
     // history is deliberately not assumed to be sorted by chart time.

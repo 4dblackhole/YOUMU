@@ -1,4 +1,5 @@
 #include "Time/RhythmTimer.h"
+#include "Contract/ContractFailure.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,7 @@ void RhythmTimer::Start(
     const double playbackRate)
 {
     if (!(playbackRate >= MinimumPlaybackRate && playbackRate <= MaximumPlaybackRate))
-        throw std::invalid_argument("Playback rate must be 0.125..4.0.");
+        FailContract("Playback rate must be 0.125..4.0.");
     playbackRate_ = playbackRate;
     counterFrequency_ = std::max<std::int64_t>(
         performanceCounterFrequency,

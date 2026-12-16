@@ -1,4 +1,5 @@
 #include "Note/Submodules/SequenceInputRule.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <stdexcept>
@@ -11,7 +12,7 @@ SequenceInputRule::SequenceInputRule(std::vector<NoteAction> sequence,
 {
     if (sequence_.empty())
     {
-        throw std::invalid_argument("An input sequence cannot be empty.");
+        FailContract("An input sequence cannot be empty.");
     }
 }
 
