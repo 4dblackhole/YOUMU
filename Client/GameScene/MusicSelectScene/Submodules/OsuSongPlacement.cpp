@@ -355,6 +355,12 @@ namespace
             return false;
         return SameContents(audio, existing);
     }
+    // Why a new song cannot join the folder named after its audio's SHA-256.
+    std::string OtherAudioProblem(const fs::path &songFolder)
+    {
+        return "The song folder named after this audio's SHA-256 holds other audio or invalid metadata: " +
+               Utf8Path(songFolder);
+    }
     // The YMM of a song folder that already holds byte-identical audio; none for a new song. The folder a new song
     // would take is looked at first; any other song folder (older names, another Title, folders made by hand) with
     // the same audio is joined too. Why not, when the folder to take holds something else.
@@ -372,12 +378,13 @@ namespace
         {
             const auto existing = SongLayout::FindMusicMetadata(newFolder);
             const auto *const path = std::get_if<fs::path>(&existing);
-            auto same = path == nullptr ? std::variant<bool, std::string>{false} : HoldsSameAudio(*path, root, audio);
+            if (path == nullptr)
+                return OtherAudioProblem(newFolder);
+            auto same = HoldsSameAudio(*path, root, audio);
             if (auto *problem = std::get_if<std::string>(&same))
                 return std::move(*problem);
             if (!std::get<bool>(same))
-                return "The song folder named after this audio's SHA-256 holds other audio or invalid metadata: " +
-                       Utf8Path(newFolder);
+                return OtherAudioProblem(newFolder);
             return *path;
         }
         // A folder that cannot be read is passed over: the chart then makes a song folder of its own.
