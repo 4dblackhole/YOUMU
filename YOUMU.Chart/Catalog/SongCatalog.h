@@ -117,7 +117,7 @@ public:
         std::optional<std::pair<double, double>> bpmRange;
         std::optional<double> chartLengthSeconds;
         std::optional<double> chartEndSeconds;
-        // Pattern files only: ChartFileHash of the bytes that were parsed; empty when they could not be hashed.
+        // Pattern files only: TryChartFileHash of the bytes that were parsed; empty when they could not be hashed.
         // The disk index keeps an empty one as empty text.
         std::optional<std::string> contentHash;
     };

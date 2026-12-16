@@ -40,7 +40,7 @@ struct PlayResultSummary
     // The whole attempt, undone parts included. None for a result read back from a record and for an attempt that
     // cannot be played again.
     std::optional<AttemptReplay> replay;
-    // The chart file the replay belongs to (ChartFileHash); none when the session was not made from a file.
+    // The chart file the replay belongs to (TryChartFileHash); none when the session was not made from a file.
     std::optional<std::string> chartHash;
     bool pauseMenuUsed{};
     std::vector<HpGaugeState> hpGauges;

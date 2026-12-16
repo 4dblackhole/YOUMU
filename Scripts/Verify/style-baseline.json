@@ -80,7 +80,7 @@
   "catch": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavorites.cpp": {
-  "catch": 5,
+  "catch": 4,
   "throw": 10
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongFavoritesJson.cpp": {
@@ -157,16 +157,8 @@
  "YOUMU.Chart/Automation/EffectCommandKinds.cpp": {
   "throw": 1
  },
- "YOUMU.Chart/Catalog/ChartHash.cpp": {
-  "const-cast": 1,
-  "throw": 2
- },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
-  "catch": 5
- },
- "YOUMU.Chart/Catalog/SongCatalogIndex.cpp": {
-  "catch": 2,
-  "throw": 11
+  "catch": 4
  },
  "YOUMU.Chart/Editing/ChartEditor.cpp": {
   "throw": 13
