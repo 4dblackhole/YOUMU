@@ -274,6 +274,9 @@ void EffectChannel::AddAt(const EditorActionContext &context, const MusicalPosit
     auto &state = context.state;
     if (Kinds().empty())
         return;
+    // A grid position may lie off the clock or be too fine for the chart's fractions.
+    if (state.ReportRefusal(EditorMessage::From(state.Document().Timeline().CheckPosition(position))))
+        return;
     const EditorEffectSelection kind = AddKind();
     const auto *const type = std::get_if<EffectCommandType>(&kind);
     const auto *const definition = type != nullptr ? FindEffectDefinition(*type) : nullptr;

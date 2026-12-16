@@ -327,7 +327,8 @@ void TaikoEditorNotePanel::ShowTyped(const Lent &lent)
     const Draft draft = TypedDraft(lent.form);
     const auto &timeline = lent.state.Document().Timeline();
     const auto time = [&](const std::optional<MusicalPosition> &position) {
-        if (!position)
+        // A typed position may be too fine for the chart's fractions or lie off the clock.
+        if (!position || timeline.CheckPosition(*position))
             return std::wstring(display_text::NoValue);
         const double milliseconds = static_cast<double>(timeline.Compile(*position).count()) / 1000.0;
         return std::vformat(lent.catalog.Get("Result.millisecondsFormat"), std::make_wformat_args(milliseconds));
@@ -337,17 +338,23 @@ void TaikoEditorNotePanel::ShowTyped(const Lent &lent)
     lent.form.SetText(note_.startTime, time(begin));
     lent.form.SetText(note_.endTime, time(end));
     const bool spans = begin && end && *begin < *end;
-    lent.form.SetPlaceholder(note_.hits, spans ? std::to_wstring(AutoHitCount(timeline, *begin, *end)) : L"");
+    const auto automatic = spans ? AutoHitCount(timeline, *begin, *end) : std::nullopt;
+    lent.form.SetPlaceholder(note_.hits, automatic ? std::to_wstring(*automatic) : L"");
     lent.form.SetLit(note_.autoHits, draft.hitCount.empty());
     std::wstring ticks;
     if (const auto division = TypedCount(draft.tickDivision); division && spans)
     {
-        auto count = timeline.CountSubdivisions(*begin, *end, *division);
-        // A buzz's head is no tick of its body.
-        const Tool *tool = Find(draft.tool);
-        if (tool != nullptr && tool->note == TaikoNoteType::Buzz && count != 0)
-            --count;
-        ticks = std::wstring(display_text::Times) + std::to_wstring(count);
+        // A span whose ticks cannot be computed shows none.
+        const auto result = timeline.TryCountSubdivisions(*begin, *end, *division);
+        if (const auto *counted = std::get_if<std::size_t>(&result))
+        {
+            auto count = *counted;
+            // A buzz's head is no tick of its body.
+            const Tool *tool = Find(draft.tool);
+            if (tool != nullptr && tool->note == TaikoNoteType::Buzz && count != 0)
+                --count;
+            ticks = std::wstring(display_text::Times) + std::to_wstring(count);
+        }
     }
     lent.form.SetText(note_.ticks, ticks);
     const bool changed = draft != inspector_.Original();
@@ -361,7 +368,8 @@ std::string TaikoEditorNotePanel::StepHits(const Lent &lent, const std::string &
     const auto begin = TypedPosition(draft.startMeasure, draft.startBeat);
     const auto end = TypedPosition(draft.endMeasure, draft.endBeat);
     const bool spans = begin && end && *begin < *end;
-    const std::size_t automatic = spans ? AutoHitCount(lent.state.Document().Timeline(), *begin, *end) : 1;
+    const auto counted = spans ? AutoHitCount(lent.state.Document().Timeline(), *begin, *end) : std::nullopt;
+    const std::size_t automatic = counted.value_or(1);
     const auto from = static_cast<int>(std::min<std::size_t>(TypedCount(value).value_or(automatic), MaximumNoteCount));
     return std::to_string(std::clamp(from + by, 1, MaximumNoteCount));
 }

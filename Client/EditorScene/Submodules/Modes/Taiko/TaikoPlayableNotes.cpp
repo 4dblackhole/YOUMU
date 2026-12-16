@@ -1,5 +1,6 @@
 #include "TaikoPlayableNotes.h"
 #include "Taiko/Submodules/TaikoNoteDefinition.h"
+#include "Taiko/Submodules/TaikoNoteKinds.h"
 #include <algorithm>
 #include <limits>
 
@@ -32,6 +33,10 @@ namespace
     {
         return {note.note.position, note.note.sourceOrder};
     }
+    LongNoteMark MarkOf(const CompiledPatternNote &note)
+    {
+        return {IsTail(note) ? LongNoteEndpoint::Tail : LongNoteEndpoint::Head, note.note.keyType, note.timing};
+    }
     void InsertSorted(std::vector<std::size_t> &ids, const std::size_t id)
     {
         ids.insert(std::ranges::lower_bound(ids, id), id);
@@ -51,7 +56,7 @@ void TaikoPlayableNotes::Refresh(const IEditorDocument &document, const EditorDo
     const auto *patch = document.LastNotePatch();
     const bool previousEdit = document_ && document_->generation == key.generation && document_->revision + 1 == key.revision;
     if (previousEdit && patch != nullptr && patch->revision == key.revision)
-        Apply(*patch);
+        Apply(*patch, document.Timeline());
     else
         Rebuild(document);
     document_ = key;
@@ -65,17 +70,16 @@ void TaikoPlayableNotes::Rebuild(const IEditorDocument &document)
     for (const auto *note : range_)
     {
         if (IsEndpoint(*note))
-            endpoints_.push_back({KeyOf(*note), {IsTail(*note) ? LongNoteEndpoint::Tail : LongNoteEndpoint::Head,
-                                                 note->note.keyType, note->timing}});
+            endpoints_.push_back({KeyOf(*note), MarkOf(*note), note->note});
         else if (IsOrdinary(*note) && !note->positionActive)
             inactive_.push_back(note->note.sourceOrder);
     }
     std::ranges::sort(endpoints_, {}, &Endpoint::key);
     std::ranges::sort(inactive_);
-    PairLongNotes();
+    PairLongNotes(document.Timeline());
 }
 
-void TaikoPlayableNotes::Apply(const EditorNotePatch &patch)
+void TaikoPlayableNotes::Apply(const EditorNotePatch &patch, const MusicalTimeline &timeline)
 {
     bool longNotes = false;
     for (const auto &note : patch.removed)
@@ -96,26 +100,31 @@ void TaikoPlayableNotes::Apply(const EditorNotePatch &patch)
             longNotes = true;
             const auto key = KeyOf(note);
             endpoints_.insert(std::ranges::lower_bound(endpoints_, key, {}, &Endpoint::key),
-                              {key, {IsTail(note) ? LongNoteEndpoint::Tail : LongNoteEndpoint::Head, note.note.keyType,
-                                     note.timing}});
+                              {key, MarkOf(note), note.note});
         }
         else if (IsOrdinary(note) && !note.positionActive)
             InsertSorted(inactive_, note.note.sourceOrder);
     }
     if (longNotes)
-        PairLongNotes();
+        PairLongNotes(timeline);
 }
 
-void TaikoPlayableNotes::PairLongNotes()
+void TaikoPlayableNotes::PairLongNotes(const MusicalTimeline &timeline)
 {
     std::vector<LongNoteMark> marks;
     marks.reserve(endpoints_.size());
     for (const auto &endpoint : endpoints_)
         marks.push_back(endpoint.mark);
-    const auto roles = ResolveLongNotes(marks);
+    // Play's tick check (ResolveTaikoNotes): the marks and endpoints_ share indices.
+    const auto computable = [this, &timeline](const std::size_t head, const std::size_t tail)
+    {
+        const auto &tailNote = endpoints_[tail].note;
+        return TaikoNoteKindOf(tailNote.keyType).TicksComputable(endpoints_[head].note, tailNote, timeline);
+    };
+    const auto roles = ResolveLongNotes(marks, computable);
     droppedLong_.clear();
     for (std::size_t index = 0; index < roles.size(); ++index)
-        if (roles[index].fate == LongNoteFate::Reversed || roles[index].fate == LongNoteFate::Overlapped)
+        if (roles[index].fate != LongNoteFate::Played && roles[index].fate != LongNoteFate::Unmatched)
             droppedLong_.push_back(endpoints_[index].key.second);
     std::ranges::sort(droppedLong_);
 }

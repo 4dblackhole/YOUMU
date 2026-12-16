@@ -547,7 +547,7 @@ Mode: Taiko
         {
             std::vector<Span> spans;
             std::optional<CompiledPatternNote> head;
-            for (const auto &note : PlayableInSourceOrder(editor.Notes()))
+            for (const auto &note : PlayableInSourceOrder(editor.Notes(), editor.Timeline()))
             {
                 if (note.note.actionType == 1 && !head)
                     head = note;

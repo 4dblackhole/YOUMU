@@ -140,8 +140,9 @@ EditorMessage EditorView::RefusalText(const EditorWorkspace::BlockRefusal &refus
 {
     if (const auto *error = std::get_if<EditorMessage>(&refused))
         return *error;
-    const auto &position = std::get<EditorWorkspace::RefusedNote>(refused).position;
-    return EditorMessage::Keyed("Editor.noteAtLongEndFormat",
+    const auto &note = std::get<EditorWorkspace::RefusedNote>(refused);
+    const auto &position = note.position;
+    return EditorMessage::Keyed(note.formatKey,
                                 {EditorMessage::Literal(std::to_string(position.measure + 1)),
                                  EditorMessage::Literal(Fraction(position.fraction))});
 }

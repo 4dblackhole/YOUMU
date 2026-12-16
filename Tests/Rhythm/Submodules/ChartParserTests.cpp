@@ -180,7 +180,7 @@ Mode: Taiko
                     second.sourceBegin == MusicalPosition{1, {1, 4}} &&
                     timeline.PositionToWholeNotes({1, {1, 4}}) == Rational{5, 4},
                 "The delayed note must appear at the effective measure start without changing its beat.");
-        const auto playable = PlayableInSourceOrder(editor.Notes());
+        const auto playable = PlayableInSourceOrder(editor.Notes(), editor.Timeline());
         auto play = TaikoMode{}.CreateSession(editor.Pattern());
         Require(play.Succeeded() && playable.size() == 3 && play.session->Gear().Lanes().front().Notes().size() == 3,
                 "The overwritten interval includes its earlier boundary, excludes its new endpoint, and removes taps.");

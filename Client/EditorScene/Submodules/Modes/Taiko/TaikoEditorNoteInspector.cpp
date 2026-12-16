@@ -64,10 +64,14 @@ namespace
     }
 } // namespace
 
-std::size_t AutoHitCount(const MusicalTimeline &timeline, const MusicalPosition begin, const MusicalPosition end)
+std::optional<std::size_t> AutoHitCount(const MusicalTimeline &timeline, const MusicalPosition begin,
+                                        const MusicalPosition end)
 {
     constexpr std::size_t HitsInWholeNote = 12;
-    return std::max(std::size_t{1}, timeline.CountSubdivisions(begin, end, HitsInWholeNote));
+    const auto count = timeline.TryCountSubdivisions(begin, end, HitsInWholeNote);
+    if (const auto *steps = std::get_if<std::size_t>(&count))
+        return std::max(std::size_t{1}, *steps);
+    return std::nullopt;
 }
 
 void TaikoEditorNoteInspector::Select(const IEditorDocument &document, std::size_t id)
@@ -145,17 +149,21 @@ std::optional<EditorMessage> TaikoEditorNoteInspector::Apply(IEditorContext &sta
         SetOption(head, "TickDivision", "");
     if (head.keyType == static_cast<int>(TaikoNoteType::Buzz))
         SetOption(head, "Action", draft_.tool == KatBuzzTool ? "Kat" : "Don");
+    if (UsesHitCount(draft_.tool) && !end)
+        return EditorMessage::Keyed("Editor.errors.countedNoteEnd");
+    // The placement check also refuses a long note whose ticks cannot be computed, so its hit count has a length.
+    if (auto refused =
+            CheckPlacement(state.Document(), head.position, head.keyType, end, head.sourceOrder, {}, head.extraData))
+        return refused;
     if (UsesHitCount(draft_.tool))
     {
-        if (!end)
-            return EditorMessage::Keyed("Editor.errors.countedNoteEnd");
+        const auto automatic = AutoHitCount(state.Document().Timeline(), head.position, *end);
+        if (!automatic)
+            return EditorMessage::Keyed("Editor.errors.longNoteTicks");
         std::vector<Diagnostic> diagnostics;
-        if (!ReadHitCount(head, AutoHitCount(state.Document().Timeline(), head.position, *end),
-                                   diagnostics))
+        if (!ReadHitCount(head, *automatic, diagnostics))
             return EditorMessage::Literal(diagnostics.front().message);
     }
-    if (auto refused = CheckPlacement(state.Document(), head.position, head.keyType, end, head.sourceOrder))
-        return refused;
     const auto id = head.sourceOrder;
     if (auto refused = state.UpdateNote(id, std::move(head), end))
         return refused;

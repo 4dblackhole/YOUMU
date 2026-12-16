@@ -67,7 +67,9 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
         EditorTimeAxis::Realtime(timeline, state.Score().realtimeZoom, mode.areas_.judgeX, state.TimeMilliseconds());
     const float normalRadius = EditorTimeAxis::NormalHeadDiameter * .5F, bigRadius = normalRadius * 1.5F;
     canvas.Box(lane, {.031F, .031F, .094F, 1});
-    if (const auto &range = state.NoteSelectionRange(); range)
+    // A range an edit left off the clock or too fine is not drawn.
+    const auto &range = state.NoteSelectionRange();
+    if (range && !timeline.CheckPosition(range->first) && !timeline.CheckPosition(range->second))
     {
         const float first = axis.X(timeline.Compile(range->first));
         const float last = axis.X(timeline.Compile(range->second));
@@ -105,10 +107,10 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
         for (int i = 0; i < count; ++i)
         {
             const MusicalPosition p{m, {i, division}};
-            if (!timeline.IsPositionActive(p))
-                continue;
             if (auto refused = EditorMessage::From(timeline.CheckPosition(p)))
                 return canvas.FailBuild(std::move(*refused));
+            if (!timeline.IsPositionActive(p))
+                continue;
             const float x = axis.X(timeline.Compile(p));
             if (x < lane.x || x > right)
                 continue;
@@ -180,6 +182,8 @@ void TaikoRealtimeView::DrawPlacement(TaikoEditorMode &mode, IEditorModeDrawing 
         EditorTimeAxis::Realtime(timeline, state.Score().realtimeZoom, mode.areas_.judgeX, state.TimeMilliseconds());
     const auto lane = mode.areas_.lane, notes = mode.areas_.laneNotes;
     const float centerY = notes.y + notes.height * .5F, right = lane.x + lane.width;
+    if (timeline.CheckPosition(begin) || timeline.CheckPosition(end))
+        return;
     const float head = axis.X(timeline.Compile(begin)), tail = axis.X(timeline.Compile(end));
     const float radius = EditorTimeAxis::NormalHeadDiameter * .5F * (IsBig(tool) ? 1.5F : 1.0F);
     const float left = std::max(head, lane.x), stop = std::min(tail, right);
