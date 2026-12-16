@@ -2,6 +2,7 @@
 #include "Common/RhythmTypes.h"
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
@@ -34,6 +35,7 @@ enum class LongNoteFate : std::uint8_t
     Played,     // an endpoint of a long note play keeps
     Overlapped, // an endpoint of a long note that starts at or before the end of an earlier kept long note
     Reversed,   // an endpoint of a long note whose tail compiles before its head (a negative delay)
+    Uncomputable, // an endpoint of a long note whose ticks the mode cannot compute exactly
     Unmatched,  // a tail with no open head, or a head no tail closes
 };
 
@@ -48,8 +50,14 @@ struct LongNoteRole
 // - Pairing (authored order): a tail closes the earliest open head of its key type; heads and tails left over are
 //   Unmatched.
 // - Reversed: a pair whose tail compiles before its head. It is not played and holds no time.
+// - Uncomputable: a pair `computable` refuses (GAME-06: its ticks cannot be computed exactly). It is not played and
+//   holds no time; the mode reports it.
 // - Overlap (time order, then authored order): the earliest long note is kept, and a later one whose head is at or
 //   before the end of the last kept one is Overlapped with its tail, even when its head is exactly that end. A head
 //   no tail closes is not played and holds the lane to the end of the chart, as play always treated it.
 //   A long note that overlaps only an Overlapped one is kept.
-[[nodiscard]] std::vector<LongNoteRole> ResolveLongNotes(std::span<const LongNoteMark> lane);
+// Whether the mode can compute the long note from lane[head] to lane[tail]; every pair when empty. Pairing does not
+// depend on it, so the mode may look at the paired notes.
+using LongNoteComputable = std::function<bool(std::size_t head, std::size_t tail)>;
+[[nodiscard]] std::vector<LongNoteRole> ResolveLongNotes(std::span<const LongNoteMark> lane,
+                                                         const LongNoteComputable &computable = {});

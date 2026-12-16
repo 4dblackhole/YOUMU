@@ -46,7 +46,7 @@ TaikoAudioPreview BuildTaikoAudioPreview(const PatternDocument &,
     std::optional<std::string> error;
     PreviewCues writer(effects, timeline, cues, error);
     // The notes and long notes play builds (TaikoSessionBuilder::CreateSession), without its diagnostics.
-    const auto chart = ResolveTaikoNotes(notes);
+    const auto chart = ResolveTaikoNotes(notes, timeline);
     for (std::size_t index = 0; index < chart.notes.size(); ++index)
     {
         const auto &compiled = chart.notes[index];

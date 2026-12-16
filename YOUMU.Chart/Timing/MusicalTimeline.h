@@ -57,6 +57,12 @@ class MusicalTimeline final
     // Automatic hit-count targets use [begin, end), independently of scheduled ticks.
     [[nodiscard]] std::size_t CountSubdivisions(MusicalPosition begin, MusicalPosition end,
                                                 std::size_t divisionsPerWholeNote) const;
+    // The checked forms of the two above, for a span the chart has not checked (a long note being loaded or edited):
+    // why its ticks cannot be computed exactly inside the clock.
+    [[nodiscard]] std::variant<std::vector<RhythmTime>, EditError> TryCompileSubdivisions(
+        MusicalPosition begin, MusicalPosition end, std::size_t divisionsPerWholeNote) const;
+    [[nodiscard]] std::variant<std::size_t, EditError> TryCountSubdivisions(MusicalPosition begin, MusicalPosition end,
+                                                                           std::size_t divisionsPerWholeNote) const;
     [[nodiscard]] std::vector<RhythmTime> CompileMeasureStarts() const;
     [[nodiscard]] const std::vector<MeasureTimeSpan> &MeasureSpans() const noexcept
     {
@@ -113,6 +119,8 @@ class MusicalTimeline final
     [[nodiscard]] std::optional<TimelineRejection> CheckNotes(const PatternDocument &pattern) const;
     // The checked form of MicrosecondsAt: nothing where a fraction difference would overflow.
     [[nodiscard]] std::optional<long double> TryMicroseconds(const Rational &position) const noexcept;
+    // The checked form of CompileAbsolute: nothing where the time cannot be computed or lies outside the clock.
+    [[nodiscard]] std::optional<RhythmTime> TryTime(const Rational &position) const noexcept;
     [[nodiscard]] TimelineRejection RejectDirective(std::size_t directive, std::string message) const;
     [[nodiscard]] std::optional<TimelineRejection> BuildMeasurePrefixSums(const PatternDocument &pattern);
     [[nodiscard]] std::optional<TimelineRejection> BuildTimePoints();
@@ -126,9 +134,14 @@ class MusicalTimeline final
     };
     [[nodiscard]] const RemovedSpan *RemovedAt(const Rational &position) const;
     [[nodiscard]] bool Contains(const RemovedSpan &, const Rational &position) const;
-    [[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> SubdivisionRanges(MusicalPosition begin,
-                                                                                     MusicalPosition end,
-                                                                                     std::size_t divisions) const;
+    // The checked forms of Contains and !RemovedAt: nothing where the position's time cannot be computed.
+    [[nodiscard]] std::optional<bool> TryContains(const RemovedSpan &, const Rational &position) const noexcept;
+    [[nodiscard]] std::optional<bool> TryIsActive(const Rational &position) const noexcept;
+    // The grid-index intervals of a span's ticks that a negative delay did not remove.
+    using SubdivisionRangeList = std::vector<std::pair<std::size_t, std::size_t>>;
+    [[nodiscard]] std::variant<SubdivisionRangeList, EditError> TrySubdivisionRanges(MusicalPosition begin,
+                                                                                    MusicalPosition end,
+                                                                                    std::size_t divisions) const;
     [[nodiscard]] MeasureTimeSpan BuildMeasureSpan(std::int64_t measure) const;
     [[nodiscard]] long double MicrosecondsAt(const Rational &position) const;
     [[nodiscard]] RhythmTime CompileAbsolute(const Rational &position) const;
