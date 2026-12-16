@@ -78,9 +78,28 @@ class LongNoteKind : public ITaikoNoteKind
     {
         cues.Append(head.note, TaikoAction::Don, head.timing, false);
     }
+    // Roll, Balloon and DengDeng count the default hit count even when the option gives one (ReadLongNoteHitCount).
+    bool TicksComputable(const PatternNote &head, const PatternNote &tail,
+                         const MusicalTimeline &timeline) const override
+    {
+        return std::holds_alternative<std::size_t>(
+            timeline.TryCountSubdivisions(head.position, tail.position, DefaultLongNoteSubdivision));
+    }
     TaikoResultGroup ResultGroup() const noexcept override { return TaikoResultGroup::Roll; }
     bool CountsAcceptedTicks() const noexcept override { return false; }
 };
+
+// TickRoll and Buzz: the ticks of the TickDivision option. A bad option is reported by the build, which then makes no
+// ticks, so it is not refused here.
+[[nodiscard]] bool TickDivisionComputable(const PatternNote &head, const PatternNote &tail,
+                                          const MusicalTimeline &timeline)
+{
+    std::vector<Diagnostic> ignored;
+    const auto division = ReadPositiveOption(head, TickDivision, 16, ignored);
+    return !division ||
+           std::holds_alternative<std::vector<RhythmTime>>(
+               timeline.TryCompileSubdivisions(head.position, tail.position, *division));
+}
 
 // Roll and big roll: a count of hits of either side.
 class RollKind final : public LongNoteKind
@@ -128,6 +147,11 @@ class TickRollKind final : public LongNoteKind
                            const MusicalTimeline &timeline, ITaikoPreviewCues &cues) const override
     {
         AppendTickedPreview(head, tail, timeline, TaikoAction::Don, cues);
+    }
+    bool TicksComputable(const PatternNote &head, const PatternNote &tail,
+                         const MusicalTimeline &timeline) const override
+    {
+        return TickDivisionComputable(head, tail, timeline);
     }
     bool CountsAcceptedTicks() const noexcept override { return true; }
 };
@@ -201,6 +225,11 @@ class BuzzKind final : public LongNoteKind
         policy->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted, .cue = Cue(names, buzzSound, "TickSound")});
         parts.note = {std::move(rule), std::move(policy)};
         return parts;
+    }
+    bool TicksComputable(const PatternNote &head, const PatternNote &tail,
+                         const MusicalTimeline &timeline) const override
+    {
+        return TickDivisionComputable(head, tail, timeline);
     }
     std::optional<bool> KatSide(const PatternNote &note) const override
     {

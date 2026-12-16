@@ -89,10 +89,10 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
         for (int i = 0; i < count; ++i)
         {
             const MusicalPosition p{m, {i, division * 4}};
-            if (!timeline.IsPositionActive(p))
-                continue;
             if (auto refused = EditorMessage::From(timeline.CheckPosition(p)))
                 return view_.FailBuild(std::move(*refused));
+            if (!timeline.IsPositionActive(p))
+                continue;
             const float x = axis.X(timeline.Compile(p));
             if (x < ruler.x || x > right || x - lastX < 3)
                 continue;
@@ -177,8 +177,9 @@ void EditorComposeTab::DrawCutsAndRange(const EditorTimeAxis &axis)
     }
 
     // The dragged beat range: a wash on the ruler and gold edges (its extent is written in the tools).
+    // A range an edit left off the clock or too fine is not drawn.
     const auto &range = state_->NoteSelectionRange();
-    if (!range)
+    if (!range || timeline.CheckPosition(range->first) || timeline.CheckPosition(range->second))
         return;
     const float a = axis.X(timeline.Compile(range->first)), b = axis.X(timeline.Compile(range->second));
     const float x0 = std::clamp(std::min(a, b), left, right), x1 = std::clamp(std::max(a, b), left, right);

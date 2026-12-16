@@ -9,8 +9,8 @@
 
 // The notes a Taiko play session keeps (PlayableInSourceOrder) for the Compose views, which draw them on every
 // build. The long-note rule decides on the whole chart (a long note that overlaps an earlier one is dropped, even
-// when the earlier one is outside the range), so the document is paired once per revision and a range only drops
-// what that pairing dropped. The chart file keeps the dropped notes.
+// when the earlier one is outside the range; so is one whose ticks cannot be computed), so the document is paired
+// once per revision and a range only drops what that pairing dropped. The chart file keeps the dropped notes.
 // An edit that changed notes alone (IEditorDocument::LastNotePatch) is applied to what the revision before it left,
 // so editing one note does not go through the whole chart again.
 class TaikoPlayableNotes
@@ -30,12 +30,14 @@ class TaikoPlayableNotes
     {
         AuthoredKey key;
         LongNoteMark mark;
+        // The note itself, for the kind's tick check (ITaikoNoteKind::TicksComputable).
+        PatternNote note;
     };
     void Refresh(const IEditorDocument &document, EditorDocumentKey key);
     void Rebuild(const IEditorDocument &document);
-    void Apply(const EditorNotePatch &patch);
+    void Apply(const EditorNotePatch &patch, const MusicalTimeline &timeline);
     // Pairs the endpoints again and replaces the long-note part of dropped_.
-    void PairLongNotes();
+    void PairLongNotes(const MusicalTimeline &timeline);
     [[nodiscard]] bool Dropped(std::size_t id) const;
 
     // The document and edit paired below.

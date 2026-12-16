@@ -23,6 +23,10 @@ class SmallNoteKind final : public ITaikoNoteKind
     {
         return RejectLongNote(head.note, diagnostics);
     }
+    bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
+    {
+        return true;
+    }
     std::optional<bool> KatSide(const PatternNote &) const override { return side_ == TaikoAction::Kat; }
     void SetKatSide(PatternNote &note, const bool kat) const override
     {
@@ -59,6 +63,10 @@ class BigNoteKind final : public ITaikoNoteKind
                                                    InternedNameTable &) const override
     {
         return RejectLongNote(head.note, diagnostics);
+    }
+    bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
+    {
+        return true;
     }
     std::optional<bool> KatSide(const PatternNote &) const override { return side_ == TaikoAction::Kat; }
     void SetKatSide(PatternNote &note, const bool kat) const override
@@ -107,6 +115,10 @@ class PurpleNoteKind final : public ITaikoNoteKind
     {
         return RejectLongNote(head.note, diagnostics);
     }
+    bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
+    {
+        return true;
+    }
     std::optional<bool> KatSide(const PatternNote &) const override { return std::nullopt; }
     void SetKatSide(PatternNote &, bool) const override {}
     void AppendTapPreview(const PatternNote &note, const RhythmTime time, ITaikoPreviewCues &cues) const override
@@ -136,6 +148,10 @@ class UnknownNoteKind final : public ITaikoNoteKind
                                                    InternedNameTable &) const override
     {
         return RejectLongNote(head.note, diagnostics);
+    }
+    bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
+    {
+        return true;
     }
     std::optional<bool> KatSide(const PatternNote &) const override { return std::nullopt; }
     void SetKatSide(PatternNote &, bool) const override {}

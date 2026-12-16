@@ -9,6 +9,7 @@
 #include "../EditorPatternCreation.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
+#include <string_view>
 #include <functional>
 #include <map>
 #include <memory>
@@ -45,6 +46,14 @@ struct EditorModeAreas
     {
         return editor_layout::RealtimePlaces(editor_layout::BaseWidth, DefaultEditorSplitHeight);
     }
+};
+
+// A note a block edit would bring that the mode refuses: where it is, and the key of the text table
+// (Client/Texts/Languages) that says why, whose {} places take the measure and the beat.
+struct RefusedBlockNote
+{
+    MusicalPosition position;
+    std::string_view formatKey;
 };
 
 // Drawing supplied by the common view for one build. A mode owns its layout and hit testing; it never retains this
@@ -144,10 +153,10 @@ class IEditorMode : public IEditorAudioSource
     }
     // The edits below return why the context or the mode refused them (IEditorContext), or nothing.
     [[nodiscard]] virtual std::optional<EditorMessage> PlaceNote(IEditorContext &, MusicalPosition) = 0;
-    // A block edit (paste, pattern replacement) turns document into pattern, with the same timing: where the first note
-    // is that the mode would not let the user place there, or nothing. What the document already had is not counted.
-    [[nodiscard]] virtual std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
-                                                                         const PatternDocument &pattern) const
+    // A block edit (paste, pattern replacement) turns document into pattern, with the same timing: the first note the
+    // mode would not let the user place there, or nothing. What the document already had is not counted.
+    [[nodiscard]] virtual std::optional<RefusedBlockNote> FindRefusedNote(const IEditorDocument &document,
+                                                                          const PatternDocument &pattern) const
     {
         static_cast<void>(document);
         static_cast<void>(pattern);

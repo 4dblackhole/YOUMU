@@ -2,6 +2,7 @@
 #include "Editing/IEditorDocument.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "Taiko/Submodules/TaikoNoteDefinition.h"
+#include "Taiko/Submodules/TaikoNoteKinds.h"
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -32,18 +33,21 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
 
 // The ordinary notes of found and added that lie at the time a long note ends.
 [[nodiscard]] inline LongNoteEndNotes EndNotesWith(std::vector<CompiledPatternNote> found,
-                                                   std::span<const CompiledPatternNote> added)
+                                                   std::span<const CompiledPatternNote> added,
+                                                   const MusicalTimeline &timeline)
 {
     found.insert(found.end(), added.begin(), added.end());
-    return NotesAtLongNoteEnds(ResolveTaikoNotes(std::move(found)));
+    return NotesAtLongNoteEnds(ResolveTaikoNotes(std::move(found), timeline));
 }
 
 // Checks the document as it will be after the replaced notes are removed: why the placement is refused, or nothing.
+// `extra` is the head's options (TickDivision), which decide a long note's ticks.
 [[nodiscard]] inline std::optional<EditorMessage> CheckPlacement(const IEditorDocument &document,
                                                                  MusicalPosition position, int keyType,
                                                                  std::optional<MusicalPosition> end = {},
                                                                  std::optional<std::size_t> editedId = {},
-                                                                 std::span<const std::size_t> replaced = {})
+                                                                 std::span<const std::size_t> replaced = {},
+                                                                 std::span<const std::string> extra = {})
 {
     // A typed or drawn position may lie off the clock or be too fine for the chart's fractions.
     if (auto refused = EditorMessage::From(document.Timeline().CheckPosition(position)))
@@ -54,6 +58,11 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
     const auto endTime = end ? document.Timeline().Compile(*end) : beginTime;
     if (end && *end <= position)
         return EditorMessage::Keyed("Editor.errors.longNoteOrder");
+    // Play drops a long note whose ticks cannot be computed exactly (GAME-06).
+    const PatternNote head{position, keyType, 1, {}, {extra.begin(), extra.end()}};
+    const auto &kind = TaikoNoteKindOf(keyType);
+    if (end && !kind.TicksComputable(head, {*end, keyType, 2}, document.Timeline()))
+        return EditorMessage::Keyed("Editor.errors.longNoteTicks");
 
     // The range query includes both endpoints of every intersecting long note.
     // Edits keep their stable IDs; new notes follow existing equal-time notes.
@@ -80,7 +89,7 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
         original.push_back(edited->head);
     if (edited && edited->tail)
         original.push_back(*edited->tail);
-    const auto endNotesBefore = EndNotesWith(notes, original);
+    const auto endNotesBefore = EndNotesWith(notes, original, document.Timeline());
     notes.push_back({{position,
                       keyType,
                       end ? 1 : 0,
@@ -105,7 +114,7 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
              document.Timeline().IsPositionActive(*end)});
     // Play's long-note rule (GAME-06): a long note that starts at or before the end of an earlier one, its end
     // included, would be dropped, and so would an ordinary note inside a long note.
-    const auto chart = ResolveTaikoNotes(std::move(notes));
+    const auto chart = ResolveTaikoNotes(std::move(notes), document.Timeline());
     if (std::ranges::any_of(chart.roles, [](const auto &role) { return role.fate == LongNoteFate::Overlapped; }))
         return EditorMessage::Keyed("Editor.errors.longNoteOverlap");
     const bool inside = std::ranges::find(chart.places, LongNotePlace::Inside) != chart.places.end();

@@ -149,6 +149,7 @@ namespace tests
     void TestTaikoClosedTailTicks();
     void TestLongNoteKeepsFirstHead();
     void TestLongNoteOverlapRule();
+    void TestUncomputableLongNotesAreRemoved();
     void TestTaikoUsesOneLaneForEveryNoteType();
     void TestTaikoInputBindings();
     void TestModeInputOverrides();

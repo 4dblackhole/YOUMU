@@ -160,8 +160,9 @@ std::wstring TaikoEditorMode::LongNoteCaption(const IEditorDocument &document, c
                                std::wstring(text.beats)
                          : L"?");
     }
-    const auto count = ReadHitCount(
-        head, AutoHitCount(document.Timeline(), head.position, tail.position), diagnostics);
+    // A long note play drops for its ticks (GAME-06) has no automatic count.
+    const auto automatic = AutoHitCount(document.Timeline(), head.position, tail.position);
+    const auto count = automatic ? ReadHitCount(head, *automatic, diagnostics) : std::nullopt;
     return name + L" | " + (count ? std::to_wstring(*count) : L"?") + L" " + std::wstring(text.hits);
 }
 

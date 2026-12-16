@@ -1,5 +1,6 @@
 #include "TaikoChartNotes.h"
 #include "TaikoNoteDefinition.h"
+#include "TaikoNoteKinds.h"
 #include <algorithm>
 #include <utility>
 
@@ -90,27 +91,46 @@ namespace
     }
 } // namespace
 
-TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes)
+namespace
 {
-    std::ranges::stable_sort(notes,
-                             [](const auto &a, const auto &b)
-                             {
-                                 return std::pair{a.note.position, a.note.sourceOrder} <
-                                        std::pair{b.note.position, b.note.sourceOrder};
-                             });
-    std::erase_if(notes, [](const CompiledPatternNote &note) {
-        return note.note.actionType == static_cast<int>(TaikoPatternAction::Down) && !note.positionActive;
-    });
-    std::vector<LongNoteMark> marks;
-    marks.reserve(notes.size());
-    for (const auto &note : notes)
-        marks.push_back({EndpointOf(note.note), note.note.keyType, note.timing});
-    auto roles = ResolveLongNotes(marks);
-    std::vector<LongNotePlace> places(notes.size(), LongNotePlace::Outside);
-    TaikoResolvedNotes chart{std::move(notes), std::move(roles), std::move(places)};
-    KeepNotes(chart, [](const LongNoteRole &role) { return role.fate != LongNoteFate::Reversed; });
-    PlaceOrdinaryNotes(chart);
-    return chart;
+    TaikoResolvedNotes Resolve(std::vector<CompiledPatternNote> notes, const MusicalTimeline &timeline)
+    {
+        std::ranges::stable_sort(notes,
+                                 [](const auto &a, const auto &b)
+                                 {
+                                     return std::pair{a.note.position, a.note.sourceOrder} <
+                                            std::pair{b.note.position, b.note.sourceOrder};
+                                 });
+        std::erase_if(notes, [](const CompiledPatternNote &note) {
+            return note.note.actionType == static_cast<int>(TaikoPatternAction::Down) && !note.positionActive;
+        });
+        std::vector<LongNoteMark> marks;
+        marks.reserve(notes.size());
+        for (const auto &note : notes)
+            marks.push_back({EndpointOf(note.note), note.note.keyType, note.timing});
+        // The marks and `notes` share indices.
+        const auto computable = [&notes, &timeline](const std::size_t head, const std::size_t tail)
+        {
+            const auto &kind = TaikoNoteKindOf(notes[tail].note.keyType);
+            return kind.TicksComputable(notes[head].note, notes[tail].note, timeline);
+        };
+        auto roles = ResolveLongNotes(marks, computable);
+        std::vector<LongNotePlace> places(notes.size(), LongNotePlace::Outside);
+        TaikoResolvedNotes chart{std::move(notes), std::move(roles), std::move(places)};
+        KeepNotes(chart, [](const LongNoteRole &role) { return role.fate != LongNoteFate::Reversed; });
+        PlaceOrdinaryNotes(chart);
+        return chart;
+    }
+
+    [[nodiscard]] bool Plays(const LongNoteRole &role)
+    {
+        return role.fate != LongNoteFate::Overlapped && role.fate != LongNoteFate::Uncomputable;
+    }
+} // namespace
+
+TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes, const MusicalTimeline &timeline)
+{
+    return Resolve(std::move(notes), timeline);
 }
 
 LongNoteEndNotes NotesAtLongNoteEnds(const TaikoResolvedNotes &chart)
@@ -122,9 +142,10 @@ LongNoteEndNotes NotesAtLongNoteEnds(const TaikoResolvedNotes &chart)
     return found;
 }
 
-std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes)
+std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes,
+                                                      const MusicalTimeline &timeline)
 {
-    auto chart = ResolveTaikoNotes(std::move(notes));
-    KeepNotes(chart, [](const LongNoteRole &role) { return role.fate != LongNoteFate::Overlapped; });
+    auto chart = ResolveTaikoNotes(std::move(notes), timeline);
+    KeepNotes(chart, Plays);
     return std::move(chart.notes);
 }

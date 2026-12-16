@@ -180,7 +180,7 @@ Mode: Taiko
                     second.sourceBegin == MusicalPosition{1, {1, 4}} &&
                     timeline.PositionToWholeNotes({1, {1, 4}}) == Rational{5, 4},
                 "The delayed note must appear at the effective measure start without changing its beat.");
-        const auto playable = PlayableInSourceOrder(editor.Notes());
+        const auto playable = PlayableInSourceOrder(editor.Notes(), editor.Timeline());
         auto play = TaikoMode{}.CreateSession(editor.Pattern());
         Require(play.Succeeded() && playable.size() == 3 && play.session->Gear().Lanes().front().Notes().size() == 3,
                 "The overwritten interval includes its earlier boundary, excludes its new endpoint, and removes taps.");
@@ -805,6 +805,18 @@ Version: 1
         Require(std::get<MusicalTimeline::MeasureTimeSpan>(inside).begin == timeline.Compile({5, {}}) &&
                     refusal(timeline.TryMeasureSpan(-1)) == "A measure exceeds the supported range.",
                 "A measure after the chart has its span; one before measure 0 is refused.");
+        // Ticks: the throwing forms' answer, and a refusal where the span's ends cannot be subtracted exactly.
+        const auto ticks = timeline.TryCompileSubdivisions({0, {}}, {2, {1, 3}}, 4);
+        Require(std::get<std::vector<RhythmTime>>(ticks) == timeline.CompileSubdivisions({0, {}}, {2, {1, 3}}, 4) &&
+                    std::get<std::size_t>(timeline.TryCountSubdivisions({0, {}}, {2, {1, 3}}, 4)) ==
+                        timeline.CountSubdivisions({0, {}}, {2, {1, 3}}, 4),
+                "The checked tick forms agree with the throwing forms on an ordinary span.");
+        constexpr std::string_view TicksMessage = "The ticks of this span cannot be computed exactly within the clock.";
+        Require(refusal(timeline.TryCompileSubdivisions({0, {1, 4611686018427387904}}, {0, {1, 3}}, 4)) ==
+                        TicksMessage &&
+                    refusal(timeline.TryCountSubdivisions({0, {1, 4611686018427387904}}, {0, {1, 3}}, 4)) ==
+                        TicksMessage,
+                "A span from 1/2^62 to 1/3 has no exact ticks and is refused.");
         // At a very slow tempo the last measures lie past the microsecond clock.
         PatternDocument slow;
         slow.baseBpm = 1e-6;
@@ -813,7 +825,8 @@ Version: 1
                     refusal(slowTimeline.TryMeasureSpan(99'999)) == ClockMessage,
                 "A far measure at a slow tempo is refused where its lines leave the clock.");
     }
-    // Every chart of the catalog loads as it did before the timeline check: no line is ignored, and its timeline builds.
+    // Every chart of the catalog loads as it did before the load checks: no line is ignored, its timeline builds, and
+    // no long note is removed for its ticks.
     void TestCatalogChartsLoseNoLines(const std::filesystem::path &songsRoot)
     {
         const ChartParser parser;
@@ -828,9 +841,19 @@ Version: 1
                 return diagnostic.message.ends_with(" The line was ignored.");
             });
             Require(!ignored, "A catalog chart loses no line to the timeline check: " + label);
-            if (parsed.Succeeded())
-                Require(std::holds_alternative<MusicalTimeline>(MusicalTimeline::TryCreate(parsed.document)),
-                        "A catalog chart builds its timeline: " + label);
+            if (!parsed.Succeeded())
+            {
+                ++charts;
+                continue;
+            }
+            Require(std::holds_alternative<MusicalTimeline>(MusicalTimeline::TryCreate(parsed.document)),
+                    "A catalog chart builds its timeline: " + label);
+            // Nor does a long note lose its ticks (GAME-06): the Taiko build removes none.
+            const auto session = TaikoMode{}.CreateSession(parsed.document);
+            const bool removed = std::ranges::any_of(session.diagnostics, [](const Diagnostic &diagnostic) {
+                return diagnostic.message.find("cannot be computed exactly") != std::string::npos;
+            });
+            Require(!removed, "A catalog chart loses no long note to the tick check: " + label);
             ++charts;
         }
         std::cout << "catalog charts checked: " << charts << "\n";
