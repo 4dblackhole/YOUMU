@@ -3152,7 +3152,7 @@ namespace
             effects.commands.push_back(speed);
         }
         auto state = std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"),
-                                                       std::make_unique<ChartEditor>(pattern, effects));
+                                                       MakeEditorPtr(pattern, effects));
         state->Initialize();
         EditorTestScreen screen(services, texts, std::move(state), skin, *theme);
         screen.State().SelectTab(EditorTab::Compose);
