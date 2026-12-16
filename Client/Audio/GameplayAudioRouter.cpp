@@ -58,13 +58,14 @@ std::optional<std::string> GameplayAudioRouter::Initialize(AudioSystem& audioSys
         "UI"};
     for (const std::string_view name : BusNames)
     {
-        std::string error;
-        std::unique_ptr<AudioBus> bus = audioSystem.CreateBus(name, nullptr, error);
-        if (bus == nullptr)
+        auto made = audioSystem.CreateBus(name, nullptr);
+        if (auto *const reason = std::get_if<std::string>(&made))
         {
+            std::string failure = ReasonOr(std::move(*reason), "The audio bus could not be created.");
             Shutdown();
-            return ReasonOr(std::move(error), "The audio bus could not be created.");
+            return failure;
         }
+        auto bus = std::get<std::unique_ptr<AudioBus>>(std::move(made));
         ApplyBusVolume(name, *bus);
         buses_.emplace(std::string(name), std::move(bus));
     }
@@ -116,14 +117,13 @@ std::optional<std::string> GameplayAudioRouter::RegisterSound(SoundId soundId, c
     if (soundId.empty())
         return "A gameplay sound ID cannot be empty.";
 
-    std::string error;
-    std::unique_ptr<AudioClip> clip = audioSystem_->LoadSound(path, loadMode, error);
-    if (clip == nullptr)
-        return ReasonOr(std::move(error), "The sound could not be loaded.");
-    clips_.insert_or_assign(
-        std::move(soundId),
-        RegisteredSound{std::move(clip), restartWhilePlaying && (loadMode == AudioLoadMode::Sample ||
-                                             loadMode == AudioLoadMode::SampleAsync)});
+    auto loaded = audioSystem_->LoadSound(path, loadMode);
+    if (auto *const reason = std::get_if<std::string>(&loaded))
+        return ReasonOr(std::move(*reason), "The sound could not be loaded.");
+    clips_.insert_or_assign(std::move(soundId),
+                            RegisteredSound{std::get<std::unique_ptr<AudioClip>>(std::move(loaded)),
+                                            restartWhilePlaying && (loadMode == AudioLoadMode::Sample ||
+                                                                    loadMode == AudioLoadMode::SampleAsync)});
     return std::nullopt;
 }
 
@@ -142,11 +142,10 @@ std::optional<std::string> GameplayAudioRouter::RegisterSoundAliases(const std::
             }))
         return "Gameplay sound aliases require non-empty IDs.";
 
-    std::string error;
-    std::unique_ptr<AudioClip> loaded = audioSystem_->LoadSound(path, loadMode, error);
-    if (loaded == nullptr)
-        return ReasonOr(std::move(error), "The sound could not be loaded.");
-    const std::shared_ptr<AudioClip> clip = std::move(loaded);
+    auto loaded = audioSystem_->LoadSound(path, loadMode);
+    if (auto *const reason = std::get_if<std::string>(&loaded))
+        return ReasonOr(std::move(*reason), "The sound could not be loaded.");
+    const std::shared_ptr<AudioClip> clip = std::get<std::unique_ptr<AudioClip>>(std::move(loaded));
     for (const SoundId& soundId : soundIds)
     {
         clips_.insert_or_assign(
@@ -165,9 +164,8 @@ std::optional<std::string> GameplayAudioRouter::ConfigurePlayback(const PlayOpti
     const auto music = clips_.find("Music.Track");
     if (music == clips_.end() || !options.preserveMusicPitch || options.accelerate == 1.0)
         return std::nullopt;
-    std::string error;
-    if (!music->second.clip->PrepareTimeStretch(options.accelerate, error))
-        return ReasonOr(std::move(error), "The music's time-stretch could not be prepared.");
+    if (auto failed = music->second.clip->PrepareTimeStretch(options.accelerate))
+        return ReasonOr(std::move(*failed), "The music's time-stretch could not be prepared.");
     return std::nullopt;
 }
 
@@ -208,8 +206,7 @@ void GameplayAudioRouter::DropMusic()
 {
     if (musicVoice_)
     {
-        std::string ignoredError;
-        static_cast<void>(playback_->Stop(*musicVoice_, ignoredError));
+        static_cast<void>(playback_->Stop(*musicVoice_));
         std::erase(voices_, *musicVoice_);
         musicVoice_.reset();
     }
@@ -297,15 +294,14 @@ AudioResourceState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
     }
     if (std::get<AudioClipLoadState>(status) == AudioClipLoadState::Loading)
         return Preparation::Loading;
-    std::string error;
-    const std::optional<std::uint64_t> duration = found->second.clip->GetDurationMicroseconds(error);
-    if (!duration)
+    auto duration = found->second.clip->GetDurationMicroseconds();
+    if (auto *const reason = std::get_if<std::string>(&duration))
     {
-        musicError_ = std::move(error);
+        musicError_ = std::move(*reason);
         return Preparation::Failed;
     }
     const auto sourcePosition = static_cast<std::uint64_t>(std::max(position.count(), RhythmTime::rep{}));
-    musicPastEnd_ = sourcePosition >= *duration;
+    musicPastEnd_ = sourcePosition >= std::get<std::uint64_t>(duration);
     if (musicPastEnd_)
         return Preparation::Ready;
     DropEndedMusicVoice();
@@ -319,8 +315,7 @@ void GameplayAudioRouter::DropEndedMusicVoice()
     const auto* voice = FindMusicVoice();
     if (!voice || voice->IsPlaying())
         return;
-    std::string ignoredError;
-    static_cast<void>(playback_->Stop(*musicVoice_, ignoredError));
+    static_cast<void>(playback_->Stop(*musicVoice_));
     std::erase(voices_, *musicVoice_);
     musicVoice_.reset();
 }
@@ -328,12 +323,11 @@ void GameplayAudioRouter::DropEndedMusicVoice()
 AudioResourceState GameplayAudioRouter::PositionMusicVoice(const std::uint64_t sourcePosition)
 {
     using Preparation = AudioResourceState;
-    std::string error;
     if (!musicPositioned_)
     {
-        if (!playback_->Restart(*musicVoice_, PausedMusicSettings(sourcePosition), MusicBus(), error))
+        if (auto failed = playback_->Restart(*musicVoice_, PausedMusicSettings(sourcePosition), MusicBus()))
         {
-            musicError_ = std::move(error);
+            musicError_ = std::move(*failed);
             return Preparation::Failed;
         }
         musicPositioned_ = true;
@@ -357,13 +351,14 @@ AudioResourceState GameplayAudioRouter::PositionMusicVoice(const std::uint64_t s
 AudioResourceState GameplayAudioRouter::StartMusicVoice(const std::shared_ptr<AudioClip>& clip,
                                                            const std::uint64_t sourcePosition)
 {
-    std::string error;
-    musicVoice_ = playback_->Play(clip, PausedMusicSettings(sourcePosition), MusicBus(), error);
-    if (!musicVoice_)
+    auto played = playback_->Play(clip, PausedMusicSettings(sourcePosition), MusicBus());
+    if (auto *const reason = std::get_if<std::string>(&played))
     {
-        musicError_ = std::move(error);
+        musicVoice_.reset();
+        musicError_ = std::move(*reason);
         return AudioResourceState::Failed;
     }
+    musicVoice_ = std::get<AudioPlaybackId>(played);
     voices_.push_back(*musicVoice_);
     musicPositioned_ = true;
     return AudioResourceState::Loading;
@@ -389,16 +384,17 @@ bool GameplayAudioRouter::StartPreparedMusic(RhythmTime sourceStart, const Rhyth
     if (musicPastEnd_ || !musicVoice_)
         return true; // No source audio remains beyond the song's end.
     auto *voice = FindMusicVoice();
-    std::string error;
     if (!voice)
     {
         musicError_ = "The prepared music voice is no longer available.";
         return false;
     }
-    if (!voice->SetDelay(timer.ToDspClock(sourceStart), std::nullopt, error) ||
-        !voice->SetPaused(false, error))
+    auto failed = voice->SetDelay(timer.ToDspClock(sourceStart), std::nullopt);
+    if (!failed)
+        failed = voice->SetPaused(false);
+    if (failed)
     {
-        musicError_ = std::move(error);
+        musicError_ = std::move(*failed);
         return false;
     }
     musicError_.clear();
@@ -413,11 +409,10 @@ void GameplayAudioRouter::ResetAutomation()
     for (auto &[bus, effects] : effects_)
         for (auto &[type, effect] : effects)
         {
-            std::string error;
-            if (effect->SetBypass(true, error))
-                bypassedEffects_.emplace(bus, type);
+            if (auto failed = effect->SetBypass(true))
+                lastError_ = std::move(*failed);
             else
-                lastError_ = std::move(error);
+                bypassedEffects_.emplace(bus, type);
         }
 }
 
@@ -448,9 +443,8 @@ void GameplayAudioRouter::ApplyBusVolume(const std::string_view busId, AudioBus 
 {
     const auto applied = appliedValues_.find(std::pair{EffectCommandType::BusVolume, busId});
     const double automation = applied == appliedValues_.end() ? 1.0 : std::max(applied->second, 0.0);
-    std::string error;
-    if (!bus.SetVolume(static_cast<float>(automation) * BusGain(busId), error))
-        lastError_ = std::move(error);
+    if (auto failed = bus.SetVolume(static_cast<float>(automation) * BusGain(busId)))
+        lastError_ = std::move(*failed);
 }
 
 void GameplayAudioRouter::Schedule(
@@ -495,7 +489,6 @@ void GameplayAudioRouter::Route(
             if (requestedClock > currentDspClock)
                 settings.startDspClock = requestedClock;
         }
-        std::string error;
         const auto bus = buses_.find(cue.bus.View());
         const std::shared_ptr<AudioBus> playbackBus =
             bus == buses_.end() ? nullptr : bus->second;
@@ -521,26 +514,20 @@ void GameplayAudioRouter::Route(
                 std::erase(voices_, finishedId);
                 if (voice != nullptr)
                 {
-                    std::string ignoredError;
-                    static_cast<void>(playback_->Stop(
-                        finishedId, ignoredError));
+                    static_cast<void>(playback_->Stop(finishedId));
                 }
             }
         }
 
-        const std::optional<AudioPlaybackId> started = playback_->Play(
-            sound->second.clip,
-            settings,
-            playbackBus,
-            error);
-        if (!started)
+        auto started = playback_->Play(sound->second.clip, settings, playbackBus);
+        if (auto *const reason = std::get_if<std::string>(&started))
         {
             ++counts_.failed;
-            lastError_ = std::move(error);
+            lastError_ = std::move(*reason);
             continue;
         }
         ++counts_.newVoices;
-        const AudioPlaybackId voice = *started;
+        const AudioPlaybackId voice = std::get<AudioPlaybackId>(started);
         voices_.push_back(voice);
         if (sound->second.restartWhilePlaying)
         {
@@ -576,14 +563,14 @@ void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioCli
         ++counts_.sameMixSkips;
         return;
     }
-    std::string error;
-    if (playback_->Restart(id, settings, bus, error))
+    auto failed = playback_->Restart(id, settings, bus);
+    if (!failed)
     {
         ++counts_.restarts;
         return;
     }
     ++counts_.failed;
-    lastError_ = std::move(error);
+    lastError_ = std::move(*failed);
     restartGate_.Forget(clip);
 }
 
@@ -600,22 +587,21 @@ void GameplayAudioRouter::PauseMusicAndStopSamples()
 {
     for (const auto id : voices_)
     {
-        std::string error;
         auto* voice = playback_->FindVoice(id);
         if (!voice)
             continue;
         if (id == musicVoice_ && voice->IsPlaying())
         {
-            if (!voice->SetPaused(true, error))
+            if (auto failed = voice->SetPaused(true))
             {
                 if (voice->IsPlaying())
-                    lastError_ = std::move(error);
-                static_cast<void>(playback_->Stop(id, error));
+                    lastError_ = std::move(*failed);
+                static_cast<void>(playback_->Stop(id));
                 musicVoice_.reset();
             }
         }
         else
-            static_cast<void>(playback_->Stop(id, error));
+            static_cast<void>(playback_->Stop(id));
     }
     std::erase_if(voices_, [this](auto id) { return id != musicVoice_ || !playback_->FindVoice(id); });
     if (!FindMusicVoice())
@@ -696,14 +682,13 @@ AudioEffect* GameplayAudioRouter::EnsureEffect(
     {
         return existing->second.get();
     }
-    std::string error;
-    std::unique_ptr<AudioEffect> effect =
-        bus->AddEffect(type, error);
-    if (effect == nullptr)
+    auto added = bus->AddEffect(type);
+    if (auto *const reason = std::get_if<std::string>(&added))
     {
-        lastError_ = std::move(error);
+        lastError_ = std::move(*reason);
         return nullptr;
     }
+    auto effect = std::get<std::unique_ptr<AudioEffect>>(std::move(added));
     AudioEffect* const result = effect.get();
     busEffects.emplace(type, std::move(effect));
     return result;
@@ -712,7 +697,6 @@ AudioEffect* GameplayAudioRouter::EnsureEffect(
 void GameplayAudioRouter::ApplyAutomationValue(
     const AutomationValue& value)
 {
-    std::string error;
     const std::string_view target = value.target.empty()
         ? std::string_view{"HitSound"}
         : std::string_view{value.target};
@@ -733,8 +717,8 @@ void GameplayAudioRouter::ApplyAutomationValue(
         if (AudioBus *const bus = FindBus(target); bus != nullptr)
         {
             const float automation = static_cast<float>(std::max(value.value, 0.0));
-            if (!bus->SetVolume(automation * BusGain(target), error))
-                lastError_ = std::move(error);
+            if (auto failed = bus->SetVolume(automation * BusGain(target)))
+                lastError_ = std::move(*failed);
             else
                 rememberApplied();
         }
@@ -753,17 +737,15 @@ void GameplayAudioRouter::ApplyAutomationValue(
     const auto pending = bypassedEffects_.find(std::pair{target, *effectType});
     if (pending != bypassedEffects_.end())
     {
-        if (!effect->SetBypass(false, error))
+        if (auto failed = effect->SetBypass(false))
         {
-            lastError_ = std::move(error);
+            lastError_ = std::move(*failed);
             return;
         }
         bypassedEffects_.erase(pending);
     }
-    if (!effect->SetParameter(parameter, parameterValue, error))
-    {
-        lastError_ = std::move(error);
-    }
+    if (auto failed = effect->SetParameter(parameter, parameterValue))
+        lastError_ = std::move(*failed);
     else
         rememberApplied();
 }
@@ -782,11 +764,10 @@ void GameplayAudioRouter::PrepareAutomation(std::span<const CompiledEffectComman
             continue;
         if (auto *effect = EnsureEffect(target, type))
         {
-            std::string error;
-            if (effect->SetBypass(true, error))
-                bypassedEffects_.emplace(target, type);
+            if (auto failed = effect->SetBypass(true))
+                lastError_ = std::move(*failed);
             else
-                lastError_ = std::move(error);
+                bypassedEffects_.emplace(target, type);
         }
     }
 }
