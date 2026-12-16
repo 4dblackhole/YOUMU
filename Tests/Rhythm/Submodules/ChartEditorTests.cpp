@@ -82,17 +82,16 @@ namespace tests
 
             const auto revision = document.Revision();
             const std::array stale{don};
-            bool rejected = false;
-            try
-            {
-                RequireEdit(document.AddNote({3, {}}, 1, {}, {}, stale));
-            }
-            catch (const std::out_of_range &)
-            {
-                rejected = true;
-            }
-            Require(rejected && document.Revision() == revision && document.Notes().size() == 2,
+            const auto rejected = document.AddNote({3, {}}, 1, {}, {}, stale);
+            Require(rejected && rejected->message == "Replaced note no longer exists." &&
+                        document.Revision() == revision,
                     "A stale replaced ID must reject the placement without changing the document.");
+            Require(document.Notes().size() == 2,
+                    "A stale replaced ID must reject the placement without changing the document.");
+            const auto staleUpdate = document.UpdateNote(don, PatternNote{{3, {}}, 1}, {});
+            Require(staleUpdate && staleUpdate->message == "Selected note no longer exists." &&
+                        document.Revision() == revision,
+                    "A stale selected ID must reject the property edit without changing the document.");
         }
 
         void CheckEditorHistory()

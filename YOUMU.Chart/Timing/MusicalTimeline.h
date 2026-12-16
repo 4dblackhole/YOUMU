@@ -37,6 +37,14 @@ class MusicalTimeline final
     // lies inside the clock (TryCreate checks the pattern's own notes this way). The caller has kept it inside its
     // measure range.
     [[nodiscard]] std::optional<EditError> CheckPosition(MusicalPosition position) const;
+    // The checked forms of the position queries below, for positions an editor makes from input (a paste, the cursor,
+    // a far measure). Each gives why the answer cannot be computed exactly or lies outside the measures or the clock.
+    // Compile's checked form is CheckPosition.
+    [[nodiscard]] std::optional<Rational> TryWholeNotes(MusicalPosition position) const noexcept;
+    [[nodiscard]] std::variant<MusicalPosition, EditError> TryPositionAtWholeNotes(const Rational &beat) const;
+    [[nodiscard]] std::variant<MusicalPosition, EditError> TryAddWholeNotes(MusicalPosition,
+                                                                           const Rational &delta) const;
+    [[nodiscard]] std::variant<MeasureTimeSpan, EditError> TryMeasureSpan(std::int64_t measure) const;
 
     [[nodiscard]] RhythmTime Compile(MusicalPosition position) const;
     [[nodiscard]] std::vector<CompiledPatternNote> CompileNotes(
@@ -103,8 +111,7 @@ class MusicalTimeline final
     [[nodiscard]] std::optional<TimelineRejection> CheckEntries(const PatternDocument &pattern) const;
     [[nodiscard]] std::optional<TimelineRejection> CheckClock() const;
     [[nodiscard]] std::optional<TimelineRejection> CheckNotes(const PatternDocument &pattern) const;
-    // The checked forms of PositionToWholeNotes and MicrosecondsAt: nothing where a fraction sum would overflow.
-    [[nodiscard]] std::optional<Rational> TryWholeNotes(MusicalPosition position) const noexcept;
+    // The checked form of MicrosecondsAt: nothing where a fraction difference would overflow.
     [[nodiscard]] std::optional<long double> TryMicroseconds(const Rational &position) const noexcept;
     [[nodiscard]] TimelineRejection RejectDirective(std::size_t directive, std::string message) const;
     [[nodiscard]] std::optional<TimelineRejection> BuildMeasurePrefixSums(const PatternDocument &pattern);

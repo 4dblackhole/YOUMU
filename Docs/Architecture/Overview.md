@@ -38,7 +38,8 @@ flowchart LR
 - `YOUMU.Diagnostics/`는 프로젝트가 아닌 진단 폴더 두 개다. include 경로(`YOUMU.Diagnostics`)만 쓰고 `ProjectReference`는
   없다. 각 폴더는 그대로 정적 라이브러리로 감쌀 수 있게 자기 안에서 끝난다([ERR-01](../Design/Decisions.md#err-01-계약-위반)).
   - `Contract/`: 계약 위반 처리 `FailContract`. 표준 라이브러리만 include하고 모든 층이 쓴다. 보고 함수
-    `ReportContractFailure`는 실행 파일마다 정의한다(게임: `Client/Diagnostics`, 로직 테스트: `Tests/Rhythm`).
+    `ReportContractFailure`는 실행 파일마다 정의한다(게임: `Client/Diagnostics`, 로직 테스트: `Tests/Rhythm`,
+    변환기 CLI·테스트: 변환기 Core).
   - `GameLog/`: 게임 로그 `game_log`. 표준 라이브러리와 Win32만 include한다. Client가 컴파일하고(Client의 미리 컴파일된 헤더
     없이) 도메인 라이브러리는 쓰지 않는다. 로그 폴더·게임 폴더는 `wWinMain`이 `Session`에 넘긴다.
 - 엔진은 Client만 쓴다(`PhantomCore.h` include, `PhantomCore.vcxproj` 참조). 도메인 라이브러리는 엔진 없이 빌드되므로
