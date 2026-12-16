@@ -4,10 +4,15 @@
 #include <cmath>
 #include <limits>
 #include <optional>
-#include <stdexcept>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <variant>
+
+// Ends the process for an editor time the workspace should never hold (FailContract, defined in EditorTime.cpp so this
+// header stays free of the contract header).
+[[noreturn]] void FailEditorTimeContract(std::string_view what,
+                                         std::source_location where = std::source_location::current()) noexcept;
 
 // Why a typed or computed editor time has no place on the rhythm clock or the measure grid.
 inline constexpr std::string_view EditorTimeOutOfClock = "Editor time must fit the rhythm clock's microsecond range.";
@@ -25,10 +30,10 @@ inline constexpr std::string_view EditorTimeBeyondMeasures = "Editor time is bey
 }
 inline RhythmTime Microseconds(double milliseconds)
 {
+    // For times the workspace holds, which Seek keeps on the clock.
     if (const auto time = TryMicroseconds(milliseconds))
         return *time;
-    // style-allow(throw): for times the workspace holds, kept on the clock by Seek; one off it is a bug.
-    throw std::invalid_argument(std::string(EditorTimeOutOfClock));
+    FailEditorTimeContract(EditorTimeOutOfClock);
 }
 
 // The measure that holds the time, or why there is none (EditorTimeOutOfClock, EditorTimeBeyondMeasures).
@@ -63,7 +68,7 @@ inline std::int64_t MeasureNearTime(const MusicalTimeline &timeline, double mill
 {
     const auto found = FindMeasureNearTime(timeline, milliseconds);
     if (const auto *refused = std::get_if<std::string_view>(&found))
-        throw std::invalid_argument(std::string(*refused)); // style-allow(throw): see above; none here is a bug.
+        FailEditorTimeContract(*refused);
     return std::get<std::int64_t>(found);
 }
 
@@ -76,7 +81,7 @@ inline std::int64_t MeasureNearTime(const MusicalTimeline &timeline, double mill
 inline void CheckGridDivision(const int divisionsPerWholeNote)
 {
     if (divisionsPerWholeNote <= 0) // The workspace keeps its division among the Beat divider's positive steps.
-        throw std::invalid_argument("Editor beat division must be positive."); // style-allow(throw): a bug.
+        FailEditorTimeContract("editor beat division must be positive");
 }
 
 // Grid steps in a measure: the last one may be shorter than a division.

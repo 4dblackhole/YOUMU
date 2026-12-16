@@ -1,4 +1,5 @@
 #include "GameplayJudgementView.h"
+#include "Contract/ContractFailure.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "GameplaySupport.h"
@@ -111,8 +112,7 @@ void GameplayJudgementView::Initialize(ScreenVisual2DManager &visuals, Visual2DC
                                        const TextCatalog &texts)
 {
     if (guide_ != nullptr) // The presenter builds its judgement view once per screen.
-        // style-allow(throw): a second build is a bug.
-        throw std::logic_error("Judgement view is already initialized.");
+        FailContract("the judgement view is initialized twice");
     for (std::size_t index = 0; index < halfWindows_.size(); ++index)
         halfWindows_[index] = baseRange.Bands()[index].halfWindow;
     displayHalfWindow_ = baseRange.HalfWindow(JudgementGrade::Bad) + RhythmDuration{10'000};
