@@ -344,6 +344,21 @@ namespace
         Check(Read(planted / "Music" / "Test.mp3") == "audio fixture" && !fs::exists(planted / "Chart"),
               "A hash folder holding other audio keeps its music and gets no chart.");
         fs::remove_all(planted);
+
+        // A Music folder without a YMM under a hash name is reported the same way; once it is gone the chart lands.
+        Write(source.folder / "audio/song.mp3", "unlisted recording");
+        const auto unlisted = NewFolder(songs, "Test", "unlisted recording");
+        fs::create_directories(unlisted / "Music");
+        source.version = "Unlisted";
+        Check(!PlanProblem(PlanOsuPlacement(songs, source.Convert())).empty(),
+              "A hash folder whose Music folder has no YMM is a problem for that difficulty.");
+        Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
+        Check(!fs::exists(unlisted / "Chart"), "A hash folder whose Music folder has no YMM gets no chart.");
+        fs::remove_all(unlisted);
+        const auto listed = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
+        Check(listed.newSong && listed.songFolder == unlisted,
+              "After the folder without a YMM is removed, the same difficulty makes its song folder.");
+        fs::remove_all(unlisted);
         Write(source.folder / "audio/song.mp3", "audio fixture");
 
         // A background with the same name but other bytes is a conflict that keeps both sides intact.
