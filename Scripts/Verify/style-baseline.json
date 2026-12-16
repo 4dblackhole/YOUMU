@@ -2,28 +2,7 @@
  "Client/App/Main.cpp": {
   "catch": 1
  },
- "Client/App/OptionSettings.cpp": {
-  "catch": 3,
-  "enum-switch": 5
- },
  "Client/App/YOUMUGame.cpp": {
-  "enum-switch": 2,
-  "throw": 3
- },
- "Client/Audio/GameplayAudioRouter.cpp": {
-  "catch": 1,
-  "enum-switch": 1
- },
- "Client/Diagnostics/CrashDumpLog.cpp": {
-  "enum-switch": 1
- },
- "Client/Diagnostics/GameDiagnostics.cpp": {
-  "catch": 4
- },
- "Client/Diagnostics/RecentStatistics.h": {
-  "mutable": 2
- },
- "Client/Diagnostics/StressDriver.cpp": {
   "throw": 1
  },
  "Client/GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h": {
@@ -56,13 +35,6 @@
  },
  "Client/Records/RecordWriter.cpp": {
   "catch": 2
- },
- "Client/Texts/Submodules/LanguageFile.cpp": {
-  "enum-switch": 1
- },
- "Client/Texts/TextCatalog.cpp": {
-  "enum-switch": 1,
-  "throw": 1
  },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
   "catch": 3
