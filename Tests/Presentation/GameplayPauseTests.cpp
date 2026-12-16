@@ -1,27 +1,31 @@
-#include <Windows.h>
-#include "YOUMUAssets.h"
-#include "TestAssets.h"
+#include "../ChartFixtures.h"
+#include "../CommandChecks.h"
+#include "../RecordStoreResults.h"
+#include "../TestFailureReporting.h"
+#include "AudioResults.h"
 #include "CanvasQueries.h"
-#include "EngineWindow.h"
 #include "DrawPacketQueries.h"
+#include "EngineWindow.h"
 #include "GameFlow/GameplaySessionController.h"
 #include "GameFlow/Submodules/ReplayInputSource.h"
 #include "GameFlow/YOUMUSceneIds.h"
+#include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.h"
-#include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplaySkipButton.h"
-#include "GameScene/RhythmTestScene/RhythmTestScene.h"
-#include "Presentation/BackgroundLayout.h"
-#include "Taiko/Results/TaikoPlayResult.h"
-#include "Taiko/TaikoMode.h"
+#include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
 #include "Mode/Submodules/SessionHpGauge.h"
-#include "Parsing/LoadCancellation.h"
-#include "Records/RecordReplayCheck.h"
-#include "ScopedTestFolder.h"
 #include "Note/Submodules/RuleBasedNote.h"
 #include "Note/Submodules/TapInputRule.h"
-#include "../CommandChecks.h"
+#include "Parsing/LoadCancellation.h"
+#include "Presentation/BackgroundLayout.h"
+#include "Records/RecordReplayCheck.h"
+#include "ScopedTestFolder.h"
+#include "Taiko/Results/TaikoPlayResult.h"
+#include "Taiko/TaikoMode.h"
+#include "TestAssets.h"
+#include "YOUMUAssets.h"
+#include <Windows.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -29,15 +33,12 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
-#include <stdexcept>
-#include <string>
 #include <initializer_list>
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <thread>
 #include <variant>
-#include "../TestFailureReporting.h"
-#include "../ChartFixtures.h"
-#include "../RecordStoreResults.h"
 
 using namespace PhantomCore;
 
@@ -470,15 +471,14 @@ namespace
             return std::chrono::steady_clock::now() < state_->readyAt
                        ? AudioPreparationState::Loading : AudioPreparationState::Ready;
         }
-        bool Restart(const AudioPlaybackSettings &settings, IAudioBusBackend *, std::string &error) override
+        std::optional<std::string> Restart(const AudioPlaybackSettings &settings, IAudioBusBackend *) override
         {
             if (state_->music)
             {
                 if (failNextMusicStart)
                 {
                     failNextMusicStart = false;
-                    error = "Injected music preparation failure.";
-                    return false;
+                    return "Injected music preparation failure.";
                 }
                 Check(std::chrono::steady_clock::now() >= state_->readyAt && settings.startPaused &&
                           !settings.startDspClock,
@@ -486,14 +486,14 @@ namespace
                 musicStarts.back() = settings;
                 state_->readyAt = std::chrono::steady_clock::now() + std::chrono::milliseconds{40};
             }
-            return true;
+            return std::nullopt;
         }
-        bool Stop(std::string &) override
+        std::optional<std::string> Stop() override
         {
             playing_ = false;
-            return true;
+            return std::nullopt;
         }
-        bool SetPaused(bool paused, std::string &) override
+        std::optional<std::string> SetPaused(bool paused) override
         {
             if (!paused && state_->music)
             {
@@ -501,17 +501,17 @@ namespace
                       "Music must finish its async seek before being unpaused.");
                 ++musicResumes;
             }
-            return true;
+            return std::nullopt;
         }
-        bool SetVolume(float, std::string &) override
+        std::optional<std::string> SetVolume(float) override
         {
-            return true;
+            return std::nullopt;
         }
-        bool SetPitch(float, std::string &) override
+        std::optional<std::string> SetPitch(float) override
         {
-            return true;
+            return std::nullopt;
         }
-        bool SetDelay(std::uint64_t start, std::optional<std::uint64_t>, std::string &) override
+        std::optional<std::string> SetDelay(std::uint64_t start, std::optional<std::uint64_t>) override
         {
             if (state_->music)
             {
@@ -520,7 +520,7 @@ namespace
                 QueryPerformanceCounter(&counter);
                 musicScheduleTicks = counter.QuadPart;
             }
-            return true;
+            return std::nullopt;
         }
 
       private:
@@ -551,10 +551,11 @@ namespace
         }
         Clip(const Clip &) = delete;
         Clip &operator=(const Clip &) = delete;
-        bool PrepareTimeStretch(double rate, std::string &error) override
+        std::optional<std::string> PrepareTimeStretch(double rate) override
         {
             Check(state_->music, "Only BGM should be time-stretched for pitch preservation.");
-            stretchRequests.push_back(rate); error.clear(); return true;
+            stretchRequests.push_back(rate);
+            return std::nullopt;
         }
         AudioClipStatus Poll() override
         {
@@ -572,20 +573,19 @@ namespace
             return std::chrono::steady_clock::now() < state_->readyAt ? AudioClipLoadState::Loading
                                                                       : AudioClipLoadState::Ready;
         }
-        std::optional<std::uint64_t> GetDurationMicroseconds(std::string &) const override
+        std::variant<std::uint64_t, std::string> GetDurationMicroseconds() const override
         {
-            return 120'000'000;
+            return std::uint64_t{120'000'000};
         }
-        std::unique_ptr<IAudioVoiceBackend> Play(const AudioPlaybackSettings &settings, IAudioBusBackend *,
-                                                    std::string &error) override
+        std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &settings,
+                                                                            IAudioBusBackend *) override
         {
             if (state_->music)
             {
                 if (failNextMusicStart)
                 {
                     failNextMusicStart = false;
-                    error = "Injected music preparation failure.";
-                    return nullptr;
+                    return "Injected music preparation failure.";
                 }
                 Check(settings.startPaused && !settings.startDspClock,
                       "Music must stay inaudible until source preparation completes.");
@@ -606,8 +606,9 @@ namespace
         std::shared_ptr<ClipState> state_;
     };
 
-    std::unique_ptr<IAudioClipBackend> CreateClip(IAudioBackend &, const std::filesystem::path &path,
-                                                     AudioLoadMode load, std::string &)
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateClip(IAudioBackend &,
+                                                                             const std::filesystem::path &path,
+                                                                             AudioLoadMode load)
     {
         Check(!path.empty(), "A song without music must not open a file without a name.");
         const bool music = path.filename() == "probe-music.mp3";
@@ -3189,7 +3190,7 @@ namespace
         AudioConfig config;
         config.preferredBackend = AudioOutputBackend::NoSound;
         std::string error;
-        Check(audio.Initialize(config, nullptr, nullptr, error), error.c_str());
+        Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
         error = router.Initialize(audio).value_or(std::string{});
@@ -3205,10 +3206,10 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
         Check(router.PrepareResources() == AudioResourceState::Ready && router.LastError().empty(), "Actual FMOD music must load.");
-        auto clip = audio.LoadSound(path, AudioLoadMode::Stream, error);
+        auto clip = Made(audio.LoadSound(path, AudioLoadMode::Stream), error);
         if (!clip)
             throw std::runtime_error(error);
-        const std::optional<std::uint64_t> sourceDuration = clip->GetDurationMicroseconds(error);
+        const std::optional<std::uint64_t> sourceDuration = Value(clip->GetDurationMicroseconds(), error);
         Check(sourceDuration.has_value(), error.c_str());
         const std::uint64_t duration = sourceDuration.value_or(0);
         const RhythmTime nearEnd{static_cast<RhythmTime::rep>(duration - 100'000)};
@@ -3249,7 +3250,7 @@ namespace
         audio.Update();
         // Cancel an in-flight source seek and immediately close the service.
         // Retired native sounds must finish release before FMOD is closed.
-        std::shared_ptr<AudioClip> pending = audio.LoadSound(path, AudioLoadMode::StreamAsyncAccurate, error);
+        std::shared_ptr<AudioClip> pending = Made(audio.LoadSound(path, AudioLoadMode::StreamAsyncAccurate), error);
         Check(pending != nullptr, error.c_str());
         const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
         while (pending->Poll() == AudioClipStatus{AudioClipLoadState::Loading} &&
@@ -3261,7 +3262,7 @@ namespace
         AudioPlaybackSettings pendingSettings;
         pendingSettings.startPaused = true;
         pendingSettings.startPositionMicroseconds = 20'000'000;
-        Check(playback.Play(pending, pendingSettings, nullptr, error).has_value(), error.c_str());
+        Check(Value(playback.Play(pending, pendingSettings, nullptr), error).has_value(), error.c_str());
         playback.StopAll();
         audio.RetireClip(std::move(pending));
         audio.Shutdown();

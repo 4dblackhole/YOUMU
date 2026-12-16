@@ -1,5 +1,6 @@
 #include "EditorFoundationTests.h"
 #include "../ChartFixtures.h"
+#include "AudioResults.h"
 #include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "Editing/ChartEditor.h"
@@ -1399,7 +1400,7 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::NoSound;
     std::string error;
-    Check(audio.Initialize(config, nullptr, nullptr, error), error.c_str());
+    Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
     const auto editor = std::make_unique<EditorUnderTest>(assets, visuals, texts, theme);
     editor->state.Initialize();
     editor->state.InitializePlayback(audio);

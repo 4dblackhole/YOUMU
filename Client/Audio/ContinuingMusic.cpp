@@ -46,14 +46,12 @@ void ReleasedMusicBus::Update(const double deltaSeconds)
 void ReleasedMusicBus::SetPlayerVolume(const float volume)
 {
     playerVolume_ = std::max(volume, 0.0F);
-    std::string ignored;
     if (bus_)
-        static_cast<void>(bus_->SetVolume(static_cast<float>(AutomationVolume()) * playerVolume_, ignored));
+        static_cast<void>(bus_->SetVolume(static_cast<float>(AutomationVolume()) * playerVolume_));
 }
 
 void ReleasedMusicBus::Apply()
 {
-    std::string ignored;
     for (auto &[type, entry] : effects_)
     {
         if (!entry.from || !entry.effect)
@@ -61,12 +59,12 @@ void ReleasedMusicBus::Apply()
         if (Eased())
         {
             // At the end of its ease the effect leaves the sound unchanged; bypassing it takes it out entirely.
-            static_cast<void>(entry.effect->SetBypass(true, ignored));
+            static_cast<void>(entry.effect->SetBypass(true));
             entry.from.reset();
             continue;
         }
         const float value = EasedParameter(type, *entry.from, progress_);
-        static_cast<void>(entry.effect->SetParameter(audio_effects::ParameterOf(type), value, ignored));
+        static_cast<void>(entry.effect->SetParameter(audio_effects::ParameterOf(type), value));
     }
     SetPlayerVolume(playerVolume_);
 }
@@ -105,8 +103,7 @@ void ContinuingMusic::Stop() noexcept
         return;
     try
     {
-        std::string ignored;
-        static_cast<void>(playback_->Stop(parts_->voice, ignored));
+        static_cast<void>(playback_->Stop(parts_->voice));
     }
     catch (...) // style-allow(catch): a stop that throws must not leave a destructor; the voice then plays out.
     {

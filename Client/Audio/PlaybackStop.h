@@ -8,8 +8,7 @@ inline void StopPlayback(PhantomCore::AudioPlaybackManager &playback, const Phan
 {
     try
     {
-        std::string ignoredError;
-        static_cast<void>(playback.Stop(id, ignoredError));
+        static_cast<void>(playback.Stop(id));
     }
     catch (...) // style-allow(catch): the engine's error text may fail to allocate; the cleanup goes on.
     {
