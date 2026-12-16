@@ -1,3 +1,4 @@
+#include "ContractCases.h"
 #include "Note/Submodules/HoldInputRule.h"
 #include "TestSupport.h"
 
@@ -45,5 +46,30 @@ namespace tests
         checkAccuracy();
         Require(session.Score() == score && session.FinalizedNoteCount() == 2,
                 "Rewind must route the two lanes identically to live input.");
+    }
+
+    // A layout whose binding names a missing lane, or that splits one action across lanes, breaks the session setup's
+    // contract (the modes' layouts are constants): the setup ends the process with the report.
+    void TestInvalidLaneMapping()
+    {
+        RequireContractFailure("missing-lane", "Input binding refers to a missing lane: bad");
+        RequireContractFailure("split-lane-action", "An input action cannot target multiple lanes: right");
+    }
+
+    void BreakMissingLaneBinding()
+    {
+        PlaySession session;
+        session.Gear().CreateLane();
+        session.Gear().CreateLane();
+        session.SetInputLayout(ModeInputLayout{"TwoLane", {{"bad", "Bad", 1, {'C'}, 2}}});
+    }
+
+    void BreakSplitLaneAction()
+    {
+        PlaySession session;
+        session.Gear().CreateLane();
+        session.Gear().CreateLane();
+        session.SetInputLayout(
+            ModeInputLayout{"TwoLane", {{"left", "Left", 1, {'C'}, 0}, {"right", "Right", 1, {'M'}, 1}}});
     }
 }
