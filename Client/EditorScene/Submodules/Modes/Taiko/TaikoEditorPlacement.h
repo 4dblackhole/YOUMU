@@ -39,15 +39,21 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
 }
 
 // Checks the document as it will be after the replaced notes are removed: why the placement is refused, or nothing.
-[[nodiscard]] inline std::optional<EditError> CheckPlacement(const IEditorDocument &document, MusicalPosition position,
-                                                             int keyType, std::optional<MusicalPosition> end = {},
-                                                             std::optional<std::size_t> editedId = {},
-                                                             std::span<const std::size_t> replaced = {})
+[[nodiscard]] inline std::optional<EditorMessage> CheckPlacement(const IEditorDocument &document,
+                                                                 MusicalPosition position, int keyType,
+                                                                 std::optional<MusicalPosition> end = {},
+                                                                 std::optional<std::size_t> editedId = {},
+                                                                 std::span<const std::size_t> replaced = {})
 {
+    // A typed or drawn position may lie off the clock or be too fine for the chart's fractions.
+    if (auto refused = EditorMessage::From(document.Timeline().CheckPosition(position)))
+        return refused;
+    if (auto refused = end ? EditorMessage::From(document.Timeline().CheckPosition(*end)) : std::nullopt)
+        return refused;
     const auto beginTime = document.Timeline().Compile(position);
     const auto endTime = end ? document.Timeline().Compile(*end) : beginTime;
     if (end && *end <= position)
-        return EditError{"Long note end must follow its start in musical position."};
+        return EditorMessage::Keyed("Editor.errors.longNoteOrder");
 
     // The range query includes both endpoints of every intersecting long note.
     // Edits keep their stable IDs; new notes follow existing equal-time notes.
@@ -101,9 +107,9 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
     // included, would be dropped, and so would an ordinary note inside a long note.
     const auto chart = ResolveTaikoNotes(std::move(notes));
     if (std::ranges::any_of(chart.roles, [](const auto &role) { return role.fate == LongNoteFate::Overlapped; }))
-        return EditError{"Taiko long notes cannot overlap another long note."};
+        return EditorMessage::Keyed("Editor.errors.longNoteOverlap");
     const bool inside = std::ranges::find(chart.places, LongNotePlace::Inside) != chart.places.end();
     if (inside || !std::ranges::includes(endNotesBefore, NotesAtLongNoteEnds(chart)))
-        return EditError{"A Taiko ordinary note cannot be placed inside a long note or at its end."};
+        return EditorMessage::Keyed("Editor.errors.noteInsideLong");
     return std::nullopt;
 }

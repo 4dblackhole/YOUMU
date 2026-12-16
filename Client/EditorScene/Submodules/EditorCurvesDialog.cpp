@@ -72,7 +72,7 @@ void EditorView::ApplyCurves()
     for (const auto &[name, expression] : curves_->table)
         if (!ValidName(name) || Validate(expression))
         {
-            state_->SetStatus("Fix the marked curve before applying.");
+            state_->SetStatus(EditorMessage::Keyed("Editor.errors.curveFix"));
             return;
         }
     auto effects = state_->Document().Effects();
@@ -187,19 +187,22 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
         // A rename takes effect on Enter or leaving the field; the expression is checked as it is typed.
         InputField(nameField, std::wstring(texts_->Get("Editor.curveName")), Wide(curves_->selected),
                    [](const EditorActionContext &context, const std::string &typed) { return context.view.RenameCurve(typed); });
-        InputField(expressionField, std::wstring(texts_->Get("Editor.curveExpression")), Wide(choice.expression),
-                   [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
-                       auto &curves = *context.view.curves_;
-                       curves.table[curves.selected] = typed;
-                       context.state.RequestRebuild();
-                       return std::nullopt;
-                   },
-                   false, true,
-                   [](const EditorActionContext &context, const std::string &typed) {
-                       auto &curves = *context.view.curves_;
-                       curves.table[curves.selected] = typed;
-                       context.state.RequestRebuild();
-                   });
+        InputField(
+            expressionField, std::wstring(texts_->Get("Editor.curveExpression")), Wide(choice.expression),
+            [](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+            {
+                auto &curves = *context.view.curves_;
+                curves.table[curves.selected] = typed;
+                context.state.RequestRebuild();
+                return std::nullopt;
+            },
+            false, true,
+            [](const EditorActionContext &context, const std::string &typed)
+            {
+                auto &curves = *context.view.curves_;
+                curves.table[curves.selected] = typed;
+                context.state.RequestRebuild();
+            });
     }
     else
     {
@@ -293,12 +296,12 @@ void EditorView::DrawCurveActions(Rect dialog, const CurveChoice &choice)
            [](const EditorActionContext &context) { context.view.ApplyCurves(); }, true);
 }
 
-std::optional<std::string> EditorView::RenameCurve(const std::string &name)
+std::optional<EditorMessage> EditorView::RenameCurve(const std::string &name)
 {
     if (name == curves_->selected)
         return std::nullopt;
     if (curves_->table.contains(name) || std::ranges::find(BuiltIns, name) != BuiltIns.end())
-        return "A curve with this name already exists.";
+        return EditorMessage::Keyed("Editor.errors.curveNameTaken");
     auto curve = curves_->table.extract(curves_->selected);
     curve.key() = name;
     curves_->table.insert(std::move(curve));

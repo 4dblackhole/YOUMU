@@ -20,7 +20,7 @@ void EditorView::TakeListAnswer(UiListDialog::Answer answer)
     if (!answer.rows)
         return;
     if (const auto refused = applyList_(std::move(*answer.rows)))
-        list_->Refuse(Wide(refused->message));
+        list_->Refuse(refused->Show(*texts_));
     else
         list_->Close();
 }

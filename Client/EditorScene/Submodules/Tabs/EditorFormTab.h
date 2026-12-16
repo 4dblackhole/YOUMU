@@ -16,7 +16,7 @@ class EditorFormTab : public EditorTabBase
     void Show(bool current) override;
     void BuildFailed() noexcept override;
     [[nodiscard]] Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context) override;
-    [[nodiscard]] std::optional<std::string> UpdateFields(const EditorActionContext &context) override;
+    [[nodiscard]] std::optional<EditorMessage> UpdateFields(const EditorActionContext &context) override;
     [[nodiscard]] bool Editing() const override;
     [[nodiscard]] bool Contains(const PhantomCore::Visual2DNode &node) const noexcept override;
     // The form, for a test that reads and presses it; null outside Initialize..Shutdown.

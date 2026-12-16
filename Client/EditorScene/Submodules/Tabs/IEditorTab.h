@@ -62,7 +62,7 @@ class IEditorTab
     struct Answer
     {
         bool handled{};
-        std::optional<std::string> refused;
+        std::optional<EditorMessage> refused;
     };
     [[nodiscard]] virtual Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context)
     {
@@ -70,7 +70,7 @@ class IEditorTab
         static_cast<void>(context);
         return {};
     }
-    [[nodiscard]] virtual std::optional<std::string> UpdateFields(const EditorActionContext &context)
+    [[nodiscard]] virtual std::optional<EditorMessage> UpdateFields(const EditorActionContext &context)
     {
         static_cast<void>(context);
         return std::nullopt;

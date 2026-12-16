@@ -147,7 +147,9 @@ void TimingChannel::AddAtCursor(const EditorActionContext &context)
 {
     auto &state = context.state;
     const auto kind = state.TimingForm().kind;
-    auto position = state.CursorGridPosition();
+    MusicalPosition position;
+    if (state.ReportRefusal(Assign(position, state.CursorGridPosition())))
+        return;
     // A measure length starts its measure; the value is what plays there now (a delay starts at none).
     if (!TimingKind(kind).HasBeat())
         position.fraction = {};
@@ -213,8 +215,10 @@ TimingChannel::Panel TimingChannel::Declare(EditorForm &form, const Rect body, c
     const auto &text = Texts();
     const auto &kind = TimingKind(shape.kind);
     // What is typed goes into the draft as it is; Add and Apply check it.
-    const auto field = [](std::string EditorTimingForm::*const member) -> EditorFieldCommit {
-        return [member](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+    const auto field = [](std::string EditorTimingForm::*const member) -> EditorFieldCommit
+    {
+        return [member](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+        {
             context.state.EditTimingForm([&](auto &edited) { edited.*member = typed; });
             return std::nullopt;
         };

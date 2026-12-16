@@ -292,9 +292,11 @@ namespace
 
         int asked = 0;
         screen.State().EditList({{L"Files", {L"File"}, {{L"a.wav"}, {L"b.wav"}}, false},
-                                 [&asked](const std::vector<EditableListRow> &rows) -> std::optional<EditError> {
+                                 [&asked](const std::vector<EditableListRow> &rows) -> std::optional<EditorMessage>
+                                 {
                                      Check(rows.size() == 2 && rows[1] == EditableListRow{L"c.wav"}, "The edited rows are handed on.");
-                                     return ++asked == 1 ? std::optional{EditError{"No such file."}} : std::nullopt;
+                                     return ++asked == 1 ? std::optional{EditorMessage::Literal("No such file.")}
+                                                         : std::nullopt;
                                  }});
         screen.Frame();
         Check(screen.IsOpen() && screen.Rows().size() == 2, "A list of another shape opens in the same window.");

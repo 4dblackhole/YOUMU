@@ -30,7 +30,7 @@ class EditorForm final
     struct Answer
     {
         bool handled{};
-        std::optional<std::string> refused;
+        std::optional<EditorMessage> refused;
     };
 
     // theme: the game client's or a test's. parent: a node of the editor's Canvas, which outlives the form's use of it
@@ -93,7 +93,7 @@ class EditorForm final
     [[nodiscard]] Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context);
     // Commits what was typed in removed fields, then reads the fields after the keys of this Update: a field the focus
     // left commits. Returns why a commit refused.
-    [[nodiscard]] std::optional<std::string> Update(const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> Update(const EditorActionContext &context);
     // Whether a field of the form is being typed in.
     [[nodiscard]] bool Editing() const;
     [[nodiscard]] std::size_t Count() const noexcept { return items_.size(); }
@@ -158,7 +158,7 @@ class EditorForm final
     [[nodiscard]] PhantomCore::TextFont LabelFont(const PhantomCore::TextFontSet &fonts, std::wstring_view text) const;
     static void Notify(const EditorAction &listener, const EditorActionContext &context);
     // Commits a field's typed text; the commit may declare the form again, so the field is found again by id after it.
-    [[nodiscard]] std::optional<std::string> CommitField(Id id, const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> CommitField(Id id, const EditorActionContext &context);
 
     PhantomCore::Borrowed<const UiTheme> theme_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> parent_; // Owned by the Canvas (see the constructor).

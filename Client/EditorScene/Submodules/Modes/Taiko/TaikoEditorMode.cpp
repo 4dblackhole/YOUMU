@@ -122,7 +122,7 @@ void TaikoEditorMode::TrackPointer(IEditorContext &state, const Point point)
     state.RequestRebuild();
 }
 
-std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
+std::optional<EditorMessage> TaikoEditorMode::PlaceNote(IEditorContext &state, MusicalPosition p)
 {
     // Realtime selection and placement keep the cursor and second-click grid fixed.
     if (View(state).SeeksOnPlace())

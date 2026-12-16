@@ -26,6 +26,6 @@ void EditorLayoutSetting::Save(EditorWorkspace &workspace, const EditorView &vie
     if (const auto error = options_->Save(values))
     {
         game_log::Write("The editor settings were not saved: " + *error);
-        workspace.SetStatus(editor_ui::Utf8(texts_->Format("Editor.settingsNotSavedFormat", editor_ui::Wide(*error))));
+        workspace.SetStatus(EditorMessage::Keyed("Editor.settingsNotSavedFormat", {EditorMessage::Literal(*error)}));
     }
 }

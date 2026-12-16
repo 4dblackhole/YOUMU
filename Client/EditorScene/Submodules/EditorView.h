@@ -158,6 +158,12 @@ class EditorView final : public IEditorModeDrawing
 
     // IEditorModeDrawing
     EditorModeAreas Areas() const noexcept override;
+    // Ends this build on its failure screen once the content is drawn (Build); the first reason is shown.
+    void FailBuild(EditorMessage reason) override
+    {
+        if (!buildFailure_)
+            buildFailure_ = std::move(reason);
+    }
     [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return *skin_; }
     // The fonts this view was lent; the tabs draw their own text packets with them.
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_->Fonts(); }
@@ -225,7 +231,7 @@ class EditorView final : public IEditorModeDrawing
     void CloseCurves();
     void ApplyCurves();
     // Returns why the name is refused, or nothing once the selected curve has it.
-    [[nodiscard]] std::optional<std::string> RenameCurve(const std::string &name);
+    [[nodiscard]] std::optional<EditorMessage> RenameCurve(const std::string &name);
     void DrawCurvesDialog();
     // The curve the dialog edits: a built-in (read-only, its index) or the YME's own, and its expression.
     struct CurveChoice
@@ -290,7 +296,7 @@ class EditorView final : public IEditorModeDrawing
     bool SaveDocument();
     void Paste(bool includeBlanks);
     // What stopped a paste or a pattern replacement, for the alert or the status line.
-    [[nodiscard]] std::string RefusalText(const EditorWorkspace::BlockRefusal &refused) const;
+    [[nodiscard]] static EditorMessage RefusalText(const EditorWorkspace::BlockRefusal &refused);
     // Shared alert (UI-02): unsaved changes on leaving, save and paste failures. While it is open it
     // takes the pointer and keys; returns true when the editor should leave.
     enum class AlertPurpose
@@ -299,7 +305,7 @@ class EditorView final : public IEditorModeDrawing
         Leave
     };
     void ShowAlert(AlertContent content, AlertPurpose purpose);
-    void ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::string detail);
+    void ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::wstring detail);
     void ConfirmLeave();
     bool UpdateAlert(const PhantomCore::InputState &input);
     // The list window (EditorListWindow.cpp), opened by a mode's request (IEditorContext::EditList). While it is open
@@ -347,7 +353,7 @@ class EditorView final : public IEditorModeDrawing
     AlertPurpose alertPurpose_{};
     std::optional<UiListDialog> list_; // On `canvas`, from Initialize until Shutdown.
     // The open list's apply (EditorListRequest); empty while the window is closed.
-    std::function<std::optional<EditError>(std::vector<EditableListRow>)> applyList_;
+    std::function<std::optional<EditorMessage>(std::vector<EditableListRow>)> applyList_;
     EditorShell shell_;
     EditorTextFields fields_;
     // The node the fields live under (above the surface), owned by `canvas`; Shutdown clears it.
@@ -374,6 +380,8 @@ class EditorView final : public IEditorModeDrawing
     // of each content build; Areas hands them to every caller of that build.
     std::optional<std::filesystem::path> buildBackground_, buildMusicMetadata_; // Areas().background, musicMetadata
     bool buildFailed_{};
+    // Why this build fails, from a drawing call (FailBuild) or a chart query that threw; reset as each build begins.
+    std::optional<EditorMessage> buildFailure_;
     bool leaveRequested_{};
     bool findOpen_{};
     struct FindDraft

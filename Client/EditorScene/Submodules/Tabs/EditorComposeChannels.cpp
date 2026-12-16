@@ -71,11 +71,16 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
     Box(graph, {1, 1, 1, .72F});
     const auto &timeline = state_->Document().Timeline();
     const int division = state_->Score().division;
-    const auto first = MeasureNearTime(timeline, axis.TimeAt(ruler.x).count() / 1000.0);
-    const auto last = MeasureNearTime(timeline, axis.TimeAt(right).count() / 1000.0);
+    std::int64_t first{}, last{};
+    if (auto refused = Assign(first, MeasureNearTime(timeline, axis.TimeAt(ruler.x).count() / 1000.0)))
+        return view_.FailBuild(std::move(*refused));
+    if (auto refused = Assign(last, MeasureNearTime(timeline, axis.TimeAt(right).count() / 1000.0)))
+        return view_.FailBuild(std::move(*refused));
     for (auto m = std::max<std::int64_t>(0, first - 1); m <= std::min(last + 1, MaximumMeasureCount - 1); ++m)
     {
-        const auto span = timeline.MeasureSpan(m);
+        MusicalTimeline::MeasureTimeSpan span;
+        if (auto refused = Assign(span, timeline.TryMeasureSpan(m)))
+            return view_.FailBuild(std::move(*refused));
         if (span.end <= span.begin)
             continue;
         const int count = static_cast<int>(
@@ -86,6 +91,8 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
             const MusicalPosition p{m, {i, division * 4}};
             if (!timeline.IsPositionActive(p))
                 continue;
+            if (auto refused = EditorMessage::From(timeline.CheckPosition(p)))
+                return view_.FailBuild(std::move(*refused));
             const float x = axis.X(timeline.Compile(p));
             if (x < ruler.x || x > right || x - lastX < 3)
                 continue;
