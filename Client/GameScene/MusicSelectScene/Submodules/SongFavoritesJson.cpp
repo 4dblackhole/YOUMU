@@ -1,162 +1,77 @@
 #include "SongFavoritesJson.h"
 #include "Catalog/ChartHash.h"
+#include "JsonReader.h"
 #include <Windows.h>
-#include <algorithm>
-#include <charconv>
 #include <limits>
-#include <stdexcept>
+#include <set>
 
 namespace
 {
-    constexpr std::wstring_view CollectionFormat = L"YOUMU collection";
+    constexpr std::string_view CollectionFormat = "YOUMU collection";
+    constexpr std::string_view ByteOrderMark = "\xEF\xBB\xBF";
+    constexpr std::uint64_t FormatVersion = 1;
 
-    [[noreturn]] void Invalid() { throw std::invalid_argument("Invalid or unsupported collection file."); }
-    // The value of one hexadecimal digit, or 16 when the character is not one.
-    unsigned HexDigitValue(const wchar_t ch)
+    std::optional<std::wstring> Wide(const std::string_view text)
     {
-        if (ch >= L'0' && ch <= L'9') return ch - L'0';
-        if (ch >= L'a' && ch <= L'f') return ch - L'a' + 10;
-        if (ch >= L'A' && ch <= L'F') return ch - L'A' + 10;
-        return 16;
-    }
-    std::wstring Wide(std::string_view text)
-    {
-        if (text.empty()) return {};
-        if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) Invalid();
+        if (text.empty()) return std::wstring{};
+        if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) return std::nullopt;
         const auto size = static_cast<int>(text.size());
         const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), size, nullptr, 0);
-        if (count == 0) Invalid();
+        if (count == 0) return std::nullopt;
         std::wstring result(static_cast<std::size_t>(count), L'\0');
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), size, result.data(), count)) Invalid();
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), size, result.data(), count)) return std::nullopt;
         return result;
     }
-    std::string Utf8(std::wstring_view text)
+    // Strict: a lone surrogate cannot be written.
+    std::optional<std::string> Utf8(const std::wstring_view text)
     {
-        if (text.empty()) return {};
-        if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) Invalid();
+        if (text.empty()) return std::string{};
+        if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) return std::nullopt;
         const auto size = static_cast<int>(text.size());
         const int count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), size, nullptr, 0, nullptr, nullptr);
-        if (count == 0) Invalid();
+        if (count == 0) return std::nullopt;
         std::string result(static_cast<std::size_t>(count), '\0');
-        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), size, result.data(), count, nullptr, nullptr)) Invalid();
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), size, result.data(), count, nullptr, nullptr))
+            return std::nullopt;
         return result;
     }
-    std::string LowerHash(std::wstring_view text)
+    // The chart hash in lowercase, or nothing when the text is not one.
+    std::optional<std::string> LowerHash(const std::string_view text)
     {
         std::string hash;
-        for (const wchar_t ch : text)
+        for (const char ch : text)
         {
-            if (ch > 127) Invalid();
-            hash.push_back(static_cast<char>(ch >= L'A' && ch <= L'F' ? ch - L'A' + L'a' : ch));
+            if (static_cast<unsigned char>(ch) > 127) return std::nullopt;
+            hash.push_back(static_cast<char>(ch >= 'A' && ch <= 'F' ? ch - 'A' + 'a' : ch));
         }
-        if (!IsChartHash(hash)) Invalid();
+        if (!IsChartHash(hash)) return std::nullopt;
         return hash;
     }
-    // Fixed schema reader: objects are order-independent, with duplicate/unknown
-    // members rejected. Invalid files are preserved rather than partially loaded.
-    class Reader
+    // Collection files may start with a UTF-8 byte order mark.
+    JsonReader CollectionReader(std::string_view source)
     {
-      public:
-        explicit Reader(std::string_view source)
-        {
-            if (source.starts_with("\xEF\xBB\xBF")) source.remove_prefix(3);
-            source_ = Wide(source);
-        }
-        static void Field(unsigned &fields, unsigned bit)
-        {
-            if (fields & bit) Invalid();
-            fields |= bit;
-        }
-        void End()
-        {
-            Space();
-            if (cursor_ != source_.size()) Invalid();
-        }
-        template<class Function> void Object(Function member)
-        {
-            Expect(L'{');
-            if (Take(L'}')) return;
-            do { const auto key = String(); Expect(L':'); member(key); } while (Take(L','));
-            Expect(L'}');
-        }
-        template<class Function> void Array(Function element)
-        {
-            Expect(L'[');
-            if (Take(L']')) return;
-            do { element(); } while (Take(L','));
-            Expect(L']');
-        }
-        std::uint64_t Number()
-        {
-            Space();
-            std::string digits;
-            while (cursor_ < source_.size() && source_[cursor_] >= L'0' && source_[cursor_] <= L'9')
-                digits.push_back(static_cast<char>(source_[cursor_++]));
-            if (digits.empty() || (digits.size() > 1 && digits.front() == '0')) Invalid();
-            std::uint64_t value{};
-            const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-            if (parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size()) Invalid();
-            return value;
-        }
-        std::wstring String()
-        {
-            Expect(L'"');
-            std::wstring result;
-            while (cursor_ < source_.size())
-            {
-                auto ch = source_[cursor_++];
-                if (ch == L'"') { static_cast<void>(Utf8(result)); return result; }
-                if (ch < 32) Invalid();
-                if (ch == L'\\')
-                {
-                    if (cursor_ == source_.size()) Invalid();
-                    ch = source_[cursor_++];
-                    switch (ch)
-                    {
-                    case L'"': case L'\\': case L'/': break;
-                    case L'b': ch = L'\b'; break; case L'f': ch = L'\f'; break;
-                    case L'n': ch = L'\n'; break; case L'r': ch = L'\r'; break; case L't': ch = L'\t'; break;
-                    case L'u': ch = Hex(); break;
-                    default: Invalid();
-                    }
-                }
-                result.push_back(ch);
-            }
-            Invalid();
-        }
-
-      private:
-        void Space()
-        {
-            while (cursor_ < source_.size() && std::wstring_view{L" \t\r\n"}.find(source_[cursor_]) != std::wstring_view::npos) ++cursor_;
-        }
-        bool Take(wchar_t character)
-        {
-            Space();
-            if (cursor_ < source_.size() && source_[cursor_] == character) { ++cursor_; return true; }
-            return false;
-        }
-        void Expect(wchar_t character) { if (!Take(character)) Invalid(); }
-        wchar_t Hex()
-        {
-            unsigned value{};
-            for (unsigned i = 0; i < 4; ++i)
-            {
-                if (cursor_ == source_.size()) Invalid();
-                const unsigned digit = HexDigitValue(source_[cursor_++]);
-                if (digit == 16) Invalid();
-                value = value * 16 + digit;
-            }
-            return static_cast<wchar_t>(value);
-        }
-        std::wstring source_;
-        std::size_t cursor_{};
-    };
-    std::string Quote(std::wstring_view text)
+        if (source.starts_with(ByteOrderMark)) source.remove_prefix(ByteOrderMark.size());
+        return JsonReader(source);
+    }
+    std::wstring WideString(JsonReader &in)
+    {
+        auto text = Wide(in.String());
+        if (!text) in.Fail();
+        return text ? std::move(*text) : std::wstring{};
+    }
+    // A collection name read from a file; a name the game would refuse means a damaged file.
+    std::wstring FolderName(JsonReader &in)
+    {
+        auto checked = SongFavoritesValues::CheckFolderName(WideString(in));
+        auto *name = std::get_if<std::wstring>(&checked);
+        if (!name) in.Fail();
+        return name ? std::move(*name) : std::wstring{};
+    }
+    std::string Quote(const std::string_view utf8)
     {
         std::string result{"\""};
         constexpr char hex[] = "0123456789abcdef";
-        for (const unsigned char ch : Utf8(text))
+        for (const unsigned char ch : utf8)
         {
             if (ch == '"' || ch == '\\') { result.push_back('\\'); result.push_back(static_cast<char>(ch)); }
             else if (ch < 32) { result += "\\u00"; result.push_back(hex[ch >> 4]); result.push_back(hex[ch & 15]); }
@@ -164,64 +79,77 @@ namespace
         }
         return result + '"';
     }
-    std::pair<std::string, SongCollectionChart> ReadChart(Reader &in)
+    std::pair<std::string, SongCollectionChart> ReadChart(JsonReader &in)
     {
         std::string hash;
         SongCollectionChart label;
-        unsigned fields{};
-        in.Object([&](const std::wstring &key)
+        in.Object([&](const std::string &key)
         {
-            if (key == L"sha256") { Reader::Field(fields, 1); hash = LowerHash(in.String()); }
-            else if (key == L"title") { Reader::Field(fields, 2); label.title = in.String(); }
-            else if (key == L"artist") { Reader::Field(fields, 4); label.artist = in.String(); }
-            else if (key == L"pattern") { Reader::Field(fields, 8); label.pattern = in.String(); }
-            else Invalid();
+            if (key == "sha256")
+            {
+                auto lower = LowerHash(in.String());
+                if (!lower) in.Fail();
+                hash = lower.value_or(std::string{});
+            }
+            else if (key == "title") label.title = WideString(in);
+            else if (key == "artist") label.artist = WideString(in);
+            else if (key == "pattern") label.pattern = WideString(in);
+            else in.Fail();
         });
-        if ((fields & 1) == 0) Invalid();
+        if (hash.empty()) in.Fail();
         return {std::move(hash), std::move(label)};
     }
+    // Members of a file that must all be there, one bit each; the reader already refused one given twice.
+    constexpr unsigned FormatMember = 1, VersionMember = 2, NameMember = 4, ChartsMember = 8;
+    constexpr unsigned AllCollectionMembers = FormatMember | VersionMember | NameMember | ChartsMember;
+    constexpr unsigned LegacyVersion = 1, LegacyNextId = 2, LegacyFolders = 4;
+    constexpr unsigned AllLegacyMembers = LegacyVersion | LegacyNextId | LegacyFolders;
+    constexpr unsigned LegacyFolderId = 1, LegacyFolderName = 2, LegacyFolderPatterns = 4;
+    constexpr unsigned AllLegacyFolderMembers = LegacyFolderId | LegacyFolderName | LegacyFolderPatterns;
 } // namespace
 
-void ValidateSongCollection(const SongFavoriteFolder &collection)
+bool IsValidSongCollection(const SongFavoriteFolder &collection)
 {
-    if (SongFavoritesValues::FolderName(collection.name) != collection.name) Invalid();
-    static_cast<void>(Utf8(collection.name));
+    const auto checked = SongFavoritesValues::CheckFolderName(collection.name);
+    const auto *name = std::get_if<std::wstring>(&checked);
+    if (!name || *name != collection.name || !Utf8(collection.name)) return false;
     for (const auto &[hash, label] : collection.charts)
     {
-        if (!IsChartHash(hash) || LowerHash(Wide(hash)) != hash) Invalid();
+        if (LowerHash(hash) != hash) return false;
         for (const auto *text : {&label.title, &label.artist, &label.pattern})
-            static_cast<void>(Utf8(*text));
+            if (!Utf8(*text)) return false;
     }
+    return true;
 }
 
-void ValidateSongFavorites(const SongFavoritesValues &values)
+bool AreValidSongFavorites(const SongFavoritesValues &values)
 {
-    if (values.nextId == 0) Invalid();
+    if (values.nextId == 0) return false;
     std::set<std::uint64_t> ids;
     for (std::size_t i = 0; i < values.folders.size(); ++i)
     {
         const auto &folder = values.folders[i];
-        if (folder.id == 0 || folder.id >= values.nextId) Invalid();
-        if (!ids.insert(folder.id).second) Invalid();
-        ValidateSongCollection(folder);
+        if (folder.id == 0 || folder.id >= values.nextId) return false;
+        if (!ids.insert(folder.id).second || !IsValidSongCollection(folder)) return false;
         for (std::size_t j = 0; j < i; ++j)
-            if (SongFavoritesValues::SameName(values.folders[j].name, folder.name)) Invalid();
+            if (SongFavoritesValues::SameName(values.folders[j].name, folder.name)) return false;
     }
+    return true;
 }
 
-SongFavoriteFolder ReadSongCollectionJson(std::string_view source)
+std::optional<SongFavoriteFolder> ReadSongCollectionJson(const std::string_view source)
 {
-    Reader in{source};
+    auto in = CollectionReader(source);
     SongFavoriteFolder collection;
-    unsigned fields{};
-    in.Object([&](const std::wstring &key)
+    unsigned members{};
+    in.Object([&](const std::string &key)
     {
-        if (key == L"format") { Reader::Field(fields, 1); if (in.String() != CollectionFormat) Invalid(); }
-        else if (key == L"version") { Reader::Field(fields, 2); if (in.Number() != 1) Invalid(); }
-        else if (key == L"name") { Reader::Field(fields, 4); collection.name = SongFavoritesValues::FolderName(in.String()); }
-        else if (key == L"charts")
+        if (key == "format") { members |= FormatMember; if (in.String() != CollectionFormat) in.Fail(); }
+        else if (key == "version") { members |= VersionMember; if (in.Unsigned() != FormatVersion) in.Fail(); }
+        else if (key == "name") { members |= NameMember; collection.name = FolderName(in); }
+        else if (key == "charts")
         {
-            Reader::Field(fields, 8);
+            members |= ChartsMember;
             in.Array([&]
             {
                 auto [hash, label] = ReadChart(in);
@@ -230,19 +158,20 @@ SongFavoriteFolder ReadSongCollectionJson(std::string_view source)
                 if (kept == SongCollectionChart{}) kept = std::move(label);
             });
         }
-        else Invalid();
+        else in.Fail();
     });
     in.End();
-    if (fields != 15) Invalid();
-    ValidateSongCollection(collection);
+    if (in.Failed() || members != AllCollectionMembers || !IsValidSongCollection(collection)) return std::nullopt;
     return collection;
 }
 
-std::string WriteSongCollectionJson(const SongFavoriteFolder &collection)
+std::optional<std::string> WriteSongCollectionJson(const SongFavoriteFolder &collection)
 {
-    ValidateSongCollection(collection);
+    if (!IsValidSongCollection(collection)) return std::nullopt;
+    // Every text converts: the collection is valid.
+    const auto quoted = [](const std::wstring &text) { return Quote(Utf8(text).value_or(std::string{})); };
     std::string result = "{\n  \"format\": " + Quote(CollectionFormat) + ",\n  \"version\": 1,\n  \"name\": " +
-                         Quote(collection.name) + ",\n  \"charts\": [";
+                         quoted(collection.name) + ",\n  \"charts\": [";
     bool first = true;
     for (const auto &[hash, label] : collection.charts)
     {
@@ -251,46 +180,46 @@ std::string WriteSongCollectionJson(const SongFavoriteFolder &collection)
         result += "    {\"sha256\": \"" + hash + "\"";
         for (const auto &[key, text] : {std::pair{"title", &label.title}, std::pair{"artist", &label.artist},
                                         std::pair{"pattern", &label.pattern}})
-            if (!text->empty()) result += std::string(", \"") + key + "\": " + Quote(*text);
+            if (!text->empty()) result += std::string(", \"") + key + "\": " + quoted(*text);
         result += "}";
     }
     return result + (first ? "]\n}\n" : "\n  ]\n}\n");
 }
 
-std::vector<LegacyFavoriteFolder> ReadLegacyFavoritesJson(std::string_view source)
+std::optional<std::vector<LegacyFavoriteFolder>> ReadLegacyFavoritesJson(const std::string_view source)
 {
-    Reader in{source};
+    auto in = CollectionReader(source);
     std::vector<LegacyFavoriteFolder> folders;
-    unsigned fields{};
-    in.Object([&](const std::wstring &key)
+    unsigned members{};
+    in.Object([&](const std::string &key)
     {
-        if (key == L"version") { Reader::Field(fields, 1); if (in.Number() != 1) Invalid(); }
-        else if (key == L"nextId") { Reader::Field(fields, 2); static_cast<void>(in.Number()); }
-        else if (key == L"folders")
+        if (key == "version") { members |= LegacyVersion; if (in.Unsigned() != FormatVersion) in.Fail(); }
+        else if (key == "nextId") { members |= LegacyNextId; static_cast<void>(in.Unsigned()); }
+        else if (key == "folders")
         {
-            Reader::Field(fields, 4);
+            members |= LegacyFolders;
             in.Array([&]
             {
                 LegacyFavoriteFolder folder;
-                unsigned folderFields{};
-                in.Object([&](const std::wstring &member)
+                unsigned folderMembers{};
+                in.Object([&](const std::string &member)
                 {
-                    if (member == L"id") { Reader::Field(folderFields, 1); static_cast<void>(in.Number()); }
-                    else if (member == L"name") { Reader::Field(folderFields, 2); folder.name = SongFavoritesValues::FolderName(in.String()); }
-                    else if (member == L"patterns")
+                    if (member == "id") { folderMembers |= LegacyFolderId; static_cast<void>(in.Unsigned()); }
+                    else if (member == "name") { folderMembers |= LegacyFolderName; folder.name = FolderName(in); }
+                    else if (member == "patterns")
                     {
-                        Reader::Field(folderFields, 4);
-                        in.Array([&] { folder.patternPaths.push_back(Utf8(in.String())); });
+                        folderMembers |= LegacyFolderPatterns;
+                        in.Array([&] { folder.patternPaths.push_back(in.String()); });
                     }
-                    else Invalid();
+                    else in.Fail();
                 });
-                if (folderFields != 7) Invalid();
+                if (folderMembers != AllLegacyFolderMembers) in.Fail();
                 folders.push_back(std::move(folder));
             });
         }
-        else Invalid();
+        else in.Fail();
     });
     in.End();
-    if (fields != 7) Invalid();
+    if (in.Failed() || members != AllLegacyMembers) return std::nullopt;
     return folders;
 }

@@ -2099,11 +2099,20 @@ namespace
                 click("Favorites.Folder.1");
                 click("Favorites.Folder.1");
                 click("Favorites.Export");
-                Check(suggested == L"Folder 1.json" && SongFavorites::ReadCollectionFile(shared).charts.contains(key),
+                auto exported = SongFavorites::ReadCollectionFile(shared);
+                auto *received = std::get_if<SongFavoriteFolder>(&exported);
+                Check(suggested == L"Folder 1.json" && received != nullptr && received->charts.contains(key),
                       "Export saves the selected collection under its name.");
-                auto received = SongFavorites::ReadCollectionFile(shared);
-                received.name = L"Shared";
-                SongFavorites::WriteCollectionFile(shared, received);
+                received->name = L"Shared";
+                Check(!SongFavorites::WriteCollectionFile(shared, *received), "The shared file is written.");
+                // A damaged file is refused with its reason and adds nothing; the good file then imports.
+                std::ofstream(shared, std::ios::binary) << "{\"format\":";
+                click("Favorites.Import");
+                const auto refused = std::wstring(Find(canvas->Root(), "Favorites.Status")->GetComponent<TextVisualComponent>()->Text());
+                Check(refused.find(L"Invalid or unsupported collection file.") != std::wstring::npos &&
+                          !Find(canvas->Root(), "Favorites.Folder.13"),
+                      "A damaged collection file is refused with its reason.");
+                Check(!SongFavorites::WriteCollectionFile(shared, *received), "The shared file is written again.");
                 click("Favorites.Import");
                 const auto status = std::wstring(Find(canvas->Root(), "Favorites.Status")->GetComponent<TextVisualComponent>()->Text());
                 Check(status.starts_with(L"Imported: Shared") && Find(canvas->Root(), "Favorites.Folder.13"),
