@@ -2,6 +2,7 @@
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/SkinVisualComponent.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <cmath>
 
@@ -75,7 +76,7 @@ void OptionsPanel::CreateSections()
         categories_[i]->Create();
         const float end = layoutCursor_ + SectionPaddingBottom;
         if (std::abs(end - (sections_[i].top + sections_[i].height)) > 0.5F)
-            throw std::logic_error("Options section fields must match the section layout."); // style-allow(throw): a layout table that does not match its fields is a bug in the table, not user data.
+            FailContract("Options section fields must match the section layout."); // a table that does not match its fields
     }
     UpdateContentLayout();
 }

@@ -4371,6 +4371,13 @@ namespace
         void Initialize(const EngineServices &services) override
         {
             visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            // Song select is a route to return to; the logo stub is where the run stands until Esc asks for it.
+            scenes_.Initialize(services);
+            Check(scenes_.RegisterScene<SongSelectStub>(std::string(LobbySceneId), SceneRetention::KeepAlive),
+                  "Register the song select stub.");
+            Check(scenes_.RegisterScene<SongSelectStub>(std::string(LogoSceneId), SceneRetention::KeepAlive),
+                  "Register the logo stub.");
+            Check(scenes_.Start(LogoSceneId), "The logo stub starts.");
             GameplayLaunchStore store;
             store.Set({"youmu no such chart.ymp", {}, "unused.mp3", "Taiko"});
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
@@ -4386,18 +4393,13 @@ namespace
             visuals_.Update(context.deltaSeconds);
             if (Shows("youmu no such chart.ymp") && ++shownFrames_ >= 3)
             {
-                // Shown and still running: the same frame again with Esc asks for song select, which this fixture's
-                // empty SceneManager refuses, so the request is seen as its error.
+                // Shown and still running: the same frame again with Esc asks for song select, and the manager
+                // moves there once the frame ends.
                 InputState escape;
                 InputStateTestAccess::Press(escape, VK_ESCAPE, context.audio.CaptureClockSnapshot().performanceCounterTicks);
-                try
-                {
-                    scene_->Update(UpdateContext{context.deltaSeconds, context.totalSeconds, context.updateIndex, escape, context.audio, context.performance}, scenes_);
-                }
-                catch (const std::runtime_error &error)
-                {
-                    verified_ = std::string_view{error.what()}.find("song select") != std::string_view::npos;
-                }
+                scene_->Update(UpdateContext{context.deltaSeconds, context.totalSeconds, context.updateIndex, escape, context.audio, context.performance}, scenes_);
+                static_cast<void>(scenes_.Update(context));
+                verified_ = scenes_.CurrentSceneId() == LobbySceneId;
                 return false;
             }
             return true;
@@ -4418,6 +4420,7 @@ namespace
             if (scene_)
                 scene_->Shutdown();
             scene_.reset();
+            scenes_.Shutdown();
             playback_.StopAll();
             visuals_.Shutdown();
         }

@@ -4,11 +4,11 @@
 #include "Texts/Utf8Text.h"
 #include "Presentation/AccuracyText.h"
 #include "Presentation/DisplayText.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -123,7 +123,7 @@ void TaikoResultView::BuildJudgements(Visual2DNode &root)
     // The result names its judgements in its own order; one marker colour each.
     const auto judgements = result_.JudgementCounts();
     if (judgements.size() != Markers.size())
-        throw std::logic_error("Taiko result judgements must match the judgement markers.");
+        FailContract("Taiko result judgements must match the judgement markers.");
     // Two columns of four: MAX..GOOD on the left, BAD..POOR on the right.
     constexpr float top = 346, rowHeight = 32, columnWidth = 160, columnStep = 180;
     constexpr float slant = -14.0F * std::numbers::pi_v<float> / 180.0F;

@@ -5,11 +5,11 @@
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
-#include <stdexcept>
 #include <utility>
 #include <Windows.h>
 
@@ -152,7 +152,7 @@ void UiAlert::MakeButtons()
 void UiAlert::Show(AlertContent content)
 {
     if (content.buttons.empty())
-        throw std::invalid_argument("An alert needs at least one button."); // style-allow(throw): a mistake in the code that shows the alert, not user data.
+        FailContract("An alert needs at least one button.");
     // Open lists, menus and hints close; a dialog open below stays there, under the alert.
     canvas_->Overlays().CloseTier(OverlayTier::Popup);
     canvas_->Overlays().CloseTier(OverlayTier::Hint);

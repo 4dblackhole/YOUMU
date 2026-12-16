@@ -1,7 +1,7 @@
 #include "GameplaySessionFactory.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Taiko/TaikoMode.h"
-#include <stdexcept>
+#include "Contract/ContractFailure.h"
 namespace
 {
     void AddPatternNote(PatternDocument &pattern, const std::int64_t measure,
@@ -83,7 +83,7 @@ std::unique_ptr<PlaySession> GameplaySessionFactory::CreateDemoSession()
     ModeLoadResult result = mode.CreateSession(pattern);
     if (!result.Succeeded())
     {
-        throw std::runtime_error("Failed to create the Taiko demo session.");
+        FailContract("Failed to create the Taiko demo session.");
     }
     return std::move(result.session);
 }
@@ -119,7 +119,7 @@ std::unique_ptr<PlaySession> GameplaySessionFactory::CreateLongNoteDebugSession(
     ModeLoadResult result = mode.CreateSession(pattern);
     if (!result.Succeeded())
     {
-        throw std::runtime_error("Failed to create the built-in long-note debug session.");
+        FailContract("Failed to create the built-in long-note debug session.");
     }
     return std::move(result.session);
 }
