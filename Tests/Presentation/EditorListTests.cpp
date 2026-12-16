@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 #include <Windows.h>
+#include "../ChartFixtures.h"
 
 using namespace PhantomCore;
 
@@ -113,7 +114,7 @@ namespace
         [[nodiscard]] std::unique_ptr<Screen> Open(PatternDocument pattern) const
         {
             auto state = std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"),
-                                                           std::make_unique<ChartEditor>(std::move(pattern)));
+                                                           MakeEditorPtr(std::move(pattern)));
             state->Initialize();
             return std::make_unique<Screen>(services, texts, std::move(state), skin, theme);
         }

@@ -43,6 +43,7 @@
 #include <string>
 #include <variant>
 #include "../TestFailureReporting.h"
+#include "../ChartFixtures.h"
 
 using namespace PhantomCore;
 
@@ -502,7 +503,7 @@ namespace
         constexpr double MeasureMilliseconds = 2000; // 4/4 at 120 BPM.
         PatternDocument pattern;
         pattern.baseBpm = 120;
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         Check(!state.HasMusic() && state.TimelineRangeMilliseconds().second == MeasureMilliseconds,
               "A chart without notes or music offers its first measure.");
         const auto endAfterNote = [&](const MusicalPosition position) {
@@ -2554,7 +2555,7 @@ int main(int argc, char** argv)
         SkinSetSelection skin{assets};
         // On the heap: main's stack is near its limit (Debug borrow checks make the workspace larger).
         const auto rangeOwner =
-            std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         EditorWorkspace &range = *rangeOwner;
         Accept(range.AddNote({0, {}}, 1));
         Accept(range.AddNote({1, {}}, 2));

@@ -149,21 +149,20 @@ namespace
                 contentHash = TryChartFileHash(path);
                 if (parsed.Succeeded() && countNotes)
                     noteCount = countNotes(parsed.document);
-                if (parsed.Succeeded())
-                    try
+                // A parsed pattern has dropped the lines its timeline cannot time, so this succeeds; without a timeline
+                // the entry stays, without its BPM summary.
+                const auto built = parsed.Succeeded() ? std::optional{MusicalTimeline::TryCreate(parsed.document, {})}
+                                                      : std::nullopt;
+                const auto *timeline = built ? std::get_if<MusicalTimeline>(&*built) : nullptr;
+                if (timeline != nullptr)
+                {
+                    bpmRange = timeline->BpmRange();
+                    if (const auto times = ChartNoteTimes(*timeline, parsed.document))
                     {
-                        const MusicalTimeline timeline(parsed.document, {});
-                        bpmRange = timeline.BpmRange();
-                        if (const auto times = ChartNoteTimes(timeline, parsed.document))
-                        {
-                            chartLength = std::chrono::duration<double>(times->second - times->first).count();
-                            chartEnd = std::max(0.0, std::chrono::duration<double>(times->second).count());
-                        }
+                        chartLength = std::chrono::duration<double>(times->second - times->first).count();
+                        chartEnd = std::max(0.0, std::chrono::duration<double>(times->second).count());
                     }
-                    catch (const std::exception &)
-                    {
-                        // Keep the parsed entry available when only its BPM summary fails.
-                    }
+                }
                 if (metadataOnly)
                 {
                     decltype(parsed.document.notes){}.swap(parsed.document.notes);

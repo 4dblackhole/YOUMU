@@ -98,5 +98,16 @@ std::optional<EditError> CheckEffectPositions(const EffectDocument &document, co
         if (!valid(change.position))
             return EditError{"Hit sound change starts outside its measure."};
     }
+    // Each position is compiled on its own, so each must compute exactly with the pattern's fractions.
+    for (const auto &command : document.commands)
+    {
+        if (auto error = timeline.CheckPosition(command.position))
+            return error;
+        if (auto error = command.endPosition ? timeline.CheckPosition(*command.endPosition) : std::nullopt)
+            return error;
+    }
+    for (const auto &change : document.hitSoundChanges)
+        if (auto error = timeline.CheckPosition(change.position))
+            return error;
     return std::nullopt;
 }

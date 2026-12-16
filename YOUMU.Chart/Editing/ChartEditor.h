@@ -18,9 +18,8 @@
 class ChartEditor final : public IEditorDocument
 {
   public:
-    // Throws std::invalid_argument with the EditError of a document that breaks a rule (loading a file).
-    ChartEditor(PatternDocument pattern, EffectDocument effects = {}, RhythmDuration runtimeOffset = {});
-    // The same construction for a document the user is editing, where a broken rule is an expected value.
+    // The editor of a document, or the first rule the document breaks. A file the user wrote or an edit may break
+    // one, so this is a value.
     [[nodiscard]] static std::variant<ChartEditor, EditError> TryCreate(PatternDocument pattern,
                                                                         EffectDocument effects = {},
                                                                         RhythmDuration runtimeOffset = {});
@@ -100,7 +99,8 @@ class ChartEditor final : public IEditorDocument
     struct Unchecked
     {
     };
-    ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset);
+    ChartEditor(Unchecked, PatternDocument pattern, EffectDocument effects, RhythmDuration runtimeOffset,
+                MusicalTimeline timeline);
     [[nodiscard]] std::optional<EditError> Finish();
     struct HistoryState
     {

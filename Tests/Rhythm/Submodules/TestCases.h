@@ -94,6 +94,8 @@ namespace tests
     void TestNoteSpeedFaultDiagnostic();
     void TestEffectKinds();
     void TestEffectValidationConsistency();
+    void TestUntimeableLinesAreIgnored();
+    void TestEditorRefusesUntimeablePositions();
     void TestYmeLineDiagnostics();
     void TestScrollAutomationFailures();
     void TestInterpolationOperators();

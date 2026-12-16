@@ -113,6 +113,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestNoteSpeedFaultDiagnostic", TestNoteSpeedFaultDiagnostic},
         {"TestEffectKinds", TestEffectKinds},
         {"TestEffectValidationConsistency", TestEffectValidationConsistency},
+        {"TestUntimeableLinesAreIgnored", TestUntimeableLinesAreIgnored},
+        {"TestEditorRefusesUntimeablePositions", TestEditorRefusesUntimeablePositions},
         {"TestYmeLineDiagnostics", TestYmeLineDiagnostics},
         {"TestScrollAutomationFailures", TestScrollAutomationFailures},
         {"TestInterpolationOperators", TestInterpolationOperators},

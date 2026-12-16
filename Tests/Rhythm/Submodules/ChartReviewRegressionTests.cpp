@@ -1,6 +1,7 @@
 #include "TestSupport.h"
 #include <Windows.h>
 #include <limits>
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -38,7 +39,7 @@ namespace tests
         TemporaryDirectory folder("chart-save-recovery");
         PatternDocument pattern;
         pattern.sourcePath = folder.Path() / L"한글 악보.ymp";
-        ChartEditor editor(pattern);
+        auto editor = MakeEditor(pattern);
         RequireEdit(editor.AddNote({0, {}}, 1));
         RequireSaved(editor.Save());
         const auto effectPath = editor.Effects().sourcePath;
@@ -49,15 +50,10 @@ namespace tests
         {
             bool rejected = false;
             {
+                // A file another program holds is an expected failure: Save returns it.
                 RenameLock lock(lockedPath);
-                try
-                {
-                    RequireSaved(editor.Save());
-                }
-                catch (const std::filesystem::filesystem_error &)
-                {
-                    rejected = true;
-                }
+                const auto refusal = editor.Save();
+                rejected = refusal && refusal->message.starts_with("Could not replace the chart files: ");
             }
             Require(rejected && editor.Dirty() && editor.Revision() == revision,
                     "Failed installation must preserve dirty state and revision.");
@@ -90,16 +86,9 @@ namespace tests
         pattern = editor.Pattern();
         pattern.effectFile = pattern.sourcePath.filename();
         RequireEdit(editor.Replace(pattern, editor.Effects()));
-        refused = false;
-        try
-        {
-            RequireSaved(editor.Save());
-        }
-        catch (const std::invalid_argument &)
-        {
-            refused = true;
-        }
-        Require(refused && ChartParser{}.ParsePatternFile(pattern.sourcePath).Succeeded(),
+        const auto aliased = editor.Save();
+        Require(aliased && aliased->message == "YMP, YME and their recovery files must have distinct save paths." &&
+                    ChartParser{}.ParsePatternFile(pattern.sourcePath).Succeeded(),
                 "YMP/YME aliasing must not overwrite the score.");
     }
 
@@ -118,12 +107,12 @@ namespace tests
         const auto check = [](const PatternDocument &pattern)
         {
             const auto original = ReadFile(pattern.sourcePath);
-            ChartEditor editor(pattern);
+            auto editor = MakeEditor(pattern);
             RequireEdit(editor.AddNote({0, {}}, 1));
             const auto revision = editor.Revision();
-            bool refused = false;
-            try { RequireSaved(editor.Save()); }
-            catch (const std::invalid_argument &) { refused = true; }
+            const auto refusal = editor.Save();
+            const bool refused =
+                refusal && refusal->message == "YMP, YME and their recovery files must have distinct save paths.";
             Require(refused && editor.Dirty() && editor.Revision() == revision,
                     "Save-path aliases must be rejected before changing files, dirty state or document.");
             Require(ReadFile(pattern.sourcePath) == original && editor.Pattern().notes.size() == 1,
@@ -202,27 +191,28 @@ namespace tests
         std::string text = "[Pattern]\n";
         for (std::int64_t i = 1; i < MaximumMeasureCount; ++i)
             text += "--\n";
-        Require(parser.ParsePattern(text + "0/1,1,0\n").Succeeded() &&
-                    !parser.ParsePattern(text + "--\n0/1,1,0\n").Succeeded(),
-                "YMP implicit measures must accept the last valid measure and reject overflow.");
+        const auto last = parser.ParsePattern(text + "0/1,1,0\n");
+        Require(last.Succeeded() && last.document.notes.size() == 1,
+                "YMP implicit measures must accept the last valid measure.");
+        // Past the limit the rest of the section is ignored with one Warning on the separator; the file still loads.
+        const auto over = parser.ParsePattern(text + "--\n0/1,1,0\n--\n0/1,1,0\n");
+        const bool warned = std::ranges::count_if(over.diagnostics, [](const Diagnostic &diagnostic) {
+                                const bool warning = diagnostic.severity == DiagnosticSeverity::Warning;
+                                return warning && diagnostic.location.line == MaximumMeasureCount + 1;
+                            }) == 1;
+        Require(over.Succeeded() && warned && over.document.notes.empty(),
+                "YMP lines past the measure limit must be ignored with a Warning on the separator.");
         PatternDocument huge;
         huge.notes.push_back({{std::numeric_limits<std::int64_t>::max(), {}}});
-        bool rejected = false;
-        try
-        {
-            MusicalTimeline timeline(huge);
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejected = true;
-        }
-        Require(rejected, "Programmatic documents must reject giant measures before reserve/arithmetic.");
+        const auto giantNote = MusicalTimeline::TryCreate(huge);
+        const auto *noteRejection = std::get_if<TimelineRejection>(&giantNote);
+        Require(noteRejection && noteRejection->error.message == "A note must use a measure in 0..99,999.",
+                "Programmatic documents must reject giant measures before reserve/arithmetic.");
         huge.notes.clear();
         huge.timing.push_back({{std::numeric_limits<std::int64_t>::max(), {}}, TimingDirectiveType::Bpm, 120});
-        rejected = false;
-        try { MusicalTimeline timeline(huge); }
-        catch (const std::invalid_argument &) { rejected = true; }
-        Require(rejected, "Programmatic timing must enforce the same limit before reserve.");
+        const auto giantDirective = MusicalTimeline::TryCreate(huge);
+        Require(std::holds_alternative<TimelineRejection>(giantDirective),
+                "Programmatic timing must enforce the same limit before reserve.");
         EffectDocument invalidEffect;
         EffectCommand command;
         command.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
@@ -242,7 +232,7 @@ namespace tests
 
     void TestChartPartialEdits()
     {
-        ChartEditor editor(PatternDocument{});
+        auto editor = MakeEditor(PatternDocument{});
         RequireEdit(editor.AddNote({1, {}}, 1));
         RequireEdit(editor.AddNote({2, {}}, 11, MusicalPosition{3, {}}));
         const auto sourceRevision = editor.AudioSourceRevision();

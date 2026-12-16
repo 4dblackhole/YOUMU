@@ -2,6 +2,7 @@
 
 #include <compare>
 #include <cstdint>
+#include <optional>
 
 class RationalNumber final
 {
@@ -25,6 +26,11 @@ public:
     [[nodiscard]] RationalNumber operator-(
         const RationalNumber& right) const;
     [[nodiscard]] RationalNumber operator*(Representation scalar) const;
+    // The same arithmetic as values: nothing where a 64-bit numerator or denominator would overflow. A chart a user
+    // wrote may hold such fractions; the operators above throw and are for operands already checked this way.
+    [[nodiscard]] std::optional<RationalNumber> TryAdd(const RationalNumber& right) const noexcept;
+    [[nodiscard]] std::optional<RationalNumber> TrySubtract(const RationalNumber& right) const noexcept;
+    [[nodiscard]] std::optional<RationalNumber> TryMultiply(Representation scalar) const noexcept;
 
     RationalNumber& operator+=(const RationalNumber& right);
     RationalNumber& operator-=(const RationalNumber& right);

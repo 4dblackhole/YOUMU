@@ -38,6 +38,7 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include "../ChartFixtures.h"
 
 using namespace PhantomCore;
 
@@ -74,7 +75,7 @@ namespace
         EditorView view;
 
         EditorUnderTest(const BuiltInAssets &assets, ScreenVisual2DManager &visuals, TextCatalog &texts, const UiTheme &theme)
-            : skin(assets), state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(Pattern())),
+            : skin(assets), state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(Pattern())),
               view(visuals, state, texts, skin, theme, workers)
         {
         }

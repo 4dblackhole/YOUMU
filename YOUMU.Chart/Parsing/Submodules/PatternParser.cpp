@@ -1,5 +1,6 @@
 #include "Parsing/Submodules/PatternTiming.h"
 #include <limits>
+#include <set>
 
 namespace
 {
@@ -9,7 +10,8 @@ namespace
 }
 
 // A `--` or `---` line ends the current measure of [Pattern] or [Time Signature]; `---` also starts a new
-// notation system. False when the chart would exceed its measure limit: parsing stops there.
+// notation system. False when the section would pass the measure limit: its later lines are ignored, with a Warning
+// on this line.
 [[nodiscard]] bool ParseMeasureSeparator(const std::string_view line, const std::string &section,
                                          std::int64_t &patternMeasure, std::int64_t &timingMeasure,
                                          const std::size_t lineNumber, ParseResult<PatternDocument> &result)
@@ -30,7 +32,9 @@ namespace
     if (*nextMeasure >= MaximumMeasureCount - 1)
     {
         AddDiagnostic(result.diagnostics, result.document.sourcePath, lineNumber,
-                      "A chart may contain at most 100,000 measures.");
+                      "A chart may contain at most 100,000 measures. The lines after this one in the section were "
+                      "ignored.",
+                      DiagnosticSeverity::Warning);
         return false;
     }
     ++*nextMeasure;
@@ -269,6 +273,7 @@ void FinishPattern(const std::optional<FirstMakerRomanized> &firstMakerRomanized
         AddDiagnostic(result.diagnostics, result.document.sourcePath, 1, "Base BPM must be greater than zero.");
     }
     RemoveOutOfMeasureEntries(result);
+    RemoveUntimeableEntries(result);
     std::ranges::sort(result.document.systemBreakMeasures);
     const auto duplicateBreaks = std::ranges::unique(result.document.systemBreakMeasures);
     result.document.systemBreakMeasures.erase(duplicateBreaks.begin(), duplicateBreaks.end());
@@ -294,6 +299,8 @@ ParseResult<PatternDocument> ChartParser::ParsePattern(const std::string_view ut
     std::int64_t patternMeasure = 0;
     std::size_t sourceOrder = 0;
     std::optional<FirstMakerRomanized> firstMakerRomanized;
+    // Sections that passed the measure limit; their later lines are ignored.
+    std::set<std::string, std::less<>> fullSections;
 
     for (const auto &[lineNumber, rawLine] : EnumerateLines(utf8))
     {
@@ -307,11 +314,15 @@ ParseResult<PatternDocument> ChartParser::ParsePattern(const std::string_view ut
             section = std::string(Trim(line.substr(1, line.size() - 2)));
             continue;
         }
+        if (fullSections.contains(section))
+        {
+            continue;
+        }
         if (line == "--" || line == "---")
         {
             if (!ParseMeasureSeparator(line, section, patternMeasure, timingMeasure, lineNumber, result))
             {
-                return result;
+                fullSections.insert(section);
             }
             continue;
         }
