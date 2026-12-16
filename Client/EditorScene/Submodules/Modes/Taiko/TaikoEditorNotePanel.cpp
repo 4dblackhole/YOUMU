@@ -5,6 +5,7 @@
 #include "Presentation/DisplayText.h"
 #include "Taiko/Submodules/TaikoNoteDefinition.h"
 #include "Taiko/Submodules/TaikoNoteOptions.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -295,7 +296,7 @@ void TaikoEditorNotePanel::ShowNote(const Lent &lent)
                                     std::pair{note_.endBeat, &Draft::endBeat}, std::pair{note_.hits, &Draft::hitCount},
                                     std::pair{note_.tick, &Draft::tickDivision},
                                     std::pair{note_.hitSound, &Draft::hitSound}})
-        form.SetText(id, Wide(draft.*value));
+        form.SetText(id, utf8::ToWideLossy(draft.*value));
     // What plays at the note's time, read only.
     const auto &document = lent.state.Document();
     const auto &at = note->head;

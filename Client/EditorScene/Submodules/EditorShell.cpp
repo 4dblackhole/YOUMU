@@ -4,6 +4,7 @@
 #include "EditorSupport.h"
 #include "Presentation/UiKit.h"
 #include "Texts/EditorScene/EditorTexts.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <cwctype>
 #include <optional>
@@ -136,11 +137,11 @@ void EditorShell::ShowMenu(const EditorWorkspace &state)
 {
     const auto &request = state.Request();
     const auto header = state.Document().Header();
-    std::wstring mode = editor_ui::Wide(header.Mode());
+    std::wstring mode = utf8::ToWideLossy(header.Mode());
     std::ranges::transform(mode, mode.begin(), [](const wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
     const std::wstring title =
         request.songTitle.empty() ? state.Document().SourcePath().stem().wstring() : request.songTitle;
-    menus_.Show({title, request.songArtist, editor_ui::Wide(header.Name()), std::move(mode), !state.Creating()},
+    menus_.Show({title, request.songArtist, utf8::ToWideLossy(header.Name()), std::move(mode), !state.Creating()},
                 state.Document().Dirty());
 }
 

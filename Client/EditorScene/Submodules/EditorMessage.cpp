@@ -1,6 +1,7 @@
 #include "EditorMessage.h"
 #include "EditorSupport.h"
 #include "Texts/TextCatalog.h"
+#include "Utf8/Utf8.h"
 #include <utility>
 
 namespace
@@ -49,11 +50,11 @@ std::optional<EditorMessage> EditorMessage::From(const std::optional<EditError> 
 std::wstring EditorMessage::Show(const TextCatalog &texts) const
 {
     if (key_.empty())
-        return editor_ui::Wide(literal_);
+        return utf8::ToWideLossy(literal_);
     return Fill(texts.Get(key_), arguments_, texts);
 }
 
 std::string EditorMessage::ShowUtf8(const TextCatalog &texts) const
 {
-    return editor_ui::Utf8(Show(texts));
+    return utf8::ToUtf8Lossy(Show(texts));
 }

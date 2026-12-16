@@ -3,6 +3,7 @@
 #include "../../EditorNodes.h"
 #include "../../EditorTimingKinds.h"
 #include "Presentation/DisplayText.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -18,7 +19,7 @@ namespace
 
     std::wstring PositionCell(MusicalPosition position)
     {
-        return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
+        return std::format(L"{} · {}", position.measure + 1, utf8::ToWideLossy(Fraction(position.fraction)));
     }
     std::wstring Decimal(double value)
     {
@@ -47,7 +48,7 @@ std::wstring TimingChannel::HeadValue(MusicalPosition cursor) const
     const auto &timeline = state_->Document().Timeline();
     const double bpm = BpmAt(state_->Document(), cursor);
     // Lengths read in quarter notes, as in the Timing panel (4/4, 3/4 ...).
-    return std::format(L"{:g} · {}", bpm, Wide(MeasureLengthText(timeline.MeasureLength(cursor.measure))));
+    return std::format(L"{:g} · {}", bpm, utf8::ToWideLossy(MeasureLengthText(timeline.MeasureLength(cursor.measure))));
 }
 
 void TimingChannel::DrawGraph(const ComposeGraph &graph)
@@ -80,7 +81,7 @@ void TimingChannel::DrawGraph(const ComposeGraph &graph)
                                        std::abs(directive.value), texts_->Get(display_text::MillisecondsSuffixKey));
         const auto text = directive.type == TimingDirectiveType::Bpm ? Decimal(directive.value) + std::wstring(bpm)
                           : directive.type == TimingDirectiveType::MeasureLength
-                              ? Wide(MeasureLengthText(directive.ratio))
+                              ? utf8::ToWideLossy(MeasureLengthText(directive.ratio))
                               : delayText;
         Chip(x, top + h * .5F, text, color, SelectedRow(i), 18, i);
     }
@@ -119,7 +120,7 @@ void TimingChannel::DrawList(const Rect list)
         if (directive.type == TimingDirectiveType::Bpm)
             return {position, std::wstring(texts_->Get("Editor.bpm")), Decimal(directive.value)};
         if (directive.type == TimingDirectiveType::MeasureLength)
-            return {position, std::wstring(text.measureType), Wide(MeasureLengthText(directive.ratio))};
+            return {position, std::wstring(text.measureType), utf8::ToWideLossy(MeasureLengthText(directive.ratio))};
         const bool cut = directive.value < 0;
         return {position, std::wstring(text.delayType),
                 std::format(L"{}{:g}{}", cut ? display_text::Minus : display_text::Plus, std::abs(directive.value),
@@ -157,7 +158,7 @@ void TimingChannel::AddAtCursor(const EditorActionContext &context)
     state.EditTimingForm([&](auto &edited) {
         edited.measure = std::to_string(position.measure + 1);
         edited.fraction = Fraction(position.fraction);
-        edited.bpm = Utf8(editor_nodes::NumberText(BpmAt(state.Document(), position)));
+        edited.bpm = utf8::ToUtf8Lossy(editor_nodes::NumberText(BpmAt(state.Document(), position)));
         edited.measureLength = MeasureLengthText(timeline.MeasureLength(position.measure));
         edited.delay = "0";
     });
@@ -198,10 +199,10 @@ void TimingChannel::ShowPanel(EditorForm &form, const Rect body)
         panel_ = Declare(form, body, shape);
     }
     form.SetChosen(panel_->kinds, static_cast<std::size_t>(draft.kind));
-    form.SetText(panel_->position.measure, Wide(draft.measure));
+    form.SetText(panel_->position.measure, utf8::ToWideLossy(draft.measure));
     if (kind.HasBeat())
-        form.SetText(panel_->position.beat, Wide(draft.fraction));
-    form.SetText(panel_->value, Wide(draft.*kind.ValueField()));
+        form.SetText(panel_->position.beat, utf8::ToWideLossy(draft.fraction));
+    form.SetText(panel_->value, utf8::ToWideLossy(draft.*kind.ValueField()));
     if (!shape.cut)
         return;
     // The field may hold a half-typed value such as "-"; it then reads as no cut.

@@ -7,6 +7,7 @@
 #include "Tabs/EditorAudioTab.h"
 #include "Tabs/EditorComposeTab.h"
 #include "Tabs/EditorMetadataTab.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <format>
 #include <iterator>
@@ -285,7 +286,7 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     {
         // The text field covers the box, so a press anywhere in it takes the keyboard; its text sits inset.
         fieldKey_.clear();
-        std::format_to(std::back_inserter(fieldKey_), "{}@{:.0f},{:.0f}", Utf8(label), r.x, r.y);
+        std::format_to(std::back_inserter(fieldKey_), "{}@{:.0f},{:.0f}", utf8::ToUtf8Lossy(label), r.x, r.y);
         fields_.Declare(fieldKey_, ToNode(r), text, std::move(commit), number, std::move(typing));
         fieldRects_.push_back(r);
         return;
@@ -294,7 +295,7 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     if (fieldsCovered_)
         return;
     Control(r, [label, text, commit](const EditorActionContext &context) {
-        if (auto edited = EditText(label, Utf8(text), context.view.Texts()))
+        if (auto edited = EditText(label, utf8::ToUtf8Lossy(text), context.view.Texts()))
         {
             // A click's action is the last step of its Update, so a rejection is shown as Update shows a throw.
             if (auto rejected = commit(context, *edited))
