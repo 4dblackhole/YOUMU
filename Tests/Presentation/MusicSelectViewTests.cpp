@@ -50,6 +50,7 @@
 #include <string>
 #include <variant>
 #include "../TestFailureReporting.h"
+#include "../RecordStoreResults.h"
 using namespace PhantomCore;
 
 void TestPlayOptionsPanel();
@@ -2697,6 +2698,31 @@ namespace
         launch.Cancel();
         Check(launch.Busy(), "A cancelled read still holds its worker.");
         Check(!wait(launch) && !launch.Busy(), "A cancelled record shows nothing, its error included.");
+
+        // A record whose detail its mode cannot read says why, then one without a detail opens nothing.
+        const auto records = folder.Path() / L"records.sqlite3";
+        PlayRecord kept;
+        kept.patternPath = folder.Path() / L"chart.ymp";
+        std::ofstream(kept.patternPath) << "Mode: Taiko";
+        kept.mode = "Taiko";
+        kept.completed = kept.cleared = true;
+        kept.totalNotes = kept.processedNotes = 1;
+        kept.detail = "taiko-result 3 damaged";
+        record_results::Saved(PlayRecordStore(records), kept);
+        const auto stored = [&] { return record_results::Records(PlayRecordStore(records).Query(kept.patternPath, "Taiko", "", 0, 20)); };
+        launch.Start({}, records, stored().front(), "chart");
+        const auto damaged = wait(launch);
+        Check(damaged && std::holds_alternative<std::string>(*damaged) &&
+                  std::get<std::string>(*damaged) == "Damaged result detail.",
+              "A record whose detail its mode cannot read says why.");
+        kept.detail.clear();
+        kept.playedAtMilliseconds = 1;
+        record_results::Saved(PlayRecordStore(records), kept);
+        launch.Start({}, records, stored().front(), "chart");
+        const auto empty = wait(launch);
+        Check(empty && std::holds_alternative<std::string>(*empty) &&
+                  std::get<std::string>(*empty) == "This record keeps no result detail.",
+              "After a damaged detail, a record without one opens nothing and says so.");
     }
 
     // The confirmation deletes only what it last asked about, once, and only for Delete.
@@ -3905,7 +3931,7 @@ namespace
             // The newest play was left early.
             record.completed=record.cleared=i!=7;
             record.accuracy=AccuracyScore::FromRate(.90+i*.001);record.score=static_cast<std::uint32_t>(90'000'000+i*1'000);
-            PlayRecordStore(database).Save(record);
+            record_results::Saved(PlayRecordStore(database), record);
         }
         Renderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
         MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
@@ -4209,9 +4235,9 @@ namespace
             record.playedAtMilliseconds = 1'795'000'000'000 + i * 60'000;
             record.accuracy = AccuracyScore::FromRate(.90 + i * .001);
             record.score = static_cast<std::uint32_t>(90'000'000 + i * 1'000);
-            PlayRecordStore(database).Save(record);
+            record_results::Saved(PlayRecordStore(database), record);
         }
-        const auto stored = [&] { return PlayRecordStore(database).Query(patternPath, "Taiko", "", 0, 20); };
+        const auto stored = [&] { return record_results::Records(PlayRecordStore(database).Query(patternPath, "Taiko", "", 0, 20)); };
         Renderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});

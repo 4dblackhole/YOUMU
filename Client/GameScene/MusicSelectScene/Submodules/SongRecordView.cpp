@@ -281,22 +281,17 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
     }
     if (job_.valid() && job_.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
     {
-        try
+        auto page = job_.get();
+        if (page.deleteError)
+            deleteError_ = std::move(page.deleteError);
+        const bool current = jobRevision_ == revision_;
+        if (current && page.loadError)
         {
-            auto page = job_.get();
-            if (page.deleteError)
-                deleteError_ = std::move(page.deleteError);
-            if (jobRevision_ == revision_ && pattern_)
-                Show(page.rows);
+            ShowMessage(true);
+            SetMessage(std::wstring(texts_->Get("Records.loadError")) + DecodeDisplayText(*page.loadError));
         }
-        catch (const std::exception &error)
-        {
-            if (jobRevision_ == revision_)
-            {
-                ShowMessage(true);
-                SetMessage(std::wstring(texts_->Get("Records.loadError")) + DecodeDisplayText(error.what()));
-            }
-        }
+        else if (current && pattern_)
+            Show(page.rows);
     }
     FitOptions();
     if (!job_.valid() && jobRevision_ != revision_)
@@ -316,32 +311,29 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
                                     // never shows it. A failure keeps the record and is reported.
                                     if (deleteId)
                                     {
-                                        try
-                                        {
-                                            static_cast<void>(store.Delete(*deleteId));
-                                        }
-                                        catch (const std::exception &error)
-                                        {
-                                            page.deleteError = error.what();
-                                        }
+                                        auto deleted = store.Delete(*deleteId);
+                                        if (auto *problem = std::get_if<std::string>(&deleted))
+                                            page.deleteError = std::move(*problem);
                                     }
                                     if (!pattern)
                                         return page;
+                                    auto queried = store.Query(*pattern, mode, condition, offset, PageSize + 1);
+                                    if (auto *problem = std::get_if<std::string>(&queried))
+                                    {
+                                        page.loadError = std::move(*problem);
+                                        return page;
+                                    }
                                     auto &rows = page.rows;
-                                    for (auto &record : store.Query(*pattern, mode, condition, offset, PageSize + 1))
+                                    for (auto &record : std::get<std::vector<PlayRecord>>(queried))
                                         rows.push_back({std::move(record), {}});
-                                    // The shown rows' details give their tooltips' judgement counts.
+                                    // The shown rows' details give their tooltips' judgement counts. A detail
+                                    // that cannot be read leaves the row without counts; opening it reports why.
                                     for (std::size_t i = 0; i < std::min(rows.size(), PageSize); ++i)
                                     {
                                         auto &record = rows[i].record;
-                                        try
-                                        {
-                                            record.detail = store.LoadDetail(record.id);
-                                        }
-                                        catch (const std::exception &)
-                                        {
-                                            // The row shows without counts; opening it reports the error.
-                                        }
+                                        auto detail = store.LoadDetail(record.id);
+                                        if (auto *read = std::get_if<RecordDetail>(&detail))
+                                            record.detail = std::move(read->text);
                                         rows[i].judgements = RecordJudgementCounts(record);
                                         // Opening the record reads the detail again; the list stays light.
                                         std::string{}.swap(record.detail);

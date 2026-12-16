@@ -1,4 +1,5 @@
 #include "PlayRecordStore.h"
+#include "App/FileAccess.h"
 #include "RecordCondition.h"
 #include "Mode/Replay/ReplayFormat.h"
 #include "Mode/PlayGameModeFactory.h"
@@ -11,8 +12,8 @@
 #include <limits>
 #include <memory>
 #include <ranges>
-#include <stdexcept>
 #include <string_view>
+#include <utility>
 #include <winsqlite/winsqlite3.h>
 #pragma comment(lib, "winsqlite3.lib")
 
@@ -20,66 +21,115 @@ namespace
 {
     using Database = std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)>;
     using Statement = std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>;
-    void Check(sqlite3 *database, int result)
+    constexpr int BusyTimeoutMilliseconds = 2000;
+    constexpr std::size_t MaximumPageSize = 100;
+
+    // The first failure of one store call: a SQLite error's message or the store's own text. Once it is set, the
+    // helpers below do nothing, so a call runs its statements in order and reports once at the end; an open
+    // Transaction then rolls back instead of committing.
+    class Failure final
     {
-        if (result != SQLITE_OK && result != SQLITE_DONE && result != SQLITE_ROW)
-            throw std::runtime_error(sqlite3_errmsg(database));
-    }
-    Statement Prepare(sqlite3 *db, const std::string &sql)
+      public:
+        // True while nothing failed; a SQLite status other than OK, DONE or ROW becomes the failure.
+        bool Check(sqlite3 *database, const int status)
+        {
+            const bool succeeded = status == SQLITE_OK || status == SQLITE_DONE || status == SQLITE_ROW;
+            if (!succeeded)
+                Set(database != nullptr ? sqlite3_errmsg(database) : "Could not allocate the record database.");
+            return !problem_;
+        }
+        void Set(std::string message)
+        {
+            if (!problem_)
+                problem_ = std::move(message);
+        }
+        [[nodiscard]] bool Failed() const noexcept
+        {
+            return problem_.has_value();
+        }
+        [[nodiscard]] std::optional<std::string> Take() noexcept
+        {
+            return std::exchange(problem_, std::nullopt);
+        }
+
+      private:
+        std::optional<std::string> problem_;
+    };
+    // Null after a failure; SQLite treats a null statement as a misuse and does nothing with it.
+    Statement Prepare(sqlite3 *db, const std::string &sql, Failure &failure)
     {
         sqlite3_stmt *raw{};
+        if (failure.Failed())
+            return Statement(nullptr, sqlite3_finalize);
         const int status = sqlite3_prepare_v2(db, sql.c_str(), -1, &raw, nullptr);
         Statement statement(raw, sqlite3_finalize);
-        Check(db, status);
+        if (!failure.Check(db, status))
+            statement.reset();
         return statement;
     }
-    void Execute(sqlite3 *db, const char *sql)
+    void Execute(sqlite3 *db, const char *sql, Failure &failure)
     {
-        Check(db, sqlite3_exec(db, sql, nullptr, nullptr, nullptr));
+        if (!failure.Failed())
+            failure.Check(db, sqlite3_exec(db, sql, nullptr, nullptr, nullptr));
     }
-    // BEGIN IMMEDIATE until Commit; a statement in between that throws rolls the transaction back here instead of
-    // leaving it to the connection's close.
+    // BEGIN IMMEDIATE until Commit; a failure in between rolls the transaction back here instead of leaving it to
+    // the connection's close.
     class Transaction final
     {
       public:
-        explicit Transaction(sqlite3 *db) : db_(db)
+        Transaction(sqlite3 *db, Failure &failure) : db_(db), failure_(failure)
         {
-            Execute(db_, "BEGIN IMMEDIATE");
+            Execute(db_, "BEGIN IMMEDIATE", failure_);
+            begun_ = !failure_.Failed();
         }
         ~Transaction()
         {
-            if (!committed_)
+            if (begun_ && !committed_)
                 static_cast<void>(sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr));
         }
         Transaction(const Transaction &) = delete;
         Transaction &operator=(const Transaction &) = delete;
+        // Commits unless something failed since BEGIN.
         void Commit()
         {
-            Execute(db_, "COMMIT");
-            committed_ = true;
+            Execute(db_, "COMMIT", failure_);
+            committed_ = !failure_.Failed();
         }
 
       private:
         // style-allow(raw-pointer-member): one call
         sqlite3 *db_; // Borrowed for one scope; the function that opened the connection owns it.
-        bool committed_{};
+        Failure &failure_; // The call's, declared before this guard.
+        bool begun_{}, committed_{};
     };
-    Database Connect(const std::filesystem::path &path)
+    Database Connect(const std::filesystem::path &path, Failure &failure)
     {
-        std::filesystem::create_directories(path.parent_path());
+        Database db(nullptr, sqlite3_close_v2);
+        if (failure.Failed())
+            return db;
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        if (error)
+        {
+            failure.Set(FileSystemProblem(error, path.parent_path()));
+            return db;
+        }
         sqlite3 *raw{};
         const int status = sqlite3_open16(path.c_str(), &raw);
-        Database db(raw, sqlite3_close_v2);
-        if (!raw)
-            throw std::runtime_error("Could not allocate the record database.");
-        Check(raw, status);
-        Check(raw, sqlite3_busy_timeout(raw, 2000));
+        db.reset(raw);
+        failure.Check(raw, status);
+        if (raw != nullptr)
+            failure.Check(raw, sqlite3_busy_timeout(raw, BusyTimeoutMilliseconds));
+        if (failure.Failed())
+            db.reset();
         return db;
     }
-    int SchemaOf(sqlite3 *db)
+    // The database's schema version; 0 after a failure.
+    int SchemaOf(sqlite3 *db, Failure &failure)
     {
-        auto version = Prepare(db, "PRAGMA user_version");
-        Check(db, sqlite3_step(version.get()));
+        auto version = Prepare(db, "PRAGMA user_version", failure);
+        if (!version || !failure.Check(db, sqlite3_step(version.get())))
+            return 0;
         return sqlite3_column_int(version.get(), 0);
     }
     // A database file and the SQLite files that can sit beside it.
@@ -114,37 +164,50 @@ namespace
             return false;
         return std::ranges::find(DatabaseFileSuffixes, name) != DatabaseFileSuffixes.end();
     }
-    void RemoveFile(const std::filesystem::path &file)
+    constexpr std::string_view InvalidStoredModeOption = "Invalid stored mode option. Records were preserved.";
+    constexpr std::string_view OldDatabaseNotDeleted =
+        "Could not delete an old record database. Existing records were preserved.";
+    void RemoveFile(const std::filesystem::path &file, Failure &failure)
     {
+        if (failure.Failed())
+            return;
         std::error_code error;
         std::filesystem::remove(file, error);
         if (error)
-            throw std::runtime_error("Could not delete an old record database. Existing records were preserved.");
+            failure.Set(std::string(OldDatabaseNotDeleted));
     }
     // Deletes an older-schema database. The files beside it go first, so a failure on the database itself
     // leaves it in place and no journal stays behind for the new database.
-    void DeleteOldDatabase(const std::filesystem::path &path)
+    void DeleteOldDatabase(const std::filesystem::path &path, Failure &failure)
     {
         for (const auto suffix : DatabaseFileSuffixes | std::views::drop(1))
         {
             auto beside = path;
             beside += suffix;
-            RemoveFile(beside);
+            RemoveFile(beside, failure);
         }
-        RemoveFile(path);
+        RemoveFile(path, failure);
     }
     // Deletes the databases earlier builds set aside in the database's folder, and nothing else.
-    void DeleteSetAsideDatabases(const std::filesystem::path &path)
+    void DeleteSetAsideDatabases(const std::filesystem::path &path, Failure &failure)
     {
         const auto stem = path.stem().wstring(), extension = path.extension().wstring();
         std::vector<std::filesystem::path> found;
-        for (const auto &entry : std::filesystem::directory_iterator(path.parent_path()))
+        std::error_code error;
+        const auto folder = path.parent_path();
+        for (std::filesystem::directory_iterator entry(folder, error), end; !error && entry != end; entry.increment(error))
         {
-            if (entry.is_regular_file() && IsSetAsideName(entry.path().filename().wstring(), stem, extension))
-                found.push_back(entry.path());
+            std::error_code unknown;
+            if (entry->is_regular_file(unknown) && IsSetAsideName(entry->path().filename().wstring(), stem, extension))
+                found.push_back(entry->path());
+        }
+        if (error)
+        {
+            failure.Set(FileSystemProblem(error, folder));
+            return;
         }
         for (const auto &file : found)
-            RemoveFile(file);
+            RemoveFile(file, failure);
     }
     // Schemas 1..3 hold records judged by earlier rules; the user dropped them all (schema 1: no score,
     // schema 2/3: before BAD recovery). The file is deleted and a fresh one starts. Schema 4 is migrated instead.
@@ -185,114 +248,141 @@ namespace
         "ChartHash TEXT NOT NULL, Data BLOB NOT NULL)";
     constexpr const char *CreatePatternHistoryIndex =
         "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)";
-    void SetSchema(sqlite3 *db, const int version)
+    void SetSchema(sqlite3 *db, const int version, Failure &failure)
     {
-        Execute(db, std::format("PRAGMA user_version={}", version).c_str());
+        Execute(db, std::format("PRAGMA user_version={}", version).c_str(), failure);
     }
     // Schema 4 -> 5 in one transaction, keeping every record: Plays is rebuilt without MaxStrokes (copy into a new
     // table, drop the old one, rename; no ALTER TABLE DROP COLUMN, which older SQLite lacks), and each Taiko play's
     // stroke count becomes its maxStrokes option row. Another connection may have migrated first while this one
     // waited for the write lock; the version is read again inside the transaction.
-    void MigrateMaxStrokesColumn(sqlite3 *db)
+    void MigrateMaxStrokesColumn(sqlite3 *db, Failure &failure)
     {
         // Foreign keys stay off (SQLite's default, set again here in case a build turns them on): dropping the old
         // Plays must not cascade into the option rows just copied. The pragma has no effect inside a transaction.
-        Execute(db, "PRAGMA foreign_keys=OFF");
-        Transaction transaction(db);
-        if (SchemaOf(db) != MaxStrokesColumnSchema)
+        Execute(db, "PRAGMA foreign_keys=OFF", failure);
+        Transaction transaction(db, failure);
+        if (SchemaOf(db, failure) != MaxStrokesColumnSchema)
             return;
-        Execute(db, CreatePlaysTable("PlaysNew").c_str());
-        Execute(db, std::format("INSERT INTO PlaysNew ({0}) SELECT {0} FROM Plays", PlaysColumns).c_str());
-        Execute(db, CreatePlayModeOptionsTable);
-        Execute(db, "INSERT INTO PlayModeOptions (PlayId, Key, Value) SELECT Id, 'maxStrokes', MaxStrokes FROM Plays "
-                    "WHERE Mode = 'Taiko'");
-        Execute(db, "DROP TABLE Plays"); // Drops PatternHistory with it.
-        Execute(db, "ALTER TABLE PlaysNew RENAME TO Plays");
-        Execute(db, CreatePatternHistoryIndex);
-        SetSchema(db, ModeOptionsSchema);
+        Execute(db, CreatePlaysTable("PlaysNew").c_str(), failure);
+        Execute(db, std::format("INSERT INTO PlaysNew ({0}) SELECT {0} FROM Plays", PlaysColumns).c_str(), failure);
+        Execute(db, CreatePlayModeOptionsTable, failure);
+        Execute(db,
+                "INSERT INTO PlayModeOptions (PlayId, Key, Value) SELECT Id, 'maxStrokes', MaxStrokes FROM Plays "
+                "WHERE Mode = 'Taiko'",
+                failure);
+        Execute(db, "DROP TABLE Plays", failure); // Drops PatternHistory with it.
+        Execute(db, "ALTER TABLE PlaysNew RENAME TO Plays", failure);
+        Execute(db, CreatePatternHistoryIndex, failure);
+        SetSchema(db, ModeOptionsSchema, failure);
         transaction.Commit();
     }
     // Schema 5 -> 6 in one transaction: the empty Replays table is added and nothing else changes.
-    void AddReplaysTable(sqlite3 *db)
+    void AddReplaysTable(sqlite3 *db, Failure &failure)
     {
-        Transaction transaction(db);
+        Transaction transaction(db, failure);
         // Another connection may have added it while this one waited for the write lock.
-        if (SchemaOf(db) != ModeOptionsSchema)
+        if (SchemaOf(db, failure) != ModeOptionsSchema)
             return;
-        Execute(db, CreateReplaysTable);
-        SetSchema(db, PlayRecordStore::SchemaVersion);
+        Execute(db, CreateReplaysTable, failure);
+        SetSchema(db, PlayRecordStore::SchemaVersion, failure);
         transaction.Commit();
     }
-    void CreateSchema(sqlite3 *db)
+    void CreateSchema(sqlite3 *db, Failure &failure)
     {
-        Transaction transaction(db);
+        Transaction transaction(db, failure);
         // Another connection may have created it while this one waited for the write lock.
-        if (SchemaOf(db) != 0)
+        if (SchemaOf(db, failure) != 0 || failure.Failed())
             return;
-        Execute(db, CreatePlaysTable("IF NOT EXISTS Plays").c_str());
-        Execute(db, CreatePlayModeOptionsTable);
-        Execute(db, CreateReplaysTable);
-        Execute(db, CreatePatternHistoryIndex);
-        SetSchema(db, PlayRecordStore::SchemaVersion);
+        Execute(db, CreatePlaysTable("IF NOT EXISTS Plays").c_str(), failure);
+        Execute(db, CreatePlayModeOptionsTable, failure);
+        Execute(db, CreateReplaysTable, failure);
+        Execute(db, CreatePatternHistoryIndex, failure);
+        SetSchema(db, PlayRecordStore::SchemaVersion, failure);
         transaction.Commit();
     }
-    Database Open(const std::filesystem::path &path)
+    // The open database at the current schema; null after a failure.
+    Database Open(const std::filesystem::path &path, Failure &failure)
     {
-        auto db = Connect(path);
-        int schema = SchemaOf(db.get());
+        auto db = Connect(path, failure);
+        if (failure.Failed())
+            return db;
+        int schema = SchemaOf(db.get(), failure);
         if (IsOldSchema(schema))
         {
             db.reset();
-            DeleteOldDatabase(path);
-            db = Connect(path);
-            schema = SchemaOf(db.get());
+            DeleteOldDatabase(path, failure);
+            db = Connect(path, failure);
+            schema = SchemaOf(db.get(), failure);
         }
         if (schema == MaxStrokesColumnSchema)
         {
-            MigrateMaxStrokesColumn(db.get());
-            schema = SchemaOf(db.get());
+            MigrateMaxStrokesColumn(db.get(), failure);
+            schema = SchemaOf(db.get(), failure);
         }
         if (schema == ModeOptionsSchema)
         {
-            AddReplaysTable(db.get());
-            schema = SchemaOf(db.get());
+            AddReplaysTable(db.get(), failure);
+            schema = SchemaOf(db.get(), failure);
         }
         if (schema != 0 && schema != PlayRecordStore::SchemaVersion)
-            throw std::runtime_error("Unsupported local record database version. Existing records were preserved.");
-        DeleteSetAsideDatabases(path);
+            failure.Set("Unsupported local record database version. Existing records were preserved.");
+        DeleteSetAsideDatabases(path, failure);
         if (schema == 0)
-            CreateSchema(db.get());
+            CreateSchema(db.get(), failure);
+        if (failure.Failed())
+            db.reset();
         return db;
     }
-    std::string PathKey(const std::filesystem::path &path)
+    // How a pattern path is stored: weakly canonical, lower case (Windows chart identity is case-insensitive),
+    // UTF-8. Empty after a failure.
+    std::string PathKey(const std::filesystem::path &path, Failure &failure)
     {
-        auto normalized = std::filesystem::weakly_canonical(path).lexically_normal().generic_wstring();
-        // Windows chart identity is case-insensitive; Unicode path is stored as UTF-8.
+        std::error_code error;
+        const auto canonical = std::filesystem::weakly_canonical(path, error);
+        if (error)
+        {
+            failure.Set(FileSystemProblem(error, path));
+            return {};
+        }
+        auto normalized = canonical.lexically_normal().generic_wstring();
         for (auto &ch : normalized)
             ch = static_cast<wchar_t>(std::towlower(ch));
-        const auto utf8 = std::filesystem::path(normalized).generic_u8string();
-        return {reinterpret_cast<const char *>(utf8.data()), utf8.size()};
+        return Utf8Text(normalized);
     }
-    void Text(sqlite3 *db, sqlite3_stmt *statement, int column, std::string_view value)
+    void Text(sqlite3 *db, sqlite3_stmt *statement, int column, std::string_view value, Failure &failure)
     {
-        Check(db, sqlite3_bind_text(statement, column, value.data(), static_cast<int>(value.size()), SQLITE_TRANSIENT));
+        if (!failure.Failed())
+            failure.Check(db, sqlite3_bind_text(statement, column, value.data(), static_cast<int>(value.size()),
+                                                SQLITE_TRANSIENT));
+    }
+    void Integer(sqlite3 *db, sqlite3_stmt *statement, int column, std::int64_t value, Failure &failure)
+    {
+        if (!failure.Failed())
+            failure.Check(db, sqlite3_bind_int64(statement, column, value));
+    }
+    void Step(sqlite3 *db, sqlite3_stmt *statement, Failure &failure)
+    {
+        if (!failure.Failed())
+            failure.Check(db, sqlite3_step(statement));
     }
     // Deletes the rows `sql` (DELETE ... WHERE <id column>=?) names; true when there were any.
-    bool DeleteRows(sqlite3 *db, const char *sql, const std::int64_t id)
+    bool DeleteRows(sqlite3 *db, const char *sql, const std::int64_t id, Failure &failure)
     {
-        auto statement = Prepare(db, sql);
-        Check(db, sqlite3_bind_int64(statement.get(), 1, id));
-        Check(db, sqlite3_step(statement.get()));
-        return sqlite3_changes(db) > 0;
+        auto statement = Prepare(db, sql, failure);
+        Integer(db, statement.get(), 1, id, failure);
+        Step(db, statement.get(), failure);
+        return !failure.Failed() && sqlite3_changes(db) > 0;
     }
-    void SaveReplay(sqlite3 *db, const std::int64_t playId, const RecordedReplay &replay)
+    void SaveReplay(sqlite3 *db, const std::int64_t playId, const RecordedReplay &replay, Failure &failure)
     {
-        auto s = Prepare(db, "INSERT INTO Replays (PlayId, ChartHash, Data) VALUES (?, ?, ?)");
-        Check(db, sqlite3_bind_int64(s.get(), 1, playId));
-        Text(db, s.get(), 2, replay.chartHash);
+        auto s = Prepare(db, "INSERT INTO Replays (PlayId, ChartHash, Data) VALUES (?, ?, ?)", failure);
+        Integer(db, s.get(), 1, playId, failure);
+        Text(db, s.get(), 2, replay.chartHash, failure);
         // The record outlives the statement, so SQLite needs no copy of the bytes.
-        Check(db, sqlite3_bind_blob64(s.get(), 3, replay.data.data(), replay.data.size(), SQLITE_STATIC));
-        Check(db, sqlite3_step(s.get()));
+        if (!failure.Failed())
+            failure.Check(db, sqlite3_bind_blob64(s.get(), 3, replay.data.data(), replay.data.size(), SQLITE_STATIC));
+        Step(db, s.get(), failure);
     }
     std::string ReadText(sqlite3_stmt *s, int column)
     {
@@ -303,21 +393,24 @@ namespace
     }
     // Play `id`'s option rows through `statement` (SELECT Key, Value ... WHERE PlayId=?), which is reset and reused
     // for each play of a page.
-    ModeOptionValues ReadModeOptions(sqlite3 *db, sqlite3_stmt *statement, const std::int64_t id)
+    ModeOptionValues ReadModeOptions(sqlite3 *db, sqlite3_stmt *statement, const std::int64_t id, Failure &failure)
     {
-        Check(db, sqlite3_reset(statement));
-        Check(db, sqlite3_bind_int64(statement, 1, id));
         ModeOptionValues values;
+        if (failure.Failed() || !failure.Check(db, sqlite3_reset(statement)))
+            return values;
+        Integer(db, statement, 1, id, failure);
         int status{};
-        while ((status = sqlite3_step(statement)) == SQLITE_ROW)
+        while (!failure.Failed() && (status = sqlite3_step(statement)) == SQLITE_ROW)
         {
             const auto value = sqlite3_column_int64(statement, 1);
             const bool fits = value >= std::numeric_limits<int>::min() && value <= std::numeric_limits<int>::max();
             if (!fits)
-                throw std::runtime_error("Invalid stored mode option. Records were preserved.");
-            values.Set(ReadText(statement, 0), static_cast<int>(value));
+                failure.Set(std::string(InvalidStoredModeOption));
+            else
+                values.Set(ReadText(statement, 0), static_cast<int>(value));
         }
-        Check(db, status);
+        if (!failure.Failed())
+            failure.Check(db, status);
         return values;
     }
 } // namespace
@@ -369,75 +462,85 @@ PlayResultLoad PlayRecord::LoadKeptResult(std::string patternName) const
     s.pauseMenuUsed = pauseMenuUsed;
     return reader->LoadResult(std::move(s), detail);
 }
-void PlayRecordStore::Save(const PlayRecord &r) const
+std::optional<std::string> PlayRecordStore::Save(const PlayRecord &r) const
 {
-    r.options.Validate();
+    if (auto problem = r.options.Problem())
+        return problem;
     if (r.patternPath.empty() || r.mode.empty())
-        throw std::invalid_argument("A record requires a real pattern and mode.");
+        return "A record requires a real pattern and mode.";
     const bool judgeOverrideMismatch = r.options.judgeLevel && *r.options.judgeLevel != r.judgeLevel;
     constexpr auto largest = static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max());
     const bool countsFit = r.totalNotes <= largest && r.maximumCombo <= largest;
     if (r.processedNotes > r.totalNotes || !countsFit || judgeOverrideMismatch)
-        throw std::invalid_argument("Inconsistent play record summary.");
+        return "Inconsistent play record summary.";
     // The record's mode's options, a missing one at its default, so that every record of a mode answers queries on
     // each of its options.
     auto modeOptions = r.options.modeOptions;
     const auto definitions = ModeOptionDefinitions(r.mode);
     FillModeOptionDefaults(modeOptions, definitions);
     if (auto problem = ModeOptionProblem(modeOptions, definitions))
-        throw std::invalid_argument(*problem);
-    auto db = Open(path_);
-    // The play, its option rows and its replay are written together or not at all.
-    Transaction transaction(db.get());
-    auto s = Prepare(db.get(), "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
-    const auto integer = [&](int index, std::int64_t value)
-    { Check(db.get(), sqlite3_bind_int64(s.get(), index, value)); };
-    const auto number = [&](int index, double value) { Check(db.get(), sqlite3_bind_double(s.get(), index, value)); };
-    integer(1, r.playedAtMilliseconds);
-    Text(db.get(), s.get(), 2, PathKey(r.patternPath));
-    Text(db.get(), s.get(), 3, r.mode);
-    integer(4, r.accuracy.Units());
-    integer(5, static_cast<std::int64_t>(r.totalNotes));
-    integer(6, static_cast<std::int64_t>(r.processedNotes));
-    integer(7, r.completed);
-    integer(8, r.cleared);
-    integer(9, r.pauseMenuUsed);
-    number(10, r.judgeLevel.Value());
-    const auto &o = r.options;
-    number(11, o.scrollSpeed);
-    integer(12, o.scrollUnit == PlayOptions::ScrollUnit::Bpm);
-    integer(13, o.ignoreScrollEffects);
-    integer(14, o.metronome);
-    integer(15, o.mirror);
-    integer(16, o.random.enabled);
-    Text(db.get(), s.get(), 17, std::to_string(o.random.seed));
-    number(18, o.random.attemptProbability * 100);
-    number(19, o.accelerate);
-    integer(20, o.preserveMusicPitch);
-    integer(21, o.preserveHitSoundPitch);
-    integer(22, o.judgeLevel.has_value());
-    integer(23, r.globalOffset.count());
-    integer(24, r.score);
-    integer(25, static_cast<std::int64_t>(r.maximumCombo));
-    integer(26, static_cast<std::int64_t>(o.hpGauge));
-    Text(db.get(), s.get(), 27, r.detail);
-    Check(db.get(), sqlite3_step(s.get()));
-    const auto playId = sqlite3_last_insert_rowid(db.get());
-    auto option = Prepare(db.get(), "INSERT INTO PlayModeOptions (PlayId, Key, Value) VALUES (?, ?, ?)");
-    for (const auto &[key, value] : modeOptions.All())
+        return problem;
+    Failure failure;
+    auto db = Open(path_, failure);
+    const auto pattern = PathKey(r.patternPath, failure);
+    const auto d = db.get();
     {
-        Check(db.get(), sqlite3_reset(option.get()));
-        Check(db.get(), sqlite3_bind_int64(option.get(), 1, playId));
-        Text(db.get(), option.get(), 2, key);
-        Check(db.get(), sqlite3_bind_int64(option.get(), 3, value));
-        Check(db.get(), sqlite3_step(option.get()));
+        // The play, its option rows and its replay are written together or not at all.
+        Transaction transaction(d, failure);
+        auto s = Prepare(d, "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", failure);
+        const auto integer = [&](int index, std::int64_t value) { Integer(d, s.get(), index, value, failure); };
+        const auto number = [&](int index, double value) {
+            if (!failure.Failed())
+                failure.Check(d, sqlite3_bind_double(s.get(), index, value));
+        };
+        integer(1, r.playedAtMilliseconds);
+        Text(d, s.get(), 2, pattern, failure);
+        Text(d, s.get(), 3, r.mode, failure);
+        integer(4, r.accuracy.Units());
+        integer(5, static_cast<std::int64_t>(r.totalNotes));
+        integer(6, static_cast<std::int64_t>(r.processedNotes));
+        integer(7, r.completed);
+        integer(8, r.cleared);
+        integer(9, r.pauseMenuUsed);
+        number(10, r.judgeLevel.Value());
+        const auto &o = r.options;
+        number(11, o.scrollSpeed);
+        integer(12, o.scrollUnit == PlayOptions::ScrollUnit::Bpm);
+        integer(13, o.ignoreScrollEffects);
+        integer(14, o.metronome);
+        integer(15, o.mirror);
+        integer(16, o.random.enabled);
+        Text(d, s.get(), 17, std::to_string(o.random.seed), failure);
+        number(18, o.random.attemptProbability * 100);
+        number(19, o.accelerate);
+        integer(20, o.preserveMusicPitch);
+        integer(21, o.preserveHitSoundPitch);
+        integer(22, o.judgeLevel.has_value());
+        integer(23, r.globalOffset.count());
+        integer(24, r.score);
+        integer(25, static_cast<std::int64_t>(r.maximumCombo));
+        integer(26, static_cast<std::int64_t>(o.hpGauge));
+        Text(d, s.get(), 27, r.detail, failure);
+        Step(d, s.get(), failure);
+        const auto playId = failure.Failed() ? std::int64_t{} : sqlite3_last_insert_rowid(d);
+        auto option = Prepare(d, "INSERT INTO PlayModeOptions (PlayId, Key, Value) VALUES (?, ?, ?)", failure);
+        for (const auto &[key, value] : modeOptions.All())
+        {
+            if (!failure.Failed())
+                failure.Check(d, sqlite3_reset(option.get()));
+            Integer(d, option.get(), 1, playId, failure);
+            Text(d, option.get(), 2, key, failure);
+            Integer(d, option.get(), 3, value, failure);
+            Step(d, option.get(), failure);
+        }
+        if (r.replay)
+            SaveReplay(d, playId, *r.replay, failure);
+        // Finalized before COMMIT, so that no statement keeps the write open.
+        option.reset();
+        s.reset();
+        transaction.Commit();
     }
-    if (r.replay)
-        SaveReplay(db.get(), playId, *r.replay);
-    // Finalized before COMMIT, so that no statement keeps the write open.
-    option.reset();
-    s.reset();
-    transaction.Commit();
+    return failure.Take();
 }
 std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condition, std::string_view mode)
 {
@@ -447,59 +550,31 @@ std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condi
         return std::move(*problem);
     return std::nullopt;
 }
-std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &pattern, std::string_view mode,
-                                               std::string_view conditionText, std::size_t offset,
-                                               std::size_t limit) const
+namespace
 {
-    if (!limit || limit > 100 || offset > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-        throw std::invalid_argument("Invalid record page.");
-    // Records are read per mode, so the condition may name that mode's own options.
-    const auto definitions = ModeOptionDefinitions(mode);
-    const auto condition = RecordCondition::Parse(conditionText, definitions);
-    if (const auto *problem = std::get_if<std::string>(&condition))
-        throw std::invalid_argument(*problem);
-    const auto &expression = std::get<RecordCondition>(condition);
-    if (!std::filesystem::exists(path_))
-        return {};
-    auto db = Open(path_);
-    // Every column but the detail, which LoadDetail reads for one record.
-    auto s = Prepare(db.get(),
-                     "SELECT Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, "
-                     "PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, "
-                     "RandomSeed, RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, "
-                     "GlobalOffset, Score, MaximumCombo, HpGauge FROM Plays WHERE Pattern=? AND Mode=? AND (" +
-                         expression.sql + ") ORDER BY Id DESC LIMIT ? OFFSET ?");
-    Text(db.get(), s.get(), 1, PathKey(pattern));
-    Text(db.get(), s.get(), 2, mode);
-    int index = 3;
-    for (const auto &v : expression.values)
-        Text(db.get(), s.get(), index++, v);
-    Check(db.get(), sqlite3_bind_int64(s.get(), index++, static_cast<sqlite3_int64>(limit)));
-    Check(db.get(), sqlite3_bind_int64(s.get(), index, static_cast<sqlite3_int64>(offset)));
-    auto options = Prepare(db.get(), "SELECT Key, Value FROM PlayModeOptions WHERE PlayId=?");
-    std::vector<PlayRecord> records;
-    int status{};
-    while ((status = sqlite3_step(s.get())) == SQLITE_ROW)
+    // The record of the current row of a page query (every Plays column but the detail), or nothing when a stored
+    // value is out of range (failure says which).
+    std::optional<PlayRecord> ReadRecord(sqlite3_stmt *s, Failure &failure)
     {
         PlayRecord r;
-        const auto integer = [&](int c) { return sqlite3_column_int64(s.get(), c); };
-        const auto number = [&](int c) { return sqlite3_column_double(s.get(), c); };
+        const auto integer = [&](int c) { return sqlite3_column_int64(s, c); };
+        const auto number = [&](int c) { return sqlite3_column_double(s, c); };
         r.id = integer(0);
         r.playedAtMilliseconds = integer(1);
-        r.patternPath = pattern;
-        r.mode = mode;
         const bool accuracyInRange = integer(4) >= 0 && integer(4) <= AccuracyScore::MaximumUnits;
         const bool noteCountsValid = integer(5) >= 0 && integer(6) >= 0 && integer(6) <= integer(5);
         const bool scoreValid = integer(24) >= 0 && integer(24) <= std::numeric_limits<std::uint32_t>::max();
         const bool comboValid = integer(25) >= 0 && integer(26) >= 0;
         const auto judgeLevel = JudgeLevel::From(number(10));
         if (!accuracyInRange || !noteCountsValid)
-            throw std::runtime_error("Invalid stored accuracy or note count. Records were preserved.");
+            failure.Set("Invalid stored accuracy or note count. Records were preserved.");
         if (!scoreValid || !comboValid || !judgeLevel)
-            throw std::runtime_error("Invalid stored score, combo, HP gauge or judge level. Records were preserved.");
+            failure.Set("Invalid stored score, combo, HP gauge or judge level. Records were preserved.");
         for (const int column : {7, 8, 9, 12, 13, 14, 15, 16, 20, 21, 22})
             if (integer(column) != 0 && integer(column) != 1)
-                throw std::runtime_error("Invalid stored option flag. Records were preserved.");
+                failure.Set("Invalid stored option flag. Records were preserved.");
+        if (failure.Failed())
+            return std::nullopt;
         r.accuracy = AccuracyScore::FromUnits(static_cast<std::uint32_t>(integer(4)));
         r.totalNotes = static_cast<std::size_t>(integer(5));
         r.processedNotes = static_cast<std::size_t>(integer(6));
@@ -514,10 +589,13 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
         o.metronome = integer(14) != 0;
         o.mirror = integer(15) != 0;
         o.random.enabled = integer(16) != 0;
-        const auto seed = ReadText(s.get(), 17);
+        const auto seed = ReadText(s, 17);
         const auto parsed = std::from_chars(seed.data(), seed.data() + seed.size(), o.random.seed);
         if (parsed.ec != std::errc{} || parsed.ptr != seed.data() + seed.size())
-            throw std::runtime_error("Invalid record seed.");
+        {
+            failure.Set("Invalid record seed.");
+            return std::nullopt;
+        }
         o.random.attemptProbability = number(18) / 100;
         o.accelerate = number(19);
         o.preserveMusicPitch = integer(20) != 0;
@@ -528,53 +606,140 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
         r.score = static_cast<std::uint32_t>(integer(24));
         r.maximumCombo = static_cast<std::size_t>(integer(25));
         o.hpGauge = static_cast<HpGaugeKind>(std::min<std::int64_t>(integer(26), 255));
-        o.modeOptions = ReadModeOptions(db.get(), options.get(), r.id);
+        return r;
+    }
+    // Whether the database file is there; a store call on a database that was never written reads nothing.
+    std::optional<bool> DatabaseExists(const std::filesystem::path &path, Failure &failure)
+    {
+        std::error_code error;
+        const bool exists = std::filesystem::exists(path, error);
+        if (error)
+        {
+            failure.Set(FileSystemProblem(error, path));
+            return std::nullopt;
+        }
+        return exists;
+    }
+} // namespace
+std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const std::filesystem::path &pattern,
+                                                                          std::string_view mode,
+                                                                          std::string_view conditionText,
+                                                                          std::size_t offset, std::size_t limit) const
+{
+    if (!limit || limit > MaximumPageSize || offset > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        return std::string("Invalid record page.");
+    // Records are read per mode, so the condition may name that mode's own options.
+    const auto definitions = ModeOptionDefinitions(mode);
+    auto condition = RecordCondition::Parse(conditionText, definitions);
+    if (auto *problem = std::get_if<std::string>(&condition))
+        return std::move(*problem);
+    const auto &expression = std::get<RecordCondition>(condition);
+    Failure failure;
+    const auto exists = DatabaseExists(path_, failure);
+    if (exists == false)
+        return std::vector<PlayRecord>{};
+    auto db = Open(path_, failure);
+    const auto key = PathKey(pattern, failure);
+    const auto d = db.get();
+    // Every column but the detail, which LoadDetail reads for one record.
+    auto s = Prepare(d,
+                     "SELECT Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, "
+                     "PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, "
+                     "RandomSeed, RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, "
+                     "GlobalOffset, Score, MaximumCombo, HpGauge FROM Plays WHERE Pattern=? AND Mode=? AND (" +
+                         expression.sql + ") ORDER BY Id DESC LIMIT ? OFFSET ?",
+                     failure);
+    Text(d, s.get(), 1, key, failure);
+    Text(d, s.get(), 2, mode, failure);
+    int index = 3;
+    for (const auto &v : expression.values)
+        Text(d, s.get(), index++, v, failure);
+    Integer(d, s.get(), index++, static_cast<std::int64_t>(limit), failure);
+    Integer(d, s.get(), index, static_cast<std::int64_t>(offset), failure);
+    auto options = Prepare(d, "SELECT Key, Value FROM PlayModeOptions WHERE PlayId=?", failure);
+    std::vector<PlayRecord> records;
+    int status{};
+    while (!failure.Failed() && (status = sqlite3_step(s.get())) == SQLITE_ROW)
+    {
+        auto r = ReadRecord(s.get(), failure);
+        if (!r)
+            break;
+        r->patternPath = pattern;
+        r->mode = mode;
+        auto &o = r->options;
+        o.modeOptions = ReadModeOptions(d, options.get(), r->id, failure);
         // A record of the mode before it declared an option has none stored; it played at the default.
         FillModeOptionDefaults(o.modeOptions, definitions);
-        if (ModeOptionProblem(o.modeOptions, definitions))
-            throw std::runtime_error("Invalid stored mode option. Records were preserved.");
-        o.Validate();
-        records.push_back(std::move(r));
+        if (!failure.Failed() && ModeOptionProblem(o.modeOptions, definitions))
+            failure.Set(std::string(InvalidStoredModeOption));
+        if (auto problem = failure.Failed() ? std::nullopt : o.Problem())
+            failure.Set(std::move(*problem));
+        if (failure.Failed())
+            break;
+        records.push_back(std::move(*r));
     }
-    Check(db.get(), status);
+    if (!failure.Failed())
+        failure.Check(d, status);
+    if (auto problem = failure.Take())
+        return std::move(*problem);
     return records;
 }
-bool PlayRecordStore::Delete(const std::int64_t id) const
+std::variant<bool, std::string> PlayRecordStore::Delete(const std::int64_t id) const
 {
-    if (!std::filesystem::exists(path_))
+    Failure failure;
+    const auto exists = DatabaseExists(path_, failure);
+    if (exists == false)
         return false;
-    auto db = Open(path_);
-    // The option rows and the replay go with the play, in the same transaction: the store does not turn foreign keys
-    // on, so the schema's cascade is not relied on, and a later play could reuse the id.
-    Transaction transaction(db.get());
-    static_cast<void>(DeleteRows(db.get(), "DELETE FROM PlayModeOptions WHERE PlayId=?", id));
-    static_cast<void>(DeleteRows(db.get(), "DELETE FROM Replays WHERE PlayId=?", id));
-    const bool deleted = DeleteRows(db.get(), "DELETE FROM Plays WHERE Id=?", id);
-    transaction.Commit();
+    auto db = Open(path_, failure);
+    const auto d = db.get();
+    bool deleted{};
+    {
+        // The option rows and the replay go with the play, in the same transaction: the store does not turn foreign
+        // keys on, so the schema's cascade is not relied on, and a later play could reuse the id.
+        Transaction transaction(d, failure);
+        static_cast<void>(DeleteRows(d, "DELETE FROM PlayModeOptions WHERE PlayId=?", id, failure));
+        static_cast<void>(DeleteRows(d, "DELETE FROM Replays WHERE PlayId=?", id, failure));
+        deleted = DeleteRows(d, "DELETE FROM Plays WHERE Id=?", id, failure);
+        transaction.Commit();
+    }
+    if (auto problem = failure.Take())
+        return std::move(*problem);
     return deleted;
 }
 
-std::string PlayRecordStore::LoadDetail(std::int64_t id) const
+std::variant<RecordDetail, std::string> PlayRecordStore::LoadDetail(std::int64_t id) const
 {
-    if (!std::filesystem::exists(path_))
-        return {};
-    auto db = Open(path_);
-    auto s = Prepare(db.get(), "SELECT Detail FROM Plays WHERE Id=?");
-    Check(db.get(), sqlite3_bind_int64(s.get(), 1, id));
-    const int status = sqlite3_step(s.get());
-    Check(db.get(), status);
-    return status == SQLITE_ROW ? ReadText(s.get(), 0) : std::string{};
+    Failure failure;
+    const auto exists = DatabaseExists(path_, failure);
+    if (exists == false)
+        return RecordDetail{};
+    auto db = Open(path_, failure);
+    const auto d = db.get();
+    auto s = Prepare(d, "SELECT Detail FROM Plays WHERE Id=?", failure);
+    Integer(d, s.get(), 1, id, failure);
+    const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());
+    if (!failure.Failed())
+        failure.Check(d, status);
+    if (auto problem = failure.Take())
+        return std::move(*problem);
+    return RecordDetail{status == SQLITE_ROW ? ReadText(s.get(), 0) : std::string{}};
 }
 
-std::optional<RecordedReplay> PlayRecordStore::LoadReplay(const std::int64_t id) const
+std::variant<std::optional<RecordedReplay>, std::string> PlayRecordStore::LoadReplay(const std::int64_t id) const
 {
-    if (!std::filesystem::exists(path_))
+    Failure failure;
+    const auto exists = DatabaseExists(path_, failure);
+    if (exists == false)
         return std::nullopt;
-    auto db = Open(path_);
-    auto s = Prepare(db.get(), "SELECT ChartHash, Data FROM Replays WHERE PlayId=?");
-    Check(db.get(), sqlite3_bind_int64(s.get(), 1, id));
-    const int status = sqlite3_step(s.get());
-    Check(db.get(), status);
+    auto db = Open(path_, failure);
+    const auto d = db.get();
+    auto s = Prepare(d, "SELECT ChartHash, Data FROM Replays WHERE PlayId=?", failure);
+    Integer(d, s.get(), 1, id, failure);
+    const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());
+    if (!failure.Failed())
+        failure.Check(d, status);
+    if (auto problem = failure.Take())
+        return std::move(*problem);
     if (status != SQLITE_ROW)
         return std::nullopt;
     RecordedReplay replay{ReadText(s.get(), 0), {}};

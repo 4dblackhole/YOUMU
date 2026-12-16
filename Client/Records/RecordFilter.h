@@ -34,7 +34,7 @@ struct RecordFilter
     // accepts. `definitions` are the records' mode's option definitions.
     [[nodiscard]] std::optional<std::string> Problem(std::span<const ModeOptionDefinition> definitions = {}) const;
     // The restricted condition text (RecordCondition) that PlayRecordStore binds as SQL parameters. Only for a
-    // filter without a Problem; otherwise it throws std::invalid_argument with that problem.
+    // filter without a Problem; otherwise it ends the process with that problem (FailContract).
     [[nodiscard]] std::string Query(std::span<const ModeOptionDefinition> definitions = {}) const;
 
   private:

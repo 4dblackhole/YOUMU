@@ -1,6 +1,7 @@
 #include "Records/PlayRecordStore.h"
 #include "Records/RecordReplayCheck.h"
 #include "ReplaySupport.h"
+#include "../../RecordStoreResults.h"
 #include <format>
 #include <iterator>
 #include <limits>
@@ -81,9 +82,9 @@ namespace tests
             [[nodiscard]] PlayRecord LatestRecord() const
             {
                 const PlayRecordStore store(Database());
-                auto records = store.Query(Chart(), "Taiko", "", 0, 1);
+                auto records = record_results::Records(store.Query(Chart(), "Taiko", "", 0, 1));
                 Require(records.size() == 1, "The play must be recorded.");
-                records.front().detail = store.LoadDetail(records.front().id);
+                records.front().detail = record_results::Detail(store.LoadDetail(records.front().id));
                 return std::move(records.front());
             }
 
@@ -104,9 +105,9 @@ namespace tests
     {
         const RecordedChart chart;
         const PlayRecordStore store(chart.Database());
-        store.Save(PlayRecord::From(*chart.Play()));
+        record_results::Saved(store, PlayRecord::From(*chart.Play()));
         const auto record = chart.LatestRecord();
-        const auto replay = store.LoadReplay(record.id);
+        const auto replay = record_results::Replay(store.LoadReplay(record.id));
         Require(replay.has_value() && !record.replay, "The replay is read for one record, not by the query.");
         Require(!CheckRecordReplay(record, *replay), "A stored replay gives the stored result, options included.");
 
@@ -164,8 +165,8 @@ namespace tests
         const PlayRecordStore store(chart.Database());
         const auto database = chart.Database();
         const auto record = PlayRecord::From(*chart.Play());
-        store.Save(record);
-        store.Save(record);
+        record_results::Saved(store, record);
+        record_results::Saved(store, record);
         Require(Sql(database, "PRAGMA user_version") == "6|", "A new database starts at schema 6.");
 
         // A schema 5 database is this one without the table.
@@ -173,13 +174,13 @@ namespace tests
                                        "SELECT sql FROM sqlite_master WHERE name <> 'Replays' ORDER BY name";
         static_cast<void>(Sql(database, "DROP TABLE Replays; PRAGMA user_version=5"));
         const auto before = Sql(database, everything);
-        Require(store.Query(chart.Chart(), "Taiko", "", 0, 10).size() == 2, "The migrated records are read.");
+        Require(record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).size() == 2, "The migrated records are read.");
         Require(Sql(database, "PRAGMA user_version") == "6|" && Sql(database, everything) == before,
                 "Schema 5 -> 6 changes no record, option row or other table.");
-        Require(Sql(database, "SELECT COUNT(*) FROM Replays") == "0|" && !store.LoadReplay(1),
+        Require(Sql(database, "SELECT COUNT(*) FROM Replays") == "0|" && !record_results::Replay(store.LoadReplay(1)),
                 "Records made before schema 6 have no replay.");
-        store.Save(record);
-        Require(store.LoadReplay(3).has_value(), "A play after the migration keeps its replay.");
+        record_results::Saved(store, record);
+        Require(record_results::Replay(store.LoadReplay(3)).has_value(), "A play after the migration keeps its replay.");
 
         // Another program holds the write lock: the migration gives up and changes nothing.
         static_cast<void>(Sql(database, "DELETE FROM Plays WHERE Id = 3; DELETE FROM PlayModeOptions WHERE PlayId = 3;"
@@ -188,14 +189,12 @@ namespace tests
             const auto busy = OpenDatabase(database);
             Require(sqlite3_exec(busy.get(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK,
                     "The other connection takes the write lock.");
-            bool failed{};
-            try { static_cast<void>(store.Query(chart.Chart(), "Taiko", "", 0, 10)); }
-            catch (const std::runtime_error &) { failed = true; }
-            Require(failed, "A migration that cannot write reports it.");
+            Require(!record_results::RecordProblem(store.Query(chart.Chart(), "Taiko", "", 0, 10)).empty(),
+                    "A migration that cannot write reports it.");
         }
         Require(Sql(database, "PRAGMA user_version") == "5|" && Sql(database, everything) == before,
                 "A failed migration leaves schema 5 and its records.");
-        Require(store.Query(chart.Chart(), "Taiko", "", 0, 10).size() == 2, "The next open migrates it.");
+        Require(record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).size() == 2, "The next open migrates it.");
     }
 
     // A play and its replay are written and deleted together, and a reused id never takes an old replay over.
@@ -206,36 +205,35 @@ namespace tests
         const auto database = chart.Database();
         const auto record = PlayRecord::From(*chart.Play());
         Require(record.replay && record.replay->chartHash.size() == 64, "A played chart file leaves a replay.");
-        store.Save(record);
-        store.Save(record);
-        const auto kept = store.LoadReplay(2);
+        record_results::Saved(store, record);
+        record_results::Saved(store, record);
+        const auto kept = record_results::Replay(store.LoadReplay(2));
         Require(kept && kept->chartHash == record.replay->chartHash && kept->data == record.replay->data,
                 "The replay reads back byte for byte.");
-        Require(store.Delete(2) && !store.LoadReplay(2) && store.LoadReplay(1),
+        Require(record_results::Deleted(store.Delete(2)) && !record_results::Replay(store.LoadReplay(2)) && record_results::Replay(store.LoadReplay(1)),
                 "Deleting a record deletes its replay and keeps the others.");
         auto without = record;
         without.replay.reset();
-        store.Save(without);
-        Require(Sql(database, "SELECT MAX(Id) FROM Plays") == "2|" && !store.LoadReplay(2),
+        record_results::Saved(store, without);
+        Require(Sql(database, "SELECT MAX(Id) FROM Plays") == "2|" && !record_results::Replay(store.LoadReplay(2)),
                 "A record that takes a deleted one's id takes no replay over.");
-        Require(!store.Delete(99) && !store.LoadReplay(99), "A missing record has no replay to delete or load.");
+        Require(!record_results::Deleted(store.Delete(99)) && !record_results::Replay(store.LoadReplay(99)), "A missing record has no replay to delete or load.");
 
         // A replay that cannot be written takes its record back with it.
         static_cast<void>(Sql(database, "CREATE TRIGGER Refuse BEFORE INSERT ON Replays BEGIN SELECT RAISE(ABORT, 'no'); "
                                         "END"));
         const std::string counts = "SELECT COUNT(*) FROM Plays; SELECT COUNT(*) FROM PlayModeOptions";
         const auto before = Sql(database, counts);
-        bool refused{};
-        try { store.Save(record); }
-        catch (const std::runtime_error &) { refused = true; }
-        Require(refused && Sql(database, counts) == before, "A play and its replay are saved together or not at all.");
+        const auto refused = store.Save(record);
+        Require(refused == std::string("no") && Sql(database, counts) == before,
+                "A play and its replay are saved together or not at all.");
 
         // Saved and deleted over and over, the table keeps no row behind.
         static_cast<void>(Sql(database, "DROP TRIGGER Refuse"));
         for (int round = 0; round < 50; ++round)
         {
-            store.Save(record);
-            Require(store.Delete(chart.LatestRecord().id), "Each saved record can be deleted.");
+            record_results::Saved(store, record);
+            Require(record_results::Deleted(store.Delete(chart.LatestRecord().id)), "Each saved record can be deleted.");
         }
         Require(Sql(database, "SELECT COUNT(*) FROM Replays") == "1|", "Only the first record's replay is left.");
 
