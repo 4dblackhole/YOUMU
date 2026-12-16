@@ -99,20 +99,12 @@ public:
     }
     std::optional<SongCatalogLoadResult> Poll()
     {
-        try
-        {
-            auto result = job_.Poll();
-            // A cancelled scan is not a catalog; it is dropped like one that has not finished.
-            if (result && result->cancelled)
-                return {};
-            return result;
-        }
-        catch (const std::exception& error)
-        {
-            SongCatalogLoadResult result;
-            result.diagnostics.push_back({DiagnosticSeverity::Error, {}, error.what()});
-            return result;
-        }
+        // The scan reports a folder or file it cannot read in its diagnostics and does not throw.
+        auto result = job_.Poll();
+        // A cancelled scan is not a catalog; it is dropped like one that has not finished.
+        if (result && result->cancelled)
+            return {};
+        return result;
     }
 
 private:
