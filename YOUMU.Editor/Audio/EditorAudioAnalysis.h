@@ -58,8 +58,8 @@ struct AudioAnalysis
 };
 using PcmConsumer = std::function<void(std::uint32_t channels, std::uint32_t sampleRate,
                                        std::span<const float> samples)>;
-// The host's decoder. A source that cannot be opened (missing, locked, no access) is expected: the reader returns the
-// reason without calling the consumer. Data that does not decode throws.
+// The host's decoder. A source that cannot be opened (missing, locked, no access) or whose data does not decode is
+// expected: the reader returns the reason, for an unopened source without calling the consumer.
 using PcmReader = std::function<std::optional<std::string>(const std::filesystem::path&, std::stop_token,
                                                            const PcmConsumer&)>;
 // Source decoding is supplied by the host; this domain owns only PCM/FFT. A source that cannot be opened returns the

@@ -468,9 +468,9 @@ std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::pat
         retained->samples.insert(retained->samples.end(), samples.begin(), samples.end());
         return std::nullopt;
     };
-    std::optional<std::string> unopened = read(path, refusal.get_token(), [&](std::uint32_t channels,
-                                                                             std::uint32_t rate,
-                                                                             std::span<const float> samples)
+    std::optional<std::string> undecoded = read(path, refusal.get_token(), [&](std::uint32_t channels,
+                                                                              std::uint32_t rate,
+                                                                              std::span<const float> samples)
     {
         if (refused)
             return;
@@ -478,8 +478,8 @@ std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::pat
         if (refused)
             refusal.request_stop();
     });
-    if (unopened)
-        return std::move(*unopened);
+    if (undecoded)
+        return std::move(*undecoded);
     if (refused)
         return std::move(*refused);
     if (stop.stop_requested())
