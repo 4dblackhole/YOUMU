@@ -3,7 +3,6 @@
 #include <compare>
 #include <cstdint>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -16,12 +15,9 @@ class JudgeLevel final
     static constexpr std::string_view Requirement = "JudgeLevel must be 1.00..100.00 in steps of 0.01.";
 
     constexpr JudgeLevel() noexcept = default;
-    // A level written in code, or from OsuTaikoConverter until it moves to From; data goes through From.
-    JudgeLevel(const double value)
+    // A level written in code; data goes through From. A constant that is not a level does not compile.
+    consteval JudgeLevel(const double value) : hundredths_(level_hundredths::Constant(value))
     {
-        if (!IsValid(value))
-            throw std::invalid_argument(std::string(Requirement));
-        hundredths_ = level_hundredths::Of(value);
     }
     // The level of a value from data (a chart, a record, a typed field), or nothing when it is not one.
     [[nodiscard]] static std::optional<JudgeLevel> From(const double value) noexcept

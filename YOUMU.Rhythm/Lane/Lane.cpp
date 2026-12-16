@@ -1,4 +1,5 @@
 #include "Lane/Lane.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/NoteAccuracyKinds.h"
 
 #include <algorithm>
@@ -28,12 +29,11 @@ void Lane::AddNote(std::unique_ptr<INote> note)
 {
     if (finalized_)
     {
-        throw std::logic_error(
-            "A finalized lane cannot accept additional notes.");
+        FailContract("A finalized lane cannot accept additional notes.");
     }
     if (note == nullptr)
     {
-        throw std::invalid_argument("A lane cannot own a null note.");
+        FailContract("A lane cannot own a null note.");
     }
     notes_.push_back(std::move(note));
 }
@@ -82,8 +82,7 @@ NoteProcessResult Lane::ProcessInput(const RhythmInputEvent& input,
 {
     if (!finalized_)
     {
-        throw std::logic_error(
-            "Finalize the lane before processing input.");
+        FailContract("Finalize the lane before processing input.");
     }
 
     NoteProcessResult result;
@@ -134,7 +133,7 @@ NoteProcessResult Lane::Update(
 {
     if (!finalized_)
     {
-        throw std::logic_error("Finalize the lane before updating it.");
+        FailContract("Finalize the lane before updating it.");
     }
 
     NoteProcessResult result;

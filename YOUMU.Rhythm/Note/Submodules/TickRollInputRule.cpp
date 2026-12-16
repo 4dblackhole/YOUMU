@@ -1,4 +1,5 @@
 #include "Note/Submodules/TickRollInputRule.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <stdexcept>
@@ -13,7 +14,7 @@ TickRollInputRule::TickRollInputRule(std::vector<NoteAction> acceptedActions,
 {
     if (acceptedActions_.empty())
     {
-        throw std::invalid_argument("A tick roll requires at least one input action.");
+        FailContract("A tick roll requires at least one input action.");
     }
 }
 

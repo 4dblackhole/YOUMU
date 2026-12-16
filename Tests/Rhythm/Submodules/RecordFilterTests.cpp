@@ -39,7 +39,7 @@ namespace tests
         record.options.random.attemptProbability = .35; record.options.random.seed = UINT64_MAX;
         record.totalNotes = record.processedNotes = 1;
         for (const double level : {59., 60., 70., 71.})
-        { record.judgeLevel = level; record_results::Saved(PlayRecordStore(database), record); }
+        { record.judgeLevel = *JudgeLevel::From(level); record_results::Saved(PlayRecordStore(database), record); }
         record.judgeLevel = 65;
         record.options.mirror = true; record_results::Saved(PlayRecordStore(database), record);
         record.options.mirror = false; record.options.random.enabled = false; record_results::Saved(PlayRecordStore(database), record);

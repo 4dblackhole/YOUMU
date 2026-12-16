@@ -722,7 +722,7 @@ namespace tests
         constexpr std::int64_t Interval = 125'000, Tail = 1'000'000;
         const auto play = [](TaikoNoteType type, double level, std::int64_t lastPress, std::int64_t settleAt) {
             auto pattern = MakeLongPattern(type, {"TickDivision=16"});
-            pattern.judgementLevel = JudgeLevel{level};
+            pattern.judgementLevel = *JudgeLevel::From(level);
             auto loaded = TaikoMode{}.CreateSession(pattern);
             Require(loaded.Succeeded(), "Last-tick fixture must load.");
             NoteProcessResult log;
@@ -737,7 +737,8 @@ namespace tests
         };
         for (const double level : {50.0, 25.0, 80.0})
         {
-            const auto window = AccuracyRange("Taiko.Default", JudgeLevel{level}).HalfWindow(JudgementGrade::Good).count();
+            const auto window =
+                AccuracyRange("Taiko.Default", *JudgeLevel::From(level)).HalfWindow(JudgementGrade::Good).count();
             const std::int64_t edge = Tail + window;
             for (const auto type : {TaikoNoteType::TickRoll, TaikoNoteType::BigTickRoll})
             {
@@ -749,7 +750,7 @@ namespace tests
             }
             // The roll stays open while its last tick waits, and settles at the late edge of that window.
             auto pattern = MakeLongPattern(TaikoNoteType::TickRoll, {"TickDivision=16"});
-            pattern.judgementLevel = JudgeLevel{level};
+            pattern.judgementLevel = *JudgeLevel::From(level);
             auto loaded = TaikoMode{}.CreateSession(pattern);
             Require(loaded.Succeeded(), "Last-tick settle fixture must load.");
             for (std::int64_t i = 0; i < 8; ++i)

@@ -1,4 +1,5 @@
 #include "Gauge/BasicHpGauge.h"
+#include "Contract/ContractFailure.h"
 #include "Gauge/HpGaugeKind.h"
 #include <algorithm>
 #include <stdexcept>
@@ -13,7 +14,7 @@ BasicHpGauge::BasicHpGauge(HpLevel level, std::span<const HpNoteDefinition> note
         state.hits.resize(definition.target.hits);
         state.resolvedTicks.resize(definition.target.ticks);
         if (!notes_.emplace(definition.id, std::move(state)).second)
-            throw std::invalid_argument("HP note IDs must be unique.");
+            FailContract("HP note IDs must be unique.");
     }
     increment_ = notes_.empty() ? 0 : 120.0 / static_cast<double>(notes_.size());
     Reset();

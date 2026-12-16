@@ -54,10 +54,7 @@ namespace tests
                     FindHpGauge(HpGaugeKind::Default)->clearPercent == 60.0,
                 "Play options start with the default HP gauge and its 60% clear criterion.");
         gauge.hpGauge = static_cast<HpGaugeKind>(7);
-        bool unknownRejected{};
-        try { gauge.Validate(); }
-        catch (const std::invalid_argument &) { unknownRejected = true; }
-        Require(unknownRejected, "An unknown HP gauge is not a valid play option.");
+        Require(gauge.Problem().has_value(), "An unknown HP gauge is not a valid play option.");
         PatternDocument pattern;
         pattern.mode = "Taiko";
         pattern.baseBpm = 120;
@@ -91,7 +88,7 @@ namespace tests
         effects.commands.push_back(speed);
         PlaySessionOptions options;
         options.play.mirror = true;
-        options.play.judgeLevel = 60;
+        options.play.judgeLevel = JudgeLevel{60};
         options.play.scrollUnit = PlayOptions::ScrollUnit::Bpm;
         options.play.scrollSpeed = 240;
         options.play.ignoreScrollEffects = true;
@@ -140,14 +137,10 @@ namespace tests
             PlayOptions invalid;
             invalid.accelerateUnit = PlayOptions::ScrollUnit::Bpm;
             invalid.accelerate = 0;
-            bool zeroRejected{};
-            try { invalid.Validate(); }
-            catch (const std::invalid_argument &) { zeroRejected = true; }
+            const bool zeroRejected = invalid.Problem().has_value();
             invalid.accelerateUnit = PlayOptions::ScrollUnit::Multiplier;
             invalid.accelerate = 2.5;
-            bool multiplierRejected{};
-            try { invalid.Validate(); }
-            catch (const std::invalid_argument &) { multiplierRejected = true; }
+            const bool multiplierRejected = invalid.Problem().has_value();
             Require(zeroRejected && multiplierRejected, "Target BPM must be positive and a multiplier stays 0.5..2.");
         }
         // Max strokes: each column plays only its first assigned keys in slot order (default 2, range 1..4).
@@ -266,7 +259,7 @@ namespace tests
         r.options.random.attemptProbability = .35;
         r.options.accelerate = 1.5;
         r.options.preserveHitSoundPitch = false;
-        r.options.judgeLevel = 70;
+        r.options.judgeLevel = JudgeLevel{70};
         r.accuracy = AccuracyScore::FromUnits(99'123'456);
         r.totalNotes = 123;
         r.processedNotes = 123;

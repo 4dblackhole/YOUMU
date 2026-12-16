@@ -1,4 +1,5 @@
 #include "Note/Submodules/HoldInputRule.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <stdexcept>
@@ -12,7 +13,7 @@ HoldInputRule::HoldInputRule(const NoteAction requiredAction, const RhythmTime e
       startMaximumGrade_(startMaximumGrade), rejectedAction_(rejectedAction)
 {
     if (rejectedAction_ == requiredAction_)
-        throw std::invalid_argument("A hold cannot reject its required action.");
+        FailContract("A hold cannot reject its required action.");
 }
 
 PerfectPlay HoldInputRule::PlanPerfectPlay(const NoteRuleContext &context) const

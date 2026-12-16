@@ -3,57 +3,6 @@
   "catch": 3
  },
  "YOUMU.Modes/Mode/PlayOptions.h": {
-  "throw": 3
- },
- "YOUMU.Modes/Mode/Submodules/PlaySession.cpp": {
-  "throw": 10
- },
- "YOUMU.Modes/Mode/Submodules/PlaySessionSeeking.cpp": {
-  "throw": 1
- },
- "YOUMU.Modes/Taiko/Results/TaikoResultCollector.cpp": {
-  "throw": 2
- },
- "YOUMU.Rhythm/Gauge/BasicHpGauge.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Gauge/HpLevel.h": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Judgement/AccuracyRange.cpp": {
-  "throw": 3
- },
- "YOUMU.Rhythm/Judgement/JudgeLevel.h": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Lane/Lane.cpp": {
-  "throw": 4
- },
- "YOUMU.Rhythm/Note/Submodules/DrumRollInputRule.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Note/Submodules/HoldInputRule.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Note/Submodules/NoteTypes.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Note/Submodules/RuleBasedNote.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Note/Submodules/SequenceInputRule.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Note/Submodules/TickRollInputRule.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Note/Submodules/TimedSequenceInputRule.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Scroll/ScrollGear.cpp": {
-  "throw": 1
- },
- "YOUMU.Rhythm/Time/RhythmTimer.cpp": {
   "throw": 1
  }
 }

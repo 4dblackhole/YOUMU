@@ -1,4 +1,5 @@
 #include "Note/Submodules/RuleBasedNote.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/NoteAccuracyKinds.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
@@ -17,7 +18,7 @@ RuleBasedNote::RuleBasedNote(const NoteId id, const RhythmTime timing,
 {
     if (rule_ == nullptr)
     {
-        throw std::invalid_argument("A rule-based note requires a profile and input rule.");
+        FailContract("A rule-based note requires a profile and input rule.");
     }
     accuracy_.noteId = id_;
     accuracy_.target = rule_->AccuracyTarget();

@@ -210,21 +210,11 @@ namespace tests
             PatternDocument pattern;
             auto document = MakeEditor(pattern);
             const auto revision = document.Revision();
+            // A value off the level grid is no JudgeLevel at all, so no edit can carry one.
             for (const double level : {0.0, 101.0, 50.001})
-            {
-                bool rejected = false;
-                try
-                {
-                    pattern.judgementLevel = level;
-                    RequireEdit(document.Replace(pattern, {}));
-                }
-                catch (const std::invalid_argument &)
-                {
-                    rejected = true;
-                }
-                Require(rejected && document.Revision() == revision && document.Pattern().judgementLevel == 50,
-                        "Invalid JudgeLevel edits must preserve the complete document.");
-            }
+                Require(!JudgeLevel::From(level).has_value(), "Invalid JudgeLevel values must not make a level.");
+            Require(document.Revision() == revision && document.Pattern().judgementLevel == 50,
+                    "The document keeps its JudgeLevel.");
             pattern.judgementLevel = 50.25;
             RequireEdit(document.Replace(pattern, {}));
             Require(document.Pattern().judgementLevel == 50.25 && document.Pattern().judgementLevel.Format() == "50.25",

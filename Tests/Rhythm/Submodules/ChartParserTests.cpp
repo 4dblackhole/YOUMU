@@ -351,7 +351,7 @@ Base BPM: 120
         for (const auto level : {1, 50, 100})
         {
             const auto valid = parser.ParsePattern("Base BPM: 120\nJudgeLevel: " + std::to_string(level));
-            Require(valid.Succeeded() && valid.document.judgementLevel == static_cast<double>(level),
+            Require(valid.Succeeded() && valid.document.judgementLevel == *JudgeLevel::From(level),
                     "JudgeLevel boundaries must be preserved.");
         }
         const auto fractionalLevel = parser.ParsePattern("Base BPM: 120\nJudgeLevel: 50.25");
