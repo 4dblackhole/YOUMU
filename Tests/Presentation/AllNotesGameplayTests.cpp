@@ -134,7 +134,8 @@ namespace
             const auto clock = services.audio.CaptureClockSnapshot();
             timer_.Start(clock.performanceCounterTicks, clock.performanceCounterFrequency, initial);
             timer_.AnchorDspClock(initial, clock.dspClock, clock.sampleRate);
-            const std::array music{AudioCueRequest{.sound = "Music.Track", .bus = "Music"}};
+            InternedNameTable names; // Lives while the music is scheduled below.
+            const std::array music{AudioCueRequest{.sound = names.Intern("Music.Track"), .bus = names.Intern("Music")}};
             audio_.Schedule(music, timer_);
             Require(audio_.LastError().empty(), "Music must schedule on the real audio backend.");
         }

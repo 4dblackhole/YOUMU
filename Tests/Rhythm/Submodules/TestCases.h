@@ -115,6 +115,7 @@ namespace tests
     void TestPlayGameModeRegistry();
     void TestLargeNoteSoundState();
     void TestHoldTicksAreExactlyOnce();
+    void TestInternedNameTables();
     void TestLongNoteRemainsInScrollSnapshotUntilItsTail();
     void TestOverlappingLongTrailIsNotHiddenByShorterNote();
     void TestTaikoRollAndTickRollRules();

@@ -30,6 +30,12 @@ class PlaySession final
     }
     const PlayOptions &Options() const noexcept { return playOptions_; }
     void SetHpLevel(HpLevel level) noexcept { hpLevel_ = level; }
+    // The table that owns the names of this session's cues (notes, free input, sound changes). The builder fills it;
+    // the cues it hands out borrow from it and do not outlive the session.
+    [[nodiscard]] InternedNameTable &Names() noexcept
+    {
+        return names_;
+    }
     HpLevel HealthLevel() const noexcept { return hpLevel_; }
     std::size_t PlayableNoteCount() const noexcept;
     // Empty documents remain valid for editor preview, but cannot enter gameplay.
@@ -148,6 +154,8 @@ class PlaySession final
     [[nodiscard]] const std::optional<NoteAccuracy> &LastNoteAccuracy() const noexcept;
 
   private:
+    // First, so it is destroyed after every member whose cues borrow its names.
+    InternedNameTable names_;
     // The first automation failure: "file:line [target] cause" and the length of its "file:line" prefix.
     struct AutomationFault
     {

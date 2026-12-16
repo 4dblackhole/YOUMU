@@ -44,13 +44,14 @@ class ITaikoNoteKind
   public:
     virtual ~ITaikoNoteKind() = default;
     // An ordinary (Down) note of this type, after Mirror and Random.
-    [[nodiscard]] virtual TaikoNoteParts MakeTapNote(const PatternNote &source) const = 0;
+    [[nodiscard]] virtual TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const = 0;
     // A long note from head to tail. Nothing, after the type's diagnostics, when its options are invalid or the
     // type has no long form.
     [[nodiscard]] virtual std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head,
                                                                          const CompiledPatternNote &tail,
                                                                          const MusicalTimeline &timeline,
-                                                                         std::vector<Diagnostic> &diagnostics) const = 0;
+                                                                         std::vector<Diagnostic> &diagnostics,
+                                                                         InternedNameTable &names) const = 0;
     // The Don/Kat side Mirror and Random may swap; nothing for a note they leave alone.
     [[nodiscard]] virtual std::optional<bool> KatSide(const PatternNote &note) const = 0;
     // Called only for a note KatSide answered.
@@ -70,7 +71,7 @@ class ITaikoNoteKind
 
 // Steps several kinds share.
 // The ordinary note a long type or an unknown type makes: a Kat tap.
-[[nodiscard]] TaikoNoteParts MakeKatTapNote(const PatternNote &source);
+[[nodiscard]] TaikoNoteParts MakeKatTapNote(const PatternNote &source, InternedNameTable &names);
 // A type with no long form: reports it and makes nothing.
 [[nodiscard]] std::optional<TaikoLongNoteParts> RejectLongNote(const PatternNote &head,
                                                                std::vector<Diagnostic> &diagnostics);
