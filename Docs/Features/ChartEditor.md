@@ -376,7 +376,7 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 - 붙여넣은 결과에 롱노트의 끝과 같은 시각의 일반 노트나 틱을 정확히 계산할 수 없는 롱노트가 새로 생기면 전체를 거절하고
   `Paste failed` 대화상자에 그 이유와 마디·박자를 보인다. 모드가 `IEditorMode::FindRefusedNote`로 판단한다.
 - 목적지는 현재 시각에서 가장 가까운 Beat 눈금이다. 묶음 전체가 Undo 한 번이다. 겹친 롱노트·Area 효과는 통째로 교체한다.
-- 간격은 유리수 박자(`MusicalTimeline::WholeNotesBetween`/`AddWholeNotes`)로 보관한다. 복사한 뒤 원본 타이밍을 고쳐도
+- 간격은 유리수 박자(`MusicalTimeline::TryWholeNotes`/`TryAddWholeNotes`)로 보관한다. 복사한 뒤 원본 타이밍을 고쳐도
   상대 박자 간격은 유지하며 BPM·delay는 마지막 us 변환에만 쓴다.
 - 마디 길이 변경은 마디 시작에만 붙여넣을 수 있다. 형식 검증에 실패하면 문서와 기록을 그대로 두고 오류로 알린다.
   클립보드가 채보 형식이 아니면 `Paste failed` 대화상자다.

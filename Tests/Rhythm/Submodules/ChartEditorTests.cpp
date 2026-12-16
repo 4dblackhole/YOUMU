@@ -382,9 +382,9 @@ namespace tests
                                {{2, {1, 4}}, TimingDirectiveType::DelayMilliseconds, 250}};
             const auto indexed = MakeTimeline(variable);
             const MusicalPosition first{0, {3, 4}}, last{2, {1, 4}};
-            const auto distance = indexed.WholeNotesBetween(first, last);
-            Require(distance == Rational{5, 4} && indexed.AddWholeNotes(first, distance) == last &&
-                        indexed.AddWholeNotes(last, -distance) == first,
+            const auto distance = indexed.TryWholeNotes(last)->TrySubtract(*indexed.TryWholeNotes(first));
+            Require(distance == Rational{5, 4} && indexed.AddWholeNotes(first, *distance) == last &&
+                        indexed.AddWholeNotes(last, -*distance) == first,
                     "Musical addition/subtraction must cross changing measures exactly without BPM/delay distortion.");
             Require(indexed.Compile(indexed.AddWholeNotes({1, {1, 4}}, {1, 4})).count() -
                             indexed.Compile({1, {1, 4}}).count() ==
