@@ -16,7 +16,7 @@ class TaikoEditorNoteInspector final
     // follows the document.
     [[nodiscard]] const EditorNoteSelection *Read(const IEditorDocument &);
     // Writes the draft to the selected note; returns why the draft or the document refused it, or nothing.
-    [[nodiscard]] std::optional<EditError> Apply(IEditorContext &);
+    [[nodiscard]] std::optional<EditorMessage> Apply(IEditorContext &);
     // Puts the note's own values back in the draft.
     void Revert() { draft_ = original_; }
     struct Draft

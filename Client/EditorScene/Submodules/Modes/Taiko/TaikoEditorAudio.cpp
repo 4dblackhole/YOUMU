@@ -23,7 +23,7 @@ AudioFileList TaikoEditorMode::AudioFiles(const IEditorDocument &document, const
     const auto metadataPath = found != nullptr ? *found : std::filesystem::path{};
     const auto music = ChartParser{}.ParseMusicFile(metadataPath);
     if (!music.Succeeded())
-        return {{}, "Audio analysis: the selected YMM could not be parsed."};
+        return {{}, EditorMessage::Keyed("Editor.errors.analysisMetadata")};
     std::map<std::string, std::filesystem::path> files;
     // A song without a background sound is edited by its notes' sounds alone.
     const auto audio = metadataPath.parent_path() / music.document.audioFile;
@@ -47,7 +47,7 @@ AudioMarkerList TaikoEditorMode::AudioMarkers(const IEditorDocument &document) c
     auto preview =
         BuildTaikoAudioPreview(document.Pattern(), document.Effects(), document.Timeline(), document.Notes());
     if (preview.error)
-        return {{}, std::move(preview.error)};
+        return {{}, EditorMessage::Literal(std::move(*preview.error))};
     std::vector<AudioMarker> markers;
     for (const auto &cue : preview.cues)
         markers.push_back({cue.time.count() / 1e6, cue.sound});

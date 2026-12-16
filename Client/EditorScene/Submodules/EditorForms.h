@@ -1,6 +1,6 @@
 #pragma once
 #include "EditorLayout.h"
-#include "Model/Submodules/EditError.h"
+#include "EditorScene/Submodules/EditorMessage.h"
 #include "Model/Submodules/EffectDocument.h"
 #include <array>
 #include <optional>
@@ -144,10 +144,10 @@ class EditorEffectForm
     EditorEffectSelection selection{EffectCommandType::BusVolume};
     CommandCurve curve{AutomationCurve::Linear};
     // The row's values, or why the form cannot edit it (an effect kept but not editable); the form then keeps its own.
-    [[nodiscard]] std::optional<std::string> Load(const EffectDocument &, std::size_t row);
+    [[nodiscard]] std::optional<EditorMessage> Load(const EffectDocument &, std::size_t row);
     // The effects with the form written into them, or why the typed text is refused.
-    [[nodiscard]] std::variant<EffectDocument, EditError> Apply(const EffectDocument &) const;
+    [[nodiscard]] std::variant<EffectDocument, EditorMessage> Apply(const EffectDocument &) const;
 
   private:
-    [[nodiscard]] std::variant<EffectDocument, EditError> ApplyToggle(EffectDocument, EffectCommand) const;
+    [[nodiscard]] std::variant<EffectDocument, EditorMessage> ApplyToggle(EffectDocument, EffectCommand) const;
 };

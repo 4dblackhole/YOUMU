@@ -14,9 +14,10 @@
 [[noreturn]] void FailEditorTimeContract(std::string_view what,
                                          std::source_location where = std::source_location::current()) noexcept;
 
-// Why a typed or computed editor time has no place on the rhythm clock or the measure grid.
-inline constexpr std::string_view EditorTimeOutOfClock = "Editor time must fit the rhythm clock's microsecond range.";
-inline constexpr std::string_view EditorTimeBeyondMeasures = "Editor time is beyond 100,000 measures.";
+// Why a typed or computed editor time has no place on the rhythm clock or the measure grid: the status line's message
+// keys (EditorMessage::Keyed) of the text table.
+inline constexpr std::string_view EditorTimeOutOfClock = "Editor.errors.timeOutOfClock";
+inline constexpr std::string_view EditorTimeBeyondMeasures = "Editor.errors.timeBeyondMeasures";
 
 // The time on the rhythm clock, or nothing when it does not fit (EditorTimeOutOfClock).
 [[nodiscard]] inline std::optional<RhythmTime> TryMicroseconds(double milliseconds) noexcept
@@ -33,21 +34,34 @@ inline RhythmTime Microseconds(double milliseconds)
     // For times the workspace holds, which Seek keeps on the clock.
     if (const auto time = TryMicroseconds(milliseconds))
         return *time;
-    FailEditorTimeContract(EditorTimeOutOfClock);
+    FailEditorTimeContract("an editor time the workspace holds is off the rhythm clock");
 }
 
-// The measure that holds the time, or why there is none (EditorTimeOutOfClock, EditorTimeBeyondMeasures).
-[[nodiscard]] inline std::variant<std::int64_t, std::string_view> FindMeasureNearTime(const MusicalTimeline &timeline,
-                                                                                     double milliseconds)
+// The measure that holds the time; the editor's own reason when there is none (EditorTimeOutOfClock,
+// EditorTimeBeyondMeasures, text table keys); or the chart's when a measure line the search passes has no clock time
+// (TryMeasureSpan: a very slow tempo puts far lines past the clock).
+using MeasureSearch = std::variant<std::int64_t, std::string_view, EditError>;
+[[nodiscard]] inline MeasureSearch FindMeasureNearTime(const MusicalTimeline &timeline, double milliseconds)
 {
     if (!TryMicroseconds(milliseconds))
         return EditorTimeOutOfClock;
-    // Bound the exponential search without evaluating an unnecessarily distant
-    // timestamp (very low BPM can overflow the clock at the final measure).
-    std::int64_t low = 0, high = 1;
-    const auto at = [&](std::int64_t measure) { return timeline.MeasureSpan(measure).begin.count() / 1000.0; };
-    while (at(high) <= milliseconds)
+    // Whether the measure starts at or before the time, or why its line has no clock time.
+    const auto startsBy = [&](const std::int64_t measure) -> std::variant<bool, EditError>
     {
+        auto span = timeline.TryMeasureSpan(measure);
+        if (auto *const refused = std::get_if<EditError>(&span))
+            return std::move(*refused);
+        return std::get<MusicalTimeline::MeasureTimeSpan>(span).begin.count() / 1000.0 <= milliseconds;
+    };
+    // Bound the exponential search without evaluating an unnecessarily distant timestamp.
+    std::int64_t low = 0, high = 1;
+    for (;;)
+    {
+        auto reached = startsBy(high);
+        if (auto *const refused = std::get_if<EditError>(&reached))
+            return std::move(*refused);
+        if (!std::get<bool>(reached))
+            break;
         if (high == MaximumMeasureCount)
             return EditorTimeBeyondMeasures;
         low = high;
@@ -56,19 +70,26 @@ inline RhythmTime Microseconds(double milliseconds)
     while (low + 1 < high)
     {
         const auto middle = low + (high - low) / 2;
-        if (at(middle) <= milliseconds)
+        auto reached = startsBy(middle);
+        if (auto *const refused = std::get_if<EditError>(&reached))
+            return std::move(*refused);
+        if (std::get<bool>(reached))
             low = middle;
         else
             high = middle;
     }
     return low;
 }
-// FindMeasureNearTime for times the editor already holds (the cursor, a drawn edge), where none is a bug.
-inline std::int64_t MeasureNearTime(const MusicalTimeline &timeline, double milliseconds)
+// FindMeasureNearTime for times the editor already holds (the cursor, a drawn edge): the editor's own reasons are a
+// bug there; the chart's is given.
+[[nodiscard]] inline std::variant<std::int64_t, EditError> MeasureNearTime(const MusicalTimeline &timeline,
+                                                                           double milliseconds)
 {
-    const auto found = FindMeasureNearTime(timeline, milliseconds);
-    if (const auto *refused = std::get_if<std::string_view>(&found))
-        FailEditorTimeContract(*refused);
+    auto found = FindMeasureNearTime(timeline, milliseconds);
+    if (std::holds_alternative<std::string_view>(found))
+        FailEditorTimeContract("an editor time the workspace holds has no measure");
+    if (auto *const refused = std::get_if<EditError>(&found))
+        return std::move(*refused);
     return std::get<std::int64_t>(found);
 }
 
@@ -100,18 +121,25 @@ inline void CheckGridDivision(const int divisionsPerWholeNote)
     return divisionsPerWholeNote > 0 && step * 4 % divisionsPerWholeNote == 0;
 }
 
-// The grid position nearest the time: a step of its measure or the next measure's line.
-[[nodiscard]] inline MusicalPosition NearestGridPosition(const MusicalTimeline &timeline, const double milliseconds,
-                                                         const int divisionsPerWholeNote)
+// The grid position nearest the time: a step of its measure or the next measure's line; or why its measure has no
+// place on the clock (MeasureNearTime).
+[[nodiscard]] inline std::variant<MusicalPosition, EditError> NearestGridPosition(const MusicalTimeline &timeline,
+                                                                                 const double milliseconds,
+                                                                                 const int divisionsPerWholeNote)
 {
     CheckGridDivision(divisionsPerWholeNote);
-    const auto measure = MeasureNearTime(timeline, milliseconds);
+    auto found = MeasureNearTime(timeline, milliseconds);
+    if (auto *const refused = std::get_if<EditError>(&found))
+        return std::move(*refused);
+    const auto measure = std::get<std::int64_t>(found);
+    if (auto refused = timeline.CheckPosition({measure, {}}))
+        return std::move(*refused);
     const long double start = timeline.PositionToWholeNotes({measure, {}}).Value();
     const long double into = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(milliseconds)) - start);
     const long double length = timeline.MeasureLength(measure).Value();
     // A time at the measure's end (rounding of the measure search) is the next measure's line.
     if (into >= length && measure + 1 < MaximumMeasureCount)
-        return {measure + 1, {}};
+        return MusicalPosition{measure + 1, {}};
     // A time past the int32 grid range of one measure (a measure years long) snaps to the last step that fits.
     constexpr auto LastStep = static_cast<long double>(std::numeric_limits<std::int32_t>::max() - 1);
     const long double steps = std::min(std::floor(std::min(into, length) * divisionsPerWholeNote), LastStep);
@@ -122,10 +150,10 @@ inline void CheckGridDivision(const int divisionsPerWholeNote)
     const bool later = next - into < into - earlier.Value();
     const bool nextMeasure = later && next >= length;
     if (nextMeasure && measure + 1 < MaximumMeasureCount)
-        return {measure + 1, {}};
+        return MusicalPosition{measure + 1, {}};
     if (later && !nextMeasure)
-        return {measure, Rational{before + 1, divisionsPerWholeNote}};
-    return {measure, earlier};
+        return MusicalPosition{measure, Rational{before + 1, divisionsPerWholeNote}};
+    return MusicalPosition{measure, earlier};
 }
 
 // One grid step from a grid position: forward to the next step or measure line, back to the previous step or to the
@@ -165,10 +193,18 @@ inline void CheckGridDivision(const int divisionsPerWholeNote)
     return position;
 }
 
-// The time one grid step (direction steps) from the grid position nearest milliseconds.
-inline RhythmTime StepEditorTimeline(const MusicalTimeline &timeline, const double milliseconds,
-                                     const int divisionsPerWholeNote, const int direction)
+// The time one grid step (direction steps) from the grid position nearest milliseconds, or why it has none.
+[[nodiscard]] inline std::variant<RhythmTime, EditError> StepEditorTimeline(const MusicalTimeline &timeline,
+                                                                           const double milliseconds,
+                                                                           const int divisionsPerWholeNote,
+                                                                           const int direction)
 {
-    const auto origin = NearestGridPosition(timeline, milliseconds, divisionsPerWholeNote);
-    return timeline.Compile(StepGridPosition(timeline, origin, divisionsPerWholeNote, direction));
+    auto origin = NearestGridPosition(timeline, milliseconds, divisionsPerWholeNote);
+    if (auto *const refused = std::get_if<EditError>(&origin))
+        return std::move(*refused);
+    const auto target =
+        StepGridPosition(timeline, std::get<MusicalPosition>(origin), divisionsPerWholeNote, direction);
+    if (auto refused = timeline.CheckPosition(target))
+        return std::move(*refused);
+    return timeline.Compile(target);
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorMessage.h"
 #include "Parsing/ChartParser.h"
 #include <cerrno>
 #include <cmath>
@@ -16,6 +17,16 @@ inline std::string MeasureLengthText(Rational length)
 {
     const Rational quarters = length * 4;
     return quarters.Denominator() == 1 ? std::to_string(quarters.Numerator()) + "/4" : Fraction(length);
+}
+// Why a sum or a product of fractions from typed or copied positions has no exact 64-bit value (Rational::TryAdd,
+// TrySubtract, TryMultiply), in the words the throwing operators use.
+[[nodiscard]] inline EditorMessage RationalSumOverflow()
+{
+    return EditorMessage::Keyed("Editor.errors.rationalAddition");
+}
+[[nodiscard]] inline EditorMessage RationalProductOverflow()
+{
+    return EditorMessage::Keyed("Editor.errors.rationalMultiplication");
 }
 // Typed values are parsed as values, never by throwing: a typo is normal while typing.
 // A whole finite number (std::strtod as std::stod reads it): none for no number, out of range, trailing text or not
@@ -44,7 +55,7 @@ inline std::string MeasureLengthText(Rational length)
     return result;
 }
 // A value typed into a field, or the message the editor shows for the text.
-template <class T> using Parsed = std::variant<T, std::string>;
+template <class T> using Parsed = std::variant<T, EditorMessage>;
 // A number's checks in order, with std::stod's own words for text strtod cannot read or that is out of range.
 [[nodiscard]] inline Parsed<double> ParseNumber(const std::string &value)
 {
@@ -53,11 +64,11 @@ template <class T> using Parsed = std::variant<T, std::string>;
     errno = 0;
     const double result = std::strtod(begin, &end);
     if (end == begin)
-        return std::string("invalid stod argument");
+        return EditorMessage::Keyed("Editor.errors.numberInvalidArgument");
     if (errno == ERANGE)
-        return std::string("stod argument out of range");
+        return EditorMessage::Keyed("Editor.errors.numberOutOfRange");
     if (static_cast<std::size_t>(end - begin) != value.size() || !std::isfinite(result))
-        return std::string("Invalid number.");
+        return EditorMessage::Keyed("Editor.errors.numberInvalid");
     return result;
 }
 // An integer's checks in order, with std::stoll's own words.
@@ -68,22 +79,22 @@ template <class T> using Parsed = std::variant<T, std::string>;
     errno = 0;
     const long long result = std::strtoll(begin, &end, 10);
     if (end == begin)
-        return std::string("invalid stoll argument");
+        return EditorMessage::Keyed("Editor.errors.integerInvalidArgument");
     if (errno == ERANGE)
-        return std::string("stoll argument out of range");
+        return EditorMessage::Keyed("Editor.errors.integerOutOfRange");
     if (static_cast<std::size_t>(end - begin) != value.size())
-        return std::string("Invalid integer.");
+        return EditorMessage::Keyed("Editor.errors.integerInvalid");
     return std::int64_t{result};
 }
 // A position's checks in order: ParseInteger's words for the measure, then the position's own.
 [[nodiscard]] inline Parsed<MusicalPosition> ParsePosition(const std::string &measure, const std::string &fraction)
 {
     const auto oneBased = ParseInteger(measure);
-    if (const auto *rejected = std::get_if<std::string>(&oneBased))
+    if (const auto *rejected = std::get_if<EditorMessage>(&oneBased))
         return *rejected;
     const auto value = std::get<std::int64_t>(oneBased);
     const auto result = value < 1 ? std::nullopt : ParseMusicalPosition(fraction, value - 1);
     if (!result)
-        return std::string("Use a one-based measure and N/D without internal spaces.");
+        return EditorMessage::Keyed("Editor.errors.positionFormat");
     return *result;
 }

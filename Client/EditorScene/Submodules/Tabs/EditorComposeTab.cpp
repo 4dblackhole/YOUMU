@@ -31,9 +31,8 @@ namespace
     constexpr Color PanelFill = ui_colors::Rgb(0xF4F8FD);
 
     // The cursor's grid position (the one a step moves from): its measure and the reduced whole-note fraction in it.
-    std::wstring PositionLabel(const MusicalTimeline &timeline, const double milliseconds, const int division)
+    std::wstring PositionLabel(const MusicalPosition position)
     {
-        const auto position = NearestGridPosition(timeline, milliseconds, division);
         return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
     }
 } // namespace
@@ -138,16 +137,17 @@ void EditorComposeTab::DeclareTools()
         form.Label({right - FieldWidth - PrefixWidth, top, PrefixWidth, BeatHeight}, L"1/", looks.beatPrefix);
     tools_.customDivision =
         form.Field({right - FieldWidth, top + (BeatHeight - FieldHeight) * .5F, FieldWidth, FieldHeight}, L"", true,
-                   [](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+                   [](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+                   {
                        if (typed.empty())
                            return std::nullopt;
                        const auto division = ParseInteger(typed);
-                       if (const auto *rejected = std::get_if<std::string>(&division))
+                       if (const auto *rejected = std::get_if<EditorMessage>(&division))
                            return *rejected;
                        if (auto refused = EditorScoreState::CheckDivision(std::get<std::int64_t>(division)))
                            return refused;
                        if (auto refused = context.state.SetDivision(std::get<std::int64_t>(division)))
-                           return std::move(refused->message);
+                           return refused;
                        return std::nullopt;
                    });
     tools_.lineBreak = form.Button({Left, layout::BodyTop + LineBreakTop, LineBreakWidth, LineBreakHeight}, L"",
@@ -387,6 +387,8 @@ void EditorComposeTab::ShowInspector()
     {
         state_->Mode().ShowNotePanel(*noteForm_, *state_, *texts_);
         state_->Mode().DrawNotePanel(inspectorArt_);
+        if (auto failed = inspectorArt_.TakeFailure())
+            view_.FailBuild(std::move(*failed));
     }
     else
     {
@@ -429,25 +431,34 @@ void EditorComposeTab::ShowLineBreak()
 {
     // --- starts a new score row at the cursor's measure; lit while that measure already starts one.
     const auto &looks = view_.Theme().Compose();
-    FormOf().SetLook(tools_.lineBreak, state_->HasSystemBreakAtCursor() ? looks.toggleOn : looks.toggle);
+    bool lit{};
+    if (auto refused = Assign(lit, state_->HasSystemBreakAtCursor()))
+        return view_.FailBuild(std::move(*refused));
+    FormOf().SetLook(tools_.lineBreak, lit ? looks.toggleOn : looks.toggle);
     FormOf().SetText(tools_.lineBreak, L"---  " + std::wstring(texts_->Get("Editor.lineBreak")));
 }
 
 void EditorComposeTab::ShowHeads()
 {
-    const auto cursor = HeadPosition();
+    MusicalPosition cursor;
+    if (auto refused = Assign(cursor, HeadPosition()))
+        return view_.FailBuild(std::move(*refused));
     laneHead_.Show(*heads_);
     for (auto *channel : channels_)
         channel->ShowHead(*heads_, cursor);
-    heads_->SetText(rulerPosition_, PositionLabel(state_->Document().Timeline(), state_->TimeMilliseconds(),
-                                                  state_->Score().division));
+    MusicalPosition grid;
+    const auto nearest =
+        NearestGridPosition(state_->Document().Timeline(), state_->TimeMilliseconds(), state_->Score().division);
+    if (auto refused = Assign(grid, nearest))
+        return view_.FailBuild(std::move(*refused));
+    heads_->SetText(rulerPosition_, PositionLabel(grid));
 }
 
-MusicalPosition EditorComposeTab::HeadPosition() const
+std::variant<MusicalPosition, EditError> EditorComposeTab::HeadPosition() const
 {
     const auto &timeline = state_->Document().Timeline();
     const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(state_->TimeMilliseconds())));
-    return timeline.PositionAtWholeNotes(Rational{static_cast<std::int64_t>(std::floor(whole * 1024)), 1024});
+    return timeline.TryPositionAtWholeNotes(Rational{static_cast<std::int64_t>(std::floor(whole * 1024)), 1024});
 }
 
 void EditorComposeTab::DrawPanels()
@@ -619,7 +630,7 @@ IEditorTab::Answer EditorComposeTab::Handle(const Action &action, const EditorAc
     return {};
 }
 
-std::optional<std::string> EditorComposeTab::UpdateFields(const EditorActionContext &context)
+std::optional<EditorMessage> EditorComposeTab::UpdateFields(const EditorActionContext &context)
 {
     auto refused = EditorFormTab::UpdateFields(context);
     auto inspected = inspector_.has_value() ? inspector_->Update(context) : std::nullopt;

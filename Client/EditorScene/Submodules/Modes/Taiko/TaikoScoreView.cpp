@@ -141,9 +141,14 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
     normalRadius_ = LaneHeight * .5F * NormalShare * zoom;
     bigRadius_ = LaneHeight * .5F * BigShare * zoom;
     const auto &breaks = state.Document().Header().SystemBreakMeasures();
-    const auto current = MeasureNearTime(timeline, state.TimeMilliseconds());
+    std::int64_t current{};
+    if (auto refused = Assign(current, MeasureNearTime(timeline, state.TimeMilliseconds())))
+        return canvas.FailBuild(std::move(*refused));
     const auto currentRow = ScoreRowIndex(breaks, current);
+    // The timeline's end past the clock or the measures shows every measure.
     const auto end = FindMeasureNearTime(timeline, state.TimelineRangeMilliseconds().second);
+    if (const auto *const refused = std::get_if<EditError>(&end))
+        return canvas.FailBuild(EditorMessage::From(*refused));
     const auto endMeasure = std::max(current, std::holds_alternative<std::int64_t>(end) ? std::get<std::int64_t>(end)
                                                                                         : MaximumMeasureCount - 1);
     const double viewHeight = area.height / zoom;
@@ -162,8 +167,13 @@ void TaikoScoreView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, con
     const auto lastRow = std::min(rowCount - 1, static_cast<std::int64_t>(std::floor((view_.y + viewHeight - PadY) / rows.pitch)));
     const auto first = ScoreRowMeasure(breaks, firstRow);
     const auto last = DrawCells(canvas, state, rows, firstRow, lastRow, current);
-    const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(),
-                                                         timeline.MeasureSpan(first).begin, timeline.MeasureSpan(last).begin);
+    MusicalTimeline::MeasureTimeSpan firstSpan, lastSpan;
+    if (auto refused = Assign(firstSpan, timeline.TryMeasureSpan(first)))
+        return canvas.FailBuild(std::move(*refused));
+    if (auto refused = Assign(lastSpan, timeline.TryMeasureSpan(last)))
+        return canvas.FailBuild(std::move(*refused));
+    const auto visibleNotes =
+        mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), firstSpan.begin, lastSpan.begin);
     DrawBodies(mode, canvas, state, visibleNotes);
     DrawHeads(mode, canvas, state, visibleNotes);
     DrawRangeAndCursor(mode, canvas, state);
@@ -296,7 +306,9 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
         {
             std::optional<Point> drawn;
             const auto tickSize = mode.LongNoteTickSize(canvas, visual, diameter);
-            auto position = timeline.AddWholeNotes(head->position, *step);
+            MusicalPosition position;
+            if (auto refused = Assign(position, timeline.TryAddWholeNotes(head->position, *step)))
+                return canvas.FailBuild(std::move(*refused));
             for (int count = 0; position <= n.position && count < TaikoEditorMode::MaximumTicks; ++count)
             {
                 const auto tick = PointOf(timeline, position);
@@ -307,7 +319,8 @@ void TaikoScoreView::DrawBodies(TaikoEditorMode &mode, IEditorModeDrawing &canva
                     mode.LongNoteTick(canvas, tick->x, tick->y, visual, tickSize, alpha);
                     drawn = tick;
                 }
-                position = timeline.AddWholeNotes(position, *step);
+                if (auto refused = Assign(position, timeline.TryAddWholeNotes(position, *step)))
+                    return canvas.FailBuild(std::move(*refused));
             }
         }
         head = nullptr;
@@ -381,7 +394,10 @@ void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawin
     const auto whole = timeline.WholeNotesAtTime(Microseconds(state.TimeMilliseconds()));
     if (whole < 0)
         return;
-    const auto position = timeline.PositionAtWholeNotes(Rational{static_cast<std::int64_t>(std::floor(whole * 3840)), 3840});
+    MusicalPosition position;
+    const Rational beat{static_cast<std::int64_t>(std::floor(whole * 3840)), 3840};
+    if (auto refused = Assign(position, timeline.TryPositionAtWholeNotes(beat)))
+        return canvas.FailBuild(std::move(*refused));
     if (const auto point = PointOf(timeline, position))
     {
         const auto *cell = CellAt(position.measure);

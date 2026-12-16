@@ -37,18 +37,18 @@ class EditorTextFields final
     void End();
     // Reads the fields' text; a field the focus left commits. A rejected commit leaves the text for correction.
     // Returns the error of a rejected commit, if any.
-    [[nodiscard]] std::optional<std::string> Update(const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> Update(const EditorActionContext &context);
     // Enter in a field commits it; Escape restores the document's value. Other actions are not the fields'.
-    [[nodiscard]] std::optional<std::string> ProcessAction(const PhantomCore::Action &action,
-                                                           const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> ProcessAction(const PhantomCore::Action &action,
+                                                             const EditorActionContext &context);
     [[nodiscard]] bool Editing() const;
     // A click outside every field ends editing. The typed text is committed first, so the click acts on the
     // committed value; returns the error of a rejected commit, if any. The view then blurs its keyboard router.
-    [[nodiscard]] std::optional<std::string> BlurAll(const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> BlurAll(const EditorActionContext &context);
     // Ends typing for an alert, a click elsewhere or a save: the router gives up the focus first, which commits the
     // focused field's composition into its text, and then that text is committed. Returns a rejected commit's error.
-    [[nodiscard]] std::optional<std::string> EndEditing(const EditorActionContext &context,
-                                                        PhantomCore::Visual2DKeyboardRouter &keyboard);
+    [[nodiscard]] std::optional<EditorMessage> EndEditing(const EditorActionContext &context,
+                                                          PhantomCore::Visual2DKeyboardRouter &keyboard);
     void Shutdown() noexcept;
     [[nodiscard]] bool Available() const noexcept { return host_ != nullptr; }
 
@@ -64,7 +64,7 @@ class EditorTextFields final
     };
     [[nodiscard]] static PhantomCore::TextFieldComponent &Input(const Field &field);
     // Commits the typed text of the field with key (the commit may run a build that declares the fields again).
-    [[nodiscard]] std::optional<std::string> CommitField(const std::string &key, const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> CommitField(const std::string &key, const EditorActionContext &context);
     PhantomCore::Borrowed<const UiTheme> theme_;
     // The view's fields node and the host, from Initialize until Shutdown (the view keeps both alive).
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> parent_;

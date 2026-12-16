@@ -156,10 +156,12 @@ TaikoEditorNotePanel::Id TaikoEditorNotePanel::Value(const Lent &lent, const Rec
 
 TaikoEditorNotePanel::Id TaikoEditorNotePanel::DraftField(const Lent &lent, const Rect rect, std::string Draft::*value)
 {
-    return lent.form.Field(rect, L"", true, [this, value](const std::string &typed) -> std::optional<std::string> {
-        inspector_.Form().*value = typed;
-        return std::nullopt;
-    });
+    return lent.form.Field(rect, L"", true,
+                           [this, value](const std::string &typed) -> std::optional<EditorMessage>
+                           {
+                               inspector_.Form().*value = typed;
+                               return std::nullopt;
+                           });
 }
 
 void TaikoEditorNotePanel::DeclareKinds(const Lent &lent, const Rect body, const Group group)

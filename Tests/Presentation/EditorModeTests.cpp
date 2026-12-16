@@ -64,7 +64,8 @@ void TestEditorTextFieldFonts()
     auto &parent = canvas.Root().CreateChild("Editor.Fields");
     EditorTextFields fields{theme};
     fields.Initialize(parent, &host);
-    const auto accept = [](const EditorActionContext &, const std::string &) -> std::optional<std::string> { return std::nullopt; };
+    const auto accept = [](const EditorActionContext &, const std::string &) -> std::optional<EditorMessage>
+    { return std::nullopt; };
     const auto declare = [&] {
         fields.Begin();
         fields.Declare("Base BPM", {0, 0, 120, 24}, L"120", accept, true);
@@ -158,17 +159,29 @@ namespace
         if (refused)
             throw std::runtime_error(refused->message);
     }
+    void Accept(const std::optional<EditorMessage> &refused)
+    {
+        if (refused)
+            throw std::runtime_error(std::string(refused->Describe()));
+    }
     void Accept(const std::optional<EditorWorkspace::BlockRefusal> &refused)
     {
         if (!refused)
             return;
-        const auto *error = std::get_if<EditError>(&*refused);
-        throw std::runtime_error(error ? error->message : "The mode refused a note of the block.");
+        const auto *error = std::get_if<EditorMessage>(&*refused);
+        throw std::runtime_error(error ? std::string(error->Describe()) : "The mode refused a note of the block.");
     }
     void AcceptSave(const std::optional<EditorWorkspace::SaveRefusal> &refused)
     {
         if (refused)
             throw std::runtime_error("Save was refused.");
+    }
+    // A pattern search the test expects to run; a refusal fails the test with its reason.
+    std::vector<PatternMatch> Found(std::variant<std::vector<PatternMatch>, EditorMessage> found)
+    {
+        if (const auto *refused = std::get_if<EditorMessage>(&found))
+            throw std::runtime_error(std::string(refused->Describe()));
+        return std::get<std::vector<PatternMatch>>(std::move(found));
     }
     class RecordingCanvas final : public IEditorModeDrawing
     {
@@ -265,6 +278,11 @@ namespace
             selectedButtons.push_back(false);
             buttonLabels.emplace_back();
             labels.emplace_back();
+        }
+        // A drawing the test expects to succeed; a failed position fails the test with its reason.
+        void FailBuild(EditorMessage reason) override
+        {
+            throw std::runtime_error(std::string(reason.Describe()));
         }
     };
 
@@ -528,6 +546,8 @@ namespace
         int selected{42};
         mutable int markerCalls{};
         bool failDrawing{};
+        // The chart draw meets a position it cannot compute (IEditorModeDrawing::FailBuild).
+        bool failPosition{};
         int chartCalls{};
         // How many times the Metadata tab asked for the form's values.
         int metadataShows{};
@@ -545,7 +565,7 @@ namespace
         {
             selected = id;
         }
-        std::optional<EditError> PlaceNote(IEditorContext &state, MusicalPosition p) override
+        std::optional<EditorMessage> PlaceNote(IEditorContext &state, MusicalPosition p) override
         {
             if (auto refused = state.AddNote(p, selected))
                 return refused;
@@ -571,19 +591,21 @@ namespace
             ++chartCalls;
             if (failDrawing)
                 throw std::runtime_error("Injected chart drawing failure.");
+            if (failPosition)
+                return canvas.FailBuild(EditorMessage::Keyed("Editor.errors.fractionTooFine"));
             // Vertical rectangular lanes instead of Taiko circles/horizontal lane.
             canvas.Box({600, 200, 40, 500}, {.2F, .8F, .4F, 1});
             canvas.Box({650, 200, 40, 500}, {.2F, .4F, .8F, 1});
             canvas.Text({600, 160, 200, 30}, L"PROBE CHART");
         }
-        std::optional<EditError> EditScore(IEditorContext &state, Point point, bool erase) override
+        std::optional<EditorMessage> EditScore(IEditorContext &state, Point point, bool erase) override
         {
             if (!erase)
                 return PlaceNote(state, {static_cast<std::int64_t>(point.y / 100), {}});
             state.DeleteNote(0);
             return std::nullopt;
         }
-        std::optional<EditError> ScrollScore(IEditorContext &state, int direction) override
+        std::optional<EditorMessage> ScrollScore(IEditorContext &state, int direction) override
         {
             return state.SetFirstMeasure(state.Score().firstMeasure + direction);
         }
@@ -608,7 +630,7 @@ namespace
                                  const SkinSetSelection &) const override
         {
             if (audioFilesError)
-                return {{}, audioFilesError};
+                return {{}, EditorMessage::Literal(*audioFilesError)};
             return {audioFiles, std::nullopt};
         }
         AudioMarkerList AudioMarkers(const IEditorDocument &) const override
@@ -639,7 +661,7 @@ namespace
         EditorWorkspace state(skin, std::move(mode), std::make_unique<ProbeDocument>());
         state.InitializeAnalysis(analysisWorker);
         state.UpdateAnalysis();
-        Check(state.Status() == "Probe YMM does not parse." && !state.Analysis().Running() &&
+        Check(state.Status() == EditorMessage::Literal("Probe YMM does not parse.") && !state.Analysis().Running() &&
                   state.Analysis().Data().sounds.empty(),
               "Sounds that cannot be listed must show the reason and start no analysis.");
         probe.audioFilesError.reset();
@@ -840,7 +862,7 @@ namespace
         Check(state.Mode().ToggleScoreNote(state, first) &&
                   state.SelectedNoteIds() == std::set<std::size_t>{firstId, secondId},
               "Inspect takes Ctrl+click as Select does.");
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.DeleteSelection());
         Check(state.Document().Notes().empty(), "Delete takes the notes Ctrl+click picked.");
         Accept(state.Seek(0));
@@ -879,29 +901,31 @@ namespace
             Accept(chart.AddNote({measure, fraction}, key));
         // Cells are Beat division steps of a whole note: 8 = eighth notes.
         NotePattern find{8, 16, 0, 3, {{1, Don}, {2, Don}}};
-        auto matches = FindNotePattern(chart, find, std::nullopt);
+        auto matches = Found(FindNotePattern(chart, find, std::nullopt));
         Check(matches.size() == 1 && matches.front().begin == Rational{1, 1} && matches.front().notes.size() == 2,
               "1/2 'd d' with blanks around must match only the measure that has those blanks.");
-        Check(FindNotePattern(chart, find, std::pair{MusicalPosition{3, {}}, MusicalPosition{8, {}}}).empty(),
+        Check(Found(FindNotePattern(chart, find, std::pair{MusicalPosition{3, {}}, MusicalPosition{8, {}}})).empty(),
               "A selected range must keep matches inside it.");
 
         auto overlap = MakeEditor(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
             Accept(overlap.AddNote({0, fraction}, Don));
         const NotePattern spaced{16, 16, 0, 2, {{0, Don}, {2, Don}}};
-        matches = FindNotePattern(overlap, spaced, std::nullopt);
+        matches = Found(FindNotePattern(overlap, spaced, std::nullopt));
         Check(matches.size() == 1 && matches.front().begin == Rational{},
               "Matches go from the start and never share a note with an earlier match.");
 
         // Replace with a longer pattern: d k d over _ d d _, and the kat after it lands on a don outside the window.
         Accept(chart.AddNote({1, {4, 8}}, Don));
-        matches = FindNotePattern(chart, find, std::nullopt);
+        matches = Found(FindNotePattern(chart, find, std::nullopt));
         Check(matches.size() == 1, "A note after the trailing blank must not stop the match.");
         const NotePattern replacement{8, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
         const auto before = chart.Notes().size();
         const NotePattern blank{8, 16, 0, 4, {}};
         const auto refusedBlank = ReplaceNotePattern(chart, blank, matches);
-        Check(std::holds_alternative<EditError>(refusedBlank) && chart.Notes().size() == before,
+        const auto *const blankRefusal = std::get_if<EditorMessage>(&refusedBlank);
+        Check(blankRefusal != nullptr && *blankRefusal == EditorMessage::Keyed("Editor.errors.replacementEmpty") &&
+                  chart.Notes().size() == before,
               "An empty replacement must be refused with a reason and change nothing.");
         Accept(chart.Replace(std::get<PatternDocument>(ReplaceNotePattern(chart, replacement, matches)),
                              chart.Effects()));
@@ -1080,6 +1104,63 @@ namespace
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
     }
 
+    // Positions a command makes from input are refused with the chart's or the arithmetic's words and change nothing:
+    // a paste past the last measure, a copy or a search over fractions whose difference has no 64-bit value.
+    void TestCheckedPositions()
+    {
+        constexpr int Don = 1;
+        const Rational finest{1, std::int64_t{1} << 62};
+        PatternDocument source;
+        source.baseBpm = 120;
+        for (const auto &position : {MusicalPosition{0, finest}, MusicalPosition{0, {1, 3}}, MusicalPosition{2, {}},
+                                     MusicalPosition{2, {1, 2}}})
+            source.notes.push_back({.position = position, .keyType = Don, .sourceOrder = source.notes.size()});
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(source));
+        const auto &document = state.Document();
+        state.SelectNoteRange({2, {}}, {2, {1, 2}});
+        Accept(state.CopySelection());
+        // The two notes alone, so the copy starts at 1/2^62: 1/3 - 1/2^62 has no 64-bit fraction. The copy is
+        // refused and the last copy stays.
+        state.SelectNotes(std::vector<std::size_t>{0, 1});
+        Check(state.CopySelection() == EditorMessage::Keyed("Editor.errors.rationalAddition"),
+              "A copy whose offsets overflow must be refused with the reason.");
+        const auto revision = document.Revision();
+        // The kept copy is half a whole note long: from 3/4 of the last measure it would end past it.
+        Accept(state.Seek(document.Timeline().Compile({MaximumMeasureCount - 1, {3, 4}}).count() / 1000.0));
+        const auto pastLast = state.PasteSelection(false);
+        const auto *const beyond = pastLast ? std::get_if<EditorMessage>(&*pastLast) : nullptr;
+        // The sum lands past every measure, so the position search refuses it (TryPositionAtWholeNotes).
+        const std::string pastLastReason =
+            "A paste past the last measure must be refused with the reason, not: " +
+            std::string(beyond != nullptr ? beyond->Describe() : "nothing");
+        Check(beyond != nullptr && *beyond == EditorMessage::Literal("Beat is beyond 100,000 measures."),
+              pastLastReason.c_str());
+        Check(document.Revision() == revision && document.Notes().size() == source.notes.size(),
+              "A refused paste must change nothing.");
+        // The same copy still pastes where it fits, so the refusal kept the clipboard.
+        Accept(state.Seek(document.Timeline().Compile({MaximumMeasureCount - 1, {}}).count() / 1000.0));
+        Accept(state.PasteSelection(false));
+        Check(document.Notes().size() == source.notes.size() + 2, "The kept copy pastes in the last measure.");
+        // A search whose window starts 1/3 before the finest note cannot compute it, and says why.
+        const NotePattern thirds{3, 6, 0, 2, {{1, Don}}};
+        const auto found = FindNotePattern(document, thirds, std::nullopt);
+        const auto *const unsearched = std::get_if<EditorMessage>(&found);
+        Check(unsearched != nullptr && *unsearched == EditorMessage::Keyed("Editor.errors.rationalAddition"),
+              "A search whose window overflows must be refused with the reason.");
+        // At a very slow tempo a whole note lasts 2.4e14 us, so measure 65,536's line lies past the clock: a time
+        // between measure 32,768's line and the clock's end sends the measure search over it.
+        PatternDocument slow;
+        slow.baseBpm = 1e-6;
+        EditorWorkspace slowState(skin, CreateEditorMode("Taiko"), MakeEditorPtr(slow));
+        const auto slowTime = slowState.TimeMilliseconds();
+        Check(slowState.Seek(8.5e15) ==
+                  EditorMessage::Literal("Compiled chart time exceeds the microsecond clock range."),
+              "A seek whose measure search meets a line off the clock must be refused with the chart's reason.");
+        Check(slowState.TimeMilliseconds() == slowTime, "A refused seek leaves the cursor where it was.");
+    }
+
     // Score rows start at measure 1 and at each YMP system break (---), then every four measures.
     // The --- toggle starts a row at the cursor's measure or removes that break, as one Undo step.
     // No edit makes an ordinary note at the time a long note ends (user decision): not a property edit, whichever line
@@ -1128,7 +1209,7 @@ namespace
 
         // A copied block with the pair inside is refused whole, with the place of the note.
         state.SelectNoteRange({0, {}}, PairEnd);
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(document.Timeline().Compile({6, {}}).count() / 1000.0));
         const auto text = ChartEditor::WritePattern(document.Pattern());
         const auto revision = document.Revision();
@@ -1144,7 +1225,7 @@ namespace
         }
         // Without the pair the same paste works, though the chart still has its own.
         state.SelectNoteRange({2, {}}, SecondEnd);
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.PasteSelection(false));
         Check(document.Notes().size() == source.notes.size() + 2, "A roll alone is pasted.");
         // Pasted over the note that stood there, it replaces it as any overlap does.
@@ -1193,10 +1274,10 @@ namespace
             Accept(state.Seek(static_cast<double>(state.Document().Timeline().Compile({measure, {}}).count()) / 1000.0 + 1));
         };
         seekMeasure(2);
-        Check(!state.HasSystemBreakAtCursor(), "A new chart has no system breaks.");
+        Check(!std::get<bool>(state.HasSystemBreakAtCursor()), "A new chart has no system breaks.");
         Accept(state.ToggleSystemBreak());
         Check(state.Document().Pattern().systemBreakMeasures == std::vector<std::int64_t>{2} &&
-                  state.HasSystemBreakAtCursor(),
+                  std::get<bool>(state.HasSystemBreakAtCursor()),
               "The --- toggle must make the cursor's measure start a score row.");
         Check(ChartEditor::WritePattern(state.Document().Pattern()).find("\n---\n") != std::string::npos,
               "A system break must be saved as --- in the YMP.");
@@ -1904,11 +1985,13 @@ namespace
             grid.push_back({3, {}});
             for (std::size_t i = 0; i + 1 < grid.size(); ++i)
             {
-                Check(state.CursorGridPosition() == grid[i] && grid[i].fraction.Denominator() <= division,
+                Check(std::get<MusicalPosition>(state.CursorGridPosition()) == grid[i] &&
+                          grid[i].fraction.Denominator() <= division,
                       "The cursor's grid position is the measure's step, a reduced fraction of the division.");
                 const double before = state.TimeMilliseconds();
                 Accept(state.Mode().ScrollScore(state, 1));
-                Check(state.CursorGridPosition() == grid[i + 1], "One wheel step moves to the next grid position.");
+                Check(std::get<MusicalPosition>(state.CursorGridPosition()) == grid[i + 1],
+                      "One wheel step moves to the next grid position.");
                 Check(std::abs(state.TimeMilliseconds() - before - (milliseconds(grid[i + 1]) - milliseconds(grid[i]))) <
                           .002,
                       "One wheel step lasts the grid step at the tempo in force.");
@@ -1916,7 +1999,8 @@ namespace
             for (std::size_t i = grid.size() - 1; i > 0; --i)
             {
                 Accept(state.Mode().ScrollScore(state, -1));
-                Check(state.CursorGridPosition() == grid[i - 1], "A wheel step back returns to the previous position.");
+                Check(std::get<MusicalPosition>(state.CursorGridPosition()) == grid[i - 1],
+                      "A wheel step back returns to the previous position.");
             }
         }
         // The note values themselves (a whole note is 240,000 / BPM ms) at 1/4.
@@ -1928,7 +2012,8 @@ namespace
         };
         Check(std::abs(step({0, {}}) - 500) < .002, "At 120 BPM a 1/4 step is a quarter note, 500 ms.");
         Check(std::abs(step({1, {}}) - 1000.0 / 3) < .002, "At 180 BPM a 1/4 step is a quarter note, 333 ms.");
-        Check(std::abs(step({1, {1, 2}}) - 800.0 / 3) < .002 && state.CursorGridPosition() == MusicalPosition{2, {}},
+        Check(std::abs(step({1, {1, 2}}) - 800.0 / 3) < .002 &&
+                  std::get<MusicalPosition>(state.CursorGridPosition()) == MusicalPosition{2, {}},
               "The 7/10 measure ends with a 1/5 step (267 ms at 180 BPM) on the next measure's line.");
         Check(std::abs(step({2, {1, 4}}) - 500) < .002,
               "A step across the BPM change at 3/8 is 1/8 at 180 BPM and 1/8 at 90 BPM, 500 ms.");
@@ -2024,7 +2109,7 @@ namespace
         Check(state.SelectedNoteIds().size() == 2 &&
                   state.NoteSelectionRange()->second.fraction == Rational{1, 4},
               "Drag selection must preserve its exact beat interval.");
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(2000));
         const auto before = ChartEditor::WritePattern(state.Document().Pattern());
         Accept(state.PasteSelection(false));
@@ -2056,7 +2141,7 @@ namespace
 
         // A copied selection retains blank margins even when it contains no note.
         state.SelectNoteRange({2, {}}, {2, {1, 4}});
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(2000));
         Accept(state.PasteSelection(true));
         Check(state.Document().Notes().size() == 2,
@@ -2076,7 +2161,7 @@ namespace
         Accept(state.SelectListRow(0, false, false));
         Accept(state.SelectListRow(1, false, true));
         Check(state.IsListRowSelected(0) && state.IsListRowSelected(1), "Shift-click selects a timing range.");
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(state.Document().Timeline().Compile({1, {}}).count() / 1000.0));
         Accept(state.PasteSelection(false));
         Check(state.Document().Timing().size() == 4, "Timing multi-paste must keep both copied BPM changes.");
@@ -2097,7 +2182,7 @@ namespace
         state.OpenPanel(EditorPanel::Volume);
         Accept(state.SelectListRow(0, false, false));
         Accept(state.SelectListRow(1, true, false));
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.PasteSelection(false));
         Check(state.Document().Effects().commands.size() == 4, "Ctrl-clicked effect rows must paste as a group.");
         state.Undo();
@@ -2251,12 +2336,14 @@ Singular: 1/(u-0.1)^2
         const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);
         EditorView &view = *viewOwner;
         view.Initialize(services);
-        Check(state.Status() == "curve-failure.yme:4 [HitSound] Interpolation result must be finite.",
+        Check(state.Status() ==
+                  EditorMessage::Literal("curve-failure.yme:4 [HitSound] Interpolation result must be finite."),
               "A curve failure must reach the status line with its YME line instead of failing the build.");
-        state.SetStatus("Later status.");
+        state.SetStatus(EditorMessage::Literal("Later status."));
         view.Build();
         view.Build();
-        Check(state.Status() == "Later status.", "A curve failure drawn again must not be reported again.");
+        Check(state.Status() == EditorMessage::Literal("Later status."),
+              "A curve failure drawn again must not be reported again.");
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "The curve failure view must release its canvases.");
     }
@@ -3605,7 +3692,7 @@ namespace
         form.Commit(*form.Fields()[2]);
         const auto revision = state.Document().Revision();
         form.Press(form.With(std::wstring(texts.Get("Editor.applyRow"))));
-        Check(state.Document().Revision() == revision && !state.Status().empty(), "A refused Apply says why.");
+        Check(state.Document().Revision() == revision && !state.Status().Empty(), "A refused Apply says why.");
         show();
         Check(form.Fields()[2]->typed == "1", "A refused Apply keeps the draft.");
         // Another note drops the draft and shows its own values.
@@ -3756,8 +3843,14 @@ namespace
         fields.Initialize(parent, &host);
         std::string committed;
         fields.Begin();
-        fields.Declare("Name", {0, 0, 200, 30}, L"", [&committed](const EditorActionContext &, const std::string &typed)
-                       -> std::optional<std::string> { committed = typed; return std::nullopt; }, false);
+        fields.Declare(
+            "Name", {0, 0, 200, 30}, L"",
+            [&committed](const EditorActionContext &, const std::string &typed) -> std::optional<EditorMessage>
+            {
+                committed = typed;
+                return std::nullopt;
+            },
+            false);
         fields.End();
         Visual2DKeyboardRouter keyboard;
         Check(keyboard.Focus(canvas, parent.Children()[0]->Id(), &host), "The editor field takes the focus.");
@@ -3782,6 +3875,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const TestCatalogs catalogs{assets};
     TestPlayableNotesFollowEdits();
     TestNotesAtLongNoteEnds();
+    TestCheckedPositions();
     TestChartBackgroundBounds();
     TestImageBoxes();
     TestChartBackgroundPreviews(texts);
@@ -3894,8 +3988,9 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const UpdateContext update{0, 0, 1, input, services.audio, {}};
     Check(!view.Update(update), "Drawing error must not leave the editor.");
     visuals.Render({});
-    Check(state.Status() == "Injected chart drawing failure." && hasText(L"Injected chart drawing failure.") &&
-          !state.NeedsRebuild(), "Drawing failure must render its status and stop automatic retry.");
+    Check(state.Status() == EditorMessage::Literal("Injected chart drawing failure.") &&
+              hasText(L"Injected chart drawing failure.") && !state.NeedsRebuild(),
+          "Drawing failure must render its status and stop automatic retry.");
     Check(probe->chartCalls == oldCalls + 1, "Drawing failure must render its status and stop automatic retry.");
     static_cast<void>(view.Update(update));
     Check(probe->chartCalls == oldCalls + 1, "A failed build retried without a new action.");
@@ -3904,6 +3999,23 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     static_cast<void>(view.Update(update));
     visuals.Render({});
     Check(hasText(L"PROBE FORMAT METADATA"), "Navigation must recover from a drawing failure.");
+    // A position the chart draw cannot compute ends the build the same way, with its keyed reason in the language.
+    probe->failPosition = true;
+    state.SelectTab(EditorTab::Compose);
+    const auto positionCalls = probe->chartCalls;
+    Check(!view.Update(update), "A failed position must not leave the editor.");
+    visuals.Render({});
+    Check(state.Status() == EditorMessage::Keyed("Editor.errors.fractionTooFine") && !state.NeedsRebuild(),
+          "A failed position must end the build with its reason and stop automatic retry.");
+    Check(hasText(L"This N/D is too fine to compute exactly with the chart's other fractions."),
+          "The failure screen must show the reason's text.");
+    static_cast<void>(view.Update(update));
+    Check(probe->chartCalls == positionCalls + 1, "A failed position must not be drawn again without a new action.");
+    probe->failPosition = false;
+    state.SelectTab(EditorTab::Metadata);
+    static_cast<void>(view.Update(update));
+    visuals.Render({});
+    Check(hasText(L"PROBE FORMAT METADATA"), "Navigation must recover from a failed position.");
     view.Shutdown();
     Check(visuals.CanvasCount() == 0, "Mode replacement retained the previous editor Canvas.");
 }

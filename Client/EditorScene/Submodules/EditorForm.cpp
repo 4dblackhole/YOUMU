@@ -354,7 +354,7 @@ void EditorForm::Reset()
     ++generation_;
 }
 
-std::optional<std::string> EditorForm::CommitField(const Id id, const EditorActionContext &context)
+std::optional<EditorMessage> EditorForm::CommitField(const Id id, const EditorActionContext &context)
 {
     Item *item = Find(id);
     auto *field = item != nullptr ? std::get_if<FieldCommand>(&item->command) : nullptr;
@@ -451,9 +451,9 @@ EditorForm::Answer EditorForm::Run(std::size_t, const Choose &choose, const Acti
     return {true, {}};
 }
 
-std::optional<std::string> EditorForm::Update(const EditorActionContext &context)
+std::optional<EditorMessage> EditorForm::Update(const EditorActionContext &context)
 {
-    std::optional<std::string> refused;
+    std::optional<EditorMessage> refused;
     // Fields removed while typed in commit first; their commits may declare the form again.
     for (const Pending &pending : std::exchange(pending_, {}))
     {

@@ -52,7 +52,7 @@ void EditorWorkspace::SelectNoteRange(MusicalPosition begin, MusicalPosition end
     Changed(EditorChange::Selection);
 }
 
-std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool toggle, bool range)
+std::optional<EditorMessage> EditorWorkspace::SelectListRow(std::size_t row, bool toggle, bool range)
 {
     const auto &list = CurrentList();
     const auto rows = list.Rows();
@@ -60,7 +60,7 @@ std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool to
         return std::nullopt;
     auto &[selected, anchor] = this->*rows;
     if (row >= list.RowCount(Document()))
-        return EditError{"Selected editor row no longer exists."};
+        return EditorMessage::Keyed("Editor.errors.rowGone");
     if (range && anchor)
     {
         // The list shows its row's changes in time order: Shift takes the rows of that row between the two times.
@@ -68,7 +68,7 @@ std::optional<EditError> EditorWorkspace::SelectListRow(std::size_t row, bool to
             selected.clear();
         const auto from = ListRowPlace(*anchor), to = ListRowPlace(row);
         if (!from || !to)
-            return EditError{"Selected editor row no longer exists."};
+            return EditorMessage::Keyed("Editor.errors.rowGone");
         const RhythmTime first = std::min(from->second, to->second), last = std::max(from->second, to->second);
         for (std::size_t i = 0; i < list.RowCount(Document()); ++i)
         {
@@ -161,14 +161,18 @@ void EditorWorkspace::Redo()
     DocumentChanged();
 }
 
-void EditorWorkspace::CopySelection()
+std::optional<EditorMessage> EditorWorkspace::CopySelection()
 {
     // Nothing selected keeps the last copy.
-    if (auto copied = CurrentList().Copy(*this))
-        clipboard_ = std::move(*copied);
+    auto copied = CurrentList().Copy(*this);
+    if (auto *const refused = std::get_if<EditorMessage>(&copied))
+        return std::move(*refused);
+    if (auto *const clip = std::get_if<Clipboard>(&copied))
+        clipboard_ = std::move(*clip);
+    return std::nullopt;
 }
 
-MusicalPosition EditorWorkspace::CursorGridPosition() const
+std::variant<MusicalPosition, EditError> EditorWorkspace::CursorGridPosition() const
 {
     return NearestGridPosition(Document().Timeline(), timeMs_, score_.division);
 }
@@ -179,17 +183,20 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::PasteSelection(boo
         return std::nullopt;
     const auto &list = CurrentList();
     if (!list.Holds(*clipboard_))
-        return EditError{"Paste into the same kind of list as the copied items."};
+        return EditorMessage::Keyed("Editor.errors.pasteKind");
     const bool empty = std::visit([](const auto &clip) { return clip.Empty(); }, clipboard_->items);
     if (!includeBlanks && empty)
         return std::nullopt;
-    if (auto refused = list.Paste(*this, *clipboard_, CursorGridPosition(), includeBlanks))
+    MusicalPosition anchor;
+    if (auto refused = Assign(anchor, CursorGridPosition()))
+        return std::move(*refused);
+    if (auto refused = list.Paste(*this, *clipboard_, anchor, includeBlanks))
         return refused;
     ClearEditSelection();
     return std::nullopt;
 }
 
-std::optional<EditError> EditorWorkspace::DeleteSelection()
+std::optional<EditorMessage> EditorWorkspace::DeleteSelection()
 {
     auto pattern = Document().Pattern();
     auto effects = Document().Effects();

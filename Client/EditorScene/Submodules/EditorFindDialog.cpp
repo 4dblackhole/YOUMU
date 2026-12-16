@@ -72,7 +72,9 @@ void EditorView::RefreshFindMatches()
 {
     if (!find_.dirty && find_.revision == state_->Document().Revision())
         return;
-    find_.matches = FindNotePattern(state_->Document(), find_.find, find_.scope);
+    // A refused search finds nothing and says why.
+    find_.matches.clear();
+    state_->ReportRefusal(Assign(find_.matches, FindNotePattern(state_->Document(), find_.find, find_.scope)));
     find_.current = find_.matches.empty() ? 0 : std::min(find_.current, find_.matches.size() - 1);
     find_.revision = state_->Document().Revision();
     find_.dirty = false;
@@ -100,7 +102,7 @@ void EditorView::ReplaceFindMatches(const bool all)
         return;
     if (!find_.replace.Usable())
     {
-        state_->SetStatus("Draw the replacement inside its window.");
+        state_->SetStatus(EditorMessage::Keyed("Editor.errors.replacementWindow"));
         return;
     }
     const auto &document = state_->Document();
@@ -108,9 +110,9 @@ void EditorView::ReplaceFindMatches(const bool all)
         all ? std::span<const PatternMatch>{find_.matches} : std::span<const PatternMatch>{&find_.matches[find_.current], 1};
     // One Replace is one Undo step, however many matches it changes.
     auto replaced = ReplaceNotePattern(document, find_.replace, matches);
-    if (const auto *error = std::get_if<EditError>(&replaced))
+    if (const auto *error = std::get_if<EditorMessage>(&replaced))
     {
-        state_->SetStatus(error->message);
+        state_->SetStatus(*error);
         return;
     }
     if (const auto refused = state_->ReplaceNotes(std::get<PatternDocument>(std::move(replaced))))
@@ -166,7 +168,7 @@ bool EditorView::UpdateFindPointer(const InputState &input, const Point point)
         else if (const auto key = state_->Mode().PatternKey())
             pattern.notes.insert_or_assign(cell, *key);
         else
-            state_->SetStatus("Pick a short-note tool (W, E) to draw a pattern.");
+            state_->SetStatus(EditorMessage::Keyed("Editor.errors.patternTool"));
         find_.dirty = true;
         state_->RequestRebuild();
         return true;

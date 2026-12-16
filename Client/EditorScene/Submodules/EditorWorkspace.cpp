@@ -20,10 +20,10 @@ namespace
         return timing;
     }
     // The document an open or a new draft gave, or why there is none.
-    std::optional<std::string> Take(EditorDocumentOpen opened, std::unique_ptr<IEditorDocument> &document)
+    std::optional<EditorMessage> Take(EditorDocumentOpen opened, std::unique_ptr<IEditorDocument> &document)
     {
         if (auto *const reason = std::get_if<std::string>(&opened))
-            return std::move(*reason);
+            return EditorMessage::Literal(std::move(*reason));
         document = std::get<std::unique_ptr<IEditorDocument>>(std::move(opened));
         return std::nullopt;
     }
@@ -33,9 +33,9 @@ void EditorWorkspace::Initialize()
 {
     if (!mode_)
         mode_ = CreateEditorMode(request_.mode);
-    std::optional<std::string> failed;
+    std::optional<EditorMessage> failed;
     if (!mode_)
-        failed = "Unsupported editor mode: " + request_.mode;
+        failed = EditorMessage::Literal("Unsupported editor mode: " + request_.mode);
     else if (!editor_ && request_.editorNewDifficulty)
     {
         failed = Take(mode_->NewDocument(request_), editor_);
@@ -47,7 +47,10 @@ void EditorWorkspace::Initialize()
     // Song select enters the editor only with a chart its mode opened (EditorDocumentLoader) or a new difficulty of
     // a supported mode, so a workspace with no document here is a bug.
     if (failed)
-        throw std::logic_error(*failed); // style-allow(throw): entered only with a document; none here is a bug.
+    {
+        // style-allow(throw): entered only with a document; none here is a bug.
+        throw std::logic_error(std::string(failed->Describe()));
+    }
     audioSourceRevision_ = editor_->AudioSourceRevision();
 }
 void EditorWorkspace::UpdateAnalysis()
@@ -74,7 +77,7 @@ void EditorWorkspace::ReportAutomationError()
     if (error.empty() || error == reportedAutomationError_)
         return;
     reportedAutomationError_ = error;
-    SetStatus(reportedAutomationError_);
+    SetStatus(EditorMessage::Literal(reportedAutomationError_));
 }
 void EditorWorkspace::DocumentChanged()
 {
@@ -137,7 +140,7 @@ void EditorWorkspace::UpdatePlayback()
             SetStatus(*warning);
     }
 }
-std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
+std::optional<EditorMessage> EditorWorkspace::PrepareAudioPreview()
 {
     try
     {
@@ -146,20 +149,19 @@ std::optional<std::string> EditorWorkspace::PrepareAudioPreview()
         constexpr double ShortestMetronomeSeconds = 8.0;
         const double end = std::max(ChartEnd().count() / 1'000'000.0,
                                     analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
-        metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(), analysis_.FilesRevision(),
-                           analysis_.Markers());
-        return std::nullopt;
+        return EditorMessage::From(metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(),
+                                                      analysis_.FilesRevision(), analysis_.Markers()));
     }
     // style-allow(catch): the chart's timing queries (YOUMU.Chart) throw on a chart they cannot compile.
     catch (const std::exception &error)
     {
-        return error.what();
+        return EditorMessage::Literal(error.what());
     }
 }
-std::optional<EditError> EditorWorkspace::SetPatternOffset(double milliseconds)
+std::optional<EditorMessage> EditorWorkspace::SetPatternOffset(double milliseconds)
 {
     if (!TryMicroseconds(milliseconds))
-        return EditError{std::string(EditorTimeOutOfClock)};
+        return EditorMessage::Keyed(EditorTimeOutOfClock);
     auto pattern = Document().Pattern();
     pattern.patternOffsetMilliseconds = milliseconds;
     return Replace(std::move(pattern), Document().Effects());
@@ -177,11 +179,11 @@ EditorFieldCommit PatternOffsetCommit()
 {
     return NumberCommit([](EditorWorkspace &state, const double milliseconds) { return state.SetPatternOffset(milliseconds); });
 }
-std::optional<EditError> EditorWorkspace::TogglePlayback()
+std::optional<EditorMessage> EditorWorkspace::TogglePlayback()
 {
     const auto musicLength = playback_.MusicDuration();
     if (auto failed = playback_.Toggle())
-        return EditError{std::move(*failed)};
+        return std::move(*failed);
     if (playback_.MusicDuration() != musicLength)
         Changed(EditorChange::Timeline);
     timeMs_ = playback_.Position().count() / 1000.0;
@@ -191,16 +193,16 @@ std::optional<EditError> EditorWorkspace::TogglePlayback()
     Changed(EditorChange::Time);
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::SetPlaybackRate(double rate)
+std::optional<EditorMessage> EditorWorkspace::SetPlaybackRate(double rate)
 {
     if (auto failed = playback_.SetRate(rate))
-        return EditError{std::move(*failed)};
+        return std::move(*failed);
     timeMs_ = playback_.Position().count() / 1000.0;
     Changed(EditorChange::Transport);
     Changed(EditorChange::Time);
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::SeekFirstNote()
+std::optional<EditorMessage> EditorWorkspace::SeekFirstNote()
 {
     const bool zero = nextZToZero_;
     // Zero, or the first note; a chart without notes also seeks zero.
@@ -210,7 +212,7 @@ std::optional<EditError> EditorWorkspace::SeekFirstNote()
     nextZToZero_ = !zero;
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::SeekLastNote()
+std::optional<EditorMessage> EditorWorkspace::SeekLastNote()
 {
     const bool musicEnd = nextXToMusicEnd_;
     const auto notes = Document().NoteTimeRange();
@@ -219,7 +221,7 @@ std::optional<EditError> EditorWorkspace::SeekLastNote()
     {
         const auto duration = analysis_.MusicDurationSeconds();
         if (HasMusic() && !duration)
-            return EditError{"Music duration is not ready. Wait for audio analysis and press X again."};
+            return EditorMessage::Keyed("Editor.errors.musicDurationNotReady");
         milliseconds = HasMusic() ? *duration * 1000.0 : ChartEnd().count() / 1000.0;
     }
     if (auto refused = Seek(milliseconds))
@@ -227,25 +229,29 @@ std::optional<EditError> EditorWorkspace::SeekLastNote()
     nextXToMusicEnd_ = !musicEnd;
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::SetRealtimeZoom(const double factor)
+std::optional<EditorMessage> EditorWorkspace::SetRealtimeZoom(const double factor)
 {
     if (!std::isfinite(factor) || factor < EditorScoreState::MinimumRealtimeZoom ||
         factor > EditorScoreState::MaximumRealtimeZoom)
-        return EditError{"Realtime zoom must be within 0.25..4."};
+        return EditorMessage::Keyed("Editor.errors.realtimeZoomRange");
     score_.realtimeZoom = factor;
     Changed(EditorChange::Score);
     return std::nullopt;
 }
-bool EditorWorkspace::HasSystemBreakAtCursor() const
+std::variant<bool, EditError> EditorWorkspace::HasSystemBreakAtCursor() const
 {
-    const auto measure = MeasureNearTime(Document().Timeline(), timeMs_);
-    return std::ranges::binary_search(Document().Header().SystemBreakMeasures(), measure);
+    auto measure = MeasureNearTime(Document().Timeline(), timeMs_);
+    if (auto *const refused = std::get_if<EditError>(&measure))
+        return std::move(*refused);
+    return std::ranges::binary_search(Document().Header().SystemBreakMeasures(), std::get<std::int64_t>(measure));
 }
-std::optional<EditError> EditorWorkspace::ToggleSystemBreak()
+std::optional<EditorMessage> EditorWorkspace::ToggleSystemBreak()
 {
-    const auto measure = MeasureNearTime(Document().Timeline(), timeMs_);
+    std::int64_t measure{};
+    if (auto refused = Assign(measure, MeasureNearTime(Document().Timeline(), timeMs_)))
+        return refused;
     if (measure <= 0)
-        return EditError{"The first measure always starts a score row."};
+        return EditorMessage::Keyed("Editor.errors.firstMeasureRow");
     auto pattern = Document().Pattern();
     auto &breaks = pattern.systemBreakMeasures;
     const auto found = std::ranges::lower_bound(breaks, measure);
@@ -256,17 +262,17 @@ std::optional<EditError> EditorWorkspace::ToggleSystemBreak()
     // One edit: Undo restores the previous rows.
     return Replace(std::move(pattern), Document().Effects());
 }
-bool EditorWorkspace::ReportRefusal(std::optional<EditError> refused)
+bool EditorWorkspace::ReportRefusal(std::optional<EditorMessage> refused)
 {
     if (!refused)
         return false;
-    SetStatus(std::move(refused->message));
+    SetStatus(std::move(*refused));
     return true;
 }
-std::optional<EditError> EditorWorkspace::Replace(PatternDocument pattern, EffectDocument effects)
+std::optional<EditorMessage> EditorWorkspace::Replace(PatternDocument pattern, EffectDocument effects)
 {
     if (auto refused = editor_->Replace(std::move(pattern), std::move(effects)))
-        return refused;
+        return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
 }
@@ -276,20 +282,21 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::ReplaceNotes(Patte
         return RefusedNote{*position};
     return Replace(std::move(pattern), Document().Effects());
 }
-std::optional<EditError> EditorWorkspace::AddNote(MusicalPosition position, int keyType,
-                                                  std::optional<MusicalPosition> end, std::vector<std::string> extra,
-                                                  std::span<const std::size_t> replaced)
+std::optional<EditorMessage> EditorWorkspace::AddNote(MusicalPosition position, int keyType,
+                                                      std::optional<MusicalPosition> end,
+                                                      std::vector<std::string> extra,
+                                                      std::span<const std::size_t> replaced)
 {
     if (auto refused = editor_->AddNote(position, keyType, end, std::move(extra), replaced))
-        return refused;
+        return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::UpdateNote(std::size_t id, PatternNote note,
-                                                     std::optional<MusicalPosition> end)
+std::optional<EditorMessage> EditorWorkspace::UpdateNote(std::size_t id, PatternNote note,
+                                                         std::optional<MusicalPosition> end)
 {
     if (auto refused = editor_->UpdateNote(id, std::move(note), end))
-        return refused;
+        return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
 }
@@ -298,21 +305,23 @@ void EditorWorkspace::DeleteNote(std::size_t order)
     editor_->DeleteNote(order);
     DocumentChanged();
 }
-std::optional<EditError> EditorWorkspace::SetMeasureLength(std::int64_t measure, Rational length)
+std::optional<EditorMessage> EditorWorkspace::SetMeasureLength(std::int64_t measure, Rational length)
 {
     if (auto refused = editor_->SetMeasureLength(measure, length))
-        return refused;
+        return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::Seek(double milliseconds)
+std::optional<EditorMessage> EditorWorkspace::Seek(double milliseconds)
 {
     // Check before publishing; preserve grid seeking beyond music and negative pre-roll.
     const auto measure = FindMeasureNearTime(Document().Timeline(), milliseconds);
     if (const auto *refused = std::get_if<std::string_view>(&measure))
-        return EditError{std::string(*refused)};
+        return EditorMessage::Keyed(*refused);
+    if (const auto *refused = std::get_if<EditError>(&measure))
+        return EditorMessage::From(*refused);
     if (auto failed = playback_.Seek(Microseconds(milliseconds)))
-        return EditError{std::move(*failed)};
+        return std::move(*failed);
     timeMs_ = milliseconds;
     ++seeks_;
     nextZToZero_ = false;
@@ -320,18 +329,18 @@ std::optional<EditError> EditorWorkspace::Seek(double milliseconds)
     Changed(EditorChange::Time);
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::SetFirstMeasure(std::int64_t measure)
+std::optional<EditorMessage> EditorWorkspace::SetFirstMeasure(std::int64_t measure)
 {
     if (measure < 0 || measure >= MaximumMeasureCount)
-        return EditError{"First measure must be in 0..99,999."};
+        return EditorMessage::Keyed("Editor.errors.firstMeasureRange");
     score_.firstMeasure = measure;
     Changed(EditorChange::Score);
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::SetDivision(std::int64_t division)
+std::optional<EditorMessage> EditorWorkspace::SetDivision(std::int64_t division)
 {
     if (auto refused = EditorScoreState::CheckDivision(division))
-        return EditError{std::move(*refused)};
+        return std::move(*refused);
     score_.division = static_cast<int>(division);
     Changed(EditorChange::Score);
     return std::nullopt;
@@ -448,57 +457,57 @@ void EditorWorkspace::SelectTimingPosition(MusicalPosition p)
     });
     OpenPanel(EditorPanel::Timing);
 }
-std::optional<EditError> EditorWorkspace::ReplaceTiming(std::vector<TimingDirective> timing)
+std::optional<EditorMessage> EditorWorkspace::ReplaceTiming(std::vector<TimingDirective> timing)
 {
     if (auto refused = editor_->ReplaceTiming(std::move(timing)))
-        return refused;
+        return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::RemoveTiming(std::size_t row)
+std::optional<EditorMessage> EditorWorkspace::RemoveTiming(std::size_t row)
 {
     auto timing = Document().Timing();
     if (row >= timing.size())
-        return EditError{"Timing row no longer exists."};
+        return EditorMessage::Keyed("Editor.errors.timingRowGone");
     timing.erase(timing.begin() + row);
     return ReplaceTiming(std::move(timing));
 }
-std::optional<EditError> EditorWorkspace::WriteTiming(const TimingDirective &directive,
-                                                      std::optional<std::size_t> replacedRow)
+std::optional<EditorMessage> EditorWorkspace::WriteTiming(const TimingDirective &directive,
+                                                          std::optional<std::size_t> replacedRow)
 {
     auto timing = Document().Timing();
     if (replacedRow)
         timing.erase(timing.begin() + static_cast<std::ptrdiff_t>(*replacedRow));
     return ReplaceTiming(Written(std::move(timing), directive));
 }
-std::optional<EditError> EditorWorkspace::ApplyBpm()
+std::optional<EditorMessage> EditorWorkspace::ApplyBpm()
 {
     return TimingKind(EditorTimingKind::Bpm).Add(*this);
 }
-std::optional<EditError> EditorWorkspace::ApplyMeasureLength()
+std::optional<EditorMessage> EditorWorkspace::ApplyMeasureLength()
 {
     const auto at = ParsePosition(timingForm_.measure, "0/1");
-    if (const auto *refused = std::get_if<std::string>(&at))
-        return EditError{*refused};
+    if (const auto *refused = std::get_if<EditorMessage>(&at))
+        return *refused;
     const auto length = ParsePosition("1", timingForm_.measureLength);
-    if (const auto *refused = std::get_if<std::string>(&length))
-        return EditError{*refused};
+    if (const auto *refused = std::get_if<EditorMessage>(&length))
+        return *refused;
     return SetMeasureLength(std::get<MusicalPosition>(at).measure, std::get<MusicalPosition>(length).fraction);
 }
-std::optional<EditError> EditorWorkspace::AddTiming()
+std::optional<EditorMessage> EditorWorkspace::AddTiming()
 {
     return TimingKind(timingForm_.kind).Add(*this);
 }
-std::optional<EditError> EditorWorkspace::ApplyTimingRow()
+std::optional<EditorMessage> EditorWorkspace::ApplyTimingRow()
 {
     const auto row = ListAnchor();
     if (!row)
         return AddTiming();
     if (*row >= Document().Timing().size())
-        return EditError{"Timing row no longer exists."};
+        return EditorMessage::Keyed("Editor.errors.timingRowGone");
     return TimingKind(timingForm_.kind).ReplaceRow(*this, *row);
 }
-std::optional<EditError> EditorWorkspace::RemoveEffect(std::size_t row)
+std::optional<EditorMessage> EditorWorkspace::RemoveEffect(std::size_t row)
 {
     auto effects = Document().Effects();
     if (row < effects.commands.size())
@@ -507,29 +516,29 @@ std::optional<EditError> EditorWorkspace::RemoveEffect(std::size_t row)
     {
         row -= effects.commands.size();
         if (row >= effects.hitSoundChanges.size())
-            return EditError{"Effect row no longer exists."};
+            return EditorMessage::Keyed("Editor.errors.effectRowGone");
         effects.hitSoundChanges.erase(effects.hitSoundChanges.begin() + row);
     }
     return ReplaceEffects(std::move(effects));
 }
-std::optional<EditError> EditorWorkspace::ReplaceEffects(EffectDocument effects)
+std::optional<EditorMessage> EditorWorkspace::ReplaceEffects(EffectDocument effects)
 {
     if (auto refused = editor_->ReplaceEffects(std::move(effects)))
-        return refused;
+        return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::WriteDraftedEffects(std::variant<EffectDocument, EditError> drafted)
+std::optional<EditorMessage> EditorWorkspace::WriteDraftedEffects(std::variant<EffectDocument, EditorMessage> drafted)
 {
-    if (auto *refused = std::get_if<EditError>(&drafted))
+    if (auto *refused = std::get_if<EditorMessage>(&drafted))
         return std::move(*refused);
     return ReplaceEffects(std::get<EffectDocument>(std::move(drafted)));
 }
-std::optional<EditError> EditorWorkspace::ApplyEffect()
+std::optional<EditorMessage> EditorWorkspace::ApplyEffect()
 {
     return WriteDraftedEffects(effectForm_.Apply(Document().Effects()));
 }
-std::optional<EditError> EditorWorkspace::ApplyEffectRow()
+std::optional<EditorMessage> EditorWorkspace::ApplyEffectRow()
 {
     const auto row = ListAnchor();
     if (!row)
@@ -541,7 +550,7 @@ std::optional<EditError> EditorWorkspace::ApplyEffectRow()
         effects.hitSoundChanges.erase(effects.hitSoundChanges.begin() +
                                       static_cast<std::ptrdiff_t>(*row - effects.commands.size()));
     else
-        return EditError{"Effect row no longer exists."};
+        return EditorMessage::Keyed("Editor.errors.effectRowGone");
     return WriteDraftedEffects(effectForm_.Apply(effects));
 }
 bool EditorWorkspace::HasMusic() const
@@ -553,7 +562,8 @@ bool EditorWorkspace::HasMusic() const
     return !playback_.DroppedMusicOf(analysis_.FilesRevision());
 }
 // Where the chart itself ends: the last note. Without a background sound the measure after the last note's is the end,
-// so that the notes are not cut off at it (user decision 12-03).
+// so that the notes are not cut off at it (user decision 12-03). A next measure whose line is off the clock (a very
+// slow tempo) counts as none, as past the last measure.
 RhythmTime EditorWorkspace::ChartEnd() const
 {
     const auto notes = Document().NoteTimeRange();
@@ -563,8 +573,10 @@ RhythmTime EditorWorkspace::ChartEnd() const
     const auto &timeline = Document().Timeline();
     const auto measure = FindMeasureNearTime(timeline, last.count() / 1000.0);
     const auto *found = std::get_if<std::int64_t>(&measure);
-    const bool hasNext = found != nullptr && *found + 1 < MaximumMeasureCount;
-    return hasNext ? std::max(last, timeline.Compile({*found + 1, {}})) : last;
+    if (found == nullptr || *found + 1 >= MaximumMeasureCount)
+        return last;
+    const MusicalPosition next{*found + 1, {}};
+    return timeline.CheckPosition(next) ? last : std::max(last, timeline.Compile(next));
 }
 std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
 {
@@ -598,7 +610,7 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
         auto opened = std::get<GameplayLaunchRequest>(std::move(created));
         std::unique_ptr<IEditorDocument> document;
         if (auto failed = Take(mode_->OpenDocument(opened), document))
-            return SaveRefusal{EditError{std::move(*failed)}};
+            return SaveRefusal{std::move(*failed)};
         request_ = std::move(opened);
         editor_ = std::move(document);
         ++documentGeneration_;
@@ -614,13 +626,13 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
             auto effects = Document().Effects();
             effects.hitSounds = std::move(hitSounds);
             if (auto refused = editor_->Replace(Document().Pattern(), std::move(effects)))
-                return SaveRefusal{std::move(*refused)};
+                return SaveRefusal{EditorMessage::From(*refused)};
         }
         DocumentChanged();
     }
     if (write)
         if (auto refused = editor_->Save())
-            return SaveRefusal{std::move(*refused)};
+            return SaveRefusal{EditorMessage::From(*refused)};
     const auto &effectPath = Document().Effects().sourcePath;
     request_.effectPath = effectPath.empty() ? std::nullopt : std::optional{effectPath};
     // The last error goes, and the saved document shows as no longer changed.
@@ -629,7 +641,7 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
     Changed(EditorChange::Document);
     return std::nullopt;
 }
-std::optional<EditError> EditorWorkspace::PlaceNote(MusicalPosition position)
+std::optional<EditorMessage> EditorWorkspace::PlaceNote(MusicalPosition position)
 {
     return mode_->PlaceNote(*this, position);
 }

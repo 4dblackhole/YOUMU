@@ -177,7 +177,7 @@ void StressDriver::UpdateEditor(SceneManager &scenes)
         // signature, and no existing note is replaced.
         // A refusal here means the stress routine itself is wrong: a broken contract, not a result.
         if (const auto refused = workspace->AddNote({1000 + static_cast<std::int64_t>(editorStep_), {}}, 1))
-            FailContract(refused->message);
+            FailContract(refused->Describe());
     }
     else if (phase == 1)
         workspace->Undo();

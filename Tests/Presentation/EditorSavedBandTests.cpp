@@ -113,7 +113,7 @@ namespace
         screen.Pass(.1);
         Check(!screen.Shown(), "The band is gone after the fade.");
         // Another change of the status line is not a save.
-        screen.State().SetStatus("Probe");
+        screen.State().SetStatus(EditorMessage::Literal("Probe"));
         screen.Frame();
         Check(!screen.Shown() && screen.Text("Editor.Status") == L"Probe",
               "An error goes to the status line without a band.");

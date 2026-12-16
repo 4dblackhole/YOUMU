@@ -54,7 +54,8 @@ namespace
     // A field of the draft: what is typed goes into it as it is; Add and Apply check it.
     EditorFieldCommit Draft(std::string EditorEffectForm::*const member)
     {
-        return [member](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+        return [member](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+        {
             context.state.EditEffectForm([&](auto &form) { form.*member = typed; });
             return std::nullopt;
         };
@@ -63,7 +64,7 @@ namespace
     void ToggleArea(const EditorActionContext &context, const bool on)
     {
         const auto start = ParseInteger(context.state.EffectForm().startMeasure);
-        const auto *const refused = std::get_if<std::string>(&start);
+        const auto *const refused = std::get_if<EditorMessage>(&start);
         if (on && refused != nullptr)
         {
             context.state.SetStatus(*refused);
@@ -155,7 +156,7 @@ void EffectChannel::LoadRow(EditorWorkspace &state, const std::size_t row) const
         if (std::ranges::find(choices, sound->keyType, &EditorSoundChoice::keyType) == choices.end())
         {
             // The row stays selected; the form keeps what it had.
-            state.SetStatus("This sound target is not supported by the selected editor mode.");
+            state.SetStatus(EditorMessage::Keyed("Editor.errors.soundTargetUnsupported"));
             return;
         }
     }
@@ -263,7 +264,9 @@ EditorEffectSelection EffectChannel::AddKind() const
 
 void EffectChannel::AddAtCursor(const EditorActionContext &context)
 {
-    AddAt(context, context.state.CursorGridPosition());
+    MusicalPosition position;
+    if (!context.state.ReportRefusal(Assign(position, context.state.CursorGridPosition())))
+        AddAt(context, position);
 }
 
 void EffectChannel::AddAt(const EditorActionContext &context, const MusicalPosition position)

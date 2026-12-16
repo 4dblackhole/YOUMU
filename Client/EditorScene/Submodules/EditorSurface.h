@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Text placement for the editor's own captions. Rectangles are in the surface's space; the text is centred vertically
@@ -71,6 +72,16 @@ class EditorSurface final : public IEditorModeDrawing
     void Box(PhantomCore::Rect r, PhantomCore::Color color, float radius = 0) override;
     void Text(PhantomCore::Rect r, std::wstring text, float size = 20,
               PhantomCore::Color color = editor_ui::Ink) override;
+    // Keeps the first reason for the owner, which hands it to the view's build (TakeFailure).
+    void FailBuild(EditorMessage reason) override
+    {
+        if (!failure_)
+            failure_ = std::move(reason);
+    }
+    [[nodiscard]] std::optional<EditorMessage> TakeFailure() noexcept
+    {
+        return std::exchange(failure_, std::nullopt);
+    }
     void Image(PhantomCore::Rect r, const std::filesystem::path &path, PhantomCore::Color tint) override;
     void TurnedImage(PhantomCore::Rect r, const std::filesystem::path &path, PhantomCore::Color tint,
                      std::uint8_t quarterTurns) override;
@@ -80,6 +91,7 @@ class EditorSurface final : public IEditorModeDrawing
     void Region(PhantomCore::Rect r, std::function<void()> action) override;
 
   private:
+    std::optional<EditorMessage> failure_;
     // A file image a redraw drew (the chart BG, the skin images; an empty lease for a skin image that did not load) and
     // its lease.
     struct DrawnImage

@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorScene/Submodules/EditorMessage.h"
 #include "PhantomCore.h"
 #include <cstddef>
 #include <cstdint>
@@ -38,7 +39,7 @@ class IEditorModeForm
   public:
     using Id = EditorFormId;
     // Why the typed text (UTF-8) is refused, or nothing when it is taken.
-    using Commit = std::function<std::optional<std::string>(const std::string &)>;
+    using Commit = std::function<std::optional<EditorMessage>(const std::string &)>;
     using Click = std::function<void()>;
     // The text a field has next when ↑ (by 1) or ↓ (by -1) is pressed in it, from the text as it stands.
     using Step = std::function<std::string(const std::string &typed, int by)>;

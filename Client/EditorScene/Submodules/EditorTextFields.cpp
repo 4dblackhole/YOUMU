@@ -53,7 +53,7 @@ void EditorTextFields::End()
             field.node->SetVisible(false);
 }
 
-std::optional<std::string> EditorTextFields::CommitField(const std::string &key, const EditorActionContext &context)
+std::optional<EditorMessage> EditorTextFields::CommitField(const std::string &key, const EditorActionContext &context)
 {
     const auto entry = fields_.find(key);
     if (entry == fields_.end())
@@ -69,9 +69,9 @@ std::optional<std::string> EditorTextFields::CommitField(const std::string &key,
     });
 }
 
-std::optional<std::string> EditorTextFields::Update(const EditorActionContext &context)
+std::optional<EditorMessage> EditorTextFields::Update(const EditorActionContext &context)
 {
-    std::optional<std::string> error;
+    std::optional<EditorMessage> error;
     // Entries stay (only Shutdown clears the map), so a commit that declares fields keeps this walk valid.
     for (auto &[key, field] : fields_)
     {
@@ -86,7 +86,7 @@ std::optional<std::string> EditorTextFields::Update(const EditorActionContext &c
     return error;
 }
 
-std::optional<std::string> EditorTextFields::ProcessAction(const Action &action, const EditorActionContext &context)
+std::optional<EditorMessage> EditorTextFields::ProcessAction(const Action &action, const EditorActionContext &context)
 {
     for (auto &[key, field] : fields_)
     {
@@ -115,9 +115,9 @@ bool EditorTextFields::Editing() const
     return false;
 }
 
-std::optional<std::string> EditorTextFields::BlurAll(const EditorActionContext &context)
+std::optional<EditorMessage> EditorTextFields::BlurAll(const EditorActionContext &context)
 {
-    std::optional<std::string> error;
+    std::optional<EditorMessage> error;
     for (auto &[key, field] : fields_)
     {
         if (!field.edit.FocusLeft(false))
@@ -129,7 +129,8 @@ std::optional<std::string> EditorTextFields::BlurAll(const EditorActionContext &
     return error;
 }
 
-std::optional<std::string> EditorTextFields::EndEditing(const EditorActionContext &context, Visual2DKeyboardRouter &keyboard)
+std::optional<EditorMessage> EditorTextFields::EndEditing(const EditorActionContext &context,
+                                                          Visual2DKeyboardRouter &keyboard)
 {
     keyboard.Blur();
     return BlurAll(context);
