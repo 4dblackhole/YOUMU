@@ -1,5 +1,6 @@
 #include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
+#include "Records/RecordJudgements.h"
 #include "Records/RecordOptionText.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/Results/TaikoResultArchive.h"
@@ -738,6 +739,15 @@ namespace tests
         Require(r.hpGauges[0].passed && r.hpHistory.has_value(), "The gauge clear and the HP curve survive the record.");
         Require(r.hpHistory->size() == 2 && r.hpHistory->back().percent == 12.5, "HP curve points survive the record.");
         Require(taiko->judgements == result.judgements && taiko->okCount == 12, "Judgement counts survive the record.");
+        // The record list's counts: a damaged detail only loses them; the same record with its detail shows them again.
+        auto damaged = loaded;
+        damaged.detail.resize(damaged.detail.size() / 2);
+        Require(!damaged.LoadKeptResult().problem.empty() && RecordJudgementCounts(damaged).empty(),
+                "A damaged detail says why when loaded and has no counts to show.");
+        const auto counts = RecordJudgementCounts(loaded);
+        const auto expected = taiko->JudgementCounts();
+        Require(!counts.empty() && counts.size() == expected.size() && counts.front().count == expected.front().count,
+                "After a damaged detail, the record with its detail shows its counts.");
         Require(taiko->poorCount == 1, "The POOR count survives the record.");
         Require(taiko->acceptedTicks == 64 && taiko->missedTicks == 3, "Tick counts survive the record.");
         Require(taiko->groups[0].accuracy.Units() == 97'260'000 && taiko->groups[2].processed == 8,
