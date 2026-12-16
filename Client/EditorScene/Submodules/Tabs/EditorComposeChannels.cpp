@@ -36,24 +36,27 @@ void EditorComposeTab::DrawStrip(const EditorTimeAxis &axis)
     const float right = strip.x + strip.width;
     Box(strip, ui_colors::Rgb(0xEAF1FA, .97F));
     Box({strip.x, strip.y + strip.height - 1, strip.width, 1}, ui_colors::Faded(theme::Brand, .25F));
-    const auto &timeline = state_->Document().Timeline();
     for (std::size_t index = channels_.size(); index-- > 0;)
     {
         const EditorPanel row = state_->RowAt(index);
         IComposeChannel &channel = ChannelOf(row);
         const bool open = state_->Panel() == row;
-        for (const auto &change : channel.Entries())
+        // Only the changes in the strip's time span (the list is sorted by compiled time).
+        const auto &changes = channel.Entries();
+        const auto first = std::ranges::lower_bound(changes, axis.TimeAt(strip.x - Reach), {}, &ComposeChange::time);
+        for (auto change = first; change != changes.end(); ++change)
         {
-            const float x = std::round(axis.X(timeline.Compile(change.at)));
-            if (x < strip.x - Reach || x > right + Reach)
+            const float x = std::round(axis.X(change->time));
+            if (x > right + Reach)
+                break;
+            if (x < strip.x - Reach)
                 continue;
-            if (open && state_->IsListRowSelected(change.row))
+            if (open && state_->IsListRowSelected(change->row))
                 Box({x - (SelectedTick - 1) * .5F, strip.y, SelectedTick, strip.height - 1}, theme::Sun);
-            Box({x - (Tick - 1) * .5F, strip.y + 1, Tick, strip.height - 3}, change.mark);
+            Box({x - (Tick - 1) * .5F, strip.y + 1, Tick, strip.height - 3}, change->mark);
             Control({x - Reach, strip.y, Reach * 2, strip.height},
-                    [&channel, row = change.row](const EditorActionContext &context) {
-                        channel.SelectChange(context, row, false);
-                    });
+                    [&channel, row = change->row](const EditorActionContext &context)
+                    { channel.SelectChange(context, row, false); });
         }
     }
 }

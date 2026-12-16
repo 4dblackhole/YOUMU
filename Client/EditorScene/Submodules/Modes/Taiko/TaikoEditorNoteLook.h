@@ -1,6 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
-#include "Presentation/UiColors.h"
+#include "Presentation/ModePresentation.h"
 #include "TaikoEditorTool.h"
 #include <array>
 
@@ -8,38 +8,33 @@
 // art and every Compose view read the same looks.
 namespace taiko_note_look
 {
-    enum class NoteHue
-    {
-        Don,
-        Kat,
-        Purple,
-        Gold
-    };
+    // A tool's look. `kind` is the note's play visual (TaikoVisual), which names its colour in the mode's
+    // presentation data (ModePresentation::noteColors): the editor keeps no colours of its own.
     struct NoteLook
     {
         int tool;
-        NoteHue hue;
+        NoteVisualKind kind;
         bool big{}, focus{}, buzz{};
     };
-    constexpr NoteLook Look(TaikoNoteType type, NoteHue hue, bool big = false, bool focus = false,
-                            bool buzz = false) noexcept
+    constexpr NoteLook Look(TaikoNoteType type, bool big = false, bool focus = false, bool buzz = false,
+                            TaikoAction buzzAction = TaikoAction::Don) noexcept
     {
-        return {static_cast<int>(type), hue, big, focus, buzz};
+        return {static_cast<int>(type), TaikoVisual(type, buzzAction), big, focus, buzz};
     }
     inline constexpr std::array NoteLooks{
-        Look(TaikoNoteType::Don, NoteHue::Don),
-        Look(TaikoNoteType::Kat, NoteHue::Kat),
-        Look(TaikoNoteType::BigDon, NoteHue::Don, true),
-        Look(TaikoNoteType::BigKat, NoteHue::Kat, true),
-        Look(TaikoNoteType::Purple, NoteHue::Purple, true),
-        Look(TaikoNoteType::Roll, NoteHue::Gold),
-        Look(TaikoNoteType::TickRoll, NoteHue::Gold),
-        Look(TaikoNoteType::BigRoll, NoteHue::Gold, true),
-        Look(TaikoNoteType::BigTickRoll, NoteHue::Gold, true),
-        Look(TaikoNoteType::Balloon, NoteHue::Don, false, true),
-        Look(TaikoNoteType::DengDeng, NoteHue::Gold, false, true),
-        Look(TaikoNoteType::Buzz, NoteHue::Don, false, false, true),
-        NoteLook{KatBuzzTool, NoteHue::Kat, false, false, true}};
+        Look(TaikoNoteType::Don),
+        Look(TaikoNoteType::Kat),
+        Look(TaikoNoteType::BigDon, true),
+        Look(TaikoNoteType::BigKat, true),
+        Look(TaikoNoteType::Purple, true),
+        Look(TaikoNoteType::Roll),
+        Look(TaikoNoteType::TickRoll),
+        Look(TaikoNoteType::BigRoll, true),
+        Look(TaikoNoteType::BigTickRoll, true),
+        Look(TaikoNoteType::Balloon, false, true),
+        Look(TaikoNoteType::DengDeng, false, true),
+        Look(TaikoNoteType::Buzz, false, false, true),
+        NoteLook{KatBuzzTool, TaikoVisual(TaikoNoteType::Buzz, TaikoAction::Kat), false, false, true}};
     constexpr NoteLook LookOf(int tool) noexcept
     {
         for (const auto &look : NoteLooks)
@@ -48,24 +43,21 @@ namespace taiko_note_look
         // An ID no tool makes (a hand-edited YMP) keeps the colour of the IDs around it: 6..10 lie with the rolls.
         const bool amongRolls =
             tool > static_cast<int>(TaikoNoteType::Purple) && tool < static_cast<int>(TaikoNoteType::Roll);
-        return {tool, amongRolls ? NoteHue::Gold : NoteHue::Don};
+        return {tool, amongRolls ? NoteVisualKind::Roll : NoteVisualKind::Don};
     }
     // Rolls drawn with the big body.
     constexpr bool IsBigRoll(int keyType) noexcept
     {
-        const auto look = LookOf(keyType);
-        return look.big && look.hue == NoteHue::Gold;
+        return LookOf(keyType).kind == NoteVisualKind::BigRoll;
     }
     constexpr bool IsBig(int keyType) noexcept
     {
         return LookOf(keyType).big;
     }
 
-    // Play's ambient note colours, the same in every view, in NoteHue order.
-    constexpr PhantomCore::Color ColorOf(int visualTool) noexcept
+    // Play's ambient note colour of the tool, the same in every view.
+    inline PhantomCore::Color ColorOf(int visualTool) noexcept
     {
-        constexpr std::array<PhantomCore::Color, 4> hues{ui_colors::Rgb(0xF2404A), ui_colors::Rgb(0x2E94F2),
-                                                         ui_colors::Rgb(0xA640E6), ui_colors::Rgb(0xFFA31F)};
-        return hues[static_cast<std::size_t>(LookOf(visualTool).hue)];
+        return NoteColor(TaikoPresentation.modeId, LookOf(visualTool).kind);
     }
 } // namespace taiko_note_look
