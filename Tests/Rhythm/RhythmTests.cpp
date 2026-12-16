@@ -208,6 +208,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestSongCatalogIsolatesInvalidFiles", TestSongCatalogIsolatesInvalidFiles},
         {"TestSongLayout", TestSongLayout},
         {"TestSongCatalogIndex", TestSongCatalogIndex},
+        {"TestChartFileHashFailures", TestChartFileHashFailures},
+        {"TestSongCatalogIndexDamage", TestSongCatalogIndexDamage},
         {"TestSongCatalogWithoutAudio", TestSongCatalogWithoutAudio},
         {"TestSongCatalogChartLength", TestSongCatalogChartLength},
         {"TestChartLoadCancellation", TestChartLoadCancellation},

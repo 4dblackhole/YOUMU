@@ -3,7 +3,7 @@
 // Why a kept replay cannot be played. The record itself stays usable.
 enum class ReplayProblem
 {
-    // The chart file was edited, moved or deleted since the play (ChartFileHash).
+    // The chart file was edited, moved or deleted since the play (TryChartFileHash).
     ChartChanged,
     // The chart file is the same but no session can be made from it: its mode, options or effect file do not load.
     ChartNotOpened,

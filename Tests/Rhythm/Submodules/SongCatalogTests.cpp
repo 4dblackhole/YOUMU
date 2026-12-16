@@ -498,7 +498,7 @@ namespace tests
         // Collections find charts by the SHA-256 of the pattern file; the index keeps it.
         Require(ChartBytesHash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 "Chart hashes are SHA-256 in lowercase hex.");
-        Require(first.songs.front().patterns.front().chartHash == ChartFileHash(pattern) &&
+        Require(first.songs.front().patterns.front().chartHash == TryChartFileHash(pattern) &&
                 restored.songs.front().patterns.front().chartHash == ChartBytesHash(source),
                 "A pattern carries its file hash, also when it comes from the disk index.");
         const auto readVersion = [&](std::streamoff offset)
@@ -574,5 +574,98 @@ namespace tests
             "Deleted patterns must disappear from a persistent index.");
         Require(SongCatalog{CountPlayableNotes}.Load(root).songs.size() == 1,
             "The full-document catalog API must remain available independently of the list index.");
+    }
+
+    // A file that cannot be hashed is a value: no chart hash, or the words an import error shows.
+    void TestChartFileHashFailures()
+    {
+        TemporaryDirectory fixture("YOUMUHashFailures");
+        const auto audio = fixture.Path() / "audio.ogg";
+        const auto missing = AudioFileHash(audio);
+        const auto *failure = std::get_if<HashFailure>(&missing);
+        Require(failure && failure->message == "Cannot open the audio file to hash it." && !TryChartFileHash(audio),
+                "A missing file has no hash, and the import says why.");
+        WriteTextFile(audio, "audio bytes");
+        const auto present = AudioFileHash(audio);
+        Require(std::holds_alternative<std::string>(present) &&
+                    std::get<std::string>(present) == ChartBytesHash("audio bytes") &&
+                    TryChartFileHash(audio) == ChartBytesHash("audio bytes"),
+                "The same file hashes once it exists.");
+    }
+
+    // An index that passes its checksum but does not hold together is dropped: the songs come from their files and
+    // the index is written again.
+    void TestSongCatalogIndexDamage()
+    {
+        TemporaryDirectory fixture("YOUMUIndexDamage");
+        const auto root = fixture.Path() / "Songs";
+        const auto cache = fixture.Path() / "index.bin";
+        const auto song = root / "Song";
+        const auto pattern = song / "Chart/Set/valid.ymp";
+        WriteTextFile(song / "Music/valid.ymm", "Version: 1\nFile: valid.mp3\nMusic Name 1: Title\n");
+        WriteTextFile(song / "Music/valid.mp3", "audio-placeholder");
+        WriteTextFile(pattern, "Version: 1\nPattern Name: Valid\nMode: Taiko\nBase BPM: 120\nJudgeLevel: 40.37\n"
+                               "[Pattern]\n0/1,1,0\n");
+        std::size_t counted{};
+        const SongCatalog::PatternNoteCounter countNotes = [&](const PatternDocument &document,
+                                                               const EffectDocument &effects, std::stop_token stop) {
+            ++counted;
+            return CountPlayableNotes(document, effects, stop);
+        };
+        const auto load = [&] { return SongCatalog::MetadataIndex(cache, countNotes).Load(root); };
+        const auto readAll = [&cache] {
+            std::ifstream file(cache, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(file), {});
+        };
+        // Rewrites the payload after the 24-byte header and the checksum over it, as WriteIndex does.
+        constexpr std::size_t header = 24, checksumAt = 16;
+        const auto damage = [&](const auto &change) {
+            auto bytes = readAll();
+            std::string payload = bytes.substr(header);
+            change(payload);
+            std::uint64_t checksum = 14695981039346656037ULL;
+            for (const unsigned char byte : payload)
+                checksum = (checksum ^ byte) * 1099511628211ULL;
+            bytes.replace(checksumAt, sizeof(checksum), reinterpret_cast<const char *>(&checksum), sizeof(checksum));
+            bytes.replace(header, std::string::npos, payload);
+            std::ofstream file(cache, std::ios::binary | std::ios::trunc);
+            file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        };
+        const auto hash = TryChartFileHash(pattern).value();
+        const auto verify = [&](const std::string &what) {
+            const auto before = counted;
+            const auto rebuilt = load();
+            const auto &entry = rebuilt.songs.front().patterns.front();
+            const bool sameEntry =
+                entry.chartHash == hash && std::abs(entry.pattern.judgementLevel.Value() - 40.37) < 1e-9;
+            Require(rebuilt.PatternCount() == 1 && sameEntry && counted == before + 1,
+                    "A damaged index is read again from the song files: " + what);
+            Require(load().PatternCount() == 1 && counted == before + 1,
+                    "The index is written again after a damaged one: " + what);
+        };
+        Require(load().PatternCount() == 1 && counted == 1, "The first scan writes the index.");
+
+        damage([&hash](std::string &payload) { payload[payload.find(hash)] = 'z'; });
+        verify("a chart hash that is not hex");
+        // The root path is the payload's first text: a 4-byte length, then its UTF-8.
+        damage([](std::string &payload) { payload[4] = static_cast<char>(0xFF); });
+        verify("a path that is not UTF-8");
+        damage([](std::string &payload) {
+            const double valid = 40.37, invalid = 0.5;
+            const std::string_view from(reinterpret_cast<const char *>(&valid), sizeof(valid));
+            const std::string_view to(reinterpret_cast<const char *>(&invalid), sizeof(invalid));
+            payload.replace(payload.find(from), to.size(), to);
+        });
+        verify("a JudgeLevel outside 1..100");
+        damage([](std::string &payload) { payload.resize(payload.size() - 3); });
+        verify("a payload cut short under a matching checksum");
+
+        // NTFS takes a name with an unpaired surrogate, which has no UTF-8 form: the scan still lists the songs, and
+        // the index, which cannot hold that path, is not written.
+        std::filesystem::remove(cache);
+        WriteTextFile(song / L"Chart/Set/odd\xD800.ymp", "Version: 1\nPattern Name: Odd\nMode: Taiko\nBase BPM: 120\n"
+                                                          "[Pattern]\n0/1,1,0\n");
+        Require(load().PatternCount() >= 1 && !std::filesystem::exists(cache),
+                "A path the index cannot hold leaves the index unwritten and the songs listed.");
     }
 } // namespace tests
