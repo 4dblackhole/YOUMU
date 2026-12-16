@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/UiCanvas.h"
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -133,7 +134,7 @@ class TitlePlayerView final
     PhantomCore::ImageFit artworkReadFit_{};
     std::wstring elapsedText_;
     std::wstring lengthText_;
-    float boardHeight_{720.0F};
+    float boardHeight_{ui_canvas::ReferenceSize.height};
     float originX_{};
     // Set by Create once every node exists, so each pointer in it is non-null; empty before and after Reset.
     std::optional<Nodes> nodes_;

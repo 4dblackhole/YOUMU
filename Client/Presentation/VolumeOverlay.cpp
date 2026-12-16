@@ -3,6 +3,7 @@
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/UiCanvas.h"
 
 #include <string>
 
@@ -27,7 +28,7 @@ namespace
 void VolumeOverlay::Initialize(ScreenVisual2DManager &visuals, IWindowControl *window)
 {
     window_ = Borrowed<IWindowControl>(window);
-    canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    canvas_ = visuals.CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     Visual2DCanvas &canvas = ui_node::RequireCanvas(canvas_);
     panel_ = CreateSprite(canvas.AnchorNode(Anchor::BottomRight),
                            {-Margin - PlateWidth, BottomMargin, PlateWidth, PlateHeight}, {}, "Volume.Overlay");

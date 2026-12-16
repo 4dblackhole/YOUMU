@@ -2,6 +2,7 @@
 
 #include "GameLog/GameLog.h"
 #include "Texts/GameIdentity.h"
+#include "Utf8/Utf8.h"
 
 #include <Psapi.h>
 
@@ -212,10 +213,7 @@ FatalErrorPresentation GameDiagnostics::OnFatalError(const std::string_view mess
     try
     {
         // The engine's text, then where the record of this run is.
-        const int size = static_cast<int>(message.size());
-        const int length = MultiByteToWideChar(CP_UTF8, 0, message.data(), size, nullptr, 0);
-        std::wstring text(static_cast<std::size_t>(std::max(length, 0)), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, message.data(), size, text.data(), length);
+        std::wstring text = utf8::ToWideLossy(message);
         const std::filesystem::path log = game_log::CurrentFile();
         if (!log.empty())
             text += L"\n\n" + fatalErrorNote_ + L"\n" + log.wstring();

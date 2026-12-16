@@ -3,6 +3,7 @@
 #include "RecordCondition.h"
 #include "Mode/Replay/ReplayFormat.h"
 #include "Mode/PlayGameModeFactory.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -348,7 +349,7 @@ namespace
         auto normalized = canonical.lexically_normal().generic_wstring();
         for (auto &ch : normalized)
             ch = static_cast<wchar_t>(std::towlower(ch));
-        return Utf8Text(normalized);
+        return utf8::ToUtf8Lossy(normalized);
     }
     void Text(sqlite3 *db, sqlite3_stmt *statement, int column, std::string_view value, Failure &failure)
     {

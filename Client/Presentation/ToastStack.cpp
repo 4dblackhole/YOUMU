@@ -3,6 +3,7 @@
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/VolumeOverlay.h"
+#include "Presentation/UiCanvas.h"
 
 #include <algorithm>
 #include <utility>
@@ -67,7 +68,7 @@ void ToastStack::Initialize(ScreenVisual2DManager &visuals, const IWindowSize &w
 {
     visuals_ = visuals;
     window_ = Borrowed<const IWindowSize>(window);
-    canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    canvas_ = visuals.CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     static_cast<void>(ui_node::RequireCanvas(canvas_));
     RefreshVisibility();
 }

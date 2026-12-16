@@ -2,6 +2,7 @@
 #include "Mode/PlayGameModeFactory.h"
 #include "Taiko/TaikoMode.h"
 #include "Contract/ContractFailure.h"
+#include "Utf8/Utf8.h"
 namespace
 {
     void AddPatternNote(PatternDocument &pattern, const std::int64_t measure,
@@ -22,8 +23,7 @@ namespace
     // The chart's file name, as the error line names it.
     std::string FileName(const std::filesystem::path &chart)
     {
-        const auto name = chart.filename().u8string();
-        return {reinterpret_cast<const char *>(name.data()), name.size()};
+        return utf8::PathToUtf8Lossy(chart.filename());
     }
 
     GameplaySessionFactory::Result TakeLoadedSession(ModeLoadResult loaded, const GameplayLaunchRequest &request)

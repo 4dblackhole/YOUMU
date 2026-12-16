@@ -2,6 +2,7 @@
 #include "GameLog/GameLog.h"
 #include "Presentation/DisplayText.h"
 #include "Presentation/UiKit.h"
+#include "Presentation/UiCanvas.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -100,7 +101,7 @@ void ReplayControls::Show(const std::span<const PlayControlEvent> controls, cons
 
 void ReplayControls::CreateCanvas()
 {
-    handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    handle_ = visuals_->CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     if (handle_.Get() != nullptr)
         return;
     // Without a Canvas there are no buttons; the keys still work.

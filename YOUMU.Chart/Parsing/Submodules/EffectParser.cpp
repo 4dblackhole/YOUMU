@@ -217,7 +217,7 @@ if (section.empty() && key == "Version")
 else if (section == "HitSounds")
 {
     const bool named = !key.empty() && !value.empty();
-    if (!named || !document.hitSounds.emplace(std::string(key), PathFromUtf8(value)).second)
+    if (!named || !document.hitSounds.emplace(std::string(key), utf8::PathFromUtf8Lossy(value)).second)
         return EditError{"A hit sound requires a unique index and path."};
 }
 else if (section == "Interpolation")

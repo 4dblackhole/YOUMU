@@ -1,4 +1,5 @@
 #include "LocalOffsetStore.h"
+#include "Utf8/Utf8.h"
 
 #include <Windows.h>
 
@@ -20,8 +21,7 @@ namespace
         auto wide = normalized.lexically_normal().generic_wstring();
         for (auto &ch : wide)
             ch = static_cast<wchar_t>(std::towlower(ch));
-        const auto utf8 = std::filesystem::path(wide).generic_u8string();
-        return {reinterpret_cast<const char *>(utf8.data()), utf8.size()};
+        return utf8::ToUtf8Lossy(wide);
     }
 
     std::map<std::string, std::int32_t> Read(const std::filesystem::path &file)

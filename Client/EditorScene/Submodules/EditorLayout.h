@@ -1,6 +1,7 @@
 #pragma once
 #include "App/EditorLayoutSettings.h"
 #include "PhantomCore.h"
+#include "Presentation/UiCanvas.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -11,7 +12,8 @@
 // the time axis up to 32:9.
 namespace editor_layout
 {
-    inline constexpr float Height = 720, BaseWidth = 1280, MaximumWidth = 2560;
+    inline constexpr float Height = ui_canvas::ReferenceSize.height, BaseWidth = ui_canvas::ReferenceSize.width,
+                           MaximumWidth = ui_canvas::MaximumWidth;
     // Top bar: the menus, the tabs TabsGap after them, the document's names, the mode badge.
     inline constexpr float MenuHeight = 36, TabsGap = 20, TabGap = 20, DocumentGap = 24;
     // From the bottom: the footer (Back, the status line, Save) and the transport row above it; the body is the rest.

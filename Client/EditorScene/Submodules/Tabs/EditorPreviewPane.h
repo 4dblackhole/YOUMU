@@ -6,6 +6,7 @@
 #include "PhantomCore.h"
 #include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"
+#include "Presentation/UiCanvas.h"
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -27,7 +28,7 @@ struct EditorPreviewLook
 class EditorPreviewPane final
 {
   public:
-    static constexpr PhantomCore::Size ScreenSize{1280, 720};
+    static constexpr PhantomCore::Size ScreenSize = ui_canvas::ReferenceSize;
 
     // skin, fonts, workers: the game client's, which outlive every Scene.
     EditorPreviewPane(const SkinSetSelection &skin, const UiFonts &fonts, ChartLoadWorkers &workers) noexcept

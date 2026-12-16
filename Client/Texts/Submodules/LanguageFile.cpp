@@ -1,4 +1,5 @@
 #include "LanguageFile.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
 #include <fstream>
@@ -40,17 +41,10 @@ namespace
     {
         if (value.empty())
             return std::wstring{};
-        if (value.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)()))
-            return std::string("Language file is too large to decode.");
-        const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
-                                              static_cast<int>(value.size()), nullptr, 0);
-        if (count <= 0 || value.find('\0') != value.npos)
+        auto result = utf8::ToWide(value);
+        if (!result || value.find('\0') != value.npos)
             return std::string("Language file must contain valid UTF-8 without NUL.");
-        std::wstring result(static_cast<std::size_t>(count), L'\0');
-        if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
-                                result.data(), count) != count)
-            return std::string("Could not decode the language file.");
-        return result;
+        return std::move(*result);
     }
     Decoded Value(std::string_view value)
     {
@@ -196,8 +190,7 @@ LanguageFile ParseLanguageFile(std::string_view source, std::string_view name)
 }
 LanguageFile ReadLanguageFile(const std::filesystem::path &path)
 {
-    const auto utf8Path = path.generic_u8string();
-    const std::string name(reinterpret_cast<const char *>(utf8Path.data()), utf8Path.size());
+    const std::string name = utf8::GenericPathToUtf8Lossy(path);
     std::error_code error;
     if (!std::filesystem::exists(path, error) && !error)
         return {};

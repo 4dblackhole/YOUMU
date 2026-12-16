@@ -21,6 +21,7 @@
 #include "Diagnostics/StressDriver.h"
 #include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
+#include "Utf8/Utf8.h"
 
 #include <Windows.h>
 
@@ -74,7 +75,7 @@ namespace
         game_log::Write(
             std::format("options: audio {} buffer {}, language {}, skin {}, songs {}, device removed data {}",
                         Name(values.audioOutput), values.dspBufferLength, Name(values.language),
-                        game_log::ToUtf8(values.skinSet), game_log::ToUtf8(options.SongsRoot().wstring()),
+                        utf8::ToUtf8Lossy(values.skinSet), utf8::PathToUtf8Lossy(options.SongsRoot()),
                         deviceRemovedData ? "on" : "off"));
         // What Option.ini asks of the graphics device; the engine's own start record shows what it got.
         game_log::Write(DescribeGraphicsSwitches(values));

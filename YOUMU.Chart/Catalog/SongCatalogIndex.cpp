@@ -2,6 +2,7 @@
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalogCacheVersion.h"
 #include "Contract/ContractFailure.h"
+#include "Utf8/Utf8.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -57,37 +58,8 @@ namespace
         }
         return value;
     }
-    // The index keeps paths as generic UTF-8. A name Windows cannot convert (an unpaired surrogate, bytes that are not
-    // UTF-8) has no index form; these say so where std::filesystem's conversions would throw.
-    [[nodiscard]] std::optional<std::string> GenericUtf8(const std::filesystem::path &path)
-    {
-        const std::wstring wide = path.generic_wstring();
-        if (wide.empty())
-            return std::string{};
-        if (wide.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-            return std::nullopt;
-        const int length = static_cast<int>(wide.size());
-        const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), length, nullptr, 0, nullptr,
-                                             nullptr);
-        if (size <= 0)
-            return std::nullopt;
-        std::string text(static_cast<std::size_t>(size), '\0');
-        WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide.data(), length, text.data(), size, nullptr, nullptr);
-        return text;
-    }
-    [[nodiscard]] std::optional<std::filesystem::path> PathOfUtf8(const std::string_view text)
-    {
-        if (text.empty())
-            return std::filesystem::path{};
-        // A text is at most MaximumBytes long, which fits in an int.
-        const int length = static_cast<int>(text.size());
-        const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, nullptr, 0);
-        if (size <= 0)
-            return std::nullopt;
-        std::wstring wide(static_cast<std::size_t>(size), L'\0');
-        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, wide.data(), size);
-        return std::filesystem::path{std::move(wide)};
-    }
+    // The index keeps paths as generic UTF-8. A name that is not UTF-8 text (an unpaired surrogate, bytes that are not
+    // UTF-8) has no index form: utf8::GenericPathToUtf8 and utf8::PathFromUtf8 say so with nothing.
 
     // A collection or a text too large for the index format, or a path without an index form, marks the writer
     // failed; WriteIndex then keeps the old index and leaves the cache dirty for the next scan.
@@ -121,7 +93,7 @@ namespace
         }
         void Path(const std::filesystem::path &path)
         {
-            const auto utf8 = GenericUtf8(path);
+            const auto utf8 = utf8::GenericPathToUtf8(path);
             if (!utf8)
             {
                 failed = true;
@@ -184,7 +156,7 @@ namespace
         }
         std::filesystem::path Path()
         {
-            auto path = PathOfUtf8(Text());
+            auto path = utf8::PathFromUtf8(Text());
             if (!path)
             {
                 Fail();

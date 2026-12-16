@@ -4,6 +4,7 @@
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
 #include "GameScene/MusicSelectScene/Submodules/SongFavoritesJson.h"
 #include "../../SongSelectionEdits.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <iterator>
 
@@ -199,10 +200,9 @@ namespace tests
         WriteTextFile(chartB, "chart B");
         const auto key = [](const std::filesystem::path &path)
         {
-            auto text = std::filesystem::absolute(path).lexically_normal().generic_u8string();
-            std::string utf8(text.begin(), text.end());
-            std::ranges::transform(utf8, utf8.begin(), [](char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch; });
-            return utf8;
+            auto text = utf8::GenericPathToUtf8Lossy(std::filesystem::absolute(path).lexically_normal());
+            std::ranges::transform(text, text.begin(), [](char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch; });
+            return text;
         };
         const auto source = "{\"version\":1,\"nextId\":4,\"folders\":["
                             "{\"id\":1,\"name\":\"Practice\",\"patterns\":[\"" + key(chartA) + "\",\"" + key(root / L"Songs/gone.ymp") + "\"]},"

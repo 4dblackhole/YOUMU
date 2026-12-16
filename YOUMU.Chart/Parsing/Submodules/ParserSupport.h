@@ -1,6 +1,7 @@
 #pragma once
 #include "Parsing/ChartWhitespace.h"
 #include "Parsing/ChartParser.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -28,9 +29,7 @@ struct FileReadError
     std::ifstream stream(path, std::ios::binary);
     if (!stream)
     {
-        const auto utf8 = path.u8string();
-        return FileReadError{"Unable to open chart file: " +
-            std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size())};
+        return FileReadError{"Unable to open chart file: " + utf8::PathToUtf8Lossy(path)};
     }
     constexpr std::size_t ReadChunkBytes = 64 * 1024;
     std::string text;
@@ -174,12 +173,6 @@ inline void AddDiagnostic(std::vector<Diagnostic> &diagnostics,
         }
     }
     return result;
-}
-
-[[nodiscard]] inline std::filesystem::path PathFromUtf8(const std::string_view value)
-{
-    return std::filesystem::path(
-        std::u8string(reinterpret_cast<const char8_t *>(value.data()), value.size()));
 }
 
 [[nodiscard]] inline std::vector<std::pair<std::size_t, std::string_view>> EnumerateLines(
