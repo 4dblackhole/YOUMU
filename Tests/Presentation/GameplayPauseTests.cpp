@@ -3923,8 +3923,7 @@ namespace
             services_.emplace(services);
             visuals_.Initialize(services.visual2DRendering, {1280, 720});
             Check(services.windowControl != nullptr, "Run lends its window control.");
-            std::string error;
-            Check(services.windowControl->SetClientSize(Changed, error), "The window changes size as the options do.");
+            Check(!services.windowControl->SetClientSize(Changed), "The window changes size as the options do.");
         }
         bool Update(const UpdateContext &ctx) override
         {

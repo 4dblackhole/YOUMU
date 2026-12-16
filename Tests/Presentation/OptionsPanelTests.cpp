@@ -814,32 +814,26 @@ namespace
         {
             return {{1280, 720}, {960, 540}};
         }
-        bool SetClientSize(WindowResolution value, std::string &error) override
+        std::optional<std::string> SetClientSize(WindowResolution value) override
         {
             if (reject)
-            {
-                error = "Injected resize failure";
-                return false;
-            }
+                return "Injected resize failure";
             size = largest ? WindowResolution{std::min(value.width, largest->width),
                                               std::min(value.height, largest->height)}
                            : value;
             ++resizes;
-            return true;
+            return std::nullopt;
         }
         WindowMode Mode() const noexcept override
         {
             return mode;
         }
-        bool SetMode(const WindowMode value, std::string &error) override
+        std::optional<std::string> SetMode(const WindowMode value) override
         {
             if (reject)
-            {
-                error = "Injected window mode failure";
-                return false;
-            }
+                return "Injected window mode failure";
             mode = value;
-            return true;
+            return std::nullopt;
         }
         // A 1920x1080 monitor: centred without a position, and a position is kept on the monitor.
         std::optional<WindowResolution> MonitorSize() const noexcept override
@@ -854,15 +848,12 @@ namespace
                 return {travelX / 2, travelY / 2};
             return {std::clamp(placement->x, 0, travelX), std::clamp(placement->y, 0, travelY)};
         }
-        bool SetPosition(const std::optional<WindowPosition> value, std::string &error) override
+        std::optional<std::string> SetPosition(const std::optional<WindowPosition> value) override
         {
             if (reject)
-            {
-                error = "Injected move failure";
-                return false;
-            }
+                return "Injected move failure";
             placement = value;
-            return true;
+            return std::nullopt;
         }
     };
     void TestExtraOptions(const std::filesystem::path &folder)
