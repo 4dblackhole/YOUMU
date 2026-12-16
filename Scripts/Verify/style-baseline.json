@@ -15,26 +15,8 @@
  "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
   "catch": 1
  },
- "Client/GameScene/MusicSelectScene/Submodules/SongRecordView.cpp": {
-  "catch": 3
- },
  "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
   "throw": 1
- },
- "Client/Records/PlayRecordStore.cpp": {
-  "throw": 15
- },
- "Client/Records/RecordCondition.cpp": {
-  "enum-switch": 1
- },
- "Client/Records/RecordFilter.cpp": {
-  "throw": 1
- },
- "Client/Records/RecordJudgements.cpp": {
-  "catch": 1
- },
- "Client/Records/RecordWriter.cpp": {
-  "catch": 2
  },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
   "catch": 3
