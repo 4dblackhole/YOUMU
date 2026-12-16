@@ -1,4 +1,5 @@
 #include "RhythmTestScene.h"
+#include "Contract/ContractFailure.h"
 #include "App/AssetPaths.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "YOUMUAssets.h"
@@ -302,7 +303,7 @@ void RhythmTestScene::LeaveReplay(const ReplayStage::Leaving leaving, SceneManag
     const auto next = replay_->Leave(leaving, *results_);
     results_->PutMusic(controller_.TakeContinuingMusic());
     if (!scenes.ChangeScene(std::string(next)))
-        throw std::runtime_error("Failed to leave the replay."); // style-allow(throw): an unregistered Scene is a bug.
+        FailContract("the Scene a replay leaves to is not registered");
 }
 
 void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
@@ -364,7 +365,7 @@ bool RhythmTestScene::LeaveLoadingOnEscape(const UpdateContext &context, SceneMa
     if (!context.input.WasKeyPressed(VK_ESCAPE))
         return false;
     if (!scenes.ChangeScene(LobbySceneId))
-        throw std::runtime_error("Failed to return to song select."); // style-allow(throw): a Scene id that is not registered is a bug.
+        FailContract("the song select Scene is not registered");
     return true;
 }
 void RhythmTestScene::UpdateSkipButton(const UpdateContext &context)
@@ -629,8 +630,7 @@ void RhythmTestScene::ShowResult(SceneManager &scenes)
     // A completed play's music goes on (a retired one has none).
     results_->PutMusic(controller_.TakeContinuingMusic());
     if (!scenes.ChangeScene(ResultSceneId))
-        // style-allow(throw): an unregistered Scene is a bug.
-        throw std::runtime_error("Failed to enter the Result Scene.");
+        FailContract("the Result Scene is not registered");
 }
 void RhythmTestScene::Render(const RenderContext &)
 {
