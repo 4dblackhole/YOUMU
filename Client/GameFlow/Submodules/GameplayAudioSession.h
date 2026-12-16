@@ -105,8 +105,12 @@ class GameplayAudioSession final
     AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};
     std::size_t metronomeCursor_{};
-    // Built once: a beat only sets the time, so scheduling one copies no sound name.
-    AudioCueRequest metronomeAccent_{.sound = "Gameplay.Metronome.Accent", .bus = "UI"};
-    AudioCueRequest metronomeBeat_{.sound = "Gameplay.Metronome.Beat", .bus = "UI"};
+    // Built once: a beat only sets the time, so scheduling one copies no sound name. Their names are this audio
+    // session's own (not a play session's, which a retry replaces); the router finds them by text.
+    InternedNameTable metronomeNames_;
+    AudioCueRequest metronomeAccent_{.sound = metronomeNames_.Intern("Gameplay.Metronome.Accent"),
+                                     .bus = metronomeNames_.Intern("UI")};
+    AudioCueRequest metronomeBeat_{.sound = metronomeNames_.Intern("Gameplay.Metronome.Beat"),
+                                   .bus = metronomeNames_.Intern("UI")};
     RhythmDuration musicLead_{};
 };

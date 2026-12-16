@@ -132,6 +132,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestPlayGameModeRegistry", TestPlayGameModeRegistry},
         {"TestLargeNoteSoundState", TestLargeNoteSoundState},
         {"TestHoldTicksAreExactlyOnce", TestHoldTicksAreExactlyOnce},
+        {"TestInternedNameTables", TestInternedNameTables},
         {"TestLongNoteRemainsInScrollSnapshotUntilItsTail", TestLongNoteRemainsInScrollSnapshotUntilItsTail},
         {"TestOverlappingLongTrailIsNotHiddenByShorterNote", TestOverlappingLongTrailIsNotHiddenByShorterNote},
         {"TestTaikoRollAndTickRollRules", TestTaikoRollAndTickRollRules},

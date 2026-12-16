@@ -540,7 +540,8 @@ namespace
         error = router.RegisterSoundAliases(aliases, "fake-clip.wav").value_or(std::string{});
         const bool registered = error.empty();
         Check(registered, error.c_str());
-        const std::array cues{AudioCueRequest{"Alias.Left"}};
+        InternedNameTable names; // The test's own cue names; the router finds them by text.
+        const std::array cues{AudioCueRequest{names.Intern("Alias.Left"), names.Intern("HitSound")}};
         router.PlayNow(cues);
         Check(playback.PlaybackCount() == 1, "The aliased clip must have one managed voice.");
 
@@ -581,8 +582,10 @@ void TestCueCounts()
     const std::array<SoundId, 2> aliases{"Hit.Note", "Hit.Free"};
     error = router.RegisterSoundAliases(aliases, "don.wav").value_or(std::string{});
     Check(error.empty(), error.c_str());
-    const auto play = [&](const char *const sound) {
-        const std::array cue{AudioCueRequest{sound}};
+    InternedNameTable names; // The test's own cue names; the router finds them by text.
+    const auto play = [&](const char *const sound)
+    {
+        const std::array cue{AudioCueRequest{names.Intern(sound), names.Intern("HitSound")}};
         router.PlayNow(cue);
     };
     using Counts = GameplayAudioRouter::CueCounts;
@@ -606,6 +609,15 @@ void TestCueCounts()
     mixerClock = 300;
     play("Hit.Note");
     Check(same({5, 2, 1, 1, 1, 0}), "A sample that ended starts on a new voice.");
+    // A cue named by another table (the metronome's, the next attempt's) is found by its text the same way.
+    {
+        InternedNameTable other;
+        mixerClock = 400;
+        const std::array cue{AudioCueRequest{other.Intern("Hit.Note"), other.Intern("HitSound")}};
+        router.PlayNow(cue);
+        Check(router.Counts().requested == 6 && router.Counts().unregistered == 1,
+              "A cue named by another table finds its clip by text.");
+    }
     Check(!router.Initialize(audio) && same({}), "A new session starts its counts at 0.");
     router.Shutdown();
     audio.Shutdown();

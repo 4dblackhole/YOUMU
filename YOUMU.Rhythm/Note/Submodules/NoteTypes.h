@@ -114,7 +114,7 @@ struct NoteEvent
 struct AudioCueRequest
 {
     InternedName sound;
-    InternedName bus{"HitSound"};
+    InternedName bus; // Every cue names its bus (Taiko's Cue gives HitSound unless told otherwise).
     RhythmTime timelineTime{};
     float volume{1.0F};
     float pitch{1.0F};

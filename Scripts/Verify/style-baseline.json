@@ -173,9 +173,6 @@
  "YOUMU.Modes/Taiko/Results/TaikoResultCollector.cpp": {
   "throw": 2
  },
- "YOUMU.Rhythm/Common/InternedName.cpp": {
-  "static-local": 1
- },
  "YOUMU.Rhythm/Gauge/BasicHpGauge.cpp": {
   "throw": 1
  },

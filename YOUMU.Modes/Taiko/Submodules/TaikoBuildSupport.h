@@ -120,7 +120,7 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
         if (!timeline.IsPositionActive(change.position))
             continue;
         auto &changes = change.keyType == 1 ? donChanges : katChanges;
-        changes.push_back({timeline.Compile(change.position), ChartSoundId(change.soundIndex)});
+        changes.push_back({timeline.Compile(change.position), session.Names().Intern(ChartSoundId(change.soundIndex))});
     }
     for (const auto &binding : TimedSoundBindings)
     {
@@ -133,11 +133,13 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
     return static_cast<NoteAction>(action);
 }
 
-[[nodiscard]] inline AudioCueRequest Cue(std::string sound, std::string bus = "HitSound")
+// A cue whose names `names` (the session's table) owns.
+[[nodiscard]] inline AudioCueRequest Cue(InternedNameTable &names, const std::string_view sound,
+                                         const std::string_view bus = "HitSound")
 {
     AudioCueRequest result;
-    result.sound = InternedName(sound);
-    result.bus = InternedName(bus);
+    result.sound = names.Intern(sound);
+    result.bus = names.Intern(bus);
     return result;
 }
 
