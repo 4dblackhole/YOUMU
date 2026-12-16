@@ -21,13 +21,14 @@ struct ComposeGraph
 };
 
 // A change of an effect row as its list, the strip and the graph show it: its index in the workspace's list, where it
-// is, its kind (changes of one kind share the number) and the kind's colour.
+// is (and that position's compiled time), its kind (changes of one kind share the number) and the kind's colour.
 struct ComposeChange
 {
     std::size_t row{};
     MusicalPosition at;
     std::size_t kind{};
     PhantomCore::Color mark;
+    RhythmTime time{};
 };
 
 // One effect row of Compose (editor_layout::EffectRows): its head under the lane, the graph and the list it shows while
@@ -56,8 +57,9 @@ class IComposeChannel
     // Adds a change of the draft's kind (else the row's first) at the cursor's Beat tick with the value there (a zone
     // the other state), then selects it.
     virtual void AddAtCursor(const EditorActionContext &context) = 0;
-    // The row's changes in time order (equal times in the list's own order).
-    [[nodiscard]] virtual std::vector<ComposeChange> Entries() const = 0;
+    // The row's changes in time order (equal times in the list's own order). Made again only after the document
+    // changes; the reference lasts until the next call.
+    [[nodiscard]] virtual const std::vector<ComposeChange> &Entries() = 0;
     // The Inspector's form for the row's changes, inside body: declared again when its controls change (another kind,
     // an Area turned on) or the form was emptied, otherwise shown again with the draft's values.
     virtual void ShowPanel(EditorForm &form, PhantomCore::Rect body) = 0;

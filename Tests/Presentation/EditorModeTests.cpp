@@ -6,6 +6,7 @@
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorPatternCreation.h"
 #include "EditorScene/Submodules/EditorFindReplace.h"
+#include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "EditorScene/Submodules/EditorTextFields.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/EditorPreviewPlay.h"
@@ -3125,6 +3126,79 @@ namespace
         return pattern;
     }
 
+    // Fast seeking and zooming in Compose on a dense chart: how long the frames take, and how often each part redraws.
+    // Printed for the PR (before/after); the checks only bound the redraw counts.
+    void TimeComposeRedraws(const EngineServices &services, TextCatalog &texts, const BuiltInAssets &assets)
+    {
+        using Clock = std::chrono::steady_clock;
+        using Part = EditorComposeTab::Part;
+        const auto ms = [](const Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        constexpr std::size_t Notes = 3200;
+        constexpr int Seeks = 1000, ZoomSteps = 200;
+        // A BPM change and a NoteSpeed change at every measure, as an osu! import with many timing points has: the
+        // Compose rows list and draw them on every redraw.
+        auto pattern = DenseChart(Notes);
+        EffectDocument effects;
+        for (std::int64_t measure = 1; measure < static_cast<std::int64_t>(Notes / 8); ++measure)
+        {
+            pattern.timing.push_back({{measure, {}}, TimingDirectiveType::Bpm, measure % 2 == 0 ? 120.0 : 121.0});
+            EffectCommand speed;
+            speed.position = {measure, {}};
+            speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
+            speed.beginValue = speed.endValue = measure % 2 == 0 ? 1.0 : 1.25;
+            effects.commands.push_back(speed);
+        }
+        auto state = std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"),
+                                                       MakeEditorPtr(pattern, effects));
+        state->Initialize();
+        EditorTestScreen screen(services, texts, std::move(state), skin, *theme);
+        screen.State().SelectTab(EditorTab::Compose);
+        screen.Frame();
+        const auto &compose = static_cast<const EditorComposeTab &>(screen.View().TabOf(EditorTab::Compose));
+        const auto chartRedraws = [&compose] { return compose.Redraws(Part::Chart); };
+        // Frames with nothing changed: what every frame costs without a redraw.
+        {
+            const auto begin = Clock::now();
+            for (int frame = 0; frame < Seeks; ++frame)
+                screen.Frame();
+            std::cout << "Compose idle frames: " << Seeks << " frames " << ms(Clock::now() - begin) << " ms" << std::endl;
+        }
+        // A seek a frame through the chart (100 s at 120 BPM), as dragging or a held arrow key would.
+        const auto seekThrough = [&](const char *view)
+        {
+            const auto before = chartRedraws();
+            const auto begin = Clock::now();
+            for (int seek = 0; seek < Seeks; ++seek)
+            {
+                Accept(screen.State().Seek(seek * 100.0));
+                screen.Frame();
+            }
+            const double total = ms(Clock::now() - begin);
+            std::cout << "Compose " << view << " seek stress: " << Seeks << " seeks " << total << " ms, chart redraws "
+                      << chartRedraws() - before << std::endl;
+            Check(chartRedraws() - before <= static_cast<std::size_t>(Seeks), "A seek draws the chart once at most.");
+        };
+        seekThrough("realtime");
+        {
+            const auto before = chartRedraws();
+            const auto begin = Clock::now();
+            for (int step = 0; step < ZoomSteps; ++step)
+            {
+                const auto &levels = EditorScoreState::SpacingLevels;
+                Accept(screen.State().SetRealtimeZoom(levels[static_cast<std::size_t>(step) % levels.size()]));
+                screen.Frame();
+            }
+            std::cout << "Compose realtime zoom stress: " << ZoomSteps << " steps " << ms(Clock::now() - begin)
+                      << " ms, chart redraws " << chartRedraws() - before << std::endl;
+        }
+        screen.State().SetRealtime(false);
+        screen.Frame();
+        seekThrough("score");
+    }
+
     // Preview plays the document as play does (a session of the mode and its perfect play), compiled on the chart
     // workers: once at first, then once after edits stop for QuietTime, never while Live is off, and once at once when
     // Live is turned on. The session follows the editor's time: a jump sets it without effects, playing forward hands
@@ -3357,6 +3431,13 @@ namespace
         Check(same(ColorOf(dengDeng), ColorOf(roll)), "A DengDeng is the roll gold.");
         Check(same(ColorOf(buzz), ColorOf(don)) && same(ColorOf(KatBuzzTool), ColorOf(kat)),
               "A buzz takes its drum side's colour.");
+        // Every tool draws in the colour play gives its note (ModePresentation), read from that one table.
+        for (const auto &tool : Tools)
+        {
+            const auto played = TaikoVisual(tool.note, tool.buzzAction);
+            Check(LookOf(tool.id).kind == played, "An editor tool must look like the note play makes.");
+            Check(same(ColorOf(tool.id), NoteColor("Taiko", played)), "An editor tool must take play's note colour.");
+        }
         // Drawn: a lone long note of each kind in the Realtime lane makes one wide body of its colour.
         SkinSetSelection skin{assets};
         const auto bodyColor = [&](const int keyType)
@@ -3706,6 +3787,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestChartBackgroundPreviews(texts);
     TestPreviewPlay(assets);
     TimePreviewRebuild(texts, assets);
+    TimeComposeRedraws(services, texts, assets);
     TestPlayableNotesMatchRangePairing();
     TestInitialSelectionAndRealtimeGrid();
     TestLaneArrangement(catalogs);

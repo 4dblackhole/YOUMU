@@ -53,15 +53,22 @@ std::wstring TimingChannel::HeadValue(MusicalPosition cursor) const
 void TimingChannel::DrawGraph(const ComposeGraph &graph)
 {
     // BPM and length chips, delay chips (red cuts the section before it, dark gold pushes).
-    const auto &document = state_->Document();
-    const auto &timeline = document.Timeline();
+    // A chip reaches this far past the graph's edges.
+    constexpr float ChipReach = 120;
+    const auto &timing = state_->Document().Timing();
     const float top = graph.area.y, h = graph.area.height;
-    const auto &timing = document.Timing();
-    for (std::size_t i = 0; i < timing.size(); ++i)
+    // Only the directives in the graph's time span (Entries are sorted by compiled time).
+    const auto &entries = Entries();
+    const auto first =
+        std::ranges::lower_bound(entries, graph.axis.TimeAt(graph.Left() - ChipReach), {}, &ListEntry::time);
+    for (auto entry = first; entry != entries.end(); ++entry)
     {
+        const std::size_t i = entry->row;
         const auto &directive = timing[i];
-        const float x = graph.axis.X(timeline.Compile(directive.position));
-        if (!graph.Visible(x, 120))
+        const float x = graph.axis.X(entry->time);
+        if (x > graph.Right() + ChipReach)
+            break;
+        if (!graph.Visible(x, ChipReach))
             continue;
         const bool delay = directive.type == TimingDirectiveType::DelayMilliseconds;
         const bool cut = delay && directive.value < 0;
@@ -84,7 +91,7 @@ std::size_t TimingChannel::ListSize() const
     return state_->Document().Timing().size();
 }
 
-std::vector<ComposeChannel::ListEntry> TimingChannel::Entries() const
+std::vector<ComposeChannel::ListEntry> TimingChannel::BuildEntries() const
 {
     const auto &document = state_->Document();
     const auto &looks = view_.Theme().Compose();
@@ -96,7 +103,9 @@ std::vector<ComposeChannel::ListEntry> TimingChannel::Entries() const
                            TimingColor(directive, looks)});
     }
     const auto &timeline = document.Timeline();
-    std::ranges::stable_sort(entries, {}, [&timeline](const ListEntry &entry) { return timeline.Compile(entry.at); });
+    for (auto &entry : entries)
+        entry.time = timeline.Compile(entry.at);
+    SortByTime(entries);
     return entries;
 }
 
