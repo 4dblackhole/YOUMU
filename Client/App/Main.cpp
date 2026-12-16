@@ -300,7 +300,7 @@ int WINAPI wWinMain(
         }
         return exitCode;
     }
-    catch (const std::exception &error)
+    catch (const std::exception &error) // style-allow(catch): an engine start failure is shown in the start error window.
     {
         ReportStartupError(error.what(), !smokeTest, &*assets);
         return EXIT_FAILURE;

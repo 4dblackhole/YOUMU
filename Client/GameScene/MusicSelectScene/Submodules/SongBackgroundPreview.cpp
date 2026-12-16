@@ -72,47 +72,39 @@ void SongBackgroundPreview::Update(const double deltaSeconds)
 
 void SongBackgroundPreview::Show()
 {
-    try
+    const ImageRequest &request = read_.Request().value(); // Update reported it ready.
+    auto leased = visuals_->TryLeaseImage(request.path, request.fit);
+    auto *const found = std::get_if<ImageLease>(&leased);
+    // Artwork that is missing or does not decode keeps the empty jacket until the selected path changes.
+    if (found == nullptr)
     {
-        const ImageRequest &request = read_.Request().value(); // Update reported it ready.
-        auto leased = visuals_->TryLeaseImage(request.path, request.fit);
-        auto *const found = std::get_if<ImageLease>(&leased);
-        // Artwork that does not load keeps the empty jacket, like the failures caught below.
-        if (found == nullptr)
-        {
-            Fail();
-            return;
-        }
-        const ImageHandle image = found->Get();
-        const auto size = DrawableImageSize(*visuals_, image);
-        // The full-screen layer's own lease: the picture is registered now, so this only counts it once more.
-        auto layerLeased = visuals_->TryLeaseImage(request.path, request.fit);
-        auto *const layerLease = std::get_if<ImageLease>(&layerLeased);
-        if (!size || layerLease == nullptr)
-        {
-            Fail();
-            return;
-        }
-        const std::filesystem::path path = request.path;
-        Remember(path, std::move(*found));
-        // The jacket borrows recent_'s lease, whose older read of the path Remember may have just ended: it changes
-        // before anything here can throw. The layers hold their own leases.
-        previewHandle_ = image;
-        previewImageSize_ = *size;
-        auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
-        sprite.SetImage(image);
-        sprite.SetTint(PureWhite);
-        fade_.Show({path, std::move(*layerLease), *size});
-        Apply();
-        LayoutImage();
-        previewImage_->SetVisible(true);
-        BindSkinImage(*preview_, *visuals_, *skin_, "MusicSelect", "Detail.Jacket");
-    }
-    catch (const std::exception &)
-    {
-        // Missing/corrupt artwork keeps the empty jacket until the selected path changes.
         Fail();
+        return;
     }
+    const ImageHandle image = found->Get();
+    const auto size = DrawableImageSize(*visuals_, image);
+    // The full-screen layer's own lease: the picture is registered now, so this only counts it once more.
+    auto layerLeased = visuals_->TryLeaseImage(request.path, request.fit);
+    auto *const layerLease = std::get_if<ImageLease>(&layerLeased);
+    if (!size || layerLease == nullptr)
+    {
+        Fail();
+        return;
+    }
+    const std::filesystem::path path = request.path;
+    Remember(path, std::move(*found));
+    // The jacket borrows recent_'s lease, whose older read of the path Remember may have just ended: it changes
+    // right away. The layers hold their own leases.
+    previewHandle_ = image;
+    previewImageSize_ = *size;
+    auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
+    sprite.SetImage(image);
+    sprite.SetTint(PureWhite);
+    fade_.Show({path, std::move(*layerLease), *size});
+    Apply();
+    LayoutImage();
+    previewImage_->SetVisible(true);
+    BindSkinImage(*preview_, *visuals_, *skin_, "MusicSelect", "Detail.Jacket");
 }
 
 void SongBackgroundPreview::Fail()

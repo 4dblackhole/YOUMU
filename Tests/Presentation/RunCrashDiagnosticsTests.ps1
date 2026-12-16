@@ -117,10 +117,24 @@ try {
         Expected = @('crash test contract', 'crash test: breaking a contract', 'crash: std::terminate, ', 'dump written: youmu-',
             "crash cause: ${brokenContract}Client\App\YOUMUGame.cpp(", ') in ', 'recent statistics, ')
         Absent = @('exit code', "at $repoRoot") }
+    # The editor smoke needs a chart in Songs: without one its setup ends through FailContract (exit code 3), as a broken
+    # stress setup does. A copy of the game runs with an Option.ini that names an empty Songs folder.
+    $game = Join-Path $testRoot 'game'
+    $emptySongs = Join-Path $testRoot 'empty-songs'
+    New-Item -ItemType Directory -Force -Path $game, $emptySongs | Out-Null
+    Copy-Item -LiteralPath $exe -Destination $game
+    Get-ChildItem -LiteralPath (Split-Path $exe) -Filter '*.dll' | Copy-Item -Destination $game
+    [IO.File]::WriteAllText((Join-Path $game 'Option.ini'), "[General]`r`nSongsPath=$emptySongs`r`n")
+    $brokenSetup = 'contract failed: Editor smoke requires an external Songs chart. at '
+    $runs += @{ Name = 'editor-smoke-setup'; Arguments = @('--smoke-editor'); ExitCode = 3; Dump = 'terminate'
+        Exe = Join-Path $game (Split-Path $exe -Leaf); DumpText = $brokenSetup
+        Expected = @('crash: std::terminate, ', 'dump written: youmu-', "crash cause: ${brokenSetup}Client\App\YOUMUGame.cpp(")
+        Absent = @('exit code', 'startup error: ', "at $repoRoot") }
     foreach ($run in $runs) {
         $logFolder = Join-Path $testRoot ('logs-' + $run.Name)
         $arguments = $run.Arguments + ('--log-dir="' + $logFolder + '"')
-        $process = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -Wait -PassThru
+        $runExe = if ($run.Exe) { $run.Exe } else { $exe }
+        $process = Start-Process -FilePath $runExe -ArgumentList $arguments -WorkingDirectory (Split-Path $runExe) -WindowStyle Hidden -Wait -PassThru
         if ($process.ExitCode -ne $run.ExitCode) { throw "$($run.Name): exit code $($process.ExitCode), expected $($run.ExitCode)." }
         $text = Test-GameLog $run.Name $logFolder $run.Expected $run.Absent
         # 덤프는 덤프를 남겨야 하는 실행에만, 이름에 사유가 든 파일 하나가 있어야 합니다. 미니덤프는 'MDMP'로 시작합니다.
