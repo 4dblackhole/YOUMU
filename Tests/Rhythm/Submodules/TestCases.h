@@ -95,6 +95,9 @@ namespace tests
     void TestNoteSpeedFaultDiagnostic();
     void TestEffectKinds();
     void TestEffectValidationConsistency();
+    void TestUntimeableLinesAreIgnored();
+    void TestEditorRefusesUntimeablePositions();
+    void TestCatalogChartsLoseNoLines(const std::filesystem::path &songsRoot);
     void TestYmeLineDiagnostics();
     void TestScrollAutomationFailures();
     void TestInterpolationOperators();

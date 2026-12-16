@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -174,7 +175,7 @@ namespace tests
                 EffectDocument effect;
                 if (pattern.effectPath)
                     effect = ChartParser{}.ParseEffectFile(*pattern.effectPath).document;
-                ChartEditor editing(copy, effect);
+                auto editing = MakeEditor(copy, effect);
                 RequireSaved(editing.Save());
                 const auto reloaded = ChartParser{}.ParsePatternFile(copy.sourcePath);
                 Require(reloaded.Succeeded() &&
@@ -184,7 +185,7 @@ namespace tests
                         "temporary copy).");
                 if (pattern.patternPath.filename() == "Rapbit - Saika [test].ymp")
                 {
-                    const MusicalTimeline timeline(pattern.pattern);
+                    const auto timeline = MakeTimeline(pattern.pattern);
                     const RhythmTime firstChange =
                         timeline.Compile({1, Rational{1, 8}});
                     const RhythmTime secondChange =

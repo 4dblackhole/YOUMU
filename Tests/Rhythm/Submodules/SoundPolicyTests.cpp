@@ -1,4 +1,5 @@
 #include "TestSupport.h"
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -36,7 +37,7 @@ Version: 1
         Require(loaded.session->HitSoundFiles().at("Chart.HitSound.1") ==
                     std::filesystem::path("Songs/Pattern/Sounds/pop.wav"),
                 "Hit sound paths must be relative to the YME, not the working directory.");
-        MusicalTimeline timeline(parsed.document);
+        auto timeline = MakeTimeline(parsed.document);
         const auto first = timeline.Compile({3, {2, 4}});
         const auto second = timeline.Compile({4, {0, 4}});
         auto sound = [&](PhysicalKey key, RhythmTime time) {

@@ -48,6 +48,7 @@
 #include <thread>
 #include <tuple>
 #include <Windows.h>
+#include "../ChartFixtures.h"
 
 using namespace PhantomCore;
 
@@ -433,7 +434,7 @@ namespace
     class ProbeDocument final : public IEditorDocument
     {
       public:
-        ChartEditor score{PatternDocument{}};
+        ChartEditor score{MakeEditor(PatternDocument{})};
         bool saved{};
         const PatternDocument &Pattern() const noexcept override
         {
@@ -702,7 +703,7 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                                  std::make_unique<ChartEditor>(PatternDocument{}));
+                                  MakeEditorPtr(PatternDocument{}));
             state.SelectTool(id);
             Accept(state.PlaceNote({0, {}}));
             const bool isLong = id >= 11;
@@ -734,7 +735,7 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                              std::make_unique<ChartEditor>(PatternDocument{}));
+                              MakeEditorPtr(PatternDocument{}));
         state.SetRealtime(false);
         state.SelectTool(1);
         RecordingCanvas canvas;
@@ -793,7 +794,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(PatternDocument{}));
         state.SetRealtime(false);
         state.SelectTool(1);
         Accept(state.PlaceNote({0, {1, 4}}));
@@ -869,7 +870,7 @@ namespace
     void TestFindReplacePatterns()
     {
         constexpr int Don = 1, Kat = 2;
-        ChartEditor chart(PatternDocument{});
+        auto chart = MakeEditor(PatternDocument{});
         // Measure 2: _ d d _ (matches). Measure 4: d d d d k (no blank after). Measure 6: k d d _ (no blank before).
         for (const auto &[measure, fraction, key] : std::vector<std::tuple<std::int64_t, Rational, int>>{
                  {1, {1, 8}, Don}, {1, {2, 8}, Don}, {3, {0, 1}, Don}, {3, {1, 8}, Don}, {3, {2, 8}, Don},
@@ -883,7 +884,7 @@ namespace
         Check(FindNotePattern(chart, find, std::pair{MusicalPosition{3, {}}, MusicalPosition{8, {}}}).empty(),
               "A selected range must keep matches inside it.");
 
-        ChartEditor overlap(PatternDocument{});
+        auto overlap = MakeEditor(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
             Accept(overlap.AddNote({0, fraction}, Don));
         const NotePattern spaced{16, 16, 0, 2, {{0, Don}, {2, Don}}};
@@ -927,7 +928,7 @@ namespace
         PatternDocument pattern;
         pattern.baseBpm = 120;
         pattern.notes = {{{1, {1, 4}}, 1, 0}, {{1, {3, 4}}, 2, 0}};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.SetRealtime(false);
         RecordingCanvas canvas;
         const auto draw = [&] {
@@ -995,7 +996,7 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                              std::make_unique<ChartEditor>(PatternDocument{}));
+                              MakeEditorPtr(PatternDocument{}));
         const auto keys = [&state]
         {
             std::vector<std::pair<MusicalPosition, int>> result;
@@ -1105,7 +1106,7 @@ namespace
 
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(source));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(source));
         const auto &document = state.Document();
         Check(document.Timeline().Compile(DelayedEnd) == document.Timeline().Compile(Delayed),
               "The delay must put both positions on one time.");
@@ -1175,7 +1176,7 @@ namespace
         auto plain = source;
         plain.timing.clear();
         plain.notes.push_back({.position = Delayed, .keyType = Don, .sourceOrder = plain.notes.size()});
-        EditorWorkspace timed(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(plain));
+        EditorWorkspace timed(skin, CreateEditorMode("Taiko"), MakeEditorPtr(plain));
         Accept(timed.WriteTiming(source.timing.front()));
         Check(timed.Document().Notes().size() == plain.notes.size(), "The timing edit keeps every note.");
     }
@@ -1185,7 +1186,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(PatternDocument{}));
         state.SetRealtime(false);
         const auto seekMeasure = [&state](std::int64_t measure) {
             Accept(state.Seek(static_cast<double>(state.Document().Timeline().Compile({measure, {}}).count()) / 1000.0 + 1));
@@ -1314,7 +1315,7 @@ namespace
         add({0, {3, 4}}, Roll, 2);
         add({80, {}}, Don, 0); // The chart runs to row 21.
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         const auto &notes = state.Document().Notes();
@@ -1470,7 +1471,7 @@ namespace
             for (int q = 0; q < 16; ++q)
                 put({m, {q, 16}}, key(q % 3 == 0 ? TaikoNoteType::Kat : TaikoNoteType::Don), 0);
         }
-        EditorWorkspace many(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(dense));
+        EditorWorkspace many(skin, CreateEditorMode("Taiko"), MakeEditorPtr(dense));
         many.SetRealtime(false);
         Accept(many.SetDivision(1024));
         for (int step = 0; step < 2; ++step)
@@ -1526,7 +1527,7 @@ namespace
         add({3, {1, 2}}, key(TaikoNoteType::Buzz), 1);
         add({3, {3, 4}}, key(TaikoNoteType::Buzz), 2);
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas canvas;
@@ -1624,7 +1625,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas overview;
@@ -1713,7 +1714,7 @@ namespace
         pattern.timing = {{{0, {}}, TimingDirectiveType::Bpm, 120}};
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.OpenPanel(EditorPanel::Timing);
         Check(state.Focus() == EditorFocus::Timing && state.Tab() == EditorTab::Compose,
               "The Timing panel must own the timing list.");
@@ -1805,7 +1806,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         Check(state.Score().View() == ComposeView::Realtime, "Compose must open on the Realtime view.");
         // The score view seeks to a clicked beat; the realtime lane keeps the cursor.
         state.SetRealtime(false);
@@ -1885,7 +1886,7 @@ namespace
         pattern.notes = {{{0, {1, 4}}, 1}, {{1, {1, 2}}, 2}, {{2, {3, 8}}, 1}};
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.SetRealtime(true);
         const auto revision = state.Document().Revision();
         const auto &timeline = state.Document().Timeline();
@@ -1943,7 +1944,7 @@ namespace
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};
             const TestCatalogs catalogs{assets};
-            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
             state.SelectTool(1);
             state.SetRealtime(true);
             Accept(state.SetRealtimeZoom(zoom));
@@ -2011,7 +2012,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(source));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(source));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas canvas;
@@ -2123,7 +2124,7 @@ namespace
         pattern.notes = {{{0, {1, 8}}, 1, 0}, {{0, {1, 4}}, 11, 1}, {{1, {1, 2}}, 11, 2}};
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         const auto revision = state.Document().Revision();
         Accept(state.SeekLastNote());
         Check(state.TimeMilliseconds() == 3000, "First X must include the last long-note tail.");
@@ -2141,7 +2142,7 @@ namespace
         Check(state.TimeMilliseconds() == 3000 && state.Document().Revision() == revision,
               "Manual seeking must reset X without editing the score.");
         EditorWorkspace empty(skin, CreateEditorMode("Taiko"),
-                              std::make_unique<ChartEditor>(PatternDocument{}));
+                              MakeEditorPtr(PatternDocument{}));
         Accept(empty.SeekLastNote());
         Check(empty.TimeMilliseconds() == 0, "An empty chart must have a zero last-note destination.");
     }
@@ -2152,7 +2153,7 @@ namespace
         const auto parsed = ChartParser{}.ParsePattern("Version: 1\nBase BPM: 180\nMode: Taiko\n[Pattern]\n"
                                                               "0/1,17,1,,Action = Kat,TickDivision = 64\n1/2,17,2\n");
         Check(parsed.Succeeded(), "Spaced Buzz regression chart failed to parse.");
-        ChartEditor document(parsed.document);
+        auto document = MakeEditor(parsed.document);
         auto editorMode = CreateEditorMode("Taiko");
         const auto markers = editorMode->AudioMarkers(document).markers;
         auto play = TaikoMode{}.CreateSession(document.Pattern());
@@ -2169,7 +2170,7 @@ namespace
         auto purple = PatternDocument{};
         purple.mode = "Taiko";
         purple.notes.push_back({{0, {}}, 5, 0});
-        ChartEditor purpleDocument(purple);
+        auto purpleDocument = MakeEditor(purple);
         const auto purpleMarkers = editorMode->AudioMarkers(purpleDocument).markers;
         auto purplePlay = TaikoMode{}.CreateSession(purple);
         Check(purplePlay.Succeeded(), "Explicit Taiko Purple fixture failed to load.");
@@ -2228,7 +2229,7 @@ Singular: 1/(u-0.1)^2
         const auto effects = UnsampledVolumeFailure();
         {
             // The Compose lanes sample through TrackValueAt: From before any good value, then the last good one.
-            const ChartEditor document(pattern, effects);
+            const auto document = MakeEditor(pattern, effects);
             const auto track = BuildAutomationTrack(document, EffectCommandType::BusVolume, "HitSound", false);
             const double good = 1 / ((.05 - .1) * (.05 - .1));
             Check(TrackValueAt(track, RhythmTime{200'000}, 1) == .5 &&
@@ -2241,7 +2242,7 @@ Singular: 1/(u-0.1)^2
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, effects));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern, effects));
         state.Initialize();
         // The Volume head shows the value at the cursor, which sits on the failing point.
         Accept(state.Seek(200));
@@ -2264,7 +2265,7 @@ Singular: 1/(u-0.1)^2
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                              std::make_unique<ChartEditor>(PatternDocument{}));
+                              MakeEditorPtr(PatternDocument{}));
         state.FinishBuild();
         Accept(state.SetDivision(8));
         Check(state.Score().division == 8 && state.NeedsRebuild(), "Grid setting must request its own rebuild.");
@@ -2313,7 +2314,7 @@ Singular: 1/(u-0.1)^2
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                              std::make_unique<ChartEditor>(PatternDocument{}));
+                              MakeEditorPtr(PatternDocument{}));
         Accept(state.AddNote({0, {}}, 12, MusicalPosition{0, {1, 4}}));
         const auto id = state.Document().Notes().front().note.sourceOrder;
         TaikoEditorNoteInspector inspector;
@@ -2416,9 +2417,9 @@ Dip: 1-3*u*(1-u)
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
-        EditorWorkspace baseline(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace baseline(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                              std::make_unique<ChartEditor>(pattern, parsed.document));
+                              MakeEditorPtr(pattern, parsed.document));
         Check(state.Document().Notes().back().scrollMultiplier < 1 &&
                   state.Document().ScrollDistance(RhythmTime{1'000'000}, {}) > 1'000'000,
               "The fixture must retain active Whole and custom Separate effects in the chart.");
@@ -2500,7 +2501,7 @@ Dip: 1-3*u*(1-u)
         GameplayLaunchRequest request;
         request.patternPath = empty;
         request.mode = "Taiko";
-        store->SetValidatedDocument(request, std::make_unique<ChartEditor>(PatternDocument{}));
+        store->SetValidatedDocument(request, MakeEditorPtr(PatternDocument{}));
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         EditorWorkspace workspace(skin, store->Snapshot(), nullptr, store->TakeValidatedDocument());
@@ -2576,7 +2577,7 @@ Dip: 1-3*u*(1-u)
     {
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(PatternDocument{}));
         auto &mode = static_cast<TaikoEditorMode &>(state.Mode());
         Check(mode.CurrentTool() == SelectToolId, "The editor opens with Select.");
         // Q, 2 (Inspect), W (Don), 3 3 3 3 3 (the four rolls and back), 2 (Big Don), Q (Inspect kept), 1, W (Big Don
@@ -2632,7 +2633,7 @@ Dip: 1-3*u*(1-u)
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                                  std::make_unique<ChartEditor>(PatternDocument{}));
+                                  MakeEditorPtr(PatternDocument{}));
             state.SelectTool(SelectToolId);
             Check(static_cast<TaikoEditorMode &>(state.Mode()).HandleToolKey(state, 'W'), "W picks the note side.");
             for (std::size_t variant = 0; variant <= groups[group].size(); ++variant)
@@ -2714,7 +2715,7 @@ Dip: 1-3*u*(1-u)
         namespace layout = editor_layout;
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(PatternDocument{}));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(PatternDocument{}));
         state.SelectTool(1);
         std::vector<Rect> panels{layout::ScorePlaces(layout::BaseWidth).tools};
         for (int height = MinEditorSplitHeight; height <= MaxEditorSplitHeight; height += EditorSplitHeightStep)
@@ -2774,7 +2775,7 @@ namespace
                 pattern.notes.push_back({{9, {5, 8}}, 11, 1, {}, {}, {}, id++});
                 pattern.notes.push_back({{10, {1, 8}}, 11, 2, {}, {}, {}, id++});
             }
-            ChartEditor document(pattern);
+            auto document = MakeEditor(pattern);
             TaikoPlayableNotes playable;
             std::vector<const CompiledPatternNote *> found;
             constexpr RhythmTime Earliest{std::numeric_limits<RhythmTime::rep>::min() / 2};
@@ -2829,7 +2830,7 @@ namespace
         longNote(3, {3, 8}, {15, 16});
         longNote(6, {1, 8}, {3, 8});
         pattern.timing.push_back({{9, {}}, TimingDirectiveType::DelayMilliseconds, -900});
-        ChartEditor document(pattern);
+        auto document = MakeEditor(pattern);
         TaikoPlayableNotes followed;
         constexpr RhythmTime Earliest{std::numeric_limits<RhythmTime::rep>::min() / 2};
         constexpr RhythmTime Latest{std::numeric_limits<RhythmTime::rep>::max()};
@@ -3004,7 +3005,7 @@ namespace
         pattern.baseBpm = 120;
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.SetRealtime(true);
         Accept(state.AddNote({0, {}}, static_cast<int>(TaikoNoteType::BigDon)));
         Accept(state.AddNote({0, {1, 4}}, static_cast<int>(TaikoNoteType::Don)));
@@ -3072,7 +3073,7 @@ namespace
         pattern.backgroundOffsetY = -20;
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         for (const float width : {1280.0F, 1680.0F})
         {
             RecordingCanvas metadata;
@@ -3132,7 +3133,7 @@ namespace
     {
         using namespace std::chrono_literals;
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(DenseChart(4)));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(DenseChart(4)));
         ChartLoadWorkers workers;
         EditorPreviewPlay play(workers);
         const auto mode = state.Mode().Id();
@@ -3230,7 +3231,7 @@ namespace
         const UiFonts fonts{assets};
         for (const std::size_t notes : {800U, 3200U})
         {
-            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(DenseChart(notes)));
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(DenseChart(notes)));
             Visual2DCanvas canvas{{1280, 720}};
             auto &parent = canvas.CreateNode(Anchor::Center, "Editor");
             ChartLoadWorkers workers;
@@ -3303,7 +3304,7 @@ namespace
     {
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
-                              std::make_unique<ChartEditor>(PatternDocument{}));
+                              MakeEditorPtr(PatternDocument{}));
         Accept(state.AddNote({0, {}}, 15, MusicalPosition{0, {1, 2}}, {"HitCount=4", "Custom=keep"}));
         const auto id = state.Document().Notes().front().note.sourceOrder;
         TaikoEditorNoteInspector inspector;
@@ -3363,7 +3364,7 @@ namespace
             PatternDocument pattern;
             pattern.baseBpm = 120;
             pattern.notes = {{{0, {1, 16}}, keyType, 1}, {{0, {5, 16}}, keyType, 2}};
-            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
             state.SetRealtime(true);
             Accept(state.Seek(0));
             RecordingCanvas canvas;
@@ -3400,7 +3401,7 @@ namespace
         {
             PatternDocument pattern;
             pattern.baseBpm = 120;
-            EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
             state.SelectTool(static_cast<int>(type));
             RecordingCanvas canvas;
             state.Mode().DrawTools(canvas, state, catalogs.Get(Language::English));
@@ -3450,7 +3451,7 @@ namespace
         pattern.baseBpm = 120;
         pattern.notes = {{{0, {}}, 1, 0}, {{0, {1, 4}}, 2, 0}, {{1, {}}, 11, 1}, {{1, {1, 2}}, 11, 2}};
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         const auto &texts = catalogs.Get(Language::English);
         const auto text = TaikoEditor(texts);
         RecordingForm form;
@@ -3557,7 +3558,7 @@ namespace
         many.baseBpm = 120;
         for (std::int64_t i = 0; i < 500; ++i)
             many.notes.push_back({{i / 4, {i % 4, 4}}, i % 2 == 0 ? 1 : 2, 0});
-        EditorWorkspace busy(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(many));
+        EditorWorkspace busy(skin, CreateEditorMode("Taiko"), MakeEditorPtr(many));
         RecordingForm stressed;
         const auto began = std::chrono::steady_clock::now();
         for (const auto &note : busy.Document().Pattern().notes)
@@ -3593,7 +3594,7 @@ namespace
         };
         effects.commands = {zone(1, true), zone(3, false), zone(5, true)};
         effects.hitSoundChanges = {{{4, {}}, "1", 2}};
-        const ChartEditor document(pattern, effects);
+        const auto document = MakeEditor(pattern, effects);
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const auto &looks = themeOwner->Compose();
@@ -3623,7 +3624,7 @@ namespace
         PatternDocument pattern;
         pattern.notes = {{{0, {}}, 11, 1, {}, {"HitCount=6"}}, {{40, {}}, 11, 2}};
         SkinSetSelection skin{assets};
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         state.SetRealtime(false);
         state.SelectTool(0);
         RecordingCanvas score;
@@ -3660,7 +3661,7 @@ namespace
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;
-        EditorWorkspace state(skin, CreateEditorMode("Taiko"), std::make_unique<ChartEditor>(pattern, EffectDocument{}));
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern, EffectDocument{}));
         state.Initialize();
         ChartLoadWorkers previewWorkers; // Before the view, which borrows them.
         const auto viewOwner = std::make_unique<EditorView>(visuals, state, texts, skin, theme, previewWorkers);

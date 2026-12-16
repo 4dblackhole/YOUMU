@@ -31,9 +31,11 @@ EditorDocumentOpen TaikoEditorMode::OpenDocument(const GameplayLaunchRequest &re
         return std::string("Editor could not parse the selected chart.");
     if (p.document.mode != Id())
         return std::string("Selected chart is not a Taiko chart.");
-    return std::make_unique<ChartEditor>(
-        std::move(p.document), std::move(e.document),
-        RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
+    auto created = ChartEditor::TryCreate(std::move(p.document), std::move(e.document),
+                                          RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
+    if (auto *error = std::get_if<EditError>(&created))
+        return std::move(error->message);
+    return std::make_unique<ChartEditor>(std::get<ChartEditor>(std::move(created)));
 }
 
 EditorDocumentOpen TaikoEditorMode::NewDocument(const GameplayLaunchRequest &request) const
@@ -43,8 +45,10 @@ EditorDocumentOpen TaikoEditorMode::NewDocument(const GameplayLaunchRequest &req
     // Taiko, 120 BPM, offset 0 and 4/4 with no notes, timing commands or effects (EditorSongSelect.md).
     PatternDocument pattern;
     pattern.mode = std::string(Id());
-    return std::make_unique<ChartEditor>(std::move(pattern), EffectDocument{},
-                                         RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
+    // An empty pattern breaks no rule.
+    auto created = ChartEditor::TryCreate(std::move(pattern), EffectDocument{},
+                                          RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
+    return std::make_unique<ChartEditor>(std::get<ChartEditor>(std::move(created)));
 }
 
 std::variant<GameplayLaunchRequest, CreationFailure> TaikoEditorMode::CreateDocument(

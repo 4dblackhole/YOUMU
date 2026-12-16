@@ -1,6 +1,7 @@
 #include "Gauge/BasicHpGauge.h"
 #include "TestSupport.h"
 #include <limits>
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -69,7 +70,7 @@ namespace tests
             Require(!parser.ParsePattern(prefix + "HP: " + value + "\n", "invalid.ymp").Succeeded(),
                     "Invalid HP must diagnose the chart.");
         Require(!HpLevel::IsValid(std::numeric_limits<double>::infinity()), "Infinite HP is invalid.");
-        ChartEditor editor(legacy.document);
+        auto editor = MakeEditor(legacy.document);
         auto changed = editor.Pattern();
         changed.hpLevel = 17.25;
         RequireEdit(editor.Replace(changed, {}));

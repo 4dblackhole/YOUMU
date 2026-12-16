@@ -36,6 +36,7 @@
 #include <thread>
 #include <variant>
 #include "../TestFailureReporting.h"
+#include "../ChartFixtures.h"
 
 using namespace PhantomCore;
 
@@ -703,7 +704,7 @@ namespace
             if (ChartLoadStopped(stop))
                 return ModeLoadResult::Cancelled();
             auto session = std::make_unique<PlaySession>();
-            session->SetTimeline(MusicalTimeline(pattern, {}));
+            session->SetTimeline(MakeTimeline(pattern, {}));
             const AccuracyRange &profile = session->AddAccuracyRange(AccuracyRange{});
             session->Gear().CreateLane().AddNote(std::make_unique<RuleBasedNote>(
                 1, RhythmTime{}, profile, std::make_unique<TapInputRule>(1)));

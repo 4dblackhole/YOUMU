@@ -114,6 +114,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestNoteSpeedFaultDiagnostic", TestNoteSpeedFaultDiagnostic},
         {"TestEffectKinds", TestEffectKinds},
         {"TestEffectValidationConsistency", TestEffectValidationConsistency},
+        {"TestUntimeableLinesAreIgnored", TestUntimeableLinesAreIgnored},
+        {"TestEditorRefusesUntimeablePositions", TestEditorRefusesUntimeablePositions},
         {"TestYmeLineDiagnostics", TestYmeLineDiagnostics},
         {"TestScrollAutomationFailures", TestScrollAutomationFailures},
         {"TestInterpolationOperators", TestInterpolationOperators},
@@ -228,6 +230,7 @@ int main(const int argumentCount, char *arguments[])
     {
         tests.push_back({"TestSongCatalog", [&] { TestSongCatalog(*catalogRoot); }});
         tests.push_back({"TestYmeEffects", [&] { TestYmeEffects(*catalogRoot); }});
+        tests.push_back({"TestCatalogChartsLoseNoLines", [&] { TestCatalogChartsLoseNoLines(*catalogRoot); }});
         tests.push_back({"TestAngelDreamAllNotesReplay", [&] { TestAngelDreamAllNotesReplay(*catalogRoot); }});
         tests.push_back({"TestAutoPlayCatalog", [&] { TestAutoPlayCatalog(*catalogRoot); }});
         tests.push_back({"TestJudgementRegression", [&] { TestJudgementRegression(*catalogRoot, traceDirectory); }});

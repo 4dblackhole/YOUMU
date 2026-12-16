@@ -2,6 +2,7 @@
 
 #include <limits>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 
 namespace
@@ -18,9 +19,9 @@ namespace
         return std::uint64_t{} - static_cast<std::uint64_t>(value);
     }
 
-    [[nodiscard]] Representation CheckedAdd(
+    [[nodiscard]] std::optional<Representation> TryCheckedAdd(
         const Representation left,
-        const Representation right)
+        const Representation right) noexcept
     {
         constexpr Representation Minimum =
             std::numeric_limits<Representation>::min();
@@ -30,14 +31,14 @@ namespace
         const bool exceedsMinimum = right < 0 && left < Minimum - right;
         if (exceedsMaximum || exceedsMinimum)
         {
-            throw std::overflow_error("Rational addition overflowed.");
+            return std::nullopt;
         }
         return left + right;
     }
 
-    [[nodiscard]] Representation CheckedMultiply(
+    [[nodiscard]] std::optional<Representation> TryCheckedMultiply(
         const Representation left,
-        const Representation right)
+        const Representation right) noexcept
     {
         constexpr Representation Minimum =
             std::numeric_limits<Representation>::min();
@@ -49,8 +50,7 @@ namespace
             const bool exceedsMinimum = right < 0 && right < Minimum / left;
             if (exceedsMaximum || exceedsMinimum)
             {
-                throw std::overflow_error(
-                    "Rational multiplication overflowed.");
+                return std::nullopt;
             }
         }
         else if (left < 0)
@@ -59,11 +59,36 @@ namespace
             const bool exceedsMaximum = right < 0 && right < Maximum / left;
             if (exceedsMinimum || exceedsMaximum)
             {
-                throw std::overflow_error(
-                    "Rational multiplication overflowed.");
+                return std::nullopt;
             }
         }
         return left * right;
+    }
+
+    // The throwing forms, for operators whose operands the caller has checked (a precondition).
+    [[nodiscard]] Representation CheckedAdd(
+        const Representation left,
+        const Representation right)
+    {
+        const auto sum = TryCheckedAdd(left, right);
+        if (!sum)
+        {
+            throw std::overflow_error("Rational addition overflowed.");
+        }
+        return *sum;
+    }
+
+    [[nodiscard]] Representation CheckedMultiply(
+        const Representation left,
+        const Representation right)
+    {
+        const auto product = TryCheckedMultiply(left, right);
+        if (!product)
+        {
+            throw std::overflow_error(
+                "Rational multiplication overflowed.");
+        }
+        return *product;
     }
 
     [[nodiscard]] std::strong_ordering CompareUnsignedFractions(
@@ -198,6 +223,45 @@ RationalNumber RationalNumber::operator-(
     const RationalNumber& right) const
 {
     return *this + (-right);
+}
+
+std::optional<RationalNumber> RationalNumber::TryAdd(const RationalNumber& right) const noexcept
+{
+    const Representation divisor = std::gcd(denominator_, right.denominator_);
+    const Representation leftFactor = right.denominator_ / divisor;
+    const Representation rightFactor = denominator_ / divisor;
+    const auto left = TryCheckedMultiply(numerator_, leftFactor);
+    const auto other = TryCheckedMultiply(right.numerator_, rightFactor);
+    const auto denominator = TryCheckedMultiply(denominator_, leftFactor);
+    if (!left || !other || !denominator)
+    {
+        return std::nullopt;
+    }
+    const auto numerator = TryCheckedAdd(*left, *other);
+    if (!numerator)
+    {
+        return std::nullopt;
+    }
+    return RationalNumber{*numerator, *denominator};
+}
+
+std::optional<RationalNumber> RationalNumber::TrySubtract(const RationalNumber& right) const noexcept
+{
+    if (right.numerator_ == std::numeric_limits<Representation>::min())
+    {
+        return std::nullopt;
+    }
+    return TryAdd(RationalNumber{-right.numerator_, right.denominator_});
+}
+
+std::optional<RationalNumber> RationalNumber::TryMultiply(const Representation scalar) const noexcept
+{
+    const auto numerator = TryCheckedMultiply(numerator_, scalar);
+    if (!numerator)
+    {
+        return std::nullopt;
+    }
+    return RationalNumber{*numerator, denominator_};
 }
 
 RationalNumber RationalNumber::operator*(

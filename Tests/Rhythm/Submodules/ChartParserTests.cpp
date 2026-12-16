@@ -2,6 +2,9 @@
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestSupport.h"
+#include "../../ChartFixtures.h"
+#include <chrono>
+#include <iostream>
 
 namespace tests
 {
@@ -74,7 +77,7 @@ Base BPM: 140
         Require(parsed.Succeeded() && parsed.document.notes.size() == 3,
                 "The 3/4 to 4/4 tempo example must parse without errors.");
 
-        const MusicalTimeline timeline(parsed.document);
+        const auto timeline = MakeTimeline(parsed.document);
         const auto compiled = timeline.CompileNotes(parsed.document);
         Require(compiled[0].timing == RhythmTime{857'143} &&
                     compiled[1].timing == RhythmTime{1'257'143} &&
@@ -90,7 +93,7 @@ Base BPM: 140
         pattern.timing.push_back({{0, {1, 2}}, TimingDirectiveType::Bpm, 90.0});
         pattern.timing.push_back({{0, {3, 4}}, TimingDirectiveType::DelayMilliseconds,
                                   500.0});
-        const MusicalTimeline timeline(pattern);
+        const auto timeline = MakeTimeline(pattern);
         const auto beatAt = [&timeline](const Rational fraction)
         {
             return timeline.WholeNotesAtTime(timeline.Compile({0, fraction}));
@@ -119,7 +122,7 @@ Base BPM: 140
         for (const double delay : {-300, 300})
         {
             pattern.timing = {{{1, {}}, TimingDirectiveType::DelayMilliseconds, delay}};
-            const MusicalTimeline timeline(pattern);
+            const auto timeline = MakeTimeline(pattern);
             const auto starts = timeline.CompileMeasureStarts();
             Require(starts[1] == RhythmTime{static_cast<long long>(1'333'333 + delay * 1000)} &&
                     starts[2] == RhythmTime{static_cast<long long>(2'666'667 + delay * 1000)} &&
@@ -144,9 +147,9 @@ Mode: Taiko
 0/1,2,0
 )");
         Require(closed.Succeeded() && closed.document.timing.size() == 2 &&
-                    MusicalTimeline(closed.document).Compile({1, {}}) == RhythmTime{1'033'333},
+                    MakeTimeline(closed.document).Compile({1, {}}) == RhythmTime{1'033'333},
                 "The closed measure end and next measure start must denote the same delay boundary.");
-        ChartEditor editor(closed.document);
+        auto editor = MakeEditor(closed.document);
         const auto saved = ChartParser{}.ParsePattern(ChartEditor::WritePattern(editor.Pattern()));
         Require(saved.Succeeded() && saved.document.timing.front().position.fraction == Rational{1, 1} &&
                     saved.document.notes[1].position == MusicalPosition{1, {}},
@@ -163,7 +166,7 @@ Mode: Taiko
         for (std::size_t i = 0; i < pattern.notes.size(); ++i)
             pattern.notes[i].sourceOrder = i;
         pattern.timing = {{{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1500}};
-        ChartEditor editor(pattern);
+        auto editor = MakeEditor(pattern);
         const auto &timeline = editor.Timeline();
         const auto first = timeline.MeasureSpan(0), second = timeline.MeasureSpan(1), third = timeline.MeasureSpan(2);
         Require(first.begin == RhythmTime{} && first.end == RhythmTime{1'000'000} && first.wholeNotes == .5L,
@@ -217,7 +220,7 @@ Mode: Taiko
         pattern.timing = {{{0, {1, 2}}, TimingDirectiveType::Bpm, 240},
                           {{0, {3, 4}}, TimingDirectiveType::DelayMilliseconds, -100},
                           {{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1250}};
-        const MusicalTimeline nested(pattern);
+        const auto nested = MakeTimeline(pattern);
         Require(nested.Compile({1, {1, 4}}) == RhythmTime{400'000} && nested.Compile({2, {}}) == RhythmTime{1'900'000} &&
                 !nested.IsPositionActive({0, {1, 2}}),
                 "Nested overwrites must discard earlier tempo/delay state and support inverse seeking.");
@@ -237,7 +240,7 @@ Mode: Taiko
         pattern.timing = {{{0, {1, 2}}, TimingDirectiveType::Bpm, 240},
                           {{0, {1, 2}}, TimingDirectiveType::DelayMilliseconds, 1000},
                           {{0, {3, 4}}, TimingDirectiveType::DelayMilliseconds, -750}};
-        const MusicalTimeline gap(pattern);
+        const auto gap = MakeTimeline(pattern);
         Require(!gap.IsPositionActive({0, {1, 2}}) && gap.Compile({0, {3, 4}}) == RhythmTime{1'500'000} &&
                 gap.Compile({1, {}}) == RhythmTime{2'000'000},
                 "A cut inside a positive gap must retain elapsed remainder and restore the BPM before the gap.");
@@ -245,14 +248,14 @@ Mode: Taiko
                 "A cut inside a positive gap must retain elapsed remainder and restore the BPM before the gap.");
         // Same-position BPM is a new event at the surviving cut endpoint.
         pattern.timing.push_back({{0, {3, 4}}, TimingDirectiveType::Bpm, 180});
-        const MusicalTimeline simultaneous(pattern);
+        const auto simultaneous = MakeTimeline(pattern);
         Require(simultaneous.Compile({1, {}}) == RhythmTime{1'833'333},
                 "BPM at the negative delay's own position must remain active after prior tempo state is removed.");
 
         pattern.timing = {{{0, {1, 2}}, TimingDirectiveType::Bpm, 240},
                           {{0, {1, 2}}, TimingDirectiveType::DelayMilliseconds, 1000},
                           {{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1250}};
-        const MusicalTimeline gapAcrossBar(pattern);
+        const auto gapAcrossBar = MakeTimeline(pattern);
         Require(gapAcrossBar.MeasureSpan(0).wholeNotes == .75L && gapAcrossBar.MeasureSpan(1).wholeNotes == .75L &&
                 gapAcrossBar.MeasureSpan(0).end == RhythmTime{1'500'000},
                 "A remaining positive gap belongs to its original closed-end measure even after a cross-bar cut.");
@@ -263,20 +266,20 @@ Mode: Taiko
         // bar line, and remain authored 4/4 in the score file.
         pattern.timing = {{{2, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -4000}};
         pattern.notes = {{{0, {}}, 1}, {{1, {}}, 1}, {{2, {1, 4}}, 1}, {{3, {}}, 1}};
-        const MusicalTimeline large(pattern);
+        const auto large = MakeTimeline(pattern);
         Require(large.MeasureSpan(0).wholeNotes == .25L && large.MeasureSpan(1).wholeNotes == 0 &&
                 large.MeasureSpan(2).wholeNotes == .75L,
                 "A cross-measure overwrite must collapse complete bars without modifying source signatures.");
         Require(large.CompileMeasureStarts().size() == 3 && large.MeasureLength(1) == Rational{1, 1},
                 "A cross-measure overwrite must collapse complete bars without modifying source signatures.");
         pattern.timing = {{{0, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -750}};
-        const MusicalTimeline negativeStart(pattern);
+        const auto negativeStart = MakeTimeline(pattern);
         Require(negativeStart.Compile({0, {1, 4}}) == RhythmTime{-250'000} &&
                     std::abs(negativeStart.WholeNotesAtTime(RhythmTime{-250'000}) - .25L) < 1e-12,
                 "A jump before the chart origin must retain a valid clock and latest source anchor.");
         pattern.timing = {{{0, {1, 2}}, TimingDirectiveType::Bpm, 240},
                           {{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -2000}};
-        const MusicalTimeline cutBeforeOrigin(pattern);
+        const auto cutBeforeOrigin = MakeTimeline(pattern);
         Require(cutBeforeOrigin.Compile({1, {1, 4}}) == RhythmTime{-250'000} &&
                     std::abs(cutBeforeOrigin.WholeNotesAtTime(RhythmTime{-500'000}) + .25L) < 1e-12 &&
                     cutBeforeOrigin.TimeAtWholeNotes(-.25L) == RhythmTime{-500'000},
@@ -413,7 +416,7 @@ JudgeLevel: 50
             parser.ParsePattern(Pattern, "memory.ymp");
         Require(parsed.Succeeded() && parsed.document.notes.size() == 2,
                 "YMP notes and measure separators must parse.");
-        MusicalTimeline timeline(parsed.document);
+        auto timeline = MakeTimeline(parsed.document);
         const auto compiled = timeline.CompileNotes(parsed.document);
         Require(compiled[0].timing == RhythmTime{500'000} &&
                     compiled[1].timing == RhythmTime{1'000'000},
@@ -574,7 +577,7 @@ Version: 1
                 "Empty romanized lines are written and read back as empty.");
 
         // The editor's undo history carries the romanized lines like every other metadata field.
-        ChartEditor editor(pattern);
+        auto editor = MakeEditor(pattern);
         auto renamed = editor.Pattern();
         renamed.romanizedName = "Changed";
         RequireEdit(editor.Replace(renamed, editor.Effects()));
@@ -649,5 +652,147 @@ Version: 1
             many.makers.push_back({"Maker " + std::to_string(index), index % 2 == 0 ? std::string{} : "R" + std::to_string(index)});
         Require(parser.ParsePattern(ChartEditor::WritePattern(many), "memory.ymp").document.makers == many.makers,
                 "Two thousand makers keep their own romanized names.");
+    }
+    namespace
+    {
+        constexpr std::string_view TooFineMessage =
+            "This N/D is too fine to compute exactly with the chart's other fractions.";
+        constexpr std::string_view ClockMessage = "Compiled chart time exceeds the microsecond clock range.";
+
+        // Whether one Warning on `line` says `message` and that the line was ignored.
+        [[nodiscard]] bool IgnoredLine(const ParseResult<PatternDocument> &parsed, std::size_t line,
+                                       std::string_view message)
+        {
+            const std::string expected = std::string(message) + " The line was ignored.";
+            return std::ranges::count_if(parsed.diagnostics, [&](const Diagnostic &diagnostic) {
+                       const bool warning = diagnostic.severity == DiagnosticSeverity::Warning;
+                       return warning && diagnostic.location.line == line && diagnostic.message == expected;
+                   }) == 1;
+        }
+    } // namespace
+
+    // A line the timeline cannot time is ignored with a Warning on its line; the rest of the file loads and plays.
+    void TestUntimeableLinesAreIgnored()
+    {
+        const ChartParser parser;
+        const std::string header = "Version: 1\nMode: Taiko\nBase BPM: 120\n";
+        // Measures are 2/3 long. Line 6 delays past the clock. Line 10 adds 1/2^62 to the start of measure 1 (2/3),
+        // whose common denominator 3 x 2^62 has no 64-bit form.
+        const auto parsed = parser.ParsePattern(header + "[Time Signature]\n#measure 2/3\n1/2,#delay 1e300\n"
+                                                         "[Pattern]\n0/1,1,0\n--\n1/4611686018427387904,1,0\n1/2,2,0\n",
+                                                "lines.ymp");
+        Require(parsed.Succeeded() && IgnoredLine(parsed, 6, ClockMessage) && IgnoredLine(parsed, 10, TooFineMessage),
+                "Each untimeable line has its own Warning and is ignored.");
+        Require(parsed.document.notes.size() == 2 && parsed.document.timing.size() == 1,
+                "The other lines load.");
+        const auto session = TaikoMode{}.CreateSession(parsed.document, {});
+        Require(session.Succeeded() && session.session->Gear().Lanes().front().Notes().size() == 2,
+                "The loaded rest plays.");
+
+        // A length whose measure starts cannot be summed exactly (1/5 + 1/2^62) is ignored, and the length before it
+        // takes over.
+        const auto lengths = parser.ParsePattern(header + "[Time Signature]\n#measure 1/5\n--\n"
+                                                          "#measure 1/4611686018427387904\n"
+                                                          "[Pattern]\n0/1,1,0\n--\n--\n0/1,1,0\n",
+                                                 "lengths.ymp");
+        const bool lengthIgnored =
+            IgnoredLine(lengths, 7, "The measure lengths are too fine or too long to compute exactly.");
+        const bool restLoaded = lengths.document.timing.size() == 1 && lengths.document.notes.size() == 2;
+        Require(lengths.Succeeded() && lengthIgnored && restLoaded,
+                "A measure length that breaks the measure starts is ignored with a Warning.");
+
+        // A header value has no line to ignore: the file fails at its first line.
+        const auto slow = parser.ParsePattern("Version: 1\nMode: Taiko\nBase BPM: 1e-300\n[Pattern]\n0/1,1,0\n",
+                                              "slow.ymp");
+        const bool atFirstLine = std::ranges::any_of(slow.diagnostics, [](const Diagnostic &diagnostic) {
+            const bool error = diagnostic.severity == DiagnosticSeverity::Error;
+            return error && diagnostic.location.line == 1 && diagnostic.message == ClockMessage;
+        });
+        Require(!slow.Succeeded() && atFirstLine, "A Base BPM the clock cannot hold fails the file.");
+
+        // Each rule names the entry that breaks it.
+        PatternDocument pattern;
+        pattern.timing.push_back({{0, {}}, TimingDirectiveType::Bpm, -1});
+        pattern.timing.back().source = {"rules.ymp", 7, 1};
+        const auto bpm = MusicalTimeline::TryCreate(pattern);
+        const auto *rejection = std::get_if<TimelineRejection>(&bpm);
+        const bool atEntry = rejection && rejection->entry && rejection->entry->line == 7;
+        Require(atEntry && rejection->error.message == "A BPM directive must be finite and greater than zero.",
+                "A rejection carries the entry's line.");
+        pattern.timing.clear();
+        pattern.baseBpm = 0;
+        const auto base = MusicalTimeline::TryCreate(pattern);
+        rejection = std::get_if<TimelineRejection>(&base);
+        Require(rejection && !rejection->entry, "A header value has no entry.");
+
+        // Stress: 300 untimeable notes among 3,000 good ones are each ignored once.
+        std::string many = header + "[Time Signature]\n#measure 2/3\n[Pattern]\n";
+        for (int measure = 0; measure < 3'000; ++measure)
+        {
+            many += "0/1,1,0\n";
+            // A measure start with denominator 3 (measure 1, 2, 4, ...) cannot take 1/2^62.
+            if (measure % 3 == 1 && measure < 900)
+                many += "1/4611686018427387904,1,0\n";
+            many += "--\n";
+        }
+        const auto start = std::chrono::steady_clock::now();
+        const auto stressed = parser.ParsePattern(many, "many.ymp");
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        const auto ignored = std::ranges::count_if(stressed.diagnostics, [](const Diagnostic &diagnostic) {
+            return diagnostic.severity == DiagnosticSeverity::Warning;
+        });
+        Require(stressed.Succeeded() && stressed.document.notes.size() == 3'000 && ignored == 300,
+                "Every untimeable line among many is ignored once.");
+        std::cout << "untimeable stress: 300 of 3300 lines ignored in "
+                  << std::chrono::duration<double, std::milli>(elapsed).count() << " ms\n";
+    }
+
+    // The editor makes no chart its timeline cannot time: such an edit is refused and the document stays.
+    void TestEditorRefusesUntimeablePositions()
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.timing.push_back({{0, {}}, TimingDirectiveType::MeasureLength, 0, {2, 3}});
+        pattern.notes.push_back({{0, {1, 2}}, 1});
+        auto editor = MakeEditor(pattern);
+        const auto revision = editor.Revision();
+        const auto fine = editor.AddNote({1, {1, 4611686018427387904}}, 1);
+        Require(fine && fine->message == TooFineMessage && editor.Revision() == revision,
+                "A note that cannot be added to its measure start (2/3 + 1/2^62) is refused.");
+        const auto timing = editor.ReplaceTiming({{{0, {}}, TimingDirectiveType::MeasureLength, 0, {2, 3}},
+                                                  {{1, {1, 4611686018427387904}}, TimingDirectiveType::Bpm, 150}});
+        Require(timing && timing->message == TooFineMessage && editor.Revision() == revision,
+                "A timing edit that cannot be timed is refused.");
+        RequireEdit(editor.AddNote({1, {1, 4}}, 1));
+        Require(editor.Pattern().notes.size() == 2, "An ordinary edit still applies after the refusals.");
+        // Many notes on many beat divisors (1/2 .. 1/32 of a beat) all fit.
+        auto divisors = MakeEditor(pattern);
+        for (std::int64_t divisor = 2; divisor <= 32; ++divisor)
+            RequireEdit(divisors.AddNote({divisor, {1, 4 * divisor}}, 1));
+        Require(divisors.Pattern().notes.size() == 32, "Notes on every beat divisor up to 1/32 fit together.");
+    }
+    // Every chart of the catalog loads as it did before the timeline check: no line is ignored, and its timeline builds.
+    void TestCatalogChartsLoseNoLines(const std::filesystem::path &songsRoot)
+    {
+        const ChartParser parser;
+        std::size_t charts = 0;
+        for (const auto &entry : std::filesystem::recursive_directory_iterator(songsRoot))
+        {
+            if (entry.path().extension() != ".ymp")
+                continue;
+            const auto parsed = parser.ParsePatternFile(entry.path());
+            const auto name = entry.path().filename().u8string();
+            const std::string label(reinterpret_cast<const char *>(name.data()), name.size());
+            const bool ignored = std::ranges::any_of(parsed.diagnostics, [](const Diagnostic &diagnostic) {
+                return diagnostic.message.ends_with(" The line was ignored.");
+            });
+            Require(!ignored, "A catalog chart loses no line to the timeline check: " + label);
+            if (parsed.Succeeded())
+                Require(std::holds_alternative<MusicalTimeline>(MusicalTimeline::TryCreate(parsed.document)),
+                        "A catalog chart builds its timeline: " + label);
+            ++charts;
+        }
+        std::cout << "catalog charts checked: " << charts << "\n";
+        Require(charts > 0, "The catalog has charts to check.");
     }
 } // namespace tests

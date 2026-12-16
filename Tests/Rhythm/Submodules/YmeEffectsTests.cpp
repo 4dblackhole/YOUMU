@@ -7,6 +7,7 @@
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestSupport.h"
 #include <limits>
+#include "../../ChartFixtures.h"
 
 namespace tests
 {
@@ -97,7 +98,7 @@ Ramp: From+(To-From)*u
 [Zone]
 1,3/4,#Highlight ON
 )");
-        ChartEditor editor(pattern, effects);
+        auto editor = MakeEditor(pattern, effects);
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
         Require(loaded.Succeeded(), "The mixed BPM/signature/delay effect fixture must load.");
         const auto &timeline = editor.Timeline();
@@ -114,7 +115,8 @@ Ramp: From+(To-From)*u
         const double u = 850'000.0 / 1'583'333.0;
         Require(
             std::abs(editor.Notes()[1].scrollMultiplier - (1 + 2 * u)) < 1e-12 &&
-                std::abs(timeline.EffectValueAt(effects, EffectCommandType::BusVolume, {0, {1, 2}}) -
+                std::abs(std::get<double>(timeline.TryEffectValueAt(effects, EffectCommandType::BusVolume,
+                                                                    {0, {1, 2}})) -
                          (.2 + .6 * u)) < 1e-12,
             "Separate speed and authored interpolation must evaluate actual elapsed microseconds, not beat ratios.");
         const auto &values = loaded.session->EvaluateAutomation(RhythmTime{1'475'000});
@@ -137,7 +139,7 @@ Ramp: From+(To-From)*u
 [Zone]
 1,1/2,#Syncopation ON
 )");
-        ChartEditor moved(pattern, reordered);
+        auto moved = MakeEditor(pattern, reordered);
         loaded = TaikoMode{}.CreateSession(pattern, reordered);
         Require(loaded.Succeeded() && moved.Notes().back().timing == RhythmTime{750'000} &&
                 moved.Notes().back().scrollMultiplier == 1,
@@ -150,7 +152,7 @@ Ramp: From+(To-From)*u
         Require(moved.Notes().back().scrollMultiplier == 2,
                 "Removing delay must restore the effect's real-time ordering.");
         RequireEdit(moved.ReplaceEffects(reordered));
-        const ChartEditor copied(moved);
+        const auto copied = moved;
         Require(copied.Notes().back().scrollMultiplier == 2 &&
                     copied.EffectValueAt(EffectCommandType::NoteSpeed, {0, {3, 4}}) == 2,
                 "Effect replacement/copy must preserve ownership of the compiled-time lookup pointers.");
@@ -173,7 +175,7 @@ Ramp: From+(To-From)*u
                 const auto [begin, end] = endpoints[i];
                 pattern.notes = {{begin, type, 1, {}, {"HitCount=2", "TickDivision=16", "Action=Kat"}, {}, 10},
                                  {end, type, 2, {}, {}, {}, 11}};
-                ChartEditor editor(pattern);
+                auto editor = MakeEditor(pattern);
                 const auto playable = PlayableInSourceOrder(editor.Notes());
                 auto loaded = TaikoMode{}.CreateSession(pattern);
                 Require(loaded.Succeeded(), "All Taiko long types must support negative-delay endpoint rules.");
@@ -218,7 +220,7 @@ Ramp: From+(To-From)*u
 1,3/4,#Highlight ON
 1,3/4,#Syncopation ON
 )");
-        ChartEditor editor(pattern, effects);
+        auto editor = MakeEditor(pattern, effects);
         const auto compiled = editor.Timeline().CompileEffects(effects);
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
         Require(loaded.Succeeded() && compiled.size() == 3 && loaded.session->Effects().size() == compiled.size(),
@@ -238,7 +240,7 @@ Ramp: From+(To-From)*u
                 "A masked hit-sound change must not override the surviving point in play or audio preview.");
         Require(preview.front().sound == hit.audioCues.front().sound,
                 "A masked hit-sound change must not override the surviving point in play or audio preview.");
-        const ChartEditor copy(editor);
+        const auto copy = editor;
         Require(copy.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3,
                 "Copying must preserve ownership of the retained Area's indexed command.");
         RequireEdit(editor.ReplaceTiming({}));
@@ -318,7 +320,7 @@ Dip: (u-0.3)^2-0.000001
     void TestEditorCurveFallback()
     {
         const auto effects = ParseRegressionEffects(UnsampledSpeedFailures);
-        ChartEditor editor(RegressionPattern(), effects);
+        auto editor = MakeEditor(RegressionPattern(), effects);
         const MusicalPosition good{0, {1, 5}}, singular{0, {3, 10}};
         Require(editor.AutomationError().empty() && editor.EffectValueAt(EffectCommandType::NoteSpeed, singular) == 2,
                 "A curve with no value before any good sample must show its From value without throwing.");
@@ -334,7 +336,7 @@ Dip: (u-0.3)^2-0.000001
                     std::abs(editor.CurveValueAt(command, .3) - spike) < 1e-9,
                 "A curve sampled by progress must fall back the same way.");
 
-        const ChartEditor copied(editor);
+        const auto copied = editor;
         Require(copied.AutomationError().empty() && copied.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 10}}) == 3,
                 "A finite value the effect rules reject must fall back like a non-finite one, in a fresh copy.");
         Require(copied.AutomationError().find("quality-regression.yme:6") == 0 &&
@@ -392,7 +394,7 @@ Dip: 1-3*u*(1-u)
 )");
         auto pattern = RegressionPattern();
         pattern.notes.push_back({{4, {}}, 1});
-        ChartEditor editor(pattern, effects);
+        auto editor = MakeEditor(pattern, effects);
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
         Require(loaded.Succeeded() && editor.MinimumScrollMultiplier() == .25 &&
                     loaded.session->MinimumScrollMultiplier() == .25,
@@ -401,7 +403,7 @@ Dip: 1-3*u*(1-u)
         static_cast<long long>((1848 - 230 + 110) / (.0004896 * editor.MinimumScrollMultiplier()))};
         Require(NotesInTimeRange(editor, {}, end).size() == 1,
                 "The slow note at 8s must be retained in the visible realtime query.");
-        ChartEditor copied(editor);
+        auto copied = editor;
         Require(copied.MinimumScrollMultiplier() == .25, "Copy must rebuild the speed index.");
         const auto id = editor.Notes().front().note.sourceOrder;
         editor.DeleteNote(id);
@@ -491,15 +493,7 @@ Dip: 1-3*u*(1-u)
         invalid.back().commands.front().endValue = std::numeric_limits<double>::quiet_NaN();
         for (const auto &effects : invalid)
         {
-            bool rejected = false;
-            try
-            {
-                ChartEditor editor(pattern, effects);
-            }
-            catch (const std::invalid_argument &)
-            {
-                rejected = true;
-            }
+            const bool rejected = std::holds_alternative<EditError>(ChartEditor::TryCreate(pattern, effects));
             Require(rejected && !TaikoMode{}.CreateSession(pattern, effects).Succeeded(),
                     "Editor and direct gameplay construction must reject the same invalid effect data.");
         }
@@ -509,7 +503,7 @@ Ramp: From+(To-From)*u
 1,0/1,Area,2,0/1,#Volume HitSound,From=0,To=1,Curve=Ramp
 )");
         effects.interpolations.at("Ramp") = "From+(To-From)*u*u";
-        ChartEditor editor(pattern, effects);
+        auto editor = MakeEditor(pattern, effects);
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
         Require(loaded.Succeeded() && editor.EffectValueAt(EffectCommandType::BusVolume, {0, {1, 2}}) == .25 &&
                     loaded.session->EvaluateAutomation(RhythmTime{1'000'000}).front().value == .25,
@@ -745,7 +739,7 @@ Soft: From + (To - From) * Bezier(u, 0.25, 0.1, 0.25, 1)
     const bool legacyType = legacyRead && legacy.document.commands.front().Type() == EffectCommandType::Highlight;
     Require(legacyType && ChartEditor::WriteEffects(legacy.document).find("#Kiai") == std::string::npos,
             "The old #Kiai name must read as Highlight and be saved as #Highlight.");
-    ChartEditor edited({}, valid.document);
+    auto edited = MakeEditor({}, valid.document);
     auto changed = edited.Effects();
     changed.interpolations.at("Soft") = "From + (To - From) * u * u";
     RequireEdit(edited.Replace(edited.Pattern(), changed));
@@ -904,7 +898,7 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
     cues = session.ProcessInput('C', InputEdge::Pressed, notes[8].Timing());
     Require(cues.audioCues.back().sound == "Chart.HitSound.1",
             "Explicit note sound must retain precedence over timed defaults.");
-    ChartEditor editor(pattern.document, effects.document);
+    auto editor = MakeEditor(pattern.document, effects.document);
     Require(std::abs(editor.ScrollDistance(time(8), time(4)) - session.ScrollDistance(time(8), time(4))) < .01L,
             "Editor realtime coordinates must share the gameplay Whole-scroll "
             "calculation.");
