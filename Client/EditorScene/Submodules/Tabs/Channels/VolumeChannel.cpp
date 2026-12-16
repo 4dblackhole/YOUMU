@@ -1,4 +1,5 @@
 #include "VolumeChannel.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -40,7 +41,7 @@ void VolumeChannel::DrawGraph(const ComposeGraph &graph)
 
 std::wstring VolumeChannel::TargetName(const std::string_view target) const
 {
-    return target == "UserInputFeedback" ? std::wstring(texts_->Get("Editor.feedbackBus")) : Wide(std::string(target));
+    return target == "UserInputFeedback" ? std::wstring(texts_->Get("Editor.feedbackBus")) : utf8::ToWideLossy(std::string(target));
 }
 
 std::wstring VolumeChannel::KindCell(const EffectCommand &command) const

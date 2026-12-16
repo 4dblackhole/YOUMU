@@ -3,6 +3,7 @@
 #include "../EditorTime.h"
 #include "../EditorTimeAxis.h"
 #include "EditorComposeTab.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -33,7 +34,7 @@ namespace
     // The cursor's grid position (the one a step moves from): its measure and the reduced whole-note fraction in it.
     std::wstring PositionLabel(const MusicalPosition position)
     {
-        return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
+        return std::format(L"{} · {}", position.measure + 1, utf8::ToWideLossy(Fraction(position.fraction)));
     }
 } // namespace
 
@@ -421,7 +422,7 @@ std::wstring EditorComposeTab::SelectionText() const
         if (const auto note = document.FindNote(id); note && note->head.note.sourceOrder == id)
             ++notes;
     const auto label = [](const MusicalPosition p) {
-        return std::format(L"{} · {}", p.measure + 1, Wide(Fraction(p.fraction)));
+        return std::format(L"{} · {}", p.measure + 1, utf8::ToWideLossy(Fraction(p.fraction)));
     };
     return std::format(L"{} → {} · {} {}", label(range->first), label(range->second), notes,
                        texts_->Get("Editor.notesSuffix"));

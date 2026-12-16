@@ -1,4 +1,5 @@
 #include "EditorSupport.h"
+#include "Utf8/Utf8.h"
 
 namespace editor_ui
 {
@@ -64,11 +65,11 @@ namespace editor_ui
         layout.dialog.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER;
         layout.dialog.cx = 360;
         layout.dialog.cy = 190;
-        EditDialog data{title, Wide(value), std::wstring(texts.ok), std::wstring(texts.cancel)};
+        EditDialog data{title, utf8::ToWideLossy(value), std::wstring(texts.ok), std::wstring(texts.cancel)};
         if (DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &layout.dialog, GetActiveWindow(),
                                     EditProcedure, reinterpret_cast<LPARAM>(&data)) == -1)
             // style-allow(throw): Windows could not make a modal dialog (no memory or window station), not user data.
             throw std::runtime_error("Could not open the text input dialog.");
-        return data.accepted ? std::optional{Utf8(data.value)} : std::nullopt;
+        return data.accepted ? std::optional{utf8::ToUtf8Lossy(data.value)} : std::nullopt;
     }
 } // namespace editor_ui
