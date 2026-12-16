@@ -136,8 +136,7 @@ namespace
             InputStateTestAccess::Key(input, VK_RETURN, true);
             Check(!view_->Update(input, 0) && !search_->HasKeyboardFocus() && state_.SearchText() == L"angel ",
                   "Search submit ends editing without launching gameplay.");
-            std::string resizeError;
-            Check(services.windowControl->SetClientSize({960, 540}, resizeError), "Resize the search window.");
+            Check(!services.windowControl->SetClientSize({960, 540}), "Resize the search window.");
             visuals_.OnResize(960, 540);
             view_->OnResize(960, 540);
             const auto bounds = searchNode->BoundsInCanvas();
