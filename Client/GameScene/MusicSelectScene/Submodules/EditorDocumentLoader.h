@@ -5,7 +5,6 @@
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "PhantomCore.h"
 #include "Contract/ContractFailure.h"
-#include <exception>
 #include <memory>
 #include <optional>
 #include <string>
@@ -58,20 +57,13 @@ class EditorDocumentLoader final
   private:
     [[nodiscard]] static Result Open(const GameplayLaunchRequest &request, PhantomCore::BackgroundWork &work)
     {
-        try
-        {
-            // The parser and ChartEditor are domain code; the mode object is this worker's own.
-            const auto mode = CreateEditorMode(request.mode);
-            auto opened = mode ? mode->OpenDocument(request) : Result{"Unsupported editor mode: " + request.mode};
-            if (std::holds_alternative<std::string>(opened))
-                work.Failed();
-            return opened;
-        }
-        catch (const std::exception &error) // style-allow(catch): MusicalTimeline and Rational (YOUMU.Chart) still throw for chart input until their callers use the Try forms.
-        {
+        // The parser and ChartEditor are domain code; the mode object is this worker's own. A chart the editor cannot
+        // open comes back as its reason (ChartParser and ChartEditor::TryCreate report values), so nothing is caught here.
+        const auto mode = CreateEditorMode(request.mode);
+        auto opened = mode ? mode->OpenDocument(request) : Result{"Unsupported editor mode: " + request.mode};
+        if (std::holds_alternative<std::string>(opened))
             work.Failed();
-            return std::string(error.what());
-        }
+        return opened;
     }
     ChartLoadWorkers &workers_;
     ChartLoadJob<std::optional<Result>> job_; // Empty inside: the load was cancelled.
