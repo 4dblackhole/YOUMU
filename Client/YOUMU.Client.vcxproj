@@ -220,6 +220,7 @@
     <ClCompile Include="App\Main.cpp" />
     <ClCompile Include="Audio\GameplayAudioRouter.cpp" />
     <ClInclude Include="Audio\GameplayAudioRouter.h" />
+    <ClInclude Include="Audio\PlaybackStop.h" />
     <ClCompile Include="Audio\ContinuingMusic.cpp" />
     <ClInclude Include="Audio\ContinuingMusic.h" />
     <ClInclude Include="Audio\AudioEffectValues.h" />

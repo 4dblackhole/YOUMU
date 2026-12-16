@@ -117,13 +117,7 @@ void GameDiagnostics::WriteRecentOnce() noexcept
 
 void GameDiagnostics::OnEngineRecord(const std::string_view line) noexcept
 {
-    try
-    {
-        game_log::Write("engine: " + std::string(line));
-    }
-    catch (...)
-    {
-    }
+    game_log::Write("engine: ", line);
 }
 
 void GameDiagnostics::OnGraphicsDeviceLost(const GraphicsDeviceLossReport &report) noexcept
@@ -154,7 +148,7 @@ void GameDiagnostics::OnGraphicsDeviceLost(const GraphicsDeviceLossReport &repor
             game_log::Write("  gpu crash dump: " + report.gpuCrashDumpStatus);
         WriteGpuCrashDump(report);
     }
-    catch (...)
+    catch (...) // style-allow(catch): the device-lost report formats its lines; no memory must not stop the rest of the report.
     {
     }
     BackgroundWorkLog::WriteRunning();
@@ -211,13 +205,7 @@ void GameDiagnostics::WriteFrameDraws(const GraphicsDeviceLossReport &report, co
 
 FatalErrorPresentation GameDiagnostics::OnFatalError(const std::string_view message) noexcept
 {
-    try
-    {
-        game_log::WriteNow("fatal error: " + std::string(message));
-    }
-    catch (...)
-    {
-    }
+    game_log::WriteNow("fatal error: ", message);
     WriteRecentOnce();
     if (!showFatalErrors_)
         return FatalErrorPresentation::EngineDialog;
@@ -234,7 +222,7 @@ FatalErrorPresentation GameDiagnostics::OnFatalError(const std::string_view mess
         MessageBoxW(nullptr, text.c_str(), GameName, MB_OK | MB_ICONERROR);
         return FatalErrorPresentation::Handled;
     }
-    catch (...)
+    catch (...) // style-allow(catch): no memory for the message text; the engine's own dialog shows it instead.
     {
         return FatalErrorPresentation::EngineDialog;
     }

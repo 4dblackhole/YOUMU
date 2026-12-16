@@ -53,34 +53,18 @@ namespace
     // the Default Skin has some 220 images, and a full HD chart background takes about 11 MB with its mip levels.
     constexpr ReleasedImageLimits KeptImages{256, 192ULL * 1024 * 1024};
 
-    [[nodiscard]] const char *Name(const AudioOutputBackend output) noexcept
+    // The log's word for the audio output: Option.ini's name, or NoSound.
+    [[nodiscard]] std::string_view Name(const AudioOutputBackend output) noexcept
     {
-        switch (output)
-        {
-        case AudioOutputBackend::Automatic:
-            return "Automatic";
-        case AudioOutputBackend::Wasapi:
-            return "WASAPI";
-        case AudioOutputBackend::Asio:
-            return "ASIO";
-        case AudioOutputBackend::NoSound:
+        if (output == AudioOutputBackend::NoSound)
             return "NoSound";
-        }
-        return "unknown";
+        return AudioOutputName(output).value_or("unknown");
     }
 
-    [[nodiscard]] const char *Name(const Language language) noexcept
+    [[nodiscard]] std::string_view Name(const Language language) noexcept
     {
-        switch (language)
-        {
-        case Language::Korean:
-            return "ko";
-        case Language::English:
-            return "en";
-        case Language::Japanese:
-            return "ja";
-        }
-        return "unknown";
+        const auto code = LanguageCode(language);
+        return code.empty() ? std::string_view{"unknown"} : code;
     }
 
     // The settings the engine's own start record does not show.
@@ -267,7 +251,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
     const auto requireRegistered = [](const bool registered)
     {
         if (!registered)
-            throw std::runtime_error("Failed to register the game Scenes.");
+            FailContract("Failed to register the game Scenes.");
     };
     requireRegistered(scenes.RegisterScene<YOUMULogoScene>(std::string(LogoSceneId),
                                                            SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
@@ -442,7 +426,7 @@ void YOUMUGame::FailOnceForTest(const UpdateContext &context)
     if (launch_.crashTest == CrashTest::ThrowException)
     {
         game_log::Write("crash test: throwing from Update");
-        throw std::runtime_error("Crash test: an exception thrown on purpose.");
+        throw std::runtime_error("Crash test: an exception thrown on purpose."); // style-allow(throw): the crash test.
     }
     if (launch_.crashTest == CrashTest::Crash)
     {
