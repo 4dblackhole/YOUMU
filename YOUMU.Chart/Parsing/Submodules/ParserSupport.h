@@ -13,22 +13,28 @@
 #include <sstream>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 #include <vector>
 
-// A chart file that is missing or cannot be read is an expected outcome: it returns false with the reason in
-// error (which becomes the file's diagnostic) instead of throwing.
-[[nodiscard]] inline bool ReadUtf8File(const std::filesystem::path& path, std::string& text, std::string& error)
+// Why a chart file could not be read; it becomes the file's diagnostic.
+struct FileReadError
 {
-    text.clear();
+    std::string message;
+};
+
+// A chart file that is missing or cannot be read is an expected outcome: the text, or why there is none.
+[[nodiscard]] inline std::variant<std::string, FileReadError> ReadUtf8File(const std::filesystem::path& path)
+{
     std::ifstream stream(path, std::ios::binary);
     if (!stream)
     {
         const auto utf8 = path.u8string();
-        error = "Unable to open chart file: " +
-            std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size());
-        return false;
+        return FileReadError{"Unable to open chart file: " +
+            std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size())};
     }
-    std::vector<char> buffer(64 * 1024);
+    constexpr std::size_t ReadChunkBytes = 64 * 1024;
+    std::string text;
+    std::vector<char> buffer(ReadChunkBytes);
     for (;;)
     {
         stream.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
@@ -38,12 +44,9 @@
         if (stream.eof())
             break;
         if (!stream)
-        {
-            error = "Unable to finish reading chart file.";
-            return false;
-        }
+            return FileReadError{"Unable to finish reading chart file."};
     }
-    return true;
+    return text;
 }
 
 [[nodiscard]] inline std::vector<std::string_view> Split(std::string_view value,
@@ -104,22 +107,22 @@ struct DoublePrefix
     bool wholeField{};
 };
 
-// Nothing when the temporary string cannot be allocated.
+// The longest trimmed field read as a number; strtod needs it NUL-terminated, and a copy on the stack keeps the
+// parser free of allocation. A longer field is not a number.
+constexpr std::size_t MaximumNumberFieldLength = 1024;
+
+// Nothing when the trimmed field is longer than MaximumNumberFieldLength.
 [[nodiscard]] inline std::optional<DoublePrefix> ReadDoublePrefix(const std::string_view value) noexcept
 {
-    try
-    {
-        const std::string owned(Trim(value));
-        char *end = nullptr;
-        const double number = std::strtod(owned.c_str(), &end);
-        // An embedded NUL is not the end of the supplied numeric field.
-        return DoublePrefix{number, end != owned.c_str() && end == owned.c_str() + owned.size()};
-    }
-    catch (const std::exception &)
-    {
-        // Keep the noexcept contract if the temporary string cannot be allocated.
+    const std::string_view trimmed = Trim(value);
+    if (trimmed.size() > MaximumNumberFieldLength)
         return std::nullopt;
-    }
+    std::array<char, MaximumNumberFieldLength + 1> owned{};
+    std::ranges::copy(trimmed, owned.begin());
+    char *end = nullptr;
+    const double number = std::strtod(owned.data(), &end);
+    // An embedded NUL is not the end of the supplied numeric field.
+    return DoublePrefix{number, end != owned.data() && end == owned.data() + trimmed.size()};
 }
 
 // The whole trimmed field as a number (strtod syntax: sign, exponent, hex, inf, nan); nothing when any of it is

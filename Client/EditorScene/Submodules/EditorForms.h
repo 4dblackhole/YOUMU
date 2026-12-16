@@ -3,6 +3,9 @@
 #include "Model/Submodules/EditError.h"
 #include "Model/Submodules/EffectDocument.h"
 #include <array>
+#include <optional>
+#include <string>
+#include <utility>
 #include <variant>
 
 // Tab bar order; EditorView keeps one IEditorTab per value.
@@ -36,27 +39,23 @@ enum class EditorFocus
         return EditorFocus::Notes;
     return EditorFocus::Effects;
 }
-// The Compose channel that draws and edits an automation type; Custom commands have none.
+// The Compose channel that draws and edits each automation type. Custom commands have none.
+inline constexpr std::array<std::pair<EffectCommandType, EditorPanel>, 9> EffectChannels{{
+    {EffectCommandType::ScrollSpeed, EditorPanel::ScrollSpeed},
+    {EffectCommandType::NoteSpeed, EditorPanel::ScrollSpeed},
+    {EffectCommandType::BusVolume, EditorPanel::Volume},
+    {EffectCommandType::ReverbSend, EditorPanel::AudioEffects},
+    {EffectCommandType::LowPassCutoff, EditorPanel::AudioEffects},
+    {EffectCommandType::HighPassCutoff, EditorPanel::AudioEffects},
+    {EffectCommandType::SyncopationZone, EditorPanel::Zones},
+    {EffectCommandType::Highlight, EditorPanel::Zones},
+    {EffectCommandType::MeasureLineVisible, EditorPanel::Zones},
+}};
 [[nodiscard]] constexpr std::optional<EditorPanel> ChannelOf(EffectCommandType type) noexcept
 {
-    switch (type)
-    {
-    case EffectCommandType::ScrollSpeed:
-    case EffectCommandType::NoteSpeed:
-        return EditorPanel::ScrollSpeed;
-    case EffectCommandType::BusVolume:
-        return EditorPanel::Volume;
-    case EffectCommandType::ReverbSend:
-    case EffectCommandType::LowPassCutoff:
-    case EffectCommandType::HighPassCutoff:
-        return EditorPanel::AudioEffects;
-    case EffectCommandType::SyncopationZone:
-    case EffectCommandType::Highlight:
-    case EffectCommandType::MeasureLineVisible:
-        return EditorPanel::Zones;
-    case EffectCommandType::Custom:
-        break;
-    }
+    for (const auto &[listed, panel] : EffectChannels)
+        if (listed == type)
+            return panel;
     return std::nullopt;
 }
 
@@ -144,7 +143,8 @@ class EditorEffectForm
     std::string excluded;
     EditorEffectSelection selection{EffectCommandType::BusVolume};
     CommandCurve curve{AutomationCurve::Linear};
-    void Load(const EffectDocument &, std::size_t row);
+    // The row's values, or why the form cannot edit it (an effect kept but not editable); the form then keeps its own.
+    [[nodiscard]] std::optional<std::string> Load(const EffectDocument &, std::size_t row);
     // The effects with the form written into them, or why the typed text is refused.
     [[nodiscard]] std::variant<EffectDocument, EditError> Apply(const EffectDocument &) const;
 

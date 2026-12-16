@@ -39,16 +39,22 @@ void Require(bool condition, const char *message)
     if (!condition) throw std::runtime_error(message);
 }
 
-void TestNumericAllocationFailure()
+void TestNumericParsingAllocatesNothing()
 {
     const std::string number = "120." + std::string(64, '0');
-    bool accepted{};
+    std::optional<double> parsed;
     {
         FailAllocationsAfter failure{0};
-        accepted = ParseDouble(number).has_value();
+        parsed = ParseDouble(number);
     }
-    Require(!accepted && deniedAllocations != 0,
-            "Numeric allocation failure must return false from the noexcept parser.");
+    Require(parsed == 120.0 && deniedAllocations == 0,
+            "The noexcept numeric parser must read a field without allocating.");
+
+    // The stack copy holds the longest field; one character more is not a number, and the next field still reads.
+    const std::string longest = "1." + std::string(MaximumNumberFieldLength - 2, '0');
+    const std::string tooLong = longest + "0";
+    Require(ParseDouble(longest) == 1.0 && !ParseDouble(tooLong) && ParseDouble(" -2.5 ") == -2.5,
+            "A numeric field must read up to its length limit and stop being a number past it.");
 }
 
 void TestAssetErrorAllocationFailure()
@@ -176,7 +182,7 @@ int main()
     ReportTestFailuresWithoutWindows();
     try
     {
-        TestNumericAllocationFailure();
+        TestNumericParsingAllocatesNothing();
         TestAssetErrorAllocationFailure();
         TestAssetPackParsing();
         std::puts("Failure boundaries passed: numeric parsing and asset error reporting survive allocation failure; a damaged asset pack is reported as a value.");

@@ -315,6 +315,7 @@
     <ClInclude Include="EditorScene\Submodules\EditorWorkspace.h" />
     <ClInclude Include="EditorScene\Submodules\EditorTimingKinds.h" />
     <ClInclude Include="EditorScene\Submodules\EditorFindReplace.h" />
+    <ClInclude Include="EditorScene\Submodules\EditorNoteIds.h" />
     <ClCompile Include="EditorScene\Submodules\EditorPlayback.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorPlayback.h" />
     <ClInclude Include="GameFlow\YOUMUSceneIds.h" />
@@ -491,6 +492,7 @@
     <ClInclude Include="Presentation\ScoreText.h" />
     <ClInclude Include="Presentation\RankName.h" />
     <ClInclude Include="Presentation\DisplayText.h" />
+    <ClInclude Include="Presentation\NodeParts.h" />
     <ClInclude Include="Presentation\UiFonts.h" />
     <ClCompile Include="Presentation\UiAlert.cpp" />
     <ClInclude Include="Presentation\UiAlert.h" />

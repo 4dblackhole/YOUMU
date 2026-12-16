@@ -26,69 +26,6 @@
  "Client/Diagnostics/StressDriver.cpp": {
   "throw": 1
  },
- "Client/EditorScene/EditorScene.cpp": {
-  "catch": 1
- },
- "Client/EditorScene/Submodules/EditorAlerts.cpp": {
-  "catch": 2
- },
- "Client/EditorScene/Submodules/EditorAnalysisController.cpp": {
-  "catch": 9
- },
- "Client/EditorScene/Submodules/EditorClipboard.cpp": {
-  "throw": 2
- },
- "Client/EditorScene/Submodules/EditorFindReplace.cpp": {
-  "throw": 2
- },
- "Client/EditorScene/Submodules/EditorForms.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/EditorForms.h": {
-  "enum-switch": 1
- },
- "Client/EditorScene/Submodules/EditorInput.cpp": {
-  "catch": 1,
-  "throw": 3
- },
- "Client/EditorScene/Submodules/EditorPatternCreation.cpp": {
-  "throw": 4
- },
- "Client/EditorScene/Submodules/EditorPlayback.cpp": {
-  "catch": 3,
-  "throw": 1
- },
- "Client/EditorScene/Submodules/EditorTextDialog.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/EditorTime.h": {
-  "throw": 4
- },
- "Client/EditorScene/Submodules/EditorView.cpp": {
-  "catch": 1
- },
- "Client/EditorScene/Submodules/EditorWorkspace.cpp": {
-  "catch": 1,
-  "throw": 1
- },
- "Client/EditorScene/Submodules/Modes/EditorModeFactory.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/Modes/IEditorMode.h": {
-  "throw": 2
- },
- "Client/EditorScene/Submodules/Modes/Taiko/TaikoEditorAudio.cpp": {
-  "throw": 1
- },
- "Client/EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.cpp": {
-  "throw": 5
- },
- "Client/EditorScene/Submodules/Modes/Taiko/TaikoRealtimeView.cpp": {
-  "enum-switch": 1
- },
- "Client/EditorScene/Submodules/Tabs/EditorAudioTab.cpp": {
-  "catch": 1
- },
  "Client/GameFlow/ChartLoadJob.cpp": {
   "catch": 1,
   "throw": 1
@@ -179,38 +116,6 @@
   "catch": 1,
   "throw": 1
  },
- "Client/GameScene/RhythmTestScene/RhythmTestScene.cpp": {
-  "catch": 4,
-  "enum-switch": 1,
-  "throw": 2
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayJudgementView.cpp": {
-  "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayLoadingSettings.cpp": {
-  "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayNoteView.cpp": {
-  "throw": 2
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayOffsetNotice.cpp": {
-  "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.cpp": {
-  "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayPresenter.cpp": {
-  "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayProgressView.cpp": {
-  "throw": 2
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplayScreenFade.cpp": {
-  "throw": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/GameplaySupport.h": {
-  "throw": 2
- },
  "Client/GameScene/YOUMULogoScene/Submodules/LogoStyle.h": {
   "throw": 1
  },
@@ -222,45 +127,6 @@
  },
  "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
   "throw": 2
- },
- "Client/Presentation/LaneKeyBeam.cpp": {
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel.cpp": {
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsInput.cpp": {
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsPanelStyle.h": {
-  "enum-switch": 1,
-  "throw": 1
- },
- "Client/Presentation/OptionsPanel/Submodules/OptionsRail.cpp": {
-  "throw": 1
- },
- "Client/Presentation/PerformanceBand.cpp": {
-  "throw": 3
- },
- "Client/Presentation/PlayOptionsPanel.cpp": {
-  "enum-switch": 1,
-  "throw": 1
- },
- "Client/Presentation/SkinVisualComponent.cpp": {
-  "throw": 3
- },
- "Client/Presentation/UiAlert.cpp": {
-  "enum-switch": 1,
-  "throw": 2
- },
- "Client/Presentation/UiErrorLine.cpp": {
-  "throw": 2
- },
- "Client/Presentation/UiModal.cpp": {
-  "throw": 1
- },
- "Client/Presentation/VolumeOverlay.cpp": {
-  "throw": 3
  },
  "Client/Records/PlayRecordStore.cpp": {
   "throw": 15
@@ -285,17 +151,7 @@
   "throw": 1
  },
  "YOUMU.Chart/Automation/EffectCommandKinds.cpp": {
-  "throw": 5
- },
- "YOUMU.Chart/Automation/EffectValidation.cpp": {
   "throw": 1
- },
- "YOUMU.Chart/Automation/InterpolationExpression.cpp": {
-  "enum-switch": 3,
-  "throw": 3
- },
- "YOUMU.Chart/Automation/ScrollAutomation.cpp": {
-  "throw": 2
  },
  "YOUMU.Chart/Catalog/ChartHash.cpp": {
   "const-cast": 1,
@@ -317,14 +173,6 @@
  "YOUMU.Chart/Editing/ChartEditorHistory.cpp": {
   "throw": 2
  },
- "YOUMU.Chart/Parsing/Submodules/EffectParser.cpp": {
-  "catch": 2,
-  "throw": 18
- },
- "YOUMU.Chart/Parsing/Submodules/ParserSupport.h": {
-  "bool-out-error": 1,
-  "catch": 1
- },
  "YOUMU.Chart/Timing/MetronomeBeats.h": {
   "throw": 1
  },
@@ -333,12 +181,6 @@
  },
  "YOUMU.Chart/Utility/RationalNumber.cpp": {
   "throw": 5
- },
- "YOUMU.Editor/Audio/EditorAudioAnalysis.cpp": {
-  "throw": 5
- },
- "YOUMU.Editor/Audio/Submodules/AudioDecode.cpp": {
-  "throw": 2
  },
  "YOUMU.Modes/Mode/ModeInputLayout.cpp": {
   "enum-switch": 1,

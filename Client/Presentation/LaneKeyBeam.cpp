@@ -39,7 +39,7 @@ void LaneKeyBeam::Initialize(Visual2DNode& lane,
     const ImageHandle image, const Size imageSize)
 {
     if (node_ != nullptr || imageSize.width <= 0 || imageSize.height <= 0)
-        throw std::logic_error("Invalid Lane key beam initialization.");
+        throw std::logic_error("Invalid Lane key beam initialization."); // style-allow(throw): a mistake in the code that sets the lane up, not user data.
     aspectRatio_ = imageSize.height / imageSize.width;
     node_ = CreateSprite(lane, {}, image, "Lane.KeyBeam");
     node_->SetZIndex(2); // Above the surface, below notes and judgement ring.

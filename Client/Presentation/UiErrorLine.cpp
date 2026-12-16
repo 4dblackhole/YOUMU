@@ -1,4 +1,5 @@
 #include "UiErrorLine.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "UiColors.h"
@@ -17,18 +18,9 @@ namespace
     constexpr Color PlateColour{1.0F, 1.0F, 1.0F, 0.96F};
     constexpr Color ChipColour{31.0F / 255.0F, 76.0F / 255.0F, 153.0F / 255.0F, 0.07F};
 
-    template <typename T>
-    T &Require(Visual2DNode &node)
-    {
-        auto *component = node.GetComponent<T>();
-        if (component == nullptr)
-            throw std::logic_error("An error line node is missing its component.");
-        return *component;
-    }
-
     void Paint(Visual2DNode &node, const Color colour)
     {
-        Require<SpriteVisualComponent>(node).SetTint(colour);
+        ui_node::Require<SpriteVisualComponent>(node).SetTint(colour);
     }
 
     // Used only until the renderer has measured the text once.
@@ -42,7 +34,7 @@ namespace
 
     float TextWidth(Visual2DNode &node, const float size)
     {
-        const auto &text = Require<TextVisualComponent>(node);
+        const auto &text = ui_node::Require<TextVisualComponent>(node);
         if (const auto measured = text.MeasuredSize())
             return measured->width;
         return EstimateWidth(text.Text(), size);
@@ -50,7 +42,7 @@ namespace
 
     void Style(Visual2DNode &node, TextFont font, const float size, const std::uint16_t weight, const Color colour)
     {
-        auto &text = Require<TextVisualComponent>(node);
+        auto &text = ui_node::Require<TextVisualComponent>(node);
         text.SetFont(std::move(font));
         text.SetFontSize(size);
         text.SetFontWeight(weight);
@@ -71,11 +63,11 @@ void UiErrorLine::Present(const ScreenErrorText &text, const std::uint32_t width
     if (!(text == text_))
     {
         text_ = text;
-        Require<TextVisualComponent>(*kind_).SetText(text.kind);
-        Require<TextVisualComponent>(*location_).SetText(text.location);
-        Require<TextVisualComponent>(*cause_).SetText(text.cause);
+        ui_node::Require<TextVisualComponent>(*kind_).SetText(text.kind);
+        ui_node::Require<TextVisualComponent>(*location_).SetText(text.location);
+        ui_node::Require<TextVisualComponent>(*cause_).SetText(text.cause);
         // The face follows the text so Korean or Japanese causes keep one typeface.
-        Require<TextVisualComponent>(*cause_).SetFont(fonts_->Text(text.cause));
+        ui_node::Require<TextVisualComponent>(*cause_).SetFont(fonts_->Text(text.cause));
     }
     if (!shown_)
         static_cast<void>(handle_.SetVisible(true));
@@ -87,10 +79,7 @@ void UiErrorLine::Present(const ScreenErrorText &text, const std::uint32_t width
 void UiErrorLine::Build()
 {
     handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
-    auto *canvas = handle_.Get();
-    if (canvas == nullptr)
-        throw std::runtime_error("Failed to create the screen error line Canvas.");
-    auto &root = canvas->CreateNode(Anchor::Center, "Hud.ErrorLine");
+    auto &root = ui_node::RequireCanvas(handle_).CreateNode(Anchor::Center, "Hud.ErrorLine");
     plate_ = CreatePanel(root, {}, "Hud.Error");
     Paint(*plate_, PlateColour);
     mark_ = CreatePanel(*plate_, {0.0F, 0.0F, MarkWidth, Height}, "Hud.Error.Mark");
@@ -104,7 +93,7 @@ void UiErrorLine::Build()
     chip_ = CreatePanel(*plate_, {}, "Hud.Error.LocationChip");
     Paint(*chip_, ChipColour);
     location_ = CreateLabel(*chip_, {}, L"", "Hud.Error.Location");
-    Style(*location_, TextFont{TextFontSource::System, L"Consolas"}, LocationSize, 500, ui_colors::theme::InkSoft);
+    Style(*location_, UiFonts::Code(), LocationSize, 500, ui_colors::theme::InkSoft);
     cause_ = CreateLabel(*plate_, {}, L"", "Hud.Error.Cause");
     Style(*cause_, fonts_->Text(), TextSize, 600, ui_colors::theme::Ink);
 }

@@ -33,6 +33,24 @@ namespace
     {
         return id ? voices.FindVoice(*id) : nullptr;
     }
+    // Pauses the playback when the step it guards does not finish, also when a native call throws out of it.
+    class PauseUnlessFinished final
+    {
+      public:
+        explicit PauseUnlessFinished(EditorPlayback &playback) noexcept : playback_(playback) {}
+        PauseUnlessFinished(const PauseUnlessFinished &) = delete;
+        PauseUnlessFinished &operator=(const PauseUnlessFinished &) = delete;
+        ~PauseUnlessFinished()
+        {
+            if (!finished_)
+                playback_.Pause();
+        }
+        void Finished() noexcept { finished_ = true; }
+
+      private:
+        EditorPlayback &playback_; // The caller's own playback, which outlives this guard on its stack.
+        bool finished_{};
+    };
 } // namespace
 
 std::optional<std::string> EditorPlayback::Toggle()
@@ -113,16 +131,9 @@ std::optional<std::string> EditorPlayback::SetRate(const double rate)
         return std::nullopt;
     }
     // A native failure stops playback and reports why; a rate it could not apply is not published.
-    std::optional<std::string> failed;
-    try
-    {
-        failed = Retime(rate);
-    }
-    catch (...)
-    {
-        Pause();
-        throw;
-    }
+    PauseUnlessFinished guard(*this);
+    auto failed = Retime(rate);
+    guard.Finished();
     if (failed)
         Pause();
     return failed;
@@ -177,6 +188,7 @@ void EditorPlayback::Pause() noexcept
             error_ = std::move(*failed);
         }
     }
+    // style-allow(catch): Pause is noexcept; a native call that throws (a lost device) stops the voices.
     catch (const std::exception &error)
     {
         StopVoices();
@@ -541,6 +553,7 @@ void EditorPlayback::Update(const std::map<std::string, std::filesystem::path> &
     {
         failed = Advance(files, filesRevision, markers, documentRevision, chartEnd);
     }
+    // style-allow(catch): the engine decoder throws on a sound file it cannot decode.
     catch (const std::exception &error)
     {
         failed = error.what();

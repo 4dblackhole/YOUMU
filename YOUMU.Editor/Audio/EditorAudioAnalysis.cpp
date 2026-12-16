@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <numbers>
-#include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <utility>
 #include <variant>
@@ -449,25 +449,43 @@ std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::pat
         }
     };
     DecodedAudio audio;
-    std::optional<std::string> unopened = read(path, stop, [&](std::uint32_t channels, std::uint32_t rate,
-                                                               std::span<const float> samples)
+    // A refused block stops the reader through its own token; the caller's cancellation reaches the same token.
+    std::stop_source refusal;
+    const std::stop_callback cancelled(stop, [&refusal] { refusal.request_stop(); });
+    std::optional<std::string> refused;
+    const auto accept = [&](std::uint32_t channels, std::uint32_t rate,
+                            std::span<const float> samples) -> std::optional<std::string>
     {
         const bool formatChanged = audio.rate != 0 && (audio.channels != channels || audio.rate != rate);
         if (channels == 0 || rate == 0 || formatChanged)
-            throw std::runtime_error("Analysis source returned an invalid or changing PCM format.");
+            return "Analysis source returned an invalid or changing PCM format.";
         audio.channels = channels;
         audio.rate = rate;
-        AppendPcm(audio, samples, [&](DecodedAudio &decoded) { consume(decoded, false); });
+        if (auto failure = AppendPcm(audio, samples, [&](DecodedAudio &decoded) { consume(decoded, false); }))
+            return failure;
         retained->channels = channels;
         retained->sampleRate = rate;
         retained->samples.insert(retained->samples.end(), samples.begin(), samples.end());
+        return std::nullopt;
+    };
+    std::optional<std::string> unopened = read(path, refusal.get_token(), [&](std::uint32_t channels,
+                                                                             std::uint32_t rate,
+                                                                             std::span<const float> samples)
+    {
+        if (refused)
+            return;
+        refused = accept(channels, rate, samples);
+        if (refused)
+            refusal.request_stop();
     });
     if (unopened)
         return std::move(*unopened);
+    if (refused)
+        return std::move(*refused);
     if (stop.stop_requested())
         return AudioAnalysis{};
     if (audio.rate == 0)
-        throw std::runtime_error("Analysis source returned no PCM format.");
+        return std::string("Analysis source returned no PCM format.");
     consume(audio, true);
     result.durationSeconds = static_cast<double>(audio.totalFrames) / audio.rate;
     BuildWaveformPyramid(*retained, stop);
@@ -482,7 +500,7 @@ std::vector<WaveformPeak> BuildAudioWaveform(const AudioPcm &audio, const double
     const bool validColumns = columns != 0 && columns <= 4096;
     const bool validSpan = std::isfinite(begin) && std::isfinite(seconds) && seconds > 0;
     if (!HasPcmFormat(audio) || !validColumns || !validSpan)
-        throw std::invalid_argument("Invalid waveform viewport.");
+        return {};
     std::vector<WaveformPeak> result(columns);
     const auto frames = audio.samples.size() / audio.channels;
     const auto sampleAt = [&](double time) {
@@ -531,16 +549,15 @@ void AccumulateAudioSpectrum(SpectrumTile &output, const AudioPcm &audio, const 
                              const double offset, const std::stop_token stop)
 {
     if (!HasPcmFormat(audio) || !IsValidSpectrumRegion(region) || !std::isfinite(offset))
-        throw std::invalid_argument("Invalid spectrum viewport.");
-    if (output.levels.empty())
+        return;
+    // A tile made for another viewport takes this viewport's shape; what it held belonged to the other one.
+    const bool shaped = output.columns == region.columns && output.bands == region.bands;
+    if (!shaped || output.levels.size() != region.columns * region.bands)
     {
         output.columns = region.columns;
         output.bands = region.bands;
-        output.levels.resize(region.columns * region.bands);
+        output.levels.assign(region.columns * region.bands, 0);
     }
-    if (output.columns != region.columns || output.bands != region.bands ||
-        output.levels.size() != region.columns * region.bands)
-        throw std::invalid_argument("Spectrum tile dimensions do not match its viewport.");
     const PcmView pcm{audio.samples.data(), audio.samples.size() / audio.channels, audio.channels};
     const double duration = static_cast<double>(pcm.frames) / audio.sampleRate;
     if (offset >= region.begin + region.seconds || offset + duration <= region.begin) return;

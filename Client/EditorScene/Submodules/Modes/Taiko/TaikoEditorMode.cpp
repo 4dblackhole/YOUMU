@@ -13,8 +13,12 @@ using namespace editor_ui;
 
 #include "Editing/ChartEditor.h"
 
-std::unique_ptr<IEditorDocument> TaikoEditorMode::OpenDocument(
-    const GameplayLaunchRequest &request) const
+namespace
+{
+    constexpr std::string_view NewDifficultyNeedsSong = "A new difficulty needs its song.";
+}
+
+EditorDocumentOpen TaikoEditorMode::OpenDocument(const GameplayLaunchRequest &request) const
 {
     const ChartParser parser;
     auto p = parser.ParsePatternFile(request.patternPath);
@@ -24,18 +28,18 @@ std::unique_ptr<IEditorDocument> TaikoEditorMode::OpenDocument(
     else if (!p.document.effectFile.empty())
         e = parser.ParseEffectFile(request.patternPath.parent_path() / p.document.effectFile);
     if (!p.Succeeded() || !e.Succeeded())
-        throw std::runtime_error("Editor could not parse the selected chart.");
+        return std::string("Editor could not parse the selected chart.");
     if (p.document.mode != Id())
-        throw std::invalid_argument("Selected chart is not a Taiko chart.");
+        return std::string("Selected chart is not a Taiko chart.");
     return std::make_unique<ChartEditor>(
         std::move(p.document), std::move(e.document),
         RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
 }
 
-std::unique_ptr<IEditorDocument> TaikoEditorMode::NewDocument(const GameplayLaunchRequest &request) const
+EditorDocumentOpen TaikoEditorMode::NewDocument(const GameplayLaunchRequest &request) const
 {
     if (!request.editorNewDifficulty)
-        throw std::invalid_argument("A new difficulty needs its song.");
+        return std::string(NewDifficultyNeedsSong);
     // Taiko, 120 BPM, offset 0 and 4/4 with no notes, timing commands or effects (EditorSongSelect.md).
     PatternDocument pattern;
     pattern.mode = std::string(Id());
@@ -47,7 +51,7 @@ std::variant<GameplayLaunchRequest, CreationFailure> TaikoEditorMode::CreateDocu
     const IEditorDocument &draft, const GameplayLaunchRequest &request) const
 {
     if (!request.editorNewDifficulty)
-        throw std::invalid_argument("A new difficulty needs its song.");
+        return CreationFailure{Failure::InvalidMetadata, std::string(NewDifficultyNeedsSong)};
     auto result = TryCreate(request.songsRoot, *request.editorNewDifficulty, draft.Pattern());
     if (auto *failure = std::get_if<CreationFailure>(&result))
         return std::move(*failure);
@@ -120,14 +124,13 @@ std::optional<EditError> TaikoEditorMode::PlaceNote(IEditorContext &state, Music
     if (View(state).SeeksOnPlace())
         if (auto refused = state.Seek(state.Document().Timeline().Compile(p).count() / 1000.0))
             return refused;
-    if (!PlacesNotes())
+    // A tool that places no note (selection, inspection) only shows the new cursor.
+    const auto *selected = Find(tool_);
+    if (!selected)
     {
         state.RequestRebuild();
         return std::nullopt;
     }
-    const auto *selected = Find(tool_);
-    if (!selected)
-        throw std::invalid_argument("Unknown editor note tool.");
     const int noteId = static_cast<int>(selected->note);
     if (FindTaikoNote(noteId)->longNote)
     {

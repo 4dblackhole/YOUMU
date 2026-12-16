@@ -69,15 +69,24 @@ constexpr float TwoPi = 6.28318530717958647692F;
     return PhantomCore::Size{imageSize.width * InGameAssetScale, imageSize.height * InGameAssetScale};
 }
 
+// A play screen Canvas at the settings' 1280x720 design size and the given draw order, owned by `handle`.
+// CreateOwnedCanvas throws rather than hand back an empty handle, so the Canvas is always there.
+inline PhantomCore::Visual2DCanvas &CreatePlayCanvas(PhantomCore::ScreenVisual2DManager &visuals,
+                                                     PhantomCore::ScreenCanvasHandle &handle,
+                                                     const std::uint32_t zOrder = 0)
+{
+    handle = visuals.CreateOwnedCanvas({.zOrder = zOrder});
+    return *handle.Get();
+}
+
 [[nodiscard]] inline PhantomCore::Size ScaledImageSize(
     const PhantomCore::ScreenVisual2DManager &rendering,
     const PhantomCore::ImageHandle image)
 {
     const auto size = TryScaledImageSize(rendering, image);
+    // The skin replaces an image that does not decode with its built-in one (SkinWarning), so every lease has a size.
     if (!size)
-    {
-        throw std::logic_error("An in-game skin image must have a non-zero native size.");
-    }
+        throw std::logic_error("An in-game skin image must have a non-zero native size."); // style-allow(throw): a bug.
     return *size;
 }
 
@@ -85,10 +94,9 @@ template <typename ComponentType>
 [[nodiscard]] inline ComponentType &RequireComponent(PhantomCore::Visual2DNode &node)
 {
     ComponentType *const component = node.GetComponent<ComponentType>();
+    // The play screen makes every node with its component, so a missing one is a programming error.
     if (component == nullptr)
-    {
-        throw std::logic_error("A gameplay node is missing a component.");
-    }
+        throw std::logic_error("A gameplay node is missing a component."); // style-allow(throw): a bug.
     return *component;
 }
 

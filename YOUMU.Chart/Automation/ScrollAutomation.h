@@ -1,11 +1,19 @@
 #pragma once
 #include "Model/Submodules/CompiledChart.h"
+#include "Model/Submodules/EditError.h"
+#include <optional>
+#include <variant>
 
-// Cumulative Whole-scroll distance, compiled once; queries are binary searches.
+// Cumulative Whole-scroll distance, compiled once; queries are binary searches. The default has no Whole scroll
+// commands: the distance is the elapsed time.
 class ScrollAutomation final
 {
 public:
-explicit ScrollAutomation(const std::vector<CompiledEffectCommand> &commands = {});
+ScrollAutomation() = default;
+// The compiled Whole scroll track of `commands`, or why it cannot be played: a curve that has no positive, finite
+// value between the samples the effect check takes, or one too detailed to compile.
+[[nodiscard]] static std::variant<ScrollAutomation, EditError> TryCreate(
+    const std::vector<CompiledEffectCommand> &commands);
 long double Distance(RhythmTime target, RhythmTime current) const;
 double MinimumMultiplier() const noexcept
 {
@@ -19,7 +27,10 @@ struct Piece
     double first{1}, middle{1}, last{1};
 };
 static long double Integral(const Piece &piece, long double progress);
-void Subdivide(const CompiledEffectCommand &, long double begin, long double end, unsigned depth);
+// Fills the pieces from a non-empty track sorted by time.
+[[nodiscard]] std::optional<EditError> Compile(const std::vector<CompiledEffectCommand> &track);
+[[nodiscard]] std::optional<EditError> Subdivide(const CompiledEffectCommand &, long double begin, long double end,
+                                                 unsigned depth);
 long double At(RhythmTime) const;
 std::vector<Piece> pieces_;
 long double cumulative_{};

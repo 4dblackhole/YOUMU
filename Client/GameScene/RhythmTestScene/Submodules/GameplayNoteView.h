@@ -28,10 +28,10 @@ class GameplayNoteView final
     static void AppendImagePaths(const SkinSetSelection &skin, std::vector<std::filesystem::path> &paths);
 
     // canvas: the Canvas the nodes are on, which removes the ones this view lets go of. hudRoot: the play screen's
-    // root (1280x720 logical, centre origin) for the focus art and the hit badges. Both outlive the view's use of them.
-    void Attach(PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &hudRoot,
-                PhantomCore::Visual2DNode &laneRoot);
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals);
+    // root (1280x720 logical, centre origin) for the focus art and the hit badges. laneRoot: the lane the notes run
+    // along. All of them outlive the view's use of them.
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, PhantomCore::Visual2DCanvas &canvas,
+                    PhantomCore::Visual2DNode &hudRoot, PhantomCore::Visual2DNode &laneRoot);
     // Shows the notes of `session`, which outlives its use here (until the next Bind or Shutdown). A later Bind lets
     // go of the earlier session's note nodes first.
     void Bind(const PlaySession &session);

@@ -1,9 +1,9 @@
 #include "SkinVisualComponent.h"
+#include "Presentation/NodeParts.h"
 #include "App/SkinSetSelection.h"
 #include "GameLog/GameLog.h"
 #include <algorithm>
 #include <iterator>
-#include <stdexcept>
 #include <utility>
 #include <variant>
 
@@ -73,9 +73,7 @@ bool SkinVisualComponent::Refresh()
 }
 void SkinVisualComponent::Apply()
 {
-    auto *sprite = Owner().GetComponent<SpriteVisualComponent>();
-    if (!sprite)
-        throw std::logic_error("A skin image binding requires a sprite component.");
+    auto *sprite = &ui_node::Require<SpriteVisualComponent>(Owner());
     VisualStyle style = base_;
     const auto image = images_.normalImage;
     if (image)
@@ -114,11 +112,9 @@ void BindSkinImage(Visual2DNode &node, ScreenVisual2DManager &visuals, const Ski
     auto *binding = node.GetComponent<SkinVisualComponent>();
     if (!binding)
     {
-        const auto *sprite = node.GetComponent<SpriteVisualComponent>();
-        if (!sprite)
-            throw std::logic_error("A skin image binding requires a sprite component.");
-        binding = &node.AddComponent<SkinVisualComponent>(visuals, skin, std::move(scene), key, sprite->Style(),
-                                                          sprite->CornerRadius());
+        const auto &sprite = ui_node::Require<SpriteVisualComponent>(node);
+        binding = &node.AddComponent<SkinVisualComponent>(visuals, skin, std::move(scene), key, sprite.Style(),
+                                                          sprite.CornerRadius());
     }
     binding->Configure(std::move(key), std::move(decoration));
 }
@@ -168,8 +164,6 @@ void SetSkinBaseStyle(Visual2DNode &node, const VisualStyle &style)
 {
     if (auto *binding = node.GetComponent<SkinVisualComponent>())
         binding->SetBaseStyle(style);
-    else if (auto *sprite = node.GetComponent<SpriteVisualComponent>())
-        sprite->SetStyle(style);
     else
-        throw std::logic_error("A skin style requires a sprite component.");
+        ui_node::Require<SpriteVisualComponent>(node).SetStyle(style);
 }

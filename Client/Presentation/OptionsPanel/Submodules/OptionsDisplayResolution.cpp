@@ -59,7 +59,7 @@ void OptionsDisplay::CreateResolutionControls()
         auto &box = resolutionBoxes_[side];
         box.Create(context_, TopLeft({left, rowTop, SideBoxWidth, ControlHeight}, contentHeight),
                    SideRange(side, LargestExtent, 0), std::move(look), name, ShownSide(side));
-        RequireComponent<NumberBoxComponent>(box.Node())
+        ui_node::Require<NumberBoxComponent>(box.Node())
             .SetCaption(std::wstring(context_.Texts().Get(SideLetterKeys[side])));
         const Rect line = TopLeft({left + SideLetterWidth, rowTop, SideBoxWidth - SideLetterWidth, ControlHeight},
                                   contentHeight);

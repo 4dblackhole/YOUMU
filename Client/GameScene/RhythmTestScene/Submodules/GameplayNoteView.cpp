@@ -59,7 +59,8 @@ void GameplayNoteView::AppendImagePaths(const SkinSetSelection &skin, std::vecto
         paths.push_back(InGameSkinAssetPath(skin, file));
 }
 
-void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &hudRoot, Visual2DNode &laneRoot)
+void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, Visual2DCanvas &canvas, Visual2DNode &hudRoot,
+                                  Visual2DNode &laneRoot)
 {
     canvas_ = canvas;
     hudRoot_ = hudRoot;
@@ -67,12 +68,6 @@ void GameplayNoteView::Attach(Visual2DCanvas &canvas, Visual2DNode &hudRoot, Vis
     // Note order is local to this layer, above the key beam and judgement circle.
     noteRoot_ = laneRoot.CreateChild("Lane.Notes");
     noteRoot_->SetZIndex(4);
-}
-
-void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals)
-{
-    if (!laneRoot_)
-        throw std::logic_error("Note visuals require a Lane root.");
     visuals_ = visuals;
     noteImages_.clear();
     for (const auto file : NoteImageKeys)
@@ -386,9 +381,9 @@ void GameplayNoteView::Update(const RhythmTime time)
         visibility_.Rebuild(*session_, pixelsPerWholeNote_, noteTravelDistance_);
     const auto distance = session_->ScrollDistance(time, {});
     const auto visibleNotes = visibility_.VisibleNotes(distance, time, MissedTravelDuration);
-    if (visibleNotes.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-        throw std::length_error("Too many visible notes to order.");
-    int noteZIndex = static_cast<int>(visibleNotes.size());
+    // Later notes draw below earlier ones. No chart holds int-max notes, which would not fit in memory.
+    int noteZIndex = static_cast<int>(
+        std::min(visibleNotes.size(), static_cast<std::size_t>(std::numeric_limits<int>::max())));
     ++presentationGeneration_;
     HideTransientNoteVisuals();
     bool showMeasureLines = true;

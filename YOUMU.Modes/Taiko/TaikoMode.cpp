@@ -93,8 +93,10 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
     try
     {
         auto resolved = effects;
-        ResolveEffectInterpolations(resolved);
-        ValidateEffectDocument(resolved);
+        if (auto error = TryResolveEffectInterpolations(resolved))
+            return failed(std::move(error->message));
+        if (auto error = CheckEffectDocument(resolved))
+            return failed(std::move(error->message));
         // The player's keys may not fit the layout; that is reported like a chart problem.
         auto layout = ResolveInputLayout(InputLayout(), options_.inputKeys);
         if (auto *problem = std::get_if<std::string>(&layout))

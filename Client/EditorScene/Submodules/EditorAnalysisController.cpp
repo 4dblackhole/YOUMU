@@ -6,7 +6,9 @@
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -19,7 +21,7 @@ struct EditorAnalysisJob
     std::atomic<bool> ready{};
     // Becomes the controller's shared analysis_ (see there); the worker writes it before it publishes `ready`.
     std::shared_ptr<const AnalysisBatch> result;
-    std::exception_ptr failure;
+    std::optional<std::string> failure;
 };
 
 // The worker thread and its queue. The thread borrows this state, which AudioAnalysisWorker keeps behind a
@@ -36,7 +38,7 @@ struct AudioAnalysisWorker::State
             // Queue access has finished and its lock has left scope before
             // running work, including destruction of retired audio data.
             try { operation(); }
-            catch (...) { /* Keep the worker available if a cleanup task fails. */ }
+            catch (...) { /* style-allow(catch): a task that fails (memory) must not end the worker thread. */ }
         }
     }
     bool WaitAndDequeue(std::stop_token stop, std::function<void()> &operation)
@@ -83,13 +85,33 @@ struct EditorSpectrumJob
     std::atomic<bool> ready{};
     // Moves into the tile cache, which shares tiles with the Audio tab; written before `ready` is published.
     std::shared_ptr<const SpectrumTile> result;
-    std::exception_ptr failure;
+    std::optional<std::string> failure;
     bool reported{}; // a failure already shown; only read/written by the editor thread
 };
 
 namespace
 {
     constexpr std::size_t MusicTrack = 0, TrackCount = 2;
+
+    // Runs worker work and returns why it failed. Expected failures already come back as values (a source that does not
+    // open or that analysis refuses, a cancelled pass); what reaches here is a real error, such as memory or data the
+    // engine decoder cannot decode, which it reports by throwing. The editor shows the reason in its status line.
+    template <typename Work> std::optional<std::string> WorkFailure(Work &&work, const std::string_view unnamed)
+    {
+        try
+        {
+            work();
+            return std::nullopt;
+        }
+        catch (const std::exception &error) // style-allow(catch): a real error on the worker becomes the status reason.
+        {
+            return error.what();
+        }
+        catch (...) // style-allow(catch): an error with no message still ends this work, not the worker.
+        {
+            return std::string(unnamed);
+        }
+    }
 
     // Borrows the job: the worker task that calls it holds the job's shared ownership.
     void AnalyzeFiles(EditorAnalysisJob &job,
@@ -103,21 +125,50 @@ namespace
         {
             if (stop.stop_requested())
                 return;
-            try
-            {
+            std::optional<std::string> unanalysed;
+            const auto failure = WorkFailure([&] {
                 auto analyzed = AnalyzeAudio(path, stop, TryDecodeAudioPcm);
-                if (const std::string *const unopened = std::get_if<std::string>(&analyzed))
-                    result->errors += id + ": " + *unopened + "; ";
+                if (std::string *const refused = std::get_if<std::string>(&analyzed))
+                    unanalysed = std::move(*refused);
                 else
                     result->sounds.emplace(id, std::get<AudioAnalysis>(std::move(analyzed)));
-            }
-            catch (const std::exception &error)
-            {
-                result->errors += id + ": " + error.what() + "; ";
-            }
+            }, "Audio analysis failed.");
+            if (failure)
+                unanalysed = failure;
+            if (unanalysed)
+                result->errors += id + ": " + *unanalysed + "; ";
         }
         job.result = std::move(result);
         job.ready.store(true, std::memory_order_release);
+    }
+
+    // The music track, or every expected hit's sound at its marker, accumulated into one tile.
+    std::shared_ptr<SpectrumTile> DrawSpectrumTile(const EditorSpectrumRequest &request, const AnalysisBatch &data,
+                                                   const std::shared_ptr<const std::vector<AudioMarker>> &markers,
+                                                   const std::stop_token stop)
+    {
+        auto result = std::make_shared<SpectrumTile>();
+        result->columns = request.region.columns;
+        result->bands = request.region.bands;
+        result->levels.resize(result->columns * result->bands);
+        const auto accumulate = [&](const AudioAnalysis &sound, double offset) {
+            if (sound.pcm) AccumulateAudioSpectrum(*result, *sound.pcm, request.region, offset, stop);
+        };
+        if (request.track == MusicTrack)
+        {
+            if (const auto music = data.sounds.find("Music"); music != data.sounds.end())
+                accumulate(music->second, 0);
+            return result;
+        }
+        double longest = 0;
+        for (const auto &[id, sound] : data.sounds)
+            if (id != "Music") longest = std::max(longest, sound.durationSeconds);
+        for (auto marker = std::ranges::lower_bound(*markers, request.region.begin - longest, {}, &AudioMarker::seconds);
+             marker != markers->end() && marker->seconds < request.region.begin + request.region.seconds &&
+             !stop.stop_requested(); ++marker)
+            if (const auto sound = data.sounds.find(marker->sound); sound != data.sounds.end())
+                accumulate(sound->second, marker->seconds);
+        return result;
     }
 
     // Audio data is released on the worker, so the editor thread never frees a whole decoded song.
@@ -129,9 +180,8 @@ namespace
         {
             worker->Enqueue([result = std::move(result)] {});
         }
-        catch (...)
+        catch (...) // style-allow(catch): release stays noexcept when the queue cannot grow during low-memory shutdown.
         {
-            // Resource release must remain safe during low-memory shutdown.
         }
     }
 } // namespace
@@ -162,7 +212,10 @@ EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &docum
     if (analysisDirty)
     {
         analysisDirty = false;
-        auto files = mode.AudioFiles(document, request, skin);
+        auto listed = mode.AudioFiles(document, request, skin);
+        if (listed.error)
+            return {false, std::move(listed.error)};
+        auto files = std::move(listed.files);
         if (files != analysisFiles)
         {
             ClearSpectrum();
@@ -175,19 +228,15 @@ EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &docum
             auto next = std::make_shared<EditorAnalysisJob>();
             worker_->Enqueue([next, files] {
                 BackgroundWork work("analyze editor sounds");
-                try
-                {
-                    AnalyzeFiles(*next, files);
-                    // A cancelled analysis returns without a result.
-                    if (!next->ready.load(std::memory_order_acquire))
-                        work.Cancelled();
-                }
-                catch (...)
+                if (auto failure = WorkFailure([&] { AnalyzeFiles(*next, files); }, "Audio analysis failed."))
                 {
                     work.Failed();
-                    next->failure = std::current_exception();
+                    next->failure = std::move(failure);
                     next->ready.store(true, std::memory_order_release);
                 }
+                // A cancelled analysis returns without a result.
+                else if (!next->ready.load(std::memory_order_acquire))
+                    work.Cancelled();
             });
             job_ = std::move(next);
             analysisFiles = std::move(files);
@@ -198,10 +247,7 @@ EditorAnalysisPoll EditorAnalysisController::Update(const IEditorDocument &docum
         return {};
     if (job_->failure)
     {
-        EditorAnalysisPoll failed{true, {}};
-        try { std::rethrow_exception(job_->failure); }
-        catch (const std::exception &error) { failed.error = error.what(); }
-        catch (...) { failed.error = "Audio analysis failed."; }
+        EditorAnalysisPoll failed{true, std::move(*job_->failure)};
         job_.reset();
         return failed;
     }
@@ -298,43 +344,20 @@ void EditorAnalysisController::StartSpectrumJob(const EditorSpectrumRequest &req
         const auto stop = job->cancellation.get_token();
         if (stop.stop_requested()) return;
         BackgroundWork work("draw editor spectrum");
-        try
-        {
-            auto result = std::make_shared<SpectrumTile>();
-            result->columns = request.region.columns;
-            result->bands = request.region.bands;
-            result->levels.resize(result->columns * result->bands);
-            const auto accumulate = [&](const AudioAnalysis &sound, double offset) {
-                if (sound.pcm) AccumulateAudioSpectrum(*result, *sound.pcm, request.region, offset, stop);
-            };
-            if (request.track == MusicTrack)
-            {
-                if (const auto music = data->sounds.find("Music"); music != data->sounds.end())
-                    accumulate(music->second, 0);
-            }
-            else
-            {
-                double longest = 0;
-                for (const auto &[id, sound] : data->sounds)
-                    if (id != "Music") longest = std::max(longest, sound.durationSeconds);
-                for (auto marker = std::ranges::lower_bound(*markers, request.region.begin - longest, {}, &AudioMarker::seconds);
-                     marker != markers->end() && marker->seconds < request.region.begin + request.region.seconds &&
-                     !stop.stop_requested(); ++marker)
-                    if (const auto sound = data->sounds.find(marker->sound); sound != data->sounds.end())
-                        accumulate(sound->second, marker->seconds);
-            }
-            if (stop.stop_requested())
-            {
-                work.Cancelled();
-                return;
-            }
-            job->result = std::move(result);
-        }
-        catch (...)
+        std::shared_ptr<SpectrumTile> result;
+        if (auto failure = WorkFailure([&] { result = DrawSpectrumTile(request, *data, markers, stop); },
+                                       "Detailed audio analysis failed."))
         {
             work.Failed();
-            job->failure = std::current_exception();
+            job->failure = std::move(failure);
         }
+        else if (stop.stop_requested())
+        {
+            work.Cancelled();
+            return;
+        }
+        else
+            job->result = std::move(result);
         job->ready.store(true, std::memory_order_release);
     });
     spectrumJobs_.emplace(request, std::move(job));
@@ -397,9 +420,7 @@ EditorAnalysisPoll EditorAnalysisController::PollSpectrum()
         // A tile that finished after the pass above is stored by the next poll; show each failure once.
         if (!job->failure) continue;
         job->reported = poll.changed = true;
-        try { std::rethrow_exception(job->failure); }
-        catch (const std::exception &error) { poll.error = error.what(); }
-        catch (...) { poll.error = "Detailed audio analysis failed."; }
+        poll.error = *job->failure;
     }
     return poll;
 }

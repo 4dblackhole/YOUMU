@@ -204,5 +204,50 @@ namespace tests
         Require(std::holds_alternative<std::string>(refused) &&
                     std::get<std::string>(refused) == "Could not open the source.",
                 "A source the reader cannot open must return the reader's reason.");
+
+        // Refused PCM comes back as a reason and stops the reader; the next good source still analyses.
+        std::size_t changingCalls{};
+        bool changingStopped{};
+        const PcmReader changing = [&](const std::filesystem::path &, std::stop_token token,
+                                       const PcmConsumer &consume) -> std::optional<std::string> {
+            const auto pcm = std::span<const float>(samples).first(4096 * channels);
+            for (const auto blockRate : {rate, rate / 2, rate})
+            {
+                if (token.stop_requested())
+                    break;
+                ++changingCalls;
+                consume(channels, blockRate, pcm);
+            }
+            changingStopped = token.stop_requested();
+            return std::nullopt;
+        };
+        const auto changed = AnalyzeAudio({}, {}, changing);
+        Require(std::holds_alternative<std::string>(changed) && changingCalls == 2 && changingStopped,
+                "A source whose PCM format changes must return a reason and stop the reader.");
+        const std::vector<float> tooLong(7201, 0.0F);
+        const PcmReader overLimit = [&](const std::filesystem::path &, std::stop_token,
+                                        const PcmConsumer &consume) -> std::optional<std::string> {
+            consume(1, 1, tooLong);
+            return std::nullopt;
+        };
+        const auto limited = AnalyzeAudio({}, {}, overLimit);
+        Require(std::holds_alternative<std::string>(limited) &&
+                    std::get<std::string>(limited).find("two-hour") != std::string::npos,
+                "Audio over the two-hour analysis limit must return a reason.");
+        const PcmReader silent = [](const std::filesystem::path &, std::stop_token,
+                                    const PcmConsumer &) -> std::optional<std::string> { return std::nullopt; };
+        Require(std::holds_alternative<std::string>(AnalyzeAudio({}, {}, silent)),
+                "A source that decodes no PCM must return a reason.");
+        Require(Analyzed(AnalyzeAudio({}, {}, reader)).frames.size() == 100 && reads == 2,
+                "A good source after refused ones must analyse in full.");
+
+        // Empty viewports draw nothing instead of failing.
+        Require(BuildAudioWaveform(*analysis.pcm, 0, 0, 16).empty() &&
+                    BuildAudioWaveform(*analysis.pcm, 0, 1, 0).empty() &&
+                    BuildAudioWaveform(*analysis.pcm, 0, 1, 16).size() == 16,
+                "A waveform viewport with no time or no columns must have no peaks.");
+        SpectrumTile untouched;
+        AccumulateAudioSpectrum(untouched, *analysis.pcm, {.2, 0, 64, 212, 20, 20'000}, 0, {});
+        Require(untouched.levels.empty(), "A spectrum viewport with no time must add nothing.");
     }
 }

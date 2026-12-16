@@ -55,7 +55,9 @@ class PlaySession final
     // Throws std::invalid_argument for a key outside the Virtual-Key range (PhysicalKeySet).
     void SetInputMapping(std::map<PhysicalKey, NoteAction> mapping);
     void SetFreeInputCue(NoteAction action, AudioCueRequest cue);
-    void SetEffects(std::vector<CompiledEffectCommand> effects);
+    // Why the effects cannot be played (a Whole scroll curve ScrollAutomation cannot compile); the session keeps its
+    // previous effects then.
+    [[nodiscard]] std::optional<EditError> SetEffects(std::vector<CompiledEffectCommand> effects);
     const std::vector<CompiledEffectCommand> &Effects() const noexcept { return effects_; }
     void SetHitSoundFiles(std::map<SoundId, std::filesystem::path> files);
     [[nodiscard]] const std::map<SoundId, std::filesystem::path> &HitSoundFiles()

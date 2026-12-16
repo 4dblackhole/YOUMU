@@ -14,7 +14,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
+
+// An opened or new document (never null), or why the mode could not give one.
+using EditorDocumentOpen = std::variant<std::unique_ptr<IEditorDocument>, std::string>;
 
 // Places the common view lends a mode for one build, in frame coordinates.
 struct EditorModeAreas
@@ -115,20 +119,20 @@ struct EditorSoundChoice
 class IEditorMode : public IEditorAudioSource
 {
   public:
+    static constexpr std::string_view NoDifficultyCreation = "This editor mode cannot create a difficulty.";
     virtual ~IEditorMode() = default;
     virtual std::string_view Id() const noexcept = 0;
-    virtual std::unique_ptr<IEditorDocument> OpenDocument(
-        const GameplayLaunchRequest &) const = 0;
+    [[nodiscard]] virtual EditorDocumentOpen OpenDocument(const GameplayLaunchRequest &) const = 0;
     // New difficulty: an unsaved draft for the request's song, then Create writes its files and
-    // returns the request that opens them, or why it wrote nothing. Modes without creation reject both.
-    virtual std::unique_ptr<IEditorDocument> NewDocument(const GameplayLaunchRequest &) const
+    // returns the request that opens them, or why it wrote nothing. Modes without creation refuse both.
+    [[nodiscard]] virtual EditorDocumentOpen NewDocument(const GameplayLaunchRequest &) const
     {
-        throw std::logic_error("This editor mode cannot create a difficulty.");
+        return std::string(NoDifficultyCreation);
     }
-    virtual std::variant<GameplayLaunchRequest, CreationFailure> CreateDocument(const IEditorDocument &,
-                                                                                const GameplayLaunchRequest &) const
+    [[nodiscard]] virtual std::variant<GameplayLaunchRequest, CreationFailure> CreateDocument(
+        const IEditorDocument &, const GameplayLaunchRequest &) const
     {
-        throw std::logic_error("This editor mode cannot create a difficulty.");
+        return CreationFailure{Failure::InvalidMetadata, std::string(NoDifficultyCreation)};
     }
     virtual void SelectTool(int) = 0;
     virtual void HandleToolKeys(IEditorContext &, const PhantomCore::InputState &)

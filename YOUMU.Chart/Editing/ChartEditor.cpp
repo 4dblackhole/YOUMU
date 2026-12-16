@@ -265,7 +265,10 @@ if (auto error = TryResolveEffectInterpolations(effects_))
     return error;
 if (auto error = CheckDocument(pattern_, effects_, timeline_))
     return error;
-scroll_ = ScrollAutomation(timeline_.CompileEffects(effects_));
+auto scroll = ScrollAutomation::TryCreate(timeline_.CompileEffects(effects_));
+if (auto *error = std::get_if<EditError>(&scroll))
+    return std::move(*error);
+scroll_ = std::move(std::get<ScrollAutomation>(scroll));
 return InitializeEventTrees();
 }
 
@@ -620,7 +623,9 @@ MusicalTimeline timeline(timingPattern, runtimeOffset_);
 const auto &effects = Effects();
 if (auto error = CheckDocument(timingPattern, effects, timeline))
     return error;
-ScrollAutomation scroll(timeline.CompileEffects(effects));
+auto scroll = ScrollAutomation::TryCreate(timeline.CompileEffects(effects));
+if (auto *error = std::get_if<EditError>(&scroll))
+    return std::move(*error);
 decltype(timingTree_) timingTree;
 for (const auto &directive : timingPattern.timing)
     timingTree.emplace(directive.position, directive);
@@ -664,7 +669,7 @@ timeIndex_.swap(times);
 noteSpeedIndex_.swap(speedIndex);
 effectIndex_.swap(effectsByTime);
 timeline_ = std::move(timeline);
-scroll_ = std::move(scroll);
+scroll_ = std::move(std::get<ScrollAutomation>(scroll));
 minimumScrollMultiplier_ = MinimumEndpointSpeed(effectTree_, timeline_);
 for (const auto &update : updates)
 {
@@ -690,7 +695,9 @@ HistoryState before, after;
 before.effects = Effects();
 after.effects = effects;
 auto history = PrepareHistory(std::move(before), std::move(after));
-ScrollAutomation scroll(timeline_.CompileEffects(effects));
+auto scroll = ScrollAutomation::TryCreate(timeline_.CompileEffects(effects));
+if (auto *error = std::get_if<EditError>(&scroll))
+    return std::move(*error);
 decltype(effectTree_) commands;
 decltype(effectIndex_) index;
 decltype(soundChangeTree_) changes;
@@ -727,7 +734,7 @@ effects_.hitSounds.swap(effects.hitSounds);
 effects_.interpolations.swap(effects.interpolations);
 effects_.commands.clear();
 effects_.hitSoundChanges.clear();
-scroll_ = std::move(scroll);
+scroll_ = std::move(std::get<ScrollAutomation>(scroll));
 minimumScrollMultiplier_ = MinimumEndpointSpeed(effectTree_, timeline_);
 for (const auto &[note, speed] : speeds)
     note->scrollMultiplier = speed;

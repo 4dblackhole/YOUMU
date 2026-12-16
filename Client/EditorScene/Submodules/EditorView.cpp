@@ -403,7 +403,8 @@ void EditorView::Build()
         BuildContent();
         buildFailed_ = false;
     }
-    catch (const std::exception &error)
+    // A build reaches chart and mode queries (YOUMU.Chart) that throw on a chart they cannot compile.
+    catch (const std::exception &error) // style-allow(catch): the reason replaces a half-built screen.
     {
         // Drop partial packets and their callbacks. Keep navigation and time
         // correction available, with no automatic retry until the next action.

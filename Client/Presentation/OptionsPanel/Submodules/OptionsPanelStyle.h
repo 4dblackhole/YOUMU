@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiFonts.h"
@@ -8,7 +9,6 @@
 #include <Windows.h>
 #include <algorithm>
 #include <array>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -72,16 +72,6 @@ namespace options_ui
         return {bounds.x, parentHeight - bounds.y - bounds.height, bounds.width, bounds.height};
     }
 
-    template <typename Component> [[nodiscard]] Component &RequireComponent(PhantomCore::Visual2DNode &node)
-    {
-        Component *component = node.GetComponent<Component>();
-        if (component == nullptr)
-        {
-            throw std::logic_error("The options panel is missing a required component.");
-        }
-        return *component;
-    }
-
     inline void SetColors(PhantomCore::Visual2DNode &node, const PhantomCore::Color normal,
                           const PhantomCore::Color hovered, const PhantomCore::Color pressed,
                           const PhantomCore::Color disabled)
@@ -91,7 +81,7 @@ namespace options_ui
         style.hovered = hovered;
         style.pressed = pressed;
         style.disabled = disabled;
-        RequireComponent<PhantomCore::SpriteVisualComponent>(node).SetStyle(style);
+        ui_node::Require<PhantomCore::SpriteVisualComponent>(node).SetStyle(style);
     }
     inline void SetPanelColor(PhantomCore::Visual2DNode &node, const PhantomCore::Color color)
     {
@@ -101,7 +91,7 @@ namespace options_ui
     // instead of becoming a square.
     inline void TintIcon(PhantomCore::Visual2DNode &icon, const PhantomCore::Color colour)
     {
-        auto &sprite = RequireComponent<PhantomCore::SpriteVisualComponent>(icon);
+        auto &sprite = ui_node::Require<PhantomCore::SpriteVisualComponent>(icon);
         auto style = sprite.Style();
         if (style.normal.alpha <= 0)
             return;
@@ -142,7 +132,7 @@ namespace options_ui
     // Replaces caption text and re-selects the face, because the new string may need CJK glyphs.
     inline void SetCaption(const UiFonts &fonts, PhantomCore::Visual2DNode &node, std::wstring value)
     {
-        auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
+        auto &text = ui_node::Require<PhantomCore::TextVisualComponent>(node);
         text.SetFont(fonts.Text(value));
         text.SetText(std::move(value));
     }
@@ -156,7 +146,7 @@ namespace options_ui
     {
         auto &label = PhantomCore::CreateLabel(parent, TopLeft(topLeftBounds, parent.NodeSize().height), L"",
                                                std::move(name));
-        StyleCaption(fonts, RequireComponent<PhantomCore::TextVisualComponent>(label), size, weight, color);
+        StyleCaption(fonts, ui_node::Require<PhantomCore::TextVisualComponent>(label), size, weight, color);
         return label;
     }
     // A field caption: 13px semibold ink above its control.
@@ -171,7 +161,7 @@ namespace options_ui
     inline void StyleFieldButton(const UiFonts &fonts, PhantomCore::Visual2DNode &node, const bool number)
     {
         SetFieldColors(node);
-        auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
+        auto &text = ui_node::Require<PhantomCore::TextVisualComponent>(node);
         if (number)
             StyleNumber(fonts, text, 15, 700, HeadingColor, PhantomCore::TextAlignment::Leading, false);
         else
@@ -227,19 +217,11 @@ namespace options_ui
         return result;
     }
 
+    // The caption of each AudioOutputBackend, in the enum's order.
     inline std::wstring OutputName(PhantomCore::AudioOutputBackend output, const OptionTextSet &text)
     {
-        switch (output)
-        {
-        case PhantomCore::AudioOutputBackend::Automatic:
-            return std::wstring(text.automatic);
-        case PhantomCore::AudioOutputBackend::Wasapi:
-            return std::wstring(text.outputWasapi);
-        case PhantomCore::AudioOutputBackend::Asio:
-            return std::wstring(text.outputAsio);
-        default:
-            return std::wstring(text.noSound);
-        }
+        const std::array<std::wstring_view, 4> names{text.automatic, text.outputWasapi, text.outputAsio, text.noSound};
+        return std::wstring(names[static_cast<std::size_t>(output)]);
     }
 
     // One key of a whole-number draft (offset, screen position): digits, a leading minus, Backspace and

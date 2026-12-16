@@ -114,10 +114,8 @@ RhythmTestScene::~RhythmTestScene() = default;
 void RhythmTestScene::Initialize(const EngineServices &services)
 {
     services_.emplace(services);
-    loadingCanvas_ = visuals_->CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight});
-    auto *canvas = loadingCanvas_.Get();
-    if (!canvas) throw std::runtime_error("Failed to create loading canvas.");
-    auto &root = canvas->AnchorNode(Anchor::Center);
+    auto &canvas = CreatePlayCanvas(*visuals_, loadingCanvas_);
+    auto &root = canvas.AnchorNode(Anchor::Center);
     loadingBackdrop_ = CreateChartBackdrop(root, "Loading.Backdrop");
     loadingBackground_ = CreatePanel(root, {}, "Loading.Background");
     loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({.94F, .97F, 1, 1});
@@ -125,7 +123,7 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
     // start a cold BG's read before the larger gameplay/audio preparation batch. The size is the Canvas's viewport (the
     // registry follows the window), as song select takes it.
-    background_.Initialize(services.visual2DRendering, canvas->ViewportSize());
+    background_.Initialize(services.visual2DRendering, canvas.ViewportSize());
     UpdateBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.
@@ -244,7 +242,7 @@ void RhythmTestScene::ReleasePreparedImages() noexcept
         view_.ReleasePreparedImages(services_->visual2DRendering);
         background_.ReleasePrepared(services_->visual2DRendering);
     }
-    catch (const std::exception &)
+    catch (const std::exception &) // style-allow(catch): this noexcept release lists images in memory that may run out.
     {
         // Without memory for the list the images stay prepared: a memory cost, not a wrong image.
     }
@@ -451,56 +449,62 @@ void RhythmTestScene::ApplyBackgroundBrightness(const int percent)
         loadingBackground_->GetComponent<SpriteVisualComponent>()->SetTint({brightness, brightness, brightness, 1});
     }
 }
+namespace
+{
+    // Runs a save of a play's leaving path, which is noexcept. A refused save is the save's value; memory that runs out
+    // while the values are copied is the real error caught here. Either goes to the debugger output, not to the player.
+    template <typename Save> void SaveQuietly(const char *const what, Save &&save) noexcept
+    {
+        const auto report = [what](const char *const reason) noexcept
+        {
+            OutputDebugStringA(what);
+            OutputDebugStringA(" was not saved: ");
+            OutputDebugStringA(reason);
+            OutputDebugStringA("\n");
+        };
+        try
+        {
+            if (const std::optional<std::string> error = save())
+                report(error->c_str());
+        }
+        catch (const std::exception &failure) // style-allow(catch): memory for the copied values ran out.
+        {
+            report(failure.what());
+        }
+    }
+} // namespace
 void RhythmTestScene::SaveBackgroundBrightness() noexcept
 {
     if (options_ == nullptr || options_->Values().backgroundBrightness == launch_.backgroundBrightness)
         return;
-    try
-    {
+    SaveQuietly("Background brightness", [this] {
         auto values = options_->Values();
         values.backgroundBrightness = launch_.backgroundBrightness;
-        if (const auto error = options_->Save(values))
-            OutputDebugStringA(("Background brightness was not saved: " + *error + "\n").c_str());
-    }
-    catch (const std::exception &failure)
-    {
-        OutputDebugStringA((std::string("Background brightness was not saved: ") + failure.what() + "\n").c_str());
-    }
+        return options_->Save(values);
+    });
 }
 void RhythmTestScene::SavePauseChoice() noexcept
 {
     if (options_ == nullptr || !pauseMenu_.ChoiceChanged())
         return;
-    try
-    {
+    SaveQuietly("Pause menu values", [this]() -> std::optional<std::string> {
         auto values = options_->Values();
         values.pauseResumeLeadInMs = static_cast<int>(pauseMenu_.Choice().leadIn.count() / 1'000);
         values.pauseRewindMeasures = static_cast<int>(pauseMenu_.Choice().measures);
         if (values.pauseResumeLeadInMs == options_->Values().pauseResumeLeadInMs &&
             values.pauseRewindMeasures == options_->Values().pauseRewindMeasures)
-            return;
-        if (const auto error = options_->Save(values))
-            OutputDebugStringA(("Pause menu values were not saved: " + *error + "\n").c_str());
-    }
-    catch (const std::exception &failure)
-    {
-        OutputDebugStringA((std::string("Pause menu values were not saved: ") + failure.what() + "\n").c_str());
-    }
+            return std::nullopt;
+        return options_->Save(values);
+    });
 }
 void RhythmTestScene::SaveLocalOffset() noexcept
 {
     if (!controller_.LocalOffsetChanged() || !launch_.IsValid())
         return;
-    try
-    {
+    SaveQuietly("Local offset", [this] {
         const LocalOffsetStore store(LocalOffsetFilePath(assets_.ExecutableDirectory()));
-        if (const auto error = store.Set(launch_.patternPath, controller_.LocalOffsetMs()))
-            OutputDebugStringA(("Local offset was not saved: " + *error + "\n").c_str());
-    }
-    catch (const std::exception &failure)
-    {
-        OutputDebugStringA((std::string("Local offset was not saved: ") + failure.what() + "\n").c_str());
-    }
+        return store.Set(launch_.patternPath, controller_.LocalOffsetMs());
+    });
 }
 void RhythmTestScene::PresentScreenFade()
 {
@@ -533,7 +537,7 @@ float RhythmTestScene::LoadingFraction() const
 RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
 {
     const auto &text = Gameplay(*texts_);
-    switch (controller_.ErrorSource())
+    switch (controller_.ErrorSource()) // style-allow(enum-switch): the one place that maps an error source to its line.
     {
     case GameplayErrorSource::Chart:
         return {text.errorChart, controller_.ChartError()->location, controller_.ErrorMessage()};
@@ -625,6 +629,7 @@ void RhythmTestScene::ShowResult(SceneManager &scenes)
     // A completed play's music goes on (a retired one has none).
     results_->PutMusic(controller_.TakeContinuingMusic());
     if (!scenes.ChangeScene(ResultSceneId))
+        // style-allow(throw): an unregistered Scene is a bug.
         throw std::runtime_error("Failed to enter the Result Scene.");
 }
 void RhythmTestScene::Render(const RenderContext &)

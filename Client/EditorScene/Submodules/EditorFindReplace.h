@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // Find/Replace note patterns. A pattern is drawn on a lane of grid cells at one Beat division:
@@ -34,5 +35,7 @@ using PatternScope = std::optional<std::pair<MusicalPosition, MusicalPosition>>;
 
 // The document's pattern with every match removed and `replacement` placed at each match's window
 // start. A replacement note replaces the notes it lands on (a long note whole), as click placement does.
-[[nodiscard]] PatternDocument ReplaceNotePattern(const IEditorDocument &, const NotePattern &replacement,
-                                                 std::span<const PatternMatch> matches);
+// An empty replacement, or a chart with no note ID left, is refused with the reason.
+[[nodiscard]] std::variant<PatternDocument, EditError> ReplaceNotePattern(const IEditorDocument &,
+                                                                         const NotePattern &replacement,
+                                                                         std::span<const PatternMatch> matches);

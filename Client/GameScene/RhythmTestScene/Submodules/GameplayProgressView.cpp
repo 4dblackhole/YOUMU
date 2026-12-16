@@ -1,4 +1,5 @@
 #include "GameplayProgressView.h"
+#include "GameplaySupport.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "Presentation/DisplayText.h"
@@ -7,23 +8,12 @@
 #include "Mode/Submodules/PlaySession.h"
 
 #include <algorithm>
-#include <stdexcept>
 
 using namespace PhantomCore;
 
 namespace
 {
-
-    constexpr float AssetScale = 2.0F / 3.0F;
     constexpr float TextInset = 32.0F;
-
-    template <typename Component> Component &RequireComponent(Visual2DNode &node)
-    {
-        auto *component = node.GetComponent<Component>();
-        if (!component)
-            throw std::logic_error("A progress node is missing its presentation component.");
-        return *component;
-    }
 } // namespace
 
 void GameplayProgressView::CacheLastNoteTime(const PlaySession &session)
@@ -57,14 +47,9 @@ void GameplayProgressView::Initialize(ScreenVisual2DManager &visuals,
     const auto track = images_.track.Get();
     const auto fill = images_.fill.Get();
     const auto marker = images_.marker.Get();
-    const auto native = [&visuals](const ImageHandle handle) { return visuals.GetImageSize(handle).value_or(Size{}); };
-    height_ = native(background).height * AssetScale;
-    trackHeight_ = native(track).height * AssetScale;
-    const auto markerNative = native(marker);
-    markerSize_ = {markerNative.width * AssetScale, markerNative.height * AssetScale};
-    const bool emptyMarker = markerSize_.width <= 0 || markerSize_.height <= 0;
-    if (height_ <= 0 || trackHeight_ <= 0 || emptyMarker)
-        throw std::logic_error("Progress skin images must have a non-zero size.");
+    height_ = ScaledImageSize(visuals, background).height;
+    trackHeight_ = ScaledImageSize(visuals, track).height;
+    markerSize_ = ScaledImageSize(visuals, marker);
 
     root_ = CreateSprite(parent, {}, background, "Hud.GameProgress");
     root_->SetZIndex(5);
