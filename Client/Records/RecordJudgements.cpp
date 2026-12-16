@@ -7,10 +7,10 @@ std::vector<JudgementCount> RecordJudgementCounts(const PlayRecord &record) noex
     try
     {
         // No result (a mode that is not installed) has no counts to show; a result names its own judgements.
-        const auto result = record.LoadKeptResult();
-        if (result == nullptr)
+        const auto loaded = record.LoadKeptResult();
+        if (!loaded.Succeeded())
             return {};
-        return result->JudgementCounts();
+        return loaded.result->JudgementCounts();
     }
     catch (...)
     {

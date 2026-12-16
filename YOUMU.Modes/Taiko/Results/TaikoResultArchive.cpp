@@ -3,7 +3,8 @@
 #include <cmath>
 #include <format>
 #include <limits>
-#include <stdexcept>
+#include <string>
+#include <variant>
 
 namespace
 {
@@ -14,6 +15,7 @@ namespace
     constexpr std::uint64_t Version = 3, OldestVersion = 2, SkipVersion = 3;
     // Bounds every stored list so a damaged count fails instead of asking for huge memory.
     constexpr std::uint64_t MaximumItems = 50'000'000;
+    constexpr std::string_view DamagedDetail = "Damaged result detail.";
 
     // Space-separated words, one line per part, so a saved detail stays readable.
     class Writer
@@ -56,25 +58,31 @@ namespace
         std::string text_;
     };
 
+    // Reads the words back. The first damaged word marks the reader failed: every later read gives an empty word or
+    // zero, so a damaged count ends its loop, and the caller checks Failed once at the end.
     class Reader
     {
       public:
         explicit Reader(std::string_view text) : text_(text)
         {
         }
-        [[noreturn]] static void Fail()
+        [[nodiscard]] bool Failed() const noexcept
         {
-            throw std::runtime_error("Damaged result detail.");
+            return failed_;
+        }
+        void Fail() noexcept
+        {
+            failed_ = true;
         }
         std::string_view Token()
         {
             SkipSpace();
             const auto start = position_;
-            while (position_ < text_.size() && !IsSpace(text_[position_]))
+            while (!failed_ && position_ < text_.size() && !IsSpace(text_[position_]))
                 ++position_;
             if (position_ == start)
                 Fail();
-            return text_.substr(start, position_ - start);
+            return failed_ ? std::string_view{} : text_.substr(start, position_ - start);
         }
         void Expect(std::string_view word)
         {
@@ -86,7 +94,7 @@ namespace
             const auto value = Parse<std::uint64_t>(Token());
             if (value > maximum)
                 Fail();
-            return value;
+            return failed_ ? 0 : value;
         }
         std::size_t Size()
         {
@@ -120,7 +128,7 @@ namespace
             const auto value = Parse<std::uint64_t>(token);
             if (value > MaximumItems)
                 Fail();
-            return value;
+            return failed_ ? 0 : value;
         }
         AccuracyScore Accuracy()
         {
@@ -143,23 +151,24 @@ namespace
             while (position_ < text_.size() && IsSpace(text_[position_]))
                 ++position_;
         }
-        static double Finite(double value)
+        double Finite(double value) noexcept
         {
             if (!std::isfinite(value))
                 Fail();
-            return value;
+            return failed_ ? 0 : value;
         }
-        template <typename T> static T Parse(std::string_view token)
+        template <typename T> T Parse(std::string_view token) noexcept
         {
             T value{};
             const auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), value);
             if (error != std::errc{} || end != token.data() + token.size())
                 Fail();
-            return value;
+            return failed_ ? T{} : value;
         }
 
         std::string_view text_;
         std::size_t position_{};
+        bool failed_{};
     };
 } // namespace
 
@@ -216,13 +225,16 @@ std::string SaveTaikoResultDetail(const TaikoPlayResult &result)
     return w.Take();
 }
 
-std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary, std::string_view detail)
+std::variant<std::unique_ptr<TaikoPlayResult>, std::string> LoadTaikoResultDetail(PlayResultSummary summary,
+                                                                                  std::string_view detail)
 {
     Reader r(detail);
     r.Expect(Header);
     const auto version = r.Count(std::numeric_limits<std::uint64_t>::max());
+    if (r.Failed())
+        return std::string(DamagedDetail);
     if (version < OldestVersion || version > Version)
-        throw std::runtime_error("Unknown result detail version.");
+        return std::string("Unknown result detail version.");
     const auto lastControl = version < SkipVersion ? PlayControlType::Retire : LastPlayControlType;
     auto result = std::make_unique<TaikoPlayResult>();
     auto &s = result->summary;
@@ -254,7 +266,7 @@ std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary
     result->standardDeviationMilliseconds = r.Optional();
     r.Expect("controls");
     s.controls.clear();
-    for (auto count = r.Count(); count > 0; --count)
+    for (auto count = r.Count(); count > 0 && !r.Failed(); --count)
     {
         PlayControlEvent control;
         control.type = static_cast<PlayControlType>(r.Count(static_cast<std::uint64_t>(lastControl)));
@@ -266,7 +278,7 @@ std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary
     }
     r.Expect("gauges");
     s.hpGauges.clear();
-    for (auto count = r.Count(); count > 0; --count)
+    for (auto count = r.Count(); count > 0 && !r.Failed(); --count)
     {
         HpGaugeState gauge;
         gauge.percent = r.Number();
@@ -280,14 +292,14 @@ std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary
     if (const auto count = r.OptionalCount())
     {
         s.hpHistory.emplace();
-        for (auto left = *count; left > 0; --left)
+        for (auto left = *count; left > 0 && !r.Failed(); --left)
         {
             const RhythmTime time{r.Integer()};
             s.hpHistory->push_back({time, r.Number()});
         }
     }
     r.Expect("errors");
-    for (auto count = r.Count(); count > 0; --count)
+    for (auto count = r.Count(); count > 0 && !r.Failed(); --count)
     {
         TimingErrorSample sample;
         sample.noteId = r.Count(std::numeric_limits<std::uint64_t>::max());
@@ -299,5 +311,7 @@ std::unique_ptr<TaikoPlayResult> LoadTaikoResultDetail(PlayResultSummary summary
         result->timingErrors.push_back(sample);
     }
     r.End();
+    if (r.Failed())
+        return std::string(DamagedDetail);
     return result;
 }

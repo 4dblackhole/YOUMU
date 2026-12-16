@@ -1,10 +1,15 @@
 #include "Mode/ModeInputLayout.h"
 #include <algorithm>
+#include <array>
 #include <set>
-#include <stdexcept>
 
 namespace
 {
+// The Virtual-Key range a play key may use, and the game controls inside it: ESC (pause), Space and F7 (performance
+// display).
+constexpr PhysicalKey FirstPlayKey = 8, LastPlayKey = 254;
+constexpr std::array<PhysicalKey, 3> GameControlKeys{27, 32, 0x76};
+
 // Overrides may leave slots unassigned only when the layout allows it.
 [[nodiscard]] bool HasValidKeyCount(std::size_t slots, std::size_t keyCount, bool allowUnassignedKeys)
 {
@@ -34,17 +39,9 @@ std::map<PhysicalKey, NoteAction> InputMappingOf(const ModeInputLayout &layout)
 
 bool IsReservedGameControlKey(PhysicalKey key) noexcept
 {
-    if (key < 8 || key > 254)
+    if (key < FirstPlayKey || key > LastPlayKey)
         return true;
-    switch (key)
-    {
-    case 27:   // ESC: pause
-    case 32:   // Space
-    case 0x76: // F7: performance display
-        return true;
-    default:
-        return false;
-    }
+    return std::ranges::find(GameControlKeys, key) != GameControlKeys.end();
 }
 
 std::variant<ModeInputLayout, std::string> ResolveInputLayout(ModeInputLayout layout,
@@ -81,10 +78,10 @@ std::variant<ModeInputLayout, std::string> ResolveInputLayout(ModeInputLayout la
     return layout;
 }
 
-ModeInputLayout LimitKeysPerBinding(ModeInputLayout layout, const std::size_t keys)
+std::variant<ModeInputLayout, std::string> LimitKeysPerBinding(ModeInputLayout layout, const std::size_t keys)
 {
     if (keys == 0)
-        throw std::invalid_argument("A binding must keep at least one key.");
+        return "A binding must keep at least one key.";
     for (auto &binding : layout.bindings)
     {
         std::size_t kept = 0;
@@ -99,7 +96,7 @@ ModeInputLayout LimitKeysPerBinding(ModeInputLayout layout, const std::size_t ke
             }
             // Only a layout with empty slots can lose a key; elsewhere every slot must hold one.
             if (!layout.allowUnassignedKeys)
-                throw std::invalid_argument("This input layout cannot leave key slots unassigned.");
+                return "This input layout cannot leave key slots unassigned.";
             key = 0;
         }
     }

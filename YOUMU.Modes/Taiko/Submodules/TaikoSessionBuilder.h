@@ -52,7 +52,9 @@ class TaikoSessionBuilder final
     [[nodiscard]] static std::string OverlappedLongNoteMessage(const TaikoResolvedNotes &chart,
                                                                const LongNoteRole &role);
     static void AddTapNote(const CompiledPatternNote &compiledNote, NoteBuild &build);
-    static void ConfigureInput(PlaySession &session, ModeInputLayout inputLayout, const PlayOptions &play);
+    // Why the player's keys cannot play with these options, or nothing once the session takes them.
+    [[nodiscard]] static std::optional<std::string> ConfigureInput(PlaySession &session, ModeInputLayout inputLayout,
+                                                                   const PlayOptions &play);
     static void AddLongNote(const CompiledPatternNote &head,
                             const CompiledPatternNote &tail,
                             const MusicalTimeline &timeline,

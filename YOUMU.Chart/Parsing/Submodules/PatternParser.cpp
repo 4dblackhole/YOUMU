@@ -226,8 +226,9 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     }
     else if (key == "JudgeLevel")
     {
-        const std::optional<double> level = ParseDouble(value);
-        if (!level || !JudgeLevel::IsValid(*level))
+        const std::optional<double> number = ParseDouble(value);
+        const auto level = number ? JudgeLevel::From(*number) : std::nullopt;
+        if (!level)
         {
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "JudgeLevel must be 1.00..100.00 in steps of 0.01.");
@@ -237,8 +238,9 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     }
     else if (key == "HP")
     {
-        const std::optional<double> level = ParseDouble(value);
-        if (!level || !HpLevel::IsValid(*level))
+        const std::optional<double> number = ParseDouble(value);
+        const auto level = number ? HpLevel::From(*number) : std::nullopt;
+        if (!level)
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                           "HP must be 1.00..100.00 in steps of 0.01.");
         else

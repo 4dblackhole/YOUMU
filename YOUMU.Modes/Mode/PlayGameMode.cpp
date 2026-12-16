@@ -1,5 +1,4 @@
 #include "Mode/PlayGameMode.h"
-#include <stdexcept>
 
 bool ModeLoadResult::Succeeded() const noexcept
 {
@@ -17,9 +16,9 @@ std::string ModeLoadResult::Problem() const
     return diagnostics.empty() ? std::string("Unknown chart error.") : diagnostics.front().message;
 }
 
-std::unique_ptr<IPlayResult> IPlayGameMode::LoadResult(PlayResultSummary, std::string_view) const
+PlayResultLoad IPlayGameMode::LoadResult(PlayResultSummary, std::string_view) const
 {
-    throw std::runtime_error("This game mode keeps no result detail.");
+    return {nullptr, "This game mode keeps no result detail."};
 }
 
 std::optional<AttemptReplay> IPlayGameMode::CreateAutoPlay(const PlaySession &) const

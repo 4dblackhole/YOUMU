@@ -1,6 +1,7 @@
 #include "Gauge/HpNoteKinds.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <numeric>
@@ -11,24 +12,17 @@ namespace
 [[nodiscard]] double TimingRate(const HpNoteState &state, const JudgementResult &judgement,
                                 const double level) noexcept
 {
-    switch (judgement.grade)
-    {
-    case JudgementGrade::Max:
-    case JudgementGrade::Perfect:
-    case JudgementGrade::Great:
+    constexpr std::array FullRecovery{JudgementGrade::Max, JudgementGrade::Perfect, JudgementGrade::Great};
+    if (std::ranges::find(FullRecovery, judgement.grade) != FullRecovery.end())
         return 1;
-    case JudgementGrade::Good:
-    {
-        const auto great = static_cast<long double>(state.definition.greatWindow.count());
-        const auto good = static_cast<long double>(state.definition.goodWindow.count());
-        if (good <= great)
-            return 0;
-        const auto error = std::abs(static_cast<long double>(judgement.signedError.count()));
-        return static_cast<double>(std::clamp((good - error) / (good - great), 0.0L, 1.0L));
-    }
-    default:
+    if (judgement.grade != JudgementGrade::Good)
         return -level;
-    }
+    const auto great = static_cast<long double>(state.definition.greatWindow.count());
+    const auto good = static_cast<long double>(state.definition.goodWindow.count());
+    if (good <= great)
+        return 0;
+    const auto error = std::abs(static_cast<long double>(judgement.signedError.count()));
+    return static_cast<double>(std::clamp((good - error) / (good - great), 0.0L, 1.0L));
 }
 
 // Settles a body tick once; an accepted one adds weight shared by the note's ticks.
@@ -156,6 +150,7 @@ const IHpNoteKind &HpNoteKindOf(const NoteAccuracyKind kind) noexcept
     static const HitCountHp hitCount;
     static const TicksHp ticks;
     static const HoldHp hold;
+    // style-allow(enum-switch): the one place that maps a kind to its object; the objects hold the behaviour.
     switch (kind)
     {
     case NoteAccuracyKind::HitCount:

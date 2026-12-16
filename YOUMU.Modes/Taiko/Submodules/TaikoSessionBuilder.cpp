@@ -9,12 +9,30 @@
 #include "TaikoChartNotes.h"
 #include "TaikoNoteKinds.h"
 #include "TaikoNoteTransform.h"
+#include <cmath>
+#include <string>
+#include <string_view>
+#include <variant>
 
 namespace
 {
-    // The lines, or the Error of a NoteSpeed curve with no value at a measure start (EffectLookup::Value).
+    // The NoteSpeed the play scrolls by at `time`, or the Error of a curve with no value there (EffectLookup::Value)
+    // or with a value that cannot scroll (not positive and finite), reported at `where`.
+    std::variant<double, Diagnostic> ScrollSpeedAt(const EffectLookup &effects, const RhythmTime time,
+                                                   const SourceLocation &where, const std::string_view what)
+    {
+        auto speed = effects.Value(EffectCommandType::NoteSpeed, time);
+        if (std::holds_alternative<Diagnostic>(speed))
+            return speed;
+        const double value = std::get<double>(speed);
+        if (!std::isfinite(value) || value <= 0)
+            return Diagnostic{DiagnosticSeverity::Error, where, std::string(what) + " must be positive and finite."};
+        return value;
+    }
+
+    // The lines, or the Error of a NoteSpeed curve that cannot scroll a measure start (ScrollSpeedAt).
     std::variant<std::vector<MeasureLinePresentationInfo>, Diagnostic> BuildMeasureLines(
-        const MusicalTimeline &timeline, const EffectLookup &effects)
+        const MusicalTimeline &timeline, const EffectLookup &effects, const SourceLocation &chart)
     {
         std::vector<MeasureLinePresentationInfo> result;
         result.reserve(timeline.MeasureSpans().size());
@@ -22,7 +40,7 @@ namespace
         {
             if (span.end <= span.begin)
                 continue;
-            auto speed = effects.Value(EffectCommandType::NoteSpeed, span.begin);
+            auto speed = ScrollSpeedAt(effects, span.begin, chart, "Measure-line scroll multiplier");
             if (auto *error = std::get_if<Diagnostic>(&speed))
                 return std::move(*error);
             result.push_back({span.begin, std::get<double>(speed)});
@@ -122,8 +140,12 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
 
-    ConfigureInput(*session, std::move(inputLayout), options.play);
-    auto measureLines = BuildMeasureLines(timeline, effectLookup);
+    if (auto refused = ConfigureInput(*session, std::move(inputLayout), options.play))
+    {
+        result.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, std::move(*refused)});
+        return result;
+    }
+    auto measureLines = BuildMeasureLines(timeline, effectLookup, {pattern.sourcePath, 1, 1});
     if (auto *error = std::get_if<Diagnostic>(&measureLines))
     {
         result.diagnostics.push_back(std::move(*error));
@@ -176,7 +198,7 @@ bool TaikoSessionBuilder::ApplyNoteEffects(std::vector<CompiledPatternNote> &com
                 "Note references an undefined YME hit sound index."});
             return false;
         }
-        auto speed = effectLookup.Value(EffectCommandType::NoteSpeed, note.timing);
+        auto speed = ScrollSpeedAt(effectLookup, note.timing, note.note.source, "Note scroll multiplier");
         if (auto *error = std::get_if<Diagnostic>(&speed))
         {
             diagnostics.push_back(std::move(*error));
@@ -260,10 +282,14 @@ void TaikoSessionBuilder::AddTapNote(const CompiledPatternNote &compiledNote, No
     build.collector.RegisterNote(noteId, type, compiledNote.timing);
 }
 
-void TaikoSessionBuilder::ConfigureInput(PlaySession &session, ModeInputLayout inputLayout, const PlayOptions &play)
+std::optional<std::string> TaikoSessionBuilder::ConfigureInput(PlaySession &session, ModeInputLayout inputLayout,
+                                                               const PlayOptions &play)
 {
     // Max strokes: only each column's first assigned keys play; the key overlay follows the same layout.
-    inputLayout = LimitKeysPerBinding(std::move(inputLayout), static_cast<std::size_t>(TaikoMaxStrokes(play)));
+    auto limited = LimitKeysPerBinding(std::move(inputLayout), static_cast<std::size_t>(TaikoMaxStrokes(play)));
+    if (auto *const refused = std::get_if<std::string>(&limited))
+        return std::move(*refused);
+    inputLayout = std::get<ModeInputLayout>(std::move(limited));
     auto inputMapping = InputMappingOf(inputLayout);
     session.SetInputLayout(std::move(inputLayout));
     session.SetInputMapping(std::move(inputMapping));
@@ -271,4 +297,5 @@ void TaikoSessionBuilder::ConfigureInput(PlaySession &session, ModeInputLayout i
                             Cue(DonFreeInput, "UserInputFeedback"));
     session.SetFreeInputCue(ActionValue(TaikoAction::Kat),
                             Cue(KatFreeInput, "UserInputFeedback"));
+    return std::nullopt;
 }

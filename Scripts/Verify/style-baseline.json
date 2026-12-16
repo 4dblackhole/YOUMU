@@ -122,33 +122,17 @@
  "YOUMU.Chart/Utility/RationalNumber.cpp": {
   "throw": 4
  },
- "YOUMU.Modes/Mode/ModeInputLayout.cpp": {
-  "enum-switch": 1,
-  "throw": 2
- },
- "YOUMU.Modes/Mode/PlayGameMode.cpp": {
-  "throw": 1
- },
  "YOUMU.Modes/Mode/PlayOptions.h": {
   "throw": 3
  },
  "YOUMU.Modes/Mode/Submodules/PlaySession.cpp": {
   "throw": 10
  },
- "YOUMU.Modes/Mode/Submodules/PlaySession.h": {
-  "mutable": 5
- },
  "YOUMU.Modes/Mode/Submodules/PlaySessionSeeking.cpp": {
   "throw": 1
  },
- "YOUMU.Modes/Taiko/Results/TaikoResultArchive.cpp": {
-  "throw": 2
- },
  "YOUMU.Modes/Taiko/Results/TaikoResultCollector.cpp": {
   "throw": 2
- },
- "YOUMU.Modes/Taiko/TaikoMode.cpp": {
-  "catch": 1
  },
  "YOUMU.Rhythm/Common/InternedName.cpp": {
   "static-local": 1
@@ -159,9 +143,6 @@
  "YOUMU.Rhythm/Gauge/HpLevel.h": {
   "throw": 1
  },
- "YOUMU.Rhythm/Gauge/HpNoteKinds.cpp": {
-  "enum-switch": 2
- },
  "YOUMU.Rhythm/Judgement/AccuracyRange.cpp": {
   "throw": 3
  },
@@ -169,7 +150,6 @@
   "throw": 1
  },
  "YOUMU.Rhythm/Lane/Lane.cpp": {
-  "const-cast": 1,
   "throw": 4
  },
  "YOUMU.Rhythm/Note/Submodules/DrumRollInputRule.cpp": {
@@ -178,17 +158,11 @@
  "YOUMU.Rhythm/Note/Submodules/HoldInputRule.cpp": {
   "throw": 1
  },
- "YOUMU.Rhythm/Note/Submodules/NoteAccuracyKinds.cpp": {
-  "enum-switch": 1
- },
  "YOUMU.Rhythm/Note/Submodules/NoteTypes.cpp": {
   "throw": 1
  },
  "YOUMU.Rhythm/Note/Submodules/RuleBasedNote.cpp": {
   "throw": 1
- },
- "YOUMU.Rhythm/Note/Submodules/RuleHelpers.h": {
-  "enum-switch": 1
  },
  "YOUMU.Rhythm/Note/Submodules/SequenceInputRule.cpp": {
   "throw": 1
@@ -200,7 +174,6 @@
   "throw": 1
  },
  "YOUMU.Rhythm/Scroll/ScrollGear.cpp": {
-  "const-cast": 1,
   "throw": 1
  },
  "YOUMU.Rhythm/Time/RhythmTimer.cpp": {
