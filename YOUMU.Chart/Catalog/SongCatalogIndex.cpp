@@ -1,6 +1,7 @@
 #include "Catalog/SongCatalog.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalogCacheVersion.h"
+#include "Contract/ContractFailure.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -338,9 +339,8 @@ namespace
 SongCatalog SongCatalog::MetadataIndex(
     std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes)
 {
-    if (!countNotes)
-        // style-allow(throw): every caller passes the game mode's counter; an empty one is a programming error.
-        throw std::invalid_argument("A catalog index requires a logical note counter.");
+    if (!countNotes) // Every caller passes the game mode's counter.
+        FailContract("A catalog index requires a logical note counter.");
     SongCatalog catalog(std::move(countNotes));
     catalog.metadataOnly_ = true;
     catalog.cacheFile_ = std::move(cacheFile);

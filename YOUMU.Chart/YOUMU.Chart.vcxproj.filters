@@ -41,6 +41,7 @@
     <ClInclude Include="Parsing\ChartWhitespace.h"><Filter>Parsing</Filter></ClInclude>
     <ClCompile Include="Parsing\Submodules\PatternParser.cpp"><Filter>Parsing\Submodules</Filter></ClCompile>
     <ClInclude Include="Parsing\Submodules\PatternTiming.h"><Filter>Parsing\Submodules</Filter></ClInclude>
+    <ClCompile Include="Timing\MetronomeBeats.cpp"><Filter>Timing</Filter></ClCompile>
     <ClCompile Include="Timing\MusicalTimeline.cpp"><Filter>Timing</Filter></ClCompile>
     <ClInclude Include="Timing\MusicalTimeline.h"><Filter>Timing</Filter></ClInclude>
     <ClCompile Include="Utility\RationalNumber.cpp"><Filter>Utility</Filter></ClCompile>

@@ -771,6 +771,47 @@ Version: 1
             RequireEdit(divisors.AddNote({divisor, {1, 4 * divisor}}, 1));
         Require(divisors.Pattern().notes.size() == 32, "Notes on every beat divisor up to 1/32 fit together.");
     }
+    // The checked position queries an editor uses for positions made from input: each gives the reason where the
+    // throwing form would throw, and the same answer where it would not.
+    void TestTimelineTryQueries()
+    {
+        PatternDocument pattern;
+        pattern.timing.push_back({{0, {}}, TimingDirectiveType::MeasureLength, 0, {2, 3}});
+        const auto timeline = MakeTimeline(pattern);
+        const auto refusal = [](const auto &result) {
+            const auto *error = std::get_if<EditError>(&result);
+            return error ? error->message : std::string{};
+        };
+        const auto moved = timeline.TryAddWholeNotes({0, {1, 3}}, {1, 3});
+        Require(std::get<MusicalPosition>(moved) == MusicalPosition{1, {}} &&
+                    timeline.AddWholeNotes({0, {1, 3}}, {1, 3}) == MusicalPosition{1, {}},
+                "A displacement across a 2/3 measure lands on the next measure line in both forms.");
+        Require(refusal(timeline.TryAddWholeNotes({}, {-1, 4})) == "Beat cannot be negative." &&
+                    refusal(timeline.TryPositionAtWholeNotes({-1, 2})) == "Beat cannot be negative.",
+                "A displacement before the first measure is refused.");
+        Require(refusal(timeline.TryAddWholeNotes({99'999, {}}, {1, 1})) == "Beat is beyond 100,000 measures.",
+                "A paste past the last measure is refused.");
+        Require(refusal(timeline.TryAddWholeNotes({0, {1, 4611686018427387904}}, {1, 3})) == TooFineMessage,
+                "A displacement whose fractions cannot be added exactly (1/2^62 + 1/3) is refused.");
+        Require(refusal(timeline.TryAddWholeNotes({-1, {}}, {})) ==
+                    "A musical position exceeds the supported measure range.",
+                "A position before measure 0 is refused.");
+        Require(timeline.TryWholeNotes({3, {1, 3}}) == Rational{7, 3} &&
+                    !timeline.TryWholeNotes({0, {1, 4611686018427387904}})->TryAdd({1, 3}),
+                "TryWholeNotes gives a position's whole notes exactly.");
+
+        const auto inside = timeline.TryMeasureSpan(5);
+        Require(std::get<MusicalTimeline::MeasureTimeSpan>(inside).begin == timeline.Compile({5, {}}) &&
+                    refusal(timeline.TryMeasureSpan(-1)) == "A measure exceeds the supported range.",
+                "A measure after the chart has its span; one before measure 0 is refused.");
+        // At a very slow tempo the last measures lie past the microsecond clock.
+        PatternDocument slow;
+        slow.baseBpm = 1e-6;
+        const auto slowTimeline = MakeTimeline(slow);
+        Require(std::holds_alternative<MusicalTimeline::MeasureTimeSpan>(slowTimeline.TryMeasureSpan(10)) &&
+                    refusal(slowTimeline.TryMeasureSpan(99'999)) == ClockMessage,
+                "A far measure at a slow tempo is refused where its lines leave the clock.");
+    }
     // Every chart of the catalog loads as it did before the timeline check: no line is ignored, and its timeline builds.
     void TestCatalogChartsLoseNoLines(const std::filesystem::path &songsRoot)
     {

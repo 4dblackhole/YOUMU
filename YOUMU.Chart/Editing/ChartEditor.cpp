@@ -2,6 +2,7 @@
 #include "Automation/AutomationCurves.h"
 #include "Automation/EffectCommandKinds.h"
 #include "Automation/EffectValidation.h"
+#include "Contract/ContractFailure.h"
 #include "Model/Submodules/LongNotePairing.h"
 #include "Parsing/ChartParser.h"
 
@@ -15,7 +16,6 @@
 #include <set>
 #include <span>
 #include <sstream>
-#include <stdexcept>
 #include <variant>
 #include <vector>
 #ifdef _WIN32
@@ -58,7 +58,7 @@ void Advance(std::ostream &out, std::int64_t &measure, std::int64_t destination,
          const std::vector<std::int64_t> &breaks = {})
 {
 if (destination < 0 || destination >= MaximumMeasureCount)
-    throw std::invalid_argument("A chart may contain at most 100,000 measures.");
+    FailContract("A chart may contain at most 100,000 measures.");
 while (measure < destination)
 {
     ++measure;
@@ -117,7 +117,7 @@ return std::nullopt;
 void WritePosition(std::ostream &out, MusicalPosition p)
 {
 if (p.measure < 0 || p.measure >= MaximumMeasureCount)
-    throw std::invalid_argument("An effect must use a measure in 0..99,999.");
+    FailContract("An effect must use a measure in 0..99,999.");
 out << p.measure + 1 << ", " << Fraction(p.fraction);
 }
 std::string_view EffectSection(EffectCommandType type)
@@ -139,7 +139,7 @@ if (!kind.TakesValues())
 else if (c.endPosition)
 {
     const std::string_view curve = CurveName(c.curve);
-    if (curve.empty()) throw std::invalid_argument("Area requires a registered or built-in curve.");
+    if (curve.empty()) FailContract("Area requires a registered or built-in curve.");
     out << ", From=" << Shortest{c.beginValue} << ", To=" << Shortest{c.endValue} << ", Curve=" << curve;
 }
 else out << ", Value=" << Shortest{c.endValue};
@@ -310,7 +310,7 @@ std::ranges::stable_sort(pattern_.notes, {}, &PatternNote::position);
 for (const auto &note : pattern_.notes)
 {
     if (note.sourceOrder == std::numeric_limits<std::size_t>::max())
-        throw std::overflow_error("Note ID space exhausted.");
+        FailContract("Note ID space exhausted.");
     nextNoteId_ = std::max(nextNoteId_, note.sourceOrder + 1);
 }
 std::set<std::size_t> assigned;
@@ -319,7 +319,7 @@ for (auto &source : pattern_.notes)
     if (!assigned.insert(source.sourceOrder).second)
     {
         if (nextNoteId_ == std::numeric_limits<std::size_t>::max())
-            throw std::overflow_error("Note ID space exhausted.");
+            FailContract("Note ID space exhausted.");
         source.sourceOrder = nextNoteId_++;
     }
     auto compiled = CompileNote(std::move(source));
@@ -346,7 +346,7 @@ ChartEditor::ChartEditor(const ChartEditor &source)
 {
 // The source passed these checks when it was made; its copy failing them is a programming error.
 if (const auto error = Finish())
-    throw std::logic_error("A copied chart failed the checks its source passed: " + error->message);
+    FailContract("A copied chart failed the checks its source passed: " + error->message);
 nextNoteId_ = source.nextNoteId_;
 audioSourceRevision_ = source.audioSourceRevision_;
 dirty_ = source.dirty_;
@@ -615,7 +615,7 @@ void ChartEditor::ReplaceData(PatternDocument pattern, EffectDocument effects)
 {
 auto created = TryCreate(std::move(pattern), std::move(effects), runtimeOffset_);
 if (const auto *error = std::get_if<EditError>(&created))
-    throw std::logic_error("A recorded chart state failed its checks again: " + error->message);
+    FailContract("A recorded chart state failed its checks again: " + error->message);
 PublishReplacement(std::move(std::get<ChartEditor>(created)));
 }
 
@@ -780,7 +780,7 @@ std::optional<EditError> ChartEditor::AddNote(MusicalPosition position, int keyT
 if (end && *end <= position)
     return EditError{"Long note end must follow its start."};
 if (nextNoteId_ > std::numeric_limits<std::size_t>::max() - 2)
-    throw std::overflow_error("Note ID space exhausted.");
+    FailContract("Note ID space exhausted.");
 auto compiledHead = CompileNote({position, keyType, end ? 1 : 0, {}, std::move(extra), {}, nextNoteId_});
 if (auto *error = std::get_if<EditError>(&compiledHead))
     return std::move(*error);
@@ -793,7 +793,10 @@ if (end)
         return std::move(*error);
     tail = std::move(std::get<CompiledPatternNote>(compiledTail));
 }
-const auto removed = ReplacedNoteIds(replaced);
+const auto replacedIds = ReplacedNoteIds(replaced);
+if (const auto *stale = std::get_if<EditError>(&replacedIds))
+    return *stale;
+const auto &removed = std::get<std::vector<std::size_t>>(replacedIds);
 HistoryState before, after;
 for (const auto id : removed)
     before.notes.push_back(noteTree_.at(noteKeys_.at(id)).note);
@@ -810,19 +813,20 @@ CommitHistory(history);
 return std::nullopt;
 }
 
-std::vector<std::size_t> ChartEditor::ReplacedNoteIds(std::span<const std::size_t> replaced) const
+std::variant<std::vector<std::size_t>, EditError> ChartEditor::ReplacedNoteIds(
+    std::span<const std::size_t> replaced) const
 {
 // Validate every ID before the edit starts; a long-note endpoint takes its partner along.
 std::set<std::size_t> ids;
 for (const auto id : replaced)
 {
     if (!noteKeys_.contains(id))
-        throw std::out_of_range("Replaced note no longer exists.");
+        return EditError{"Replaced note no longer exists."};
     ids.insert(id);
     if (const auto partner = longPartners_.find(id); partner != longPartners_.end())
         ids.insert(partner->second);
 }
-return {ids.begin(), ids.end()};
+return std::vector<std::size_t>(ids.begin(), ids.end());
 }
 
 void ChartEditor::EraseNote(std::size_t id) noexcept
@@ -914,7 +918,7 @@ std::optional<EditError> ChartEditor::UpdateNote(std::size_t id, PatternNote hea
 {
 const auto selected = FindNote(id);
 if (!selected)
-    throw std::out_of_range("Selected note no longer exists.");
+    return EditError{"Selected note no longer exists."};
 id = selected->head.note.sourceOrder;
 head.sourceOrder = id;
 head.source = selected->head.note.source;
@@ -930,7 +934,7 @@ if (selected->tail)
     oldTail = selected->tail->note.sourceOrder;
 const bool needsId = end && !oldTail;
 if (needsId && nextNoteId_ == std::numeric_limits<std::size_t>::max())
-    throw std::overflow_error("Note ID space exhausted.");
+    FailContract("Note ID space exhausted.");
 if (end)
 {
     auto tail = selected->tail ? selected->tail->note : PatternNote{};
