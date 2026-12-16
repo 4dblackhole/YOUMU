@@ -26,21 +26,6 @@
  "Client/Diagnostics/StressDriver.cpp": {
   "throw": 1
  },
- "Client/GameFlow/ChartLoadJob.cpp": {
-  "throw": 1
- },
- "Client/GameFlow/GameplayRetry.h": {
-  "throw": 1
- },
- "Client/GameFlow/PlaySessionLoader.h": {
-  "throw": 1
- },
- "Client/GameFlow/Submodules/GameplayPause.cpp": {
-  "throw": 2
- },
- "Client/GameFlow/Submodules/GameplaySessionFactory.cpp": {
-  "throw": 2
- },
  "Client/GameScene/MusicSelectScene/MusicSelectScene.cpp": {
   "catch": 1,
   "throw": 5
@@ -93,30 +78,6 @@
  },
  "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
   "throw": 1
- },
- "Client/GameScene/ResultScene/ResultScene.cpp": {
-  "throw": 3
- },
- "Client/GameScene/ResultScene/Submodules/ResultViewFactory.cpp": {
-  "throw": 1
- },
- "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultHero.cpp": {
-  "throw": 2
- },
- "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultPanels.cpp": {
-  "throw": 1
- },
- "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultView.cpp": {
-  "throw": 1
- },
- "Client/GameScene/YOUMULogoScene/Submodules/LogoStyle.h": {
-  "throw": 1
- },
- "Client/GameScene/YOUMULogoScene/Submodules/LogoView.cpp": {
-  "throw": 1
- },
- "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
-  "throw": 2
  },
  "Client/Records/PlayRecordStore.cpp": {
   "throw": 15

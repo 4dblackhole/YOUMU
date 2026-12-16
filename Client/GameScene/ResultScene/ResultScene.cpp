@@ -1,9 +1,10 @@
 #include "ResultScene.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiCanvas.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Submodules/ResultViewFactory.h"
-#include <stdexcept>
+#include "Contract/ContractFailure.h"
 #include "Records/PlayRecordStore.h"
 #include "Texts/Utf8Text.h"
 #include "Presentation/UiColors.h"
@@ -40,7 +41,7 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
       launchError_(visuals, skin, theme.Fonts())
 {
     if (!result_)
-        throw std::invalid_argument("Result Scene requires a play result.");
+        FailContract("Result Scene requires a play result.");
     recordPath_ = context.recordDatabase;
     if (recordPath_)
         StartRecordWrite();
@@ -61,14 +62,13 @@ void ResultScene::Initialize(const EngineServices &services)
     if (!recordPath_)
         return;
     recordStatusCanvas_ = visuals_->CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight});
-    auto *canvas = recordStatusCanvas_.Get();
-    if (!canvas) throw std::runtime_error("Failed to create the record status canvas.");
-    recordStatus_ = CreateLabel(canvas->AnchorNode(Anchor::BottomLeft), RecordStatusBounds,
+    auto &canvas = ui_node::RequireCanvas(recordStatusCanvas_);
+    recordStatus_ = CreateLabel(canvas.AnchorNode(Anchor::BottomLeft), RecordStatusBounds,
         std::wstring(texts_->Get("Records.saving")), "Result.RecordStatus");
     auto &text = *recordStatus_->GetComponent<TextVisualComponent>();
     text.SetFontSize(RecordStatusFontSize); text.SetTextColor(ui_colors::theme::Caption);
     recordStatus_->SetVisible(ShowsSavedRecord);
-    recordAlert_.emplace(*canvas, *skin_, *theme_, visuals_.Get());
+    recordAlert_.emplace(canvas, *skin_, *theme_, visuals_.Get());
 }
 void ResultScene::BeginScene()
 {
@@ -189,7 +189,7 @@ bool ResultScene::AdvanceLaunches(SceneManager &scenes, const double deltaSecond
 void ResultScene::Run(ResultCommand::Back, SceneManager &scenes)
 {
     if (!scenes.ChangeScene(LobbySceneId))
-        throw std::runtime_error("Failed to return from Result to song select.");
+        FailContract("Failed to return from Result to song select.");
 }
 bool ResultScene::Advance(Launch &launch, SceneManager &scenes, const double deltaSeconds)
 {

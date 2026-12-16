@@ -1,12 +1,12 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiCanvas.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
 #include <algorithm>
 #include <array>
-#include <stdexcept>
 
 // Title screen (UI-02), authored in logical pixels on a 1280x720 screen with a top-left origin.
 namespace logo_ui
@@ -45,17 +45,6 @@ namespace logo_ui
         return {bounds.x, parentHeight - bounds.y - bounds.height, bounds.width, bounds.height};
     }
 
-    template <typename ComponentType>
-    [[nodiscard]] inline ComponentType &RequireComponent(PhantomCore::Visual2DNode &node)
-    {
-        ComponentType *component = node.GetComponent<ComponentType>();
-        if (component == nullptr)
-        {
-            throw std::logic_error("The title menu node is missing a component.");
-        }
-        return *component;
-    }
-
     // The skin supplies the slanted bar; without it the earlier flat colours remain.
     inline void ApplyButtonSelectionStyle(PhantomCore::Visual2DNode &button, PhantomCore::ScreenVisual2DManager &visuals,
                                           const SkinSetSelection &skin, const bool selected)
@@ -76,7 +65,7 @@ namespace logo_ui
         SetSkinBaseStyle(button, style);
         // The bar image carries its own opacity; the fallback colour must not thin it again.
         BindSkinPart(button, visuals, skin, "Logo", selected ? "Menu.ButtonSelected" : "Menu.Button");
-        RequireComponent<PhantomCore::TextVisualComponent>(button).SetTextColor(selected ? ui_colors::White
+        ui_node::Require<PhantomCore::TextVisualComponent>(button).SetTextColor(selected ? ui_colors::White
                                                                                            : ui_colors::theme::Ink);
     }
 } // namespace logo_ui

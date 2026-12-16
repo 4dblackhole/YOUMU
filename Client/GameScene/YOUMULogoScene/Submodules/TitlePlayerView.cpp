@@ -50,14 +50,14 @@ namespace
         style.normal = style.hovered = style.pressed = fallback;
         style.disabled = {fallback.red, fallback.green, fallback.blue, fallback.alpha * 0.45F};
         SetSkinBaseStyle(node, style);
-        RequireComponent<SpriteVisualComponent>(node).SetCornerRadius(0.0F);
+        ui_node::Require<SpriteVisualComponent>(node).SetCornerRadius(0.0F);
         BindSkinImage(node, visuals, skin, "Logo", key);
     }
 
     void StyleLabel(Visual2DNode &node, const TextFont &font, const float size, const std::uint16_t weight,
                     const Color color, const TextAlignment alignment = TextAlignment::Leading)
     {
-        auto &text = RequireComponent<TextVisualComponent>(node);
+        auto &text = ui_node::Require<TextVisualComponent>(node);
         text.SetFont(font);
         text.SetFontSize(size);
         text.SetFontWeight(weight);
@@ -67,7 +67,7 @@ namespace
 
     void SetCaption(const UiFonts &fonts, Visual2DNode &node, const std::wstring &value)
     {
-        auto &text = RequireComponent<TextVisualComponent>(node);
+        auto &text = ui_node::Require<TextVisualComponent>(node);
         text.SetFont(fonts.Text(value));
         text.SetText(value);
     }
@@ -91,7 +91,7 @@ namespace
 
     void SetIconAlpha(Visual2DNode &icon, const Color color, const bool enabled)
     {
-        RequireComponent<SpriteVisualComponent>(icon).SetTint(
+        ui_node::Require<SpriteVisualComponent>(icon).SetTint(
             {color.red, color.green, color.blue, enabled ? color.alpha : color.alpha * DisabledIconAlpha});
     }
 } // namespace
@@ -111,11 +111,11 @@ void TitlePlayerView::Create(Visual2DNode &board)
 void TitlePlayerView::CreateArtwork(Visual2DNode &board, Nodes &nodes)
 {
     nodes.artworkBox = CreatePanel(board, {}, "YOUMU.PlayerArtworkEmpty");
-    auto &box = RequireComponent<SpriteVisualComponent>(*nodes.artworkBox);
+    auto &box = ui_node::Require<SpriteVisualComponent>(*nodes.artworkBox);
     box.SetTint(EmptyArtwork);
     box.SetCornerRadius(0.0F);
     nodes.artworkImage = CreateSprite(board, {}, {}, "YOUMU.PlayerArtwork");
-    RequireComponent<SpriteVisualComponent>(*nodes.artworkImage).SetTint(ui_colors::White);
+    ui_node::Require<SpriteVisualComponent>(*nodes.artworkImage).SetTint(ui_colors::White);
     nodes.artworkImage->SetVisible(false);
     nodes.artworkFrame = CreateSprite(board, {}, {}, "YOUMU.PlayerArtworkFrame");
     BindPart(*nodes.artworkFrame, *visuals_, *skin_, "Player.ArtFrame", ui_colors::White);
@@ -174,7 +174,7 @@ void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
         style.hovered = {1.0F, 1.0F, 1.0F, 0.6F};
         style.pressed = {1.0F, 1.0F, 1.0F, 0.85F};
         SetSkinBaseStyle(button, style);
-        RequireComponent<SpriteVisualComponent>(button).SetCornerRadius(2.0F);
+        ui_node::Require<SpriteVisualComponent>(button).SetCornerRadius(2.0F);
         return button;
     };
     nodes.stopButton = iconButton("YOUMU.PlayerStop");
@@ -183,7 +183,7 @@ void TitlePlayerView::CreateControls(Visual2DNode &board, Nodes &nodes)
                                                      (StopBounds.height - StopGlyphSize) * 0.5F,
                                             StopGlyphSize, StopGlyphSize},
                              "Icon");
-    RequireComponent<SpriteVisualComponent>(*nodes.stopIcon).SetCornerRadius(1.0F);
+    ui_node::Require<SpriteVisualComponent>(*nodes.stopIcon).SetCornerRadius(1.0F);
     nodes.nextButton = iconButton("YOUMU.PlayerNext");
     nodes.nextIcon = CreateSprite(*nodes.nextButton, {(NextBounds.width - ButtonIconSize) * 0.5F,
                                                       (NextBounds.height - ButtonIconSize) * 0.5F,
@@ -236,7 +236,7 @@ void TitlePlayerView::SetDisplay(const TitlePlayerDisplay &display)
     if (artworkChanged || songChanged || ArtworkReleased())
         ApplyArtwork(display_.song ? display_.song->artwork : std::nullopt);
     if ((playingChanged || songChanged) && nodes_)
-        RequireComponent<SpriteVisualComponent>(*nodes_->playIcon).SetImage(display_.playback.playing ? nodes_->pauseImage : nodes_->playImage);
+        ui_node::Require<SpriteVisualComponent>(*nodes_->playIcon).SetImage(display_.playback.playing ? nodes_->pauseImage : nodes_->playImage);
     ApplyProgress();
 }
 
@@ -249,14 +249,14 @@ void TitlePlayerView::ApplySong()
     SetCaption(*fonts_, *nodes_->titleLabel, enabled ? display_.song->title : std::wstring{});
     SetCaption(*fonts_, *nodes_->artistLabel, enabled ? display_.song->artist : std::wstring{});
     nodes_->musicIcon->SetVisible(enabled);
-    RequireComponent<SpriteVisualComponent>(*nodes_->musicIcon).SetTint(ui_colors::sky::Accent);
+    ui_node::Require<SpriteVisualComponent>(*nodes_->musicIcon).SetTint(ui_colors::sky::Accent);
     for (auto *node : {nodes_->playButton.Get(), nodes_->stopButton.Get(), nodes_->nextButton.Get(),
                        nodes_->seekTrack.Get()})
         node->SetEnabled(enabled);
     SetIconAlpha(*nodes_->playIcon, ui_colors::White, enabled);
     SetIconAlpha(*nodes_->stopIcon, ui_colors::theme::InkSoft, enabled);
     SetIconAlpha(*nodes_->nextIcon, ui_colors::theme::InkSoft, enabled);
-    RequireComponent<SpriteVisualComponent>(*nodes_->playIcon).SetImage(display_.playback.playing ? nodes_->pauseImage : nodes_->playImage);
+    ui_node::Require<SpriteVisualComponent>(*nodes_->playIcon).SetImage(display_.playback.playing ? nodes_->pauseImage : nodes_->playImage);
 }
 
 bool TitlePlayerView::ArtworkReleased() const noexcept
@@ -282,7 +282,7 @@ void TitlePlayerView::ApplyArtwork(const std::optional<std::filesystem::path> &p
     }
     // The player keeps one album art, so stepping through many songs here does not pile up images. The new art is
     // leased first, so a larger step of the same file may borrow the old one's texture; the old lease ends after.
-    auto &sprite = RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage);
+    auto &sprite = ui_node::Require<SpriteVisualComponent>(*nodes_->artworkImage);
     artwork_ = image ? std::move(*image) : ImageLease{};
     artworkImageSize_ = artwork_ ? DrawableImageSize(*visuals_, artwork_.Get()) : std::nullopt;
     artworkReadFit_ = artworkFit_;
@@ -315,7 +315,7 @@ void TitlePlayerView::LayoutArtworkImage()
     const Size image = *artworkImageSize_;
     const auto scale = std::max(ArtworkBounds.width / image.width, ArtworkBounds.height / image.height);
     const Float2 uvScale{ArtworkBounds.width / (image.width * scale), ArtworkBounds.height / (image.height * scale)};
-    RequireComponent<SpriteVisualComponent>(*nodes_->artworkImage).SetUvTransform(
+    ui_node::Require<SpriteVisualComponent>(*nodes_->artworkImage).SetUvTransform(
         uvScale, {(1 - uvScale.x) * .5F, (1 - uvScale.y) * .5F});
 }
 
@@ -338,7 +338,7 @@ void TitlePlayerView::ApplyProgress()
         // The fill shows the part of its image that has played, cropped from the left.
         nodes_->seekFill->SetBounds(TopLeft({left, SeekBounds.y + SeekFillTop, fillWidth, SeekFillHeight},
                                             boardHeight_));
-        RequireComponent<SpriteVisualComponent>(*nodes_->seekFill).SetUvTransform({ratio, 1.0F}, {0.0F, 0.0F});
+        ui_node::Require<SpriteVisualComponent>(*nodes_->seekFill).SetUvTransform({ratio, 1.0F}, {0.0F, 0.0F});
     }
     nodes_->seekKnob->SetVisible(hasSong && duration > 0);
     nodes_->seekKnob->SetBounds(TopLeft({left + fillWidth - SeekKnobSize.width * 0.5F, SeekBounds.y + SeekKnobTop,
@@ -352,12 +352,12 @@ void TitlePlayerView::ApplyProgress()
     if (elapsed != elapsedText_)
     {
         elapsedText_ = std::move(elapsed);
-        RequireComponent<TextVisualComponent>(*nodes_->elapsedLabel).SetText(elapsedText_);
+        ui_node::Require<TextVisualComponent>(*nodes_->elapsedLabel).SetText(elapsedText_);
     }
     if (length != lengthText_)
     {
         lengthText_ = std::move(length);
-        RequireComponent<TextVisualComponent>(*nodes_->lengthLabel).SetText(lengthText_);
+        ui_node::Require<TextVisualComponent>(*nodes_->lengthLabel).SetText(lengthText_);
     }
 }
 

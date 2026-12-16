@@ -1,6 +1,6 @@
 #include "ResultViewFactory.h"
 #include "Taiko/TaikoResultView.h"
-#include <stdexcept>
+#include "Contract/ContractFailure.h"
 using namespace PhantomCore;
 
 std::unique_ptr<IResultView> CreateResultView(const IPlayResult &result,
@@ -10,5 +10,5 @@ std::unique_ptr<IResultView> CreateResultView(const IPlayResult &result,
 {
     if (const auto *taiko = dynamic_cast<const TaikoPlayResult *>(&result))
         return std::make_unique<TaikoResultView>(*taiko, visuals, texts, skin, theme, std::move(context));
-    throw std::invalid_argument("Unsupported result mode: " + std::string(result.ModeId()));
+    FailContract("A result mode has no result view: " + std::string(result.ModeId()));
 }

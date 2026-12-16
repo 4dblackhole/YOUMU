@@ -44,12 +44,13 @@ class BuiltInAssets final
     [[nodiscard]] const std::filesystem::path &UserAssetRoot() const noexcept { return userAssetRoot_; }
     [[nodiscard]] std::filesystem::path UserSongsRoot() const;
 
-    // A file of the pack; throws when the path leaves the pack or the file is gone from the cache (which Install
-    // checked complete, so only a cache damaged during the run gets there).
+    // A file of the pack. A path that leaves the pack is a mistake in the calling code (FailContract); a file gone
+    // from the cache throws (Install checked the cache complete, so only a cache damaged during the run gets there).
     [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &relativePath) const;
     // The bytes of a file of the pack, read in place from the executable's RCDATA resource, so nothing on disk is
     // involved. The executable's image owns them and they live until the process ends, longer than this object and
-    // anything that borrows them (the fonts read from them). Throws when the pack has no such file.
+    // anything that borrows them (the fonts read from them). A name the pack lacks, or a path that leaves it, is a mistake
+    // in the calling code (FailContract).
     [[nodiscard]] std::span<const std::byte> Embedded(const std::filesystem::path &relativePath) const;
 
     // Returns a user-provided file when it exists, otherwise the matching file from the embedded Default Skin.

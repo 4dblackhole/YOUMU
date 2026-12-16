@@ -1,10 +1,10 @@
 #include "GameFlow/ChartLoadJob.h"
 
+#include "Contract/ContractFailure.h"
 #include <array>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
-#include <stdexcept>
 #include <thread>
 
 // The queue and the threads that serve it. The threads borrow this state, which the owner keeps behind a
@@ -69,7 +69,7 @@ ChartLoadWorkers::~ChartLoadWorkers()
 void ChartLoadWorkers::Enqueue(std::stop_token cancellation, std::function<void(std::stop_token)> operation)
 {
     if (!operation)
-        throw std::invalid_argument("A chart load operation is required.");
+        FailContract("A chart load operation is required.");
     {
         const std::scoped_lock lock(state_->mutex);
         state_->operations.push_back({std::move(cancellation), std::move(operation)});

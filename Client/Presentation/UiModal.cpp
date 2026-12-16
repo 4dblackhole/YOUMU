@@ -4,10 +4,10 @@
 #include "App/AssetPaths.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiKit.h"
+#include "Contract/ContractFailure.h"
 #include <ranges>
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 
 using namespace PhantomCore;
 using namespace ui_modal;
@@ -98,7 +98,7 @@ namespace ui_modal
         for (const auto &child : field.Children())
             if (auto *input = child->GetComponent<TextFieldComponent>())
                 return *input;
-        throw std::logic_error("A field box made by CreateField has its text field."); // style-allow(throw): a programming error, not user data.
+        FailContract("A field box made by CreateField has its text field.");
     }
 
     namespace
