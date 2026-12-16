@@ -4,7 +4,8 @@
 // the process at once, so the stack at the bug is what the crash dump shows.
 //
 // This folder is self-contained so that it can become a static library unchanged: it includes the standard library
-// only, and everything it declares is here. Include it from .cpp files.
+// only, and everything it declares is here. Include it from .cpp files; a header whose inline body calls FailContract may
+// include it too (a test runner then needs /IYOUMU.Diagnostics).
 #include <charconv>
 #include <cstddef>
 #include <exception>
