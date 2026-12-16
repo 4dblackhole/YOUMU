@@ -2,6 +2,7 @@
 #include "../../EditorChangeMarks.h"
 #include "../../EditorNodes.h"
 #include "Presentation/DisplayText.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <format>
 #include <utility>
@@ -13,7 +14,7 @@ namespace
 {
     std::wstring PositionCell(MusicalPosition position)
     {
-        return std::format(L"{} · {}", position.measure + 1, Wide(Fraction(position.fraction)));
+        return std::format(L"{} · {}", position.measure + 1, utf8::ToWideLossy(Fraction(position.fraction)));
     }
     std::wstring Decimal(double value)
     {
@@ -236,7 +237,7 @@ ComposeChannel::ListCells EffectChannel::ReadRow(const std::size_t row,
     {
         const auto &change = effects.hitSoundChanges[row - effects.commands.size()];
         return {PositionCell(change.position), EffectLabel(EditorHitSoundTarget{change.keyType}, choices),
-                Wide(change.soundIndex)};
+                utf8::ToWideLossy(change.soundIndex)};
     }
     const auto &command = effects.commands[row];
     const auto *const definition = FindEffectDefinition(command.Type());
@@ -288,7 +289,7 @@ void EffectChannel::AddAt(const EditorActionContext &context, const MusicalPosit
             bus = *type == EffectCommandType::BusVolume ? "HitSound" : "Music";
         const double now = AutomationValueAt(*type, bus, definition->neutral, state.Document().Timeline().Compile(position));
         const bool toggle = definition->value == EditorEffectValue::Toggle;
-        value = toggle ? (now >= .5 ? "0" : "1") : Utf8(editor_nodes::NumberText(now));
+        value = toggle ? (now >= .5 ? "0" : "1") : utf8::ToUtf8Lossy(editor_nodes::NumberText(now));
     }
     state.EditEffectForm([&](auto &form) {
         form.selection = kind;
@@ -514,25 +515,25 @@ void EffectChannel::ShowValues(EditorForm &form, const Panel &panel,
         form.SetChosen(*panel.kinds, static_cast<std::size_t>(kind - kinds.begin()));
     if (panel.bus)
         ShowBus(form, *panel.bus);
-    form.SetText(panel.start.measure, Wide(draft.startMeasure));
-    form.SetText(panel.start.beat, Wide(draft.startFraction));
+    form.SetText(panel.start.measure, utf8::ToWideLossy(draft.startMeasure));
+    form.SetText(panel.start.beat, utf8::ToWideLossy(draft.startFraction));
     if (panel.toggle)
         form.SetChosen(*panel.toggle, draft.beginValue == "1" ? 0 : 1);
     if (panel.value)
-        form.SetText(*panel.value, Wide(draft.beginValue));
+        form.SetText(*panel.value, utf8::ToWideLossy(draft.beginValue));
     if (panel.area)
         form.SetOn(*panel.area, panel.shape.area);
     if (panel.excluded)
         ShowExclude(form, panel);
     if (!panel.end)
         return;
-    form.SetText(panel.end->measure, Wide(draft.endMeasure));
-    form.SetText(panel.end->beat, Wide(draft.endFraction));
-    form.SetText(*panel.endValue, Wide(draft.endValue));
+    form.SetText(panel.end->measure, utf8::ToWideLossy(draft.endMeasure));
+    form.SetText(panel.end->beat, utf8::ToWideLossy(draft.endFraction));
+    form.SetText(*panel.endValue, utf8::ToWideLossy(draft.endValue));
     const auto curves = Curves(state_->Document().Effects());
     const auto *const named = std::get_if<NamedCurve>(&draft.curve);
     const auto current = std::ranges::find_if(curves, [&](const auto &curve) { return SameCurve(curve, draft.curve); });
-    std::wstring name = named != nullptr ? Wide(named->name) : std::wstring{};
+    std::wstring name = named != nullptr ? utf8::ToWideLossy(named->name) : std::wstring{};
     if (named == nullptr && current != curves.end())
         name = Texts().curves[static_cast<std::size_t>(current - curves.begin())];
     form.SetText(*panel.curve, name);
@@ -547,5 +548,5 @@ void EffectChannel::ShowExclude(EditorForm &form, const Panel &panel) const
         const bool on = std::ranges::find(divisions, ExcludePresets[index]) != divisions.end();
         form.SetLook(panel.presets[index], on ? looks.excludeOn : looks.toggle);
     }
-    form.SetText(*panel.excluded, Wide(state_->EffectForm().excluded));
+    form.SetText(*panel.excluded, utf8::ToWideLossy(state_->EffectForm().excluded));
 }

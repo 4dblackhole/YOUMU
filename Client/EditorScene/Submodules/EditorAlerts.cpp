@@ -1,6 +1,7 @@
 #include "EditorPatternCreation.h"
 #include "Presentation/SceneWheel.h"
 #include "EditorView.h"
+#include "Utf8/Utf8.h"
 using namespace PhantomCore;
 
 using namespace editor_ui;
@@ -109,7 +110,7 @@ bool EditorView::SaveDocument()
     if (failure->reason == Failure::InvalidMetadata)
     {
         ShowFailure(AlertKind::Error, "Editor.createFailedTitle", "MusicSelect.createDifficultyError",
-                    Wide(failure->detail));
+                    utf8::ToWideLossy(failure->detail));
         return false;
     }
     const auto key = failure->reason == Failure::ExistingFolder ? "MusicSelect.createDifficultyExists"

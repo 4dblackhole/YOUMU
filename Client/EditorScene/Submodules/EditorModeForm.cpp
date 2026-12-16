@@ -1,5 +1,6 @@
 #include "EditorModeForm.h"
 #include "EditorSupport.h"
+#include "Utf8/Utf8.h"
 #include <utility>
 
 using namespace PhantomCore;
@@ -57,7 +58,7 @@ void EditorModeForm::SetLit(const Id id, const bool lit)
 
 std::string EditorModeForm::Typed(const Id id) const
 {
-    return editor_ui::Utf8(form_->Typed(id));
+    return utf8::ToUtf8Lossy(form_->Typed(id));
 }
 
 void EditorModeForm::OnTyped(Click typed)

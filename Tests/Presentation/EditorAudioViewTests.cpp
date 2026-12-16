@@ -44,6 +44,7 @@
 #include <variant>
 #include "../TestFailureReporting.h"
 #include "../ChartFixtures.h"
+#include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
 
@@ -1112,7 +1113,7 @@ namespace
         const auto pressButton = [&](const std::wstring_view caption) {
             auto *button = NodeWithText(*inspector, "Button", caption);
             if (button == nullptr)
-                throw std::runtime_error("The Inspector has the button " + editor_ui::Utf8(std::wstring(caption)) +
+                throw std::runtime_error("The Inspector has the button " + utf8::ToUtf8Lossy(caption) +
                                          ".");
             PressNode(canvas, view, input, audio, *button);
         };
@@ -2573,18 +2574,17 @@ int main(int argc, char** argv)
         // The test song (not in Git) shares the development Songs folder with other local songs.
         const auto repo = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path();
         const auto songsRoot = repo / "Client/Assets/Songs";
-        constexpr std::u8string_view BuiltInSong = u8"Takahashi yoko - Angel Dream Handshaking";
+        constexpr std::string_view BuiltInSong = "Takahashi yoko - Angel Dream Handshaking";
         RunEditorAudioAnalysisIntegrationTests(
-            songsRoot / BuiltInSong / "Music/angel dream hand shaking.mp3",
+            songsRoot / utf8::PathFromUtf8Lossy(BuiltInSong) / "Music/angel dream hand shaking.mp3",
             repo / "YOUMU.Assets/Assets/Skins/Default Skin");
         // Default regressions use the built-in song. An arbitrary local song
         // can exceed the analysis budget in an unoptimized build.
         // An explicit filter still exercises the requested local song.
         const auto songs = SongCatalog{}.Load(songsRoot);
-        const std::u8string_view filter =
-            argc > 1 ? std::u8string_view{reinterpret_cast<const char8_t *>(argv[1])} : BuiltInSong;
+        const std::string_view filter = argc > 1 ? std::string_view{argv[1]} : BuiltInSong;
         const auto songIt = std::ranges::find_if(songs.songs, [&](const auto &item) {
-            return item.metadataPath.generic_u8string().find(filter) != std::u8string::npos;
+            return utf8::GenericPathToUtf8Lossy(item.metadataPath).find(filter) != std::string::npos;
         });
         Check(songIt != songs.songs.end() && !songIt->patterns.empty(), "Requested timing song is missing.");
         const auto &song = *songIt;

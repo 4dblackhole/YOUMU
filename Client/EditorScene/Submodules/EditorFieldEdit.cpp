@@ -1,5 +1,6 @@
 #include "EditorFieldEdit.h"
 #include "EditorSupport.h"
+#include "Utf8/Utf8.h"
 #include <utility>
 
 std::optional<std::wstring> EditorFieldEdit::Show(const std::wstring &value, const bool focused)
@@ -37,7 +38,7 @@ std::optional<std::string> EditorFieldEdit::Take()
     if (!edited_ || typed_ == shown_)
         return std::nullopt;
     edited_ = false;
-    return editor_ui::Utf8(typed_);
+    return utf8::ToUtf8Lossy(typed_);
 }
 
 const std::wstring &EditorFieldEdit::Cancel() noexcept

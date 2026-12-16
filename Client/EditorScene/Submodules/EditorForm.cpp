@@ -3,6 +3,7 @@
 #include "EditorSupport.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <utility>
 
@@ -296,7 +297,7 @@ void EditorForm::StepTyped(const int by)
             continue;
         // Like typing: the next Update reads the change, and leaving the field or Enter commits it.
         Input(*item.node)
-            .SetText(editor_ui::Wide(field->step(editor_ui::Utf8(std::wstring(Input(*item.node).Text())), by)));
+            .SetText(utf8::ToWideLossy(field->step(utf8::ToUtf8Lossy(Input(*item.node).Text()), by)));
         return;
     }
 }

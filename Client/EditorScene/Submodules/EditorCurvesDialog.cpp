@@ -2,6 +2,7 @@
 #include "Automation/InterpolationExpression.h"
 #include "EditorView.h"
 #include "Texts/EditorScene/EditorTexts.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -158,7 +159,7 @@ void EditorView::DrawCurveList(Rect dialog, float listTop)
     for (std::size_t i = 0; i < BuiltIns.size(); ++i)
         row(std::string(BuiltIns[i]), std::wstring(Editor(*texts_).curves[i]), {}, false);
     for (const auto &[name, expression] : curves_->table)
-        row(name, Wide(name), {}, !ValidName(name) || Validate(expression).has_value());
+        row(name, utf8::ToWideLossy(name), {}, !ValidName(name) || Validate(expression).has_value());
     Button({dialog.x + 24, y + 6, 84, 30}, std::wstring(texts_->Get("Editor.add")), [](const EditorActionContext &context) {
         auto &curves = *context.view.curves_;
         std::string name = "Curve";
@@ -185,10 +186,10 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
     if (choice.editable)
     {
         // A rename takes effect on Enter or leaving the field; the expression is checked as it is typed.
-        InputField(nameField, std::wstring(texts_->Get("Editor.curveName")), Wide(curves_->selected),
+        InputField(nameField, std::wstring(texts_->Get("Editor.curveName")), utf8::ToWideLossy(curves_->selected),
                    [](const EditorActionContext &context, const std::string &typed) { return context.view.RenameCurve(typed); });
         InputField(
-            expressionField, std::wstring(texts_->Get("Editor.curveExpression")), Wide(choice.expression),
+            expressionField, std::wstring(texts_->Get("Editor.curveExpression")), utf8::ToWideLossy(choice.expression),
             [](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
             {
                 auto &curves = *context.view.curves_;
@@ -206,8 +207,8 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
     }
     else
     {
-        readOnlyField(nameField, std::wstring(texts_->Get("Editor.curveName")), Wide(curves_->selected));
-        readOnlyField(expressionField, std::wstring(texts_->Get("Editor.curveExpression")), Wide(choice.expression));
+        readOnlyField(nameField, std::wstring(texts_->Get("Editor.curveName")), utf8::ToWideLossy(curves_->selected));
+        readOnlyField(expressionField, std::wstring(texts_->Get("Editor.curveExpression")), utf8::ToWideLossy(choice.expression));
     }
     top += 118;
     if (choice.builtIn)
@@ -215,7 +216,7 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
     const auto problem = Validate(choice.expression);
     const bool nameOk = ValidName(curves_->selected);
     std::wstring status = !nameOk     ? std::wstring(texts_->Get("Editor.curveNameError"))
-                          : problem   ? Wide(problem->message)
+                          : problem   ? utf8::ToWideLossy(problem->message)
                                       : std::wstring(texts_->Get("Editor.curveValid"));
     if (problem && problem->position)
         status += texts_->Format("Editor.curvePositionFormat", *problem->position + 1);
@@ -224,7 +225,7 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
     float x = left;
     for (const std::string_view chip : {"u", "From", "To", "+", "-", "*", "/", "^", "(", ")", "Bezier(u, 0.25, 0.1, 0.25, 1)"})
     {
-        const std::wstring caption = chip.size() > 6 ? L"Bezier" : Wide(std::string(chip));
+        const std::wstring caption = chip.size() > 6 ? L"Bezier" : utf8::ToWideLossy(std::string(chip));
         const float w = std::max(26.0F, EstimateTextWidth(caption, 12) + 14);
         Button({x, top + 22, w, 26}, caption, [chip](const EditorActionContext &context) {
             auto &curves = *context.view.curves_;
