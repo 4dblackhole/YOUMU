@@ -1,4 +1,6 @@
 #pragma once
+// Here, not in a .cpp as ContractFailure.h asks: the checks below are inline in this header-only type.
+#include "Contract/ContractFailure.h"
 #include "Gauge/HpGaugeKind.h"
 #include "Judgement/JudgeLevel.h"
 #include "Mode/ModeOptions.h"
@@ -69,10 +71,12 @@ struct PlayOptions
             return "Invalid play options: unknown HP gauge.";
         return std::nullopt;
     }
+    // For options a caller already checked with Problem (the play setup, a stored record); one it did not check is a
+    // bug.
     void Validate() const
     {
         if (auto problem = Problem())
-            throw std::invalid_argument(*problem);
+            FailContract(*problem);
     }
     // The Accelerate multiplier for a chart. A target BPM is divided by the chart's base BPM and kept within
     // 0.5..2x, the range a multiplier may take.
@@ -81,15 +85,19 @@ struct PlayOptions
         Validate();
         if (accelerateUnit != ScrollUnit::Bpm)
             return accelerate;
+        // A target BPM is at least 1 (the panel's range) and a base BPM is positive and finite (the parser), so the
+        // ratio is too.
         const double ratio = accelerate / baseBpm;
         if (!std::isfinite(ratio) || ratio <= 0)
-            throw std::invalid_argument("Accelerate BPM cannot be represented for this chart.");
+            FailContract("Accelerate BPM cannot be represented for this chart.");
         return std::clamp(ratio, MinimumAccelerate, MaximumAccelerate);
     }
     double ScrollMultiplier(double baseBpm) const
     {
         Validate();
         const double value = scrollUnit == ScrollUnit::Bpm ? scrollSpeed / baseBpm : scrollSpeed;
+        // style-allow(throw): a chart's extreme base BPM reaches it (BPM 1e-306 with a BPM scroll speed); the session
+        // build reports it as the chart's load error (TaikoMode::CreateSession).
         if (!std::isfinite(value) || value <= 0)
             throw std::invalid_argument("Scroll speed cannot be represented for this chart.");
         return value;

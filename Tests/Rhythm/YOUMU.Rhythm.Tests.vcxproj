@@ -39,6 +39,7 @@
     <ClCompile Include="Submodules\SongFavoritesTests.cpp" />
     <ClCompile Include="Submodules\ContractFailureTests.cpp" />
     <ClCompile Include="Submodules\ContractFailureReport.cpp" />
+    <ClCompile Include="Submodules\ContractCases.cpp" />
     <ClCompile Include="Submodules\JsonReaderTests.cpp" />
     <ClCompile Include="Submodules\SongDeletionTests.cpp" />
     <ClCompile Include="Submodules\SongCatalogTests.cpp" />
@@ -48,6 +49,7 @@
     <ClInclude Include="Submodules\TestCases.h" />
     <ClInclude Include="Submodules\AllNotesReplay.h" />
     <ClInclude Include="Submodules\TestSupport.h" />
+    <ClInclude Include="Submodules\ContractCases.h" />
   </ItemGroup>
   <ItemGroup><ClCompile Include="Submodules\YmeEffectsTests.cpp" /></ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

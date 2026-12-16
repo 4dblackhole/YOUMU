@@ -1,4 +1,5 @@
 #include "Judgement/AccuracyRange.h"
+#include "Contract/ContractFailure.h"
 #include "Judgement/AccuracyScore.h"
 
 #include <algorithm>
@@ -30,15 +31,15 @@ AccuracyRange::AccuracyRange(std::string id, const JudgeLevel level, std::array<
 {
 if (id_.empty())
 {
-    throw std::invalid_argument("A judgement profile ID cannot be empty.");
+    FailContract("A judgement profile ID cannot be empty.");
 }
 if (extraHalfWindow_ < RhythmDuration::zero())
-    throw std::invalid_argument("AccuracyRange padding cannot be negative.");
+    FailContract("AccuracyRange padding cannot be negative.");
 for (std::size_t index = 1; index < level50Bands_.size(); ++index)
 {
     if (level50Bands_[index].halfWindow <= level50Bands_[index - 1].halfWindow)
     {
-        throw std::invalid_argument("Judgement windows must be strictly increasing.");
+        FailContract("Judgement windows must be strictly increasing.");
     }
 }
 RebuildScaledBands();

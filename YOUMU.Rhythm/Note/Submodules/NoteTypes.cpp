@@ -1,4 +1,5 @@
 #include "Note/Submodules/NoteTypes.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/NoteAccuracyKinds.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
@@ -34,7 +35,7 @@ HitScoreRates::HitScoreRates(const std::span<const double> rates)
 void HitScoreRates::Resize(const std::size_t count)
 {
     if (count > MaximumHits)
-        throw std::invalid_argument("A note takes at most eight timing hits.");
+        FailContract("A note takes at most eight timing hits.");
     if (count > count_)
         std::fill(rates_.begin() + static_cast<std::ptrdiff_t>(count_),
                   rates_.begin() + static_cast<std::ptrdiff_t>(count), 0.0);

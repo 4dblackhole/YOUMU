@@ -1,4 +1,5 @@
 #include "Note/Submodules/DrumRollInputRule.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <stdexcept>
@@ -12,7 +13,7 @@ DrumRollInputRule::DrumRollInputRule(std::vector<NoteAction> acceptedActions,
 {
     if (acceptedActions_.empty())
     {
-        throw std::invalid_argument("A drum-roll rule needs at least one input action.");
+        FailContract("A drum-roll rule needs at least one input action.");
     }
 }
 
