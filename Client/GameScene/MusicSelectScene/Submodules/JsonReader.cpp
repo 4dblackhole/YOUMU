@@ -1,4 +1,5 @@
 #include "JsonReader.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <charconv>
 #include <cmath>
@@ -35,15 +36,6 @@ namespace
         out.push_back(static_cast<char>((groups == 1 ? 0xC0U : groups == 2 ? 0xE0U : 0xF0U) | (code >> (groups * 6))));
         for (unsigned n = groups; n > 0; --n)
             out.push_back(static_cast<char>(0x80U | ((code >> ((n - 1) * 6)) & 0x3FU)));
-    }
-    bool IsUtf8(const std::string &text) noexcept
-    {
-        if (text.empty())
-            return true;
-        if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
-            return false;
-        return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), nullptr,
-                                   0) != 0;
     }
     bool IsDigit(const char value) noexcept
     {
@@ -119,7 +111,7 @@ std::string JsonReader::String()
         input_.remove_prefix(1);
         if (value == '"')
         {
-            if (!IsUtf8(out))
+            if (!utf8::IsValid(out))
                 Fail();
             return failed_ ? std::string{} : out;
         }

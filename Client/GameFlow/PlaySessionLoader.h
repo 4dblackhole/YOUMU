@@ -8,6 +8,7 @@
 #include "Parsing/LoadCancellation.h"
 #include "PhantomCore.h"
 #include "Contract/ContractFailure.h"
+#include "Utf8/Utf8.h"
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -88,7 +89,7 @@ class PlaySessionLoader final
             return std::string("The mode cannot play this chart itself.");
         // A chart nobody can play to the full still plays; the log says which one.
         if (!IsPerfectPlay(launch->result->Summary()))
-            game_log::Write("auto play: not every note can be hit in " + game_log::ToUtf8(request.patternPath.wstring()));
+            game_log::Write("auto play: not every note can be hit in " + utf8::PathToUtf8Lossy(request.patternPath));
         return PreparedPlay{std::move(*launch)};
     }
     // A session of the chart that can enter play, or why there is none; nothing when the load was cancelled.

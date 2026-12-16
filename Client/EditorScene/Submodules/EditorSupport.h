@@ -4,6 +4,7 @@
 #include "PhantomCore.h"
 #include "Presentation/UiColors.h"
 #include "Texts/EditorScene/EditorTexts.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <cmath>
 #include <stdexcept>
@@ -14,23 +15,14 @@ namespace editor_ui
     constexpr auto Background = ui_colors::editor::Background, Paper = ui_colors::editor::Paper;
     constexpr auto Ink = ui_colors::editor::Ink, Blue = ui_colors::editor::Accent, Pale = ui_colors::editor::Pale;
     constexpr auto White = ui_colors::White;
+    // The text of a UTF-8 string; empty when it is not valid UTF-8.
     inline std::wstring Wide(const std::string &s)
     {
-        const int n =
-            MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), static_cast<int>(s.size()), nullptr, 0);
-        std::wstring w(static_cast<std::size_t>(n), L'\0');
-        if (n)
-            MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
-        return w;
+        return utf8::ToWide(s).value_or(std::wstring{});
     }
     inline std::string Utf8(const std::wstring &w)
     {
-        const int n =
-            WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
-        std::string s(static_cast<std::size_t>(n), '\0');
-        if (n)
-            WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
-        return s;
+        return utf8::ToUtf8Lossy(w);
     }
 
     // The engine lays text out on one line without reporting its width before

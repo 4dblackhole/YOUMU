@@ -3,6 +3,7 @@
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestSupport.h"
 #include "../../ChartFixtures.h"
+#include "Utf8/Utf8.h"
 #include <chrono>
 #include <iostream>
 
@@ -822,8 +823,7 @@ Version: 1
             if (entry.path().extension() != ".ymp")
                 continue;
             const auto parsed = parser.ParsePatternFile(entry.path());
-            const auto name = entry.path().filename().u8string();
-            const std::string label(reinterpret_cast<const char *>(name.data()), name.size());
+            const std::string label = utf8::PathToUtf8Lossy(entry.path().filename());
             const bool ignored = std::ranges::any_of(parsed.diagnostics, [](const Diagnostic &diagnostic) {
                 return diagnostic.message.ends_with(" The line was ignored.");
             });

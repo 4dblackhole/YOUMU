@@ -5,6 +5,7 @@
 #include "Contract/ContractFailure.h"
 #include "Model/Submodules/LongNotePairing.h"
 #include "Parsing/ChartParser.h"
+#include "Utf8/Utf8.h"
 
 #include <algorithm>
 #include <array>
@@ -46,12 +47,6 @@ std::ostream &operator<<(std::ostream &out, const Shortest number)
 std::string Fraction(const Rational &value)
 {
 return std::to_string(value.Numerator()) + "/" + std::to_string(value.Denominator());
-}
-
-std::string Utf8(const std::filesystem::path &path)
-{
-const auto value = path.generic_u8string();
-return {reinterpret_cast<const char *>(value.data()), value.size()};
 }
 
 void Advance(std::ostream &out, std::int64_t &measure, std::int64_t destination,
@@ -1020,8 +1015,8 @@ std::string ChartEditor::WritePattern(const PatternDocument &pattern)
 std::ostringstream out;
 out.imbue(std::locale::classic());
 out << "Version: " << pattern.version << "\n[Metadata]\n"
-    << "Effect file: " << Utf8(pattern.effectFile) << '\n'
-    << "BG: " << Utf8(pattern.backgroundFile) << '\n'
+    << "Effect file: " << utf8::GenericPathToUtf8Lossy(pattern.effectFile) << '\n'
+    << "BG: " << utf8::GenericPathToUtf8Lossy(pattern.backgroundFile) << '\n'
     << "offset: " << Shortest{pattern.backgroundOffsetX} << ", " << Shortest{pattern.backgroundOffsetY} << '\n'
     // A romanized line stands right below the text it romanizes, written even when empty so it can be filled in.
     << "Pattern Name: " << pattern.name << '\n'
@@ -1082,7 +1077,7 @@ out.imbue(std::locale::classic());
 out << "Version: " << effects.version << "\n[Interpolation]\n";
 for (const auto &[name, expression] : effects.interpolations) out << name << ": " << expression << '\n';
 out << "[HitSounds]\n";
-for (const auto &[index, path] : effects.hitSounds) out << index << ": " << Utf8(path) << '\n';
+for (const auto &[index, path] : effects.hitSounds) out << index << ": " << utf8::GenericPathToUtf8Lossy(path) << '\n';
 auto commands = effects.commands;
 std::ranges::stable_sort(commands, {}, &EffectCommand::position);
 for (const auto group : {"Speed", "Sounds", "Zone"})

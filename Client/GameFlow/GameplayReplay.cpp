@@ -2,6 +2,7 @@
 #include "GameLog/GameLog.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Contract/ContractFailure.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <array>
 #include <stdexcept>
@@ -73,7 +74,7 @@ IResultLaunch::Progress GameplayReplay::Advance(SceneManager &scenes, std::uniqu
     {
         record_ = std::move(finished->record);
         const auto key = std::ranges::find(ProblemKeys, *problem, &std::pair<ReplayProblem, const char *>::first);
-        return {Progress::State::Failed, game_log::ToUtf8(texts_->Get(key->second))};
+        return {Progress::State::Failed, utf8::ToUtf8Lossy(texts_->Get(key->second))};
     }
     store_.SetReplay({std::get<OpenedReplay>(std::move(*finished->replay)), "Replay.tag", std::move(result),
                       std::move(finished->record), true});

@@ -20,7 +20,7 @@ try {
         $exe = Join-Path $testRoot ('GraphicsSwitchesTests-' + $variant.Name + '.exe')
         # GraphicsSwitches.cpp is compiled here from source, so the definition under test is the one it sees.
         & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE `
-            "/DYOUMU_GRAPHICS_SWITCHES=$($variant.Value)" /IClient /IYOUMU.Diagnostics /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm /IYOUMU.Assets/Public `
+            "/DYOUMU_GRAPHICS_SWITCHES=$($variant.Value)" /IClient /IYOUMU.Diagnostics /IYOUMU.Text /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm /IYOUMU.Assets/Public `
             /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/GraphicsSwitchesTests.cpp Client/Diagnostics/GraphicsSwitches.cpp `
             @clientObjects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
             "/Fo$objects/" "/Fe$exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" `

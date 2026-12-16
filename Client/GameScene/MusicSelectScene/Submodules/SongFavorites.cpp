@@ -2,6 +2,7 @@
 #include "SongFavoritesJson.h"
 #include "App/FileAccess.h"
 #include "Catalog/ChartHash.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -78,17 +79,6 @@ namespace
             return "Cannot replace a collection file.";
         removal.Keep();
         return std::nullopt;
-    }
-
-    std::wstring WidePath(const std::string &utf8)
-    {
-        if (utf8.empty() || utf8.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) return {};
-        const auto size = static_cast<int>(utf8.size());
-        const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), size, nullptr, 0);
-        if (count == 0) return {};
-        std::wstring result(static_cast<std::size_t>(count), L'\0');
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8.data(), size, result.data(), count)) return {};
-        return result;
     }
 
     // Collections are listed by name, letter case aside and numbers by value ("Folder 2" before "Folder 10").
@@ -245,7 +235,7 @@ std::wstring SongFavorites::CollectionFileStem(std::wstring_view name)
 std::variant<SongFavoriteFolder, std::string> SongFavorites::ReadCollectionFile(const std::filesystem::path &path)
 {
     const auto source = ReadWholeFile(path);
-    if (!source) return "Cannot open " + Utf8Text(path.filename().wstring()) + ".";
+    if (!source) return "Cannot open " + utf8::PathToUtf8Lossy(path.filename()) + ".";
     auto collection = ReadSongCollectionJson(*source);
     if (!collection) return std::string(InvalidCollectionFile);
     return std::move(*collection);
@@ -393,14 +383,14 @@ std::optional<std::string> SongFavorites::WriteChanges(const std::filesystem::pa
     std::ranges::sort(candidate.folders, NameBefore);
     values_ = candidate;
     files_ = std::move(next);
-    if (!stale.empty()) return "Cannot remove the old collection files: " + Utf8Text(stale);
+    if (!stale.empty()) return "Cannot remove the old collection files: " + utf8::ToUtf8Lossy(stale);
     return std::nullopt;
 }
 
 std::optional<std::string> SongFavorites::MoveLegacyFile(const std::filesystem::path &legacyFile)
 {
     const auto source = ReadWholeFile(legacyFile);
-    if (!source) return "Cannot open " + Utf8Text(legacyFile.filename().wstring()) + ".";
+    if (!source) return "Cannot open " + utf8::PathToUtf8Lossy(legacyFile.filename()) + ".";
     const auto folders = ReadLegacyFavoritesJson(*source);
     if (!folders) return std::string(InvalidCollectionFile);
     auto candidate = values_;
@@ -410,7 +400,7 @@ std::optional<std::string> SongFavorites::MoveLegacyFile(const std::filesystem::
         for (const auto &key : legacy.patternPaths)
         {
             // A chart that is gone has no hash; favorites.v1.json still lists it.
-            const auto chart = WidePath(key);
+            const auto chart = utf8::ToWide(key).value_or(std::wstring{});
             std::error_code unreadable;
             if (!std::filesystem::exists(chart, unreadable))
                 continue;
@@ -454,7 +444,7 @@ std::optional<std::string> SongFavorites::Load()
     unreadable_ = std::move(scan.unreadable);
     loadWarning_.reset();
     if (!scan.skipped.empty())
-        loadWarning_ = "Skipped unreadable collection files: " + Utf8Text(scan.skipped);
+        loadWarning_ = "Skipped unreadable collection files: " + utf8::ToUtf8Lossy(scan.skipped);
     // A favorites.json that cannot even be looked at is tried again next time, like one that did not move.
     std::error_code unknown;
     if (!legacyFile_ || !std::filesystem::exists(*legacyFile_, unknown))

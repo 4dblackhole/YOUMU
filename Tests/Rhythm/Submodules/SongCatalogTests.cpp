@@ -10,6 +10,7 @@
 #include <iostream>
 #include <map>
 #include "../../ChartFixtures.h"
+#include "Utf8/Utf8.h"
 
 namespace tests
 {
@@ -118,8 +119,7 @@ namespace tests
             {
                 if (diagnostic.severity == DiagnosticSeverity::Error)
                 {
-                    const auto file = diagnostic.location.file.u8string();
-                    std::cerr << std::string(reinterpret_cast<const char *>(file.data()), file.size()) << ':'
+                    std::cerr << utf8::PathToUtf8Lossy(diagnostic.location.file) << ':'
                               << diagnostic.location.line << ": " << diagnostic.message << '\n';
                 }
             }

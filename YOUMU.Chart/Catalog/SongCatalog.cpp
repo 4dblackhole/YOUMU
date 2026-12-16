@@ -4,6 +4,7 @@
 #include "Catalog/SongLayout.h"
 #include "Parsing/ChartParser.h"
 #include "Timing/MusicalTimeline.h"
+#include "Utf8/Utf8.h"
 
 #include <algorithm>
 #include <cctype>
@@ -38,10 +39,7 @@ namespace
     [[nodiscard]] std::string PathKey(
         const std::filesystem::path& path)
     {
-        const std::u8string utf8 = path.lexically_normal().generic_u8string();
-        std::string key(
-            reinterpret_cast<const char*>(utf8.data()),
-            utf8.size());
+        std::string key = utf8::GenericPathToUtf8Lossy(path.lexically_normal());
         std::ranges::transform(
             key,
             key.begin(),

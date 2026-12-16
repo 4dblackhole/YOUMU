@@ -23,9 +23,7 @@ namespace
     // SQLite reports UTF-8; standard library errors may use the system code page.
     std::wstring DecodeError(const std::string &text)
     {
-        if (auto wide = utf8_text::ToWide(text))
-            return std::move(*wide);
-        return utf8_text::ToWide(text, CP_ACP).value_or(L"?");
+        return utf8_text::ToDisplay(text);
     }
 } // namespace
 

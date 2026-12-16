@@ -2,6 +2,7 @@
 #include "App/FileAccess.h"
 #include "YOUMUAssets.h"
 #include "Mode/PlayGameModeFactory.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 
 #include <Windows.h>
@@ -51,32 +52,6 @@ namespace
     constexpr const char *InvalidUtf8 = "Option.ini contains invalid UTF-8.";
     constexpr const char *InvalidUnicode = "The option value is invalid Unicode.";
     constexpr const char *InvalidInteger = "The option must be an integer within its valid range.";
-
-    // Empty for text that is not valid UTF-8.
-    std::optional<std::wstring> DecodeUtf8(const std::string_view value)
-    {
-        if (value.empty()) return std::wstring{};
-        const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
-            value.data(), static_cast<int>(value.size()), nullptr, 0);
-        if (length <= 0) return std::nullopt;
-        std::wstring result(static_cast<std::size_t>(length), L'\0');
-        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
-            static_cast<int>(value.size()), result.data(), length);
-        return result;
-    }
-
-    // Empty for text that is not valid Unicode.
-    std::optional<std::string> EncodeUtf8(const std::wstring &value)
-    {
-        if (value.empty()) return std::string{};
-        const int length = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
-            value.data(), static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
-        if (length <= 0) return std::nullopt;
-        std::string result(static_cast<std::size_t>(length), '\0');
-        WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(),
-            static_cast<int>(value.size()), result.data(), length, nullptr, nullptr);
-        return result;
-    }
 
     // An option's values and their names in Option.ini.
     template <class Value, std::size_t Count> using NameTable = std::array<std::pair<Value, std::string_view>, Count>;
@@ -382,10 +357,10 @@ namespace
             DriverIndexOf(values.audioDriver).value_or(0) >= 0 && IsSingleLine(DriverNameOf(values.audioDriver));
         if (!validMiddleware || !validDriver)
             return "Invalid audio option.";
-        const auto skin = EncodeUtf8(values.skinSet);
+        const auto skin = utf8::ToUtf8(values.skinSet);
         if (!skin)
             return InvalidUnicode;
-        const auto songsPath = EncodeUtf8(values.songsPath.wstring());
+        const auto songsPath = utf8::ToUtf8(values.songsPath.native());
         if (!songsPath)
             return InvalidUnicode;
         if (!IsSingleLine(*songsPath))
@@ -543,7 +518,7 @@ namespace
     // Sets target from UTF-8 text; target keeps its value when the text is not UTF-8.
     template <class Text> [[nodiscard]] Problem ReadText(Text &target, const std::string_view value)
     {
-        auto text = DecodeUtf8(value);
+        auto text = utf8::ToWide(value);
         if (!text)
             return InvalidUtf8;
         target = Text(std::move(*text));
@@ -921,8 +896,8 @@ std::optional<std::string> OptionSettings::Save(const OptionValues &values)
     OptionValues candidate = values;
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     file << "[General]\r\nLanguage=" << LanguageCode(values.language)
-         << "\r\nSkinSet=" << EncodeUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
-         << "\r\nSongsPath=" << EncodeUtf8(values.songsPath.wstring()).value()
+         << "\r\nSkinSet=" << utf8::ToUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
+         << "\r\nSongsPath=" << utf8::ToUtf8(values.songsPath.native()).value()
          << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
          << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
          << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")

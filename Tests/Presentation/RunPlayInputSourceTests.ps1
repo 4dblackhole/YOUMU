@@ -6,7 +6,7 @@ $objects = Get-ClientObjects $Configuration @('Pch', 'KeyboardInputSource')
 $libraries = @('Rhythm', 'Chart', 'Modes') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $directory = "build/obj/PlayInputSourceTests/$Configuration"
 New-Item -ItemType Directory -Force $directory | Out-Null
-& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes `
+& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Text /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/PlayInputSourceTests.cpp @objects @libraries `
     "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$directory/" `
     "/Febin/x64/$Configuration/PlayInputSourceTests.exe" /link /OPT:NOICF /OPT:NOREF `

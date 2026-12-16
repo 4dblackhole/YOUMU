@@ -1,4 +1,5 @@
 #include "AssetPack.h"
+#include "Utf8/Utf8.h"
 
 #include <Windows.h>
 
@@ -63,21 +64,6 @@ namespace
                           { return static_cast<unsigned char>(expected) == std::to_integer<unsigned char>(actual); });
     }
 
-    // Nothing when the text is not valid UTF-8.
-    [[nodiscard]] std::optional<std::wstring> Utf8ToWide(const std::string_view value)
-    {
-        if (value.empty())
-            return std::wstring{};
-        const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
-                                               static_cast<int>(value.size()), nullptr, 0);
-        if (length <= 0)
-            return std::nullopt;
-        std::wstring result(static_cast<std::size_t>(length), L'\0');
-        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
-                            result.data(), length);
-        return result;
-    }
-
     // One entry after the header; the failure says why the pack is damaged here.
     [[nodiscard]] AssetResult<AssetPackEntry> ReadEntry(ByteReader &reader, const std::size_t packSize)
     {
@@ -88,7 +74,7 @@ namespace
         const std::optional<std::string_view> utf8Path = reader.ReadText(*pathSize);
         if (*pathSize == 0 || *pathSize > MaximumPathBytes || !utf8Path)
             return Result::Failure("The built-in asset pack path is invalid.");
-        std::optional<std::wstring> widePath = Utf8ToWide(*utf8Path);
+        std::optional<std::wstring> widePath = utf8::ToWide(*utf8Path);
         if (!widePath)
             return Result::Failure("The built-in asset pack contains an invalid UTF-8 path.");
         AssetPackEntry entry;

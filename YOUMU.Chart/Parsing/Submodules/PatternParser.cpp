@@ -149,10 +149,10 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
         }
     }
     else if (key == "Effect file")
-        result.document.effectFile = PathFromUtf8(value);
+        result.document.effectFile = utf8::PathFromUtf8Lossy(value);
     else if (key == "BG")
     {
-        const auto path = PathFromUtf8(value).lexically_normal();
+        const auto path = utf8::PathFromUtf8Lossy(value).lexically_normal();
         if (path.has_root_path() || std::ranges::find(path, std::filesystem::path{".."}) != path.end())
             AddDiagnostic(result.diagnostics, sourcePath, lineNumber, "BG must be relative to the song folder's BG folder.");
         else

@@ -1,6 +1,7 @@
 #include "SongFavoritesJson.h"
 #include "Catalog/ChartHash.h"
 #include "JsonReader.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <limits>
 #include <set>
@@ -11,30 +12,6 @@ namespace
     constexpr std::string_view ByteOrderMark = "\xEF\xBB\xBF";
     constexpr std::uint64_t FormatVersion = 1;
 
-    std::optional<std::wstring> Wide(const std::string_view text)
-    {
-        if (text.empty()) return std::wstring{};
-        if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) return std::nullopt;
-        const auto size = static_cast<int>(text.size());
-        const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), size, nullptr, 0);
-        if (count == 0) return std::nullopt;
-        std::wstring result(static_cast<std::size_t>(count), L'\0');
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), size, result.data(), count)) return std::nullopt;
-        return result;
-    }
-    // Strict: a lone surrogate cannot be written.
-    std::optional<std::string> Utf8(const std::wstring_view text)
-    {
-        if (text.empty()) return std::string{};
-        if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) return std::nullopt;
-        const auto size = static_cast<int>(text.size());
-        const int count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), size, nullptr, 0, nullptr, nullptr);
-        if (count == 0) return std::nullopt;
-        std::string result(static_cast<std::size_t>(count), '\0');
-        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), size, result.data(), count, nullptr, nullptr))
-            return std::nullopt;
-        return result;
-    }
     // The chart hash in lowercase, or nothing when the text is not one.
     std::optional<std::string> LowerHash(const std::string_view text)
     {
@@ -55,7 +32,7 @@ namespace
     }
     std::wstring WideString(JsonReader &in)
     {
-        auto text = Wide(in.String());
+        auto text = utf8::ToWide(in.String());
         if (!text) in.Fail();
         return text ? std::move(*text) : std::wstring{};
     }
@@ -112,12 +89,12 @@ bool IsValidSongCollection(const SongFavoriteFolder &collection)
 {
     const auto checked = SongFavoritesValues::CheckFolderName(collection.name);
     const auto *name = std::get_if<std::wstring>(&checked);
-    if (!name || *name != collection.name || !Utf8(collection.name)) return false;
+    if (!name || *name != collection.name || !utf8::ToUtf8(collection.name)) return false;
     for (const auto &[hash, label] : collection.charts)
     {
         if (LowerHash(hash) != hash) return false;
         for (const auto *text : {&label.title, &label.artist, &label.pattern})
-            if (!Utf8(*text)) return false;
+            if (!utf8::ToUtf8(*text)) return false;
     }
     return true;
 }
@@ -169,7 +146,7 @@ std::optional<std::string> WriteSongCollectionJson(const SongFavoriteFolder &col
 {
     if (!IsValidSongCollection(collection)) return std::nullopt;
     // Every text converts: the collection is valid.
-    const auto quoted = [](const std::wstring &text) { return Quote(Utf8(text).value_or(std::string{})); };
+    const auto quoted = [](const std::wstring &text) { return Quote(utf8::ToUtf8(text).value_or(std::string{})); };
     std::string result = "{\n  \"format\": " + Quote(CollectionFormat) + ",\n  \"version\": 1,\n  \"name\": " +
                          quoted(collection.name) + ",\n  \"charts\": [";
     bool first = true;

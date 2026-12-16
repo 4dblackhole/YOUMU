@@ -6,6 +6,7 @@
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiFormLooks.h"
 #include "Texts/Options/OptionTexts.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -208,13 +209,7 @@ namespace options_ui
 
     inline std::wstring WideText(const std::string &value)
     {
-        if (value.empty())
-            return {};
-        const int length =
-            MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), nullptr, 0);
-        std::wstring result(static_cast<std::size_t>(length), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), result.data(), length);
-        return result;
+        return utf8::ToWideLossy(value);
     }
 
     // The caption of each AudioOutputBackend, in the enum's order.

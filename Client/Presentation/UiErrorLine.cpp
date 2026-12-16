@@ -4,6 +4,7 @@
 #include "App/AssetPaths.h"
 #include "UiColors.h"
 #include "UiFonts.h"
+#include "Presentation/UiCanvas.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -78,7 +79,7 @@ void UiErrorLine::Present(const ScreenErrorText &text, const std::uint32_t width
 
 void UiErrorLine::Build()
 {
-    handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    handle_ = visuals_->CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto &root = ui_node::RequireCanvas(handle_).CreateNode(Anchor::Center, "Hud.ErrorLine");
     plate_ = CreatePanel(root, {}, "Hud.Error");
     Paint(*plate_, PlateColour);

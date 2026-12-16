@@ -3,6 +3,7 @@
 #include "App/AssetPaths.h"
 #include "GameLog/GameLog.h"
 #include "Presentation/ModePresentation.h"
+#include "Utf8/Utf8.h"
 
 #include <algorithm>
 #include <exception>
@@ -109,8 +110,8 @@ void GameplayAudioSession::PlayWithoutMusic(std::string reason)
     musicRegistered_ = false;
     if (!musicWarning_)
     {
-        const std::wstring file = musicPath_ ? musicPath_->filename().wstring() : std::wstring{};
-        musicWarning_ = game_log::ToUtf8(file) + ": " + std::move(reason);
+        const std::string file = musicPath_ ? utf8::PathToUtf8Lossy(musicPath_->filename()) : std::string{};
+        musicWarning_ = file + ": " + std::move(reason);
     }
 }
 
