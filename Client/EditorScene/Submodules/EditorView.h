@@ -158,6 +158,12 @@ class EditorView final : public IEditorModeDrawing
 
     // IEditorModeDrawing
     EditorModeAreas Areas() const noexcept override;
+    // Ends this build on its failure screen once the content is drawn (Build); the first reason is shown.
+    void FailBuild(EditorMessage reason) override
+    {
+        if (!buildFailure_)
+            buildFailure_ = std::move(reason);
+    }
     [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return *skin_; }
     // The fonts this view was lent; the tabs draw their own text packets with them.
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_->Fonts(); }
@@ -374,6 +380,8 @@ class EditorView final : public IEditorModeDrawing
     // of each content build; Areas hands them to every caller of that build.
     std::optional<std::filesystem::path> buildBackground_, buildMusicMetadata_; // Areas().background, musicMetadata
     bool buildFailed_{};
+    // Why this build fails, from a drawing call (FailBuild) or a chart query that threw; reset as each build begins.
+    std::optional<EditorMessage> buildFailure_;
     bool leaveRequested_{};
     bool findOpen_{};
     struct FindDraft

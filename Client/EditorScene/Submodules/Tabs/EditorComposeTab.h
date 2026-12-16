@@ -124,8 +124,8 @@ class EditorComposeTab final : public EditorFormTab
     // Preview's switch shows whether edits make it again.
     void ShowPreviewLive();
     [[nodiscard]] IComposeChannel &Row() const;
-    // The cursor's position at 1/1024-note steps, for the head values.
-    [[nodiscard]] MusicalPosition HeadPosition() const;
+    // The cursor's position at 1/1024-note steps, for the head values, or why it has none.
+    [[nodiscard]] std::variant<MusicalPosition, EditError> HeadPosition() const;
     // The score's strip (Score view): the rail over the zoom buttons, and the thumb on it for the mode's scroll.
     [[nodiscard]] PhantomCore::Rect StripRail() const;
     [[nodiscard]] static PhantomCore::Rect StripThumb(const EditorScoreScroll &scroll, PhantomCore::Rect rail,
