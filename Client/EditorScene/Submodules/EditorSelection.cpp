@@ -161,11 +161,15 @@ void EditorWorkspace::Redo()
     DocumentChanged();
 }
 
-void EditorWorkspace::CopySelection()
+std::optional<EditorMessage> EditorWorkspace::CopySelection()
 {
     // Nothing selected keeps the last copy.
-    if (auto copied = CurrentList().Copy(*this))
-        clipboard_ = std::move(*copied);
+    auto copied = CurrentList().Copy(*this);
+    if (auto *const refused = std::get_if<EditorMessage>(&copied))
+        return std::move(*refused);
+    if (auto *const clip = std::get_if<Clipboard>(&copied))
+        clipboard_ = std::move(*clip);
+    return std::nullopt;
 }
 
 MusicalPosition EditorWorkspace::CursorGridPosition() const

@@ -1,5 +1,6 @@
-#include "EditorWorkspace.h"
 #include "EditorNoteIds.h"
+#include "EditorValueParsing.h"
+#include "EditorWorkspace.h"
 #include "Utility/IntervalIndex.h"
 #include <array>
 
@@ -30,11 +31,19 @@ namespace
             }
         }
         [[nodiscard]] bool Empty() const noexcept { return !bounds_.has_value(); }
-        [[nodiscard]] Rational Offset(const MusicalTimeline &timeline, MusicalPosition position) const
+        // How far `position` lies from the span's start, into `offset`, or why the copy cannot say it exactly (two
+        // fine fractions whose difference overflows).
+        [[nodiscard]] std::optional<EditorMessage> Offset(const MusicalTimeline &timeline, MusicalPosition position,
+                                                          Rational &offset) const
         {
-            return timeline.WholeNotesBetween(bounds_->first, position);
+            const auto start = timeline.TryWholeNotes(bounds_->first);
+            const auto at = timeline.TryWholeNotes(position);
+            return Assign(offset, start && at ? at->TrySubtract(*start) : std::nullopt, RationalSumOverflow());
         }
-        [[nodiscard]] Rational Length(const MusicalTimeline &timeline) const { return Offset(timeline, bounds_->second); }
+        [[nodiscard]] std::optional<EditorMessage> Length(const MusicalTimeline &timeline, Rational &length) const
+        {
+            return Offset(timeline, bounds_->second, length);
+        }
 
       private:
         std::optional<std::pair<MusicalPosition, MusicalPosition>> bounds_;
@@ -45,7 +54,7 @@ namespace
 class EditorWorkspace::NoteList final : public EditorWorkspace::ListKind
 {
   public:
-    std::optional<Clipboard> Copy(const EditorWorkspace &workspace) const override
+    Copied Copy(const EditorWorkspace &workspace) const override
     {
         CopiedSpan span(workspace.noteSelectionRange_);
         NoteClip clip;
@@ -59,14 +68,21 @@ class EditorWorkspace::NoteList final : public EditorWorkspace::ListKind
                 span.Extend(note->head.note.position, note->tail ? note->tail->note.position : note->head.note.position);
             }
         if (span.Empty())
-            return std::nullopt;
+            return {};
         const auto &timeline = workspace.Document().Timeline();
         for (auto &note : clip.notes)
         {
-            note.headOffset = span.Offset(timeline, note.head.position);
-            note.tailOffset = note.tail ? span.Offset(timeline, note.tail->position) : note.headOffset;
+            if (auto refused = span.Offset(timeline, note.head.position, note.headOffset))
+                return std::move(*refused);
+            note.tailOffset = note.headOffset;
+            const bool tailRefused = note.tail.has_value();
+            if (auto refused = tailRefused ? span.Offset(timeline, note.tail->position, note.tailOffset) : std::nullopt)
+                return std::move(*refused);
         }
-        return Clipboard{span.Length(timeline), std::move(clip)};
+        Clipboard clipboard{{}, std::move(clip)};
+        if (auto refused = span.Length(timeline, clipboard.length))
+            return std::move(*refused);
+        return clipboard;
     }
     bool Holds(const Clipboard &clipboard) const noexcept override
     {
@@ -92,7 +108,9 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::NoteList::Paste(Ed
     const auto &copied = std::get<NoteClip>(clipboard.items);
     const auto &document = workspace.Document();
     const auto &timeline = document.Timeline();
-    const auto pasteEnd = timeline.AddWholeNotes(anchor, clipboard.length);
+    MusicalPosition pasteEnd;
+    if (auto refused = Assign(pasteEnd, timeline.TryAddWholeNotes(anchor, clipboard.length)))
+        return std::move(*refused);
     std::vector<PatternNote> added;
     std::vector<std::pair<MusicalPosition, MusicalPosition>> intervals;
     auto pattern = document.Pattern();
@@ -106,9 +124,12 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::NoteList::Paste(Ed
     for (const auto &note : copied.notes)
     {
         auto head = note.head;
-        head.position = timeline.AddWholeNotes(anchor, note.headOffset);
+        if (auto refused = Assign(head.position, timeline.TryAddWholeNotes(anchor, note.headOffset)))
+            return std::move(*refused);
         head.sourceOrder = nextId++;
-        const auto end = note.tail ? timeline.AddWholeNotes(anchor, note.tailOffset) : head.position;
+        MusicalPosition end = head.position;
+        if (auto refused = note.tail ? Assign(end, timeline.TryAddWholeNotes(anchor, note.tailOffset)) : std::nullopt)
+            return std::move(*refused);
         intervals.emplace_back(head.position, end);
         added.push_back(std::move(head));
         if (note.tail)
@@ -153,7 +174,7 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::NoteList::Paste(Ed
 class EditorWorkspace::TimingList final : public EditorWorkspace::ListKind
 {
   public:
-    std::optional<Clipboard> Copy(const EditorWorkspace &workspace) const override
+    Copied Copy(const EditorWorkspace &workspace) const override
     {
         CopiedSpan span;
         TimingClip clip;
@@ -164,11 +185,15 @@ class EditorWorkspace::TimingList final : public EditorWorkspace::ListKind
             span.Extend(event.position, event.position);
         }
         if (span.Empty())
-            return std::nullopt;
+            return {};
         const auto &timeline = workspace.Document().Timeline();
         for (auto &item : clip.timing)
-            item.offset = span.Offset(timeline, item.value.position);
-        return Clipboard{span.Length(timeline), std::move(clip)};
+            if (auto refused = span.Offset(timeline, item.value.position, item.offset))
+                return std::move(*refused);
+        Clipboard clipboard{{}, std::move(clip)};
+        if (auto refused = span.Length(timeline, clipboard.length))
+            return std::move(*refused);
+        return clipboard;
     }
     bool Holds(const Clipboard &clipboard) const noexcept override
     {
@@ -180,13 +205,16 @@ class EditorWorkspace::TimingList final : public EditorWorkspace::ListKind
         const auto &copied = std::get<TimingClip>(clipboard.items);
         const auto &timeline = workspace.Document().Timeline();
         auto timing = workspace.Document().Timing();
-        const auto end = timeline.AddWholeNotes(anchor, clipboard.length);
+        MusicalPosition end;
+        if (auto refused = Assign(end, timeline.TryAddWholeNotes(anchor, clipboard.length)))
+            return std::move(*refused);
         std::set<std::pair<MusicalPosition, TimingDirectiveType>> replaced;
         std::vector<TimingDirective> added;
         for (const auto &item : copied.timing)
         {
             auto event = item.value;
-            event.position = timeline.AddWholeNotes(anchor, item.offset);
+            if (auto refused = Assign(event.position, timeline.TryAddWholeNotes(anchor, item.offset)))
+                return std::move(*refused);
             if (event.type == TimingDirectiveType::MeasureLength && event.position.fraction != Rational{})
                 return EditorMessage::Keyed("Editor.errors.measureLengthPasteStart");
             replaced.emplace(event.position, event.type);
@@ -218,7 +246,7 @@ class EditorWorkspace::TimingList final : public EditorWorkspace::ListKind
 class EditorWorkspace::EffectList final : public EditorWorkspace::ListKind
 {
   public:
-    std::optional<Clipboard> Copy(const EditorWorkspace &workspace) const override
+    Copied Copy(const EditorWorkspace &workspace) const override
     {
         CopiedSpan span;
         EffectClip clip;
@@ -239,17 +267,26 @@ class EditorWorkspace::EffectList final : public EditorWorkspace::ListKind
             }
         }
         if (span.Empty())
-            return std::nullopt;
+            return {};
         const auto &timeline = workspace.Document().Timeline();
         for (auto &item : clip.sounds)
-            item.offset = span.Offset(timeline, item.value.position);
+            if (auto refused = span.Offset(timeline, item.value.position, item.offset))
+                return std::move(*refused);
         for (auto &item : clip.commands)
         {
-            item.offset = span.Offset(timeline, item.value.position);
-            if (item.value.endPosition)
-                item.endOffset = span.Offset(timeline, *item.value.endPosition);
+            if (auto refused = span.Offset(timeline, item.value.position, item.offset))
+                return std::move(*refused);
+            if (!item.value.endPosition)
+                continue;
+            Rational endOffset;
+            if (auto refused = span.Offset(timeline, *item.value.endPosition, endOffset))
+                return std::move(*refused);
+            item.endOffset = endOffset;
         }
-        return Clipboard{span.Length(timeline), std::move(clip)};
+        Clipboard clipboard{{}, std::move(clip)};
+        if (auto refused = span.Length(timeline, clipboard.length))
+            return std::move(*refused);
+        return clipboard;
     }
     bool Holds(const Clipboard &clipboard) const noexcept override
     {
@@ -282,7 +319,9 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::EffectList::Paste(
     const auto &copied = std::get<EffectClip>(clipboard.items);
     const auto &timeline = workspace.Document().Timeline();
     auto effects = workspace.Document().Effects();
-    const auto end = timeline.AddWholeNotes(anchor, clipboard.length);
+    MusicalPosition end;
+    if (auto refused = Assign(end, timeline.TryAddWholeNotes(anchor, clipboard.length)))
+        return std::move(*refused);
     using Index = IntervalIndex<MusicalPosition, bool>;
     using Track = std::pair<EffectCommandType, std::string>;
     std::map<Track, std::vector<Index::Entry>> intervals;
@@ -293,9 +332,15 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::EffectList::Paste(
     for (const auto &item : copied.commands)
     {
         auto event = item.value;
-        event.position = timeline.AddWholeNotes(anchor, item.offset);
+        if (auto refused = Assign(event.position, timeline.TryAddWholeNotes(anchor, item.offset)))
+            return std::move(*refused);
         if (item.endOffset)
-            event.endPosition = timeline.AddWholeNotes(anchor, *item.endOffset);
+        {
+            MusicalPosition endPosition;
+            if (auto refused = Assign(endPosition, timeline.TryAddWholeNotes(anchor, *item.endOffset)))
+                return std::move(*refused);
+            event.endPosition = endPosition;
+        }
         intervals[{event.Type(), std::string(EffectTarget(event))}].push_back(
             {event.position, event.endPosition.value_or(event.position), true});
         addedCommands.push_back(std::move(event));
@@ -303,7 +348,8 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::EffectList::Paste(
     for (const auto &item : copied.sounds)
     {
         auto event = item.value;
-        event.position = timeline.AddWholeNotes(anchor, item.offset);
+        if (auto refused = Assign(event.position, timeline.TryAddWholeNotes(anchor, item.offset)))
+            return std::move(*refused);
         replacedSounds.emplace(event.keyType, event.position);
         addedSounds.push_back(std::move(event));
     }

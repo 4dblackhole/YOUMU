@@ -176,6 +176,13 @@ namespace
         if (refused)
             throw std::runtime_error("Save was refused.");
     }
+    // A pattern search the test expects to run; a refusal fails the test with its reason.
+    std::vector<PatternMatch> Found(std::variant<std::vector<PatternMatch>, EditorMessage> found)
+    {
+        if (const auto *refused = std::get_if<EditorMessage>(&found))
+            throw std::runtime_error(std::string(refused->Describe()));
+        return std::get<std::vector<PatternMatch>>(std::move(found));
+    }
     class RecordingCanvas final : public IEditorModeDrawing
     {
       public:
@@ -846,7 +853,7 @@ namespace
         Check(state.Mode().ToggleScoreNote(state, first) &&
                   state.SelectedNoteIds() == std::set<std::size_t>{firstId, secondId},
               "Inspect takes Ctrl+click as Select does.");
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.DeleteSelection());
         Check(state.Document().Notes().empty(), "Delete takes the notes Ctrl+click picked.");
         Accept(state.Seek(0));
@@ -885,23 +892,23 @@ namespace
             Accept(chart.AddNote({measure, fraction}, key));
         // Cells are Beat division steps of a whole note: 8 = eighth notes.
         NotePattern find{8, 16, 0, 3, {{1, Don}, {2, Don}}};
-        auto matches = FindNotePattern(chart, find, std::nullopt);
+        auto matches = Found(FindNotePattern(chart, find, std::nullopt));
         Check(matches.size() == 1 && matches.front().begin == Rational{1, 1} && matches.front().notes.size() == 2,
               "1/2 'd d' with blanks around must match only the measure that has those blanks.");
-        Check(FindNotePattern(chart, find, std::pair{MusicalPosition{3, {}}, MusicalPosition{8, {}}}).empty(),
+        Check(Found(FindNotePattern(chart, find, std::pair{MusicalPosition{3, {}}, MusicalPosition{8, {}}})).empty(),
               "A selected range must keep matches inside it.");
 
         auto overlap = MakeEditor(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
             Accept(overlap.AddNote({0, fraction}, Don));
         const NotePattern spaced{16, 16, 0, 2, {{0, Don}, {2, Don}}};
-        matches = FindNotePattern(overlap, spaced, std::nullopt);
+        matches = Found(FindNotePattern(overlap, spaced, std::nullopt));
         Check(matches.size() == 1 && matches.front().begin == Rational{},
               "Matches go from the start and never share a note with an earlier match.");
 
         // Replace with a longer pattern: d k d over _ d d _, and the kat after it lands on a don outside the window.
         Accept(chart.AddNote({1, {4, 8}}, Don));
-        matches = FindNotePattern(chart, find, std::nullopt);
+        matches = Found(FindNotePattern(chart, find, std::nullopt));
         Check(matches.size() == 1, "A note after the trailing blank must not stop the match.");
         const NotePattern replacement{8, 16, 0, 4, {{1, Don}, {2, Kat}, {3, Don}, {4, Kat}}};
         const auto before = chart.Notes().size();
@@ -1088,6 +1095,49 @@ namespace
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
     }
 
+    // Positions a command makes from input are refused with the chart's or the arithmetic's words and change nothing:
+    // a paste past the last measure, a copy or a search over fractions whose difference has no 64-bit value.
+    void TestCheckedPositions()
+    {
+        constexpr int Don = 1;
+        const Rational finest{1, std::int64_t{1} << 62};
+        PatternDocument source;
+        source.baseBpm = 120;
+        for (const auto &position : {MusicalPosition{0, finest}, MusicalPosition{0, {1, 3}}, MusicalPosition{2, {}},
+                                     MusicalPosition{2, {1, 2}}})
+            source.notes.push_back({.position = position, .keyType = Don, .sourceOrder = source.notes.size()});
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(source));
+        const auto &document = state.Document();
+        state.SelectNoteRange({2, {}}, {2, {1, 2}});
+        Accept(state.CopySelection());
+        // 1/3 - 1/2^62 has no 64-bit fraction: the copy is refused and the last copy stays.
+        state.SelectNoteRange({0, {}}, {0, {1, 2}});
+        Check(state.CopySelection() == EditorMessage::Keyed("Editor.errors.rationalAddition"),
+              "A copy whose offsets overflow must be refused with the reason.");
+        const auto revision = document.Revision();
+        // The kept copy is half a whole note long: from 3/4 of the last measure it would end past it.
+        Accept(state.Seek(document.Timeline().Compile({MaximumMeasureCount - 1, {3, 4}}).count() / 1000.0));
+        const auto pastLast = state.PasteSelection(false);
+        const auto *const beyond = pastLast ? std::get_if<EditorMessage>(&*pastLast) : nullptr;
+        Check(beyond != nullptr &&
+                  *beyond == EditorMessage::Literal("Musical displacement is beyond 100,000 measures."),
+              "A paste past the last measure must be refused with the reason.");
+        Check(document.Revision() == revision && document.Notes().size() == source.notes.size(),
+              "A refused paste must change nothing.");
+        // The same copy still pastes where it fits, so the refusal kept the clipboard.
+        Accept(state.Seek(document.Timeline().Compile({MaximumMeasureCount - 1, {}}).count() / 1000.0));
+        Accept(state.PasteSelection(false));
+        Check(document.Notes().size() == source.notes.size() + 2, "The kept copy pastes in the last measure.");
+        // A search whose window starts 1/3 before the finest note cannot compute it, and says why.
+        const NotePattern thirds{3, 6, 0, 2, {{1, Don}}};
+        const auto found = FindNotePattern(document, thirds, std::nullopt);
+        const auto *const unsearched = std::get_if<EditorMessage>(&found);
+        Check(unsearched != nullptr && *unsearched == EditorMessage::Keyed("Editor.errors.rationalAddition"),
+              "A search whose window overflows must be refused with the reason.");
+    }
+
     // Score rows start at measure 1 and at each YMP system break (---), then every four measures.
     // The --- toggle starts a row at the cursor's measure or removes that break, as one Undo step.
     // No edit makes an ordinary note at the time a long note ends (user decision): not a property edit, whichever line
@@ -1136,7 +1186,7 @@ namespace
 
         // A copied block with the pair inside is refused whole, with the place of the note.
         state.SelectNoteRange({0, {}}, PairEnd);
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(document.Timeline().Compile({6, {}}).count() / 1000.0));
         const auto text = ChartEditor::WritePattern(document.Pattern());
         const auto revision = document.Revision();
@@ -1152,7 +1202,7 @@ namespace
         }
         // Without the pair the same paste works, though the chart still has its own.
         state.SelectNoteRange({2, {}}, SecondEnd);
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.PasteSelection(false));
         Check(document.Notes().size() == source.notes.size() + 2, "A roll alone is pasted.");
         // Pasted over the note that stood there, it replaces it as any overlap does.
@@ -2032,7 +2082,7 @@ namespace
         Check(state.SelectedNoteIds().size() == 2 &&
                   state.NoteSelectionRange()->second.fraction == Rational{1, 4},
               "Drag selection must preserve its exact beat interval.");
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(2000));
         const auto before = ChartEditor::WritePattern(state.Document().Pattern());
         Accept(state.PasteSelection(false));
@@ -2064,7 +2114,7 @@ namespace
 
         // A copied selection retains blank margins even when it contains no note.
         state.SelectNoteRange({2, {}}, {2, {1, 4}});
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(2000));
         Accept(state.PasteSelection(true));
         Check(state.Document().Notes().size() == 2,
@@ -2084,7 +2134,7 @@ namespace
         Accept(state.SelectListRow(0, false, false));
         Accept(state.SelectListRow(1, false, true));
         Check(state.IsListRowSelected(0) && state.IsListRowSelected(1), "Shift-click selects a timing range.");
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.Seek(state.Document().Timeline().Compile({1, {}}).count() / 1000.0));
         Accept(state.PasteSelection(false));
         Check(state.Document().Timing().size() == 4, "Timing multi-paste must keep both copied BPM changes.");
@@ -2105,7 +2155,7 @@ namespace
         state.OpenPanel(EditorPanel::Volume);
         Accept(state.SelectListRow(0, false, false));
         Accept(state.SelectListRow(1, true, false));
-        state.CopySelection();
+        Accept(state.CopySelection());
         Accept(state.PasteSelection(false));
         Check(state.Document().Effects().commands.size() == 4, "Ctrl-clicked effect rows must paste as a group.");
         state.Undo();
@@ -3798,6 +3848,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     const TestCatalogs catalogs{assets};
     TestPlayableNotesFollowEdits();
     TestNotesAtLongNoteEnds();
+    TestCheckedPositions();
     TestChartBackgroundBounds();
     TestImageBoxes();
     TestChartBackgroundPreviews(texts);

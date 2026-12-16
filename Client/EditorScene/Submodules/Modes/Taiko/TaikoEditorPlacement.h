@@ -45,6 +45,11 @@ inline std::vector<std::size_t> OverlappedNotes(const IEditorDocument &document,
                                                                  std::optional<std::size_t> editedId = {},
                                                                  std::span<const std::size_t> replaced = {})
 {
+    // A typed or drawn position may lie off the clock or be too fine for the chart's fractions.
+    if (auto refused = EditorMessage::From(document.Timeline().CheckPosition(position)))
+        return refused;
+    if (auto refused = end ? EditorMessage::From(document.Timeline().CheckPosition(*end)) : std::nullopt)
+        return refused;
     const auto beginTime = document.Timeline().Compile(position);
     const auto endTime = end ? document.Timeline().Compile(*end) : beginTime;
     if (end && *end <= position)

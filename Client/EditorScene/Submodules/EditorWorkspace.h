@@ -236,7 +236,8 @@ class EditorWorkspace final : public IEditorContext
     }
     [[nodiscard]] std::optional<EditorMessage> SelectListRow(std::size_t row, bool toggle, bool range);
     bool IsListRowSelected(std::size_t) const noexcept;
-    void CopySelection();
+    // Why the selection could not be copied (the last copy stays then, as when nothing is selected).
+    [[nodiscard]] std::optional<EditorMessage> CopySelection();
     // The position of a note the mode refuses in a block edit (IEditorMode::FindRefusedNote); the view words it.
     struct RefusedNote
     {
@@ -377,8 +378,9 @@ class EditorWorkspace final : public IEditorContext
     {
       public:
         virtual ~ListKind() = default;
-        // The selection as a clip; none when nothing is selected.
-        [[nodiscard]] virtual std::optional<Clipboard> Copy(const EditorWorkspace &) const = 0;
+        // The selection as a clip; nothing (monostate) when nothing is selected, or why it cannot be copied.
+        using Copied = std::variant<std::monostate, Clipboard, EditorMessage>;
+        [[nodiscard]] virtual Copied Copy(const EditorWorkspace &) const = 0;
         [[nodiscard]] virtual bool Holds(const Clipboard &) const noexcept = 0;
         // Writes a clip this kind holds at `anchor` as one edit (all or nothing).
         [[nodiscard]] virtual std::optional<BlockRefusal> Paste(EditorWorkspace &, const Clipboard &,

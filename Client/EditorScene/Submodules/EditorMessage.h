@@ -3,6 +3,9 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
 #include <vector>
 
 class TextCatalog;
@@ -56,3 +59,28 @@ class EditorMessage final
     std::vector<EditorMessage> arguments_;
     std::string literal_;
 };
+
+// Moves a checked value into `target`, or gives why there is none: a chart library refusal (EditError) as its text,
+// an editor message as it is. For a chain of checked steps, each one `if (auto refused = Assign(...)) return refused;`.
+template <class T, class Error>
+[[nodiscard]] std::optional<EditorMessage> Assign(T &target, std::variant<T, Error> value)
+{
+    if (auto *const refused = std::get_if<Error>(&value))
+    {
+        if constexpr (std::is_same_v<Error, EditError>)
+            return EditorMessage::From(*refused);
+        else
+            return std::move(*refused);
+    }
+    target = std::get<T>(std::move(value));
+    return std::nullopt;
+}
+// The same for a checked value with no reason of its own (Rational::TryAdd): `missing` says why there is none.
+template <class T>
+[[nodiscard]] std::optional<EditorMessage> Assign(T &target, std::optional<T> value, const EditorMessage &missing)
+{
+    if (!value)
+        return missing;
+    target = std::move(*value);
+    return std::nullopt;
+}
