@@ -2,14 +2,14 @@ param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$units = @('Pch', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog', 'LogoView', 'LogoLayout', 'LogoInput', 'LogoTexts', 'TitlePlayerView',
+$units = @('Pch', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'LogoView', 'LogoLayout', 'LogoInput', 'LogoTexts', 'TitlePlayerView',
     'OptionsPanel', 'UiKit', 'UiTheme', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsDisplayResolution', 'OptionsNumberBox', 'OptionsAudio', 'OptionsInput', 'OptionsDisplay', 'ModePresentation', 'OptionSettings',
     'OptionTexts', 'TextCatalog', 'LanguageFile')
 $objects = Get-ClientObjects $Configuration $units
 $libraries = @('Assets', 'Modes', 'Chart', 'Rhythm', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $testObjects = "build/obj/TitlePlayerTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
-& cl /nologo /analyze /W4 /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm `
+& cl /nologo /analyze /W4 /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/TitlePlayerTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$testObjects/" "/Febin/x64/$Configuration/TitlePlayerTests.exe" /link /OPT:NOICF /OPT:NOREF `
     "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib comdlg32.lib

@@ -2,6 +2,7 @@
 
 #include "App/AssetPaths.h"
 #include "Catalog/SongCatalog.h"
+#include "Contract/ContractFailure.h"
 #include "EditorScene/EditorScene.h"
 #include "GameFlow/GameplayReplay.h"
 #include "GameFlow/GameplayRetry.h"
@@ -15,7 +16,7 @@
 #include "Texts/GameIdentity.h"
 #include "App/GameDataPaths.h"
 #include "Diagnostics/GameDiagnostics.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Diagnostics/GraphicsSwitches.h"
 #include "Diagnostics/StressDriver.h"
 #include "Records/LocalOffsetStore.h"
@@ -24,6 +25,7 @@
 #include <Windows.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <functional>
@@ -240,8 +242,10 @@ EngineConfig YOUMUGame::GetEngineConfig() const
         config.diagnostics.mainLoopStallSeconds = StallTestLimitSeconds;
         config.autoExitAfterRenderedFrames = smokeFrames(StallTestFrames);
     }
-    if (launch_.crashTest == CrashTest::ThrowException || launch_.crashTest == CrashTest::Crash ||
-        launch_.crashTest == CrashTest::BrokenBorrow)
+    // The tests that fail in one Update need a few frames more.
+    constexpr std::array FailingInUpdate{CrashTest::ThrowException, CrashTest::Crash, CrashTest::BrokenBorrow,
+                                         CrashTest::BrokenContract};
+    if (launch_.crashTest && std::ranges::find(FailingInUpdate, *launch_.crashTest) != FailingInUpdate.end())
         config.autoExitAfterRenderedFrames = smokeFrames(FailTestFrames);
     return config;
 }
@@ -423,7 +427,7 @@ void YOUMUGame::RecordDiagnostics(const UpdateContext &context, const bool measu
 
 // The hidden crash tests, half a second into the run and once: an Update that does not come back for a while
 // (stall), one that throws (exception), one that faults the way a wild pointer does (crash), one that destroys what a
-// Borrowed still points at (borrow).
+// Borrowed still points at (borrow), one that finds its precondition broken (contract).
 void YOUMUGame::FailOnceForTest(const UpdateContext &context)
 {
     if (failedForTest_ || context.totalSeconds < 0.5)
@@ -455,6 +459,11 @@ void YOUMUGame::FailOnceForTest(const UpdateContext &context)
         Visual2DNode &node = canvas.Root().CreateChild("crash test node");
         [[maybe_unused]] const Borrowed<Visual2DNode> borrow(node);
         static_cast<void>(canvas.RemoveNode(node.Id()));
+    }
+    if (launch_.crashTest == CrashTest::BrokenContract)
+    {
+        game_log::WriteNow("crash test: breaking a contract");
+        FailContract("crash test: a precondition broken on purpose");
     }
 }
 

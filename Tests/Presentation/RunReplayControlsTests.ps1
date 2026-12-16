@@ -4,8 +4,8 @@ $ErrorActionPreference = 'Stop'
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $testObjects = "build/obj/ReplayControlsTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
-$objects = Get-ClientObjects $Configuration @('Pch', 'ReplayControls', 'ReplayMarks', 'UiKit', 'UiTheme', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog')
-& cl /nologo /analyze /utf-8 /std:c++20 /EHsc /W4 @runtime /DNOMINMAX /IClient /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart `
+$objects = Get-ClientObjects $Configuration @('Pch', 'ReplayControls', 'ReplayMarks', 'UiKit', 'UiTheme', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent')
+& cl /nologo /analyze /utf-8 /std:c++20 /EHsc /W4 @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/ReplayControlsTests.cpp @objects `
     "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$testObjects/" "/Febin/x64/$Configuration/ReplayControlsTests.exe" /link /OPT:NOICF /OPT:NOREF `

@@ -41,6 +41,10 @@ struct DiagnosticsLaunchOptions
         // and the log name the object and where it was borrowed. Other builds
         // refuse the switch as a startup error.
         BrokenBorrow,
+        // contract: one Update calls FailContract as code that found its
+        // precondition broken does. Every build stops there: the dump and the
+        // log carry the report with its source file and line.
+        BrokenContract,
     };
     std::optional<CrashTest> crashTest;
     // Why the command line's crash test cannot run: --crash-test= given more

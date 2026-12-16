@@ -78,6 +78,17 @@ foreach ($source in $sources) {
         $body -match '#include\s*[<"](?:PhantomCore|.*(?:Client/|Client\\|Dependencies/|Engine/))') {
         $problems.Add("Domain includes Client/engine: $source")
     }
+    # YOUMU.Diagnostics' folders may each become a static library unchanged. Contract: the standard library only (every
+    # layer includes it). GameLog: the standard library, Win32 and its own header; the domain libraries do not use it.
+    if ($source -match '[\\/]YOUMU\.Diagnostics[\\/]Contract[\\/]' -and $body -match '#include\s*(?:"|<(?:Windows|PhantomCore)\.h>)') {
+        $problems.Add("YOUMU.Diagnostics/Contract includes more than the standard library: $source")
+    }
+    if ($source -match '[\\/]YOUMU\.Diagnostics[\\/]GameLog[\\/]' -and $body -match '#include\s*(?:"(?!GameLog\.h")|<PhantomCore\.h>)') {
+        $problems.Add("YOUMU.Diagnostics/GameLog includes more than the standard library and Win32: $source")
+    }
+    if ($source -match '[\\/]YOUMU\.(Rhythm|Chart|Modes|Editor|Assets)[\\/]' -and $body -match '#include\s*"GameLog/') {
+        $problems.Add("Domain uses the game log: $source")
+    }
     if ($source -match '[\\/]Client[\\/]' -and
         $body -match '#include\s*[<"][^">]*(?:PhantomCore[/\\]|Engine/|Engine\\)[^">]*[">]') {
         $problems.Add("Client bypasses PhantomCore.h: $source")

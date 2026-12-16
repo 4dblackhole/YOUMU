@@ -11,20 +11,27 @@
 // so it stays small (a normal run writes a few dozen lines) and it stays on
 // that PC.
 //
-// Like the built-in assets there is one per process: a Session in wWinMain
-// owns the file, and any code may write a line. Before a Session exists, and
-// when the file could not be opened, a line only reaches the debugger.
+// There is one per process: a Session in wWinMain owns the file, and any code
+// may write a line, crash handlers included (Principles: the diagnostic log is
+// the one process-wide state). Before a Session exists, and when the file could
+// not be opened, a line only reaches the debugger.
+//
+// This folder is self-contained so that it can become a static library
+// unchanged: it includes the standard library and Win32 only, and the program
+// passes in what it knows (the log folder, the game folder).
 namespace game_log
 {
     inline constexpr std::uint32_t KeptLogFiles = 10;
 
     // Opens <directory>/youmu-YYYYMMDD-HHMMSS.log for this run and deletes the
-    // oldest logs so that keepNewest remain, this one included. It never
-    // throws: a folder that cannot be written leaves the game without a file.
+    // oldest logs so that keepNewest remain, this one included. Lines show
+    // gameFolder as <game>. A folder that cannot be written leaves the game
+    // without a file.
     class Session final
     {
       public:
-        Session(const std::filesystem::path &directory, std::uint32_t keepNewest);
+        Session(const std::filesystem::path &directory, std::uint32_t keepNewest,
+                const std::filesystem::path &gameFolder);
         ~Session();
         Session(const Session &) = delete;
         Session &operator=(const Session &) = delete;
@@ -44,6 +51,10 @@ namespace game_log
     // The same, and the file is on disk before the call returns: for the
     // lines that explain an ending.
     void WriteNow(std::string_view line) noexcept;
+    // Both with a fixed prefix in front of the line ("engine: "), joined in the
+    // line's buffer, so a caller that must not throw builds no string.
+    void Write(std::string_view prefix, std::string_view line) noexcept;
+    void WriteNow(std::string_view prefix, std::string_view line) noexcept;
 
     // For a handler that must not allocate (a crash, a stalled loop). WritePlain
     // is Write without the try: the time in front and the same folder names

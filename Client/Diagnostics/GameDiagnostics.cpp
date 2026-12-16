@@ -1,6 +1,6 @@
 #include "Diagnostics/GameDiagnostics.h"
 
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Texts/GameIdentity.h"
 
 #include <Psapi.h>

@@ -7,7 +7,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration"><ConfigurationType>Application</ConfigurationType><UseDebugLibraries>false</UseDebugLibraries><PlatformToolset>v143</PlatformToolset><WholeProgramOptimization>true</WholeProgramOptimization><CharacterSet>Unicode</CharacterSet></PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup><OutDir>$(BaseOutputPath)$(Platform)\$(Configuration)\</OutDir><IntDir>$(BaseIntermediateOutputPath)$(ProjectName)\$(Platform)\$(Configuration)\</IntDir></PropertyGroup>
-  <ItemDefinitionGroup><ClCompile><AdditionalIncludeDirectories>$(ProjectDir)..\..\YOUMU.Rhythm;$(ProjectDir)..\..\YOUMU.Chart;$(ProjectDir)..\..\YOUMU.Modes;$(ProjectDir)..\..\YOUMU.Editor;$(ProjectDir)..\..\Client;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp20</LanguageStandard><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions></ClCompile><Link><SubSystem>Console</SubSystem></Link></ItemDefinitionGroup>
+  <ItemDefinitionGroup><ClCompile><AdditionalIncludeDirectories>$(ProjectDir)..\..\YOUMU.Rhythm;$(ProjectDir)..\..\YOUMU.Chart;$(ProjectDir)..\..\YOUMU.Modes;$(ProjectDir)..\..\YOUMU.Editor;$(ProjectDir)..\..\Client;$(ProjectDir)..\..\YOUMU.Diagnostics;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><WarningLevel>Level4</WarningLevel><SDLCheck>true</SDLCheck><ConformanceMode>true</ConformanceMode><LanguageStandard>stdcpp20</LanguageStandard><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions></ClCompile><Link><SubSystem>Console</SubSystem></Link></ItemDefinitionGroup>
   <ItemDefinitionGroup>
     <ClCompile><PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
   </ItemDefinitionGroup>
@@ -37,6 +37,8 @@
     <ClCompile Include="Submodules\ModeRegistryTests.cpp" />
     <ClCompile Include="Submodules\SceneStateTests.cpp" />
     <ClCompile Include="Submodules\SongFavoritesTests.cpp" />
+    <ClCompile Include="Submodules\ContractFailureTests.cpp" />
+    <ClCompile Include="Submodules\ContractFailureReport.cpp" />
     <ClCompile Include="Submodules\SongDeletionTests.cpp" />
     <ClCompile Include="Submodules\SongCatalogTests.cpp" />
     <ClCompile Include="Submodules\ChartLoadingTests.cpp" />
