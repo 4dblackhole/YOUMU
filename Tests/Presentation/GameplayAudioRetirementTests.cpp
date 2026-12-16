@@ -1,4 +1,6 @@
+#include "../TestFailureReporting.h"
 #include "Audio/GameplayAudioRouter.h"
+#include "AudioResults.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "PhantomCore.h"
@@ -9,7 +11,6 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
-#include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
 
@@ -37,24 +38,40 @@ namespace
     public:
         explicit ProbeVoice(std::shared_ptr<ClipProbe> probe) : probe_(std::move(probe)) {}
         bool IsPlaying() const noexcept override { return probe_->playing; }
-        bool Restart(const AudioPlaybackSettings&, IAudioBusBackend*, std::string& error) override
-        { probe_->playing = true; error.clear(); return true; }
-        bool Stop(std::string& error) override
+        std::optional<std::string> Restart(const AudioPlaybackSettings &, IAudioBusBackend *) override
+        {
+            probe_->playing = true;
+            return std::nullopt;
+        }
+        std::optional<std::string> Stop() override
         {
             if (probe_->stop == StopBehavior::Throw)
                 throw std::runtime_error("Injected stop exception");
             if (probe_->stop == StopBehavior::Fail)
-            { error = "Injected stop failure"; return false; }
+            {
+                return "Injected stop failure";
+            }
             probe_->playing = false;
-            error.clear();
-            return true;
+            return std::nullopt;
         }
-        bool SetPaused(bool, std::string& error) override { error.clear(); return true; }
-        bool SetVolume(float volume, std::string& error) override
-        { probe_->volume = volume; error.clear(); return true; }
-        bool SetPitch(float, std::string& error) override { error.clear(); return true; }
-        bool SetDelay(std::uint64_t, std::optional<std::uint64_t>, std::string& error) override
-        { error.clear(); return true; }
+        std::optional<std::string> SetPaused(bool) override
+        {
+            return std::nullopt;
+        }
+        std::optional<std::string> SetVolume(float volume) override
+        {
+            probe_->volume = volume;
+            return std::nullopt;
+        }
+        std::optional<std::string> SetPitch(float) override
+        {
+            return std::nullopt;
+        }
+        std::optional<std::string> SetDelay(std::uint64_t, std::optional<std::uint64_t>) override
+        {
+            return std::nullopt;
+        }
+
     private:
         std::shared_ptr<ClipProbe> probe_;
     };
@@ -64,13 +81,17 @@ namespace
     public:
         explicit ProbeClip(std::shared_ptr<ClipProbe> probe) : probe_(std::move(probe)) {}
         ~ProbeClip() override { ++probe_->destroyed; }
-        std::optional<std::uint64_t> GetDurationMicroseconds(std::string& error) const override
-        { error.clear(); return 1'000'000; }
+        std::variant<std::uint64_t, std::string> GetDurationMicroseconds() const override
+        {
+            return std::uint64_t{1'000'000};
+        }
         AudioClipStatus Poll() override
         { return probe_->state; }
-        std::unique_ptr<IAudioVoiceBackend> Play(
-            const AudioPlaybackSettings&, IAudioBusBackend*, std::string& error) override
-        { error.clear(); return std::make_unique<ProbeVoice>(probe_); }
+        std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &,
+                                                                            IAudioBusBackend *) override
+        {
+            return std::make_unique<ProbeVoice>(probe_);
+        }
         bool CancelLoading() noexcept override
         {
             if (probe_->state != AudioClipStatus{AudioClipLoadState::Loading})
@@ -83,17 +104,19 @@ namespace
     };
 
     unsigned clipsCreated{};
-    std::unique_ptr<IAudioClipBackend> CreateClip(
-        IAudioBackend&, const std::filesystem::path&, AudioLoadMode, std::string&)
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateClip(IAudioBackend &,
+                                                                             const std::filesystem::path &,
+                                                                             AudioLoadMode)
     {
         ++clipsCreated;
         return std::make_unique<ProbeClip>(nextClip);
     }
     // A clip factory that fails without saying why.
-    std::unique_ptr<IAudioClipBackend> CreateNoClip(
-        IAudioBackend&, const std::filesystem::path&, AudioLoadMode, std::string&)
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateNoClip(IAudioBackend &,
+                                                                               const std::filesystem::path &,
+                                                                               AudioLoadMode)
     {
-        return nullptr;
+        return std::string{};
     }
 
     // The last parameter and bypass of each effect a probe bus added.
@@ -110,10 +133,17 @@ namespace
         explicit ProbeEffect(AudioEffectType type) : type_(type) { ++liveEffects; }
         ~ProbeEffect() override { --liveEffects; }
         AudioEffectType Type() const noexcept override { return type_; }
-        bool SetBypass(bool bypass, std::string& error) override
-        { effectStates[type_].bypassed = bypass; error.clear(); return true; }
-        bool SetParameter(AudioEffectParameter, float value, std::string& error) override
-        { effectStates[type_].value = value; error.clear(); return true; }
+        std::optional<std::string> SetBypass(bool bypass) override
+        {
+            effectStates[type_].bypassed = bypass;
+            return std::nullopt;
+        }
+        std::optional<std::string> SetParameter(AudioEffectParameter, float value) override
+        {
+            effectStates[type_].value = value;
+            return std::nullopt;
+        }
+
     private:
         AudioEffectType type_;
     };
@@ -127,41 +157,78 @@ namespace
         explicit ProbeBus(std::string name) : name_(std::move(name)) { ++liveBuses; }
         ~ProbeBus() override { --liveBuses; }
         std::string_view Name() const noexcept override { return name_; }
-        bool SetVolume(float volume, std::string& error) override
-        { busVolumes[name_] = volume; error.clear(); return true; }
-        bool SetPitch(float, std::string& error) override { error.clear(); return true; }
-        bool SetMuted(bool, std::string& error) override { error.clear(); return true; }
-        bool AddFadePoint(std::uint64_t, float, bool, std::string& error) override { error.clear(); return true; }
-        bool ClearFadePoints(std::uint64_t, std::uint64_t, std::string& error) override { error.clear(); return true; }
-        std::unique_ptr<IAudioEffectBackend> AddEffect(AudioEffectType type, std::string& error) override
-        { error.clear(); return std::make_unique<ProbeEffect>(type); }
+        std::optional<std::string> SetVolume(float volume) override
+        {
+            busVolumes[name_] = volume;
+            return std::nullopt;
+        }
+        std::optional<std::string> SetPitch(float) override
+        {
+            return std::nullopt;
+        }
+        std::optional<std::string> SetMuted(bool) override
+        {
+            return std::nullopt;
+        }
+        std::optional<std::string> AddFadePoint(std::uint64_t, float, bool) override
+        {
+            return std::nullopt;
+        }
+        std::optional<std::string> ClearFadePoints(std::uint64_t, std::uint64_t) override
+        {
+            return std::nullopt;
+        }
+        std::variant<std::unique_ptr<IAudioEffectBackend>, std::string> AddEffect(AudioEffectType type) override
+        {
+            return std::make_unique<ProbeEffect>(type);
+        }
+
     private:
         std::string name_;
     };
     class BusBackend final : public IAudioBackend
     {
     public:
-        bool Initialize(const AudioConfig&, std::string& error) override { error.clear(); return true; }
+      std::optional<std::string> Initialize(const AudioConfig &) override
+      {
+          return std::nullopt;
+      }
         void Update() override {}
         void Shutdown() noexcept override {}
         std::string_view Name() const noexcept override { return "Bus probe"; }
         AudioOutputBackend RequestedOutput() const noexcept override { return AudioOutputBackend::NoSound; }
         AudioOutputBackend ActiveOutput() const noexcept override { return AudioOutputBackend::NoSound; }
-        bool SetOutputBackend(AudioOutputBackend, std::string& error) override { error.clear(); return true; }
+        std::optional<std::string> SetOutputBackend(AudioOutputBackend) override
+        {
+            return std::nullopt;
+        }
         int DriverCount() const noexcept override { return 0; }
         const std::vector<AudioDeviceInfo>& OutputDrivers() const noexcept override { return devices_; }
         std::optional<int> ActiveDriverIndex() const noexcept override { return std::nullopt; }
-        bool SetOutputDriver(int, std::string&) override { return false; }
+        std::optional<std::string> SetOutputDriver(int) override
+        {
+            return std::string{};
+        }
         std::optional<int> RequestedSampleRate() const noexcept override { return 48000; }
         int SampleRate() const noexcept override { return 48000; }
         std::uint32_t DspBufferLength() const noexcept override { return 256; }
         int DspBufferCount() const noexcept override { return 4; }
         double EstimatedDspLatencyMilliseconds() const noexcept override { return 0; }
-        bool SetSampleRate(int, std::string&) override { return false; }
-        bool SetDspBufferSize(std::uint32_t, int, std::string&) override { return false; }
+        std::optional<std::string> SetSampleRate(int) override
+        {
+            return std::string{};
+        }
+        std::optional<std::string> SetDspBufferSize(std::uint32_t, int) override
+        {
+            return std::string{};
+        }
         std::uint64_t DspClock() const noexcept override { return mixerClock; }
-        std::unique_ptr<IAudioBusBackend> CreateBus(std::string_view name, IAudioBusBackend*, std::string& error) override
-        { error.clear(); return std::make_unique<ProbeBus>(std::string(name)); }
+        std::variant<std::unique_ptr<IAudioBusBackend>, std::string> CreateBus(std::string_view name,
+                                                                               IAudioBusBackend *) override
+        {
+            return std::make_unique<ProbeBus>(std::string(name));
+        }
+
     private:
         std::vector<AudioDeviceInfo> devices_;
     };
@@ -174,7 +241,7 @@ namespace
     {
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, &CreateBusBackend, &CreateNoClip, error), error.c_str());
+        Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateNoClip), error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
         error = router.Initialize(audio).value_or(std::string{});
@@ -188,7 +255,7 @@ namespace
         // The probe clip the working factory hands out, as the other tests set it.
         nextClip = std::make_shared<ClipProbe>();
         AudioSystem working;
-        Check(working.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        Check(Done(working.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
         error = router.Initialize(working).value_or(std::string{});
         Check(error.empty(), error.c_str());
         error = router.RegisterSound("Music.Track", "song.ogg", AudioLoadMode::Sample).value_or(std::string{});
@@ -202,7 +269,7 @@ namespace
         busVolumes.clear();
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
         Check(router.RegisterSound("Probe.Early", "early.wav", AudioLoadMode::Sample).has_value(),
@@ -240,7 +307,7 @@ namespace
         busVolumes.clear();
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
         error = router.Initialize(audio).value_or(std::string{});
@@ -293,7 +360,7 @@ namespace
         nextClip = probe;
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
         StartPlayedMusic(router, audio);
@@ -420,7 +487,7 @@ namespace
         nextClip = probe;
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+        Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
         AudioPlaybackManager playback;
         {
             GameplayAudioRouter silent(playback);
@@ -509,7 +576,7 @@ namespace
         {
             AudioSystem audio;
             std::string error;
-            Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+            Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
             preview.Initialize(audio);
             Check(audio.Borrows().Count() == Borrowing, "The preview borrows the audio system once initialized.");
             preview.Shutdown();
@@ -529,7 +596,7 @@ namespace
         AudioConfig config;
         config.preferredBackend = AudioOutputBackend::NoSound;
         std::string error;
-        const bool initialized = audio.Initialize(config, nullptr, &CreateClip, error);
+        const bool initialized = Done(audio.Initialize(config, nullptr, &CreateClip), error);
         Check(initialized, error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
@@ -574,7 +641,7 @@ void TestCueCounts()
     mixerClock = 100;
     AudioSystem audio;
     std::string error;
-    Check(audio.Initialize({}, &CreateBusBackend, &CreateClip, error), error.c_str());
+    Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
     AudioPlaybackManager playback;
     GameplayAudioRouter router(playback);
     error = router.Initialize(audio).value_or(std::string{});
@@ -636,7 +703,7 @@ void TestCancelUnusedLoad()
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::NoSound;
     std::string error;
-    Check(audio.Initialize(config, nullptr, &CreateClip, error), error.c_str());
+    Check(Done(audio.Initialize(config, nullptr, &CreateClip), error), error.c_str());
     AudioPlaybackManager playback;
     GameplayAudioRouter router(playback);
     error = router.Initialize(audio).value_or(std::string{});

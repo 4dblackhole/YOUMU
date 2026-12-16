@@ -1,4 +1,5 @@
 #include "EditorPlaybackTests.h"
+#include "AudioResults.h"
 #include "EditorScene/Submodules/EditorPlayback.h"
 #include <algorithm>
 #include <array>
@@ -38,9 +39,9 @@ namespace
     class ClockBackend final : public IAudioBackend
     {
       public:
-        bool Initialize(const AudioConfig &, std::string &) override
+        std::optional<std::string> Initialize(const AudioConfig &) override
         {
-            return true;
+            return std::nullopt;
         }
         void Update() override
         {
@@ -60,9 +61,9 @@ namespace
         {
             return RequestedOutput();
         }
-        bool SetOutputBackend(AudioOutputBackend, std::string &) override
+        std::optional<std::string> SetOutputBackend(AudioOutputBackend) override
         {
-            return false;
+            return std::string{};
         }
         int DriverCount() const noexcept override
         {
@@ -76,9 +77,9 @@ namespace
         {
             return std::nullopt;
         }
-        bool SetOutputDriver(int, std::string &) override
+        std::optional<std::string> SetOutputDriver(int) override
         {
-            return false;
+            return std::string{};
         }
         std::optional<int> RequestedSampleRate() const noexcept override
         {
@@ -100,13 +101,13 @@ namespace
         {
             return 0;
         }
-        bool SetSampleRate(int, std::string &) override
+        std::optional<std::string> SetSampleRate(int) override
         {
-            return false;
+            return std::string{};
         }
-        bool SetDspBufferSize(std::uint32_t, int, std::string &) override
+        std::optional<std::string> SetDspBufferSize(std::uint32_t, int) override
         {
-            return false;
+            return std::string{};
         }
         std::uint64_t DspClock() const noexcept override
         {
@@ -117,9 +118,10 @@ namespace
             return {static_cast<std::uint64_t>(static_cast<std::int64_t>(dspClock) + snapshotOffset),
                     snapshotOffset != 0};
         }
-        std::unique_ptr<IAudioBusBackend> CreateBus(std::string_view, IAudioBusBackend *, std::string &) override
+        std::variant<std::unique_ptr<IAudioBusBackend>, std::string> CreateBus(std::string_view,
+                                                                               IAudioBusBackend *) override
         {
-            return {};
+            return std::string{};
         }
 
       private:
@@ -157,43 +159,42 @@ namespace
         {
             return probe->playing;
         }
-        bool Restart(const AudioPlaybackSettings &settings, IAudioBusBackend *, std::string &) override
+        std::optional<std::string> Restart(const AudioPlaybackSettings &settings, IAudioBusBackend *) override
         {
             ++probe->restarts;
             probe->settings = settings;
             probe->deadlines.push_back(settings.startDspClock.value_or(0));
-            return true;
+            return std::nullopt;
         }
-        bool Stop(std::string &) override
+        std::optional<std::string> Stop() override
         {
             probe->playing = false;
             if (clockOnStop)
                 dspClock = clockOnStop;
-            return true;
+            return std::nullopt;
         }
-        bool SetPaused(bool value, std::string &) override
+        std::optional<std::string> SetPaused(bool value) override
         {
             probe->paused = value;
-            return true;
+            return std::nullopt;
         }
-        bool SetVolume(float, std::string &) override
+        std::optional<std::string> SetVolume(float) override
         {
-            return true;
+            return std::nullopt;
         }
-        bool SetPitch(float pitch, std::string &error) override
+        std::optional<std::string> SetPitch(float pitch) override
         {
             if (failPitch)
             {
-                error = "rate probe failure";
-                return false;
+                return "rate probe failure";
             }
             probe->settings.pitch = pitch;
-            return true;
+            return std::nullopt;
         }
-        bool SetDelay(std::uint64_t start, std::optional<std::uint64_t>, std::string &) override
+        std::optional<std::string> SetDelay(std::uint64_t start, std::optional<std::uint64_t>) override
         {
             probe->settings.startDspClock = start;
-            return true;
+            return std::nullopt;
         }
 
       private:
@@ -211,15 +212,14 @@ namespace
                 return std::string("music probe decode failure");
             return loadState;
         }
-        std::optional<std::uint64_t> GetDurationMicroseconds(std::string &error) const override
+        std::variant<std::uint64_t, std::string> GetDurationMicroseconds() const override
         {
             if (!failDuration)
-                return 2'000'000;
-            error = "duration probe failure";
-            return std::nullopt;
+                return std::uint64_t{2'000'000};
+            return "duration probe failure";
         }
-        std::unique_ptr<IAudioVoiceBackend> Play(const AudioPlaybackSettings &settings, IAudioBusBackend *,
-                                                    std::string &) override
+        std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &settings,
+                                                                            IAudioBusBackend *) override
         {
             auto probe = std::make_shared<Probe>();
             probe->path = path;
@@ -233,8 +233,9 @@ namespace
       private:
         std::filesystem::path path;
     };
-    std::unique_ptr<IAudioClipBackend> CreateClip(IAudioBackend &, const std::filesystem::path &path,
-                                                     AudioLoadMode mode, std::string &)
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateClip(IAudioBackend &,
+                                                                             const std::filesystem::path &path,
+                                                                             AudioLoadMode mode)
     {
         Check((path == "music") == (mode == musicMode),
               "Music must use the chosen async loading; hit samples must be cached.");
@@ -248,7 +249,8 @@ namespace
         loads = 0;
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Rate probe audio initialization failed.");
+        Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error),
+              "Rate probe audio initialization failed.");
         EditorPlayback playback;
         playback.Initialize(audio);
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
@@ -326,7 +328,8 @@ namespace
         probes.clear();
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Deadline probe initialization failed.");
+        Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error),
+              "Deadline probe initialization failed.");
         EditorPlayback playback;
         playback.Initialize(audio);
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
@@ -355,7 +358,7 @@ namespace
         probes.clear();
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Volume probe initialization failed.");
+        Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error), "Volume probe initialization failed.");
         EditorPlayback playback;
         playback.Initialize(audio);
         playback.SetVolumes(.5F, .25F);
@@ -382,7 +385,8 @@ namespace
         probes.clear();
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Music mode probe initialization failed.");
+        Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error),
+              "Music mode probe initialization failed.");
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
         for (const auto mode : {AudioLoadMode::StreamAsyncBuffered, AudioLoadMode::StreamAsyncAccurate})
         {
@@ -409,7 +413,8 @@ namespace
         loads = 0;
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Silent-song probe initialization failed.");
+        Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error),
+              "Silent-song probe initialization failed.");
         EditorPlayback playback;
         playback.Initialize(audio);
         const std::map<std::string, std::filesystem::path> files{{"Don", "don"}};
@@ -492,7 +497,8 @@ namespace
         loads = 0;
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Unreadable-music probe initialization failed.");
+        Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error),
+              "Unreadable-music probe initialization failed.");
         EditorPlayback playback;
         playback.Initialize(audio);
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
@@ -537,7 +543,8 @@ namespace
         probes.clear();
         AudioSystem audio;
         std::string error;
-        Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Snapshot probe initialization failed.");
+        Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error),
+              "Snapshot probe initialization failed.");
         const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}};
         {
             EditorPlayback playback;
@@ -608,7 +615,7 @@ void TestEditorPlayback()
     loads = 0;
     AudioSystem audio;
     std::string error;
-    Check(audio.Initialize({}, CreateClockBackend, CreateClip, error), "Probe audio initialization failed.");
+    Check(Done(audio.Initialize({}, CreateClockBackend, CreateClip), error), "Probe audio initialization failed.");
     EditorPlayback playback;
     playback.Initialize(audio);
     const std::map<std::string, std::filesystem::path> files{{"Music", "music"}, {"Don", "don"}, {"Alias", "don"}};
@@ -704,8 +711,8 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::NoSound;
     std::string error;
-    Check(audio.Initialize(config, nullptr, nullptr, error), error.c_str());
-    auto clip = audio.LoadSound(musicPath, AudioLoadMode::StreamAsyncAccurate, error);
+    Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
+    auto clip = Made(audio.LoadSound(musicPath, AudioLoadMode::StreamAsyncAccurate), error);
     if (!clip)
         throw std::runtime_error(error);
     const auto waitFor = [&](const auto &ready)
@@ -719,29 +726,31 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
         Check(ready(), "Actual FMOD playback did not reach the expected state.");
     };
     waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
-    const std::uint64_t duration = clip->GetDurationMicroseconds(error).value_or(0);
+    const std::uint64_t duration = Value(clip->GetDurationMicroseconds(), error).value_or(0);
     Check(duration > 1'000'000, "Actual music duration missing.");
     AudioPlaybackSettings settings;
     settings.startPaused = true;
     settings.startPositionMicroseconds = duration - 100'000;
-    auto voice = clip->Play(settings, nullptr, error);
+    auto voice = Made(clip->Play(settings, nullptr), error);
     if (!voice)
         throw std::runtime_error(error);
     waitFor([&] { return voice->PreparationState() == AudioPreparationStatus{AudioPreparationState::Ready}; });
-    Check(voice->SetDelay(audio.DspClock() + 4800, std::nullopt, error) && voice->SetPaused(false, error), error.c_str());
+    Check(Done(voice->SetDelay(audio.DspClock() + 4800, std::nullopt), error) && Done(voice->SetPaused(false), error),
+          error.c_str());
     waitFor([&] { return !voice->IsPlaying(); }); // Near-end seek must end rather than play the entire song.
     voice.reset();
     waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
     settings.startPositionMicroseconds = duration - 1;
-    voice = clip->Play(settings, nullptr, error);
+    voice = Made(clip->Play(settings, nullptr), error);
     Check(voice != nullptr, "A position one microsecond before the source end must be accepted.");
     waitFor([&] { return voice->PreparationState() == AudioPreparationStatus{AudioPreparationState::Ready}; });
-    Check(voice->SetPaused(false, error), error.c_str());
+    Check(Done(voice->SetPaused(false), error), error.c_str());
     waitFor([&] { return !voice->IsPlaying(); });
     voice.reset();
     waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
     settings.startPositionMicroseconds = duration + 1'000'000;
-    Check(!clip->Play(settings, nullptr, error) && !error.empty(), "FMOD must reject a position beyond the source.");
+    Check(!Made(clip->Play(settings, nullptr), error) && !error.empty(),
+          "FMOD must reject a position beyond the source.");
     audio.RetireClip(std::move(clip));
     audio.Update();
 

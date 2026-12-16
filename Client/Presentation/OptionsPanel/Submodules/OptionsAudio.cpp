@@ -249,10 +249,11 @@ std::string OptionsAudio::DriverName(const std::optional<int> index) const
 void OptionsAudio::RestoreAudio(const AudioOutputBackend output, const std::optional<int> driver, std::string &error)
 {
     auto &audio = context_.Audio();
-    std::string restorationError;
-    if (!audio.SetOutputBackend(output, restorationError) ||
-        (driver && !audio.SetOutputDriver(*driver, restorationError)))
-        error += " | Could not restore the previous audio selection: " + restorationError;
+    auto failed = audio.SetOutputBackend(output);
+    if (!failed && driver)
+        failed = audio.SetOutputDriver(*driver);
+    if (failed)
+        error += " | Could not restore the previous audio selection: " + *failed;
 }
 
 void OptionsAudio::SelectOutput(const AudioOutputBackend output)
@@ -262,7 +263,10 @@ void OptionsAudio::SelectOutput(const AudioOutputBackend output)
     const std::optional<int> previousDriver = audio.ActiveDriverIndex();
     auto candidate = context_.Settings().Values();
     candidate.audioOutput = output;
-    if (!audio.SetOutputBackend(output, context_.StatusDetail()))
+    const auto failed = audio.SetOutputBackend(output);
+    // The status detail says why the switch failed, and nothing once it worked.
+    context_.StatusDetail() = failed.value_or(std::string{});
+    if (failed)
     {
         RestoreAudio(previousOutput, previousDriver, context_.StatusDetail());
         context_.SetStatus(OptionsStatus::AudioFailed);
@@ -281,7 +285,9 @@ void OptionsAudio::SelectDriver(const int index)
     auto candidate = context_.Settings().Values();
     candidate.audioOutput = audio.RequestedOutput();
     candidate.audioDriver = MakeSavedAudioDriver(DriverName(index), index);
-    if (!audio.SetOutputDriver(index, context_.StatusDetail()))
+    const auto failed = audio.SetOutputDriver(index);
+    context_.StatusDetail() = failed.value_or(std::string{});
+    if (failed)
     {
         context_.SetStatus(OptionsStatus::AudioFailed);
         return;
