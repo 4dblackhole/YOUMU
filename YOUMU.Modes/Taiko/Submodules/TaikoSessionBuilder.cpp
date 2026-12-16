@@ -94,7 +94,7 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
             return effect.command.Type() == EffectCommandType::NoteSpeed || effect.command.Type() == EffectCommandType::ScrollSpeed;
         });
     const EffectLookup effectLookup(compiledEffects);
-    auto chart = ResolveTaikoNotes(timeline.CompileNotes(pattern));
+    auto chart = ResolveTaikoNotes(timeline.CompileNotes(pattern), timeline);
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
     auto collector = MakeCollector(pattern, options, judgeLevel, *session, chart.notes.size());
@@ -227,14 +227,19 @@ void TaikoSessionBuilder::ReportOverlappedHead(const std::size_t index, const Ta
                                                NoteBuild &build)
 {
     const auto &role = chart.roles[index];
+    const auto &source = chart.notes[index].note.source;
     if (role.fate == LongNoteFate::Overlapped)
-        build.diagnostics.push_back({DiagnosticSeverity::Warning, chart.notes[index].note.source,
-                                     OverlappedLongNoteMessage(chart, role)});
+        build.diagnostics.push_back({DiagnosticSeverity::Warning, source,
+            RemovedLongNoteMessage(chart, role, "starts at or before the end of an earlier long note in the lane")});
+    else if (role.fate == LongNoteFate::Uncomputable)
+        build.diagnostics.push_back({DiagnosticSeverity::Warning, source,
+            RemovedLongNoteMessage(chart, role, "has ticks that cannot be computed exactly")});
 }
 
-std::string TaikoSessionBuilder::OverlappedLongNoteMessage(const TaikoResolvedNotes &chart, const LongNoteRole &role)
+std::string TaikoSessionBuilder::RemovedLongNoteMessage(const TaikoResolvedNotes &chart, const LongNoteRole &role,
+                                                        const std::string_view why)
 {
-    std::string message = "Removed a long note that starts at or before the end of an earlier long note in the lane";
+    std::string message = "Removed a long note that " + std::string(why);
     if (role.partner)
         message += " (its end, line " + std::to_string(chart.notes[*role.partner].note.source.line) +
                    ", is removed with it)";

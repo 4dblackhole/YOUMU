@@ -142,6 +142,9 @@ N/D,KeyType,ActionType,HitSound,ExtraData...
 - 한 Lane의 롱노트는 겹치지 않는다([GAME-06](../Design/Decisions.md#game-06-한-레인의-롱노트-겹침)). 겹쳐 적힌 롱노트는
   시각상 앞의 것을 남긴다. 시작이 그 끝 이하(같음 포함)인 뒤 롱노트는 끝 줄과 함께 플레이·에디터 표시·미리듣기에서
   빠지고 시작 줄에 Warning이 남는다. 파일의 줄은 그대로이고 에디터 저장도 지우지 않는다.
+- 틱(TickRoll·Buzz의 `TickDivision`)이나 기본 목표 횟수(Roll·Balloon·DengDeng의 `ceil(L × 12)`)를 정확히 계산할 수 없는
+  롱노트도 끝 줄과 함께 빠지고 시작 줄에 Warning이 남는다([계산할 수 없는 줄](Timing.md#계산할-수-없는-줄)).
+  겹침은 남은 롱노트끼리 본다.
 
 | KeyType | 이름 | 동작 | 시작 줄 옵션(기본값) |
 | ---: | --- | --- | --- |
