@@ -251,7 +251,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
     const auto requireRegistered = [](const bool registered)
     {
         if (!registered)
-            throw std::runtime_error("Failed to register the game Scenes.");
+            FailContract("Failed to register the game Scenes.");
     };
     requireRegistered(scenes.RegisterScene<YOUMULogoScene>(std::string(LogoSceneId),
                                                            SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
@@ -426,7 +426,7 @@ void YOUMUGame::FailOnceForTest(const UpdateContext &context)
     if (launch_.crashTest == CrashTest::ThrowException)
     {
         game_log::Write("crash test: throwing from Update");
-        throw std::runtime_error("Crash test: an exception thrown on purpose.");
+        throw std::runtime_error("Crash test: an exception thrown on purpose."); // style-allow(throw): the crash test.
     }
     if (launch_.crashTest == CrashTest::Crash)
     {
