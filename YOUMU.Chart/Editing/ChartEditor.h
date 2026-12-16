@@ -132,7 +132,8 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] std::variant<CompiledPatternNote, EditError> CompileNote(PatternNote) const;
     void InvalidateNoteSnapshots() noexcept;
     void EraseNote(std::size_t) noexcept;
-    std::vector<std::size_t> ReplacedNoteIds(std::span<const std::size_t>) const;
+    // The replaced IDs with their long-note partners, or why one no longer names a note.
+    [[nodiscard]] std::variant<std::vector<std::size_t>, EditError> ReplacedNoteIds(std::span<const std::size_t>) const;
     std::map<std::size_t, std::size_t> BuildLongPartners(
         std::span<const std::size_t> excluded = {}, std::span<const CompiledPatternNote> replacements = {}) const;
     // Adds the partners of the notes found so far, then sorts them in (timing, source ID) order without repeats.

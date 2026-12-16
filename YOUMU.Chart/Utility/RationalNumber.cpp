@@ -73,6 +73,7 @@ namespace
         const auto sum = TryCheckedAdd(left, right);
         if (!sum)
         {
+            // style-allow(throw): editor input reaches it until its callers use TryAdd/TryMultiply.
             throw std::overflow_error("Rational addition overflowed.");
         }
         return *sum;
@@ -85,6 +86,7 @@ namespace
         const auto product = TryCheckedMultiply(left, right);
         if (!product)
         {
+            // style-allow(throw): editor input reaches it until its callers use TryAdd/TryMultiply.
             throw std::overflow_error(
                 "Rational multiplication overflowed.");
         }
@@ -162,6 +164,7 @@ RationalNumber::RationalNumber(
 {
     if (denominator <= 0)
     {
+        // style-allow(throw): editor callers may pass unchecked values; FailContract once they check them.
         throw std::invalid_argument(
             "A rational denominator must be greater than zero.");
     }
@@ -197,6 +200,7 @@ RationalNumber RationalNumber::operator-() const
 {
     if (numerator_ == std::numeric_limits<Representation>::min())
     {
+        // style-allow(throw): editor input reaches it until its callers use TryAdd/TryMultiply.
         throw std::overflow_error("Rational negation overflowed.");
     }
     return RationalNumber{-numerator_, denominator_};

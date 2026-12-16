@@ -1,5 +1,6 @@
 #include "Timing/MusicalTimeline.h"
 #include "Automation/InterpolationExpression.h"
+#include "Contract/ContractFailure.h"
 
 #include <algorithm>
 #include <cmath>
@@ -32,6 +33,7 @@ namespace
     {
         using Time = RhythmTime;
         if (!IsClockTime(microseconds))
+            // style-allow(throw): editor input reaches it until its callers use the Try form.
             throw std::overflow_error(std::string(OutsideClock));
         return Time{static_cast<Time::rep>(std::llround(microseconds))};
     }
@@ -242,7 +244,7 @@ std::vector<CompiledEffectCommand> MusicalTimeline::CompileEffects(const EffectD
     {
         if (!IsMeasureInRange(command.position.measure) ||
             (command.endPosition && !IsMeasureInRange(command.endPosition->measure)))
-            throw std::invalid_argument("An effect must use a measure in 0..99,999.");
+            FailContract("An effect must use a measure in 0..99,999.");
         if (!IsEffectActive(command))
             continue;
         result.push_back(CompiledEffectCommand{
@@ -268,7 +270,7 @@ std::vector<std::pair<std::size_t, std::size_t>> MusicalTimeline::SubdivisionRan
     if (divisions == 0)
         return {};
     if (divisions > static_cast<std::size_t>(std::numeric_limits<Rational::Representation>::max()))
-        throw std::overflow_error("The musical subdivision denominator is too large.");
+        FailContract("The musical subdivision denominator is too large.");
     const auto first = PositionToWholeNotes(begin), last = PositionToWholeNotes(end);
     if (last <= first)
         return {};
@@ -281,7 +283,7 @@ std::vector<std::pair<std::size_t, std::size_t>> MusicalTimeline::SubdivisionRan
         const auto count =
             scaled.Numerator() / scaled.Denominator() + (scaled.Numerator() % scaled.Denominator() != 0 ? 1 : 0);
         if (static_cast<std::uint64_t>(count) > std::numeric_limits<std::size_t>::max())
-            throw std::overflow_error("The musical subdivision count is too large.");
+            FailContract("The musical subdivision count is too large.");
         return static_cast<std::size_t>(count);
     };
     const auto count = ceilCount(last);
@@ -410,21 +412,39 @@ MusicalTimeline::MeasureTimeSpan MusicalTimeline::BuildMeasureSpan(std::int64_t 
             cutBegin ? PositionAtWholeNotes(cutBegin->end) : MusicalPosition{measure, {}}};
 }
 
-MusicalTimeline::MeasureTimeSpan MusicalTimeline::MeasureSpan(std::int64_t measure) const
+std::variant<MusicalTimeline::MeasureTimeSpan, EditError> MusicalTimeline::TryMeasureSpan(std::int64_t measure) const
 {
     if (measure < 0 || measure > MaximumMeasureCount)
-        throw std::invalid_argument("A measure exceeds the supported range.");
-    return static_cast<std::uint64_t>(measure) < measureSpans_.size()
-               ? measureSpans_[static_cast<std::size_t>(measure)]
-               : BuildMeasureSpan(measure);
+        return EditError{"A measure exceeds the supported range."};
+    if (static_cast<std::uint64_t>(measure) < measureSpans_.size())
+        return measureSpans_[static_cast<std::size_t>(measure)];
+    // A measure after the chart repeats the last length; at a slow tempo its lines may lie past the clock.
+    const auto first = TryWholeNotes({measure, {}});
+    const auto last = first ? first->TryAdd(MeasureLength(measure)) : std::nullopt;
+    for (const auto &line : {first, last})
+    {
+        const auto microseconds = line ? TryMicroseconds(*line) : std::nullopt;
+        if (!microseconds)
+            return EditError{std::string(LengthsTooFine)};
+        if (!IsClockTime(*microseconds))
+            return EditError{std::string(OutsideClock)};
+    }
+    return BuildMeasureSpan(measure);
+}
+
+MusicalTimeline::MeasureTimeSpan MusicalTimeline::MeasureSpan(std::int64_t measure) const
+{
+    auto span = TryMeasureSpan(measure);
+    if (const auto *refused = std::get_if<EditError>(&span))
+        // style-allow(throw): editor input reaches it until its callers use the Try form.
+        throw std::invalid_argument(refused->message);
+    return std::get<MeasureTimeSpan>(span);
 }
 
 Rational MusicalTimeline::MeasureLength(const std::int64_t measure) const
 {
-    if (measure < 0)
-    {
-        throw std::invalid_argument("A measure cannot be negative.");
-    }
+    if (measure < 0) // Callers count measures from 0.
+        FailContract("A measure cannot be negative.");
     return static_cast<std::uint64_t>(measure) < measureLengths_.size()
                ? measureLengths_[static_cast<std::size_t>(measure)]
                : measureLengths_.back();
@@ -569,60 +589,100 @@ Rational MusicalTimeline::PositionToWholeNotes(const MusicalPosition position) c
 {
     // The end sentinel is needed for measure-boundary queries, but not file entries.
     if (position.measure < 0 || position.measure > MaximumMeasureCount)
-    {
+        // style-allow(throw): editor input reaches it until its callers use the Try form.
         throw std::invalid_argument("A musical position exceeds the supported measure range.");
-    }
-
-    const std::size_t measure = static_cast<std::size_t>(position.measure);
-    if (measure < measureLengths_.size())
-    {
-        return measurePrefixSums_[measure] + position.fraction;
-    }
-
-    const auto additionalMeasures = static_cast<Rational::Representation>(measure - measureLengths_.size());
-    return measurePrefixSums_.back() + measureLengths_.back() * additionalMeasures + position.fraction;
+    const auto wholeNotes = TryWholeNotes(position);
+    if (!wholeNotes)
+        // style-allow(throw): editor input reaches it until its callers use the Try form.
+        throw std::overflow_error(std::string(TooFine));
+    return *wholeNotes;
 }
 
-MusicalPosition MusicalTimeline::PositionAtWholeNotes(const Rational &beat) const
+std::variant<MusicalPosition, EditError> MusicalTimeline::TryPositionAtWholeNotes(const Rational &beat) const
 {
     if (beat < Rational{})
-        throw std::invalid_argument("Beat cannot be negative.");
+        return EditError{"Beat cannot be negative."};
+    const EditError tooFine{std::string(TooFine)};
+    // The position in `measure` that starts at `start` (none when the start could not be computed).
+    const auto in = [&](const std::int64_t measure,
+                        const std::optional<Rational> &start) -> std::variant<MusicalPosition, EditError>
+    {
+        const auto fraction = start ? beat.TrySubtract(*start) : std::nullopt;
+        if (!fraction)
+            return tooFine;
+        return MusicalPosition{measure, *fraction};
+    };
     const auto next = std::ranges::upper_bound(measurePrefixSums_, beat);
     if (next != measurePrefixSums_.end())
     {
         const auto measure = std::distance(measurePrefixSums_.begin(), next) - 1;
-        return {measure, beat - measurePrefixSums_[static_cast<std::size_t>(measure)]};
+        return in(measure, measurePrefixSums_[static_cast<std::size_t>(measure)]);
     }
     // Extrapolated measures use the last known signature. Binary search
     // keeps seeking sparse/long charts exact without a per-measure loop.
+    const EditError beyond{"Beat is beyond 100,000 measures."};
     std::int64_t low = static_cast<std::int64_t>(measureLengths_.size());
     if (low >= MaximumMeasureCount)
-        throw std::out_of_range("Beat is beyond 100,000 measures.");
+        return beyond;
     std::int64_t high = low + 1;
-    while (PositionToWholeNotes({high, {}}) <= beat)
+    auto highStart = TryWholeNotes({high, {}});
+    while (highStart && *highStart <= beat)
     {
         if (high == MaximumMeasureCount)
-            throw std::out_of_range("Beat is beyond 100,000 measures.");
+            return beyond;
         low = high;
         high = std::min(high * 2, MaximumMeasureCount);
+        highStart = TryWholeNotes({high, {}});
     }
+    if (!highStart)
+        return tooFine;
     while (low + 1 < high)
     {
         const auto middle = low + (high - low) / 2;
-        if (PositionToWholeNotes({middle, {}}) <= beat)
+        // A smaller sum may still overflow where a larger one did not (their denominators differ).
+        const auto middleStart = TryWholeNotes({middle, {}});
+        if (!middleStart)
+            return tooFine;
+        if (*middleStart <= beat)
             low = middle;
         else
             high = middle;
     }
-    return {low, beat - PositionToWholeNotes({low, {}})};
+    return in(low, TryWholeNotes({low, {}}));
+}
+
+MusicalPosition MusicalTimeline::PositionAtWholeNotes(const Rational &beat) const
+{
+    auto position = TryPositionAtWholeNotes(beat);
+    if (const auto *refused = std::get_if<EditError>(&position))
+        // style-allow(throw): editor input reaches it until its callers use the Try form.
+        throw std::invalid_argument(refused->message);
+    return std::get<MusicalPosition>(position);
+}
+
+std::variant<MusicalPosition, EditError> MusicalTimeline::TryAddWholeNotes(MusicalPosition position,
+                                                                          const Rational &delta) const
+{
+    if (position.measure < 0 || position.measure > MaximumMeasureCount)
+        return EditError{"A musical position exceeds the supported measure range."};
+    const auto start = TryWholeNotes(position);
+    const auto sum = start ? start->TryAdd(delta) : std::nullopt;
+    if (!sum)
+        return EditError{std::string(TooFine)};
+    auto result = TryPositionAtWholeNotes(*sum);
+    const auto *moved = std::get_if<MusicalPosition>(&result);
+    if (moved && moved->measure >= MaximumMeasureCount)
+        return EditError{"Musical displacement is beyond 100,000 measures."};
+    return result;
 }
 
 MusicalPosition MusicalTimeline::AddWholeNotes(MusicalPosition position, const Rational &delta) const
 {
-    const auto result = PositionAtWholeNotes(PositionToWholeNotes(position) + delta);
-    if (result.measure >= MaximumMeasureCount)
-        throw std::out_of_range("Musical displacement is beyond 100,000 measures.");
-    return result;
+    auto result = TryAddWholeNotes(position, delta);
+    if (const auto *refused = std::get_if<EditError>(&result))
+        // style-allow(throw): editor input reaches it until its callers use the Try form.
+        throw std::invalid_argument(refused->message);
+    return std::get<MusicalPosition>(result);
 }
 
 Rational MusicalTimeline::WholeNotesBetween(MusicalPosition begin, MusicalPosition end) const
@@ -652,8 +712,8 @@ long double MusicalTimeline::WholeNotesAtTime(const RhythmTime time) const noexc
 
 RhythmTime MusicalTimeline::TimeAtWholeNotes(const long double beat) const
 {
-    if (!std::isfinite(beat))
-        throw std::invalid_argument("Scroll beat must be finite.");
+    if (!std::isfinite(beat)) // Callers pass the beats of positions they hold.
+        FailContract("Scroll beat must be finite.");
     const TimePoint &first = timePoints_.front();
     const TimePoint *point = &first;
     if (beat > first.position.Value())

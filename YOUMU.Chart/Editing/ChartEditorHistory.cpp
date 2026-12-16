@@ -1,7 +1,7 @@
 #include "Editing/ChartEditor.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <limits>
-#include <stdexcept>
 #include <tuple>
 
 namespace
@@ -52,7 +52,7 @@ namespace
 ChartEditor::HistoryList ChartEditor::PrepareHistory(HistoryState before, HistoryState after) const
 {
     if (nextHistoryState_ == std::numeric_limits<std::uint64_t>::max())
-        throw std::overflow_error("Editor history ID space exhausted.");
+        FailContract("Editor history ID space exhausted.");
     HistoryList prepared;
     prepared.push_back({std::move(before), std::move(after), historyState_, nextHistoryState_});
     return prepared;
@@ -176,7 +176,7 @@ void ChartEditor::RestoreNotes(const HistoryState &target, const HistoryState &r
         // The state was valid when it was recorded, so failing to compile it again is a real error.
         auto note = CompileNote(source);
         if (const auto *error = std::get_if<EditError>(&note))
-            throw std::invalid_argument(error->message);
+            FailContract("A recorded note failed its checks again: " + error->message);
         compiled.push_back(std::move(std::get<CompiledPatternNote>(note)));
     }
     ApplyNotePatch(excluded, compiled);

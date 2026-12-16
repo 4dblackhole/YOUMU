@@ -97,6 +97,7 @@ namespace tests
     void TestEffectValidationConsistency();
     void TestUntimeableLinesAreIgnored();
     void TestEditorRefusesUntimeablePositions();
+    void TestTimelineTryQueries();
     void TestCatalogChartsLoseNoLines(const std::filesystem::path &songsRoot);
     void TestYmeLineDiagnostics();
     void TestScrollAutomationFailures();
