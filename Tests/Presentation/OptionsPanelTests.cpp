@@ -1,7 +1,8 @@
 #include "App/OptionSettings.h"
-#include "OptionsTestPoints.h"
+#include "AudioResults.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseAction.h"
 #include "Mode/PlayGameModeFactory.h"
+#include "OptionsTestPoints.h"
 #include "Presentation/ModePresentation.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/SceneWheel.h"
@@ -10,8 +11,8 @@
 #include "Presentation/UiKit.h"
 #include "Presentation/UiNameDialog.h"
 #include "Presentation/VolumeOverlay.h"
-#include "YOUMUAssets.h"
 #include "TestAssets.h"
+#include "YOUMUAssets.h"
 
 #include <tuple>
 #include <vector>
@@ -143,12 +144,11 @@ namespace
                             {AudioOutputBackend::Wasapi, 2, "Headphones", 48000, 2}};
             driver = devices.front().driverIndex;
         }
-        bool Initialize(const AudioConfig &config, std::string &error) override
+        std::optional<std::string> Initialize(const AudioConfig &config) override
         {
             requested = config.preferredBackend;
             SetDevices();
-            error.clear();
-            return true;
+            return std::nullopt;
         }
         void Update() override {}
         void Shutdown() noexcept override {}
@@ -158,42 +158,47 @@ namespace
         {
             return requested == AudioOutputBackend::Automatic ? AudioOutputBackend::Wasapi : requested;
         }
-        bool SetOutputBackend(AudioOutputBackend value, std::string &error) override
+        std::optional<std::string> SetOutputBackend(AudioOutputBackend value) override
         {
             if (value == AudioOutputBackend::Asio && rejectAsio)
             {
-                error = "ASIO device unavailable";
-                return false;
+                return "ASIO device unavailable";
             }
             if (value != requested) { requested = value; SetDevices(); }
-            error.clear();
-            return true;
+            return std::nullopt;
         }
         int DriverCount() const noexcept override { return 6; }
         const std::vector<AudioDeviceInfo> &OutputDrivers() const noexcept override { return devices; }
         std::optional<int> ActiveDriverIndex() const noexcept override { return driver; }
-        bool SetOutputDriver(int index, std::string &error) override
+        std::optional<std::string> SetOutputDriver(int index) override
         {
             for (const auto &entry : devices)
             {
                 if (entry.driverIndex != index) continue;
                 lastSetDriver = driver = index;
-                error.clear();
-                return true;
+                return std::nullopt;
             }
-            error = "Missing device";
-            return false;
+            return "Missing device";
         }
         std::optional<int> RequestedSampleRate() const noexcept override { return std::nullopt; }
         int SampleRate() const noexcept override { return 48000; }
         std::uint32_t DspBufferLength() const noexcept override { return 256; }
         int DspBufferCount() const noexcept override { return 4; }
         double EstimatedDspLatencyMilliseconds() const noexcept override { return 0; }
-        bool SetSampleRate(int, std::string &) override { return false; }
-        bool SetDspBufferSize(std::uint32_t, int, std::string &) override { return false; }
+        std::optional<std::string> SetSampleRate(int) override
+        {
+            return std::string{};
+        }
+        std::optional<std::string> SetDspBufferSize(std::uint32_t, int) override
+        {
+            return std::string{};
+        }
         std::uint64_t DspClock() const noexcept override { return 0; }
-        std::unique_ptr<IAudioBusBackend> CreateBus(std::string_view,
-            IAudioBusBackend *, std::string &) override { return {}; }
+        std::variant<std::unique_ptr<IAudioBusBackend>, std::string> CreateBus(std::string_view,
+                                                                               IAudioBusBackend *) override
+        {
+            return std::string{};
+        }
     };
     TestBackend *backend{};
     int backendCreations{};
@@ -206,13 +211,22 @@ namespace
     }
     class TestClip final : public IAudioClipBackend
     {
-        std::optional<std::uint64_t> GetDurationMicroseconds(std::string&) const override
-        { return 0; }
-        std::unique_ptr<IAudioVoiceBackend> Play(const AudioPlaybackSettings &,
-            IAudioBusBackend *, std::string &) override { return {}; }
+        std::variant<std::uint64_t, std::string> GetDurationMicroseconds() const override
+        {
+            return std::uint64_t{0};
+        }
+        std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &,
+                                                                            IAudioBusBackend *) override
+        {
+            return std::string{};
+        }
     };
-    std::unique_ptr<IAudioClipBackend> CreateClip(IAudioBackend &,
-        const std::filesystem::path &, AudioLoadMode, std::string &) { return std::make_unique<TestClip>(); }
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateClip(IAudioBackend &,
+                                                                             const std::filesystem::path &,
+                                                                             AudioLoadMode)
+    {
+        return std::make_unique<TestClip>();
+    }
 
     Visual2DNode &FindNode(Visual2DNode &root, std::string_view name)
     {
@@ -680,8 +694,8 @@ namespace
         AudioSystem audio;
         AudioConfig config;
         config.preferredBackend = values.audioOutput;
-        Check(audio.Initialize(config, &CreateBackend, &CreateClip, error), error.c_str());
-        auto clip = audio.LoadSound("test.wav", error);
+        Check(Done(audio.Initialize(config, &CreateBackend, &CreateClip), error), error.c_str());
+        auto clip = Made(audio.LoadSound("test.wav"), error);
         Check(clip != nullptr, "Test clip must load.");
 
         Visual2DCanvas canvas;
@@ -811,7 +825,6 @@ namespace
                                               std::min(value.height, largest->height)}
                            : value;
             ++resizes;
-            error.clear();
             return true;
         }
         WindowMode Mode() const noexcept override
@@ -826,7 +839,6 @@ namespace
                 return false;
             }
             mode = value;
-            error.clear();
             return true;
         }
         // A 1920x1080 monitor: centred without a position, and a position is kept on the monitor.
@@ -850,7 +862,6 @@ namespace
                 return false;
             }
             placement = value;
-            error.clear();
             return true;
         }
     };
@@ -861,7 +872,7 @@ namespace
         std::string error;
         Check(!settings.Load(), "Create extra options fixture.");
         AudioSystem audio;
-        Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize extra option audio fixture.");
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize extra option audio fixture.");
         TextCatalog texts{assets};
         Visual2DCanvas canvas;
         TestWindow window;
@@ -1608,7 +1619,7 @@ namespace
         std::string error;
         Check(!settings.Load(), "Create the shutdown fixture.");
         AudioSystem audio;
-        Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize the shutdown audio fixture.");
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize the shutdown audio fixture.");
         TextCatalog texts{assets};
         TestWindow window;
         SkinSetSelection skinSelection{assets};
@@ -1901,14 +1912,16 @@ namespace
         AudioConfig config;
         config.allowNoSoundFallback = false;
         std::string error;
-        Check(audio.Initialize(config, nullptr, nullptr, error), error.c_str());
-        auto clip = audio.LoadSound(std::filesystem::path(L"YOUMU.Assets/Assets/Skins/Default Skin/HitSounds/TaikoMode/pop.wav"), error);
+        Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
+        auto clip = Made(audio.LoadSound(std::filesystem::path(
+                             L"YOUMU.Assets/Assets/Skins/Default Skin/HitSounds/TaikoMode/pop.wav")),
+                         error);
         Check(clip != nullptr, error.c_str());
-        Check(audio.SetOutputBackend(AudioOutputBackend::Wasapi, error), error.c_str());
+        Check(Done(audio.SetOutputBackend(AudioOutputBackend::Wasapi), error), error.c_str());
         Check(audio.ActiveOutput() == AudioOutputBackend::Wasapi && !audio.OutputDrivers().empty(),
               "Actual FMOD must report WASAPI and its current drivers after switching.");
         const std::optional<int> activeDriver = audio.ActiveDriverIndex();
-        Check(activeDriver.has_value() && audio.SetOutputDriver(*activeDriver, error), error.c_str());
+        Check(activeDriver.has_value() && Done(audio.SetOutputDriver(*activeDriver), error), error.c_str());
         Check(clip->IsValid() && clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready},
               "A loaded native clip must remain usable after output/driver selection.");
         std::cout << "Actual FMOD Automatic -> WASAPI and driver selection passed (loaded clip retained).\n";
@@ -1920,7 +1933,7 @@ namespace
         std::string error;
         Check(!settings.Load(), "Create section settings fixture.");
         AudioSystem audio;
-        Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize section audio fixture.");
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize section audio fixture.");
         TextCatalog texts("Client/Texts/Languages");
         Visual2DCanvas canvas;
         Visual2DInputRouter router;
@@ -2269,7 +2282,7 @@ namespace
         std::string error;
         Check(!settings.Load() && settings.Values().volumes == AudioVolumes{}, "First-run volumes are all 100%.");
         AudioSystem audio;
-        Check(audio.Initialize({}, &CreateBackend, &CreateClip, error), "Initialize volume audio fixture.");
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize volume audio fixture.");
         TextCatalog texts{assets};
         // On the heap: the test's stack is near its limit (Debug borrow checks make the Canvas and panel larger).
         const auto canvasOwner = std::make_unique<Visual2DCanvas>();

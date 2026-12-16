@@ -9,6 +9,13 @@ using namespace PhantomCore;
 
 namespace
 {
+    // The clip's duration once it has one; none while it loads or after a failure.
+    std::optional<std::uint64_t> DurationOf(const AudioClip &clip)
+    {
+        const auto duration = clip.GetDurationMicroseconds();
+        const auto *const microseconds = std::get_if<std::uint64_t>(&duration);
+        return microseconds != nullptr ? std::optional{*microseconds} : std::nullopt;
+    }
 }
 
 void SongPreviewController::SyncTrack(const std::optional<std::filesystem::path> &audioPath, const bool resume,
@@ -106,12 +113,11 @@ void SongPreviewController::Adopt(ContinuingMusic music)
     // easing automation, so the song stays as loud.
     slot.carriedBus.emplace(std::move(parts->bus));
     slot.carriedBus->SetPlayerVolume(1.0F);
-    std::string error;
     if (AudioVoice *const voice = FindVoice(slot))
-        static_cast<void>(voice->SetVolume(volumeScale_, error));
+        static_cast<void>(voice->SetVolume(volumeScale_));
     appliedVolumeScale_ = volumeScale_;
     transport_.BeginTrack();
-    transport_.SetDuration(slot.clip ? slot.clip->GetDurationMicroseconds(error) : std::nullopt);
+    transport_.SetDuration(slot.clip ? DurationOf(*slot.clip) : std::nullopt);
     transport_.Seek(parts->positionMicroseconds);
     transportRate_ = parts->rate;
     currentPreviewSlot_ = slotIndex;
@@ -178,15 +184,13 @@ void SongPreviewController::LoadTrack()
     PreviewSlot &slot = previewSlots_[slotIndex];
     StopPreviewSlot(slot);
 
-    std::string errorMessage;
-    std::unique_ptr<AudioClip> loadedClip =
-        audioSystem_->LoadSound(*trackPath_, MusicLoadMode(loading_), errorMessage);
-    if (loadedClip == nullptr)
+    auto loaded = audioSystem_->LoadSound(*trackPath_, MusicLoadMode(loading_));
+    if (const auto *const reason = std::get_if<std::string>(&loaded))
     {
-        FailTrack(errorMessage);
+        FailTrack(*reason);
         return;
     }
-    slot.clip = std::shared_ptr<AudioClip>(std::move(loadedClip));
+    slot.clip = std::shared_ptr<AudioClip>(std::get<std::unique_ptr<AudioClip>>(std::move(loaded)));
     slot.audioPath = *trackPath_;
     pendingPreviewSlot_ = slotIndex;
 }
@@ -211,8 +215,7 @@ void SongPreviewController::PollPendingTrack()
     const bool current = trackPath_ == pending.audioPath;
     if (current && status == AudioClipStatus{AudioClipLoadState::Ready})
     {
-        std::string error;
-        const std::optional<std::uint64_t> duration = pending.clip->GetDurationMicroseconds(error);
+        const std::optional<std::uint64_t> duration = DurationOf(*pending.clip);
         const std::uint64_t asked = transport_.PositionMicroseconds();
         if (duration)
             transport_.SetDuration(*duration);
@@ -244,15 +247,14 @@ void SongPreviewController::PlayPendingPreview(const std::size_t slotIndex)
     settings.volume = 0.0F;
     settings.startPositionMicroseconds = transport_.PositionMicroseconds();
     settings.startPaused = seeks || !transport_.IsPlaying();
-    std::string errorMessage;
-    const std::optional<AudioPlaybackId> playbackId = audioPlayback_->Play(slot.clip, settings, nullptr, errorMessage);
-    if (!playbackId)
+    const auto played = audioPlayback_->Play(slot.clip, settings, nullptr);
+    if (const auto *const reason = std::get_if<std::string>(&played))
     {
-        FailTrack(errorMessage);
+        FailTrack(*reason);
         StopPreviewSlot(slot);
         return;
     }
-    slot.playbackId = playbackId;
+    slot.playbackId = std::get<AudioPlaybackId>(played);
     slot.volume = 0.0F;
     slot.targetVolume = 1.0F;
     slot.awaitingPreparation = seeks;
@@ -270,8 +272,7 @@ bool SongPreviewController::RestartVoice(PreviewSlot &slot)
     settings.volume = slot.volume * volumeScale_;
     settings.startPositionMicroseconds = transport_.PositionMicroseconds();
     settings.startPaused = true;
-    std::string errorMessage;
-    if (!slot.playbackId || !audioPlayback_->Restart(*slot.playbackId, settings, nullptr, errorMessage))
+    if (!slot.playbackId || audioPlayback_->Restart(*slot.playbackId, settings, nullptr))
         return false;
     slot.awaitingPreparation = true;
     return true;
@@ -292,8 +293,7 @@ bool SongPreviewController::UpdatePreparation(PreviewSlot &slot)
     const bool current = currentPreviewSlot_ && &previewSlots_[*currentPreviewSlot_] == &slot;
     if (current && transport_.IsPlaying())
     {
-        std::string error;
-        static_cast<void>(voice->SetPaused(false, error));
+        static_cast<void>(voice->SetPaused(false));
     }
     return true;
 }
@@ -326,9 +326,8 @@ void SongPreviewController::Play()
             return;
         else
         {
-            std::string error;
             AudioVoice *const voice = FindVoice(*slot);
-            if (voice != nullptr && voice->SetPaused(false, error))
+            if (voice != nullptr && !voice->SetPaused(false))
                 return;
         }
         StopPreviewSlot(*slot);
@@ -347,9 +346,8 @@ void SongPreviewController::Pause()
     transport_.Pause();
     if (auto *slot = CurrentSlot())
     {
-        std::string error;
         if (AudioVoice *const voice = FindVoice(*slot))
-            static_cast<void>(voice->SetPaused(true, error));
+            static_cast<void>(voice->SetPaused(true));
     }
 }
 
@@ -370,9 +368,8 @@ void SongPreviewController::Stop()
     auto *slot = CurrentSlot();
     if (slot == nullptr)
         return;
-    std::string error;
     if (AudioVoice *const voice = FindVoice(*slot))
-        static_cast<void>(voice->SetPaused(true, error));
+        static_cast<void>(voice->SetPaused(true));
     if (RestartVoice(*slot))
         return;
     StopPreviewSlot(*slot);
@@ -441,9 +438,8 @@ bool SongPreviewController::UpdatePreviewAudio(const double deltaSeconds, const 
         else if (slot.volume > slot.targetVolume)
             slot.volume = std::max(slot.volume - fadeStep, slot.targetVolume);
 
-        std::string errorMessage;
         const bool volumeChanged = scaleChanged || slot.volume != previousVolume;
-        const bool volumeFailed = volumeChanged && !voice->SetVolume(slot.volume * volumeScale_, errorMessage);
+        const bool volumeFailed = volumeChanged && voice->SetVolume(slot.volume * volumeScale_).has_value();
         const bool fadedOut = slot.targetVolume <= 0.0F && slot.volume <= 0.0F;
         if (volumeFailed || fadedOut)
         {

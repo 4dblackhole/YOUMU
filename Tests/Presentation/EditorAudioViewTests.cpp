@@ -1,50 +1,51 @@
-#include <memory>
-#include <Windows.h>
+#include "../ChartFixtures.h"
+#include "../TestFailureReporting.h"
 #include "App/AssetPaths.h"
+#include "AudioResults.h"
 #include "Automation/InterpolationExpression.h"
 #include "Catalog/SongCatalog.h"
-#include "Editing/ChartEditor.h"
-#include "Parsing/ChartParser.h"
-#include "EditorMenuTests.h"
 #include "DrawPacketQueries.h"
+#include "Editing/ChartEditor.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
-#include "EditorMetronomeTests.h"
 #include "EditorFoundationTests.h"
 #include "EditorListTests.h"
+#include "EditorMenuTests.h"
+#include "EditorMetronomeTests.h"
 #include "EditorModeTests.h"
 #include "EditorPlaybackTests.h"
 #include "EditorSavedBandTests.h"
 #include "EditorScene/EditorLayoutSetting.h"
 #include "EditorScene/Submodules/EditorNodes.h"
-#include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/EditorTimeAxis.h"
-#include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
-#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
-#include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
+#include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorMode.h"
+#include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "EditorTestInput.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
+#include "Parsing/ChartParser.h"
 #include "Presentation/UiKit.h"
 #include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
-#include "TestAssets.h"
 #include "Taiko/Submodules/TaikoNoteDefinition.h"
+#include "TestAssets.h"
+#include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
+#include "Utf8/Utf8.h"
+#include <Windows.h>
+#include <atomic>
 #include <chrono>
 #include <cmath>
-#include <atomic>
-#include <iostream>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <iostream>
 #include <map>
+#include <memory>
 #include <span>
 #include <stdexcept>
-#include <thread>
 #include <string>
+#include <thread>
 #include <variant>
-#include "../TestFailureReporting.h"
-#include "../ChartFixtures.h"
-#include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
 
@@ -52,11 +53,12 @@ namespace
 {
 
     std::size_t previewLoadCalls{};
-    std::unique_ptr<IAudioClipBackend> CountClipLoads(IAudioBackend &backend,
-        const std::filesystem::path &path, AudioLoadMode mode, std::string &error)
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CountClipLoads(IAudioBackend &backend,
+                                                                                 const std::filesystem::path &path,
+                                                                                 AudioLoadMode mode)
     {
         ++previewLoadCalls;
-        return CreateFmodAudioClipBackend(backend, path, mode, error);
+        return CreateFmodAudioClipBackend(backend, path, mode);
     }
     void Check(bool condition, const char *message)
     {
@@ -2597,9 +2599,8 @@ int main(int argc, char** argv)
             AudioConfig config;
             config.preferredBackend = AudioOutputBackend::NoSound;
             std::string error;
-            Check(previewAudio.Initialize(config, CreateFmodAudioBackend,
-                                           CountClipLoads, error), error.c_str());
-            auto clip = previewAudio.LoadSound(song.audioPath, AudioLoadMode::StreamAsync, error);
+            Check(Done(previewAudio.Initialize(config, CreateFmodAudioBackend, CountClipLoads), error), error.c_str());
+            auto clip = Made(previewAudio.LoadSound(song.audioPath, AudioLoadMode::StreamAsync), error);
             Check(clip != nullptr, error.c_str());
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
             auto state = clip->Poll();
@@ -2610,7 +2611,7 @@ int main(int argc, char** argv)
                 state = clip->Poll();
             }
             Check(state == AudioClipStatus{AudioClipLoadState::Ready}, "Async MP3 never became ready");
-            auto voice = clip->Play({}, nullptr, error);
+            auto voice = Made(clip->Play({}, nullptr), error);
             Check(voice != nullptr, "Ready async stream must play");
             voice.reset();
             clip.reset();

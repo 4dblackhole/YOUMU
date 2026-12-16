@@ -373,7 +373,7 @@ void YOUMUGame::UpdateScreenshots(const UpdateContext &context)
         if (stressShots && end.notice == ScreenshotNotice::Saved && end.path)
         {
             std::error_code ignored;
-            static_cast<void>(std::filesystem::remove(*end.path, ignored));
+            static_cast<void>(std::filesystem::remove(*end.path));
         }
         const ScreenshotNoticeText text = TextOf(end.notice);
         // A failed write names its error code, the others the file; a screenshot not taken names nothing.
@@ -502,7 +502,6 @@ void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio) const
     if (selected == drivers.end() && !name.empty())
         selected = std::ranges::find(drivers, name, &AudioDeviceInfo::name);
     if (selected == drivers.end()) return; // Keep the default device when hardware is unavailable.
-    std::string error;
-    if (!audio.SetOutputDriver(selected->driverIndex, error))
-        game_log::Write("The saved audio device was not restored: " + error);
+    if (const auto failed = audio.SetOutputDriver(selected->driverIndex))
+        game_log::Write("The saved audio device was not restored: " + *failed);
 }
