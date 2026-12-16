@@ -1,8 +1,5 @@
 {
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
   "catch": 3
- },
- "YOUMU.Modes/Mode/PlayOptions.h": {
-  "throw": 1
  }
 }
