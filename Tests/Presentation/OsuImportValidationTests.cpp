@@ -14,6 +14,7 @@
 #include <string>
 #include <variant>
 #include "../TestFailureReporting.h"
+#include "Utf8/Utf8.h"
 
 namespace
 {
@@ -37,12 +38,12 @@ namespace
     }
     std::string JsonPath(const fs::path &path)
     {
-        const auto value = path.generic_u8string();
+        const auto value = utf8::GenericPathToUtf8Lossy(path);
         std::string out = "\"";
-        for (const char8_t c : value)
+        for (const char c : value)
         {
-            if (c == u8'"' || c == u8'\\') out += '\\';
-            out += static_cast<char>(c);
+            if (c == '"' || c == '\\') out += '\\';
+            out += c;
         }
         return out + '"';
     }
@@ -194,7 +195,7 @@ namespace
                                                     "\nTags: a,b\n");
             auto pattern = LongNotePattern();
             pattern.name = version;
-            pattern.backgroundFile = fs::path(std::u8string(reinterpret_cast<const char8_t *>(background.data()), background.size()));
+            pattern.backgroundFile = utf8::PathFromUtf8Lossy(background);
             pattern.backgroundOffsetX = 15;
             Write(converted / L"맵 [Oni].ymp", ChartEditor::WritePattern(pattern));
             Write(converted / L"맵 [Oni].yme", ChartEditor::WriteEffects({}));
@@ -216,15 +217,11 @@ namespace
             Check(!entry.path().filename().native().starts_with(L".osu-import-"),
                   "A placement must remove its private staging folder.");
     }
-    fs::path FromUtf8(const std::string_view text)
-    {
-        return fs::path(std::u8string(reinterpret_cast<const char8_t *>(text.data()), text.size()));
-    }
     // The folder the import gives new audio with these bytes: the first four characters of the Title (given here
     // already cut) and the SHA-256 of the bytes.
     fs::path NewFolder(const fs::path &songs, const std::string_view titleStart, const std::string_view audio)
     {
-        return songs / FromUtf8(std::string(titleStart) + ChartBytesHash(audio));
+        return songs / utf8::PathFromUtf8Lossy(std::string(titleStart) + ChartBytesHash(audio));
     }
     std::size_t Patterns(const fs::path &songs)
     {
@@ -472,7 +469,7 @@ namespace
         const auto longVersion = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
         const auto stem = longVersion.patternFile.stem().native();
         Check(stem == L"Test [V...]" && WithinWindowsLimits(longVersion) &&
-                  longVersion.patternFile.parent_path().filename() == FromUtf8("Test author - " + source.version),
+                  longVersion.patternFile.parent_path().filename() == utf8::PathFromUtf8Lossy("Test author - " + source.version),
               "A long version is shortened inside the brackets; its chart set folder is not.");
         source.version = "Oni";
 
@@ -517,7 +514,7 @@ namespace
         const auto hash = ChartBytesHash("any name audio");
         std::size_t charts = 1;
         // The bare hash is the rule before 2026-12-03; the others follow no rule at all.
-        for (const auto &name : {FromUtf8(hash), FromUtf8("Else" + hash), FromUtf8("Test" + hash.substr(0, 10)), fs::path(L"아무 이름 (2)"),
+        for (const auto &name : {utf8::PathFromUtf8Lossy(hash), utf8::PathFromUtf8Lossy("Else" + hash), utf8::PathFromUtf8Lossy("Test" + hash.substr(0, 10)), fs::path(L"아무 이름 (2)"),
                                  fs::path("x"), fs::path("Artist - Title [1.0]")})
         {
             fs::rename(folder, songs / name);

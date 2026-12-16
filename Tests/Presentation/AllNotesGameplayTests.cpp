@@ -12,6 +12,7 @@
 #include <optional>
 #include <thread>
 #include "../TestFailureReporting.h"
+#include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
 
@@ -40,8 +41,7 @@ namespace
     {
         if (songFilter.empty())
             return metadataPath.filename() == "Takahashi yoko - Angel Dream Handshaking.ymm";
-        return metadataPath.generic_u8string().find(
-                   std::u8string_view{reinterpret_cast<const char8_t*>(songFilter.c_str())}) != std::u8string::npos;
+        return utf8::GenericPathToUtf8Lossy(metadataPath).find(songFilter) != std::string::npos;
     }
     class ReplayGame final : public IGameClient
     {
@@ -78,10 +78,10 @@ namespace
                     song = &entry;
             if (!song)
                 throw std::runtime_error("Actual engine replay requires the selected catalog song.");
-            if (!song->music.names.empty()) resultContext_.songTitle = Utf8ToWide(song->music.names.front(), L"");
-            if (!song->music.artists.empty()) resultContext_.songArtist = Utf8ToWide(song->music.artists.front(), L"");
+            if (!song->music.names.empty()) resultContext_.songTitle = utf8::ToWideOr(song->music.names.front(), L"");
+            if (!song->music.artists.empty()) resultContext_.songArtist = utf8::ToWideOr(song->music.artists.front(), L"");
             if (!song->patterns.empty() && !song->patterns.front().pattern.makers.empty())
-                resultContext_.patternCreator = Utf8ToWide(song->patterns.front().pattern.makers.front().name, L"");
+                resultContext_.patternCreator = utf8::ToWideOr(song->patterns.front().pattern.makers.front().name, L"");
             const auto charts = root / "Takahashi yoko - Angel Dream Handshaking/Chart";
             auto loaded = TaikoMode{}.LoadSession(!songFilter_.empty() ? song->patterns.front().patternPath : charts / (effects_
                 ? "Unknown - YME Effects Verification/angeldream [effects test].ymp"

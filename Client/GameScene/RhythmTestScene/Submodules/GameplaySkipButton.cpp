@@ -3,6 +3,7 @@
 #include "GameplaySupport.h"
 #include "GameLog/GameLog.h"
 #include "Presentation/SkinVisualComponent.h"
+#include "Presentation/UiCanvas.h"
 
 
 using namespace PhantomCore;
@@ -16,7 +17,7 @@ namespace
 
 void GameplaySkipButton::Create(const std::uint32_t width, const std::uint32_t height)
 {
-    handle_ = visuals_->CreateOwnedCanvas({{1280.0F, 720.0F}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
+    handle_ = visuals_->CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
     auto *canvas = handle_.Get();
     // Without a Canvas there is no button for this attempt and it is not asked for again; the skip key still works.
     if (canvas == nullptr)

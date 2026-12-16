@@ -28,7 +28,7 @@ ParseResult<MusicDocument> ChartParser::ParseMusic(const std::string_view utf8,
         }
         else if (key == "File")
         {
-            result.document.audioFile = PathFromUtf8(value);
+            result.document.audioFile = utf8::PathFromUtf8Lossy(value);
         }
         else if (key == "Romanized Music Name")
             result.document.romanizedName = std::string(value);

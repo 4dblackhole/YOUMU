@@ -1,6 +1,7 @@
 #include "Screenshots/ScreenshotCapture.h"
 #include "GameLog/GameLog.h"
 #include "Screenshots/ScreenshotNaming.h"
+#include "Utf8/Utf8.h"
 
 #include <format>
 #include <utility>
@@ -45,7 +46,7 @@ std::optional<ScreenshotEnd> ScreenshotCapture::End(const Pending &pending)
     if (!step.end)
         return std::nullopt;
     // A skipped one (Busy) is not logged: holding F12 down a while would fill the log, and the toast says it.
-    const std::string file = game_log::ToUtf8(pending.path.filename().wstring());
+    const std::string file = utf8::PathToUtf8Lossy(pending.path.filename());
     if (step.end->notice == ScreenshotNotice::Saved)
         game_log::Write("screenshot: saved " + file);
     else if (step.end->notice == ScreenshotNotice::Unreadable)

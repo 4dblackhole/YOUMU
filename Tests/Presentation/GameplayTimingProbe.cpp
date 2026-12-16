@@ -36,6 +36,7 @@
 #include <string>
 #include <vector>
 #include "../TestFailureReporting.h"
+#include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
 
@@ -342,17 +343,14 @@ namespace
             const SongCatalogPattern *pattern = nullptr;
             for (const auto &entry : catalog.songs)
                 for (const auto &candidate : entry.patterns)
-                    if (!pattern && candidate.patternPath.u8string().find(
-                                        std::u8string{options_.pattern.begin(), options_.pattern.end()}) !=
-                                        std::u8string::npos)
+                    if (!pattern && utf8::PathToUtf8Lossy(candidate.patternPath).find(options_.pattern) != std::string::npos)
                     {
                         song = &entry;
                         pattern = &candidate;
                     }
             if (pattern == nullptr)
                 throw std::runtime_error("No catalog pattern path contains --pattern.");
-            const auto patternPath = pattern->patternPath.u8string();
-            results_.song.assign(patternPath.begin(), patternPath.end());
+            results_.song = utf8::PathToUtf8Lossy(pattern->patternPath);
             PlaySessionOptions sessionOptions;
             sessionOptions.play.accelerate = options_.accelerate;
             sessionOptions.play.preserveMusicPitch = options_.keepPitch;
@@ -947,7 +945,7 @@ namespace
             else if (name == "--songs-root")
             {
                 const auto text = value();
-                options.songsRoot = std::filesystem::path(std::u8string(text.begin(), text.end()));
+                options.songsRoot = utf8::PathFromUtf8Lossy(text);
             }
             else if (name == "--label")
                 options.label = value();

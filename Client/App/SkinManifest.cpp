@@ -1,4 +1,5 @@
 #include "SkinManifest.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -71,26 +72,14 @@ namespace
             bytes.erase(0, 3);
         if (bytes.empty())
             return std::wstring{};
-        if (bytes.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)()) ||
-            bytes.find('\0') != bytes.npos)
+        if (bytes.find('\0') != bytes.npos)
         {
             Diagnose(diagnostics, 0, "Expected UTF-8 without NUL.");
             return {};
         }
-        const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(),
-                                              static_cast<int>(bytes.size()), nullptr, 0);
-        if (!count)
-        {
+        auto decoded = utf8::ToWide(bytes);
+        if (!decoded)
             Diagnose(diagnostics, 0, "Expected valid UTF-8.");
-            return {};
-        }
-        std::wstring decoded(static_cast<std::size_t>(count), L'\0');
-        if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), static_cast<int>(bytes.size()),
-                                decoded.data(), count) != count)
-        {
-            Diagnose(diagnostics, 0, "Could not decode UTF-8.");
-            return {};
-        }
         return decoded;
     }
     Manifest Parse(std::wstring_view source, std::vector<std::string> &diagnostics)

@@ -3,6 +3,7 @@
 #include "Audio/PlaybackStop.h"
 #include "GameLog/GameLog.h"
 #include "SongSelectLayout.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 using namespace PhantomCore;
 
@@ -135,7 +136,7 @@ void SongPreviewController::ReportStartPastEnd(const std::uint64_t rejectedMicro
     const std::string length =
         durationMicroseconds ? std::to_string(*durationMicroseconds / PerMillisecond) + " ms" : "length unknown";
     game_log::Write("song preview position " + std::to_string(rejectedMicroseconds / PerMillisecond) +
-                    " ms cannot start in " + game_log::ToUtf8(trackPath_->wstring()) + " (" + length +
+                    " ms cannot start in " + utf8::PathToUtf8Lossy(*trackPath_) + " (" + length +
                     "); it plays from the beginning");
 }
 
@@ -194,7 +195,7 @@ void SongPreviewController::FailTrack(const std::string_view reason)
 {
     trackFailed_ = true;
     transport_.Stop();
-    game_log::Write("song preview not played: " + game_log::ToUtf8(trackPath_->wstring()) + ": " + std::string(reason));
+    game_log::Write("song preview not played: " + utf8::PathToUtf8Lossy(*trackPath_) + ": " + std::string(reason));
 }
 
 void SongPreviewController::PollPendingTrack()

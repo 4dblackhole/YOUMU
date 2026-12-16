@@ -45,6 +45,14 @@
   한 곳이 놓으면 남의 그림이 사라지고 아무도 놓지 않으면 엔진 이미지 칸이 찬다.
 - 그림을 그리는 클래스가 자기 `ImageLease`를 값 멤버로 갖는다. 이유: 그림의 소유가 그리는 코드 옆에 있어 수명을 따로
   추적하지 않는다. 규칙(선언 순서, 부품과 하위 view)은 [Visual2D 가이드](../Features/Visual2DGuide.md)다.
+- UTF-8과 UTF-16·경로의 변환은 `YOUMU.Text/Utf8/Utf8.h` 한 곳이다. 표준 라이브러리만 include하고 모든 층이 include 경로로
+  쓴다(`ProjectReference` 없음). 변환 결과는 Win32 `CP_UTF8` 변환과 같다(엄격: 잘못된 입력은 `nullopt`, `Lossy`: U+FFFD).
+  화면 글자의 시스템 코드 페이지 재시도는 Client `Texts/Utf8Text.h`가 맡는다. 같은 변환을 따로 만들지 않는다.
+  이유: 변환마다 오류 처리(엄격·치환·길이 한도)가 달라지고, 도메인 라이브러리는 Win32 없이 변환해야 한다.
+  경로를 메시지·파일에 쓸 때는 `PathToUtf8Lossy`·`GenericPathToUtf8`를 쓴다(`path::u8string()`은 짝 없는 surrogate에서 던진다).
+- 1280×720 논리 화면은 `ui_canvas::ReferenceSize`(`Presentation/UiCanvas.h`) 한 곳이다. Canvas를 만드는 코드와 화면 배치는
+  숫자를 다시 쓰지 않고 이것을 쓴다. 차트 BG offset의 기준 높이(`ChartBackgroundReferenceHeight`)는 차트 형식의 값이라
+  따로 둔다.
 
 상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: CheckArchitecture, SceneStateTests.
 

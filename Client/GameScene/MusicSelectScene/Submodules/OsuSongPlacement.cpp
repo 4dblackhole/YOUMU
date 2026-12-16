@@ -4,6 +4,7 @@
 #include "Catalog/SongLayout.h"
 #include "Model/Submodules/NotationText.h"
 #include "Parsing/ChartParser.h"
+#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
 #include <chrono>
@@ -22,10 +23,6 @@ namespace
     constexpr int FolderAttempts = 100;
     constexpr std::size_t CompareChunk = 65536;
 
-    fs::path FromUtf8(const std::string_view text)
-    {
-        return fs::path(std::u8string(reinterpret_cast<const char8_t *>(text.data()), text.size()));
-    }
     bool IsInside(const fs::path &child, const fs::path &parent)
     {
         const auto relative = child.lexically_relative(parent);
@@ -47,14 +44,14 @@ namespace
             return false;
         std::ifstream a(left, std::ios::binary), b(right, std::ios::binary);
         if (!a || !b)
-            return "Cannot compare file contents: " + Utf8Path(left);
+            return "Cannot compare file contents: " + utf8::GenericPathToUtf8Lossy(left);
         std::vector<char> x(CompareChunk), y(CompareChunk);
         do
         {
             a.read(x.data(), static_cast<std::streamsize>(x.size()));
             b.read(y.data(), static_cast<std::streamsize>(y.size()));
             if (a.bad() || b.bad())
-                return "File content comparison failed: " + Utf8Path(left);
+                return "File content comparison failed: " + utf8::GenericPathToUtf8Lossy(left);
             if (a.gcount() != b.gcount() || !std::equal(x.begin(), x.begin() + a.gcount(), y.begin()))
                 return false;
         } while (a.gcount() != 0);
@@ -67,7 +64,7 @@ namespace
         file.write(text.data(), static_cast<std::streamsize>(text.size()));
         file.close();
         if (!file)
-            return "Cannot write staged file: " + Utf8Path(path);
+            return "Cannot write staged file: " + utf8::GenericPathToUtf8Lossy(path);
         return std::nullopt;
     }
     // The text of a converted file on its way into Songs.
@@ -80,7 +77,7 @@ namespace
     {
         auto read = ReadWholeFile(path);
         if (!read)
-            return "Cannot read converted file: " + Utf8Path(path);
+            return "Cannot read converted file: " + utf8::GenericPathToUtf8Lossy(path);
         return HeaderText{std::move(*read)};
     }
     // The text with the value of its first "<key>: value" line replaced and every other byte kept, or why not: it
@@ -122,7 +119,7 @@ namespace
                               FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr));
             if (!handle)
                 return "Another import into this Songs folder is running, or its lock path is occupied (Windows error " +
-                       std::to_string(::GetLastError()) + "): " + Utf8Path(path);
+                       std::to_string(::GetLastError()) + "): " + utf8::GenericPathToUtf8Lossy(path);
             return SongsImportLock(std::move(handle));
         }
         // Moving hands the handle over; only the last owner closes it.
@@ -204,7 +201,7 @@ namespace
                 return FileSystemProblem(error, sourceRoot / relative);
             std::error_code unknown;
             if (!IsInside(source, sourceRoot) || !fs::is_regular_file(source, unknown))
-                return "Background image is missing or lies outside the osu! song folder: " + Utf8Path(relative);
+                return "Background image is missing or lies outside the osu! song folder: " + utf8::GenericPathToUtf8Lossy(relative);
             name_ = relative.filename();
             destination_ = songFolder / SongLayout::BackgroundFolder / name_;
             staged_ = stage / L"background.tmp";
@@ -297,7 +294,7 @@ namespace
         }
         [[nodiscard]] std::string DifferentImage() const
         {
-            return "A different background image already has this name: " + Utf8Path(destination_);
+            return "A different background image already has this name: " + utf8::GenericPathToUtf8Lossy(destination_);
         }
         // Why the BG folder (and the song folder above it) could not be made, or nothing.
         [[nodiscard]] std::optional<std::string> CreateParents()
@@ -336,7 +333,7 @@ namespace
             return FileSystemProblem(error, sourceRoot / chart.music.audioFile);
         std::error_code unknown;
         if (!IsInside(audio, sourceRoot) || !fs::is_regular_file(audio, unknown))
-            return "Audio file is missing or lies outside the osu! song folder: " + Utf8Path(chart.music.audioFile);
+            return "Audio file is missing or lies outside the osu! song folder: " + utf8::GenericPathToUtf8Lossy(chart.music.audioFile);
         return audio;
     }
     // Whether the YMM names audio inside Songs with the same bytes as `audio`, or why it could not be compared.
@@ -359,7 +356,7 @@ namespace
     std::string OtherAudioProblem(const fs::path &songFolder)
     {
         return "The song folder named after this audio's SHA-256 holds other audio or invalid metadata: " +
-               Utf8Path(songFolder);
+               utf8::GenericPathToUtf8Lossy(songFolder);
     }
     // The YMM of a song folder that already holds byte-identical audio; none for a new song. The folder a new song
     // would take is looked at first; any other song folder (older names, another Title, folders made by hand) with
@@ -468,7 +465,7 @@ namespace
         if (path.native().size() <= limit)
             return std::nullopt;
         return "This path would be " + std::to_string(path.native().size()) + " characters; Windows allows " +
-               std::to_string(limit) + (folder ? " for a folder: " : " for a file: ") + Utf8Path(path);
+               std::to_string(limit) + (folder ? " for a folder: " : " for a file: ") + utf8::GenericPathToUtf8Lossy(path);
     }
     // Every folder and file this placement would create; the first that is too long is the problem.
     std::optional<std::string> LongPathsProblem(const OsuPlacement &plan, const fs::path &background)
@@ -503,7 +500,7 @@ namespace
         // (user decision 2026-11-23).
         const auto &music = chart.music;
         const auto title =
-            FromUtf8(SongLayout::NamePart(NotationText(music.names, music.romanizedName, TextNotation::Romanized)))
+            utf8::PathFromUtf8Lossy(SongLayout::NamePart(NotationText(music.names, music.romanizedName, TextNotation::Romanized)))
                 .native();
         const std::string_view maker =
             chart.pattern.makers.empty() ? std::string_view{} : std::string_view{chart.pattern.makers.front().name};
@@ -514,7 +511,7 @@ namespace
         if (auto *failure = std::get_if<HashFailure>(&audioHash))
             return std::move(failure->message);
         const auto newFolder =
-            root / (Leading(title, FolderTitleCharacters) + FromUtf8(std::get<std::string>(audioHash)).native());
+            root / (Leading(title, FolderTitleCharacters) + utf8::PathFromUtf8Lossy(std::get<std::string>(audioHash)).native());
         auto found = FindSharedMusic(root, audio, newFolder);
         if (auto *problem = std::get_if<std::string>(&found))
             return std::move(*problem);
@@ -534,7 +531,7 @@ namespace
         // would pass for already imported.
         const auto chartSetPath =
             plan.songFolder / SongLayout::ChartFolder / SongLayout::FolderName(maker, chart.pattern.name);
-        const auto stem = ChartStem(title, FromUtf8(SongLayout::NamePart(chart.pattern.name)).native(),
+        const auto stem = ChartStem(title, utf8::PathFromUtf8Lossy(SongLayout::NamePart(chart.pattern.name)).native(),
                                     Room(FileLimit, chartSetPath.native().size() + 1 + ExtensionPart));
         const auto placeChart = [&](const fs::path &chartSet) {
             plan.patternFile = chartSet / (stem + L".ymp");
@@ -547,7 +544,7 @@ namespace
         const bool unnamed = stem.empty() || (plan.newSong && musicName.empty());
         if (unnamed)
             return "Even shortened, this chart's file names do not fit within Windows' path limit: " +
-                   Utf8Path(chartSetPath);
+                   utf8::GenericPathToUtf8Lossy(chartSetPath);
         std::error_code error;
         const auto chartSet = fs::weakly_canonical(plan.patternFile.parent_path(), error);
         if (error)
@@ -572,10 +569,10 @@ namespace
             return FileSystemProblem(error, folder);
         auto text = ReadConverted(chart.patternFile);
         if (const auto *read = std::get_if<HeaderText>(&text))
-            text = WithHeaderValue(*read, "Effect file", Utf8Path(plan.effectFile.filename()));
+            text = WithHeaderValue(*read, "Effect file", utf8::GenericPathToUtf8Lossy(plan.effectFile.filename()));
         const auto *renamed = std::get_if<HeaderText>(&text);
         if (renamed != nullptr && !background.empty())
-            text = WithHeaderValue(*renamed, "BG", Utf8Path(background));
+            text = WithHeaderValue(*renamed, "BG", utf8::GenericPathToUtf8Lossy(background));
         if (auto *problem = std::get_if<std::string>(&text))
             return std::move(*problem);
         const auto staged = folder / plan.patternFile.filename();
@@ -613,7 +610,7 @@ namespace
             return FileSystemProblem(error, source);
         auto renamed = ReadConverted(chart.musicFile);
         if (const auto *read = std::get_if<HeaderText>(&renamed))
-            renamed = WithHeaderValue(*read, "File", Utf8Path(plan.audioName));
+            renamed = WithHeaderValue(*read, "File", utf8::GenericPathToUtf8Lossy(plan.audioName));
         if (auto *problem = std::get_if<std::string>(&renamed))
             return std::move(*problem);
         if (auto problem = WriteText(folder / plan.musicFile.filename(), std::get<HeaderText>(renamed).text))
@@ -730,7 +727,7 @@ std::variant<OsuPlacement, std::string> PlaceConvertedOsuChart(const fs::path &s
         return std::move(*problem);
     const auto plan = std::get<OsuPlacement>(std::move(resolved));
     if (plan.chartExists)
-        return "This chart set folder already exists: " + Utf8Path(plan.patternFile.parent_path());
+        return "This chart set folder already exists: " + utf8::GenericPathToUtf8Lossy(plan.patternFile.parent_path());
     StagingFolder stage;
     if (auto problem = stage.Create(root.parent_path()))
         return std::move(*problem);

@@ -1,5 +1,6 @@
 #include "Automation/AutomationFallback.h"
 #include "Automation/EffectValidation.h"
+#include "Utf8/Utf8.h"
 
 double AutomationFallback::Resolve(const EffectCommand &command, const InterpolationResult &sample)
 {
@@ -27,8 +28,7 @@ void AutomationFallback::Record(const EffectCommand &command, const std::string_
 {
     if (!error_.empty())
         return;
-    const auto path = command.source.file.generic_u8string();
-    error_ = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
+    error_ = utf8::GenericPathToUtf8Lossy(command.source.file) + ":" +
              std::to_string(command.source.line) + " [" + std::string(EffectTarget(command)) + "] ";
     error_ += cause;
 }

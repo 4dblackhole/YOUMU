@@ -1,10 +1,11 @@
 #include "TaikoResultLayout.h"
 #include "TaikoResultView.h"
 #include "Texts/GameScene/ResultScene/ResultTexts.h"
-#include "Texts/Utf8Text.h"
+#include "Utf8/Utf8.h"
 #include "Presentation/AccuracyText.h"
 #include "Presentation/DisplayText.h"
 #include "Contract/ContractFailure.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -21,7 +22,7 @@ namespace
     {
         if (text.empty())
             return std::wstring(display_text::NoValue);
-        return utf8_text::ToWideOr(text, L"�");
+        return utf8::ToWideOr(text, L"�");
     }
     constexpr Color White{1, 1, 1, 1};
     constexpr float ColumnRight = Margin + LeftWidth;

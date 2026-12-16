@@ -2,6 +2,7 @@
 #include "Catalog/SongCatalog.h"
 #include "Model/Submodules/NotationText.h"
 #include "Presentation/DisplayText.h"
+#include "Texts/Utf8Text.h"
 #include <Windows.h>
 #include <algorithm>
 #include <cwctype>
@@ -13,29 +14,7 @@ namespace song_select
 {
     [[nodiscard]] inline std::wstring DecodeDisplayText(const std::string_view value)
     {
-        if (value.empty())
-        {
-            return {};
-        }
-        UINT codePage = CP_UTF8;
-        DWORD flags = MB_ERR_INVALID_CHARS;
-        int length = MultiByteToWideChar(codePage, flags, value.data(),
-                                         static_cast<int>(value.size()), nullptr, 0);
-        if (length <= 0)
-        {
-            codePage = CP_ACP;
-            flags = 0;
-            length = MultiByteToWideChar(codePage, flags, value.data(),
-                                         static_cast<int>(value.size()), nullptr, 0);
-        }
-        if (length <= 0)
-        {
-            return L"?";
-        }
-        std::wstring result(static_cast<std::size_t>(length), L'\0');
-        MultiByteToWideChar(codePage, flags, value.data(), static_cast<int>(value.size()),
-                            result.data(), length);
-        return result;
+        return utf8_text::ToDisplay(value);
     }
 
     [[nodiscard]] inline std::wstring DisplayLines(const std::vector<std::string> &values,

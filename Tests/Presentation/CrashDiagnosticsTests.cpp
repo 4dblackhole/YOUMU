@@ -19,6 +19,7 @@
 #include <thread>
 #include <vector>
 #include "../TestFailureReporting.h"
+#include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
 
@@ -259,8 +260,8 @@ namespace
             wchar_t profileFolder[MAX_PATH]{};
             const DWORD profileLength = GetEnvironmentVariableW(L"USERPROFILE", profileFolder, MAX_PATH);
             Check(profileLength > 3 && profileLength < MAX_PATH, "The test needs the USERPROFILE folder.");
-            const std::string profile = game_log::ToUtf8(profileFolder);
-            const std::string game = game_log::ToUtf8(FindExecutableDirectory().wstring());
+            const std::string profile = utf8::ToUtf8Lossy(profileFolder);
+            const std::string game = utf8::PathToUtf8Lossy(FindExecutableDirectory());
             game_log::Write("songs " + profile + "\\Music\\Songs and " + game + "\\Data");
             // A crash handler's line (no allocation) hides the same folders.
             const std::string plain = "plain " + profile + "\\Crash and " + game + "\\Data\\Crash";
@@ -394,7 +395,7 @@ namespace
               "The build's source folder is known and ends with a separator.");
         wchar_t profileFolder[MAX_PATH]{};
         GetEnvironmentVariableW(L"USERPROFILE", profileFolder, MAX_PATH);
-        const std::string profile = game_log::ToUtf8(profileFolder);
+        const std::string profile = utf8::ToUtf8Lossy(profileFolder);
         const std::string located = "PhantomCore: class Node \"cell\" was destroyed while borrowed 2 time(s):\n"
                                     "  borrowed at " + std::string(root) + "Client\\App\\Cells.cpp(30) in Fill\n"
                                     "  borrowed at " + profile + "\\elsewhere\\Other.cpp(5) in Lend";

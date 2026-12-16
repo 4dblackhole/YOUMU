@@ -4,6 +4,7 @@
 // Here, not in a .cpp as ContractFailure.h asks: RequireComponent is a template and the helpers below are inline.
 #include "Contract/ContractFailure.h"
 #include "Mode/Submodules/PlaySessionTypes.h"
+#include "Presentation/UiCanvas.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -44,8 +45,8 @@ constexpr std::array<PhantomCore::Color, 4> InputKeyGlowColors{{
     {1.0F, 0.06F, 0.12F, 1.0F},
     {0.02F, 0.52F, 1.0F, 1.0F},
 }};
-constexpr float CanvasReferenceWidth = 1280.0F;
-constexpr float CanvasReferenceHeight = 720.0F;
+constexpr float CanvasReferenceWidth = ui_canvas::ReferenceSize.width;
+constexpr float CanvasReferenceHeight = ui_canvas::ReferenceSize.height;
 constexpr float InGameAssetScale = 2.0F / 3.0F;
 constexpr float GearMargin = 20.0F;
 constexpr float GearPadding = 4.0F;
@@ -116,22 +117,4 @@ inline void SetColor(PhantomCore::Visual2DNode &node, const PhantomCore::Color c
     const SkinSetSelection &skin, const std::filesystem::path &file)
 {
     return InGame(skin, file);
-}
-
-[[nodiscard]] inline std::wstring Utf8ToWide(const std::string_view value, const std::wstring_view invalidText)
-{
-    if (value.empty())
-    {
-        return {};
-    }
-    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
-                                           static_cast<int>(value.size()), nullptr, 0);
-    if (length <= 0)
-    {
-        return std::wstring(invalidText);
-    }
-    std::wstring result(static_cast<std::size_t>(length), L'\0');
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
-                        static_cast<int>(value.size()), result.data(), length);
-    return result;
 }

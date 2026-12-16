@@ -1,4 +1,5 @@
 #include "Catalog/SongLayout.h"
+#include "Utf8/Utf8.h"
 
 #include <algorithm>
 #include <cwctype>
@@ -96,5 +97,5 @@ std::filesystem::path SongLayout::FolderName(const std::string_view first, const
     // The first part never ends in a dot or space after " - ", so the name stays non-empty.
     while (name.back() == '.' || name.back() == ' ')
         name.pop_back();
-    return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(name.data()), name.size()));
+    return utf8::PathFromUtf8Lossy(name);
 }

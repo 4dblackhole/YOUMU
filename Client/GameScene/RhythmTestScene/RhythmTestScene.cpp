@@ -19,6 +19,7 @@
 #include "Submodules/GameplaySupport.h"
 #include "Texts/GameScene/RhythmTestScene/GameplayTexts.h"
 #include "Mode/Submodules/SessionHpGauge.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -565,8 +566,8 @@ ScreenErrorText RhythmTestScene::WidenScreenError(const ScreenErrorParts &parts)
     const auto invalidText = Gameplay(*texts_).audioInitializationFailed;
     return {std::wstring(parts.kind),
             parts.chartBackground ? launch_.backgroundPath.value_or(std::filesystem::path{}).wstring()
-                                  : Utf8ToWide(parts.location, invalidText),
-            Utf8ToWide(parts.cause, invalidText)};
+                                  : utf8::ToWideOr(parts.location, invalidText),
+            utf8::ToWideOr(parts.cause, invalidText)};
 }
 void RhythmTestScene::PresentScreenError()
 {
