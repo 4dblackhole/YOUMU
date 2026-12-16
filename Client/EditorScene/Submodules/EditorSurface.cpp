@@ -44,8 +44,9 @@ void EditorSurface::Begin()
 
 void EditorSurface::End()
 {
-    // The new packets replace the shown ones, so the images only the shown redraw drew are released now.
-    shown_ = std::move(drawing_);
+    // The new packets replace the shown ones, so the images only the shown redraw drew are released now. A swap keeps
+    // both lists' storage for the next redraw.
+    shown_.swap(drawing_);
     drawing_.clear();
     stage_.Finish();
     texts_.EndBuild();

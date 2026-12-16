@@ -79,6 +79,7 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
 
   public:
     void SelectChange(const EditorActionContext &context, std::size_t row, bool seek) override;
+    [[nodiscard]] const std::vector<ComposeChange> &Entries() final;
 
   protected:
 
@@ -112,9 +113,17 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     };
     [[nodiscard]] PanelActions DeclareActions(EditorForm &form, PhantomCore::Rect body, EditorAction apply) const;
 
+    // The row's changes for Entries, made from the document: each with its compiled time, sorted by it.
+    [[nodiscard]] virtual std::vector<ListEntry> BuildEntries() const = 0;
+    // Sorts entries by their compiled time, equal times in the order given.
+    static void SortByTime(std::vector<ListEntry> &entries);
+
     const editor_layout::Channel channel_;
 
   private:
+    // Entries as the document of entriesKey_ gave them; every redraw reads them, a document change makes them again.
+    std::vector<ComposeChange> entries_;
+    std::optional<EditorDocumentKey> entriesKey_;
     struct Head
     {
         EditorForm::Id row, mark, caption, value, rule;

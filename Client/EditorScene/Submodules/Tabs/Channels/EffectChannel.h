@@ -73,7 +73,7 @@ class EffectChannel : public ComposeChannel
         PanelActions actions;
     };
     [[nodiscard]] std::vector<std::size_t> ListedRows() const;
-    [[nodiscard]] std::vector<ListEntry> Entries() const final;
+    [[nodiscard]] std::vector<ListEntry> BuildEntries() const final;
     [[nodiscard]] ListCells ReadRow(std::size_t row, std::span<const EditorSoundChoice> choices) const;
     void LoadRow(EditorWorkspace &state, std::size_t row) const final;
     // Selects the change the draft just wrote (Add, Apply) and loads it, as the list shows it.
