@@ -31,12 +31,16 @@ struct PatternMatch
 
 using PatternScope = std::optional<std::pair<MusicalPosition, MusicalPosition>>;
 
-// Matches from the start, never sharing a note with an earlier match. A scope keeps whole windows inside it.
-[[nodiscard]] std::vector<PatternMatch> FindNotePattern(const IEditorDocument &, const NotePattern &, const PatternScope &);
+// Matches from the start, never sharing a note with an earlier match. A scope keeps whole windows inside it. The
+// search is refused with the reason when a window's fractions have no exact value (very fine N/D in the chart).
+[[nodiscard]] std::variant<std::vector<PatternMatch>, EditorMessage> FindNotePattern(const IEditorDocument &,
+                                                                                     const NotePattern &,
+                                                                                     const PatternScope &);
 
 // The document's pattern with every match removed and `replacement` placed at each match's window
 // start. A replacement note replaces the notes it lands on (a long note whole), as click placement does.
-// An empty replacement, or a chart with no note ID left, is refused with the reason.
+// An empty replacement, a chart with no note ID left, or a placed position with no exact value is refused with the
+// reason.
 [[nodiscard]] std::variant<PatternDocument, EditorMessage> ReplaceNotePattern(const IEditorDocument &,
                                                                               const NotePattern &replacement,
                                                                               std::span<const PatternMatch> matches);

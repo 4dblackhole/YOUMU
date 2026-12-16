@@ -18,6 +18,16 @@ inline std::string MeasureLengthText(Rational length)
     const Rational quarters = length * 4;
     return quarters.Denominator() == 1 ? std::to_string(quarters.Numerator()) + "/4" : Fraction(length);
 }
+// Why a sum or a product of fractions from typed or copied positions has no exact 64-bit value (Rational::TryAdd,
+// TrySubtract, TryMultiply), in the words the throwing operators use.
+[[nodiscard]] inline EditorMessage RationalSumOverflow()
+{
+    return EditorMessage::Keyed("Editor.errors.rationalAddition");
+}
+[[nodiscard]] inline EditorMessage RationalProductOverflow()
+{
+    return EditorMessage::Keyed("Editor.errors.rationalMultiplication");
+}
 // Typed values are parsed as values, never by throwing: a typo is normal while typing.
 // A whole finite number (std::strtod as std::stod reads it): none for no number, out of range, trailing text or not
 // finite. For drafts read on every build, where a half-typed value is normal.

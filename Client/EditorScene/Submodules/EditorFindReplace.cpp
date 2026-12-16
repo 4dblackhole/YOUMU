@@ -1,7 +1,8 @@
 #include "EditorFindReplace.h"
+#include "EditorNoteIds.h"
+#include "EditorValueParsing.h"
 #include <algorithm>
 #include <set>
-#include "EditorNoteIds.h"
 
 bool NotePattern::Usable() const noexcept
 {
@@ -63,9 +64,22 @@ namespace
         return std::ranges::any_of(chart.longs, [&](const LongSpan &span) { return span.head <= last && first <= span.tail; });
     }
 
-    // The window [first, last] holds exactly the pattern's notes, keyed by their offsets.
-    std::optional<std::vector<std::size_t>> MatchWindow(const ChartNotes &chart, const NotePattern &pattern,
-                                                        const Rational &first, const Rational &last)
+    // `cells` cells of the pattern in whole notes, or why the product has no exact value.
+    std::variant<Rational, EditorMessage> CellSpan(const NotePattern &pattern, const int cells)
+    {
+        Rational span;
+        if (auto refused = Assign(span, pattern.CellLength().TryMultiply(cells), RationalProductOverflow()))
+            return std::move(*refused);
+        return span;
+    }
+
+    // A window's matched note IDs, none when it does not match, or why its positions cannot be computed.
+    using WindowMatch = std::variant<std::optional<std::vector<std::size_t>>, EditorMessage>;
+
+    // The window [first, last] holds exactly the pattern's notes; `offsets` are theirs from the window start, in the
+    // pattern's order.
+    WindowMatch MatchWindow(const ChartNotes &chart, const NotePattern &pattern, const std::vector<Rational> &offsets,
+                            const Rational &first, const Rational &last)
     {
         if (TouchesLongNote(chart, first, last))
             return std::nullopt;
@@ -75,9 +89,12 @@ namespace
             return std::nullopt;
         std::vector<std::size_t> ids;
         auto expected = pattern.notes.begin();
-        for (auto note = from; note != to; ++note, ++expected)
+        auto offset = offsets.begin();
+        for (auto note = from; note != to; ++note, ++expected, ++offset)
         {
-            const auto at = first + pattern.CellLength() * (expected->first - pattern.begin);
+            Rational at;
+            if (auto refused = Assign(at, first.TryAdd(*offset), RationalSumOverflow()))
+                return std::move(*refused);
             if (note->at != at || note->key != expected->second)
                 return std::nullopt;
             ids.push_back(note->id);
@@ -85,24 +102,37 @@ namespace
         return ids;
     }
 
-    bool InScope(const IEditorDocument &document, const PatternScope &scope, const Rational &first, const Rational &last)
+    // Whether the window lies inside the scope, or why the scope's edges cannot be computed.
+    std::variant<bool, EditorMessage> InScope(const IEditorDocument &document, const PatternScope &scope,
+                                              const Rational &first, const Rational &last)
     {
         if (!scope)
             return true;
         const auto &timeline = document.Timeline();
-        return timeline.PositionToWholeNotes(scope->first) <= first && last <= timeline.PositionToWholeNotes(scope->second);
+        const auto begin = timeline.TryWholeNotes(scope->first);
+        const auto end = timeline.TryWholeNotes(scope->second);
+        if (!begin || !end)
+            return EditorMessage::Keyed("Editor.errors.fractionTooFine");
+        return *begin <= first && last <= *end;
     }
 } // namespace
 
-std::vector<PatternMatch> FindNotePattern(const IEditorDocument &document, const NotePattern &pattern,
-                                          const PatternScope &scope)
+std::variant<std::vector<PatternMatch>, EditorMessage> FindNotePattern(const IEditorDocument &document,
+                                                                       const NotePattern &pattern,
+                                                                       const PatternScope &scope)
 {
     if (!pattern.Usable())
-        return {};
+        return std::vector<PatternMatch>{};
     const auto chart = CollectNotes(document);
-    const auto &[firstCell, firstKey] = *pattern.notes.begin();
-    const auto lead = pattern.CellLength() * (firstCell - pattern.begin);
-    const auto length = pattern.CellLength() * (pattern.end - pattern.begin);
+    std::vector<Rational> offsets;
+    for (const auto &[cell, key] : pattern.notes)
+        if (auto refused = Assign(offsets.emplace_back(), CellSpan(pattern, cell - pattern.begin)))
+            return std::move(*refused);
+    const auto firstKey = pattern.notes.begin()->second;
+    const auto &lead = offsets.front();
+    Rational length;
+    if (auto refused = Assign(length, CellSpan(pattern, pattern.end - pattern.begin)))
+        return std::move(*refused);
     std::vector<PatternMatch> matches;
     std::set<std::size_t> taken;
     // Every note of the first pattern key may start a window; earlier matches win shared notes.
@@ -110,14 +140,22 @@ std::vector<PatternMatch> FindNotePattern(const IEditorDocument &document, const
     {
         if (candidate.key != firstKey || taken.contains(candidate.id))
             continue;
-        const auto first = candidate.at - lead;
-        const auto last = first + length;
+        Rational first, last;
+        if (auto refused = Assign(first, candidate.at.TrySubtract(lead), RationalSumOverflow()))
+            return std::move(*refused);
+        if (auto refused = Assign(last, first.TryAdd(length), RationalSumOverflow()))
+            return std::move(*refused);
         // The window, leading blank included, starts at or after the chart's first measure.
         if (first < Rational{})
             continue;
-        if (!InScope(document, scope, first, last))
+        bool inside{};
+        if (auto refused = Assign(inside, InScope(document, scope, first, last)))
+            return std::move(*refused);
+        if (!inside)
             continue;
-        auto ids = MatchWindow(chart, pattern, first, last);
+        std::optional<std::vector<std::size_t>> ids;
+        if (auto refused = Assign(ids, MatchWindow(chart, pattern, offsets, first, last)))
+            return std::move(*refused);
         if (!ids)
             continue;
         const bool shared = std::ranges::any_of(*ids, [&taken](std::size_t id) { return taken.contains(id); });
@@ -145,7 +183,14 @@ std::variant<PatternDocument, EditorMessage> ReplaceNotePattern(const IEditorDoc
     std::map<Rational, int> placed;
     for (const auto &match : matches)
         for (const auto &[cell, key] : replacement.notes)
-            placed.insert_or_assign(match.begin + replacement.CellLength() * (cell - replacement.begin), key);
+        {
+            Rational offset, at;
+            if (auto refused = Assign(offset, CellSpan(replacement, cell - replacement.begin)))
+                return std::move(*refused);
+            if (auto refused = Assign(at, match.begin.TryAdd(offset), RationalSumOverflow()))
+                return std::move(*refused);
+            placed.insert_or_assign(at, key);
+        }
     for (const auto &[at, key] : placed)
     {
         for (const auto &note : chart.shorts)
@@ -164,7 +209,8 @@ std::variant<PatternDocument, EditorMessage> ReplaceNotePattern(const IEditorDoc
     for (const auto &[at, key] : placed)
     {
         PatternNote note;
-        note.position = timeline.PositionAtWholeNotes(at);
+        if (auto refused = Assign(note.position, timeline.TryPositionAtWholeNotes(at)))
+            return std::move(*refused);
         note.keyType = key;
         note.sourceOrder = nextId++;
         pattern.notes.push_back(std::move(note));
