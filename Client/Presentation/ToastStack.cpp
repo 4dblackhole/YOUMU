@@ -1,10 +1,10 @@
 #include "Presentation/ToastStack.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/VolumeOverlay.h"
 
 #include <algorithm>
-#include <stdexcept>
 #include <utility>
 
 using namespace PhantomCore;
@@ -40,13 +40,7 @@ namespace
         return tone == ToastTone::Success ? "Icons.check" : "Icons.alert";
     }
     using ui_colors::Faded;
-    template <typename Component> Component &Require(Visual2DNode &node)
-    {
-        auto *component = node.GetComponent<Component>();
-        if (component == nullptr)
-            throw std::logic_error("A toast node is missing a required component."); // style-allow(throw): a toast builds its own nodes; a missing part is a programming error.
-        return *component;
-    }
+    using ui_node::Require;
     void PaintSprite(Visual2DNode &node, const Color colour)
     {
         VisualStyle style{};
@@ -74,8 +68,7 @@ void ToastStack::Initialize(ScreenVisual2DManager &visuals, const IWindowSize &w
     visuals_ = visuals;
     window_ = Borrowed<const IWindowSize>(window);
     canvas_ = visuals.CreateOwnedCanvas({{1280, 720}, CanvasScaleMode::FixedHeight, {}, CanvasOrder});
-    if (canvas_.Get() == nullptr)
-        throw std::runtime_error("Failed to create the toast canvas."); // style-allow(throw): a screen manager that makes no Canvas is broken, as for the other overlays.
+    static_cast<void>(ui_node::RequireCanvas(canvas_));
     RefreshVisibility();
 }
 

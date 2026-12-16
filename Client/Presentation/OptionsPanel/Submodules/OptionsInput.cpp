@@ -5,8 +5,8 @@
 #include "Presentation/ModePresentation.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/DisplayText.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
-#include <stdexcept>
 #include <variant>
 
 using namespace PhantomCore;
@@ -52,12 +52,12 @@ namespace
         return saved == values.modeKeys.end() ? InputKeyOverrides{} : saved->second;
     }
     // The layout with the keys of saved settings. Those always fit, since OptionSettings refuses to keep keys a
-    // layout does not take; a problem here is a program error and throws.
+    // layout does not take; a problem here is a program error (FailContract).
     [[nodiscard]] ModeInputLayout ResolveSaved(const ModeInputLayout &layout, const OptionValues &values)
     {
         auto resolved = ResolveInputLayout(layout, SavedOverrides(values, layout.modeId));
         if (const auto *problem = std::get_if<std::string>(&resolved))
-            throw std::invalid_argument(*problem); // style-allow(throw): OptionSettings keeps only keys the layout takes, so this is a bug (see above).
+            FailContract(*problem);
         return std::move(std::get<ModeInputLayout>(resolved));
     }
     // A newly assigned key leaves every other slot of the same mode that used it unassigned,

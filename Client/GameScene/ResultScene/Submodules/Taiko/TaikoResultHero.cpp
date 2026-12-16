@@ -4,10 +4,10 @@
 #include "TaikoResultBatchVisual.h"
 #include "TaikoResultLayout.h"
 #include "TaikoResultView.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <stdexcept>
 #include <string>
 #include <vector>
 using namespace PhantomCore;
@@ -45,7 +45,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     }
     const auto judgements = result_.JudgementCounts();
     if (judgements.size() != taiko_result_ui::RingJudgementCount)
-        throw std::logic_error("Taiko result judgements must match the judgement ring.");
+        FailContract("Taiko result judgements must match the judgement ring.");
     std::array<std::size_t, taiko_result_ui::RingJudgementCount> counts{};
     for (std::size_t i = 0; i < counts.size(); ++i)
         counts[i] = judgements[i].count;
@@ -61,7 +61,7 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     constexpr Rect rankBox{-118, 260, 236, 118};
     const auto nativeSize = visuals_->GetImageSize(images_.rankImage.Get()).value_or(Size{});
     if (nativeSize.width <= 0 || nativeSize.height <= 0)
-        throw std::logic_error("Result rank image must have a non-zero size.");
+        FailContract("Result rank image must have a non-zero size.");
     const float scale = std::min(rankBox.width / nativeSize.width, rankBox.height / nativeSize.height);
     const float width = nativeSize.width * scale, height = nativeSize.height * scale;
     Image(root,

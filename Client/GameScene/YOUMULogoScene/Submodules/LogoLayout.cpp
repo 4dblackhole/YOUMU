@@ -32,7 +32,7 @@ LogoView::Nodes LogoView::CreateNodes(Visual2DCanvas &canvas) const
     board.SetSize(ReferenceSize);
     auto &background =
         CreatePanel(board, {0.0F, 0.0F, ReferenceSize.width, ReferenceSize.height}, "YOUMU.LogoBackground");
-    auto &sky = RequireComponent<SpriteVisualComponent>(background);
+    auto &sky = ui_node::Require<SpriteVisualComponent>(background);
     sky.SetTint(ui_colors::sky::Background);
     sky.SetCornerRadius(0.0F);
     background.SetZIndex(-1);
@@ -40,7 +40,7 @@ LogoView::Nodes LogoView::CreateNodes(Visual2DCanvas &canvas) const
     // Only feathers drift across the sky; there are no clouds.
     const auto feather = [&board]() -> Visual2DNode & {
         auto &node = CreateSprite(board, {0.0F, 0.0F, FeatherSize.width, FeatherSize.height}, {}, "YOUMU.Feather");
-        RequireComponent<SpriteVisualComponent>(node).SetTint(ui_colors::White);
+        ui_node::Require<SpriteVisualComponent>(node).SetTint(ui_colors::White);
         node.SetZIndex(0);
         return node;
     };
@@ -48,7 +48,7 @@ LogoView::Nodes LogoView::CreateNodes(Visual2DCanvas &canvas) const
     frame.SetZIndex(5);
     const auto band = [&frame]() -> Visual2DNode & {
         auto &node = CreatePanel(frame, {}, "YOUMU.LetterboxBand");
-        auto &visual = RequireComponent<SpriteVisualComponent>(node);
+        auto &visual = ui_node::Require<SpriteVisualComponent>(node);
         visual.SetTint(ui_colors::theme::Letterbox);
         visual.SetCornerRadius(0.0F);
         node.SetVisible(false);
@@ -58,7 +58,7 @@ LogoView::Nodes LogoView::CreateNodes(Visual2DCanvas &canvas) const
     const auto item = [&](const std::size_t index, const char *name) -> Visual2DNode & {
         auto &button = CreateButton(board, {}, std::wstring(text.menu[index]), name);
         button.SetZIndex(10);
-        auto &caption = RequireComponent<TextVisualComponent>(button);
+        auto &caption = ui_node::Require<TextVisualComponent>(button);
         caption.SetFontSize(20.0F);
         caption.SetFontWeight(800);
         caption.SetHorizontalAlignment(TextAlignment::Center);
@@ -73,7 +73,7 @@ LogoView::Nodes LogoView::CreateNodes(Visual2DCanvas &canvas) const
     // The gold feather sits inside the chosen item, at its left.
     auto &cursor =
         CreateSprite(board, {0.0F, 0.0F, CursorSize.width, CursorSize.height}, {}, "YOUMU.SelectionCursor");
-    RequireComponent<SpriteVisualComponent>(cursor).SetTint(ui_colors::White);
+    ui_node::Require<SpriteVisualComponent>(cursor).SetTint(ui_colors::White);
     cursor.SetZIndex(11);
     return {canvas, board, background, feathers, letterbox, menu, cursor};
 }
@@ -87,7 +87,7 @@ void LogoView::RefreshSkinImages()
     SkinImages images{SkinImage(*screenVisuals_, *skin_, "Background"), SkinImage(*screenVisuals_, *skin_,
                                                                                   "Sky.Feather"),
                       SkinImage(*screenVisuals_, *skin_, "SelectionCursor")};
-    auto &sky = RequireComponent<SpriteVisualComponent>(*nodes_->background);
+    auto &sky = ui_node::Require<SpriteVisualComponent>(*nodes_->background);
     const auto background = images.background.Get();
     sky.SetImage(background);
     // An authored sky keeps its own colours; without one the flat sky colour remains.
@@ -95,10 +95,10 @@ void LogoView::RefreshSkinImages()
     const auto feather = images.feather.Get();
     for (Visual2DNode &node : nodes_->feathers)
     {
-        RequireComponent<SpriteVisualComponent>(node).SetImage(feather);
+        ui_node::Require<SpriteVisualComponent>(node).SetImage(feather);
         node.SetVisible(static_cast<bool>(feather));
     }
-    RequireComponent<SpriteVisualComponent>(*nodes_->selectionCursor)
+    ui_node::Require<SpriteVisualComponent>(*nodes_->selectionCursor)
         .SetImage(images.cursor.Get());
     for (Visual2DNode &button : nodes_->menuButtons)
         button.GetComponent<SkinVisualComponent>()->Update(0);
@@ -118,7 +118,7 @@ void LogoView::ApplyTexts()
     hint(player_.NextButton(), ui_kit::Hint(std::wstring(texts_->Get("Tooltips.nextSong")), L"→"));
     for (std::size_t index = 0; index < MenuItems; ++index)
     {
-        auto &component = RequireComponent<TextVisualComponent>(nodes_->menuButtons[index]);
+        auto &component = ui_node::Require<TextVisualComponent>(nodes_->menuButtons[index]);
         component.SetText(std::wstring(text.menu[index]));
         component.SetFont(theme_->Fonts().Text(text.menu[index]));
     }

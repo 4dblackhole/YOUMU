@@ -1,6 +1,7 @@
 #include "LogoView.h"
 #include "App/AssetPaths.h"
 #include "LogoStyle.h"
+#include "Presentation/NodeParts.h"
 #include "Texts/GameScene/YOUMULogoScene/LogoTexts.h"
 using namespace PhantomCore;
 
@@ -22,20 +23,16 @@ void LogoView::Initialize(const EngineServices &services)
     // reference while expanding the logical width for wider screens.
     canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
         {logo_ui::ReferenceSize, CanvasScaleMode::FixedHeight});
-    auto *const canvas = canvasHandle_.Get();
-    if (canvas == nullptr)
-    {
-        throw std::runtime_error("Failed to create the logo screen Canvas.");
-    }
+    auto &canvas = ui_node::RequireCanvas(canvasHandle_);
 
-    nodes_.emplace(CreateNodes(*canvas));
+    nodes_.emplace(CreateNodes(canvas));
     SetSelectedMenuItem(GameStartIndex);
     player_.Create(*nodes_->board);
     skinRevision_.reset();
     RefreshSkinImages();
-    options_.emplace(*canvas, services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
+    options_.emplace(canvas, services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
                      screenVisuals_.Get());
-    tooltip_.emplace(*canvas, theme_->Tooltip());
+    tooltip_.emplace(canvas, theme_->Tooltip());
     ApplyTexts();
     UpdateLayout();
 }

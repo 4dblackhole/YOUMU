@@ -1,6 +1,7 @@
 #include "GameFlow/GameplayReplay.h"
 #include "GameLog/GameLog.h"
 #include "GameFlow/YOUMUSceneIds.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <array>
 #include <stdexcept>
@@ -77,6 +78,6 @@ IResultLaunch::Progress GameplayReplay::Advance(SceneManager &scenes, std::uniqu
     store_.SetReplay({std::get<OpenedReplay>(std::move(*finished->replay)), "Replay.tag", std::move(result),
                       std::move(finished->record), true});
     if (!scenes.ChangeScene(RhythmTestSceneId))
-        throw std::runtime_error("Failed to enter the replay."); // style-allow(throw): an unregistered Scene is a bug.
+        FailContract("Failed to enter the replay."); // an unregistered Scene
     return {Progress::State::Entered, {}};
 }

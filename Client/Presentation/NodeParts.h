@@ -1,10 +1,11 @@
 #pragma once
 #include "PhantomCore.h"
 
-#include <stdexcept>
+#include "Contract/ContractFailure.h"
 
 // What a screen part needs from the nodes and canvas it made itself. Each is a mistake in the code that made the node
-// when it is missing, never a condition of the player's data, so the one place that says so throws.
+// when it is missing, never a condition of the player's data, so the one place that says so ends the program
+// (FailContract).
 namespace ui_node
 {
     // The component the node was made with (a sprite node's SpriteVisualComponent, a label's TextVisualComponent).
@@ -12,7 +13,7 @@ namespace ui_node
     {
         Component *component = node.GetComponent<Component>();
         if (component == nullptr)
-            throw std::logic_error("A UI node is missing a component it was made with."); // style-allow(throw): a mistake in the code that made the node, not user data.
+            FailContract("A UI node is missing a component it was made with.");
         return *component;
     }
 
@@ -34,7 +35,7 @@ namespace ui_node
     {
         PhantomCore::Visual2DCanvas *canvas = handle.Get();
         if (canvas == nullptr)
-            throw std::runtime_error("The engine could not create a screen canvas."); // style-allow(throw): an engine resource failure with nothing to show instead.
+            FailContract("The engine could not create a screen canvas."); // nothing to show instead
         return *canvas;
     }
 }

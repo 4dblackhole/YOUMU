@@ -7,6 +7,7 @@
 #include "Mode/Replay/AutoPlay.h"
 #include "Parsing/LoadCancellation.h"
 #include "PhantomCore.h"
+#include "Contract/ContractFailure.h"
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -28,7 +29,7 @@ class PlaySessionLoader final
     void Start(GameplayLaunchRequest request)
     {
         if (Busy())
-            throw std::logic_error("A pattern load is already in progress.");
+            FailContract("A pattern load is already in progress.");
         job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop) -> std::optional<Result>
         {
             PhantomCore::BackgroundWork work("load chart");

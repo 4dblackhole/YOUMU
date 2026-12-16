@@ -1,4 +1,5 @@
 #include "TaikoResultView.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/RankName.h"
 #include "App/AssetPaths.h"
 #include "Judgement/AccuracyScore.h"
@@ -9,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <stdexcept>
 #include <string_view>
 #include <variant>
 
@@ -82,9 +82,7 @@ void TaikoResultView::Initialize(const EngineServices &services)
     window_.Borrow(services.window);
     // The Canvas takes the registry's viewport, which follows the window.
     canvasHandle_ = visuals_->CreateOwnedCanvas({{ReferenceWidth, Height}, CanvasScaleMode::FixedHeight});
-    canvas_ = Borrowed<Visual2DCanvas>(canvasHandle_.Get());
-    if (!canvas_)
-        throw std::runtime_error("Failed to create result Canvas.");
+    canvas_ = Borrowed<Visual2DCanvas>(&ui_node::RequireCanvas(canvasHandle_));
     tooltip_.emplace(*canvas_, theme_->Tooltip());
     LoadAssets();
     Build();

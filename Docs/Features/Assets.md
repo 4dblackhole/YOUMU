@@ -103,7 +103,8 @@ demo/
 `BuiltInAssets::Install`은 `noexcept`다. 실패하면 빈 `std::optional`과 오류 문구를 준다(검증: `RunFailureBoundaryTests`).
 설치 단계(리소스 읽기, 팩 해석, 캐시 쓰기)는 예외 대신 `AssetResult<T>`(값 또는 실패 이유)로 실패를 알리고, 깨진 팩의 해석
 (`ParseAssetPack`, 필드마다 오류 문구)은 `RunFailureBoundaryTests`가 확인한다. 메모리 부족은 `Install`이 받아 빈 값으로 돌려준다.
-`Resolve`·`Embedded`·`ResolveSkin`은 호출부 실수(상대 경로가 아님, 팩에 없는 이름)와 실행 중 망가진 캐시에서만 던진다.
+`Resolve`·`Embedded`·`ResolveSkin`의 호출부 실수(상대 경로가 아님, `Embedded`에 팩에 없는 이름)는 `FailContract`로 끝난다
+([ERR-01](../Design/Decisions.md#err-01-계약-위반)). 던지는 것은 실행 중 망가진 캐시(`Resolve`가 파일을 못 찾음)뿐이다.
 
 ### 소유권
 

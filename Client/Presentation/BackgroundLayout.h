@@ -1,10 +1,10 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Contract/ContractFailure.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -84,7 +84,7 @@ inline constexpr PhantomCore::Color ChartBackgroundEdge{0, 0, 0, 1};
     auto &backdrop = PhantomCore::CreatePanel(parent, {}, std::move(name));
     auto *const sprite = backdrop.GetComponent<PhantomCore::SpriteVisualComponent>();
     if (sprite == nullptr)
-        throw std::logic_error("A chart backdrop has no sprite."); // style-allow(throw): CreatePanel always makes one; a missing sprite is a programming error.
+        FailContract("A chart backdrop has no sprite."); // CreatePanel always makes one
     sprite->SetTint(ChartBackgroundEdge);
     return backdrop;
 }

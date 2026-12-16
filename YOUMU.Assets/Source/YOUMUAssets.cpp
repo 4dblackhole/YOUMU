@@ -2,6 +2,7 @@
 
 #include "AssetPack.h"
 
+#include "Contract/ContractFailure.h"
 #include <Windows.h>
 #include <ShlObj.h>
 
@@ -408,7 +409,7 @@ namespace
     {
         if (const std::optional<std::string_view> problem = FindAssetPathProblem(path))
         {
-            throw std::runtime_error(std::string(*problem)); // style-allow(throw): a calling-code mistake (see above), not a runtime condition.
+            FailContract(*problem);
         }
     }
 
@@ -509,7 +510,7 @@ std::span<const std::byte> BuiltInAssets::Embedded(const std::filesystem::path &
     // Paths compare element by element, so either separator finds the pack's forward-slash path.
     const auto found = std::ranges::find(embedded_, relativePath, &EmbeddedFile::relativePath);
     if (found == embedded_.end())
-        throw std::runtime_error("A required built-in asset is missing from the pack."); // style-allow(throw): the pack is fixed at build time; a name it lacks is a mistake in the calling code.
+        FailContract("A required built-in asset is missing from the pack."); // the pack is fixed at build time: a name it lacks is a mistake in the calling code
     return found->bytes;
 }
 
