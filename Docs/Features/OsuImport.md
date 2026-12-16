@@ -32,7 +32,8 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
 - Client 솔루션이 변환기의 Core 라이브러리·콘솔 EXE·테스트 프로젝트를 포함한다. `YOUMU.Client`는 EXE를 빌드 순서로만 참조하고
   (링크하지 않음) 같은 구성의 `OsuTaikoConverter.exe`를 자산 루트의 `Submodules/`에 복사한다
   (저장소 `Client/Assets/Submodules`, 출력 폴더 `Asset/Submodules`).
-- 변환기는 엔진과 무관한 Chart/Rhythm 라이브러리와 Taiko의 저장 노트 ID·동작 계약만 재사용한다
+- 변환기는 엔진과 무관한 Chart/Rhythm 라이브러리, Taiko의 저장 노트 ID·동작 계약, `FailContract` 헤더만 재사용한다.
+  링크한 라이브러리의 깨진 계약은 변환기가 stderr 한 줄로 보고하고 0이 아닌 종료 코드로 끝난다
   ([전체 구조](../Architecture/Overview.md#저장소와-프로젝트-의존)).
 - 가져오기는 변환기의 `--output-dir`이 필요하므로 Client와 변환기의 `main`을 함께 갱신한다.
 

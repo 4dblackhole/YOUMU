@@ -1,7 +1,7 @@
 #include "Automation/EffectCommandKinds.h"
+#include "Contract/ContractFailure.h"
 #include <array>
 #include <ostream>
-#include <stdexcept>
 #include <string_view>
 #include <tuple>
 #include <variant>
@@ -160,7 +160,7 @@ namespace
       public:
         void WriteCommand(std::ostream &, const EffectCommand &) const override
         {
-            throw std::invalid_argument("Unsupported YME effect.");
+            FailContract("Unsupported YME effect.");
         }
     };
 

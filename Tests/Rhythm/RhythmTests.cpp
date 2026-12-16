@@ -116,6 +116,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestEffectValidationConsistency", TestEffectValidationConsistency},
         {"TestUntimeableLinesAreIgnored", TestUntimeableLinesAreIgnored},
         {"TestEditorRefusesUntimeablePositions", TestEditorRefusesUntimeablePositions},
+        {"TestTimelineTryQueries", TestTimelineTryQueries},
         {"TestYmeLineDiagnostics", TestYmeLineDiagnostics},
         {"TestScrollAutomationFailures", TestScrollAutomationFailures},
         {"TestInterpolationOperators", TestInterpolationOperators},

@@ -101,26 +101,8 @@
   "enum-switch": 1,
   "throw": 1
  },
- "YOUMU.Chart/Automation/EffectCommandKinds.cpp": {
-  "throw": 1
- },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
   "catch": 3
- },
- "YOUMU.Chart/Editing/ChartEditor.cpp": {
-  "throw": 11
- },
- "YOUMU.Chart/Editing/ChartEditorHistory.cpp": {
-  "throw": 2
- },
- "YOUMU.Chart/Timing/MetronomeBeats.h": {
-  "throw": 1
- },
- "YOUMU.Chart/Timing/MusicalTimeline.cpp": {
-  "throw": 12
- },
- "YOUMU.Chart/Utility/RationalNumber.cpp": {
-  "throw": 4
  },
  "YOUMU.Modes/Mode/PlayOptions.h": {
   "throw": 3
