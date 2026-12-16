@@ -4,8 +4,8 @@ $ErrorActionPreference = 'Stop'
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $testObjects = "build/obj/OptionsPanelTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
-$objects = Get-ClientObjects $Configuration @('Pch', 'OptionSettings', 'OptionsPanel', 'UiKit', 'UiTheme', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsDisplayResolution', 'OptionsNumberBox', 'OptionsAudio', 'OptionsInput', 'UiAlert', 'UiModal', 'UiNameDialog', 'OptionsDisplay', 'ModePresentation', 'OptionTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameLog')
-& cl /nologo /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart `
+$objects = Get-ClientObjects $Configuration @('Pch', 'OptionSettings', 'OptionsPanel', 'UiKit', 'UiTheme', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsDisplayResolution', 'OptionsNumberBox', 'OptionsAudio', 'OptionsInput', 'UiAlert', 'UiModal', 'UiNameDialog', 'OptionsDisplay', 'ModePresentation', 'OptionTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent')
+& cl /nologo /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/OptionsPanelTests.cpp @objects `
     "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$testObjects/" "/Febin/x64/$Configuration/OptionsPanelTests.exe" /link /OPT:NOICF /OPT:NOREF `

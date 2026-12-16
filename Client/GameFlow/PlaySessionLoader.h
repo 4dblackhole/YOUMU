@@ -1,5 +1,5 @@
 #pragma once
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "GameFlow/AutoPlayLaunch.h"
 #include "GameFlow/ChartLoadJob.h"
 #include "GameFlow/GameplayLaunchRequest.h"

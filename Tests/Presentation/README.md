@@ -89,6 +89,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `--crash-test=exception` | 1 | 치명적 오류 줄 | 같음 |
 | `--crash-test=crash` | 0xC0000005 | 크래시 줄, `-crash.dmp` | 같음 |
 | `--crash-test=borrow` | Debug 3, Release 1 | Debug: 크래시 줄, `crash cause:` 줄, 저장소 기준 경로 `borrowed at Client\App\YOUMUGame.cpp(`, `-terminate.dmp`와 그 comment. Release: `startup error:` 줄 | Debug와 같음 |
+| `--crash-test=contract` | 3 | 크래시 줄, `crash cause: contract failed: … at Client\App\YOUMUGame.cpp(`(저장소 기준 경로), `-terminate.dmp`와 그 comment | 같음 |
 | 크래시 시험 두 개, 모르는 이름(`devices`) | 1 | `startup error:` 줄, Scene 줄·시험 줄 없음 | 같음 |
 
 ## GameplayTimingProbe

@@ -1,6 +1,6 @@
 #include "Diagnostics/StressDriver.h"
 #include "Catalog/SongCatalog.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "EditorScene/EditorScene.h"
 #include "EditorScene/Submodules/EditorWorkspace.h"
 #include "GameFlow/YOUMUSceneIds.h"

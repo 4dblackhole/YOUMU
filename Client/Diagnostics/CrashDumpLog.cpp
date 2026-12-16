@@ -1,6 +1,6 @@
 #include "Diagnostics/CrashDumpLog.h"
 
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 
 #include <cstdio>
 #include <source_location>

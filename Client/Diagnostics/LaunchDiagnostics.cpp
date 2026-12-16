@@ -33,8 +33,9 @@ namespace
         {CrashTest::ThrowException, "exception"},
         {CrashTest::Crash, "crash"},
         {CrashTest::BrokenBorrow, "borrow"},
+        {CrashTest::BrokenContract, "contract"},
     });
-    constexpr std::string_view CrashTestNames = "device, gpu-hang, stall, exception, crash or borrow";
+    constexpr std::string_view CrashTestNames = "device, gpu-hang, stall, exception, crash, borrow or contract";
 
     // The text after the switch: up to the closing quote when it starts with
     // one, otherwise up to the next space.

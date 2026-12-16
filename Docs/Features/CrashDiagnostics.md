@@ -117,13 +117,13 @@
 | 파일 이름 끝 | 언제 | 로그의 줄 |
 | --- | --- | --- |
 | `-crash.dmp` | 잡히지 않은 구조적 예외(접근 위반, 스택 넘침) | `crash: unhandled exception, code 0x… at 0x…, thread …, dump written: …` |
-| `-terminate.dmp` | `std::terminate`. 빌림 검사 실패(QA·Debug)도 여기다 | `crash: std::terminate, …`. 빌림 검사 실패면 이어서 `crash cause: PhantomCore: <객체> was destroyed while borrowed N time(s):`와 빌림마다 `  borrowed at <저장소 기준 파일>(<줄>) in <함수>` |
+| `-terminate.dmp` | `std::terminate`. 빌림 검사 실패(QA·Debug)와 계약 위반(`FailContract`, 모든 빌드)도 여기다 | `crash: std::terminate, …`. 빌림 검사 실패면 이어서 `crash cause: PhantomCore: <객체> was destroyed while borrowed N time(s):`와 빌림마다 `  borrowed at <저장소 기준 파일>(<줄>) in <함수>`. 계약 위반이면 `crash cause: contract failed: <무엇> at <저장소 기준 파일>(<줄>) in <함수>` |
 | `-purecall.dmp` | 순수 가상 함수 호출 | `crash: pure virtual call, …` |
 | `-invalid-parameter.dmp` | C 런타임이 인자를 거부 | `crash: the C runtime rejected an argument, …` |
 | `-stall.dmp` | 메인 루프 멈춤. 게임은 계속 돈다 | `dump requested, …, dump written: …` |
 
-- 모든 스레드의 호출 스택과 모듈 목록이 들어가고 힙은 없다(수백 KB~수 MB). 빌림 검사 실패의 덤프에는 로그의 `crash cause:`와
-  같은 글이 comment stream으로 들어간다(디버거가 열 때 보임).
+- 모든 스레드의 호출 스택과 모듈 목록이 들어가고 힙은 없다(수백 KB~수 MB). 빌림 검사 실패와 계약 위반의 덤프에는 로그의
+  `crash cause:`와 같은 글이 comment stream으로 들어간다(디버거가 열 때 보임). 계약 위반의 글은 stderr와 디버거에도 나간다.
 - 로그에는 덤프 파일 이름만 적는다. 덤프 안에는 모듈의 전체 경로(사용자 이름 포함 가능)가 있다.
 - 장치 끊김과 `Run`이 잡는 예외는 프로세스가 죽는 것이 아니므로 덤프 없이 로그만 남는다.
 - 자동 실행(smoke, `--crash-test=`, `--log-dir=`)은 C 런타임의 abort 대화상자와 assert 창(`assert()`, Debug 런타임 검사)을 끈다. `std::terminate`는
@@ -213,6 +213,7 @@ MSBuild 속성 `YoumuGraphicsSwitches=false`로 빌드하면 위 여섯 키를 �
 | `--crash-test=exception` | 시작 0.5초 뒤 Update가 예외를 던진다. 치명적 오류로 끝난다(로그, 오류 창, 종료 코드 1, 덤프 없음) |
 | `--crash-test=crash` | 시작 0.5초 뒤 Update가 접근 위반을 일으킨다. `-crash.dmp`가 남고 종료 코드 0xC0000005 |
 | `--crash-test=borrow` | 시작 0.5초 뒤 Update가 빌린 노드(`crash test node`)를 지운다. 빌림을 검사하는 빌드(Debug, QA)만 받는다: `-terminate.dmp`, `crash cause:` 줄, 자동 실행이면 종료 코드 3. Release는 시작 오류(`--crash-test=borrow needs a build that checks borrows (Debug or QA)`, 종료 코드 1) |
+| `--crash-test=contract` | 시작 0.5초 뒤 Update가 `FailContract`를 부른다. 모든 빌드: `-terminate.dmp`와 그 comment, `crash cause: contract failed: …` 줄, 자동 실행이면 종료 코드 3 |
 | `--log-dir=<폴더>` | 로그를 준 폴더에, 덤프를 `<폴더>/Crash`에 쓴다(따옴표 경로 가능). 시험이 사용자 폴더를 건드리지 않게 한다 |
 
 - `--crash-test=`는 한 실행에 하나다. 둘 이상(같은 이름 두 번 포함)이거나 모르는 이름이면 `start:`·`mode:` 줄 다음에
@@ -242,13 +243,14 @@ smoke 경로(`--smoke-*`)는 엔진 `ThrownExceptionWatch`를 만든다. 성공�
 
 ## 코드
 
-| 파일(`Client/Diagnostics`) | 맡은 일 |
+| 파일(`Client/Diagnostics`, 따로 적은 것 빼고) | 맡은 일 |
 | --- | --- |
-| `GameLog` | 로그 파일 하나. `wWinMain`의 `game_log::Session`이 소유하고 어느 코드든 `game_log::Write`로 쓴다 |
+| `YOUMU.Diagnostics/GameLog/GameLog` | 로그 파일 하나. `wWinMain`의 `game_log::Session`이 소유하고(로그 폴더·게임 폴더를 받음) 어느 코드든 `game_log::Write`로 쓴다 |
 | `RecentStatistics` | 1초 표본 고정 배열(할당 없음) |
 | `GameDiagnostics` | 엔진 `IEngineDiagnosticSink` 구현. 표본 보관, 장치 끊김·치명적 오류·멈춤 기록, 멈춤 덤프 요청, 오류 창, GPU 덤프 파일 |
 | `BackgroundWorkLog`, `CrashDumpLog` | 작업 줄, 덤프 통지(`ICrashDumpObserver`) 줄 |
 | `LaunchDiagnostics`, `GraphicsSwitches`, `StressDriver` | 숨은 실행 인자, 시험 설정의 빌드 스위치, 스트레스 실행 |
+| `ContractFailureReport` | 게임의 `ReportContractFailure`(계약 위반 글을 stderr·디버거·엔진 crash cause로). 할당하지 않는다 |
 
 - 멈춤 통지(엔진 감시 스레드)와 크래시 통지(덤프 스레드, 죽어 가는 프로세스)의 경로는 할당하지 않는다.
 - `wWinMain`이 로그 → `GameDiagnostics` → `CrashDumpLog` → `CrashDumpService` → `YOUMUGame` 순서로 만들고 반대로 없앤다.
@@ -256,7 +258,7 @@ smoke 경로(`--smoke-*`)는 엔진 `ThrownExceptionWatch`를 만든다. 성공�
 
 ## 검증
 
-- `Tests/Presentation/RunCrashDiagnosticsTests.ps1`(Debug, Release, QA): 단위 검사 뒤 게임을 숨김 창으로 아홉 번 실행해(정상, 감시,
-  크래시 시험 다섯, 잘못 준 크래시 시험 둘) 종료 코드, 로그 줄, 덤프 파일을 본다. `borrow`는 Debug·QA에서 덤프의 comment까지,
-  Release에서 시작 오류를 본다. `VerifyAll.ps1`이 QA로도 돌린다.
+- `Tests/Presentation/RunCrashDiagnosticsTests.ps1`(Debug, Release, QA): 단위 검사 뒤 게임을 숨김 창으로 열 번 실행해(정상, 감시,
+  크래시 시험 여섯, 잘못 준 크래시 시험 둘) 종료 코드, 로그 줄, 덤프 파일을 본다. `borrow`는 Debug·QA에서 덤프의 comment까지,
+  Release에서 시작 오류를, `contract`는 모든 구성에서 덤프의 comment까지 본다. `VerifyAll.ps1`이 QA로도 돌린다.
 - `Tests/Presentation/RunGraphicsSwitchesTests.ps1`: 빌드 스위치가 켜진 빌드와 꺼진 빌드를 본다.

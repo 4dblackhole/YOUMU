@@ -1,5 +1,5 @@
 #include "Screenshots/ScreenshotCapture.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Screenshots/ScreenshotNaming.h"
 
 #include <format>

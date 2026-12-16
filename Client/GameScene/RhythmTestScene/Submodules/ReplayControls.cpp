@@ -1,5 +1,5 @@
 #include "ReplayControls.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Presentation/DisplayText.h"
 #include "Presentation/UiKit.h"
 

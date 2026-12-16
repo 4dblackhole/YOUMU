@@ -1,7 +1,7 @@
 #include "GameFlow/Submodules/GameplayAudioSession.h"
 #include "App/MusicLoadMode.h"
 #include "App/AssetPaths.h"
-#include "Diagnostics/GameLog.h"
+#include "GameLog/GameLog.h"
 #include "Presentation/ModePresentation.h"
 
 #include <algorithm>
