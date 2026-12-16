@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <optional>
-#include <stdexcept>
 #include <string>
 
 // Random sides. The seed and the probability keep their values while it is off, so switching it on again brings them
@@ -52,7 +51,8 @@ struct PlayOptions
     ModeOptionValues modeOptions;
 
     // Why these options cannot be played, or nothing when they can. A player's typed values may fail this;
-    // Validate throws the same message for code that requires valid options. Mode options are the mode's to check.
+    // Validate ends the process with the same message for code that requires valid options (FailContract). Mode options
+    // are the mode's to check.
     [[nodiscard]] std::optional<std::string> Problem() const
     {
         const bool knownUnit = scrollUnit == ScrollUnit::Multiplier || scrollUnit == ScrollUnit::Bpm;
@@ -92,14 +92,17 @@ struct PlayOptions
             FailContract("Accelerate BPM cannot be represented for this chart.");
         return std::clamp(ratio, MinimumAccelerate, MaximumAccelerate);
     }
-    double ScrollMultiplier(double baseBpm) const
+    // Why a chart has no ScrollMultiplier: its base BPM is so small or so large that a scroll speed in BPM gives a
+    // ratio that is not finite or is 0 (Base BPM 1e-306 with 9999 BPM). The session build reports it as the chart's
+    // load error.
+    static constexpr std::string_view UnrepresentableScroll = "Scroll speed cannot be represented for this chart.";
+    // The note scroll multiplier for a chart, or none when it is not positive and finite (UnrepresentableScroll).
+    [[nodiscard]] std::optional<double> ScrollMultiplier(double baseBpm) const
     {
         Validate();
         const double value = scrollUnit == ScrollUnit::Bpm ? scrollSpeed / baseBpm : scrollSpeed;
-        // style-allow(throw): a chart's extreme base BPM reaches it (BPM 1e-306 with a BPM scroll speed); the session
-        // build reports it as the chart's load error (TaikoMode::CreateSession).
         if (!std::isfinite(value) || value <= 0)
-            throw std::invalid_argument("Scroll speed cannot be represented for this chart.");
+            return std::nullopt;
         return value;
     }
 };

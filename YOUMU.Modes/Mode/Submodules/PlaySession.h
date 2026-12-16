@@ -20,13 +20,18 @@ class PlaySession final
   public:
     // A play that ran to its end goes on this long after its last note, in real time whatever Accelerate is.
     static constexpr RhythmDuration CompletionDelay{3'000'000};
-    // Resolves the per-chart units: the clock, audio, results and records read the Accelerate multiplier.
-    void SetPlayOptions(PlayOptions options, double baseBpm)
+    // Resolves the per-chart units: the clock, audio, results and records read the Accelerate multiplier. Gives why
+    // the options cannot play a chart of this base BPM (PlayOptions::UnrepresentableScroll); nothing changes then.
+    [[nodiscard]] std::optional<std::string_view> SetPlayOptions(PlayOptions options, double baseBpm)
     {
-        scrollMultiplier_ = options.ScrollMultiplier(baseBpm);
+        const auto scroll = options.ScrollMultiplier(baseBpm);
+        if (!scroll)
+            return PlayOptions::UnrepresentableScroll;
+        scrollMultiplier_ = *scroll;
         options.accelerate = options.AccelerateMultiplier(baseBpm);
         options.accelerateUnit = PlayOptions::ScrollUnit::Multiplier;
         playOptions_ = std::move(options);
+        return std::nullopt;
     }
     const PlayOptions &Options() const noexcept { return playOptions_; }
     void SetHpLevel(HpLevel level) noexcept { hpLevel_ = level; }
