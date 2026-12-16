@@ -4,9 +4,10 @@
 #include "GameFlow/ChartLoadJob.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "PhantomCore.h"
+#include "Contract/ContractFailure.h"
+#include <exception>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <variant>
 
@@ -26,8 +27,8 @@ class EditorDocumentLoader final
     void Cancel() noexcept { job_.Cancel(); }
     void Start(GameplayLaunchRequest request)
     {
-        if (Busy())
-            throw std::logic_error("An editor chart load is already in progress.");
+        if (Busy()) // Song select starts a load only when none is running.
+            FailContract("An editor chart load is already in progress.");
         job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop) -> std::optional<Result>
         {
             PhantomCore::BackgroundWork work("open chart in editor");
@@ -66,7 +67,7 @@ class EditorDocumentLoader final
                 work.Failed();
             return opened;
         }
-        catch (const std::exception &error)
+        catch (const std::exception &error) // style-allow(catch): MusicalTimeline and Rational (YOUMU.Chart) still throw for chart input until their callers use the Try forms.
         {
             work.Failed();
             return std::string(error.what());
