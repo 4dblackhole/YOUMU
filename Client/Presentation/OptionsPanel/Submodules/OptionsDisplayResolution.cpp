@@ -2,6 +2,7 @@
 #include "OptionsPanelStyle.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace PhantomCore;
 
@@ -169,10 +170,15 @@ void OptionsDisplay::ApplyResolution(const WindowResolution size)
         RefreshControls();
         return;
     }
-    if (!window->SetClientSize(size, context_.StatusDetail()))
+    // The window says why it refused; a change it made starts with no detail.
+    if (auto refused = window->SetClientSize(size))
+    {
+        context_.StatusDetail() = std::move(*refused);
         context_.SetStatus(OptionsStatus::WindowFailed);
+    }
     else
     {
+        context_.StatusDetail().clear();
         // Windows may keep the window smaller than asked (its largest tracking size): the size it took is saved.
         const auto taken = window->ClientSize();
         auto candidate = context_.Settings().Values();
@@ -180,9 +186,8 @@ void OptionsDisplay::ApplyResolution(const WindowResolution size)
         candidate.windowHeight = taken.height;
         if (!context_.Save(candidate))
         {
-            std::string error;
-            if (!window->SetClientSize(previous, error))
-                context_.StatusDetail() += " | Restore failed: " + error;
+            if (const auto restore = window->SetClientSize(previous))
+                context_.StatusDetail() += " | Restore failed: " + *restore;
         }
     }
     RefreshControls();

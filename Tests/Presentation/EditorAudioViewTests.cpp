@@ -1854,10 +1854,9 @@ namespace
       public:
         WindowResolution ClientSize() const noexcept override { return {1920, 1080}; }
         std::vector<WindowResolution> DisplayResolutions() const override { return {}; }
-        bool SetClientSize(WindowResolution, std::string &error) override
+        std::optional<std::string> SetClientSize(WindowResolution) override
         {
-            error = "This test window keeps its size.";
-            return false;
+            return "This test window keeps its size.";
         }
         void RequestPointerShape(const PointerShape shape) noexcept override { requested_ = shape; }
         [[nodiscard]] PointerShape Take() noexcept { return std::exchange(requested_, PointerShape::Arrow); }
