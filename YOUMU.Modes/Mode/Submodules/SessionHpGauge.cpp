@@ -1,4 +1,5 @@
 #include "SessionHpGauge.h"
+#include "Contract/ContractFailure.h"
 #include "Gauge/BasicHpGauge.h"
 #include "PlaySession.h"
 #include <stdexcept>
@@ -18,5 +19,5 @@ std::unique_ptr<IHpGauge> CreateSessionHpGauge(const PlaySession &session)
     case HpGaugeKind::Default:
         return std::make_unique<BasicHpGauge>(session.HealthLevel(), notes);
     }
-    throw std::invalid_argument("Unknown HP gauge."); // style-allow(throw): PlayOptions::Problem refused it already
+    FailContract("Unknown HP gauge.");
 }

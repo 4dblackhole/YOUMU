@@ -1,4 +1,5 @@
 #include "Scroll/ScrollGear.h"
+#include "Contract/ContractFailure.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -67,8 +68,7 @@ ScrollGearSnapshot ScrollGear::BuildSnapshot(
 {
     if (approachDuration <= RhythmDuration::zero())
     {
-        throw std::invalid_argument(
-            "Scroll approach duration must be positive.");
+        FailContract("Scroll approach duration must be positive.");
     }
 
     ScrollGearSnapshot snapshot;

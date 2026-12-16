@@ -1,5 +1,6 @@
 #include "Automation/EffectValidation.h"
 #include "Automation/InterpolationExpression.h"
+#include "Contract/ContractFailure.h"
 #include "Mode/PlayGameMode.h"
 
 #include <algorithm>
@@ -43,7 +44,7 @@ void PlaySession::SetTimeline(MusicalTimeline timeline)
 const MusicalTimeline &PlaySession::Timeline() const
 {
     if (!timeline_)
-        throw std::logic_error("A play session has no musical timeline.");
+        FailContract("A play session has no musical timeline.");
     return *timeline_;
 }
 
@@ -53,14 +54,14 @@ void PlaySession::SetInputLayout(ModeInputLayout layout)
     for (const auto &binding : layout.bindings)
     {
         if (gear_.FindLane(binding.laneIndex) == nullptr)
-            throw std::invalid_argument("Input binding refers to a missing lane: " + binding.id);
+            FailContract("Input binding refers to a missing lane: " + binding.id);
         const auto [existing, inserted] = actionLanes.emplace(binding.action, binding.laneIndex);
         if (!inserted && existing->second != binding.laneIndex)
-            throw std::invalid_argument("An input action cannot target multiple lanes: " + binding.id);
+            FailContract("An input action cannot target multiple lanes: " + binding.id);
     }
     for (const auto &[key, action] : inputMapping_)
         if (!actionLanes.empty() && !actionLanes.contains(action))
-            throw std::invalid_argument("An input key has no matching action in the mode layout.");
+            FailContract("An input key has no matching action in the mode layout.");
     inputLayout_ = std::move(layout);
     actionLanes_ = std::move(actionLanes);
 }
@@ -69,10 +70,10 @@ void PlaySession::SetInputMapping(std::map<PhysicalKey, NoteAction> mapping)
 {
     for (const auto &[key, action] : mapping)
         if (!actionLanes_.empty() && !actionLanes_.contains(action))
-            throw std::invalid_argument("An input key has no matching action in the mode layout.");
+            FailContract("An input key has no matching action in the mode layout.");
     for (const auto &[key, action] : mapping)
         if (key >= PhysicalKeySet::Capacity)
-            throw std::invalid_argument("An input key must be a Virtual-Key below 256.");
+            FailContract("An input key must be a Virtual-Key below 256.");
     heldActions_.reserve(mapping.size());
     heldPhysicalKeys_.reserve(mapping.size());
     inputMapping_ = std::move(mapping);
@@ -115,7 +116,7 @@ void PlaySession::SetMeasureLines(std::vector<MeasureLinePresentationInfo> measu
     for (const auto &line : measureLines)
     {
         if (!std::isfinite(line.scrollMultiplier) || line.scrollMultiplier <= 0)
-            throw std::invalid_argument("Measure-line scroll multiplier must be positive and finite.");
+            FailContract("Measure-line scroll multiplier must be positive and finite.");
         minimum = std::min(minimum, line.scrollMultiplier);
     }
     std::ranges::stable_sort(measureLines, {}, &MeasureLinePresentationInfo::timing);
@@ -182,7 +183,7 @@ const NotePresentationInfo *PlaySession::FindNotePresentation(const NoteId noteI
 void PlaySession::SetNoteScrollMultiplier(NoteId noteId, double multiplier)
 {
     if (!std::isfinite(multiplier) || multiplier <= 0)
-        throw std::invalid_argument("Note scroll multiplier must be positive and finite.");
+        FailContract("Note scroll multiplier must be positive and finite.");
     minimumScrollMultiplier_ = std::min(minimumScrollMultiplier_, multiplier);
     if (auto found = notePresentation_.find(noteId); found != notePresentation_.end())
         found->second.scrollMultiplier = multiplier;
@@ -252,7 +253,7 @@ NoteProcessResult PlaySession::RouteLaneInput(const RhythmInputEvent &input)
     const std::size_t laneIndex = actionLanes_.empty() ? 0 : actionLanes_.at(input.action);
     auto *lane = gear_.FindLane(laneIndex);
     if (lane == nullptr)
-        throw std::logic_error("The mapped input lane is no longer present.");
+        FailContract("The mapped input lane is no longer present.");
     return lane->ProcessInput(input, heldActions_);
 }
 
@@ -489,7 +490,8 @@ std::vector<AttemptJudgedStep> PlaySession::JudgedSteps() const
 std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason, const RhythmTime time,
                                                      const RhythmDuration localOffsetChange)
 {
-    if (!resultCollector_) throw std::logic_error("The mode has no result collector.");
+    if (!resultCollector_)
+        FailContract("The mode has no result collector.");
     PlayOutcome outcome{.endReason = reason, .endTime = time, .score = Score(), .controls = attempt_.Controls()};
     outcome.hpGauges.reserve(hpGauges_.size());
     for (const IHpGauge &gauge : hpGauges_) outcome.hpGauges.push_back(gauge.State());

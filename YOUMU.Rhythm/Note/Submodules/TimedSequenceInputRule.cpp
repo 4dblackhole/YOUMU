@@ -1,4 +1,5 @@
 #include "Note/Submodules/TimedSequenceInputRule.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
 #include <stdexcept>
@@ -13,7 +14,7 @@ TimedSequenceInputRule::TimedSequenceInputRule(std::vector<NoteAction> repeating
 {
     if (repeatingSequence_.empty())
     {
-        throw std::invalid_argument("A timed sequence requires at least one input action.");
+        FailContract("A timed sequence requires at least one input action.");
     }
 }
 
