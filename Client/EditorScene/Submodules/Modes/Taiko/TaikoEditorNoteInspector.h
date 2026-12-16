@@ -40,4 +40,6 @@ class TaikoEditorNoteInspector final
 
 inline constexpr int MaximumNoteCount = 1024;
 // The hits a counted note asks for when its file names none: twelve to a whole note, at least one.
-[[nodiscard]] std::size_t AutoHitCount(const MusicalTimeline &timeline, MusicalPosition begin, MusicalPosition end);
+// Nothing where the span's steps cannot be counted exactly (GAME-06 drops such a long note).
+[[nodiscard]] std::optional<std::size_t> AutoHitCount(const MusicalTimeline &timeline, MusicalPosition begin,
+                                                    MusicalPosition end);

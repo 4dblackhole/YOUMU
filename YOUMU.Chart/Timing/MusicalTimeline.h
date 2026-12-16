@@ -39,7 +39,9 @@ class MusicalTimeline final
     [[nodiscard]] std::optional<EditError> CheckPosition(MusicalPosition position) const;
     // The checked forms of the position queries below, for positions an editor makes from input (a paste, the cursor,
     // a far measure). Each gives why the answer cannot be computed exactly or lies outside the measures or the clock.
-    // Compile's checked form is CheckPosition.
+    // Compile's checked form is CheckPosition. The queries below take positions and long notes the chart holds
+    // (TryCreate and the mode's long-note rule checked them) or ones the caller checked with these forms; any other
+    // is a programming error (FailContract).
     [[nodiscard]] std::optional<Rational> TryWholeNotes(MusicalPosition position) const noexcept;
     [[nodiscard]] std::variant<MusicalPosition, EditError> TryPositionAtWholeNotes(const Rational &beat) const;
     [[nodiscard]] std::variant<MusicalPosition, EditError> TryAddWholeNotes(MusicalPosition,

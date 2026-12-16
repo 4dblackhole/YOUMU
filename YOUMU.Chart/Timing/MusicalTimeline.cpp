@@ -9,7 +9,6 @@
 #include <map>
 #include <numeric>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -35,8 +34,7 @@ namespace
     {
         using Time = RhythmTime;
         if (!IsClockTime(microseconds))
-            // style-allow(throw): editor input reaches it until its callers use the Try form.
-            throw std::overflow_error(std::string(OutsideClock));
+            FailContract(OutsideClock);
         return Time{static_cast<Time::rep>(std::llround(microseconds))};
     }
 
@@ -383,8 +381,7 @@ std::vector<RhythmTime> MusicalTimeline::CompileSubdivisions(MusicalPosition beg
 {
     auto ticks = TryCompileSubdivisions(begin, end, divisions);
     if (const auto *refused = std::get_if<EditError>(&ticks))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::move(std::get<std::vector<RhythmTime>>(ticks));
 }
 
@@ -405,8 +402,7 @@ std::size_t MusicalTimeline::CountSubdivisions(MusicalPosition begin, MusicalPos
 {
     auto count = TryCountSubdivisions(begin, end, divisions);
     if (const auto *refused = std::get_if<EditError>(&count))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::get<std::size_t>(count);
 }
 
@@ -520,8 +516,7 @@ MusicalTimeline::MeasureTimeSpan MusicalTimeline::MeasureSpan(std::int64_t measu
 {
     auto span = TryMeasureSpan(measure);
     if (const auto *refused = std::get_if<EditError>(&span))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::get<MeasureTimeSpan>(span);
 }
 
@@ -673,12 +668,10 @@ Rational MusicalTimeline::PositionToWholeNotes(const MusicalPosition position) c
 {
     // The end sentinel is needed for measure-boundary queries, but not file entries.
     if (position.measure < 0 || position.measure > MaximumMeasureCount)
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument("A musical position exceeds the supported measure range.");
+        FailContract("A musical position exceeds the supported measure range.");
     const auto wholeNotes = TryWholeNotes(position);
     if (!wholeNotes)
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::overflow_error(std::string(TooFine));
+        FailContract(TooFine);
     return *wholeNotes;
 }
 
@@ -739,8 +732,7 @@ MusicalPosition MusicalTimeline::PositionAtWholeNotes(const Rational &beat) cons
 {
     auto position = TryPositionAtWholeNotes(beat);
     if (const auto *refused = std::get_if<EditError>(&position))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::get<MusicalPosition>(position);
 }
 
@@ -764,8 +756,7 @@ MusicalPosition MusicalTimeline::AddWholeNotes(MusicalPosition position, const R
 {
     auto result = TryAddWholeNotes(position, delta);
     if (const auto *refused = std::get_if<EditError>(&result))
-        // style-allow(throw): editor input reaches it until its callers use the Try form.
-        throw std::invalid_argument(refused->message);
+        FailContract(refused->message);
     return std::get<MusicalPosition>(result);
 }
 

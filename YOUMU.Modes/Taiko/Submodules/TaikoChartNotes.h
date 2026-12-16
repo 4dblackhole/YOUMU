@@ -36,8 +36,6 @@ struct TaikoResolvedNotes
 // Long notes whose ticks the timeline cannot compute exactly (ITaikoNoteKind::TicksComputable) are Uncomputable.
 [[nodiscard]] TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes,
                                                    const MusicalTimeline &timeline);
-// The editor's form until its callers pass the timeline: no long note is Uncomputable.
-[[nodiscard]] TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes);
 
 // The AtEnd notes by source ID and time, sorted. An edit makes a new one exactly when its result has an entry that the
 // chart before it lacks.
@@ -48,5 +46,3 @@ using LongNoteEndNotes = std::set<std::pair<std::size_t, RhythmTime>>;
 // notes left do not overlap, so pairing each head with the next tail of its type finds the same pairs.
 [[nodiscard]] std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes,
                                                                     const MusicalTimeline &timeline);
-// The form without the tick check, for callers that do not pass the timeline yet.
-[[nodiscard]] std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes);

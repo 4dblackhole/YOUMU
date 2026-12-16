@@ -93,7 +93,7 @@ namespace
 
 namespace
 {
-    TaikoResolvedNotes Resolve(std::vector<CompiledPatternNote> notes, const MusicalTimeline *timeline)
+    TaikoResolvedNotes Resolve(std::vector<CompiledPatternNote> notes, const MusicalTimeline &timeline)
     {
         std::ranges::stable_sort(notes,
                                  [](const auto &a, const auto &b)
@@ -109,12 +109,12 @@ namespace
         for (const auto &note : notes)
             marks.push_back({EndpointOf(note.note), note.note.keyType, note.timing});
         // The marks and `notes` share indices.
-        const auto computable = [&notes, timeline](const std::size_t head, const std::size_t tail)
+        const auto computable = [&notes, &timeline](const std::size_t head, const std::size_t tail)
         {
             const auto &kind = TaikoNoteKindOf(notes[tail].note.keyType);
-            return kind.TicksComputable(notes[head].note, notes[tail].note, *timeline);
+            return kind.TicksComputable(notes[head].note, notes[tail].note, timeline);
         };
-        auto roles = timeline ? ResolveLongNotes(marks, computable) : ResolveLongNotes(marks);
+        auto roles = ResolveLongNotes(marks, computable);
         std::vector<LongNotePlace> places(notes.size(), LongNotePlace::Outside);
         TaikoResolvedNotes chart{std::move(notes), std::move(roles), std::move(places)};
         KeepNotes(chart, [](const LongNoteRole &role) { return role.fate != LongNoteFate::Reversed; });
@@ -130,12 +130,7 @@ namespace
 
 TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes, const MusicalTimeline &timeline)
 {
-    return Resolve(std::move(notes), &timeline);
-}
-
-TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes)
-{
-    return Resolve(std::move(notes), nullptr);
+    return Resolve(std::move(notes), timeline);
 }
 
 LongNoteEndNotes NotesAtLongNoteEnds(const TaikoResolvedNotes &chart)
@@ -151,13 +146,6 @@ std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatte
                                                       const MusicalTimeline &timeline)
 {
     auto chart = ResolveTaikoNotes(std::move(notes), timeline);
-    KeepNotes(chart, Plays);
-    return std::move(chart.notes);
-}
-
-std::vector<CompiledPatternNote> PlayableInSourceOrder(std::vector<CompiledPatternNote> notes)
-{
-    auto chart = ResolveTaikoNotes(std::move(notes));
     KeepNotes(chart, Plays);
     return std::move(chart.notes);
 }

@@ -11,13 +11,20 @@ std::vector<MetronomeBeat> CompileQuarterBeats(const MusicalTimeline &timeline, 
     for (std::int64_t measure = 0; measure <= lastMeasure; ++measure)
     {
         const auto length = timeline.MeasureLength(measure);
-        const auto origin = timeline.PositionToWholeNotes({measure, {}});
+        // A beat that cannot be computed exactly or lies past the clock is not in the chart's time.
+        const auto origin = timeline.TryWholeNotes({measure, {}});
+        if (!origin)
+            continue;
         for (Rational offset{}; offset < length; offset = offset + Rational{1, 4})
         {
-            const auto position = timeline.PositionAtWholeNotes(origin + offset);
-            if (!timeline.IsPositionActive(position))
+            const auto beat = origin->TryAdd(offset);
+            if (!beat)
+                break;
+            const auto found = timeline.TryPositionAtWholeNotes(*beat);
+            const auto *position = std::get_if<MusicalPosition>(&found);
+            if (!position || timeline.CheckPosition(*position) || !timeline.IsPositionActive(*position))
                 continue;
-            const auto time = timeline.Compile(position);
+            const auto time = timeline.Compile(*position);
             if (time <= end)
                 beats.push_back({time, offset == Rational{}});
         }
