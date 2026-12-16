@@ -1,5 +1,6 @@
 #include "Gauge/BasicHpGauge.h"
 #include "TestSupport.h"
+#include "Judgement/JudgeLevel.h"
 #include <limits>
 #include "../../ChartFixtures.h"
 
@@ -70,6 +71,14 @@ namespace tests
             Require(!parser.ParsePattern(prefix + "HP: " + value + "\n", "invalid.ymp").Succeeded(),
                     "Invalid HP must diagnose the chart.");
         Require(!HpLevel::IsValid(std::numeric_limits<double>::infinity()), "Infinite HP is invalid.");
+        // Data goes through From: a value off the level grid or range is nothing, the next good one is its level.
+        for (const double refused : {0.99, 100.01, 17.255, std::numeric_limits<double>::quiet_NaN()})
+        {
+            Require(!HpLevel::From(refused) && !JudgeLevel::From(refused), "A value that is no level must be refused.");
+        }
+        Require(HpLevel::From(17.25) == HpLevel{17.25} && JudgeLevel::From(1) == JudgeLevel{1} &&
+                    JudgeLevel::From(100)->Format() == "100.00",
+                "A level value must come back as that level.");
         auto editor = MakeEditor(legacy.document);
         auto changed = editor.Pattern();
         changed.hpLevel = 17.25;

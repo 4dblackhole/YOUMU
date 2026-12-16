@@ -17,8 +17,8 @@ void RecordLaunch::Start(GameplayLaunchRequest request, std::filesystem::path da
                           const PlayRecordStore store(database);
                           record.detail = store.LoadDetail(record.id);
                           record.replay = store.LoadReplay(record.id);
-                          auto result = record.LoadKeptResult(std::move(name));
-                          return Read{std::move(result), std::move(record)};
+                          auto loaded = record.LoadKeptResult(std::move(name));
+                          return Read{std::move(loaded.result), std::move(loaded.problem), std::move(record)};
                       });
 }
 
@@ -39,6 +39,8 @@ std::optional<RecordLaunch::Finished> RecordLaunch::Poll()
     }
     if (!request)
         return std::nullopt;
+    if (!read.problem.empty())
+        return Finished{std::move(read.problem)};
     if (!read.result)
         return Finished{"This record keeps no result detail."};
     return Finished{Opened{std::move(*request), std::move(read.result), std::move(read.record)}};

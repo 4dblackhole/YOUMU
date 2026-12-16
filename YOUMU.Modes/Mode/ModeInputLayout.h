@@ -43,6 +43,7 @@ struct PlaySessionOptions
 [[nodiscard]] std::variant<ModeInputLayout, std::string> ResolveInputLayout(ModeInputLayout defaults,
                                                                             const InputKeyOverrides &overrides);
 // Keeps the first `keys` assigned keys of each binding, in slot order, and unassigns (0) the rest; the slot count
-// stays. Used for Taiko's max strokes play option. Throws std::invalid_argument for 0 keys or a layout that would
-// have to unassign a slot it cannot leave empty; validated options on Taiko's layout never reach either.
-[[nodiscard]] ModeInputLayout LimitKeysPerBinding(ModeInputLayout layout, std::size_t keys);
+// stays. Used for Taiko's max strokes play option. Refuses 0 keys, and a layout that would have to unassign a slot it
+// cannot leave empty, with the reason; validated options on Taiko's layout never reach either.
+[[nodiscard]] std::variant<ModeInputLayout, std::string> LimitKeysPerBinding(ModeInputLayout layout,
+                                                                             std::size_t keys);

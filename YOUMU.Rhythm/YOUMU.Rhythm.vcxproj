@@ -18,6 +18,7 @@
   <ItemGroup>
     <ClCompile Include="Common\InternedName.cpp" />
     <ClInclude Include="Common\InternedName.h" />
+    <ClInclude Include="Common\LevelHundredths.h" />
     <ClInclude Include="Common\RhythmTypes.h" />
     <ClCompile Include="Judgement\AccuracyRange.cpp" />
     <ClCompile Include="Lane\Lane.cpp" />

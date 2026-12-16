@@ -3,6 +3,7 @@
 #include "Catalog/ChartHash.h"
 #include "Parsing/ChartParser.h"
 #include "Parsing/LoadCancellation.h"
+#include <variant>
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/Submodules/TaikoSessionBuilder.h"
 #include "Taiko/TaikoAutoPlay.h"
@@ -111,15 +112,19 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
         return TaikoSessionBuilder::CreateSession(pattern, resolved, prepared,
                                                   std::move(std::get<ModeInputLayout>(layout)), stop);
     }
-    catch (const std::exception &error)
+    // The chart's timing compile (MusicalTimeline, YOUMU.Chart) throws on a chart it cannot compile.
+    catch (const std::exception &error) // style-allow(catch): that chart's reason becomes its load diagnostic.
     {
         return failed(error.what());
     }
 }
 
-std::unique_ptr<IPlayResult> TaikoMode::LoadResult(PlayResultSummary summary, std::string_view detail) const
+PlayResultLoad TaikoMode::LoadResult(PlayResultSummary summary, std::string_view detail) const
 {
-    return LoadTaikoResultDetail(std::move(summary), detail);
+    auto loaded = LoadTaikoResultDetail(std::move(summary), detail);
+    if (auto *const problem = std::get_if<std::string>(&loaded))
+        return {nullptr, std::move(*problem)};
+    return {std::get<std::unique_ptr<TaikoPlayResult>>(std::move(loaded)), {}};
 }
 
 std::optional<AttemptReplay> TaikoMode::CreateAutoPlay(const PlaySession &session) const

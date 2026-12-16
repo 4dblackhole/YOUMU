@@ -95,16 +95,16 @@ std::optional<EditError> PlaySession::SetEffects(std::vector<CompiledEffectComma
         tracks[{effects[i].command.Type(), std::string(EffectTarget(effects[i].command))}].push_back(i);
     for (auto &[key, indices] : tracks)
         std::ranges::stable_sort(indices, {}, [&effects](std::size_t i) { return effects[i].timing; });
-    decltype(automationLastValues_) lastValues(tracks.size());
-    automationValues_.reserve(tracks.size());
-    automationIndices_.reserve(tracks.size());
+    decltype(automation_.lastValues) lastValues(tracks.size());
+    automation_.values.reserve(tracks.size());
+    automation_.indices.reserve(tracks.size());
     effects_ = std::move(effects);
     scroll_ = std::move(std::get<ScrollAutomation>(scroll));
     effectTracks_ = std::move(tracks);
-    automationTime_.reset();
-    automationValues_.clear();
-    automationLastValues_.swap(lastValues);
-    automationFault_.reset();
+    automation_.time.reset();
+    automation_.values.clear();
+    automation_.lastValues.swap(lastValues);
+    automation_.fault.reset();
     ++presentationRevision_;
     return std::nullopt;
 }
@@ -329,10 +329,10 @@ void PlaySession::RefreshHeldActions()
 const std::vector<AutomationValue> &PlaySession::EvaluateAutomation(
     const RhythmTime time) const
 {
-    if (automationTime_ == time)
-        return automationValues_;
-    automationTime_.reset();
-    auto &selected = automationIndices_;
+    if (automation_.time == time)
+        return automation_.values;
+    automation_.time.reset();
+    auto &selected = automation_.indices;
     selected.clear();
     std::size_t trackIndex = 0;
     for (const auto &[key, indices] : effectTracks_)
@@ -345,24 +345,24 @@ const std::vector<AutomationValue> &PlaySession::EvaluateAutomation(
     }
     // Preserve authored order across targets that share the same output bus.
     std::ranges::sort(selected, {}, [](const auto &entry) { return entry.first; });
-    automationValues_.resize(selected.size());
+    automation_.values.resize(selected.size());
     for (std::size_t i = 0; i < selected.size(); ++i)
     {
         const auto &[effectIndex, track] = selected[i];
         const auto &command = effects_[effectIndex];
-        auto &value = automationValues_[i];
+        auto &value = automation_.values[i];
         value.type = command.command.Type();
         value.target = EffectTarget(command.command);
         value.value = EvaluateTrack(effectIndex, track, time);
     }
-    automationTime_ = time;
-    return automationValues_;
+    automation_.time = time;
+    return automation_.values;
 }
 
 double PlaySession::EvaluateTrack(std::size_t effectIndex, std::size_t trackIndex, RhythmTime time) const
 {
     const auto &effect = effects_[effectIndex];
-    auto &lastValue = automationLastValues_[trackIndex];
+    auto &lastValue = automation_.lastValues[trackIndex];
     // The validated From value anchors a track until its first successful
     // sample, including a first query that seeks directly into a failure.
     if (!lastValue)
@@ -387,7 +387,7 @@ double PlaySession::EvaluateTrack(std::size_t effectIndex, std::size_t trackInde
 
 void PlaySession::RecordAutomationError(const CompiledEffectCommand &effect, const std::string_view cause) const
 {
-    if (automationFault_)
+    if (automation_.fault)
         return;
     const auto path = effect.command.source.file.generic_u8string();
     std::string text = std::string(reinterpret_cast<const char *>(path.data()), path.size()) + ":" +
@@ -395,7 +395,7 @@ void PlaySession::RecordAutomationError(const CompiledEffectCommand &effect, con
     const std::size_t locationLength = text.size();
     text += " [" + std::string(EffectTarget(effect.command)) + "] ";
     text += cause;
-    automationFault_ = AutomationFault{std::move(text), locationLength};
+    automation_.fault = AutomationFault{std::move(text), locationLength};
 }
 
 void PlaySession::Reset() noexcept
@@ -418,9 +418,9 @@ void PlaySession::ResetNoteState(bool resetHp) noexcept
     accuracySum_ = 0;
     finalizedNoteCount_ = 0;
     lastNoteAccuracy_.reset();
-    automationTime_.reset();
-    std::ranges::fill(automationLastValues_, std::nullopt);
-    automationFault_.reset();
+    automation_.time.reset();
+    std::ranges::fill(automation_.lastValues, std::nullopt);
+    automation_.fault.reset();
 }
 
 bool PlaySession::IsHighlightActive(RhythmTime time) const

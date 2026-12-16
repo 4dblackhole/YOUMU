@@ -124,6 +124,7 @@ const INoteAccuracyKind &AccuracyKindOf(const NoteAccuracyKind kind) noexcept
     static const HitCountKind hitCount;
     static const TicksKind ticks;
     static const HoldKind hold;
+    // style-allow(enum-switch): the one place that maps a kind to its object; the objects hold the behaviour.
     switch (kind)
     {
     case NoteAccuracyKind::HitCount:

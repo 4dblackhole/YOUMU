@@ -348,13 +348,13 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
         r.replay = RecordedReplay{*s.chartHash, EncodeReplay(*s.replay)};
     return r;
 }
-std::unique_ptr<IPlayResult> PlayRecord::LoadKeptResult(std::string patternName) const
+PlayResultLoad PlayRecord::LoadKeptResult(std::string patternName) const
 {
     if (detail.empty())
-        return nullptr;
+        return {};
     const auto reader = TryCreatePlayGameMode(mode);
     if (!reader)
-        return nullptr;
+        return {};
     PlayResultSummary s;
     s.patternPath = patternPath;
     s.patternName = std::move(patternName);
@@ -492,10 +492,11 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
         const bool noteCountsValid = integer(5) >= 0 && integer(6) >= 0 && integer(6) <= integer(5);
         const bool scoreValid = integer(24) >= 0 && integer(24) <= std::numeric_limits<std::uint32_t>::max();
         const bool comboValid = integer(25) >= 0 && integer(26) >= 0;
+        const auto judgeLevel = JudgeLevel::From(number(10));
         if (!accuracyInRange || !noteCountsValid)
             throw std::runtime_error("Invalid stored accuracy or note count. Records were preserved.");
-        if (!scoreValid || !comboValid)
-            throw std::runtime_error("Invalid stored score, combo or HP gauge. Records were preserved.");
+        if (!scoreValid || !comboValid || !judgeLevel)
+            throw std::runtime_error("Invalid stored score, combo, HP gauge or judge level. Records were preserved.");
         for (const int column : {7, 8, 9, 12, 13, 14, 15, 16, 20, 21, 22})
             if (integer(column) != 0 && integer(column) != 1)
                 throw std::runtime_error("Invalid stored option flag. Records were preserved.");
@@ -505,7 +506,7 @@ std::vector<PlayRecord> PlayRecordStore::Query(const std::filesystem::path &patt
         r.completed = integer(7) != 0;
         r.cleared = integer(8) != 0;
         r.pauseMenuUsed = integer(9) != 0;
-        r.judgeLevel = number(10);
+        r.judgeLevel = *judgeLevel;
         auto &o = r.options;
         o.scrollSpeed = number(11);
         o.scrollUnit = integer(12) ? PlayOptions::ScrollUnit::Bpm : PlayOptions::ScrollUnit::Multiplier;

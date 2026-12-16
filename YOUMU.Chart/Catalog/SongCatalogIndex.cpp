@@ -236,15 +236,16 @@ namespace
         }
         doc.tags = in.Strings(); doc.name = in.Text(); doc.mode = in.Text();
         doc.patternOffsetMilliseconds = in.Number<double>(); doc.baseBpm = in.Number<double>();
-        const double judgementLevel = in.Number<double>(), hpLevel = in.Number<double>();
         // The levels were valid when written; an index that says otherwise does not hold together.
-        if (!JudgeLevel::IsValid(judgementLevel) || !HpLevel::IsValid(hpLevel))
+        const auto judgementLevel = JudgeLevel::From(in.Number<double>());
+        const auto hpLevel = HpLevel::From(in.Number<double>());
+        if (!judgementLevel || !hpLevel)
         {
             in.Fail();
             return;
         }
-        doc.judgementLevel = JudgeLevel{judgementLevel};
-        doc.hpLevel = HpLevel{hpLevel};
+        doc.judgementLevel = *judgementLevel;
+        doc.hpLevel = *hpLevel;
         doc.romanizedName = in.Text();
         if (in.Number<std::uint8_t>() != 0) doc.previewMilliseconds = in.Number<std::int64_t>();
     }

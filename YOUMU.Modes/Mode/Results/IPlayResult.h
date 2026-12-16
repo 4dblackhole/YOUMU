@@ -9,6 +9,7 @@
 #include "Mode/Results/PlayControlEvent.h"
 #include "Note/Submodules/NoteTypes.h"
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -77,4 +78,14 @@ class IPlayResult
     // The detail a local record keeps with its summary so the result screen can be shown again; the mode's
     // LoadResult reads it back. Empty when the mode keeps no saved format.
     [[nodiscard]] virtual std::string SaveDetail() const = 0;
+};
+
+// A recorded result rebuilt from its saved detail (IPlayResult::SaveDetail), or why it could not be: a damaged detail,
+// one of an unknown version, a mode that keeps none. Like ModeLoadResult, it has a result exactly when it succeeded.
+struct PlayResultLoad
+{
+    std::unique_ptr<IPlayResult> result;
+    std::string problem; // Empty when it succeeded, and when there was no detail to read.
+
+    [[nodiscard]] bool Succeeded() const noexcept { return result != nullptr; }
 };

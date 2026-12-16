@@ -11,7 +11,7 @@ namespace
     {
         try
         {
-            return record.LoadKeptResult();
+            return record.LoadKeptResult().result;
         }
         catch (const std::runtime_error &) // style-allow(catch): LoadResult reports a damaged detail by throwing; a value here.
         {

@@ -229,7 +229,7 @@ INote* Lane::CurrentNote() noexcept
 
 const INote* Lane::CurrentNote() const noexcept
 {
-    return const_cast<Lane*>(this)->CurrentNote();
+    return currentIndex_ < notes_.size() ? notes_[currentIndex_].get() : nullptr;
 }
 
 ConstPointeeView<INote> Lane::Notes() const noexcept
