@@ -6,8 +6,10 @@
 #include <array>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 
 enum class Language : std::uint8_t
 {
@@ -15,6 +17,30 @@ enum class Language : std::uint8_t
     English,
     Japanese,
 };
+
+// Each language's code: Option.ini's Language value, the language file's name (<code>.ini) and the log's word. In
+// the order of TextCatalog's files.
+inline constexpr std::array<std::pair<Language, std::string_view>, 3> LanguageCodes{{
+    {Language::Korean, "ko"},
+    {Language::English, "en"},
+    {Language::Japanese, "ja"},
+}};
+// The language's code; empty for a value that names no language.
+[[nodiscard]] constexpr std::string_view LanguageCode(const Language language) noexcept
+{
+    for (const auto &[known, code] : LanguageCodes)
+        if (known == language)
+            return code;
+    return {};
+}
+// The language with this code, or nothing.
+[[nodiscard]] constexpr std::optional<Language> LanguageOfCode(const std::string_view code) noexcept
+{
+    for (const auto &[language, known] : LanguageCodes)
+        if (known == code)
+            return language;
+    return std::nullopt;
+}
 
 struct LanguageProfile
 {

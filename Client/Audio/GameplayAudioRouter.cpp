@@ -1,5 +1,6 @@
 #include "GameplayAudioRouter.h"
 #include "AudioEffectValues.h"
+#include "PlaybackStop.h"
 
 #include <algorithm>
 #include <array>
@@ -12,16 +13,18 @@ using namespace PhantomCore;
 
 namespace
 {
-// The bus effect an automation command drives; empty for commands that are not bus effects.
+// The bus effect each automation command drives; commands not listed are not bus effects.
+constexpr std::array<std::pair<EffectCommandType, AudioEffectType>, 3> BusEffects{{
+    {EffectCommandType::ReverbSend, AudioEffectType::Reverb},
+    {EffectCommandType::LowPassCutoff, AudioEffectType::LowPass},
+    {EffectCommandType::HighPassCutoff, AudioEffectType::HighPass},
+}};
 std::optional<AudioEffectType> EffectTypeOf(const EffectCommandType command) noexcept
 {
-    switch (command)
-    {
-    case EffectCommandType::ReverbSend: return AudioEffectType::Reverb;
-    case EffectCommandType::LowPassCutoff: return AudioEffectType::LowPass;
-    case EffectCommandType::HighPassCutoff: return AudioEffectType::HighPass;
-    default: return std::nullopt;
-    }
+    for (const auto &[from, effect] : BusEffects)
+        if (from == command)
+            return effect;
+    return std::nullopt;
 }
 
 // The engine can fail without a message (a clip factory that gives nothing back); the caller still gets a reason.
@@ -628,18 +631,8 @@ void GameplayAudioRouter::StopAllVoices() noexcept
     // Stop only this session; menu/UI playback may share the manager.
     for (const AudioPlaybackId id : voices_)
     {
-        try
-        {
-            std::string ignoredError;
-            if (playback_->FindVoice(id) != nullptr)
-            {
-                static_cast<void>(playback_->Stop(id, ignoredError));
-            }
-        }
-        catch (...)
-        {
-            // The global manager retains any remaining voice until shutdown.
-        }
+        if (playback_->FindVoice(id) != nullptr)
+            StopPlayback(*playback_, id);
     }
     voices_.clear();
     musicVoice_.reset();

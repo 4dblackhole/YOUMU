@@ -14,6 +14,8 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 // [Diagnostics] RenderRateOverrideHz accepts 0 or a rate in this range.
@@ -99,6 +101,15 @@ struct OptionValues
     std::optional<std::uint32_t> renderRateOverrideHz;
     std::map<std::string, std::map<std::string, std::vector<std::uint16_t>>> modeKeys;
 };
+
+// Option.ini's names for the audio outputs it can save; NoSound is never saved.
+inline constexpr std::array<std::pair<PhantomCore::AudioOutputBackend, std::string_view>, 3> SavedAudioOutputs{{
+    {PhantomCore::AudioOutputBackend::Automatic, "Automatic"},
+    {PhantomCore::AudioOutputBackend::Wasapi, "WASAPI"},
+    {PhantomCore::AudioOutputBackend::Asio, "ASIO"},
+}};
+// The output's name in Option.ini; empty for an output it cannot save (NoSound).
+[[nodiscard]] std::optional<std::string_view> AudioOutputName(PhantomCore::AudioOutputBackend output) noexcept;
 
 // The GraphicsAdapter value as Option.ini writes it: "Default", "WARP", the adapter number, or the name part.
 [[nodiscard]] std::string GraphicsAdapterSetting(const PhantomCore::GraphicsDeviceDiagnosticsConfig &graphics);

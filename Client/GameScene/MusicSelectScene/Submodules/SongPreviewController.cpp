@@ -1,5 +1,6 @@
 #include "SongPreviewController.h"
 #include "App/MusicLoadMode.h"
+#include "Audio/PlaybackStop.h"
 #include "GameLog/GameLog.h"
 #include "SongSelectLayout.h"
 #include <algorithm>
@@ -555,14 +556,7 @@ void SongPreviewController::StopPreviewSlot(PreviewSlot &slot) noexcept
 {
     if (slot.playbackId)
     {
-        try
-        {
-            std::string ignoredError;
-            static_cast<void>(audioPlayback_->Stop(*slot.playbackId, ignoredError));
-        }
-        catch (...) // style-allow(catch): Stop's error text may fail to allocate; this noexcept cleanup must go on.
-        {
-        }
+        StopPlayback(*audioPlayback_, *slot.playbackId);
     }
     // Nobody will hear this preview: its decode stops now instead of finishing the whole song, so quick song
     // changes do not pile up decodes. The audio system keeps the clip until its native work settles.

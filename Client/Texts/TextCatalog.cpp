@@ -1,31 +1,30 @@
 #include "TextCatalog.h"
+#include "Contract/ContractFailure.h"
 #include "EnglishTexts.generated.h"
 #include "YOUMUAssets.h"
 #include "Submodules/ExplanationKeys.h"
 #include <algorithm>
-#include <stdexcept>
 #include <utility>
 
 using namespace PhantomCore;
 
 namespace
 {
-    // Throws only when the generated English pack is broken, which LanguageFileTests rules out at build time.
+    // Fails only when the generated English pack is broken, which LanguageFileTests rules out at build time.
     TranslationEntries EnglishDefaults()
     {
         auto parsed = ParseLanguageFile(EnglishDefaultIni, "built-in English");
         if (!parsed.diagnostics.empty() || parsed.entries.empty())
-            throw std::logic_error("Built-in English language data is invalid.");
+            FailContract("Built-in English language data is invalid.");
         return std::move(parsed.entries);
     }
+    // The language's file in LanguageCodes order; English for a value that names no language.
     std::size_t Index(Language language) noexcept
     {
-        switch (language)
-        {
-        case Language::Korean: return 0;
-        case Language::Japanese: return 2;
-        default: return 1;
-        }
+        for (std::size_t index = 0; index < LanguageCodes.size(); ++index)
+            if (LanguageCodes[index].first == language)
+                return index;
+        return 1;
     }
 }
 TextCatalog::TextCatalog(const BuiltInAssets &assets) : TextCatalog(assets.UserAssetRoot() / L"Languages")

@@ -2,7 +2,9 @@
 
 #include "GameLog/GameLog.h"
 
+#include <array>
 #include <cstdio>
+#include <utility>
 #include <source_location>
 #include <span>
 #include <string_view>
@@ -11,21 +13,19 @@ using namespace PhantomCore;
 
 namespace
 {
+    // The log line that opens each kind of dump report.
+    constexpr std::array<std::pair<CrashDumpReason, const char *>, 5> Descriptions{{
+        {CrashDumpReason::UnhandledException, "crash: unhandled exception"},
+        {CrashDumpReason::Terminate, "crash: std::terminate"},
+        {CrashDumpReason::PureVirtualCall, "crash: pure virtual call"},
+        {CrashDumpReason::InvalidParameter, "crash: the C runtime rejected an argument"},
+        {CrashDumpReason::Requested, "dump requested"},
+    }};
     [[nodiscard]] const char *Describe(const CrashDumpReason reason) noexcept
     {
-        switch (reason)
-        {
-        case CrashDumpReason::UnhandledException:
-            return "crash: unhandled exception";
-        case CrashDumpReason::Terminate:
-            return "crash: std::terminate";
-        case CrashDumpReason::PureVirtualCall:
-            return "crash: pure virtual call";
-        case CrashDumpReason::InvalidParameter:
-            return "crash: the C runtime rejected an argument";
-        case CrashDumpReason::Requested:
-            return "dump requested";
-        }
+        for (const auto &[kind, text] : Descriptions)
+            if (kind == reason)
+                return text;
         return "dump";
     }
 
