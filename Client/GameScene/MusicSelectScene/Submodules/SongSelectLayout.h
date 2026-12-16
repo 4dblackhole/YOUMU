@@ -1,6 +1,7 @@
 #pragma once
 #include "App/AssetPaths.h"
 #include "Catalog/SongCatalog.h"
+#include "Contract/ContractFailure.h"
 #include "Texts/TextCatalog.h"
 #include "PhantomCore.h"
 #include "Presentation/SkinVisualComponent.h"
@@ -11,7 +12,6 @@
 #include <cwctype>
 #include <format>
 #include <ranges>
-#include <stdexcept>
 #include <utility>
 
 namespace song_select
@@ -180,11 +180,9 @@ namespace song_select
     [[nodiscard]] inline ComponentType &RequireComponent(PhantomCore::Visual2DNode &node)
     {
         ComponentType *const component = node.GetComponent<ComponentType>();
+        // Song select creates every node it asks for here with that component.
         if (component == nullptr)
-        {
-            throw std::logic_error("Song-select node '" + node.Name() +
-                                   "' is missing a required component.");
-        }
+            FailContract("Song-select node '" + node.Name() + "' is missing a required component.");
         return *component;
     }
 

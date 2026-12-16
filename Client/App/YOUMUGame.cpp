@@ -242,7 +242,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
         const auto song = std::ranges::find_if(
             catalog.songs, [](const auto &entry) { return !entry.patterns.empty(); });
         if (song == catalog.songs.end())
-            throw std::runtime_error("Editor smoke requires an external Songs chart.");
+            FailContract("Editor smoke requires an external Songs chart."); // The smoke run's setup, like StressDriver.
         GameplayLaunchRequest smokeRequest = LaunchRequestOf(*song, song->patterns.front());
         smokeRequest.songsRoot = optionSettings_.SongsRoot();
         launchStore_.Set(std::move(smokeRequest));
