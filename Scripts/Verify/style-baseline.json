@@ -163,9 +163,6 @@
  "YOUMU.Chart/Editing/ChartEditor.cpp": {
   "throw": 13
  },
- "YOUMU.Chart/Editing/ChartEditor.h": {
-  "mutable": 9
- },
  "YOUMU.Chart/Editing/ChartEditorHistory.cpp": {
   "throw": 2
  },

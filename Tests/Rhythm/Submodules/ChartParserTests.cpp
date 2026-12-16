@@ -771,4 +771,28 @@ Version: 1
             RequireEdit(divisors.AddNote({divisor, {1, 4 * divisor}}, 1));
         Require(divisors.Pattern().notes.size() == 32, "Notes on every beat divisor up to 1/32 fit together.");
     }
+    // Every chart of the catalog loads as it did before the timeline check: no line is ignored, and its timeline builds.
+    void TestCatalogChartsLoseNoLines(const std::filesystem::path &songsRoot)
+    {
+        const ChartParser parser;
+        std::size_t charts = 0;
+        for (const auto &entry : std::filesystem::recursive_directory_iterator(songsRoot))
+        {
+            if (entry.path().extension() != ".ymp")
+                continue;
+            const auto parsed = parser.ParsePatternFile(entry.path());
+            const auto name = entry.path().filename().u8string();
+            const std::string label(reinterpret_cast<const char *>(name.data()), name.size());
+            const bool ignored = std::ranges::any_of(parsed.diagnostics, [](const Diagnostic &diagnostic) {
+                return diagnostic.message.ends_with(" The line was ignored.");
+            });
+            Require(!ignored, "A catalog chart loses no line to the timeline check: " + label);
+            if (parsed.Succeeded())
+                Require(std::holds_alternative<MusicalTimeline>(MusicalTimeline::TryCreate(parsed.document)),
+                        "A catalog chart builds its timeline: " + label);
+            ++charts;
+        }
+        std::cout << "catalog charts checked: " << charts << "\n";
+        Require(charts > 0, "The catalog has charts to check.");
+    }
 } // namespace tests
