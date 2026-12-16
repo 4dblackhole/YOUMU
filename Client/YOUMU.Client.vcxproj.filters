@@ -373,6 +373,7 @@
     <ClInclude Include="Presentation\RankName.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\DisplayText.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\NodeParts.h"><Filter>Presentation</Filter></ClInclude>
+    <ClInclude Include="Presentation\UiCanvas.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\UiFonts.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiAlert.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\UiAlert.h"><Filter>Presentation</Filter></ClInclude>
@@ -412,6 +413,7 @@
     <ClCompile Include="Texts\TextCatalog.cpp"><Filter>Texts</Filter></ClCompile>
     <ClInclude Include="Texts\TextCatalog.h"><Filter>Texts</Filter></ClInclude>
     <ClInclude Include="Texts\PlayOptionMarks.h"><Filter>Texts</Filter></ClInclude>
+    <ClInclude Include="Texts\Utf8Text.h"><Filter>Texts</Filter></ClInclude>
     <Filter Include="EditorScene\Submodules\Modes" />
     <Filter Include="EditorScene\Submodules\Tabs" />
     <Filter Include="EditorScene\Submodules\Tabs\Channels" />

@@ -20,6 +20,8 @@ namespace
         return key;
     }
 
+    // ShellExecute returns a value above 32 when it worked and an error code up to 32 when it did not.
+    constexpr INT_PTR ShellExecuteLastError = 32;
     constexpr const char *OutsideSongs = "The files to delete are not inside the Songs folder.";
     [[nodiscard]] bool IsInside(const std::filesystem::path &path, const std::filesystem::path &songsRoot)
     {
@@ -130,7 +132,7 @@ std::optional<std::string> TryOpenFolderInExplorer(const std::filesystem::path &
 {
     const auto result = reinterpret_cast<INT_PTR>(
         ShellExecuteW(GetActiveWindow(), L"open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
-    if (result <= 32)
+    if (result <= ShellExecuteLastError)
         return "Could not open the folder (ShellExecute error " + std::to_string(result) + ").";
     return std::nullopt;
 }

@@ -5,6 +5,12 @@
 
 using namespace PhantomCore;
 
+namespace
+{
+    // A resume counts in for at most 3 seconds.
+    constexpr RhythmDuration MaximumResumeLeadIn{3'000'000};
+} // namespace
+
 void GameplaySessionController::OpenPauseMenu(const UpdateContext &context)
 {
     if (pauseMenuOpen_ || state_ == PlayState::Ending)
@@ -34,7 +40,7 @@ void GameplaySessionController::StopClockAt(const std::int64_t ticks)
 }
 bool GameplaySessionController::ResumeFromPause(const UpdateContext &context, RhythmDuration leadIn)
 {
-    if (leadIn < RhythmDuration{} || leadIn > RhythmDuration{3'000'000})
+    if (leadIn < RhythmDuration{} || leadIn > MaximumResumeLeadIn)
         throw std::invalid_argument("Resume lead-in must be between 0 and 3 seconds.");
     if (!pauseMenuOpen_ || !CanContinue())
         return false;

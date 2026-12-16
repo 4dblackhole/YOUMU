@@ -103,7 +103,7 @@ void GameplaySessionController::Update(const UpdateContext &context)
     const auto previousState = state_;
     // A closed lifecycle: the helpers below change state_ in the middle of their work (restart, ESC, a Debug
     // freeze, a resume that starts at once) and re-read it right away, so they stay controller members.
-    switch (state_)
+    switch (state_) // style-allow(enum-switch): a closed lifecycle that moves between states mid-call, not a kind that picks behavior.
     {
     case PlayState::Loading:
         UpdateLoading(context);
