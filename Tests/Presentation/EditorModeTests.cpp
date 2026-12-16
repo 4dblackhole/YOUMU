@@ -279,6 +279,11 @@ namespace
             buttonLabels.emplace_back();
             labels.emplace_back();
         }
+        // A drawing the test expects to succeed; a failed position fails the test with its reason.
+        void FailBuild(EditorMessage reason) override
+        {
+            throw std::runtime_error(std::string(reason.Describe()));
+        }
     };
 
     // A mode's form as the tests see it: every control's text and what pressing, typing or choosing in it runs.
@@ -541,6 +546,8 @@ namespace
         int selected{42};
         mutable int markerCalls{};
         bool failDrawing{};
+        // The chart draw meets a position it cannot compute (IEditorModeDrawing::FailBuild).
+        bool failPosition{};
         int chartCalls{};
         // How many times the Metadata tab asked for the form's values.
         int metadataShows{};
@@ -584,6 +591,8 @@ namespace
             ++chartCalls;
             if (failDrawing)
                 throw std::runtime_error("Injected chart drawing failure.");
+            if (failPosition)
+                return canvas.FailBuild(EditorMessage::Keyed("Editor.errors.fractionTooFine"));
             // Vertical rectangular lanes instead of Taiko circles/horizontal lane.
             canvas.Box({600, 200, 40, 500}, {.2F, .8F, .4F, 1});
             canvas.Box({650, 200, 40, 500}, {.2F, .4F, .8F, 1});
@@ -1112,8 +1121,9 @@ namespace
         const auto &document = state.Document();
         state.SelectNoteRange({2, {}}, {2, {1, 2}});
         Accept(state.CopySelection());
-        // 1/3 - 1/2^62 has no 64-bit fraction: the copy is refused and the last copy stays.
-        state.SelectNoteRange({0, {}}, {0, {1, 2}});
+        // The two notes alone, so the copy starts at 1/2^62: 1/3 - 1/2^62 has no 64-bit fraction. The copy is
+        // refused and the last copy stays.
+        state.SelectNotes(std::vector<std::size_t>{0, 1});
         Check(state.CopySelection() == EditorMessage::Keyed("Editor.errors.rationalAddition"),
               "A copy whose offsets overflow must be refused with the reason.");
         const auto revision = document.Revision();
@@ -1121,9 +1131,12 @@ namespace
         Accept(state.Seek(document.Timeline().Compile({MaximumMeasureCount - 1, {3, 4}}).count() / 1000.0));
         const auto pastLast = state.PasteSelection(false);
         const auto *const beyond = pastLast ? std::get_if<EditorMessage>(&*pastLast) : nullptr;
-        Check(beyond != nullptr &&
-                  *beyond == EditorMessage::Literal("Musical displacement is beyond 100,000 measures."),
-              "A paste past the last measure must be refused with the reason.");
+        // The sum lands past every measure, so the position search refuses it (TryPositionAtWholeNotes).
+        const std::string pastLastReason =
+            "A paste past the last measure must be refused with the reason, not: " +
+            std::string(beyond != nullptr ? beyond->Describe() : "nothing");
+        Check(beyond != nullptr && *beyond == EditorMessage::Literal("Beat is beyond 100,000 measures."),
+              pastLastReason.c_str());
         Check(document.Revision() == revision && document.Notes().size() == source.notes.size(),
               "A refused paste must change nothing.");
         // The same copy still pastes where it fits, so the refusal kept the clipboard.
@@ -3972,6 +3985,23 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     static_cast<void>(view.Update(update));
     visuals.Render({});
     Check(hasText(L"PROBE FORMAT METADATA"), "Navigation must recover from a drawing failure.");
+    // A position the chart draw cannot compute ends the build the same way, with its keyed reason in the language.
+    probe->failPosition = true;
+    state.SelectTab(EditorTab::Compose);
+    const auto positionCalls = probe->chartCalls;
+    Check(!view.Update(update), "A failed position must not leave the editor.");
+    visuals.Render({});
+    Check(state.Status() == EditorMessage::Keyed("Editor.errors.fractionTooFine") && !state.NeedsRebuild(),
+          "A failed position must end the build with its reason and stop automatic retry.");
+    Check(hasText(L"This N/D is too fine to compute exactly with the chart's other fractions."),
+          "The failure screen must show the reason's text.");
+    static_cast<void>(view.Update(update));
+    Check(probe->chartCalls == positionCalls + 1, "A failed position must not be drawn again without a new action.");
+    probe->failPosition = false;
+    state.SelectTab(EditorTab::Metadata);
+    static_cast<void>(view.Update(update));
+    visuals.Render({});
+    Check(hasText(L"PROBE FORMAT METADATA"), "Navigation must recover from a failed position.");
     view.Shutdown();
     Check(visuals.CanvasCount() == 0, "Mode replacement retained the previous editor Canvas.");
 }

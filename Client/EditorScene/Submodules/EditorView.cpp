@@ -384,6 +384,9 @@ void EditorView::BuildContent()
     fieldsCovered_ = curves_.has_value() || findOpen_ || alert_->IsOpen();
     Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
     CurrentTab().Build();
+    // A failed draw ends the build here, as a chart query that throws does.
+    if (buildFailure_)
+        return;
     // Before the footer, so a curve failure the tab just drew shows in this build's status line.
     state_->ReportAutomationError();
     SyncInputControls();
@@ -398,18 +401,22 @@ void EditorView::BuildContent()
 
 void EditorView::Build()
 {
+    buildFailure_.reset();
     try
     {
         BuildContent();
-        buildFailed_ = false;
     }
     // A build reaches chart and mode queries (YOUMU.Chart) that throw on a chart they cannot compile.
     catch (const std::exception &error) // style-allow(catch): the reason replaces a half-built screen.
     {
+        FailBuild(EditorMessage::Literal(error.what()));
+    }
+    buildFailed_ = buildFailure_.has_value();
+    if (buildFailure_)
+    {
         // Drop partial packets and their callbacks. Keep navigation and time
         // correction available, with no automatic retry until the next action.
-        state_->SetStatus(EditorMessage::Literal(error.what()));
-        buildFailed_ = true;
+        state_->SetStatus(std::move(*buildFailure_));
         for (auto &tab : tabs_)
             tab->BuildFailed();
         BeginBuild();

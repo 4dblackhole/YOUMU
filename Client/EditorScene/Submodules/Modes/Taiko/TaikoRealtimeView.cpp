@@ -87,7 +87,9 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
     for (std::int64_t m = gridBegin; m < std::min(currentMeasure + 64, MaximumMeasureCount); ++m)
     {
         const int count = static_cast<int>(std::min<std::int64_t>(4096, GridStepsInMeasure(timeline, m, division)));
-        const auto span = timeline.MeasureSpan(m);
+        MusicalTimeline::MeasureTimeSpan span;
+        if (auto refused = Assign(span, timeline.TryMeasureSpan(m)))
+            return canvas.FailBuild(std::move(*refused));
         if (span.begin > visibleEnd)
             break;
         if (span.end < visibleBegin)
@@ -103,6 +105,8 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
             const MusicalPosition p{m, {i, division}};
             if (!timeline.IsPositionActive(p))
                 continue;
+            if (auto refused = EditorMessage::From(timeline.CheckPosition(p)))
+                return canvas.FailBuild(std::move(*refused));
             const float x = axis.X(timeline.Compile(p));
             if (x < lane.x || x > right)
                 continue;
@@ -210,11 +214,16 @@ void TaikoRealtimeView::DrawLongNote(TaikoEditorMode &mode, IEditorModeDrawing &
         EditorTimeAxis::Realtime(timeline, state.Score().realtimeZoom, mode.areas_.judgeX, state.TimeMilliseconds());
     float drawn = -std::numeric_limits<float>::infinity();
     const auto tickSize = mode.LongNoteTickSize(canvas, visual, diameter);
-    auto position = timeline.AddWholeNotes(head.position, *step);
+    MusicalPosition position;
+    if (auto refused = Assign(position, timeline.TryAddWholeNotes(head.position, *step)))
+        return canvas.FailBuild(std::move(*refused));
     for (int count = 0; position <= tail.position && count < TaikoEditorMode::MaximumTicks; ++count)
     {
+        if (auto refused = EditorMessage::From(timeline.CheckPosition(position)))
+            return canvas.FailBuild(std::move(*refused));
         const float x = axis.X(timeline.Compile(position));
-        position = timeline.AddWholeNotes(position, *step);
+        if (auto refused = Assign(position, timeline.TryAddWholeNotes(position, *step)))
+            return canvas.FailBuild(std::move(*refused));
         const bool inLane = x >= lane.x && x <= right;
         if (!inLane || x - drawn < MinimumNoteTickGap)
             continue;

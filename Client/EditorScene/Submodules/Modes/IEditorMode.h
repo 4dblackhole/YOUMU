@@ -89,6 +89,10 @@ class IEditorModeDrawing
     }
     // A press area over artwork the mode drew itself; it runs when pressed.
     virtual void Region(PhantomCore::Rect r, std::function<void()> action) = 0;
+    // A position the drawing needs has no exact value or lies off the clock (the chart's Try queries said why). The
+    // drawing stops what it was drawing there; the build then ends on its failure screen with the first such reason,
+    // as it does for a chart query that throws.
+    virtual void FailBuild(EditorMessage reason) = 0;
 
   public:
     // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
