@@ -114,6 +114,27 @@ namespace tests
         Require(result->Summary().judgementLevel == 60 && result->Summary().playOptions.mirror,
                 "Result freezes effective JudgeLevel and options.");
         Require(pattern.notes.front().keyType == 1, "Play options never mutate source pattern documents.");
+        // A scroll speed in BPM on a chart whose base BPM leaves no multiplier (1e-300 / 1e30 underflows to 0) fails
+        // that chart's load with the reason, with no session; the same chart plays at a multiplier.
+        {
+            PatternDocument fast;
+            fast.mode = "Taiko";
+            fast.baseBpm = 1e30;
+            fast.notes = {{{0, {}}, 1}};
+            PlaySessionOptions tiny;
+            tiny.play.scrollUnit = PlayOptions::ScrollUnit::Bpm;
+            tiny.play.scrollSpeed = 1e-300;
+            Require(!tiny.play.Problem() && !tiny.play.ScrollMultiplier(fast.baseBpm),
+                    "A valid scroll speed may still have no multiplier on an extreme chart.");
+            const auto refused = TaikoMode(tiny).CreateSession(fast);
+            Require(!refused.Succeeded() && !refused.session && refused.diagnostics.size() == 1,
+                    "A chart the scroll speed cannot play fails its load.");
+            Require(refused.diagnostics.front().message == PlayOptions::UnrepresentableScroll,
+                    "The load error names the scroll speed.");
+            tiny.play.scrollUnit = PlayOptions::ScrollUnit::Multiplier;
+            tiny.play.scrollSpeed = 2;
+            Require(TaikoMode(tiny).CreateSession(fast).Succeeded(), "The same chart plays at a multiplier.");
+        }
         // Accelerate by target BPM: the chart's base BPM (120) turns it into the session's multiplier, within 0.5..2x.
         {
             PlaySessionOptions bpm;

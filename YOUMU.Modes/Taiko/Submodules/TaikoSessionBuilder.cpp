@@ -69,7 +69,12 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     TaikoNoteTransform transform(options.play);
     auto session = std::make_unique<PlaySession>();
     session->SetHpLevel(pattern.hpLevel);
-    session->SetPlayOptions(options.play, pattern.baseBpm);
+    // A scroll speed in BPM on a chart whose base BPM leaves no scroll multiplier is that chart's load error.
+    if (const auto refused = session->SetPlayOptions(options.play, pattern.baseBpm))
+    {
+        result.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, std::string(*refused)});
+        return result;
+    }
     Lane &lane = session->Gear().CreateLane();
     const AccuracyRange &defaultRange = session->AddAccuracyRange(AccuracyRange("Taiko.Default", judgeLevel));
     const AccuracyRange &syncopationRange = session->AddAccuracyRange(AccuracyRange("Taiko.Syncopation", judgeLevel,

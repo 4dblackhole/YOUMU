@@ -2809,7 +2809,7 @@ namespace
                 auto session = std::make_unique<PlaySession>();
                 PlayOptions options;
                 options.metronome = true;
-                session->SetPlayOptions(options, 120);
+                Check(!session->SetPlayOptions(options, 120), "The default options play a 120 BPM chart.");
                 if (attempt == 0)
                 {
                     audio.Register(ctx.audio, *session, request);
