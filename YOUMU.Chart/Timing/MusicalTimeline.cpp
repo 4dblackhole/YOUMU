@@ -760,11 +760,6 @@ MusicalPosition MusicalTimeline::AddWholeNotes(MusicalPosition position, const R
     return std::get<MusicalPosition>(result);
 }
 
-Rational MusicalTimeline::WholeNotesBetween(MusicalPosition begin, MusicalPosition end) const
-{
-    return PositionToWholeNotes(end) - PositionToWholeNotes(begin);
-}
-
 long double MusicalTimeline::WholeNotesAtTime(const RhythmTime time) const noexcept
 {
     const long double microseconds = static_cast<long double>(time.count());
