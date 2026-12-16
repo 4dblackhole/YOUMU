@@ -1,5 +1,6 @@
 #include "MusicSelectView.h"
 #include "Catalog/SongLayout.h"
+#include "Contract/ContractFailure.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Presentation/BackgroundLayout.h"
 #include "SongSelectLayout.h"
@@ -52,7 +53,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
     canvas_ = Borrowed<Visual2DCanvas>(canvasHandle_.Get());
     if (canvas_ == nullptr)
     {
-        throw std::runtime_error("Failed to create the Lobby screen Canvas.");
+        FailContract("Failed to create the Lobby screen Canvas.");
     }
 
     tooltip_.emplace(*canvas_, theme_->Tooltip());
@@ -244,7 +245,7 @@ void MusicSelectView::Shutdown() noexcept
 void MusicSelectView::ShowAlert(AlertContent content)
 {
     if (canvas_ == nullptr)
-        throw std::logic_error("Song select must be initialized before it shows an alert.");
+        FailContract("Song select must be initialized before it shows an alert.");
     // A delete waiting for its answer is dropped: only the confirmation that asked about it may approve it.
     deletionPrompt_.Drop();
     OpenAlert(std::move(content));

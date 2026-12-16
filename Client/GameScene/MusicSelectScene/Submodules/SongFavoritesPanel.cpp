@@ -21,8 +21,9 @@ namespace
         if (input.IsKeyDown(VK_RETURN) || input.IsKeyDown(VK_ESCAPE)) return true;
         return input.WasKeyPressed(VK_RETURN) || input.WasKeyPressed(VK_ESCAPE);
     }
-    // The Windows open/save dialog for one collection file (*.json).
-    std::optional<std::filesystem::path> ShowCollectionFileDialog(const bool save, const std::wstring &suggestedName,
+    // The Windows open/save dialog for one collection file (*.json): the chosen file, nothing when the player
+    // cancelled, or why the dialog failed.
+    std::variant<std::optional<std::filesystem::path>, std::string> ShowCollectionFileDialog(const bool save, const std::wstring &suggestedName,
                                                                   const std::wstring &title, const std::wstring &fileType)
     {
         const auto apartment = ComApartment::TryEnter(COINIT_APARTMENTTHREADED);
@@ -44,7 +45,7 @@ namespace
         PWSTR raw{};
         if (SUCCEEDED(result)) result = item->GetDisplayName(SIGDN_FILESYSPATH, &raw);
         const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> path(raw, &CoTaskMemFree);
-        if (FAILED(result) || !path) throw std::runtime_error("The collection file dialog failed.");
+        if (FAILED(result) || !path) return std::string("The collection file dialog failed.");
         return std::filesystem::path(path.get());
     }
 }
@@ -325,25 +326,47 @@ void SongFavoritesPanel::ShowSelected()
     if (index < first_) first_ = index;
     else if (index >= first_ + Rows) first_ = index + 1 - Rows;
 }
-std::optional<std::filesystem::path> SongFavoritesPanel::PickFile(const bool save,
-                                                                  const std::wstring &suggestedName) const
+std::optional<std::filesystem::path> SongFavoritesPanel::PickFile(const bool save, const std::wstring &suggestedName)
 {
     if (picker_)
-        return picker_(save, suggestedName);
+    {
+        auto chosen = picker_(save, suggestedName);
+        discardKeys_ = waitRelease_ = true;
+        return chosen;
+    }
     const auto title = std::wstring{texts_->Get(save ? "Favorites.export" : "Favorites.import")};
-    return ShowCollectionFileDialog(save, suggestedName, title, std::wstring{texts_->Get("Favorites.fileType")});
+    auto shown = ShowCollectionFileDialog(save, suggestedName, title, std::wstring{texts_->Get("Favorites.fileType")});
+    if (auto *problem = std::get_if<std::string>(&shown))
+    {
+        ShowError(std::move(*problem));
+        return std::nullopt;
+    }
+    discardKeys_ = waitRelease_ = true;
+    return std::get<std::optional<std::filesystem::path>>(std::move(shown));
 }
 void SongFavoritesPanel::ImportCollection()
 {
     const auto path = PickFile(false, L"");
-    discardKeys_ = waitRelease_ = true;
     if (!path) return;
-    auto collection = SongFavorites::ReadCollectionFile(*path);
+    auto read = SongFavorites::ReadCollectionFile(*path);
+    if (auto *problem = std::get_if<std::string>(&read))
+    {
+        // A damaged file or one that cannot be opened.
+        ShowError(std::move(*problem));
+        return;
+    }
+    auto &collection = std::get<SongFavoriteFolder>(read);
     // A collection with the same name takes the file's charts; otherwise the file adds a collection.
     const bool merged = draft_.FindName(collection.name) != nullptr;
     const auto name = collection.name;
     const auto count = collection.charts.size();
-    selected_ = draft_.Merge(std::move(collection));
+    auto joined = draft_.Merge(std::move(collection));
+    if (auto *problem = std::get_if<std::string>(&joined))
+    {
+        ShowError(std::move(*problem));
+        return;
+    }
+    selected_ = std::get<std::uint64_t>(joined);
     ShowSelected();
     error_.clear();
     notice_ = std::wstring{texts_->Get(merged ? "Favorites.merged" : "Favorites.imported")} + name + L" (" +
@@ -355,9 +378,12 @@ void SongFavoritesPanel::ExportCollection()
     const auto *folder = Selected();
     if (!folder) return;
     const auto path = PickFile(true, SongFavorites::CollectionFileStem(folder->name) + L".json");
-    discardKeys_ = waitRelease_ = true;
     if (!path) return;
-    SongFavorites::WriteCollectionFile(*path, *folder);
+    if (auto problem = SongFavorites::WriteCollectionFile(*path, *folder))
+    {
+        ShowError(std::move(*problem));
+        return;
+    }
     error_.clear();
     notice_ = std::wstring{texts_->Get("Favorites.exported")} + path->filename().wstring();
     RefreshTexts();
@@ -375,36 +401,31 @@ bool SongFavoritesPanel::ProcessAction(const Action &action)
     if (action.Type() != ActionType::Clicked) return false;
     if (action.source == close_->Id()) { Close(); return true; }
     if (action.source == apply_->Id()) { applied_ = draft_; return true; }
-    try
+    if (action.source == create_->Id()) { EditName(true); return true; }
+    if (action.source == import_->Id()) { ImportCollection(); return true; }
+    if (action.source == export_->Id()) { ExportCollection(); return true; }
+    if (action.source == rename_->Id()) { EditName(false); return true; }
+    if (action.source == remove_->Id())
     {
-        if (action.source == create_->Id()) { EditName(true); return true; }
-        if (action.source == import_->Id()) { ImportCollection(); return true; }
-        if (action.source == export_->Id()) { ExportCollection(); return true; }
-        if (action.source == rename_->Id()) { EditName(false); return true; }
-        if (action.source == remove_->Id())
-        {
-            if (selected_) draft_.Remove(*selected_);
-            SelectFirst();
-            RefreshRows();
-            return true;
-        }
-        if (action.source == previous_->Id()) { MoveList(-1); return true; }
-        if (action.source == next_->Id()) { MoveList(1); return true; }
-        // The whole name row is the check box's hit area too: it selects the folder and puts the chart in or out.
-        for (const auto &[node, id] : rowIds_) if (action.source == node)
-        {
-            selected_ = id;
-            ToggleMember(id);
-            return true;
-        }
-        for (const auto &[node, id] : memberIds_) if (action.source == node)
-        {
-            ToggleMember(id);
-            return true;
-        }
+        if (selected_) draft_.Remove(*selected_);
+        SelectFirst();
+        RefreshRows();
+        return true;
     }
-    // Reading or writing a collection file fails for real: a damaged file or a write error.
-    catch (const std::exception &exception) { ShowError(exception.what()); return true; }
+    if (action.source == previous_->Id()) { MoveList(-1); return true; }
+    if (action.source == next_->Id()) { MoveList(1); return true; }
+    // The whole name row is the check box's hit area too: it selects the folder and puts the chart in or out.
+    for (const auto &[node, id] : rowIds_) if (action.source == node)
+    {
+        selected_ = id;
+        ToggleMember(id);
+        return true;
+    }
+    for (const auto &[node, id] : memberIds_) if (action.source == node)
+    {
+        ToggleMember(id);
+        return true;
+    }
     return false;
 }
 void SongFavoritesPanel::ToggleMember(const std::uint64_t id)

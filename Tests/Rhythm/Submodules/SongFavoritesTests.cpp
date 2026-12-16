@@ -16,6 +16,16 @@ namespace tests
             std::ifstream file(path, std::ios::binary);
             return {std::istreambuf_iterator<char>{file}, {}};
         }
+        SongFavoriteFolder Collection(std::variant<SongFavoriteFolder, std::string> read)
+        {
+            Require(std::holds_alternative<SongFavoriteFolder>(read), "The collection file reads.");
+            return std::get<SongFavoriteFolder>(std::move(read));
+        }
+        std::uint64_t Joined(std::variant<std::uint64_t, std::string> merged)
+        {
+            Require(std::holds_alternative<std::uint64_t>(merged), "The collection joins.");
+            return std::get<std::uint64_t>(merged);
+        }
         std::vector<std::wstring> JsonFiles(const std::filesystem::path &directory)
         {
             std::vector<std::wstring> names;
@@ -105,20 +115,51 @@ namespace tests
         Require(store.Load().has_value() && store.Values().FindName(L"New")->charts.contains(ChartBytesHash("shared chart")),
                 "A dropped-in copy with the same name joins the collection.");
         Require(!store.Save(store.Values()) && !std::filesystem::exists(directory / L"copy.json") &&
-                SongFavorites::ReadCollectionFile(directory / L"New.json").charts.size() == 1,
+                Collection(SongFavorites::ReadCollectionFile(directory / L"New.json")).charts.size() == 1,
                 "Saving keeps the joined charts in one file and removes the copy.");
 
         // Export and import go through the same file format; a same-named import merges.
         const auto exported = root / L"Shared.json";
-        SongFavorites::WriteCollectionFile(exported, *store.Values().FindName(L"Favorites 🎵"));
-        auto imported = SongFavorites::ReadCollectionFile(exported);
+        Require(!SongFavorites::WriteCollectionFile(exported, *store.Values().FindName(L"Favorites 🎵")), "A collection exports.");
+        auto imported = Collection(SongFavorites::ReadCollectionFile(exported));
         Require(imported.name == L"Favorites 🎵" && imported.charts.size() == 2, "An exported collection reads back.");
         values = store.Values();
         imported.charts.emplace(ChartBytesHash("friend's chart"), SongCollectionChart{L"Song", L"", L"Hard"});
-        const auto mergedId = values.Merge(imported);
+        const auto mergedId = Joined(values.Merge(imported));
         Require(mergedId == second && values.Find(second)->charts.size() == 3, "Importing a collection with the same name merges it.");
         imported.name = L"From a friend";
-        Require(values.Merge(imported) != second && values.FindName(L"From a friend"), "Importing a new name adds a collection.");
+        Require(Joined(values.Merge(imported)) != second && values.FindName(L"From a friend"), "Importing a new name adds a collection.");
+
+        // Failures come back as values, and the next good call works as if nothing had happened.
+        const auto missing = SongFavorites::ReadCollectionFile(root / L"Missing.json");
+        Require(std::get_if<std::string>(&missing) && std::get<std::string>(missing) == "Cannot open Missing.json.",
+                "A missing collection file is reported by name.");
+        WriteTextFile(root / L"Damaged.json", "{\"format\":");
+        const auto damaged = SongFavorites::ReadCollectionFile(root / L"Damaged.json");
+        Require(std::get_if<std::string>(&damaged) && std::get<std::string>(damaged) == InvalidCollectionFile,
+                "A damaged collection file is refused with the collection-file message.");
+        Require(Collection(SongFavorites::ReadCollectionFile(exported)).charts.size() == 2, "A good file still reads after them.");
+        const auto before = values.folders.size();
+        imported.name = L"  ";
+        const auto refusedName = values.Merge(imported);
+        Require(std::holds_alternative<std::string>(refusedName) && values.folders.size() == before,
+                "A collection whose name the game refuses does not join and changes nothing.");
+        imported.name = L"Third";
+        Require(Joined(values.Merge(imported)) != second && values.folders.size() == before + 1, "A good name joins after a refused one.");
+        auto unwritable = imported;
+        unwritable.charts.emplace("not a hash", SongCollectionChart{});
+        const auto refusedFile = root / L"Unwritable.json";
+        Require(SongFavorites::WriteCollectionFile(refusedFile, unwritable) == std::string(InvalidCollectionFile) &&
+                    !std::filesystem::exists(refusedFile),
+                "A collection that cannot be written leaves no file.");
+        Require(!SongFavorites::WriteCollectionFile(refusedFile, imported) && std::filesystem::exists(refusedFile),
+                "A good collection writes after a refused one.");
+        const auto stored = store.Values();
+        auto invalidValues = stored;
+        invalidValues.folders.front().charts.emplace("not a hash", SongCollectionChart{});
+        Require(store.Save(invalidValues) == std::string(InvalidCollectionFile) && store.Values().folders.size() == stored.folders.size(),
+                "Invalid collections are not saved and the stored ones stay.");
+        Require(!store.Save(stored), "Saving good collections works after a refused save.");
 
         Require(SongFavorites::CollectionFileStem(L"a/b:c*?") == L"a_b_c__" && SongFavorites::CollectionFileStem(L"CON") == L"_CON",
                 "File names avoid characters and device names Windows does not allow.");
@@ -139,13 +180,13 @@ namespace tests
             "{\"format\":\"YOUMU collection\",\"version\":1,\"name\":\"A\",\"charts\":[],}"};
         for (const auto &source : invalid)
         {
-            bool refused = false;
-            try { static_cast<void>(ReadSongCollectionJson(source)); } catch (const std::exception &) { refused = true; }
-            Require(refused, "Malformed or future-version collection files are refused.");
+            Require(!ReadSongCollectionJson(source), "Malformed or future-version collection files are refused.");
         }
         const auto escaped = ReadSongCollectionJson("{\"charts\":[{\"sha256\":\"" + std::string(64, 'A') +
                                                     "\"}],\"name\":\"\\uD83C\\uDFB5\\uD55C\",\"version\":1,\"format\":\"YOUMU collection\"}");
-        Require(escaped.name == L"🎵한" && escaped.charts.contains(valid64), "Member order, surrogate pairs and upper-case hashes are accepted.");
+        Require(escaped && escaped->name == L"🎵한" && escaped->charts.contains(valid64),
+                "Member order, surrogate pairs and upper-case hashes are accepted.");
+        Require(ReadSongCollectionJson("\xEF\xBB\xBF" + CollectionSource("A", valid64)).has_value(), "A UTF-8 byte order mark is skipped.");
     }
 
     void TestSongFavoritesMigration()

@@ -12,8 +12,9 @@ class BuiltInAssets;
 
 class TextCatalog;
 
-// Folder dialog for an osu! song folder (the folder that holds the .osu files and their audio).
-std::optional<std::filesystem::path> SelectOsuFolder(const TextCatalog &texts);
+// Folder dialog for an osu! song folder (the folder that holds the .osu files and their audio): the chosen folder,
+// nothing when the user cancelled, or why the dialog failed (UTF-8).
+std::variant<std::optional<std::filesystem::path>, std::string> SelectOsuFolder(const TextCatalog &texts);
 
 // One .osu file of the chosen folder, after the converter and the playability checks ran on it.
 struct OsuImportDifficulty

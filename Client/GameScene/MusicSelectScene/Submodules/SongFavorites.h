@@ -45,16 +45,14 @@ struct SongFavoritesValues
     [[nodiscard]] std::optional<std::string> SetMembership(std::uint64_t id, const std::string &chartHash, bool member,
                                                            SongCollectionChart label = {});
     // A collection read from a file joins the one with the same name (its charts are added, labels kept
-    // where this side had none); otherwise it becomes a new collection. Returns the id it ends up in.
-    std::uint64_t Merge(SongFavoriteFolder collection);
+    // where this side had none); otherwise it becomes a new collection. Returns the id it ends up in, or why it
+    // could not join (a name CheckFolderName refuses, no id left).
+    [[nodiscard]] std::variant<std::uint64_t, std::string> Merge(SongFavoriteFolder collection);
     // Why the name is taken by a collection (other than `except`, when one is renamed); nothing when it is free.
     [[nodiscard]] std::optional<std::string> NameProblem(std::wstring_view name,
                                                          std::optional<std::uint64_t> except = std::nullopt) const;
     // The name without the spaces around it, or why it cannot name a collection.
     [[nodiscard]] static std::variant<std::wstring, std::string> CheckFolderName(std::wstring_view name);
-    // The same for a name read from a collection file, where a bad name means a damaged file: throws
-    // std::invalid_argument with that message.
-    [[nodiscard]] static std::wstring FolderName(std::wstring_view name);
     [[nodiscard]] static bool SameName(std::wstring_view first, std::wstring_view second) noexcept;
 };
 
@@ -81,16 +79,24 @@ class SongFavorites final
     // Why they could not be written, or nothing when they were.
     [[nodiscard]] std::optional<std::string> Save(SongFavoritesValues candidate);
 
-    [[nodiscard]] static SongFavoriteFolder ReadCollectionFile(const std::filesystem::path &path);
-    static void WriteCollectionFile(const std::filesystem::path &path, const SongFavoriteFolder &collection);
+    // The collection, or why the file cannot be read (UTF-8, shown to the player).
+    [[nodiscard]] static std::variant<SongFavoriteFolder, std::string> ReadCollectionFile(const std::filesystem::path &path);
+    // Why the file could not be written, or nothing when it was.
+    [[nodiscard]] static std::optional<std::string> WriteCollectionFile(const std::filesystem::path &path,
+                                                                        const SongFavoriteFolder &collection);
     // The file name for a collection: characters Windows does not allow become '_'.
     [[nodiscard]] static std::wstring CollectionFileStem(std::wstring_view name);
 
   private:
     struct Scan;
-    [[nodiscard]] Scan ScanDirectory(const std::filesystem::path &directory) const;
-    void WriteChanges(const std::filesystem::path &directory, SongFavoritesValues &candidate);
-    void MoveLegacyFile(const std::filesystem::path &legacyFile);
+    // The folder's collections, or why the folder cannot be read.
+    [[nodiscard]] std::variant<Scan, std::string> ScanDirectory(const std::filesystem::path &directory) const;
+    // Why the changes could not all be written, or nothing. Values and files are updated once every collection is
+    // written, even when an old file could not be removed afterwards.
+    [[nodiscard]] std::optional<std::string> WriteChanges(const std::filesystem::path &directory,
+                                                          SongFavoritesValues &candidate);
+    // Why favorites.json was not moved in, or nothing when it was.
+    [[nodiscard]] std::optional<std::string> MoveLegacyFile(const std::filesystem::path &legacyFile);
     std::optional<std::filesystem::path> directory_; // None keeps the collections in memory.
     std::optional<std::filesystem::path> legacyFile_;
     SongFavoritesValues values_;
