@@ -34,13 +34,15 @@ class EditorTabDrawing
     // A field of a panel's draft. edit(workspace, typed) writes it; the draft outlives the field's commit.
     template <class Edit> void DraftField(PhantomCore::Rect r, std::wstring_view label, const std::string &value, Edit edit)
     {
-        InputField(r, std::wstring(label), editor_ui::Wide(value),
-                   [edit](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
-                       edit(context.state, typed);
-                       context.state.RequestRebuild();
-                       return std::nullopt;
-                   },
-                   true);
+        InputField(
+            r, std::wstring(label), editor_ui::Wide(value),
+            [edit](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+            {
+                edit(context.state, typed);
+                context.state.RequestRebuild();
+                return std::nullopt;
+            },
+            true);
     }
     void InputField(PhantomCore::Rect r, std::wstring label, std::wstring text, EditorTextFields::Commit commit,
                     bool number = false, bool showLabel = true, EditorTextFields::Typing typing = {})

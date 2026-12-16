@@ -19,10 +19,15 @@ namespace
             throw std::runtime_error(message);
     }
     // A transport call the test expects to succeed; its failure fails the test with the reason.
-    void Accept(const std::optional<std::string> &failed)
+    // The warning the editor shows when the music is let go for `reason`, with playback going on without it.
+    EditorMessage MusicWarning(std::string reason)
+    {
+        return EditorMessage::Keyed("Editor.errors.musicWarning", {EditorMessage::Literal(std::move(reason))});
+    }
+    void Accept(const std::optional<EditorMessage> &failed)
     {
         if (failed)
-            throw std::runtime_error(*failed);
+            throw std::runtime_error(std::string(failed->Describe()));
     }
     // A controllable DSP clock makes cue deadlines, pre-roll and stalled UI
     // intervals deterministic without depending on a physical audio driver.
@@ -307,7 +312,7 @@ namespace
         }
         failPitch = true;
         const auto failure = playback.SetRate(1);
-        const bool reported = failure == "rate probe failure";
+        const bool reported = failure == EditorMessage::Literal("rate probe failure");
         failPitch = false;
         Check(reported && !playback.Active() && playback.Rate() == 2,
               "A native frequency failure must stop playback and report the error without publishing a new rate.");
@@ -499,7 +504,7 @@ namespace
         playback.Update(files, 1, cues, 1, chartEnd);
         Check(playback.Active() && !playback.Error() && !playback.MusicDuration(),
               "Music that does not decode leaves playback running without it.");
-        Check(playback.MusicWarning() && playback.MusicWarning()->find("music probe decode failure") != std::string::npos,
+        Check(playback.MusicWarning() == MusicWarning("music probe decode failure"),
               "The music warning says why the music did not decode.");
         Check(playback.DroppedMusicOf(1) && !playback.DroppedMusicOf(2),
               "The dropped music belongs to the files it was read from, not to the next ones.");
@@ -685,8 +690,7 @@ void TestEditorPlayback()
     // Music whose length cannot be read is like no music (FMT-01): the hit sounds go on and the music only warns.
     Check(playback.Active() && !playback.Error() && !playback.MusicDuration(),
           "A music duration failure goes on without the music.");
-    Check(playback.MusicWarning() && playback.MusicWarning()->find("duration probe failure") != std::string::npos,
-          "A music duration failure warns why.");
+    Check(playback.MusicWarning() == MusicWarning("duration probe failure"), "A music duration failure warns why.");
     failDuration = false;
     playback.Shutdown();
     audio.Update();
@@ -748,7 +752,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     {
         playback.Update(files, 1, {}, 1, Time{});
         if (playback.Error())
-            throw std::runtime_error(*playback.Error());
+            throw std::runtime_error(std::string(playback.Error()->Describe()));
     };
     for (int attempt = 0; attempt < 12; ++attempt)
     {

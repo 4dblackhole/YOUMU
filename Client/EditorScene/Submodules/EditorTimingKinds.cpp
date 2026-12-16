@@ -10,11 +10,11 @@ namespace
     class PointKind : public EditorTimingKindRules
     {
       public:
-        std::optional<EditError> Add(EditorWorkspace &workspace) const override
+        std::optional<EditorMessage> Add(EditorWorkspace &workspace) const override
         {
             return Write(workspace, std::nullopt);
         }
-        std::optional<EditError> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const override
+        std::optional<EditorMessage> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const override
         {
             return Write(workspace, row);
         }
@@ -22,11 +22,11 @@ namespace
       private:
         // The directive the form writes, or why the typed text is refused.
         [[nodiscard]] virtual Parsed<TimingDirective> Directive(const EditorTimingForm &form) const = 0;
-        std::optional<EditError> Write(EditorWorkspace &workspace, std::optional<std::size_t> row) const
+        std::optional<EditorMessage> Write(EditorWorkspace &workspace, std::optional<std::size_t> row) const
         {
             const auto directive = Directive(workspace.TimingForm());
-            if (const auto *refused = std::get_if<std::string>(&directive))
-                return EditError{*refused};
+            if (const auto *refused = std::get_if<EditorMessage>(&directive))
+                return *refused;
             return workspace.WriteTiming(std::get<TimingDirective>(directive), row);
         }
     };
@@ -48,13 +48,13 @@ namespace
         Parsed<TimingDirective> Directive(const EditorTimingForm &form) const override
         {
             const auto position = ParsePosition(form.measure, form.fraction);
-            if (const auto *refused = std::get_if<std::string>(&position))
+            if (const auto *refused = std::get_if<EditorMessage>(&position))
                 return *refused;
             const auto bpm = ParseNumber(form.bpm);
-            if (const auto *refused = std::get_if<std::string>(&bpm))
+            if (const auto *refused = std::get_if<EditorMessage>(&bpm))
                 return *refused;
             if (std::get<double>(bpm) <= 0)
-                return std::string("BPM must be positive.");
+                return EditorMessage::Keyed("Editor.errors.bpmPositive");
             return TimingDirective{std::get<MusicalPosition>(position), TimingDirectiveType::Bpm, std::get<double>(bpm)};
         }
     };
@@ -73,20 +73,20 @@ namespace
         {
             form.measureLength = MeasureLengthText(directive.ratio);
         }
-        std::optional<EditError> Add(EditorWorkspace &workspace) const override
+        std::optional<EditorMessage> Add(EditorWorkspace &workspace) const override
         {
             return workspace.ApplyMeasureLength();
         }
         // A row of another kind, or of another measure, is removed first (its own edit); then the length applies.
-        std::optional<EditError> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const override
+        std::optional<EditorMessage> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const override
         {
             const auto &replaced = workspace.Document().Timing()[row];
             bool sameMeasure = false;
             if (replaced.type == TimingDirectiveType::MeasureLength)
             {
                 const auto at = ParsePosition(workspace.TimingForm().measure, "0/1");
-                if (const auto *refused = std::get_if<std::string>(&at))
-                    return EditError{*refused};
+                if (const auto *refused = std::get_if<EditorMessage>(&at))
+                    return *refused;
                 sameMeasure = replaced.position.measure == std::get<MusicalPosition>(at).measure;
             }
             if (!sameMeasure)
@@ -117,10 +117,10 @@ namespace
         Parsed<TimingDirective> Directive(const EditorTimingForm &form) const override
         {
             const auto position = ParsePosition(form.measure, form.fraction);
-            if (const auto *refused = std::get_if<std::string>(&position))
+            if (const auto *refused = std::get_if<EditorMessage>(&position))
                 return *refused;
             const auto delay = ParseNumber(form.delay);
-            if (const auto *refused = std::get_if<std::string>(&delay))
+            if (const auto *refused = std::get_if<EditorMessage>(&delay))
                 return *refused;
             return TimingDirective{std::get<MusicalPosition>(position), TimingDirectiveType::DelayMilliseconds,
                                    std::get<double>(delay)};

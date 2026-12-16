@@ -54,7 +54,7 @@ IEditorTab::Answer EditorFormTab::Handle(const Action &action, const EditorActio
     return {answer.handled, std::move(answer.refused)};
 }
 
-std::optional<std::string> EditorFormTab::UpdateFields(const EditorActionContext &context)
+std::optional<EditorMessage> EditorFormTab::UpdateFields(const EditorActionContext &context)
 {
     return form_.has_value() ? form_->Update(context) : std::nullopt;
 }

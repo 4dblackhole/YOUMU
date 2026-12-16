@@ -1,6 +1,6 @@
 #pragma once
 #include "EditorAction.h"
-#include "Model/Submodules/EditError.h"
+#include "EditorScene/Submodules/EditorMessage.h"
 #include <functional>
 #include <optional>
 #include <string>
@@ -37,12 +37,12 @@ class EditorFieldEdit final
 // Runs a field's commit on the text EditorFieldEdit::Take gave and returns why it refused it. commit is the owner's
 // copy, so the commit may declare the owner's fields again and replace or remove the field; find then gives the
 // field's edit if it still exists (null otherwise), and a refused text stays in it for correction.
-[[nodiscard]] std::optional<std::string> CommitTaken(const std::string &typed, const EditorFieldCommit &commit,
-                                                     const EditorActionContext &context,
-                                                     const std::function<EditorFieldEdit *()> &find);
+[[nodiscard]] std::optional<EditorMessage> CommitTaken(const std::string &typed, const EditorFieldCommit &commit,
+                                                       const EditorActionContext &context,
+                                                       const std::function<EditorFieldEdit *()> &find);
 
 // A number field's commit: the typed text read as a number (other text is refused with ParseNumber's reason) and
 // handed to apply, a workspace change whose refusal keeps the text with its message. apply is a plain function (a
 // lambda without captures), so the commit holds one pointer and makes no allocation.
-using EditorNumberApply = std::optional<EditError> (*)(EditorWorkspace &, double);
+using EditorNumberApply = std::optional<EditorMessage> (*)(EditorWorkspace &, double);
 [[nodiscard]] EditorFieldCommit NumberCommit(EditorNumberApply apply);

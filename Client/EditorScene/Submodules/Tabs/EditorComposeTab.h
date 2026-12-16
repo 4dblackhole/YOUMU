@@ -49,7 +49,7 @@ class EditorComposeTab final : public EditorFormTab
     [[nodiscard]] std::optional<EditorAction> ActionAt(PhantomCore::Point point) const override;
     void Press(const PhantomCore::InputState &input, PhantomCore::Point point, bool doubleClick) override;
     [[nodiscard]] Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context) override;
-    [[nodiscard]] std::optional<std::string> UpdateFields(const EditorActionContext &context) override;
+    [[nodiscard]] std::optional<EditorMessage> UpdateFields(const EditorActionContext &context) override;
     [[nodiscard]] bool Editing() const override;
     // The drawn parts, in the order a press asks them; how many times each was drawn (a test sees that unrelated
     // changes leave a part alone).

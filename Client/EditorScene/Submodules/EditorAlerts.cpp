@@ -27,9 +27,13 @@ void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
     state_->RequestRebuild();
 }
 
-void EditorView::ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::string detail)
+void EditorView::ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey,
+                             std::wstring detail)
 {
-    ShowAlert({kind, std::wstring(texts_->Get(titleKey)), std::wstring(texts_->Get(messageKey)), Wide(detail),
+    ShowAlert({kind,
+               std::wstring(texts_->Get(titleKey)),
+               std::wstring(texts_->Get(messageKey)),
+               std::move(detail),
                {{std::wstring(texts_->Get("Alert.close")), true, false, true}}},
               AlertPurpose::Notice);
 }
@@ -69,12 +73,13 @@ bool EditorView::SaveDocument()
 {
     const bool creating = state_->Creating();
     // A refused or failed write names the document it was writing.
-    const auto showStopped = [this, creating](const std::string &reason)
+    const auto showStopped = [this, creating](const EditorMessage &reason)
     {
         const auto path = state_->Document().SourcePath();
-        const std::string detail = path.empty() ? std::string{} : Utf8(path.wstring()) + "\n";
+        const std::wstring detail = path.empty() ? std::wstring{} : path.wstring() + L"\n";
         ShowFailure(AlertKind::Error, creating ? "Editor.createFailedTitle" : "Editor.saveFailedTitle",
-                    creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage", detail + reason);
+                    creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage",
+                    detail + reason.Show(*texts_));
     };
     std::optional<EditorWorkspace::SaveRefusal> refused;
     try
@@ -84,7 +89,7 @@ bool EditorView::SaveDocument()
     catch (const std::exception &error) // style-allow(catch): ChartEditor::Save reports a failed write by throwing.
     {
         // An I/O failure stops the save like the document's refusal does.
-        showStopped(error.what());
+        showStopped(EditorMessage::Literal(error.what()));
         return false;
     }
     if (!refused)
@@ -92,23 +97,25 @@ bool EditorView::SaveDocument()
     const auto *failure = std::get_if<CreationFailure>(&*refused);
     if (!failure)
     {
-        showStopped(std::get<EditError>(*refused).message);
+        showStopped(std::get<EditorMessage>(*refused));
         return false;
     }
     if (failure->reason == Failure::WriteFailed)
     {
-        showStopped(failure->detail);
+        showStopped(EditorMessage::Literal(failure->detail));
         return false;
     }
     // A name or folder the user can change is a field problem, not a stopped operation.
     if (failure->reason == Failure::InvalidMetadata)
     {
-        ShowFailure(AlertKind::Error, "Editor.createFailedTitle", "MusicSelect.createDifficultyError", failure->detail);
+        ShowFailure(AlertKind::Error, "Editor.createFailedTitle", "MusicSelect.createDifficultyError",
+                    Wide(failure->detail));
         return false;
     }
     const auto key = failure->reason == Failure::ExistingFolder ? "MusicSelect.createDifficultyExists"
                                                                 : "MusicSelect.createDifficultyNameError";
-    state_->SetStatus(Utf8(std::wstring(texts_->Get(key))) + " (" + failure->detail + ")");
+    state_->SetStatus(EditorMessage::Keyed("Editor.errors.withDetail",
+                                           {EditorMessage::Keyed(key), EditorMessage::Literal(failure->detail)}));
     return false;
 }
 
@@ -122,16 +129,19 @@ void EditorView::Paste(bool includeBlanks)
     }
     catch (const std::exception &error) // style-allow(catch): YOUMU.Chart throws on a pasted block it cannot compile.
     {
-        refused = EditError{error.what()};
+        refused = EditorMessage::Literal(error.what());
     }
     if (refused)
-        ShowFailure(AlertKind::Warning, "Editor.pasteFailedTitle", "Editor.pasteFailedMessage", RefusalText(*refused));
+        ShowFailure(AlertKind::Warning, "Editor.pasteFailedTitle", "Editor.pasteFailedMessage",
+                    RefusalText(*refused).Show(*texts_));
 }
 
-std::string EditorView::RefusalText(const EditorWorkspace::BlockRefusal &refused) const
+EditorMessage EditorView::RefusalText(const EditorWorkspace::BlockRefusal &refused)
 {
-    if (const auto *error = std::get_if<EditError>(&refused))
-        return error->message;
+    if (const auto *error = std::get_if<EditorMessage>(&refused))
+        return *error;
     const auto &position = std::get<EditorWorkspace::RefusedNote>(refused).position;
-    return Utf8(texts_->Format("Editor.noteAtLongEndFormat", position.measure + 1, Wide(Fraction(position.fraction))));
+    return EditorMessage::Keyed("Editor.noteAtLongEndFormat",
+                                {EditorMessage::Literal(std::to_string(position.measure + 1)),
+                                 EditorMessage::Literal(Fraction(position.fraction))});
 }

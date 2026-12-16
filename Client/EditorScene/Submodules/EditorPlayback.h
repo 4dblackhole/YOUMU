@@ -16,7 +16,7 @@ class EditorPlayback final
   public:
     static constexpr double MinimumRate = .25, MaximumRate = 2.0;
     // A native failure while playing pauses before it returns; the rate stays the last one applied.
-    [[nodiscard]] std::optional<std::string> SetRate(double rate);
+    [[nodiscard]] std::optional<EditorMessage> SetRate(double rate);
     double Rate() const noexcept
     {
         return rate_;
@@ -37,9 +37,9 @@ class EditorPlayback final
     }
     // How music loaded from now on is loaded (MusicLoadMode of the player's option).
     void SetMusicMode(const PhantomCore::AudioLoadMode mode) noexcept { musicMode_ = mode; }
-    [[nodiscard]] std::optional<std::string> Toggle();
+    [[nodiscard]] std::optional<EditorMessage> Toggle();
     void Pause() noexcept;
-    [[nodiscard]] std::optional<std::string> Seek(RhythmTime time);
+    [[nodiscard]] std::optional<EditorMessage> Seek(RhythmTime time);
     void Update(const std::map<std::string, std::filesystem::path> &files, std::uint64_t filesRevision,
                 const std::vector<AudioMarker> &markers, std::uint64_t documentRevision,
                 RhythmTime chartEnd);
@@ -57,13 +57,13 @@ class EditorPlayback final
         return musicDuration_;
     }
     // What stopped playback, until it starts again; none while nothing failed.
-    [[nodiscard]] const std::optional<std::string> &Error() const noexcept
+    [[nodiscard]] const std::optional<EditorMessage> &Error() const noexcept
     {
         return error_;
     }
     // Why playback goes on without the Music file (it did not load, decode or start); the hit sounds still play on
     // the same clock. Reset when the files change.
-    [[nodiscard]] const std::optional<std::string> &MusicWarning() const noexcept
+    [[nodiscard]] const std::optional<EditorMessage> &MusicWarning() const noexcept
     {
         return musicWarning_;
     }
@@ -91,41 +91,41 @@ class EditorPlayback final
         std::uint64_t dspClock{};
     };
     // The steps of one Update; each returns why it stopped, or nothing.
-    [[nodiscard]] std::optional<std::string> Advance(const std::map<std::string, std::filesystem::path> &files,
-                                                     std::uint64_t filesRevision,
-                                                     const std::vector<AudioMarker> &markers,
-                                                     std::uint64_t documentRevision, RhythmTime chartEnd);
-    [[nodiscard]] std::optional<std::string> LoadSources(const std::map<std::string, std::filesystem::path> &files,
-                                                         std::uint64_t revision);
-    [[nodiscard]] std::optional<std::string> UpdateCues(const std::vector<AudioMarker> &markers,
-                                                        std::uint64_t revision);
-    [[nodiscard]] std::optional<std::string> PrimeMusic();
+    [[nodiscard]] std::optional<EditorMessage> Advance(const std::map<std::string, std::filesystem::path> &files,
+                                                       std::uint64_t filesRevision,
+                                                       const std::vector<AudioMarker> &markers,
+                                                       std::uint64_t documentRevision, RhythmTime chartEnd);
+    [[nodiscard]] std::optional<EditorMessage> LoadSources(const std::map<std::string, std::filesystem::path> &files,
+                                                           std::uint64_t revision);
+    [[nodiscard]] std::optional<EditorMessage> UpdateCues(const std::vector<AudioMarker> &markers,
+                                                          std::uint64_t revision);
+    [[nodiscard]] std::optional<EditorMessage> PrimeMusic();
     // Whether playback started (false: the music is still preparing), or why it could not.
-    [[nodiscard]] std::variant<bool, std::string> BeginPreparedPlayback();
+    [[nodiscard]] std::variant<bool, EditorMessage> BeginPreparedPlayback();
     void UpdatePosition();
     [[nodiscard]] RhythmTime PositionAtDsp(const PlaybackAnchor &, std::uint64_t dspClock) const noexcept;
     [[nodiscard]] std::uint64_t DspClockAt(const PlaybackAnchor &, RhythmTime time) const noexcept;
     // SetRate while playing: re-anchors at the current source position and retimes the voices.
-    [[nodiscard]] std::optional<std::string> Retime(double rate);
-    [[nodiscard]] std::optional<std::string> AdjustTrackRates(double rate, std::uint64_t mixedDspClock);
-    [[nodiscard]] std::optional<std::string> ScheduleHitSounds();
+    [[nodiscard]] std::optional<EditorMessage> Retime(double rate);
+    [[nodiscard]] std::optional<EditorMessage> AdjustTrackRates(double rate, std::uint64_t mixedDspClock);
+    [[nodiscard]] std::optional<EditorMessage> ScheduleHitSounds();
     void StopVoices() noexcept;
-    [[nodiscard]] std::optional<std::string> PauseVoices();
+    [[nodiscard]] std::optional<EditorMessage> PauseVoices();
     void ClearSources() noexcept;
     // Readies the paused music voice at the position: true when ready, false while the clip loads, or why the music
     // cannot play.
-    [[nodiscard]] std::variant<bool, std::string> PrepareMusicVoice();
+    [[nodiscard]] std::variant<bool, EditorMessage> PrepareMusicVoice();
     // Stops and discards the music and keeps the first reason as MusicWarning; playback goes on without it.
-    void DropMusic(std::string reason);
+    void DropMusic(EditorMessage reason);
     // The music voice covers the position, so it sounds when the transport starts.
     [[nodiscard]] bool MusicSounds() const noexcept
     {
         return musicVoice_ && position_ < musicDuration_.value_or(RhythmTime{});
     }
     // Seeks the paused music voice to the position: true when it is prepared, false while it seeks, or why not.
-    [[nodiscard]] std::variant<bool, std::string> PositionMusicVoice();
+    [[nodiscard]] std::variant<bool, EditorMessage> PositionMusicVoice();
     // Unpauses the music voice so it sounds from the anchor; why it cannot.
-    [[nodiscard]] std::optional<std::string> StartMusicVoice(const PlaybackAnchor &anchor);
+    [[nodiscard]] std::optional<EditorMessage> StartMusicVoice(const PlaybackAnchor &anchor);
 
     // The engine's (EngineServices), lent by Initialize; the editor Scene calls Shutdown, which clears it, before the
     // engine shuts its services down. Empty before Initialize and after Shutdown.
@@ -148,6 +148,6 @@ class EditorPlayback final
     float musicVolume_{1}, effectsVolume_{1};
     PhantomCore::AudioLoadMode musicMode_{PhantomCore::AudioLoadMode::StreamAsyncAccurate};
     bool wanted_{}, primed_{}, musicPositioned_{};
-    std::optional<std::string> error_;
-    std::optional<std::string> musicWarning_;
+    std::optional<EditorMessage> error_;
+    std::optional<EditorMessage> musicWarning_;
 };

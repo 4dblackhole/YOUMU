@@ -62,11 +62,11 @@ class EditorShell final
     {
         bool handled{};
         std::optional<EditorMenuAction> menu;
-        std::optional<std::string> refused;
+        std::optional<EditorMessage> refused;
     };
     [[nodiscard]] Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context);
     // Commits the time field when the focus left it; why a commit refused.
-    [[nodiscard]] std::optional<std::string> Update(const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> Update(const EditorActionContext &context);
     [[nodiscard]] bool Editing() const;
     [[nodiscard]] EditorMenuBar &Menus() noexcept { return menus_; }
     // Whether node is one of the shell's (its controls take the pointer from the editor below them).

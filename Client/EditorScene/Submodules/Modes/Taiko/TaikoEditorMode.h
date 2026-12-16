@@ -32,7 +32,7 @@ class TaikoEditorMode final : public IEditorMode
     bool HandleToolKey(IEditorContext &, std::uint16_t);
     // The current tool: a note tool's ID, SelectToolId or InspectToolId.
     [[nodiscard]] int CurrentTool() const noexcept { return tool_; }
-    std::optional<EditError> PlaceNote(IEditorContext &, MusicalPosition) override;
+    std::optional<EditorMessage> PlaceNote(IEditorContext &, MusicalPosition) override;
     std::optional<MusicalPosition> FindRefusedNote(const IEditorDocument &document,
                                                    const PatternDocument &pattern) const override;
     bool HasPendingPlacement() const noexcept override
@@ -52,8 +52,8 @@ class TaikoEditorMode final : public IEditorMode
         notePanel_.Show(form, state, catalog);
     }
     void DrawNotePanel(IEditorModeDrawing &drawing) override;
-    std::optional<EditError> EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
-    std::optional<EditError> ScrollScore(IEditorContext &, int direction) override;
+    std::optional<EditorMessage> EditScore(IEditorContext &, PhantomCore::Point, bool erase) override;
+    std::optional<EditorMessage> ScrollScore(IEditorContext &, int direction) override;
     [[nodiscard]] std::optional<EditorScoreScroll> ScoreScroll() const override { return score_.Scroll(); }
     void ScrollScoreView(IEditorContext &state, double offset) override
     {
@@ -72,7 +72,7 @@ class TaikoEditorMode final : public IEditorMode
     }
     bool BeginScoreSelection(IEditorContext &, PhantomCore::Point) override;
     bool UpdateScoreSelection(IEditorContext &, PhantomCore::Point, bool released) override;
-    std::optional<EditError> ActivateScore(IEditorContext &, PhantomCore::Point) override;
+    std::optional<EditorMessage> ActivateScore(IEditorContext &, PhantomCore::Point) override;
     bool ToggleScoreNote(IEditorContext &, PhantomCore::Point) override;
     std::optional<int> PatternKey() const noexcept override;
     void DrawPatternNote(IEditorModeDrawing &, PhantomCore::Point center, float radius, int key) override;

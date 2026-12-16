@@ -51,7 +51,7 @@ class EditorTransport final
 
     [[nodiscard]] EditorForm::Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context);
     // Commits the time field when the focus left it; why a commit refused.
-    [[nodiscard]] std::optional<std::string> Update(const EditorActionContext &context);
+    [[nodiscard]] std::optional<EditorMessage> Update(const EditorActionContext &context);
     [[nodiscard]] bool Editing() const;
     [[nodiscard]] bool Contains(const PhantomCore::Visual2DNode &node) const noexcept;
     struct Controls

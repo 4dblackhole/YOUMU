@@ -1,6 +1,6 @@
 #pragma once
 #include "EditorForms.h"
-#include "Model/Submodules/EditError.h"
+#include "EditorScene/Submodules/EditorMessage.h"
 #include "Model/Submodules/PatternDocument.h"
 #include "Texts/EditorScene/EditorTexts.h"
 #include "Texts/TextCatalog.h"
@@ -26,9 +26,10 @@ class EditorTimingKindRules
     // The form for a directive of this kind.
     virtual void Load(EditorTimingForm &form, const TimingDirective &directive) const = 0;
     // Add: the workspace's form written at its position. Both return why the form or the document refused it.
-    [[nodiscard]] virtual std::optional<EditError> Add(EditorWorkspace &workspace) const = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> Add(EditorWorkspace &workspace) const = 0;
     // Apply: the form replaces timing row `row`, which EditorWorkspace::ApplyTimingRow checked exists.
-    [[nodiscard]] virtual std::optional<EditError> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const = 0;
+    [[nodiscard]] virtual std::optional<EditorMessage> ReplaceRow(EditorWorkspace &workspace,
+                                                                  std::size_t row) const = 0;
 };
 
 [[nodiscard]] const EditorTimingKindRules &TimingKind(EditorTimingKind kind) noexcept;

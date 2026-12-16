@@ -1,27 +1,29 @@
 #pragma once
 #include "PhantomCore.h"
 
-#include <functional>
-#include <memory>
 #include "Audio/EditorAudioAnalysis.h"
 #include "EditorSpectrumCache.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "Modes/IEditorAudioSource.h"
 #include "Modes/IEditorContext.h"
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 struct AnalysisBatch
 {
     std::map<std::string, AudioAnalysis> sounds;
-    std::string errors;
+    // Each sound ID that did not analyse, with why, in ID order.
+    std::vector<std::pair<std::string, EditorMessage>> errors;
 };
 // What a poll of the analysis changed: whether the view must rebuild, and a failure to show in the status line.
 struct EditorAnalysisPoll
 {
     bool changed{};
-    std::optional<std::string> error;
+    std::optional<EditorMessage> error;
 };
 struct EditorAnalysisJob;
 struct EditorSpectrumJob;
@@ -86,8 +88,8 @@ class EditorAnalysisController final
     bool SpectrumRunning() const noexcept;
     // key: which document and edit the markers come from (EditorWorkspace::DocumentKey).
     // Returns the mode's marker error and keeps the previous markers and key when there is one.
-    [[nodiscard]] std::optional<std::string> CacheAudioMarkers(const IEditorDocument &, EditorDocumentKey key,
-                                                               const IEditorAudioSource &);
+    [[nodiscard]] std::optional<EditorMessage> CacheAudioMarkers(const IEditorDocument &, EditorDocumentKey key,
+                                                                 const IEditorAudioSource &);
     const AnalysisBatch &Data() const noexcept
     {
         static const AnalysisBatch empty;

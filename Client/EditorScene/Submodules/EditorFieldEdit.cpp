@@ -48,9 +48,9 @@ const std::wstring &EditorFieldEdit::Cancel() noexcept
     return shown_;
 }
 
-std::optional<std::string> CommitTaken(const std::string &typed, const EditorFieldCommit &commit,
-                                       const EditorActionContext &context,
-                                       const std::function<EditorFieldEdit *()> &find)
+std::optional<EditorMessage> CommitTaken(const std::string &typed, const EditorFieldCommit &commit,
+                                         const EditorActionContext &context,
+                                         const std::function<EditorFieldEdit *()> &find)
 {
     auto refused = commit(context, typed);
     if (!refused.has_value())
@@ -62,12 +62,13 @@ std::optional<std::string> CommitTaken(const std::string &typed, const EditorFie
 
 EditorFieldCommit NumberCommit(EditorNumberApply apply)
 {
-    return [apply](const EditorActionContext &context, const std::string &typed) -> std::optional<std::string> {
+    return [apply](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
+    {
         const auto number = ParseNumber(typed);
-        if (const auto *rejected = std::get_if<std::string>(&number))
+        if (const auto *rejected = std::get_if<EditorMessage>(&number))
             return *rejected;
         if (auto refused = apply(context.state, std::get<double>(number)))
-            return std::move(refused->message);
+            return refused;
         return std::nullopt;
     };
 }

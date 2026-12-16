@@ -1,6 +1,7 @@
 #pragma once
 #include "App/SkinSetSelection.h"
 #include "Editing/IEditorDocument.h"
+#include "EditorScene/Submodules/EditorMessage.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include <map>
 #include <optional>
@@ -16,14 +17,14 @@ struct AudioMarkerList
 {
     std::vector<AudioMarker> markers;
     // Why the chart cannot give its markers yet (an option play would reject); there are then no markers.
-    std::optional<std::string> error;
+    std::optional<EditorMessage> error;
 };
 struct AudioFileList
 {
     // Sound ID -> file to analyse.
     std::map<std::string, std::filesystem::path> files;
     // Why the song's sounds cannot be listed (its YMM does not parse); there are then no files.
-    std::optional<std::string> error;
+    std::optional<EditorMessage> error;
 };
 
 // Analysis depends only on immutable audio queries, not mode UI or Workspace.

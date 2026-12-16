@@ -38,11 +38,11 @@ namespace
         return result;
     }
     // Writes the typed text into the draft pattern, or returns why the text is rejected.
-    using Apply = std::function<std::optional<std::string>(PatternDocument &, const std::string &)>;
+    using Apply = std::function<std::optional<EditorMessage>(PatternDocument &, const std::string &)>;
     // A field that takes its text as typed.
     template <class Set> Apply TextValue(Set set)
     {
-        return [set](PatternDocument &d, const std::string &value) -> std::optional<std::string>
+        return [set](PatternDocument &d, const std::string &value) -> std::optional<EditorMessage>
         {
             set(d, value);
             return std::nullopt;
@@ -51,10 +51,10 @@ namespace
     // A number field: a typo is rejected with the words Number throws for it.
     template <class Set> Apply NumberValue(Set set)
     {
-        return [set](PatternDocument &d, const std::string &value) -> std::optional<std::string>
+        return [set](PatternDocument &d, const std::string &value) -> std::optional<EditorMessage>
         {
             const auto number = ParseNumber(value);
-            if (const auto *rejected = std::get_if<std::string>(&number))
+            if (const auto *rejected = std::get_if<EditorMessage>(&number))
                 return *rejected;
             // A setter may refuse the number itself (LevelValue); a plain one only writes it.
             if constexpr (std::is_void_v<decltype(set(d, std::get<double>(number)))>)
@@ -69,10 +69,10 @@ namespace
     // A level field (judgement, HP): a typo or a value off the level grid is rejected with the level's own words.
     template <class Level, class Set> Apply LevelValue(Set set)
     {
-        return NumberValue([set](PatternDocument &d, double value) -> std::optional<std::string> {
+        return NumberValue([set](PatternDocument &d, double value) -> std::optional<EditorMessage> {
             const auto level = Level::From(value);
             if (!level)
-                return std::string(Level::Requirement);
+                return EditorMessage::Literal(std::string(Level::Requirement));
             set(d, *level);
             return std::nullopt;
         });
@@ -141,7 +141,7 @@ namespace
 
     // Puts the edited pattern into the document, which validates the whole pattern, or returns why it is refused.
     // Values left as they are record nothing (no edit, no unsaved mark).
-    [[nodiscard]] std::optional<EditError> ReplacePattern(IEditorContext &state, PatternDocument pattern)
+    [[nodiscard]] std::optional<EditorMessage> ReplacePattern(IEditorContext &state, PatternDocument pattern)
     {
         if (SameMetadata(pattern, state.Document().Pattern()))
             return std::nullopt;
@@ -154,12 +154,13 @@ namespace
     // Commits typed text into the pattern.
     [[nodiscard]] IEditorModeForm::Commit PatternCommit(IEditorContext &state, Apply apply)
     {
-        return [&state, apply = std::move(apply)](const std::string &typed) -> std::optional<std::string> {
+        return [&state, apply = std::move(apply)](const std::string &typed) -> std::optional<EditorMessage>
+        {
             auto p = state.Document().Pattern();
             if (auto rejected = apply(p, typed))
                 return rejected;
             if (auto refused = ReplacePattern(state, std::move(p)))
-                return std::move(refused->message);
+                return refused;
             return std::nullopt;
         };
     }
@@ -376,7 +377,7 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
                                       const auto parsed = ChartParser{}.ParseEffect("[HitSounds]\n" + *edited);
                                       if (!parsed.Succeeded())
                                       {
-                                          state.ReportRefusal(EditError{"Invalid YME hit sound table."});
+                                          state.ReportRefusal(EditorMessage::Keyed("Editor.errors.hitSoundTable"));
                                           return;
                                       }
                                       auto effects = state.Document().Effects();

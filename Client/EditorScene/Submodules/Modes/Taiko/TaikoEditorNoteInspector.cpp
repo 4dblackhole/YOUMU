@@ -23,16 +23,16 @@ namespace
             note.extraData.push_back(std::string(name) + "=" + value);
     }
     // Why a typed hit count or tick division is refused, or nothing.
-    std::optional<EditError> CheckCount(const std::string &value, bool allowAuto)
+    std::optional<EditorMessage> CheckCount(const std::string &value, bool allowAuto)
     {
         if (value.empty() && allowAuto)
             return std::nullopt;
         const auto count = ParseInteger(value);
-        if (const auto *rejected = std::get_if<std::string>(&count))
-            return EditError{*rejected};
+        if (const auto *rejected = std::get_if<EditorMessage>(&count))
+            return *rejected;
         const auto typed = std::get<std::int64_t>(count);
         if (typed < 1 || typed > MaximumNoteCount)
-            return EditError{"Note count/division must be 1..1024."};
+            return EditorMessage::Keyed("Editor.errors.noteDivisionRange");
         return std::nullopt;
     }
     [[nodiscard]] TaikoEditorNoteInspector::Draft DraftOf(const EditorNoteSelection &selected)
@@ -99,20 +99,20 @@ const EditorNoteSelection *TaikoEditorNoteInspector::Read(const IEditorDocument 
     return &*selected_;
 }
 
-std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
+std::optional<EditorMessage> TaikoEditorNoteInspector::Apply(IEditorContext &state)
 {
     if (Read(state.Document()) == nullptr)
-        return EditError{"Selected note no longer exists."};
+        return EditorMessage::Keyed("Editor.errors.noteGone");
     const auto *tool = Find(draft_.tool);
     if (!tool)
-        return EditError{"Unknown Taiko note type."};
+        return EditorMessage::Keyed("Editor.errors.unknownNoteType");
     const auto *sourceTool = Find(selected_->head.note.keyType);
     if (!sourceTool || tool->group != sourceTool->group)
-        return EditError{"Note type changes must stay within the selected note's tool group."};
+        return EditorMessage::Keyed("Editor.errors.noteTypeGroup");
     auto head = selected_->head.note;
     const auto start = ParsePosition(draft_.startMeasure, draft_.startBeat);
-    if (const auto *rejected = std::get_if<std::string>(&start))
-        return EditError{*rejected};
+    if (const auto *rejected = std::get_if<EditorMessage>(&start))
+        return *rejected;
     head.position = std::get<MusicalPosition>(start);
     head.keyType = static_cast<int>(tool->note);
     head.hitSound = draft_.hitSound;
@@ -120,10 +120,10 @@ std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
     if (FindTaikoNote(head.keyType)->longNote)
     {
         if (draft_.endMeasure.empty() || draft_.endBeat.empty())
-            return EditError{"A long note requires an end measure and beat."};
+            return EditorMessage::Keyed("Editor.errors.longNoteEnd");
         const auto typedEnd = ParsePosition(draft_.endMeasure, draft_.endBeat);
-        if (const auto *rejected = std::get_if<std::string>(&typedEnd))
-            return EditError{*rejected};
+        if (const auto *rejected = std::get_if<EditorMessage>(&typedEnd))
+            return *rejected;
         end = std::get<MusicalPosition>(typedEnd);
     }
     // A kind of the same group may count hits where the note had ticks (Roll and Tick Roll): the other goes.
@@ -148,11 +148,11 @@ std::optional<EditError> TaikoEditorNoteInspector::Apply(IEditorContext &state)
     if (UsesHitCount(draft_.tool))
     {
         if (!end)
-            return EditError{"A counted note requires an end position."};
+            return EditorMessage::Keyed("Editor.errors.countedNoteEnd");
         std::vector<Diagnostic> diagnostics;
         if (!ReadHitCount(head, AutoHitCount(state.Document().Timeline(), head.position, *end),
                                    diagnostics))
-            return EditError{diagnostics.front().message};
+            return EditorMessage::Literal(diagnostics.front().message);
     }
     if (auto refused = CheckPlacement(state.Document(), head.position, head.keyType, end, head.sourceOrder))
         return refused;
