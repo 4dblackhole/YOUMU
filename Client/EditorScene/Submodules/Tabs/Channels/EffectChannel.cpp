@@ -196,7 +196,7 @@ std::vector<std::size_t> EffectChannel::ListedRows() const
     return rows;
 }
 
-std::vector<ComposeChannel::ListEntry> EffectChannel::Entries() const
+std::vector<ComposeChannel::ListEntry> EffectChannel::BuildEntries() const
 {
     const auto &effects = state_->Document().Effects();
     const auto &looks = view_.Theme().Compose();
@@ -221,7 +221,9 @@ std::vector<ComposeChannel::ListEntry> EffectChannel::Entries() const
                            EffectColor(command, looks)});
     }
     const auto &timeline = state_->Document().Timeline();
-    std::ranges::stable_sort(entries, {}, [&timeline](const ListEntry &entry) { return timeline.Compile(entry.at); });
+    for (auto &entry : entries)
+        entry.time = timeline.Compile(entry.at);
+    SortByTime(entries);
     return entries;
 }
 

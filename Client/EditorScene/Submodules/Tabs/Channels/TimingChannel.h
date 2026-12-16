@@ -37,7 +37,7 @@ class TimingChannel final : public ComposeChannel
         PanelActions actions;
     };
     [[nodiscard]] Panel Declare(EditorForm &form, PhantomCore::Rect body, const PanelShape &shape) const;
-    [[nodiscard]] std::vector<ListEntry> Entries() const override;
+    [[nodiscard]] std::vector<ListEntry> BuildEntries() const override;
     void LoadRow(EditorWorkspace &state, std::size_t row) const override;
     // Selects the directive the draft just wrote (Add, Apply) and loads it.
     void SelectWritten(EditorWorkspace &state) const;

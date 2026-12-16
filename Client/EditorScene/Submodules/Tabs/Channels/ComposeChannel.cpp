@@ -230,7 +230,7 @@ void ComposeChannel::SelectChange(const EditorActionContext &context, const std:
         return;
     if (const auto anchor = state.ListAnchor())
         LoadRow(state, *anchor);
-    const auto entries = Entries();
+    const auto &entries = Entries();
     const auto entry = std::ranges::find(entries, row, &ListEntry::row);
     if (entry == entries.end())
         return;
@@ -239,6 +239,21 @@ void ComposeChannel::SelectChange(const EditorActionContext &context, const std:
     if (seek && single)
         state.ReportRefusal(
             state.Seek(static_cast<double>(state.Document().Timeline().Compile(entry->at).count()) / 1000.0));
+}
+
+const std::vector<ComposeChange> &ComposeChannel::Entries()
+{
+    if (entriesKey_ != state_->DocumentKey())
+    {
+        entries_ = BuildEntries();
+        entriesKey_ = state_->DocumentKey();
+    }
+    return entries_;
+}
+
+void ComposeChannel::SortByTime(std::vector<ListEntry> &entries)
+{
+    std::ranges::stable_sort(entries, {}, &ListEntry::time);
 }
 
 void ComposeChannel::PanelCaptionAt(EditorForm &form, const Rect body, const float y, std::wstring text) const
