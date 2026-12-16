@@ -43,6 +43,9 @@
     <ClInclude Include="EditorScene\Submodules\EditorTime.h">
       <Filter>EditorScene\Submodules</Filter>
     </ClInclude>
+    <ClCompile Include="EditorScene\Submodules\EditorTime.cpp">
+      <Filter>EditorScene\Submodules</Filter>
+    </ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorForms.h">
       <Filter>EditorScene\Submodules</Filter>
     </ClInclude>
