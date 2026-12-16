@@ -13,10 +13,12 @@ inline std::string Fraction(Rational beat)
     return std::to_string(beat.Numerator()) + "/" + std::to_string(beat.Denominator());
 }
 // A measure length in quarter notes when it is whole (3/4, 4/4, 7/4), else in whole notes (7/8).
+// A hand-written length too long to count in quarters is shown as it is.
 inline std::string MeasureLengthText(Rational length)
 {
-    const Rational quarters = length * 4;
-    return quarters.Denominator() == 1 ? std::to_string(quarters.Numerator()) + "/4" : Fraction(length);
+    const auto quarters = length.TryMultiply(4);
+    const bool whole = quarters && quarters->Denominator() == 1;
+    return whole ? std::to_string(quarters->Numerator()) + "/4" : Fraction(length);
 }
 // Why a sum or a product of fractions from typed or copied positions has no exact 64-bit value (Rational::TryAdd,
 // TrySubtract, TryMultiply), in the words the throwing operators use.

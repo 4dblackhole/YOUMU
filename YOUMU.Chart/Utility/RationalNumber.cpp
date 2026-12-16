@@ -1,9 +1,9 @@
 #include "Utility/RationalNumber.h"
+#include "Contract/ContractFailure.h"
 
 #include <limits>
 #include <numeric>
 #include <optional>
-#include <stdexcept>
 
 namespace
 {
@@ -65,7 +65,7 @@ namespace
         return left * right;
     }
 
-    // The throwing forms, for operators whose operands the caller has checked (a precondition).
+    // The forms for operators whose operands the caller has checked (a precondition): an overflow is a bug.
     [[nodiscard]] Representation CheckedAdd(
         const Representation left,
         const Representation right)
@@ -73,8 +73,7 @@ namespace
         const auto sum = TryCheckedAdd(left, right);
         if (!sum)
         {
-            // style-allow(throw): converter TimingMap and editor math reach it until they use TryAdd/TryMultiply.
-            throw std::overflow_error("Rational addition overflowed.");
+            FailContract("Rational addition overflowed.");
         }
         return *sum;
     }
@@ -86,9 +85,7 @@ namespace
         const auto product = TryCheckedMultiply(left, right);
         if (!product)
         {
-            // style-allow(throw): converter TimingMap and editor math reach it until they use TryAdd/TryMultiply.
-            throw std::overflow_error(
-                "Rational multiplication overflowed.");
+            FailContract("Rational multiplication overflowed.");
         }
         return *product;
     }
@@ -164,9 +161,8 @@ RationalNumber::RationalNumber(
 {
     if (denominator <= 0)
     {
-        // style-allow(throw): the converter and the editor may pass unchecked values until they check them.
-        throw std::invalid_argument(
-            "A rational denominator must be greater than zero.");
+        // Parsers reject a denominator below one; every other caller divides by a count of at least one.
+        FailContract("A rational denominator must be greater than zero.");
     }
     const std::uint64_t divisor = std::gcd(
         Magnitude(numerator),
@@ -200,8 +196,7 @@ RationalNumber RationalNumber::operator-() const
 {
     if (numerator_ == std::numeric_limits<Representation>::min())
     {
-        // style-allow(throw): converter TimingMap and editor math reach it until they use TryAdd/TryMultiply.
-        throw std::overflow_error("Rational negation overflowed.");
+        FailContract("Rational negation overflowed.");
     }
     return RationalNumber{-numerator_, denominator_};
 }

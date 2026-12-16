@@ -27,7 +27,9 @@ public:
         const RationalNumber& right) const;
     [[nodiscard]] RationalNumber operator*(Representation scalar) const;
     // The same arithmetic as values: nothing where a 64-bit numerator or denominator would overflow. A chart a user
-    // wrote may hold such fractions; the operators above throw and are for operands already checked this way.
+    // wrote or an osu! map may hold such fractions. The operators above are for operands already checked this way
+    // (positions the chart holds, small grid steps); an overflow there is a bug (FailContract), and so is a
+    // denominator below one in the constructor.
     [[nodiscard]] std::optional<RationalNumber> TryAdd(const RationalNumber& right) const noexcept;
     [[nodiscard]] std::optional<RationalNumber> TrySubtract(const RationalNumber& right) const noexcept;
     [[nodiscard]] std::optional<RationalNumber> TryMultiply(Representation scalar) const noexcept;

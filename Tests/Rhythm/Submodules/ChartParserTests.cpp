@@ -26,16 +26,12 @@ namespace tests
         Require(RationalNumber{-1, 2} < RationalNumber{-3, 8},
                 "RationalNumber must compare and add reduced fractions exactly.");
 
-        bool rejectedZeroDenominator = false;
-        try
-        {
-            static_cast<void>(RationalNumber{1, 0});
-        }
-        catch (const std::invalid_argument &)
-        {
-            rejectedZeroDenominator = true;
-        }
-        Require(rejectedZeroDenominator, "RationalNumber must reject a zero denominator.");
+        // Fractions that do not fit 64 bits are answered as values (the operators would end the program).
+        const RationalNumber fine{1, 4611686018427387904}, large{4611686018427387904};
+        Require(!RationalNumber{1, 3}.TryAdd(fine) && !RationalNumber{1, 3}.TrySubtract(fine) && !large.TryMultiply(3),
+                "RationalNumber's checked forms refuse a sum, a difference or a product that does not fit 64 bits.");
+        Require(RationalNumber{1, 3}.TryAdd(RationalNumber{1, 6}) == RationalNumber{1, 2},
+                "RationalNumber's checked forms keep exact sums.");
     }
 
     void TestTimingCommandWhitespaceGrammar()
