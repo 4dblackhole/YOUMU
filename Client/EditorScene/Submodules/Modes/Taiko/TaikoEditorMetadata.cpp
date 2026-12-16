@@ -3,6 +3,8 @@
 #include "TaikoEditorMode.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/DisplayText.h"
+#include "Presentation/UiCanvas.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <format>
 #include <tuple>
@@ -88,7 +90,8 @@ namespace
     constexpr float FieldDrop = 20, FieldHeight = 32, FieldGap = 10;
     constexpr float EditListWidth = 88, EditListGap = 8;
     // The BG as the play screen shows it, in a 16:9 box as wide as its column; its path and x/y under it.
-    constexpr float ScreenWidth = 1280, ScreenHeight = 720, BackgroundGap = 8, OffsetFieldWidth = 72;
+    constexpr float ScreenWidth = ui_canvas::ReferenceSize.width, ScreenHeight = ui_canvas::ReferenceSize.height;
+    constexpr float BackgroundGap = 8, OffsetFieldWidth = 72;
     constexpr float SoundStep = 42, TableWidth = 140, TableHeight = 32, TableGap = 12;
     // What only reads: headings, the file captions over their values, the hit sound rows' id and path, the BG box's
     // "NO IMAGE" in its middle.
@@ -172,7 +175,7 @@ namespace
         for (const auto &maker : pattern.makers)
         {
             if (!maker.name.empty())
-                names += (names.empty() ? L"" : L", ") + Wide(maker.name);
+                names += (names.empty() ? L"" : L", ") + utf8::ToWideLossy(maker.name);
         }
         return names.empty() ? std::wstring(display_text::NoValue) : names;
     }
@@ -185,7 +188,7 @@ namespace
                           {},
                           true};
         for (const auto &maker : pattern.makers)
-            list.rows.push_back({Wide(maker.name), Wide(maker.romanized)});
+            list.rows.push_back({utf8::ToWideLossy(maker.name), utf8::ToWideLossy(maker.romanized)});
         return list;
     }
 
@@ -196,7 +199,7 @@ namespace
         std::vector<PatternMaker> named, unnamed;
         for (const auto &row : rows)
         {
-            PatternMaker maker{Trimmed(Utf8(row[NameColumn])), Trimmed(Utf8(row[RomanizedColumn]))};
+            PatternMaker maker{Trimmed(utf8::ToUtf8Lossy(row[NameColumn])), Trimmed(utf8::ToUtf8Lossy(row[RomanizedColumn]))};
             if (!maker.name.empty())
                 named.push_back(std::move(maker));
             else if (!maker.romanized.empty() && unnamed.empty())
@@ -210,7 +213,7 @@ namespace
     {
         std::string sounds;
         for (const auto &[id, path] : state.Document().Effects().hitSounds)
-            sounds += id + ": " + Utf8(path.wstring()) + "\n";
+            sounds += id + ": " + utf8::PathToUtf8Lossy(path) + "\n";
         return sounds;
     }
 } // namespace
@@ -270,7 +273,7 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     for (const auto &[id, path] : state.Document().Effects().hitSounds)
     {
         const float rowY = soundsTop + SoundStep * static_cast<float>(row++);
-        canvas.Text({x2, rowY + SoundTextDrop, SoundIdWidth, SoundTextHeight}, Wide(id), SoundIdSize, ui_colors::theme::Ink);
+        canvas.Text({x2, rowY + SoundTextDrop, SoundIdWidth, SoundTextHeight}, utf8::ToWideLossy(id), SoundIdSize, ui_colors::theme::Ink);
         canvas.Text({x2 + SoundPathLeft, rowY + SoundTextDrop, w2 - SoundPathLeft, SoundTextHeight}, path.wstring(),
                     SoundPathSize, ui_colors::theme::InkSoft);
         canvas.Box({x2, rowY + SoundStep - 1, w2, 1}, ui_colors::theme::Rule);
@@ -292,12 +295,12 @@ void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state,
         metadata_ = DeclareMetadata(form, state, catalog, shape);
     }
     const MetadataIds &ids = metadata_->ids;
-    form.SetText(ids.romanizedName, Wide(p.romanizedName));
-    form.SetText(ids.name, Wide(p.name));
+    form.SetText(ids.romanizedName, utf8::ToWideLossy(p.romanizedName));
+    form.SetText(ids.name, utf8::ToWideLossy(p.name));
     form.SetText(ids.makers, MakerSummary(p));
-    form.SetText(ids.tags, Wide(JoinTags(p.tags)));
-    form.SetText(ids.judgement, Wide(p.judgementLevel.Format()));
-    form.SetText(ids.hp, Wide(p.hpLevel.Format()));
+    form.SetText(ids.tags, utf8::ToWideLossy(JoinTags(p.tags)));
+    form.SetText(ids.judgement, utf8::ToWideLossy(p.judgementLevel.Format()));
+    form.SetText(ids.hp, utf8::ToWideLossy(p.hpLevel.Format()));
     using editor_nodes::NumberText;
     form.SetText(ids.baseBpm, NumberText(p.baseBpm));
     form.SetText(ids.offset, NumberText(p.patternOffsetMilliseconds));
@@ -356,7 +359,7 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     const float x1 = box.x, w1 = box.width, bgTop = box.y + box.height + BackgroundGap;
     const float pathWidth = w1 - (OffsetFieldWidth + FieldGap) * 2, offsetX = x1 + pathWidth + FieldGap;
     ids.background = field(FieldIn(x1, bgTop, pathWidth), std::wstring(catalog.Get("Editor.backgroundFile")),
-                           TextValue([](auto &d, const auto &value) { d.backgroundFile = std::filesystem::path(Wide(value)); }),
+                           TextValue([](auto &d, const auto &value) { d.backgroundFile = utf8::PathFromUtf8Lossy(value); }),
                            false);
     ids.backgroundX = field(FieldIn(offsetX, bgTop, OffsetFieldWidth), L"x",
                             NumberValue([](auto &d, double value) { d.backgroundOffsetX = value; }), true);

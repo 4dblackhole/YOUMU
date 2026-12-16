@@ -50,6 +50,7 @@
 #include <tuple>
 #include <Windows.h>
 #include "../ChartFixtures.h"
+#include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
 
@@ -357,7 +358,7 @@ namespace
             if (Item *item = Find(id))
             {
                 item->text = text;
-                item->typed = editor_ui::Utf8(text);
+                item->typed = utf8::ToUtf8Lossy(text);
             }
         }
         void SetChosen(const Id id, const std::size_t index) override
@@ -3859,7 +3860,7 @@ namespace
         const KeyboardCanvas entry{&canvas, nullptr, {}};
         static_cast<void>(keyboard.Process({&entry, 1}, {events, &host}));
         Check(!fields.Update(context), "Typing commits nothing yet.");
-        Check(!fields.EndEditing(context, keyboard) && committed == editor_ui::Utf8(L"a한") && !keyboard.HasFocus(),
+        Check(!fields.EndEditing(context, keyboard) && committed == utf8::ToUtf8Lossy(L"a한") && !keyboard.HasFocus(),
               "Ending typing commits the composition with the typed text and gives the keyboard up.");
         fields.Shutdown();
         view.Shutdown();

@@ -10,6 +10,7 @@
 #include "TaikoEditorPlacement.h"
 #include "TaikoEditorTool.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <limits>
 #include <locale>
@@ -155,7 +156,7 @@ std::wstring TaikoEditorMode::LongNoteCaption(const IEditorDocument &document, c
         const auto division = ReadPositiveOption(head, TickDivision, 16, diagnostics);
         // Persisted TickDivision divides a whole note; a quarter-note beat is 1/4.
         return name + L" | " + std::wstring(text.tickInterval) + L" " +
-               (division ? Wide(Fraction(Rational{4, static_cast<std::int64_t>(*division)})) + L" " +
+               (division ? utf8::ToWideLossy(Fraction(Rational{4, static_cast<std::int64_t>(*division)})) + L" " +
                                std::wstring(text.beats)
                          : L"?");
     }

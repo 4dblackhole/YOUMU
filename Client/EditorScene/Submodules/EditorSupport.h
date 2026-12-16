@@ -4,7 +4,6 @@
 #include "PhantomCore.h"
 #include "Presentation/UiColors.h"
 #include "Texts/EditorScene/EditorTexts.h"
-#include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <cmath>
 #include <stdexcept>
@@ -15,15 +14,6 @@ namespace editor_ui
     constexpr auto Background = ui_colors::editor::Background, Paper = ui_colors::editor::Paper;
     constexpr auto Ink = ui_colors::editor::Ink, Blue = ui_colors::editor::Accent, Pale = ui_colors::editor::Pale;
     constexpr auto White = ui_colors::White;
-    // The text of a UTF-8 string; empty when it is not valid UTF-8.
-    inline std::wstring Wide(const std::string &s)
-    {
-        return utf8::ToWide(s).value_or(std::wstring{});
-    }
-    inline std::string Utf8(const std::wstring &w)
-    {
-        return utf8::ToUtf8Lossy(w);
-    }
 
     // The engine lays text out on one line without reporting its width before
     // rendering; inline captions are placed with its per-glyph estimate.

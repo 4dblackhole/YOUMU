@@ -1,6 +1,7 @@
 #include "EditorTextFields.h"
 #include "EditorSupport.h"
 #include "Presentation/UiKit.h"
+#include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
 
@@ -77,7 +78,7 @@ std::optional<EditorMessage> EditorTextFields::Update(const EditorActionContext 
     {
         const auto &input = Input(field);
         if (field.edit.Read(input.Text()) && field.declared && field.typing)
-            field.typing(context, editor_ui::Utf8(field.edit.Typed()));
+            field.typing(context, utf8::ToUtf8Lossy(field.edit.Typed()));
         if (!field.edit.FocusLeft(input.HasKeyboardFocus()))
             continue;
         if (auto failed = CommitField(key, context))

@@ -1,5 +1,6 @@
 #pragma once
 #include "../EditorView.h"
+#include "Utf8/Utf8.h"
 
 // What every tab and its parts work with: the workspace, the texts and the shell's drawing on the editor
 // surface. The forwards keep tab code in the same terms as the shell's (frame coordinates).
@@ -35,7 +36,7 @@ class EditorTabDrawing
     template <class Edit> void DraftField(PhantomCore::Rect r, std::wstring_view label, const std::string &value, Edit edit)
     {
         InputField(
-            r, std::wstring(label), editor_ui::Wide(value),
+            r, std::wstring(label), utf8::ToWideLossy(value),
             [edit](const EditorActionContext &context, const std::string &typed) -> std::optional<EditorMessage>
             {
                 edit(context.state, typed);

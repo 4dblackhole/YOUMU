@@ -1,6 +1,7 @@
 #pragma once
 #include "EditorAction.h"
 #include "EditorForm.h"
+#include "EditorLayout.h"
 #include "EditorMenuBar.h"
 #include "EditorRevisions.h"
 #include "EditorSavedBand.h"
@@ -108,7 +109,7 @@ class EditorShell final
     PhantomCore::Borrowed<EditorSavedBand> saved_;
     // The workspace's saves when the band was last shown.
     std::uint64_t shownSaves_{};
-    float width_{1280};
+    float width_{editor_layout::BaseWidth};
     std::uint64_t themeRevision_{};
     EditorPartWatches<Part> watches_;
 };

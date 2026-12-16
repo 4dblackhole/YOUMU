@@ -1,5 +1,6 @@
 #include "AudioEffectsChannel.h"
 #include "Presentation/DisplayText.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <cmath>
 #include <array>
@@ -85,5 +86,5 @@ std::optional<EditorForm::Id> AudioEffectsChannel::DeclareBus(EditorForm &form, 
 
 void AudioEffectsChannel::ShowBus(EditorForm &form, const EditorForm::Id bus) const
 {
-    form.SetText(bus, Wide(state_->EffectForm().audioBus));
+    form.SetText(bus, utf8::ToWideLossy(state_->EffectForm().audioBus));
 }

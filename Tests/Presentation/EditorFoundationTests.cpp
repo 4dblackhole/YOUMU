@@ -21,6 +21,7 @@
 #include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
 #include "TestAssets.h"
+#include "Utf8/Utf8.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -218,7 +219,7 @@ namespace
         Check(typed != L"good", "A character goes into the focused field.");
         Check(!form.Update(context) && taken.size() == 1, "Typing commits nothing while the focus stays.");
         keyboard.Blur();
-        Check(!form.Update(context) && taken.size() == 2 && taken.back() == editor_ui::Utf8(typed),
+        Check(!form.Update(context) && taken.size() == 2 && taken.back() == utf8::ToUtf8Lossy(typed),
               "The field commits what was typed when the focus leaves.");
         Check(!form.Editing(), "No field is typed in after the focus left.");
         form.SetText(id, L"third");

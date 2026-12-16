@@ -1,4 +1,5 @@
 #pragma once
+#include "EditorLayout.h"
 #include "PhantomCore.h"
 #include "Presentation/UiTheme.h"
 #include "Texts/TextCatalog.h"
@@ -95,7 +96,7 @@ class EditorMenuBar final
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> title_, artist_, pattern_, dirtyDot_, modeBadge_, modeLabel_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> newBadge_, newLabel_;
     EditorMenuDocument document_;
-    float width_{1280}, scale_{1};
+    float width_{editor_layout::BaseWidth}, scale_{1};
     // The tabs' right end; the document's names start after it.
     float tabsRight_{};
     // The open menu and its overlay.
