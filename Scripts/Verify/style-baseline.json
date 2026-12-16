@@ -1,23 +1,4 @@
 {
- "Client/App/Main.cpp": {
-  "catch": 1
- },
- "Client/App/YOUMUGame.cpp": {
-  "throw": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h": {
-  "catch": 1,
-  "throw": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongBackgroundPreview.cpp": {
-  "catch": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h": {
-  "catch": 1
- },
- "Client/GameScene/MusicSelectScene/Submodules/SongSelectLayout.h": {
-  "throw": 1
- },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
   "catch": 3
  },
