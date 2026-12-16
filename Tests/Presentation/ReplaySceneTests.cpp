@@ -27,6 +27,7 @@
 #include <variant>
 #include <vector>
 #include "../TestFailureReporting.h"
+#include "../RecordStoreResults.h"
 
 using namespace PhantomCore;
 
@@ -544,7 +545,7 @@ namespace
         // The records saved so far; a play's own result is the only thing that adds one.
         [[nodiscard]] std::vector<PlayRecord> Records() const
         {
-            return PlayRecordStore(database_).Query(chart_, "Taiko", "", 0, 100);
+            return record_results::Records(PlayRecordStore(database_).Query(chart_, "Taiko", "", 0, 100));
         }
 
         // Back before the end: song select, with no result. Slow notes, so the first one shows before the log starts.
@@ -730,8 +731,8 @@ namespace
                 Check(records.size() == 2, "One play is one record.");
                 PlayRecord record = records.front(); // The newest.
                 const PlayRecordStore store(database_);
-                record.detail = store.LoadDetail(record.id);
-                record.replay = store.LoadReplay(record.id);
+                record.detail = record_results::Detail(store.LoadDetail(record.id));
+                record.replay = record_results::Replay(store.LoadReplay(record.id));
                 Check(record.score == summary.score && record.replay && !record.options.autoPlay,
                       "The record is the play's, with its replay.");
                 Check(!CheckRecordReplay(record, *record.replay), "The saved replay gives the same play.");

@@ -2,23 +2,9 @@
 #include "Catalog/ChartHash.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Mode/Replay/ReplayFormat.h"
-#include <stdexcept>
 
 namespace
 {
-    // The recorded result, or nothing when its detail is damaged.
-    [[nodiscard]] std::unique_ptr<IPlayResult> KeptResult(const PlayRecord &record)
-    {
-        try
-        {
-            return record.LoadKeptResult().result;
-        }
-        catch (const std::runtime_error &) // style-allow(catch): LoadResult reports a damaged detail by throwing; a value here.
-        {
-            return nullptr;
-        }
-    }
-
     // What the replay needs to run: its log, the recorded result and the mode that makes its sessions.
     struct ReadRecord
     {
@@ -41,7 +27,7 @@ namespace
         auto mode = TryCreatePlayGameMode(record.mode, {record.globalOffset, {}, record.options});
         if (!mode)
             return ReplayProblem::ChartNotOpened;
-        return ReadRecord{std::get<AttemptReplay>(std::move(decoded)), KeptResult(record), std::move(mode)};
+        return ReadRecord{std::get<AttemptReplay>(std::move(decoded)), record.LoadKeptResult().result, std::move(mode)};
     }
 } // namespace
 

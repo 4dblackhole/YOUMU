@@ -35,6 +35,7 @@
 #include <string>
 #include <variant>
 #include "../TestFailureReporting.h"
+#include "../RecordStoreResults.h"
 
 using namespace PhantomCore;
 
@@ -1128,8 +1129,8 @@ namespace
                 last=writer.Enqueue(database,record);
         }
         Check(last->Finished()&&!last->Error(),"The record writer finishes its queue before it is destroyed.");
-        Check(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==3,"Every queued record is kept.");
-        const auto replay=PlayRecordStore(database).LoadReplay(3);
+        Check(record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==3,"Every queued record is kept.");
+        const auto replay=record_results::Replay(PlayRecordStore(database).LoadReplay(3));
         Check(replay&&replay->data==record.replay->data&&replay->chartHash==record.replay->chartHash,
               "The writer keeps each record's replay.");
     }
@@ -1164,14 +1165,14 @@ namespace
             scene.Update({0,0,0,input,audio,{}},manager);
             if(std::filesystem::exists(database))
             {
-                const auto records=PlayRecordStore(database).Query(patternPath,"Taiko","JudgeLevel = 65 AND Random = true",0,10);
+                const auto records=record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","JudgeLevel = 65 AND Random = true",0,10));
                 if(records.size()==1){saved=true;Check(records[0].options.random.seed==123&&!records[0].completed,"Result worker saves actual options and interrupted state.");break;}
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
         Check(saved,"Entering the production result scene persists exactly one local record.");
         for(int i=0;i<5;++i)scene.Update({0,0,0,input,audio,{}},manager);
-        Check(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==1,"Repeated result updates do not duplicate records.");
+        Check(record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==1,"Repeated result updates do not duplicate records.");
         {
             // The saved line is developer information: Debug builds show it, Release builds do not.
             const auto *line=scene.RecordStatusLine();
@@ -1276,7 +1277,7 @@ namespace
                 {
                     scene.Update({0,0,0,idle,audio,{}},manager);
                     saved=std::filesystem::is_regular_file(database)&&
-                          PlayRecordStore(database).Query(patternPath,"Taiko","",0,10).size()==1;
+                          record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==1;
                     std::this_thread::sleep_for(std::chrono::milliseconds{1});
                 }
                 Check(saved&&!alert.IsOpen(),"A retry after the cause is gone saves the record once.");

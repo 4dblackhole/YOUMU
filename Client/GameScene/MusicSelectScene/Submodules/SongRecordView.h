@@ -81,6 +81,7 @@ private:
     {
         std::vector<LoadedRecord> rows;
         std::optional<std::string> deleteError;
+        std::optional<std::string> loadError; // Why the page could not be read; then it has no rows.
     };
     void Show(const std::vector<LoadedRecord>& records);
     // Takes the definitions and icons of the records' mode's options (Taiko: max strokes) when the selected mode
