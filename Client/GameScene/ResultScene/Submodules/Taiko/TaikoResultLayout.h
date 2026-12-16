@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Presentation/UiCanvas.h"
 #include "Presentation/UiColors.h"
 #include <algorithm>
 #include <array>
@@ -10,7 +11,8 @@ namespace taiko_result_ui::layout
     // The redesign is authored on a 1280x720 logical screen, top-left origin and
     // Y down. Wider screens only add width; the left column stays 340 wide and
     // the centre and right columns share the rest.
-    inline constexpr float ReferenceWidth = 1280, Height = 720, MaximumWidth = 2560;
+    inline constexpr float ReferenceWidth = ui_canvas::ReferenceSize.width, Height = ui_canvas::ReferenceSize.height,
+                           MaximumWidth = ui_canvas::MaximumWidth;
     inline constexpr float Margin = 32, ColumnGap = 24, LeftWidth = 340;
     inline constexpr float BannerHeight = 72, BottomBarHeight = 64, BodyTop = 96;
     // Accuracy figure on the summary line (user: the old 56 was too large).

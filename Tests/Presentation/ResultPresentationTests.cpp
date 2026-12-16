@@ -16,6 +16,7 @@
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Presentation/AccuracyText.h"
 #include "Presentation/BackgroundLayout.h"
+#include "Texts/Utf8Text.h"
 #include "Taiko/TaikoMode.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "Records/PlayRecordStore.h"
@@ -338,6 +339,22 @@ namespace
         }
         summary.hpGauges.front().applicable = false;
         Check(taiko_result_ui::BuildHpCurve(summary, plot).empty(), "Empty/editor-only charts have no HP curve.");
+    }
+    // Outside text is converted as a value: broken UTF-8 is "nothing" (or the stand-in), and a good text after a broken
+    // one converts again.
+    void TestUtf8Text()
+    {
+        Check(utf8_text::ToWide("") == std::optional<std::wstring>{L""}, "An empty text converts to an empty one.");
+        Check(utf8_text::ToWide("Song 1") == std::optional<std::wstring>{L"Song 1"}, "A plain text converts.");
+        Check(utf8_text::ToWide("\xED\x95\x9C\xEA\xB8\x80") == std::optional<std::wstring>{L"\xD55C\xAE00"},
+              "Korean UTF-8 converts to its UTF-16.");
+        for (const char *broken : {"\xC3\x28", "\xED\x95", "\xFF", "a\x80"})
+        {
+            Check(!utf8_text::ToWide(broken).has_value(), "Broken UTF-8 gives nothing.");
+            Check(utf8_text::ToWideOr(broken, L"?") == L"?", "Broken UTF-8 gives the stand-in.");
+            Check(utf8_text::ToWide("ok") == std::optional<std::wstring>{L"ok"}, "A good text converts after a broken one.");
+        }
+        Check(utf8_text::ToWide("plain", CP_ACP) == std::optional<std::wstring>{L"plain"}, "The system code page converts a plain text.");
     }
     void TestChartBackground()
     {
@@ -1556,6 +1573,7 @@ int main()
         TestFailureOverlay();
         TestControlUsageOverlay();
         TestHpCurveGeometry();
+        TestUtf8Text();
         TestChartBackground();
         TestInitialWindowSize();
         TestAccuracyText();

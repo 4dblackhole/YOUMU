@@ -31,6 +31,12 @@ namespace
 // The restart key (the options' choice, frozen in the launch request) restarts the attempt, but only
 // after it has been held for half a second.
 constexpr std::int64_t RestartHoldDivisor = 2;
+// The local offset keys step by 5 ms, finely (Ctrl) by 1 and coarsely (Shift) by 20.
+constexpr std::int32_t LocalOffsetStepMilliseconds = 5, LocalOffsetFineStepMilliseconds = 1,
+                       LocalOffsetCoarseStepMilliseconds = 20;
+// The paused timeline moves while 1 or 2 is held and by one tap of 3 or 4.
+constexpr double MicrosecondsPerSecond = 1'000'000.0;
+constexpr std::int64_t TimelineTapMicroseconds = 1000;
 } // namespace
 
 bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &context)
@@ -83,10 +89,10 @@ void GameplaySessionController::ProcessControlKeys(const UpdateContext &context)
 std::int32_t GameplaySessionController::LocalOffsetStepMs(const InputState &input) noexcept
 {
     if (input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL))
-        return 1;
+        return LocalOffsetFineStepMilliseconds;
     if (input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT))
-        return 20;
-    return 5;
+        return LocalOffsetCoarseStepMilliseconds;
+    return LocalOffsetStepMilliseconds;
 }
 
 void GameplaySessionController::ProcessLocalOffsetKeys(const InputState &input)
@@ -152,20 +158,20 @@ void GameplaySessionController::ProcessDebugTimeline(const InputState &input,
     if (input.IsKeyDown(static_cast<std::uint16_t>('1')))
     {
         deltaMicroseconds -=
-            static_cast<std::int64_t>(std::llround(deltaSeconds * 1'000'000.0));
+            static_cast<std::int64_t>(std::llround(deltaSeconds * MicrosecondsPerSecond));
     }
     if (input.IsKeyDown(static_cast<std::uint16_t>('2')))
     {
         deltaMicroseconds +=
-            static_cast<std::int64_t>(std::llround(deltaSeconds * 1'000'000.0));
+            static_cast<std::int64_t>(std::llround(deltaSeconds * MicrosecondsPerSecond));
     }
     if (input.WasKeyPressed(static_cast<std::uint16_t>('3')))
     {
-        deltaMicroseconds -= 1000;
+        deltaMicroseconds -= TimelineTapMicroseconds;
     }
     if (input.WasKeyPressed(static_cast<std::uint16_t>('4')))
     {
-        deltaMicroseconds += 1000;
+        deltaMicroseconds += TimelineTapMicroseconds;
     }
     if (deltaMicroseconds == 0)
     {

@@ -27,21 +27,16 @@
   "throw": 1
  },
  "Client/GameFlow/ChartLoadJob.cpp": {
-  "catch": 1,
   "throw": 1
  },
  "Client/GameFlow/GameplayRetry.h": {
   "throw": 1
  },
  "Client/GameFlow/PlaySessionLoader.h": {
-  "catch": 1,
   "throw": 1
  },
  "Client/GameFlow/Submodules/GameplayPause.cpp": {
   "throw": 2
- },
- "Client/GameFlow/Submodules/GameplaySessionController.cpp": {
-  "enum-switch": 1
  },
  "Client/GameFlow/Submodules/GameplaySessionFactory.cpp": {
   "throw": 2
@@ -100,7 +95,6 @@
   "throw": 1
  },
  "Client/GameScene/ResultScene/ResultScene.cpp": {
-  "enum-switch": 1,
   "throw": 3
  },
  "Client/GameScene/ResultScene/Submodules/ResultViewFactory.cpp": {
@@ -113,7 +107,6 @@
   "throw": 1
  },
  "Client/GameScene/ResultScene/Submodules/Taiko/TaikoResultView.cpp": {
-  "catch": 1,
   "throw": 1
  },
  "Client/GameScene/YOUMULogoScene/Submodules/LogoStyle.h": {
@@ -121,9 +114,6 @@
  },
  "Client/GameScene/YOUMULogoScene/Submodules/LogoView.cpp": {
   "throw": 1
- },
- "Client/GameScene/YOUMULogoScene/Submodules/TitlePlayerView.cpp": {
-  "catch": 1
  },
  "Client/GameScene/YOUMULogoScene/YOUMULogoScene.cpp": {
   "throw": 2
