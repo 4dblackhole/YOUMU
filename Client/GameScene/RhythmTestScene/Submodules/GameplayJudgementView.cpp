@@ -110,7 +110,8 @@ void GameplayJudgementView::Initialize(ScreenVisual2DManager &visuals, Visual2DC
                                        Visual2DNode &judgementCircle, const AccuracyRange &baseRange,
                                        const TextCatalog &texts)
 {
-    if (guide_ != nullptr)
+    if (guide_ != nullptr) // The presenter builds its judgement view once per screen.
+        // style-allow(throw): a second build is a bug.
         throw std::logic_error("Judgement view is already initialized.");
     for (std::size_t index = 0; index < halfWindows_.size(); ++index)
         halfWindows_[index] = baseRange.Bands()[index].halfWindow;

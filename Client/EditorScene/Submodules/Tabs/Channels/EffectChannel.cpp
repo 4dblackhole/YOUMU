@@ -144,7 +144,11 @@ std::wstring EffectChannel::EffectLabel(const EditorEffectSelection &selection,
 void EffectChannel::LoadRow(EditorWorkspace &state, const std::size_t row) const
 {
     auto draft = state.EffectForm();
-    draft.Load(state.Document().Effects(), row);
+    if (auto refused = draft.Load(state.Document().Effects(), row))
+    {
+        state.SetStatus(std::move(*refused));
+        return;
+    }
     if (const auto *sound = std::get_if<EditorHitSoundTarget>(&draft.selection))
     {
         const auto choices = state.Mode().SoundChoices(*texts_);

@@ -85,9 +85,11 @@ void PlaySession::SetFreeInputCue(const NoteAction action, AudioCueRequest cue)
     freeInputCues_.insert_or_assign(action, std::move(cue));
 }
 
-void PlaySession::SetEffects(std::vector<CompiledEffectCommand> effects)
+std::optional<EditError> PlaySession::SetEffects(std::vector<CompiledEffectCommand> effects)
 {
-    ScrollAutomation scroll(effects);
+    auto scroll = ScrollAutomation::TryCreate(effects);
+    if (auto *error = std::get_if<EditError>(&scroll))
+        return std::move(*error);
     decltype(effectTracks_) tracks;
     for (std::size_t i = 0; i < effects.size(); ++i)
         tracks[{effects[i].command.Type(), std::string(EffectTarget(effects[i].command))}].push_back(i);
@@ -97,13 +99,14 @@ void PlaySession::SetEffects(std::vector<CompiledEffectCommand> effects)
     automationValues_.reserve(tracks.size());
     automationIndices_.reserve(tracks.size());
     effects_ = std::move(effects);
-    scroll_ = std::move(scroll);
+    scroll_ = std::move(std::get<ScrollAutomation>(scroll));
     effectTracks_ = std::move(tracks);
     automationTime_.reset();
     automationValues_.clear();
     automationLastValues_.swap(lastValues);
     automationFault_.reset();
     ++presentationRevision_;
+    return std::nullopt;
 }
 
 void PlaySession::SetMeasureLines(std::vector<MeasureLinePresentationInfo> measureLines)

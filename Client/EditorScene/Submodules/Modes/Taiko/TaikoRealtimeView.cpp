@@ -6,6 +6,7 @@
 #include "TaikoEditorMode.h"
 #include "TaikoEditorNoteLook.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 using namespace PhantomCore;
@@ -19,20 +20,32 @@ namespace
     // A long note's ticks closer than this on screen are drawn once (as play thins them, PERF-01).
     constexpr float MinimumNoteTickGap = 2;
 
+    // A tick's colour by the note value of its reduced position; other values share OtherTickColor.
+    struct TickColor
+    {
+        Rational::Representation denominator;
+        Color color;
+    };
+    constexpr Color QuarterTick = White, EighthTick{1, .2F, .2F, 1}, SixteenthTick{.2F, .5F, 1, 1};
+    constexpr Color ThirtySecondTick{1, .9F, .1F, 1}, SixtyFourthTick{.65F, .65F, .65F, 1};
+    constexpr Color TripletTick{.15F, 1, .3F, 1}, TwentyFourthTick{.8F, .35F, 1, 1}, OtherTickColor{1, .55F, .1F, 1};
+    constexpr std::array<TickColor, 11> TickColors{{{1, QuarterTick},
+                                                     {2, QuarterTick},
+                                                     {4, QuarterTick},
+                                                     {8, EighthTick},
+                                                     {16, SixteenthTick},
+                                                     {32, ThirtySecondTick},
+                                                     {64, SixtyFourthTick},
+                                                     {3, TripletTick},
+                                                     {6, TripletTick},
+                                                     {12, TripletTick},
+                                                     {24, TwentyFourthTick}}};
+
     Color RealtimeTickColor(const Rational &fraction)
     {
         // Reduced positions give the coarsest matching note value priority.
-        switch (fraction.Denominator())
-        {
-        case 1: case 2: case 4: return White;
-        case 8: return {1, .2F, .2F, 1};
-        case 16: return {.2F, .5F, 1, 1};
-        case 32: return {1, .9F, .1F, 1};
-        case 64: return {.65F, .65F, .65F, 1};
-        case 3: case 6: case 12: return {.15F, 1, .3F, 1};
-        case 24: return {.8F, .35F, 1, 1};
-        default: return {1, .55F, .1F, 1};
-        }
+        const auto found = std::ranges::find(TickColors, fraction.Denominator(), &TickColor::denominator);
+        return found == TickColors.end() ? OtherTickColor : found->color;
     }
 } // namespace
 

@@ -11,8 +11,8 @@ using namespace editor_ui;
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartAudio.h"
 
-std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
-    const IEditorDocument &document, const GameplayLaunchRequest &request, const SkinSetSelection &skin) const
+AudioFileList TaikoEditorMode::AudioFiles(const IEditorDocument &document, const GameplayLaunchRequest &request,
+                                          const SkinSetSelection &skin) const
 {
     // The song's YMM is the one in the Music folder of the song folder being edited.
     const auto folder = request.SongFolder();
@@ -23,7 +23,7 @@ std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
     const auto metadataPath = found != nullptr ? *found : std::filesystem::path{};
     const auto music = ChartParser{}.ParseMusicFile(metadataPath);
     if (!music.Succeeded())
-        throw std::runtime_error("Audio analysis: the selected YMM could not be parsed.");
+        return {{}, "Audio analysis: the selected YMM could not be parsed."};
     std::map<std::string, std::filesystem::path> files;
     // A song without a background sound is edited by its notes' sounds alone.
     const auto audio = metadataPath.parent_path() / music.document.audioFile;
@@ -39,7 +39,7 @@ std::map<std::string, std::filesystem::path> TaikoEditorMode::AudioFiles(
         files[id] = ModeHitSound(skin, TaikoPresentation.hitSoundFolder, file);
     for (const auto &[id, path] : document.Effects().hitSounds)
         files[ChartSoundId(id)] = document.Effects().sourcePath.parent_path() / path;
-    return files;
+    return {std::move(files), std::nullopt};
 }
 
 AudioMarkerList TaikoEditorMode::AudioMarkers(const IEditorDocument &document) const

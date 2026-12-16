@@ -50,6 +50,11 @@ class UiFonts final
     {
         return textSet_.For(text);
     }
+    // The fixed-width face for error details and locations: a system font, not one of the built-in ones.
+    [[nodiscard]] static PhantomCore::TextFont Code()
+    {
+        return {PhantomCore::TextFontSource::System, L"Consolas"};
+    }
     // The same choice as a value, for a control style that picks its face whenever its text changes.
     [[nodiscard]] const PhantomCore::TextFontSet &TextSet() const noexcept { return textSet_; }
     // Barlow Semi Condensed ships as static faces; the returned weight is the

@@ -195,6 +195,7 @@
     <ClInclude Include="EditorScene\Submodules\EditorWorkspace.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\EditorTimingKinds.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClInclude Include="EditorScene\Submodules\EditorFindReplace.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
+    <ClInclude Include="EditorScene\Submodules\EditorNoteIds.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClCompile Include="EditorScene\Submodules\EditorPlayback.cpp"><Filter>EditorScene\Submodules</Filter></ClCompile>
     <ClInclude Include="EditorScene\Submodules\EditorPlayback.h"><Filter>EditorScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameFlow\YOUMUSceneIds.h"><Filter>GameFlow</Filter></ClInclude>
@@ -371,6 +372,7 @@
     <ClInclude Include="Presentation\ScoreText.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\RankName.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\DisplayText.h"><Filter>Presentation</Filter></ClInclude>
+    <ClInclude Include="Presentation\NodeParts.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\UiFonts.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiAlert.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\UiAlert.h"><Filter>Presentation</Filter></ClInclude>

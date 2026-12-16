@@ -75,7 +75,7 @@ void OptionsPanel::CreateSections()
         categories_[i]->Create();
         const float end = layoutCursor_ + SectionPaddingBottom;
         if (std::abs(end - (sections_[i].top + sections_[i].height)) > 0.5F)
-            throw std::logic_error("Options section fields must match the section layout.");
+            throw std::logic_error("Options section fields must match the section layout."); // style-allow(throw): a layout table that does not match its fields is a bug in the table, not user data.
     }
     UpdateContentLayout();
 }
@@ -137,7 +137,7 @@ void OptionsPanel::RefreshRail()
         const bool lit = active || section.railButton->IsHovered();
         const auto colour = lit ? ui_colors::White : RailIdleColor;
         TintIcon(*section.railIcon, colour);
-        RequireComponent<TextVisualComponent>(*section.railLabel).SetTextColor(colour);
+        ui_node::Require<TextVisualComponent>(*section.railLabel).SetTextColor(colour);
     }
 }
 
