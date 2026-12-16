@@ -21,7 +21,7 @@ $units = @('Pch','TextCatalog','LanguageFile','LogoTexts','OptionTexts', 'ModePr
 $objects = Get-ClientObjects $Configuration $units
 $directory = "build/obj/LanguageFileTests/$Configuration"
 New-Item -ItemType Directory -Force $directory | Out-Null
-& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Text /IDependencies/PhantomCore/Engine/SDK `
+& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IDependencies/PhantomCore/Engine/SDK `
     Tests/Presentation/LanguageFileTests.cpp @objects "bin/x64/$Configuration/YOUMU.Assets.lib" `
     "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$directory/" "/Febin/x64/$Configuration/LanguageFileTests.exe" `
     /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" user32.lib gdi32.lib ole32.lib
