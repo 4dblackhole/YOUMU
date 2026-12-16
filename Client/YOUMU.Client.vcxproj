@@ -165,6 +165,7 @@
     <ClInclude Include="EditorScene\Submodules\Modes\IEditorAudioSource.h" />
     <ClInclude Include="EditorScene\Submodules\Modes\IEditorContext.h" />
     <ClInclude Include="EditorScene\Submodules\EditorTime.h" />
+    <ClCompile Include="EditorScene\Submodules\EditorTime.cpp" />
     <ClInclude Include="EditorScene\Submodules\EditorTimeAxis.h" />
     <ClInclude Include="EditorScene\Submodules\EditorLayout.h" />
     <ClInclude Include="EditorScene\Submodules\EditorForms.h" />

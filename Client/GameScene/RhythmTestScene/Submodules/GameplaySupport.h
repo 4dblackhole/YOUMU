@@ -1,6 +1,8 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/AssetPaths.h"
+// Here, not in a .cpp as ContractFailure.h asks: RequireComponent is a template and the helpers below are inline.
+#include "Contract/ContractFailure.h"
 #include "Mode/Submodules/PlaySessionTypes.h"
 #include <Windows.h>
 #include <algorithm>
@@ -86,7 +88,7 @@ inline PhantomCore::Visual2DCanvas &CreatePlayCanvas(PhantomCore::ScreenVisual2D
     const auto size = TryScaledImageSize(rendering, image);
     // The skin replaces an image that does not decode with its built-in one (SkinWarning), so every lease has a size.
     if (!size)
-        throw std::logic_error("An in-game skin image must have a non-zero native size."); // style-allow(throw): a bug.
+        FailContract("an in-game skin image has no native size");
     return *size;
 }
 
@@ -96,7 +98,7 @@ template <typename ComponentType>
     ComponentType *const component = node.GetComponent<ComponentType>();
     // The play screen makes every node with its component, so a missing one is a programming error.
     if (component == nullptr)
-        throw std::logic_error("A gameplay node is missing a component."); // style-allow(throw): a bug.
+        FailContract("a gameplay node is missing a component");
     return *component;
 }
 
