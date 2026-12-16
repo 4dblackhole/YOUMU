@@ -70,8 +70,11 @@ inline bool UsesSyncopation(const EffectLookup &effects, const MusicalTimeline &
     const auto *const zone = std::get_if<SyncopationZoneEffect>(&selected->command.kind);
     if (zone == nullptr)
         return false;
+    // The note lies on a 1/(4d) grid when its reduced fraction's denominator divides 4d; testing that needs no
+    // product, which a hand-written fraction could overflow.
+    const auto denominator = static_cast<std::uint64_t>(position.fraction.Denominator());
     for (const auto division : zone->excludedDivisions)
-        if ((position.fraction * static_cast<std::int64_t>(division * 4)).Denominator() == 1)
+        if (static_cast<std::uint64_t>(division) * 4 % denominator == 0)
             return false;
     return true;
 }
