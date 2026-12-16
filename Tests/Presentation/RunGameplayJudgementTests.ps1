@@ -13,7 +13,7 @@ $objects = Get-ClientObjects $Configuration $units
 $libraries = @('Rhythm', 'Chart', 'Modes', 'Assets', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $objectDirectory = "build/obj/GameplayJudgementTests/$Configuration"
 New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null
-& cl /nologo /utf-8 /std:c++20 /EHsc /W4 /analyze @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Text /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/GameplayJudgementTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$objectDirectory/" "/Febin/x64/$Configuration/GameplayJudgementTests.exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$FmodRoot/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib mfplat.lib mfreadwrite.lib mfuuid.lib
+& cl /nologo /utf-8 /std:c++20 /EHsc /W4 /analyze @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/GameplayJudgementTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$objectDirectory/" "/Febin/x64/$Configuration/GameplayJudgementTests.exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$FmodRoot/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib mfplat.lib mfreadwrite.lib mfuuid.lib
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay judgement test build failed.' }
 & "./bin/x64/$Configuration/GameplayJudgementTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Gameplay judgement test failed.' }
@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Gameplay judgement test failed.' }
 $beamObjects = Get-ClientObjects $Configuration @('Pch', 'LaneKeyBeam')
 $beamDirectory = "build/obj/LaneKeyBeamTests/$Configuration"
 New-Item -ItemType Directory -Path $beamDirectory -Force | Out-Null
-& cl /nologo /utf-8 /std:c++20 /EHsc /W4 /analyze @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Text /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/LaneKeyBeamTests.cpp @beamObjects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$beamDirectory/" "/Febin/x64/$Configuration/LaneKeyBeamTests.exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$FmodRoot/api/core/lib/x64" user32.lib gdi32.lib ole32.lib
+& cl /nologo /utf-8 /std:c++20 /EHsc /W4 /analyze @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Modes /IYOUMU.Assets/Public /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/LaneKeyBeamTests.cpp @beamObjects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$beamDirectory/" "/Febin/x64/$Configuration/LaneKeyBeamTests.exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$FmodRoot/api/core/lib/x64" user32.lib gdi32.lib ole32.lib
 if ($LASTEXITCODE -ne 0) { throw 'Lane key beam test build failed.' }
 & "./bin/x64/$Configuration/LaneKeyBeamTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Lane key beam test failed.' }

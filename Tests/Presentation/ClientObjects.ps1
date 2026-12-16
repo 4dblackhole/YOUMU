@@ -59,7 +59,7 @@ function Get-ClientObjects {
     param([Parameter(Mandatory)][string]$Configuration, [Parameter(Mandatory)][string[]]$Units)
     $directory = "build/obj/YOUMU.Client/x64/$Configuration"
     # Every runner links the game's diagnostics: the game log (YOUMU.Diagnostics/GameLog, built by the Client under its folder's
-    # name) and the game's ReportContractFailure, which code calling FailContract (YOUMU.Diagnostics/Contract) needs.
+    # name) and the game's ReportContractFailure, which code calling FailContract (the engine's Shared/Contract) needs.
     foreach ($always in 'YOUMU.Diagnostics.GameLog', 'ContractFailureReport') {
         if ($Units -notcontains $always) { $Units = @($Units) + $always }
     }

@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Enter-YoumuDevShell
 $generated = Get-ChildItem -Recurse -Directory -Filter Generated build/obj/YOUMU.Client -ErrorAction SilentlyContinue | Select-Object -First 1
-$includes = @('/IClient', '/IDependencies/PhantomCore/Engine/SDK', '/IYOUMU.Rhythm', '/IYOUMU.Chart', '/IYOUMU.Modes', '/IYOUMU.Assets/Public', '/IYOUMU.Editor', '/IYOUMU.Diagnostics', '/IYOUMU.Text')
+$includes = @('/IClient', '/IDependencies/PhantomCore/Engine/SDK', '/IYOUMU.Rhythm', '/IYOUMU.Chart', '/IYOUMU.Modes', '/IYOUMU.Assets/Public', '/IYOUMU.Editor', '/IYOUMU.Diagnostics', '/IDependencies/PhantomCore/Shared', '/IYOUMU.Text')
 if ($generated) { $includes += "/I$($generated.FullName)" }
 $failed = 0
 foreach ($file in @($Files | ForEach-Object { $_ -split ',' } | Where-Object { $_ })) {
