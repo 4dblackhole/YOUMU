@@ -149,13 +149,15 @@ std::optional<EditorMessage> TaikoEditorNoteInspector::Apply(IEditorContext &sta
         SetOption(head, "TickDivision", "");
     if (head.keyType == static_cast<int>(TaikoNoteType::Buzz))
         SetOption(head, "Action", draft_.tool == KatBuzzTool ? "Kat" : "Don");
-    if (UsesHitCount(draft_.tool) && !end)
+    const bool counted = UsesHitCount(draft_.tool);
+    if (counted && !end)
         return EditorMessage::Keyed("Editor.errors.countedNoteEnd");
     // The placement check also refuses a long note whose ticks cannot be computed, so its hit count has a length.
     if (auto refused =
             CheckPlacement(state.Document(), head.position, head.keyType, end, head.sourceOrder, {}, head.extraData))
         return refused;
-    if (UsesHitCount(draft_.tool))
+    // A counted note has its end (refused above otherwise).
+    if (counted && end)
     {
         const auto automatic = AutoHitCount(state.Document().Timeline(), head.position, *end);
         if (!automatic)
