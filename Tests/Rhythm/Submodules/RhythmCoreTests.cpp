@@ -181,12 +181,28 @@ namespace tests
                 "Result snapshots must preserve fractional JudgeLevel.");
     }
 
+    // A table makes each text once: names of one table compare by identity, an empty text is the empty name, and a
+    // second table's name of the same text reads the same text (compared by View, never by ==).
+    void TestInternedNameTables()
+    {
+        InternedNameTable session, metronome;
+        const InternedName first = session.Intern("Taiko.Don"), again = session.Intern(std::string("Taiko.Don"));
+        const InternedName other = session.Intern("Taiko.Kat");
+        Require(first == again && !(first == other) && first == "Taiko.Don", "One table makes each text once.");
+        Require(session.Intern("").View().empty() && session.Intern("") == InternedName{},
+                "An empty text is the empty name.");
+        const InternedName elsewhere = metronome.Intern("Taiko.Don");
+        Require(elsewhere.View() == first.View(), "Another table's name of the same text reads that text.");
+    }
+
     void TestHoldTicksAreExactlyOnce()
     {
         auto profile = std::make_shared<AccuracyRange>();
+        InternedNameTable names; // Declared before the note, so it outlives the policy's cue.
         auto sound = std::make_unique<MappedNoteSoundPolicy>();
-        sound->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted,
-                                         .cue = AudioCueRequest{.sound = "tick"}});
+        sound->Bind(
+            SoundBinding{.eventType = NoteEventType::TickAccepted,
+                         .cue = AudioCueRequest{.sound = names.Intern("tick"), .bus = names.Intern("HitSound")}});
         RuleBasedNote note(7, RhythmTime::zero(), *profile,
                                    std::make_unique<HoldInputRule>(
                                        1, RhythmTime{30'000},
