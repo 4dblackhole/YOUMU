@@ -1514,8 +1514,7 @@ namespace
                                                          ScreenImageFit(loading->ViewportSize()));
                 // The resolution changes while it plays, as from the options: the Result Scene made afterwards is laid
                 // out for the new size.
-                std::string error;
-                Check(windowControl_ != nullptr && windowControl_->SetClientSize(ResizedWindow, error),
+                Check(windowControl_ != nullptr && !windowControl_->SetClientSize(ResizedWindow),
                       "The window changes size during the play.");
             }
             sharedDuringPlay_ = sharedDuringPlay_ || ScreenVisuals().LeaseCount(songSelect_.Get()) == 2;

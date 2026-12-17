@@ -3,6 +3,7 @@
 #include "OptionsPanelStyle.h"
 #include <algorithm>
 #include <array>
+#include <utility>
 
 using namespace PhantomCore;
 
@@ -185,17 +186,21 @@ void OptionsDisplay::SelectWindowMode(const std::size_t index)
         return;
     const auto previous = window->Mode();
     const auto mode = index == 1 ? WindowMode::Borderless : WindowMode::Windowed;
-    if (!window->SetMode(mode, context_.StatusDetail()))
+    // The window says why it refused; a change it made starts with no detail.
+    if (auto refused = window->SetMode(mode))
+    {
+        context_.StatusDetail() = std::move(*refused);
         context_.SetStatus(OptionsStatus::WindowFailed);
+    }
     else
     {
+        context_.StatusDetail().clear();
         auto candidate = context_.Settings().Values();
         candidate.windowMode = mode;
         if (!context_.Save(candidate))
         {
-            std::string error;
-            if (!window->SetMode(previous, error))
-                context_.StatusDetail() += " | Restore failed: " + error;
+            if (const auto restore = window->SetMode(previous))
+                context_.StatusDetail() += " | Restore failed: " + *restore;
         }
     }
     RefreshControls();
