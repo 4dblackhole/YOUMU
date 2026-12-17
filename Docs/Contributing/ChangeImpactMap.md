@@ -56,7 +56,7 @@
 | 스킨·자산·배포 | `App/SkinManifest`, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
 | 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
 | UTF-8·경로 변환 | `YOUMU.Text/Utf8/Utf8.h`, Client `Texts/Utf8Text.h` | RunUtf8Tests, RunResultPresentationTests |
-| 계약 위반(`FailContract`)·게임 로그 | `YOUMU.Diagnostics/Contract/ContractFailure.h`, `YOUMU.Diagnostics/GameLog`, `Diagnostics/ContractFailureReport.cpp`, `Tests/Rhythm/Submodules/ContractFailureReport.cpp`, `Tests/Presentation/ClientObjects.ps1`(러너마다 게임 로그·보고 함수 링크) | TestContractReport, RunCrashDiagnosticsTests(`contract`, 로그 글) |
+| 계약 위반(`FailContract`)·게임 로그 | 엔진 `Shared/Contract/ContractFailure.h`, `YOUMU.Diagnostics/GameLog`, `Diagnostics/ContractFailureReport.cpp`, `Tests/Rhythm/Submodules/ContractFailureReport.cpp`, `Tests/Presentation/ClientObjects.ps1`(러너마다 게임 로그·보고 함수 링크) | TestContractReport, RunCrashDiagnosticsTests(`contract`, 로그 글) |
 | 시작·Scene 수명·launch snapshot | `Client/App`, `Client/GameFlow`, 각 Scene 주 파일 | SceneStateTests, ResultPresentationTests, smoke |
 | 엔진 API·GPU·장치 수명 | PhantomCore 저장소([EngineOverview](../../Dependencies/PhantomCore/Docs/EngineOverview.md)) | 엔진 저장소 회귀 |
 

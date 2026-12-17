@@ -34,7 +34,8 @@
 ## 소유
 
 - 이 저장소는 게임 코드와 자산을 소유한다. 엔진은 독립 PhantomCore 저장소에서 고친다(서브모듈 체크아웃에서 고치지 않음).
-  Client의 엔진 include·참조는 `PhantomCore.h`와 `PhantomCore.vcxproj`뿐이다.
+  Client의 엔진 include·참조는 `PhantomCore.h`와 `PhantomCore.vcxproj`뿐이다. 예외: 엔진의 `Shared`
+  (`Shared/Contract/ContractFailure.h`의 `FailContract`, 표준 라이브러리만)는 모든 층이 include 경로로 쓴다.
 - 도메인 라이브러리는 Client·엔진 구현에 의존하지 않는다. YMP는 채보 데이터, YME는 시각·소리 자동화를 소유한다.
   게임 모드는 `IPlayGameMode`를 구현하고 채보에서 노트를 만든다.
 - 제품·도메인 공개 타입은 전역 범위다. 엔진 이름은 헤더에서 `PhantomCore::`로 한정하고, 구현 파일은 include 뒤에서만

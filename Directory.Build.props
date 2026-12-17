@@ -18,6 +18,14 @@
     <AftermathRoot Condition="'$(AftermathRoot)' == '' and '$(NSIGHT_AFTERMATH_SDK)' != ''">$(NSIGHT_AFTERMATH_SDK)</AftermathRoot>
   </PropertyGroup>
 
+  <!-- FailContract: the engine's Shared/Contract/ContractFailure.h, one header, standard library only. Every project may include
+       "Contract/ContractFailure.h"; the domain libraries need nothing else of the engine for it. -->
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(YOUMURoot)Dependencies\PhantomCore\Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
   <!-- Release links the C/C++ runtime statically (/MT) so the binaries run without the Visual C++
        redistributable. Every project must agree, or the linker reports LNK2038. Debug keeps /MDd.
        Tests/Presentation/Run*.ps1 pass the same flag to cl for Release. -->

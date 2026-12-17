@@ -90,7 +90,7 @@
   `std::optional<std::string>`(실패 이유, 성공이면 비어 있음)을 돌려주고 bool과 `std::string&` 출력 인자를 함께 쓰지 않는다.
 - **예외는 실제 오류에만.** 깨진 파일, 장치 손실 등이다. 일부러 오류를 넣는 테스트와 크래시 시험은 대상이 아니다.
 - **계약 위반은 그 자리에서 멈춘다.** 호출자가 전제 조건을 어긴 것(잘못된 인자, 순서를 어긴 호출, 있어야 할 노드·Scene이 없음)은
-  이 프로그램의 버그다. 값으로 돌려주지도 던지지도 않고 `FailContract`(`YOUMU.Diagnostics/Contract/ContractFailure.h`)를 부른다
+  이 프로그램의 버그다. 값으로 돌려주지도 던지지도 않고 `FailContract`(엔진의 `Shared/Contract/ContractFailure.h`)를 부른다
   ([ERR-01](Decisions.md#err-01-계약-위반)).
 
 ### 읽기 쉬운 코드

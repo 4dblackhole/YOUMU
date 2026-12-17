@@ -78,14 +78,11 @@ foreach ($source in $sources) {
         $body -match '#include\s*[<"](?:PhantomCore|.*(?:Client/|Client\\|Dependencies/|Engine/))') {
         $problems.Add("Domain includes Client/engine: $source")
     }
-    # YOUMU.Diagnostics' folders may each become a static library unchanged. Contract: the standard library only (every
-    # layer includes it). GameLog: the standard library, Win32, its own header and YOUMU.Text's Utf8; the domain libraries do not
-    # use it. YOUMU.Text: the standard library only (every layer includes it).
+    # YOUMU.Diagnostics/GameLog may become a static library unchanged: the standard library, Win32, its own header and
+    # YOUMU.Text's Utf8; the domain libraries do not use it. YOUMU.Text: the standard library only (every layer includes it).
+    # FailContract ("Contract/ContractFailure.h") is the engine's Shared/Contract, which keeps its own rules.
     if ($source -match '[\\/]YOUMU\.Text[\\/]' -and $body -match '#include\s*(?:"|<(?:Windows|PhantomCore)\.h>)') {
         $problems.Add("YOUMU.Text includes more than the standard library: $source")
-    }
-    if ($source -match '[\\/]YOUMU\.Diagnostics[\\/]Contract[\\/]' -and $body -match '#include\s*(?:"|<(?:Windows|PhantomCore)\.h>)') {
-        $problems.Add("YOUMU.Diagnostics/Contract includes more than the standard library: $source")
     }
     if ($source -match '[\\/]YOUMU\.Diagnostics[\\/]GameLog[\\/]' -and $body -match '#include\s*(?:"(?!GameLog\.h"|Utf8/Utf8\.h")|<PhantomCore\.h>)') {
         $problems.Add("YOUMU.Diagnostics/GameLog includes more than the standard library and Win32: $source")

@@ -10,7 +10,7 @@ $compiledExe = Join-Path $testRoot 'AssetPathTests.exe'
 $clientObjects = Get-ClientObjects $Configuration @('OptionSettings', 'Pch')
 Push-Location $repoRoot
 try {
-    & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IYOUMU.Text /IYOUMU.Chart /IYOUMU.Assets/Public `
+    & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Chart /IYOUMU.Assets/Public `
         /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/AssetPathTests.cpp `
         @clientObjects "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.ClientLogic.lib" `
         "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" `
