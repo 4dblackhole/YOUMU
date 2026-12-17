@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <utility>
 
 using namespace PhantomCore;
 
@@ -245,17 +246,21 @@ void OptionsDisplay::ApplyPosition(const std::optional<WindowPosition> position)
     if (!window)
         return;
     const auto previous = context_.Settings().Values().windowPosition;
-    if (!window->SetPosition(position, context_.StatusDetail()))
+    // The window says why it refused; a change it made starts with no detail.
+    if (auto refused = window->SetPosition(position))
+    {
+        context_.StatusDetail() = std::move(*refused);
         context_.SetStatus(OptionsStatus::WindowFailed);
+    }
     else
     {
+        context_.StatusDetail().clear();
         auto candidate = context_.Settings().Values();
         candidate.windowPosition = position ? std::optional(window->Position()) : std::nullopt;
         if (!context_.Save(candidate))
         {
-            std::string error;
-            if (!window->SetPosition(previous, error))
-                context_.StatusDetail() += " | Restore failed: " + error;
+            if (const auto restore = window->SetPosition(previous))
+                context_.StatusDetail() += " | Restore failed: " + *restore;
         }
     }
     RefreshControls();
