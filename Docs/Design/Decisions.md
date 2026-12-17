@@ -79,7 +79,8 @@
 
 ## ERR-01 계약 위반
 
-근거: 사용자 확정. 구현: `YOUMU.Diagnostics/Contract/ContractFailure.h`, `Client/Diagnostics/ContractFailureReport.cpp`,
+근거: 사용자 확정. 구현: 엔진의 `Shared/Contract/ContractFailure.h`(엔진과 함께 쓰려고 엔진 기능으로 옮겼고, 헤더 하나다),
+`Client/Diagnostics/ContractFailureReport.cpp`,
 `YOUMU.Diagnostics/GameLog`(기존 throw를 옮기는 것은 각 영역의 정리 작업).
 
 - 전제 조건 위반(이 프로그램의 버그)은 `FailContract(what)`으로 즉시 기록하고 crash 덤프를 남긴 뒤 `std::terminate`로 끝낸다.

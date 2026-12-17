@@ -37,14 +37,15 @@ flowchart LR
 - 아래 층은 위 층을 모른다: `Rhythm` ← `Chart` ← `Modes` ← Client. `Rhythm`·`Editor`·`Assets`는 아무것도 참조하지 않는다.
 - `YOUMU.Text/`와 `YOUMU.Diagnostics/`는 프로젝트가 아닌 폴더다. `YOUMU.Text/Utf8/Utf8.h`는 UTF-8·UTF-16·경로 변환이고
   표준 라이브러리만 include한다([ARC-01](../Design/Decisions.md#arc-01-구조와-소유권)).
-- `YOUMU.Diagnostics/`는 진단 폴더 두 개다. include 경로(`YOUMU.Diagnostics`)만 쓰고 `ProjectReference`는
-  없다. 각 폴더는 그대로 정적 라이브러리로 감쌀 수 있게 자기 안에서 끝난다([ERR-01](../Design/Decisions.md#err-01-계약-위반)).
-  - `Contract/`: 계약 위반 처리 `FailContract`. 표준 라이브러리만 include하고 모든 층이 쓴다. 보고 함수
-    `ReportContractFailure`는 실행 파일마다 정의한다(게임: `Client/Diagnostics`, 로직 테스트: `Tests/Rhythm`,
-    변환기 CLI·테스트: 변환기 Core).
+- 계약 위반 처리 `FailContract`는 엔진 기능의 일부인 엔진의 `Shared/Contract/ContractFailure.h`다.
+  표준 라이브러리만 쓰는 헤더라 모든 층이 `Dependencies/PhantomCore/Shared`를 include 경로로 쓴다(`Directory.Build.props`, 러너의 `/I`). 엔진 구현이 아니므로
+  도메인 라이브러리도 쓴다. 보고 함수 `ReportContractFailure`는 실행 파일마다 정의한다(게임: `Client/Diagnostics`가 엔진의
+  `ReportContractFailureToCrashDump`로 넘김, 로직 테스트: `Tests/Rhythm`, 변환기 CLI·테스트: 변환기 Core)([ERR-01](../Design/Decisions.md#err-01-계약-위반)).
+- `YOUMU.Diagnostics/`는 include 경로(`YOUMU.Diagnostics`)만 쓰고 `ProjectReference`는 없는 폴더다. 그대로 정적 라이브러리로
+  감쌀 수 있게 자기 안에서 끝난다.
   - `GameLog/`: 게임 로그 `game_log`. 표준 라이브러리, Win32, `YOUMU.Text`만 include한다. Client가 컴파일하고(Client의 미리 컴파일된 헤더
     없이) 도메인 라이브러리는 쓰지 않는다. 로그 폴더·게임 폴더는 `wWinMain`이 `Session`에 넘긴다.
-- 엔진은 Client만 쓴다(`PhantomCore.h` include, `PhantomCore.vcxproj` 참조). 도메인 라이브러리는 엔진 없이 빌드되므로
+- 엔진은 Client만 쓴다(`PhantomCore.h` include, `PhantomCore.vcxproj` 참조, 예외는 위의 `Shared` 헤더). 도메인 라이브러리는 엔진 없이 빌드되므로
   도메인 CI는 FMOD 없이 돈다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,
   음악 플레이어 상태, 목록 로딩 작업, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.

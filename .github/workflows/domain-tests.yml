@@ -45,14 +45,15 @@ jobs:
       matrix:
         configuration: [Debug, Release]
     steps:
+      # FailContract's header is the engine's Shared/Contract/ContractFailure.h: the engine is checked out, not built.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          submodules: false
+          submodules: true
           persist-credentials: false
       - uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
         with:
           msbuild-architecture: x64
-      # This graph contains domain libraries only: no engine checkout or FMOD SDK.
+      # This graph contains domain libraries only: the engine is checked out for FailContract's header, not built; no FMOD SDK.
       - name: Build domain tests
         shell: pwsh
         run: |
