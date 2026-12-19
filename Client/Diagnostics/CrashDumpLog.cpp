@@ -31,17 +31,13 @@ namespace
 
     // The dump's file name without its folder, as plain characters: the folder may hold the user's name, and
     // nothing here may allocate.
-    void CopyFileName(const wchar_t *path, char *name, const std::size_t capacity) noexcept
+    void CopyFileName(const std::wstring_view path, char *name, const std::size_t capacity) noexcept
     {
-        const wchar_t *start = path;
-        for (const wchar_t *at = path; at != nullptr && *at != 0; ++at)
-        {
-            if (*at == L'\\' || *at == L'/')
-                start = at + 1;
-        }
+        const std::size_t slash = path.find_last_of(L"\\/");
+        const std::wstring_view file = slash == std::wstring_view::npos ? path : path.substr(slash + 1);
         std::size_t length = 0;
-        for (; start != nullptr && start[length] != 0 && length + 1 < capacity; ++length)
-            name[length] = start[length] < 128 ? static_cast<char>(start[length]) : '?';
+        for (; length < file.size() && length + 1 < capacity; ++length)
+            name[length] = file[length] < 128 ? static_cast<char>(file[length]) : '?';
         name[length] = '\0';
     }
 
@@ -69,9 +65,9 @@ namespace
 
     // What ended the process as the code that ended it noted it, one log line per line: a broken borrow names the
     // object and where each borrow was made. Lines past the buffer are cut.
-    void WriteCause(const char *cause) noexcept
+    void WriteCause(const std::string_view cause) noexcept
     {
-        std::string_view rest(cause);
+        std::string_view rest = cause;
         const char *prefix = "crash cause: ";
         while (!rest.empty())
         {
@@ -110,7 +106,7 @@ void CrashDumpLog::OnCrashDump(const CrashDumpReport &report) noexcept
                                      report.dumpWritten ? "written: " : "not written", report.dumpWritten ? name : "");
     if (length > 0)
         game_log::WritePlain(std::string_view(line, std::min(static_cast<std::size_t>(length), sizeof(line) - 1)));
-    if (report.cause != nullptr)
+    if (!report.cause.empty())
         WriteCause(report.cause);
     // A stall has already written its statistics; a crash has not.
     if (report.reason != CrashDumpReason::Requested)

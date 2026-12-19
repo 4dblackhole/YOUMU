@@ -127,7 +127,7 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
     }
     for (const auto &binding : TimedSoundBindings)
     {
-        session.SetSoundOverrides(binding.sound, binding.keyType == 1 ? donChanges : katChanges);
+        session.SetSoundOverrides(SoundId(binding.sound), binding.keyType == 1 ? donChanges : katChanges);
     }
 }
 
