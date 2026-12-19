@@ -12,7 +12,7 @@ class AutomationFallback final
   public:
     // The sampled value when it is good; otherwise the curve's fallback, after keeping the failure.
     [[nodiscard]] double Resolve(const EffectCommand &command, const InterpolationResult &sample);
-    // The first failure since Clear as "file:line [target] cause" (PlaySession::AutomationError's form); empty when
+    // The first failure since Clear as "file:line [target] cause" (AutomationPlayback::Error's form); empty when
     // every sample was good.
     [[nodiscard]] std::string_view Error() const noexcept
     {

@@ -2,6 +2,7 @@
 
 #include "GameFlow/GameplayFeedback.h"
 #include "GameplayNoteVisibility.h"
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "NoteLooks/NoteParts.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
@@ -43,7 +44,8 @@ class GameplayNoteView final
     void SetLaneLayout(float laneWidth, float judgementLocalY, PhantomCore::Rect laneOnHud, float pixelScale);
     void ApplyFeedback(const GameplayNoteFeedback &feedback);
     void ClearCompletionEffects() noexcept { completionEffects_.clear(); }
-    void Update(RhythmTime time);
+    // automation: the session's effects, lent for this call.
+    void Update(RhythmTime time, AutomationPlayback &automation);
     [[nodiscard]] RhythmTime InitialTimelineTime() const;
     void Shutdown() noexcept;
 

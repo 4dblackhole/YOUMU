@@ -438,6 +438,7 @@ namespace
         const ImageHandle expectedBackground = backgroundLease.Get();
         presenter.SetBackgroundImage(expectedBackground, visuals.GetImageSize(expectedBackground));
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto *backgroundSprite = Node(root, "Background").GetComponent<SpriteVisualComponent>();
         Check(backgroundSprite && backgroundSprite->Style().normalImage.value == expectedBackground.value,
@@ -505,7 +506,7 @@ namespace
             Check(Near(fill.GetComponent<SpriteVisualComponent>()->UvScale().x, expected),
                   "Fill texture must be cropped with progress.");
         };
-        presenter.UpdatePresentation(RhythmTime{-2'000'000});
+        presenter.UpdatePresentation(RhythmTime{-2'000'000}, automation);
 #if defined(_DEBUG)
         const auto &timerDebug = *Node(root, "Debug.NoteState").GetComponent<TextVisualComponent>();
         Check(timerDebug.Text().find(L"DEBUG Timer: -2000000 us (-2000.000 ms)") == 0,
@@ -515,7 +516,7 @@ namespace
 #endif
         checkFraction(0);
         Check(!fill.IsVisible() && currentText.Text() == L"0:00", "Pre-roll must not show negative elapsed time.");
-        presenter.UpdatePresentation(RhythmTime{2'000'000});
+        presenter.UpdatePresentation(RhythmTime{2'000'000}, automation);
         checkFraction(.5F);
         CheckGearTransform(root);
         Check(fill.IsVisible() && currentText.Text() == L"0:02", "The current time label must be dynamic.");
@@ -523,18 +524,18 @@ namespace
         RhythmTimer timer;
         timer.Start(0, 1'000'000);
         timer.Pause(1'000'000);
-        presenter.UpdatePresentation(timer.Now(3'000'000));
+        presenter.UpdatePresentation(timer.Now(3'000'000), automation);
 #if defined(_DEBUG)
         Check(timerDebug.Text().find(L"DEBUG Timer: 1000000 us (1000.000 ms)") == 0,
               "Debug must display the frozen timer rather than render elapsed time.");
-        presenter.UpdatePresentation(RhythmTime{999'000});
+        presenter.UpdatePresentation(RhythmTime{999'000}, automation);
         Check(timerDebug.Text().find(L"DEBUG Timer: 999000 us (999.000 ms)") == 0,
               "A 1ms seek must immediately update the displayed debug time.");
-        presenter.UpdatePresentation(timer.Now(3'000'000));
+        presenter.UpdatePresentation(timer.Now(3'000'000), automation);
 #endif
         checkFraction(.25F);
         timer.Resume(3'000'000);
-        presenter.UpdatePresentation(timer.Now(4'000'000));
+        presenter.UpdatePresentation(timer.Now(4'000'000), automation);
         checkFraction(.5F);
         for (const auto viewport : std::array<Size, 4>{{{1920, 1080}, {2560, 1080}, {800, 900}, {100, 720}}})
         {
@@ -571,14 +572,14 @@ namespace
             Check(Near(bg.x, -50) && Near(bg.width, 100), "Without a BG image the offset does not move the plain panel.");
             Check(Near(bg.y, -360) && Near(bg.height, 720), "Without a BG image the offset does not move the plain panel.");
         }
-        presenter.UpdatePresentation(RhythmTime{4'000'000});
+        presenter.UpdatePresentation(RhythmTime{4'000'000}, automation);
         checkFraction(1);
-        presenter.UpdatePresentation(RhythmTime{9'000'000});
+        presenter.UpdatePresentation(RhythmTime{9'000'000}, automation);
         checkFraction(1);
         Check(currentText.Text() == totalText.Text(), "Post-roll must keep the completed time and progress.");
         loaded.session->Reset();
         presenter.ApplyFeedback(GameplayVisualReset{});
-        presenter.UpdatePresentation(RhythmTime{-1});
+        presenter.UpdatePresentation(RhythmTime{-1}, automation);
         checkFraction(0);
         presenter.Shutdown();
         Check(visuals.FindCanvas(1) == nullptr, "Shutdown must destroy the progress Canvas.");
@@ -659,8 +660,9 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
-        presenter.UpdatePresentation({});
+        presenter.UpdatePresentation({}, automation);
         Check(Node(root, "Hud.Accuracy").GetComponent<TextVisualComponent>()->Text() == L"--.--%",
               "Before the first finalized note the accuracy HUD shows the two-decimal placeholder.");
         // Bound lane visibility independently of the fixed, reusable HUD pool.
@@ -690,17 +692,17 @@ namespace
         Check(Node(root, "Lane.Note.1").ZIndex() > Node(root, "Lane.Note.5000").ZIndex(),
               "A very slow future note must remain behind earlier notes despite its unusual visibility.");
         loaded.session->SetNoteScrollMultiplier(5000, 1);
-        presenter.UpdatePresentation({});
+        presenter.UpdatePresentation({}, automation);
         Check(!Find(root, "Lane.Note.5000"), "Changing Separate must refresh the visibility projection.");
-        presenter.UpdatePresentation(loaded.session->Gear().Lanes().front().Notes().back().Timing());
+        presenter.UpdatePresentation(loaded.session->Gear().Lanes().front().Notes().back().Timing(), automation);
         Check(NodeCount(Node(root, "ScrollGear.Lane")) < 400 && Find(root, "Lane.Note.5000"), "Forward seek must query the end of the score.");
-        presenter.UpdatePresentation({});
+        presenter.UpdatePresentation({}, automation);
         Check(Find(root, "Lane.Note.1") && !Find(root, "Lane.Note.5000"),
               "Backward seek must restore only visible notes.");
         checkOrder();
         visuals.OnResize(2560, 1080);
         presenter.OnResize();
-        presenter.UpdatePresentation({});
+        presenter.UpdatePresentation({}, automation);
         Check(NodeCount(Node(root, "ScrollGear.Lane")) < 400, "A wide viewport must retain bounded visibility work.");
         presenter.Shutdown();
     }
@@ -733,6 +735,7 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const auto viewport : {Size{1280, 720}, Size{1920, 1080}, Size{2560, 1080}})
         {
@@ -740,7 +743,7 @@ namespace
             presenter.OnResize();
             for (const auto us : {0, 500'000, 1'500'000, 2'000'000})
             {
-                presenter.UpdatePresentation(RhythmTime{us});
+                presenter.UpdatePresentation(RhythmTime{us}, automation);
                 const auto &note = Node(root, "Lane.Note.1");
                 const auto centre = note.Position();
                 const auto &lane = Node(root, "ScrollGear.Lane");
@@ -795,8 +798,9 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
             presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+            AutomationPlayback automation(*loaded.session);
             auto &root = visuals.FindCanvas(1)->Root();
-            presenter.UpdatePresentation({});
+            presenter.UpdatePresentation({}, automation);
             auto &counter = Node(root, "Hud.Hits.1");
             const auto &remaining = *Node(counter, "RemainingHits").GetComponent<TextVisualComponent>();
             Check(!counter.IsVisible(), "A hit counter must stay hidden before the first accepted hit.");
@@ -812,7 +816,7 @@ namespace
                 const auto beam = Node(root, "Lane.KeyBeam").GetComponent<SpriteVisualComponent>()->Style().normal;
                 Check(Near(beam.red, 1) && Near(beam.green, 1) && Near(beam.blue, 1),
                       "Count-only hits must use the ungraded white key beam.");
-                presenter.UpdatePresentation(RhythmTime{900'000 + index * 100'000});
+                presenter.UpdatePresentation(RhythmTime{900'000 + index * 100'000}, automation);
                 const bool active = index < 2 || type == 11 || type == 13;
                 Check(counter.IsVisible() == active, "Every active counted note must show its remaining hits.");
                 if (active)
@@ -825,17 +829,17 @@ namespace
                 presenter.ApplyFeedback(
                     {.keyPressed = true,
                      .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{1'200'000})});
-                presenter.UpdatePresentation(RhythmTime{1'200'000});
+                presenter.UpdatePresentation(RhythmTime{1'200'000}, automation);
                 Check(counter.IsVisible() && remaining.Text() == L"0",
                       "Extra roll hits must not underflow the counter.");
             }
             presenter.ApplyFeedback({.result = loaded.session->Update(RhythmTime{1'500'000})});
             CheckOverlay(root, "MAX");
-            presenter.UpdatePresentation(RhythmTime{1'500'000});
+            presenter.UpdatePresentation(RhythmTime{1'500'000}, automation);
             Check(!counter.IsVisible(), "The hit counter must disappear at completion.");
             loaded.session->Reset();
             presenter.ApplyFeedback(GameplayVisualReset{});
-            presenter.UpdatePresentation(RhythmTime{500'000});
+            presenter.UpdatePresentation(RhythmTime{500'000}, automation);
             Check(!Node(root, "Hud.Hits.1").IsVisible() &&
                       loaded.session->Gear().Lanes().front().Notes().front().Progress() == NoteProgress{0, 3},
                   "Reset must clear roll/balloon/DengDeng progress and hide its counter.");
@@ -868,6 +872,7 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         for (const char first : {'C', 'D'})
         {
@@ -957,28 +962,29 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto &timeline = loaded.session->Timeline();
         const auto start = timeline.Compile({1, {}}), end = timeline.Compile({2, {}});
         const auto gold = [&] { return Node(root, "Lane.JudgementCircle.Highlight").GetComponent<SpriteVisualComponent>()->Style().normal.alpha; };
-        presenter.UpdatePresentation(start - RhythmDuration{10'000});
+        presenter.UpdatePresentation(start - RhythmDuration{10'000}, automation);
         Check(!Node(root, "Lane.JudgementCircle.Highlight").IsVisible() && !Node(root, "Lane.Highlight.Glow").IsVisible(),
               "Outside Highlight the judgement circle is unchanged.");
-        presenter.UpdatePresentation(start + RhythmDuration{125'000});
+        presenter.UpdatePresentation(start + RhythmDuration{125'000}, automation);
         Check(gold() > .4F && gold() < .7F, "Highlight fades in over 250 ms of song time.");
-        presenter.UpdatePresentation(start + RhythmDuration{250'000});
+        presenter.UpdatePresentation(start + RhythmDuration{250'000}, automation);
         Check(Near(gold(), 1) && Node(root, "Lane.Highlight.Glow").IsVisible() && Node(root, "Lane.JudgementCircle.HighlightRing").IsVisible(),
               "Full Highlight shows the gold circle, the glow and the ring.");
         // 120 BPM: a beat is 500 ms. Just after a beat the pulse is near 1; late in the beat near 0.
-        presenter.UpdatePresentation(start + RhythmDuration{510'000});
+        presenter.UpdatePresentation(start + RhythmDuration{510'000}, automation);
         const auto beat = Node(root, "Lane.JudgementCircle.HighlightRing").NodeSize().width;
-        presenter.UpdatePresentation(start + RhythmDuration{900'000});
+        presenter.UpdatePresentation(start + RhythmDuration{900'000}, automation);
         Check(Node(root, "Lane.JudgementCircle.HighlightRing").NodeSize().width < beat,
               "The ring is largest on the beat and shrinks before the next one.");
-        presenter.UpdatePresentation(end - RhythmDuration{10'000});
-        presenter.UpdatePresentation(end + RhythmDuration{125'000});
+        presenter.UpdatePresentation(end - RhythmDuration{10'000}, automation);
+        presenter.UpdatePresentation(end + RhythmDuration{125'000}, automation);
         Check(gold() > 0 && gold() < 1, "Highlight fades out after its end.");
-        presenter.UpdatePresentation(start - RhythmDuration{1});
+        presenter.UpdatePresentation(start - RhythmDuration{1}, automation);
         Check(!Node(root, "Lane.JudgementCircle.Highlight").IsVisible(), "A backward seek lands on the new state without fading.");
         const auto glow = Node(root, "Lane.Highlight").ClipRect();
         Check(glow.has_value() && Near(glow->height, Node(root, "ScrollGear.Lane").NodeSize().height),
@@ -1010,6 +1016,7 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         NoteProcessResult rollover;
         rollover.events.push_back(Event(NoteEventType::Missed, JudgementGrade::Miss));
@@ -1088,6 +1095,7 @@ namespace
             const UiFonts fonts{assets};
             const auto presenter = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
             presenter->Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+            AutomationPlayback automation(*loaded.session);
             auto &root = visuals.FindCanvas(1)->Root();
             static_cast<void>(loaded.session->ProcessInput('C', InputEdge::Pressed, {}));
             // The Don's GOOD begins 54.5 ms before the tail.
@@ -1097,12 +1105,12 @@ namespace
             Check(roll.State() == NoteState::Completed, "The roll must have ended before its tail.");
             for (const auto time : {early, shown})
             {
-                presenter->UpdatePresentation(time);
+                presenter->UpdatePresentation(time, automation);
                 const auto *node = Find(root, "Lane.Note.1");
                 Check(node != nullptr && node->IsVisible(), "An early ended roll must stay visible up to its tail.");
             }
             Check(loaded.session->Statistics().combo == 1, "The combo counts the roll at its early end.");
-            presenter->UpdatePresentation(tail);
+            presenter->UpdatePresentation(tail, automation);
             const auto *gone = Find(root, "Lane.Note.1");
             Check(gone == nullptr || !gone->IsVisible(), "It goes at its tail.");
             const auto *next = Find(root, "Lane.Note.2");
@@ -1134,6 +1142,7 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto visibleTicks = [&]
         {
@@ -1148,14 +1157,14 @@ namespace
             visit(visit, root);
             return count;
         };
-        presenter.UpdatePresentation(RhythmTime{});
+        presenter.UpdatePresentation(RhythmTime{}, automation);
         Check(visibleTicks() == 4, "All body ticks, including the aligned tail, must start visible.");
         presenter.ApplyFeedback(
             {.keyPressed = true, .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{})});
         presenter.ApplyFeedback(
             {.keyPressed = true,
              .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{75'000})});
-        presenter.UpdatePresentation(RhythmTime{75'000});
+        presenter.UpdatePresentation(RhythmTime{75'000}, automation);
         Check(visibleTicks() == 3, "An early accepted tick must disappear before its scheduled time.");
         presenter.ApplyFeedback(
             {.keyPressed = true,
@@ -1163,12 +1172,12 @@ namespace
         presenter.ApplyFeedback(
             {.keyPressed = true,
              .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{375'000})});
-        presenter.UpdatePresentation(RhythmTime{375'000});
+        presenter.UpdatePresentation(RhythmTime{375'000}, automation);
         Check(visibleTicks() == 1, "The unprocessed tail tick must remain visible after the other ticks.");
         presenter.ApplyFeedback(
             {.keyPressed = true,
              .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{500'000})});
-        presenter.UpdatePresentation(RhythmTime{500'000});
+        presenter.UpdatePresentation(RhythmTime{500'000}, automation);
         Check(visibleTicks() == 0, "An accepted tail tick must disappear immediately.");
         presenter.ApplyFeedback({.result = loaded.session->Update(RhythmTime{500'000})});
         CheckOverlay(root, "MAX");
@@ -1176,7 +1185,7 @@ namespace
         CheckOverlay(root, "");
         loaded.session->Reset();
         presenter.ApplyFeedback(GameplayVisualReset{});
-        presenter.UpdatePresentation(RhythmTime{});
+        presenter.UpdatePresentation(RhythmTime{}, automation);
         Check(visibleTicks() == 4, "Reset must restore consumed tick sprites, including the tail.");
         // The untouched tail tick keeps its window past the tail, so the MISS shows at that window's late edge.
         const auto settle = RhythmTime{500'000} +
@@ -1185,7 +1194,7 @@ namespace
         CheckOverlay(root, "");
         presenter.ApplyFeedback({.result = loaded.session->Update(settle)});
         CheckOverlay(root, "MISS");
-        presenter.UpdatePresentation(settle);
+        presenter.UpdatePresentation(settle, automation);
         Check(visibleTicks() == 0, "Expired/missed ticks must also be hidden.");
         presenter.Shutdown();
         pattern.notes.back().position = {0, {1, 1}};
@@ -1194,6 +1203,7 @@ namespace
         loaded = TaikoMode{}.CreateSession(pattern);
         Check(loaded.Succeeded(), "Negative-delay tick fixture must load.");
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        automation = AutomationPlayback(*loaded.session);
         auto &delayedRoot = visuals.FindCanvas(2)->Root();
         const auto visibleDelayedTicks = [&]
         {
@@ -1210,14 +1220,14 @@ namespace
         };
         presenter.ApplyFeedback(
             {.keyPressed = true, .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{})});
-        presenter.UpdatePresentation(RhythmTime{200'000});
+        presenter.UpdatePresentation(RhythmTime{200'000}, automation);
         const auto firstY = minimumTickY();
         Check(visibleDelayedTicks() == 5,
               "Overwritten ticks must not be presented or judged; the active tail remains.");
         presenter.ApplyFeedback(
             {.keyPressed = true,
              .result = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{200'000})});
-        presenter.UpdatePresentation(RhythmTime{200'000});
+        presenter.UpdatePresentation(RhythmTime{200'000}, automation);
         Check(std::isfinite(firstY) && minimumTickY() > firstY && visibleDelayedTicks() == 4,
               "Surviving processed ticks must disappear after overwritten ticks have been excluded.");
         presenter.Shutdown();
@@ -1254,6 +1264,7 @@ namespace
         const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
         GameplayPresenter &presenter = *presenterOwner;
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
         const auto hit = [&](char key, std::int64_t time)
         {
@@ -1262,7 +1273,7 @@ namespace
         };
         const auto numberNodes = [&] { return NodeCount(Node(root, "Hud.JudgeCountsPanel")) + NodeCount(Node(root, "Hud.ScorePanel")); };
         const auto nodes = numberNodes(), loads = renderer.loads;
-        presenter.UpdatePresentation({});
+        presenter.UpdatePresentation({}, automation);
         Check(Number(root, "Hud.Combo") == "0" && Number(root, "Hud.Score") == "0",
               "New attempts show zero combo/score.");
         Check(Find(Node(root, "Input.Panel"), "Hud.Combo") != nullptr,
@@ -1273,21 +1284,21 @@ namespace
                 Check(combo.y + combo.height <= child->Bounds().y,
                       "Combo must fit beneath the existing key faces.");
         hit('C', 0);
-        presenter.UpdatePresentation({});
+        presenter.UpdatePresentation({}, automation);
         Check(Number(root, "Hud.Score") == "33333333" && Number(root, "Hud.Combo") == "1" &&
                   Number(root, "Hud.JudgementCount0") == "1",
               "One perfect note out of three earns one third of the maximum score, one combo and one MAX.");
         hit('D', 500'000);
         hit('C', 500'000);
         static_cast<void>(loaded.session->Update(RhythmTime{1'200'000}));
-        presenter.UpdatePresentation(RhythmTime{1'200'000});
+        presenter.UpdatePresentation(RhythmTime{1'200'000}, automation);
         Check(Number(root, "Hud.Score") == "33333333" && Number(root, "Hud.Combo") == "0" &&
               Number(root, "Hud.JudgementCount5") == "1",
               "POOR and automatic MISS update exact score/counts and break combo.");
         Check(Number(root, "Hud.JudgementCount7") == "1",
               "POOR and automatic MISS update exact score/counts and break combo.");
         loaded.session->RewindJudgements(RhythmTime{500'000});
-        presenter.UpdatePresentation(RhythmTime{500'000});
+        presenter.UpdatePresentation(RhythmTime{500'000}, automation);
         Check(Number(root, "Hud.Score") == "33333333" && Number(root, "Hud.Combo") == "1" &&
               Number(root, "Hud.JudgementCount5") == "0", "Rewind immediately restores all visible HUD values.");
         Check(Number(root, "Hud.JudgementCount7") == "0", "Rewind immediately restores all visible HUD values.");
@@ -1307,7 +1318,7 @@ namespace
             }
         }
         loaded.session->Reset();
-        presenter.UpdatePresentation({});
+        presenter.UpdatePresentation({}, automation);
         Check(Number(root, "Hud.Score") == "0" && Number(root, "Hud.Combo") == "0" &&
                   Number(root, "Hud.JudgementCount0") == "0", "Reset clears every visible statistic.");
         Check(numberNodes() == nodes && renderer.loads == loads,

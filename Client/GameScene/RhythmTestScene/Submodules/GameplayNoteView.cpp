@@ -375,7 +375,7 @@ void GameplayNoteView::HideTransientNoteVisuals()
     presentedNoteIds_.clear();
 }
 
-void GameplayNoteView::Update(const RhythmTime time)
+void GameplayNoteView::Update(const RhythmTime time, AutomationPlayback &automation)
 {
     if (!visibility_.Matches(session_->PresentationRevision()))
         visibility_.Rebuild(*session_, pixelsPerWholeNote_, noteTravelDistance_);
@@ -387,7 +387,7 @@ void GameplayNoteView::Update(const RhythmTime time)
     ++presentationGeneration_;
     HideTransientNoteVisuals();
     bool showMeasureLines = true;
-    for (const auto &value : session_->EvaluateAutomation(time))
+    for (const auto &value : automation.Evaluate(time))
         if (value.type == EffectCommandType::MeasureLineVisible)
             showMeasureLines = value.value >= 0.5;
     UpdateMeasureLines(time, showMeasureLines);

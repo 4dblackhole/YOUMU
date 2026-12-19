@@ -113,7 +113,7 @@ namespace
         {
             return dspClock;
         }
-        AudioMixerClockEstimate EstimateDspClock(std::int64_t) const noexcept override
+        AudioMixerClockEstimate EstimateDspClock(std::int64_t) noexcept override
         {
             return {static_cast<std::uint64_t>(static_cast<std::int64_t>(dspClock) + snapshotOffset),
                     snapshotOffset != 0};

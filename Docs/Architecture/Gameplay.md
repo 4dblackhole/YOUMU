@@ -18,6 +18,8 @@ classDiagram
     RhythmTestScene *-- GameplayScreenFade
     RhythmTestScene *-- IHpGauge : 게이지 소유
     GameplaySessionController *-- PlaySession
+    GameplaySessionController *-- AutomationPlayback
+    AutomationPlayback o-- PlaySession : 효과를 빌림
     GameplaySessionController *-- RhythmTimer
     GameplaySessionController *-- IPlayInputSource
     IPlayInputSource <|.. KeyboardInputSource
@@ -42,6 +44,7 @@ classDiagram
     RuleBasedNote *-- INoteRule
     RuleBasedNote o-- AccuracyRange : 비소유 참조
     GameplayPresenter ..> PlaySession : 읽기만
+    GameplayPresenter ..> AutomationPlayback : 그리는 동안 빌림
 ```
 
 - Scene은 조립, 준비 순서, Result 전환만 맡는다.
@@ -55,6 +58,10 @@ classDiagram
 - 화면에 켤 키(`PlayKeyState`)도 `IPlayInputSource`가 준다. 값은 키이고, 열과 칸은 같은 세션의 `InputLayout`에서 구한다.
 - `PlaySession`은 모드가 채보로 만든 순수 상태다. 입력(키·QPC 시각)을 받아 `NoteProcessResult`(`NoteEvent`·
   `AudioCueRequest`·정확도)를 돌려준다. 화면·장치를 부르지 않는다.
+- `AutomationPlayback`(`YOUMU.Modes/Mode/Submodules`)은 세션의 효과를 그 시도에서 평가한 상태(같은 시각의 값, 트랙마다 마지막
+  정상 값, 첫 오류)다. Controller가 세션과 함께 만들어 소유하고, 화면은 그리는 동안(`UpdatePresentation`)만 빌린다. 세션이
+  처음부터 다시 시작하면(재시작, Rewind, Debug 뒤로 이동, 리플레이의 뒤로 이동, 새 효과) `PlaySession::AutomationRevision`이
+  바뀌고 다음 호출이 상태를 비운다. 일시정지와 재개는 상태를 남긴다.
 - Presenter는 세션을 읽고 Controller가 넘긴 `GameplayFeedback`으로 연출을 시작한다. 노트·판정·Highlight·입력·키빔·진행·
   HP·통계 View를 소유한다(`Client/GameScene/RhythmTestScene/Submodules/Gameplay*View`, 키빔은 `Client/Presentation/LaneKeyBeam`).
 - 결과는 Ending에 들어갈 때 한 번 만들어져 `ResultScene`으로 옮겨진다. 플레이 객체는 결과 화면까지 살아남지 않는다.

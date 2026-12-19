@@ -192,7 +192,7 @@ void ResultScene::Run(ResultCommand::Back, SceneManager &scenes)
 bool ResultScene::Advance(Launch &launch, SceneManager &scenes, const double deltaSeconds)
 {
     const auto progress = launch.run->Advance(scenes, result_);
-    switch (progress.state) // style-allow(enum-switch): the three outcomes of one call, handled where the answer arrives.
+    switch (progress.state) // style-allow(enum-switch): closed, the three outcomes of one call, handled where they arrive.
     {
     case IResultLaunch::Progress::State::Loading:
         // The result keeps animating but takes no input while the chart opens.

@@ -172,13 +172,13 @@ void GameplayGearView::Reset() noexcept
     noteView_.ClearCompletionEffects();
 }
 
-void GameplayGearView::Update(const RhythmTime time)
+void GameplayGearView::Update(const RhythmTime time, AutomationPlayback &automation)
 {
     if (session_ == nullptr || !nodes_)
         return;
     comboView_.Update(*session_);
-    noteView_.Update(time);
-    highlightView_.Update(*session_, time);
+    noteView_.Update(time, automation);
+    highlightView_.Update(*session_, automation, time);
 }
 
 void GameplayGearView::UpdateInput(const PlayKeyState &keys, const double deltaSeconds)

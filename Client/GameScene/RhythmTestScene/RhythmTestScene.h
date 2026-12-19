@@ -128,6 +128,11 @@ class RhythmTestScene final : public PhantomCore::GameScene
         }
     };
     [[nodiscard]] ScreenErrorParts CurrentScreenError() const;
+    // The line for each GameplayErrorSource; without an error, the first warning there is.
+    [[nodiscard]] ScreenErrorParts WarningLine() const;
+    [[nodiscard]] ScreenErrorParts ChartErrorLine() const;
+    [[nodiscard]] ScreenErrorParts EffectErrorLine() const;
+    [[nodiscard]] ScreenErrorParts AudioErrorLine() const;
     [[nodiscard]] ScreenErrorText WidenScreenError(const ScreenErrorParts &parts) const;
     void ShowChartError();
     [[nodiscard]] PhysicalKeySet PlayKeys() const;
