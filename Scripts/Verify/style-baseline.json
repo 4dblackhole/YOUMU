@@ -1,35 +1,8 @@
 {
- "Client/Diagnostics/RecentStatistics.h": {
-  "mutable": 2
- },
- "Client/GameFlow/Submodules/GameplaySessionController.cpp": {
-  "enum-switch": 1
- },
- "Client/GameScene/ResultScene/ResultScene.cpp": {
-  "enum-switch": 1
- },
- "Client/GameScene/RhythmTestScene/RhythmTestScene.cpp": {
-  "enum-switch": 1
- },
- "Client/GameScene/RhythmTestScene/Submodules/NoteLooks/NoteLooks.cpp": {
-  "enum-switch": 1
- },
  "YOUMU.Chart/Catalog/SongCatalog.cpp": {
   "catch": 3
  },
  "YOUMU.Chart/Editing/ChartEditor.h": {
   "mutable": 9
- },
- "YOUMU.Modes/Mode/Submodules/PlaySession.h": {
-  "mutable": 1
- },
- "YOUMU.Modes/Mode/Submodules/SessionHpGauge.cpp": {
-  "enum-switch": 1
- },
- "YOUMU.Rhythm/Gauge/HpNoteKinds.cpp": {
-  "enum-switch": 1
- },
- "YOUMU.Rhythm/Note/Submodules/NoteAccuracyKinds.cpp": {
-  "enum-switch": 1
  }
 }
