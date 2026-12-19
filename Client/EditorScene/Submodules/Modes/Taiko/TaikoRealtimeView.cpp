@@ -101,7 +101,8 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
         const float barX = axis.X(span.begin);
         const bool barInLane = barX >= lane.x && barX <= right;
         if (span.end > span.begin && barInLane &&
-            state.Document().EffectValueAt(EffectCommandType::MeasureLineVisible, span.sourceBegin) >= .5)
+            canvas.DisplayValues().EffectValueAt(state.Document(), EffectCommandType::MeasureLineVisible,
+                                                 span.sourceBegin) >= .5)
             canvas.Box({barX - measureWidth * .5F, lane.y, measureWidth, barHeight}, {1, 1, 1, .85F});
         float lastDrawnX = -std::numeric_limits<float>::infinity();
         for (int i = 0; i < count; ++i)

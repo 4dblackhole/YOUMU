@@ -1,4 +1,5 @@
 #pragma once
+#include "Editing/EditorDisplayValues.h"
 #include "Editing/IEditorDocument.h"
 #include "EditorScene/Submodules/EditorMessage.h"
 #include "Presentation/EditableList.h"
@@ -85,6 +86,9 @@ class IEditorContext
   public:
     virtual ~IEditorContext() = default;
     virtual const IEditorDocument &Document() const noexcept = 0;
+    // What a display remembers of the effects it drew (a curve without a value shows its last good one); it follows the
+    // document's Revision. Where a view draws, the canvas lends the same one (IEditorModeDrawing::DisplayValues).
+    [[nodiscard]] virtual EditorDisplayValues &DisplayValues() noexcept = 0;
     [[nodiscard]] virtual EditorDocumentKey DocumentKey() const noexcept = 0;
     virtual const EditorScoreState &Score() const noexcept = 0;
     [[nodiscard]] virtual std::optional<EditorMessage> SetFirstMeasure(std::int64_t) = 0;

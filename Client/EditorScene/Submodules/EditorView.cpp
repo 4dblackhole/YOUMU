@@ -22,7 +22,7 @@ namespace theme = ui_colors::theme;
 EditorView::EditorView(ScreenVisual2DManager &manager, EditorWorkspace &state, TextCatalog &texts,
                        const SkinSetSelection &skin, const UiTheme &theme, ChartLoadWorkers &workers)
     : visuals(manager), workers_(workers), state_(state), texts_(texts), skin_(skin), theme_(theme),
-      shell_(theme), fields_(theme), base_(skin, theme.Fonts()), dialog_(skin, theme.Fonts()), target_(base_)
+      shell_(theme), fields_(theme), base_(skin, theme.Fonts(), state.DisplayValues()), dialog_(skin, theme.Fonts(), state.DisplayValues()), target_(base_)
 {
     tabs_[static_cast<std::size_t>(EditorTab::Compose)] =
         std::make_unique<EditorComposeTab>(*this, state, texts, manager);

@@ -333,7 +333,7 @@ namespace tests
             RequireEdit(indexed.Replace(indexed.Pattern(), effects));
             auto copied = indexed;
             RequireEdit(indexed.Replace(indexed.Pattern(), {}));
-            Require(copied.EffectValueAt(EffectCommandType::NoteSpeed, {3, {}}) == .5,
+            Require(EffectValueOf(copied, EffectCommandType::NoteSpeed, {3, {}}) == .5,
                     "Copied event trees must own independent effect lookup pointers.");
         }
     }

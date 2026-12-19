@@ -1,4 +1,5 @@
 #pragma once
+#include "Editing/EditorDisplayValues.h"
 #include "Editing/IEditorDocument.h"
 #include <string_view>
 #include <utility>
@@ -15,6 +16,6 @@ struct ComposeAutomationTrack
 // Commands at positions a negative delay cut away do not take effect, as in play.
 [[nodiscard]] ComposeAutomationTrack BuildAutomationTrack(const IEditorDocument &, EffectCommandType,
                                                           std::string_view target, bool anyTarget);
-// The lane's value at `time`. Inside an Area whose curve has no value there it is the document's display value
-// (IEditorDocument::CurveValueAt): the curve's last good value, else its From value; it does not throw for one.
-[[nodiscard]] double TrackValueAt(const ComposeAutomationTrack &, RhythmTime, double fallback);
+// The lane's value at `time`. Inside an Area whose curve has no value there it is the display value
+// (EditorDisplayValues::CurveValueAt): the curve's last good value, else its From value; it does not throw for one.
+[[nodiscard]] double TrackValueAt(const ComposeAutomationTrack &, EditorDisplayValues &, RhythmTime, double fallback);

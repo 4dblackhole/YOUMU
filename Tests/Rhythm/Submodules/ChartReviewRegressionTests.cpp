@@ -283,8 +283,8 @@ namespace tests
                 "Failed effects must preserve the owning tree and lookup pointers.");
         auto copy = editor;
         RequireEdit(editor.ReplaceEffects({}));
-        Require(copy.EffectValueAt(EffectCommandType::NoteSpeed, {2, {}}) == .5 &&
-                    editor.EffectValueAt(EffectCommandType::NoteSpeed, {2, {}}) == 1,
+        Require(EffectValueOf(copy, EffectCommandType::NoteSpeed, {2, {}}) == .5 &&
+                    EffectValueOf(editor, EffectCommandType::NoteSpeed, {2, {}}) == 1,
                 "Effect transactions and copies must not leave dangling lookup pointers.");
     }
 } // namespace tests

@@ -134,7 +134,7 @@ Ramp: From+(To-From)*u
         Require(automation.IsHighlightActive(RhythmTime{1'625'000}),
                 "Runtime volume and zone changes must follow the same delayed endpoint times as the editor.");
         RequireEdit(editor.ReplaceTiming({}));
-        Require(std::abs(editor.EffectValueAt(EffectCommandType::NoteSpeed, {0, {1, 2}}) - 1.5) < 1e-12,
+        Require(std::abs(EffectValueOf(editor, EffectCommandType::NoteSpeed, {0, {1, 2}}) - 1.5) < 1e-12,
                 "Timing replacement must rebuild the compiled effect lookup together with note times.");
 
         // A valid negative delay may cross an earlier effect, without crossing a source note.
@@ -152,7 +152,7 @@ Ramp: From+(To-From)*u
                 moved.Notes().back().scrollMultiplier == 1,
                 "An effect whose real start is still in the future must not apply merely because its beat is earlier.");
         Require(loaded.session->MinimumScrollMultiplier() == 1 &&
-                moved.EffectValueAt(EffectCommandType::NoteSpeed, {0, {3, 4}}) == 1 &&
+                EffectValueOf(moved, EffectCommandType::NoteSpeed, {0, {3, 4}}) == 1 &&
                 !moved.Timeline().FindEffectAt(reordered, EffectCommandType::SyncopationZone, {0, {3, 4}}),
                 "An effect whose real start is still in the future must not apply merely because its beat is earlier.");
         RequireEdit(moved.ReplaceTiming({}));
@@ -161,7 +161,7 @@ Ramp: From+(To-From)*u
         RequireEdit(moved.ReplaceEffects(reordered));
         const auto copied = moved;
         Require(copied.Notes().back().scrollMultiplier == 2 &&
-                    copied.EffectValueAt(EffectCommandType::NoteSpeed, {0, {3, 4}}) == 2,
+                    EffectValueOf(copied, EffectCommandType::NoteSpeed, {0, {3, 4}}) == 2,
                 "Effect replacement/copy must preserve ownership of the compiled-time lookup pointers.");
     }
 
@@ -238,7 +238,7 @@ Ramp: From+(To-From)*u
         Require(equal != compiled.end() && equal->duration == RhythmDuration{},
                 "An Area whose compiled endpoints are equal must remain an instantaneous change.");
         AutomationPlayback automation(*loaded.session);
-        Require(editor.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3 &&
+        Require(EffectValueOf(editor, EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3 &&
                     loaded.session->FindNotePresentation(1)->scrollMultiplier == 3 &&
                     !automation.IsHighlightActive(RhythmTime{3'000'000}),
                 "Retained Areas and excluded point state must agree between editor and gameplay.");
@@ -249,7 +249,7 @@ Ramp: From+(To-From)*u
         Require(preview.front().sound == hit.audioCues.front().sound,
                 "A masked hit-sound change must not override the surviving point in play or audio preview.");
         const auto copy = editor;
-        Require(copy.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3,
+        Require(EffectValueOf(copy, EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3,
                 "Copying must preserve ownership of the retained Area's indexed command.");
         RequireEdit(editor.ReplaceTiming({}));
         Require(editor.Timeline().CompileEffects(editor.Effects()).size() == effects.commands.size(),
@@ -257,7 +257,7 @@ Ramp: From+(To-From)*u
         RequireEdit(editor.ReplaceTiming(pattern.timing));
         RequireEdit(editor.ReplaceEffects(effects));
         Require(editor.Timeline().CompileEffects(editor.Effects()).size() == 3 &&
-                    editor.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3,
+                    EffectValueOf(editor, EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3,
                 "Timing/effect replacement must recompute Area validity and point visibility atomically.");
     }
 
@@ -355,26 +355,32 @@ Dip: (u-0.3)^2-0.000001
     {
         const auto effects = ParseRegressionEffects(UnsampledSpeedFailures);
         auto editor = MakeEditor(RegressionPattern(), effects);
+        EditorDisplayValues display;
         const MusicalPosition good{0, {1, 5}}, singular{0, {3, 10}};
-        Require(editor.AutomationError().empty() && editor.EffectValueAt(EffectCommandType::NoteSpeed, singular) == 2,
+        Require(display.Error(editor).empty() &&
+                    display.EffectValueAt(editor, EffectCommandType::NoteSpeed, singular) == 2,
                 "A curve with no value before any good sample must show its From value without throwing.");
-        Require(editor.AutomationError().find("quality-regression.yme:5") == 0 &&
-                    editor.AutomationError().ends_with("Interpolation result must be finite."),
-                "The editor must keep the failure with the curve's YME line.");
+        Require(display.Error(editor).find("quality-regression.yme:5") == 0 &&
+                    display.Error(editor).ends_with("Interpolation result must be finite."),
+                "The display must keep the failure with the curve's YME line.");
         const double spike = 1 + 1 / ((.2 - .3) * (.2 - .3));
-        Require(std::abs(editor.EffectValueAt(EffectCommandType::NoteSpeed, good) - spike) < 1e-9 &&
-                    std::abs(editor.EffectValueAt(EffectCommandType::NoteSpeed, singular) - spike) < 1e-9,
+        Require(std::abs(display.EffectValueAt(editor, EffectCommandType::NoteSpeed, good) - spike) < 1e-9 &&
+                    std::abs(display.EffectValueAt(editor, EffectCommandType::NoteSpeed, singular) - spike) < 1e-9,
                 "A curve with no value must show its last good value.");
         const auto &command = editor.Effects().commands.front();
-        Require(editor.CurveValueAt(command, .3) == 2 && std::abs(editor.CurveValueAt(command, .2) - spike) < 1e-9 &&
-                    std::abs(editor.CurveValueAt(command, .3) - spike) < 1e-9,
+        Require(display.CurveValueAt(editor, command, .3) == 2 &&
+                    std::abs(display.CurveValueAt(editor, command, .2) - spike) < 1e-9 &&
+                    std::abs(display.CurveValueAt(editor, command, .3) - spike) < 1e-9,
                 "A curve sampled by progress must fall back the same way.");
 
+        // A copy is another document: it has a display of its own, which starts empty.
         const auto copied = editor;
-        Require(copied.AutomationError().empty() && copied.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 10}}) == 3,
+        EditorDisplayValues copiedDisplay;
+        Require(copiedDisplay.Error(copied).empty() &&
+                    copiedDisplay.EffectValueAt(copied, EffectCommandType::NoteSpeed, {1, {3, 10}}) == 3,
                 "A finite value the effect rules reject must fall back like a non-finite one, in a fresh copy.");
-        Require(copied.AutomationError().find("quality-regression.yme:6") == 0 &&
-                    copied.AutomationError().ends_with("Scroll speed must be positive."),
+        Require(copiedDisplay.Error(copied).find("quality-regression.yme:6") == 0 &&
+                    copiedDisplay.Error(copied).ends_with("Scroll speed must be positive."),
                 "The copy must keep its own first failure.");
 
         AutomationFallback fallback;
@@ -386,9 +392,18 @@ Dip: (u-0.3)^2-0.000001
                 "The timeline lookup must take the caller's fallback memory instead of throwing.");
         Require(fallback.Error().find("quality-regression.yme:5") == 0, "The caller's memory must keep the failure.");
 
+        // Failure, then an edit, then a good value again: the edit changes the document's Revision, so the display
+        // forgets the old commands' values and failure, and shows the From value of the curve again.
+        const std::uint64_t before = editor.Revision();
         RequireEdit(editor.ReplaceEffects(effects));
-        Require(editor.AutomationError().empty() && editor.EffectValueAt(EffectCommandType::NoteSpeed, singular) == 2,
-                "An edit must forget the old commands' values and failure.");
+        Require(editor.Revision() != before, "An edit moves the document's Revision on.");
+        Require(display.Error(editor).empty(), "After an edit the display reports no failure until it draws again.");
+        Require(display.EffectValueAt(editor, EffectCommandType::NoteSpeed, singular) == 2,
+                "An edit must forget the old commands' values: the curve shows its From value, not the old last good one.");
+        Require(display.Error(editor).find("quality-regression.yme:5") == 0,
+                "The failure of the new draw is kept for the new revision.");
+        Require(std::abs(display.EffectValueAt(editor, EffectCommandType::NoteSpeed, good) - spike) < 1e-9,
+                "After the edit the curve has a good value to show again.");
     }
 
     void TestNoteSpeedFaultDiagnostic()
@@ -539,7 +554,7 @@ Ramp: From+(To-From)*u
         effects.interpolations.at("Ramp") = "From+(To-From)*u*u";
         auto editor = MakeEditor(pattern, effects);
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
-        Require(loaded.Succeeded() && editor.EffectValueAt(EffectCommandType::BusVolume, {0, {1, 2}}) == .25 &&
+        Require(loaded.Succeeded() && EffectValueOf(editor, EffectCommandType::BusVolume, {0, {1, 2}}) == .25 &&
                     AutomationPlayback(*loaded.session).Evaluate(RhythmTime{1'000'000}).front().value == .25,
                 "Editor and gameplay must recompile edited formulas from the same document.");
     }
@@ -777,7 +792,7 @@ Soft: From + (To - From) * Bezier(u, 0.25, 0.1, 0.25, 1)
     auto changed = edited.Effects();
     changed.interpolations.at("Soft") = "From + (To - From) * u * u";
     RequireEdit(edited.Replace(edited.Pattern(), changed));
-    Require(std::abs(edited.EffectValueAt(EffectCommandType::NoteSpeed, {1, Rational{1, 2}}) - 1.25) <
+    Require(std::abs(EffectValueOf(edited, EffectCommandType::NoteSpeed, {1, Rational{1, 2}}) - 1.25) <
                 1e-9,
             "Editing a registered formula must recompile the shared curve "
             "instead of retaining the old program.");

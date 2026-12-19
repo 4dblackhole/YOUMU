@@ -300,12 +300,13 @@ void TaikoEditorNotePanel::ShowNote(const Lent &lent)
     // What plays at the note's time, read only.
     const auto &document = lent.state.Document();
     const auto &at = note->head;
-    const double scroll = document.EffectValueAt(EffectCommandType::ScrollSpeed, at.note.position);
-    const double own = document.EffectValueAt(EffectCommandType::NoteSpeed, at.note.position);
+    auto &display = lent.state.DisplayValues();
+    const double scroll = display.EffectValueAt(document, EffectCommandType::ScrollSpeed, at.note.position);
+    const double own = display.EffectValueAt(document, EffectCommandType::NoteSpeed, at.note.position);
     form.SetText(note_.speed, std::format(L"{:.2f} · {:.2f}", scroll, own));
     const std::string_view bus = UsesTickDivision(draft.tool) ? "TickSound" : "HitSound";
     const auto track = BuildAutomationTrack(document, EffectCommandType::BusVolume, bus, false);
-    form.SetText(note_.volume, std::format(L"{}%", std::lround(TrackValueAt(track, at.timing, 1) * 100)));
+    form.SetText(note_.volume, std::format(L"{}%", std::lround(TrackValueAt(track, display, at.timing, 1) * 100)));
     ShowTyped(lent);
 }
 

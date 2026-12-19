@@ -592,7 +592,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 
 - `IEditorDocument`의 Pattern/Effects/Notes/Timeline은 편집용 공통 표현이다. "공통 표현으로 바꾼 뒤 YMP로 저장"하는 계약이 아니다.
   adapter가 원본의 추가 필드·지시문을 보관하고 수정·검증·롱노트 연결·저장을 그 형식의 규칙으로 구현한다.
-- `FindNote`의 끝점 해석, `UpdateNote`, 구간 조회(`NotesInTimeRange` 등), 부분 수정 명령, 표시 값(`EffectValueAt`·`CurveValueAt`)은
+- `FindNote`의 끝점 해석, `UpdateNote`, 구간 조회(`NotesInTimeRange` 등), 부분 수정 명령, 지금 효과(`ActiveEffect`)는
   필수 구현이다. 전체 노트를 돌려주는 기본 구현은 없다.
 - 미구현: BMS 파싱·저장, 7키/스크래치 배치와 도구. BMS에는 모드·문서 adapter 외에 YMM/YMP 중심인 곡 카탈로그의 검색·진입
   연결도 필요하다.
@@ -610,8 +610,9 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - 모든 변경은 후보 문서를 검증한 뒤 성공한 것만 교체한다. 실패하면 문서·revision·dirty·캐시를 보존한다.
 - 조회가 준 노트 포인터는 다음 편집(revision)까지만 빌린다.
 - `NotesInTimeRange`는 (시간, ID) 순으로 채우며 양 끝이 화면 밖이어도 몸통이 보이는 롱노트를 포함한다.
-- 표시 값은 예외를 던지지 않는다. YME 곡선이 로드 검증 표본(129점) 사이에서 값을 내지 못하면 그 곡선의 마지막 정상값,
-  없으면 `From`을 돌려주고 첫 실패를 `AutomationError`(`경로:행 [대상] 오류`)에 남긴다(`AutomationFallback`, revision이 바뀌면 비움).
+- 표시 값은 문서가 아니라 `EditorDisplayValues`(Workspace가 소유, 그리는 코드는 canvas·context로 받음)가 낸다. 예외를 던지지 않는다.
+  YME 곡선이 로드 검증 표본(129점) 사이에서 값을 내지 못하면 그 곡선의 마지막 정상값, 없으면 `From`을 돌려주고
+  첫 실패를 `Error`(`경로:행 [대상] 오류`)에 남긴다(`AutomationFallback`). 문서 `Revision`이 바뀌면 기억을 비운다.
   Workspace는 상태 문구에 한 번만 보인다. 노트에 저장하는 Separate 배율은 표시 값이 아니므로 값이 없으면 그 편집을 거부한다.
 
 #### 오디오 분석
