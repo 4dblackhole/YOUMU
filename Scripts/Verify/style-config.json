@@ -2,5 +2,7 @@
  "dirs": ["Client", "YOUMU.Rhythm", "YOUMU.Chart", "YOUMU.Modes", "YOUMU.Editor", "YOUMU.Assets", "YOUMU.Diagnostics", "YOUMU.Text"],
  "skip": ["/ThirdParty/", "/Assets/", "/Client/Texts/GameIdentity.h"],
  "strict": ["raw-pointer-member"],
- "allow": []
+ "allow": [],
+ "allow-reasons": {"enum-switch": ["small", "simple", "closed"], "mutable": ["counter"]},
+ "allow-only": {"global-mutable": ["YOUMU.Diagnostics/*"]}
 }

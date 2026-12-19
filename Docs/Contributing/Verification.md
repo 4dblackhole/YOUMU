@@ -159,6 +159,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - 줄면 검사가 `--update-baseline`을 안내한다. 낮춘 기준치는 같은 PR에 커밋한다. 이 인자는 낮추기만 한다.
 - **필요한 자리**(실제 오류의 `throw`, OS API가 요구하는 `const_cast` 등): 그 줄이나 바로 윗줄에
   `// style-allow(규칙): 이유`를 달면 세지 않는다. 폴더 단위 예외는 `style-config.json`의 `allow`에 이유와 함께 둔다.
+- **허용 조건**: 아래 규칙은 조건에 맞는 `style-allow`만 받는다. 맞지 않으면 주석이 없는 것으로 센다. 두 저장소가 같다.
+
+  | 규칙 | `style-config.json` | 받는 `style-allow` |
+  | --- | --- | --- |
+  | `enum-switch` | `allow-reasons` | 이유가 `small`·`simple`·`closed`로 시작([구조](../Design/Principles.md#구조)) |
+  | `mutable` | `allow-reasons` | 이유가 `counter`(감시용 카운터)로 시작 |
+  | `global-mutable` | `allow-only` | 감시 모듈 파일 안. YOUMU `YOUMU.Diagnostics/`, 엔진 `CrashDump.cpp`·`ThrownExceptionWatch.cpp`·`BackgroundWork.cpp` |
 
 ```powershell
 python Scripts/Verify/check_style.py --changed [기준]  # PR 전: 기준(기본 origin/main)과 다른 파일과 새 파일만
@@ -171,7 +178,7 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 
 잡지 못하는 것(리뷰에서 본다): 순환 참조, `new` 말고 다른 동적 할당(`make_unique`·`vector` 성장·프레임마다의 할당),
 `switch`가 enum인지와 동작이 갈리는지(모든 `switch`를 센다), 괄호로 초기화한 전역(`T g(1);`), 지역 변수의 공동 소유,
-비소유 참조 멤버(`T &`, `span`·`string_view`)의 수명, 주석의 내용, 문자열 말고 다른 out 인자와 0·`INT64_MIN` sentinel,
+비소유 참조 멤버(`T &`, `span`·`string_view`)의 수명, 주석의 내용(허용 조건이 보는 첫 낱말 말고), 문자열 말고 다른 out 인자와 0·`INT64_MIN` sentinel,
 `throw`가 정상 실행 경로인지(smoke가 확인), `const` 기본(clang-tidy `misc-const-correctness`).
 
 ### 직접 실행
