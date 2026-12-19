@@ -15,24 +15,23 @@ namespace
 class RecentStatistics::Hold final
 {
   public:
-    explicit Hold(const RecentStatistics &statistics) noexcept
-        : busy_(statistics.Enter() ? &statistics.busy_ : nullptr)
+    explicit Hold(RecentStatistics &statistics) noexcept : busy_(statistics.busy_), held_(statistics.Enter())
     {
     }
     ~Hold()
     {
-        if (busy_ != nullptr)
-            busy_->clear(std::memory_order_release);
+        if (held_)
+            busy_.clear(std::memory_order_release);
     }
     Hold(const Hold &) = delete;
     Hold &operator=(const Hold &) = delete;
 
   private:
-    // style-allow(raw-pointer-member): one call
-    std::atomic_flag *const busy_; // Borrowed for one call on the statistics that own it.
+    std::atomic_flag &busy_; // Borrowed for one call on the statistics that own it.
+    const bool held_;
 };
 
-bool RecentStatistics::Enter() const noexcept
+bool RecentStatistics::Enter() noexcept
 {
     for (int attempt = 0; attempt < EnterAttempts; ++attempt)
     {
@@ -51,7 +50,7 @@ void RecentStatistics::Add(const StatisticsSample &sample) noexcept
     count_ = std::min(count_ + 1, Capacity);
 }
 
-std::size_t RecentStatistics::Snapshot(std::array<StatisticsSample, Capacity> &samples) const noexcept
+std::size_t RecentStatistics::Snapshot(std::array<StatisticsSample, Capacity> &samples) noexcept
 {
     const Hold hold(*this);
     const std::size_t count = std::min(count_, Capacity);
@@ -61,7 +60,7 @@ std::size_t RecentStatistics::Snapshot(std::array<StatisticsSample, Capacity> &s
     return count;
 }
 
-void RecentStatistics::WriteToLog() const noexcept
+void RecentStatistics::WriteToLog() noexcept
 {
     auto &samples = logCopy_;
     const std::size_t count = Snapshot(samples);

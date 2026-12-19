@@ -36,7 +36,7 @@ class GameDiagnostics final : public PhantomCore::IEngineDiagnosticSink
     // Once per performance sample, from the game loop.
     void AddSample(const PhantomCore::PerformanceStatistics &performance, double totalSeconds,
                    std::string_view scene) noexcept;
-    [[nodiscard]] const RecentStatistics &Recent() const noexcept { return recent_; }
+    [[nodiscard]] RecentStatistics &Recent() noexcept { return recent_; }
 
     // The service that writes the dump of a stalled loop; it must outlive Run. Null (the default) writes none.
     void UseDumps(PhantomCore::CrashDumpService *dumps) noexcept

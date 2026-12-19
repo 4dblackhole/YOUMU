@@ -105,7 +105,7 @@ void GameplaySessionController::FailPlaybackPreparation()
 
 void GameplaySessionController::ScheduleGameplay(const UpdateContext &context)
 {
-    audio_.ApplyAutomation(session_->EvaluateAutomation(time_));
+    audio_.ApplyAutomation(automation_->Evaluate(time_));
     auto start = context.audio.CaptureClockSnapshot();
     // Reserve the same time on both clocks; a DSP-only lead makes music late.
     if (!debugMode_)

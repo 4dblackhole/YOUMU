@@ -62,6 +62,8 @@ bool EditorPreviewPlay::Collect()
     // A document the mode cannot play shows nothing rather than an older chart.
     retired_ = std::move(play_);
     play_ = std::move(*compiled);
+    if (play_ && play_->session)
+        play_->automation.emplace(*play_->session);
     keys_ = {};
     return true;
 }

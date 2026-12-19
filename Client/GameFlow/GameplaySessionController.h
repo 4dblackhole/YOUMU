@@ -4,6 +4,7 @@
 #include "GameFlow/GameplayFeedback.h"
 #include "GameFlow/GameplayTimingProbe.h"
 #include "GameFlow/PlayInputSource.h"
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "GameFlow/Submodules/GameplaySessionFactory.h"
 #include "PhantomCore.h"
@@ -25,6 +26,8 @@ enum class GameplayErrorSource
     Effect,
     Audio
 };
+// Tables indexed by the source have this many entries, in the order above.
+inline constexpr std::size_t GameplayErrorSourceCount = static_cast<std::size_t>(GameplayErrorSource::Audio) + 1;
 
 // Every gameplay Scene uses the same lifecycle, independent of its note rules.
 enum class PlayState
@@ -34,6 +37,8 @@ enum class PlayState
     Pause,
     Ending
 };
+// Tables indexed by the state have this many entries, in the order above.
+inline constexpr std::size_t PlayStateCount = static_cast<std::size_t>(PlayState::Ending) + 1;
 
 class GameplaySessionController final : private IPlayStepReceiver
 {
@@ -126,6 +131,9 @@ class GameplaySessionController final : private IPlayStepReceiver
     {
         return *session_;
     }
+    // The session's effects in this attempt; the views borrow it while they draw.
+    [[nodiscard]] AutomationPlayback &Automation() { return *automation_; }
+    [[nodiscard]] const AutomationPlayback &Automation() const { return *automation_; }
     void SetHpGauges(std::span<const std::reference_wrapper<IHpGauge>> gauges) { session_->SetHpGauges(gauges); }
     // True once the pause menu or Rewind disabled HP for this attempt.
     [[nodiscard]] bool HpDisabled() const noexcept { return session_ && session_->HpDisabled(); }
@@ -199,6 +207,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     void UpdateLoading(const PhantomCore::UpdateContext &context);
     void UpdateGameplay(const PhantomCore::UpdateContext &context);
     void UpdatePause(const PhantomCore::UpdateContext &context);
+    // Ending takes no input: the Scene takes the result.
+    void UpdateEnding(const PhantomCore::UpdateContext &) {}
     bool PrepareResources(const PhantomCore::UpdateContext &context);
     void PrepareGameplay(const PhantomCore::UpdateContext &context);
     void ScheduleGameplay(const PhantomCore::UpdateContext &context);
@@ -245,6 +255,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     void Receive(NoteProcessResult result, bool pressed) override;
     GameplayLaunchRequest launchRequest_;
     std::unique_ptr<PlaySession> session_;
+    // Borrows session_: made with it, and declared after it so it goes first.
+    std::optional<AutomationPlayback> automation_;
     std::unique_ptr<IPlayInputSource> inputSource_;
     GameplaySessionFactory sessionFactory_;
     // Takes the opened chart for this attempt, or remembers why it cannot be played.

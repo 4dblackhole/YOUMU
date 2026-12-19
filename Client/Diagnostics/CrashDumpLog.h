@@ -13,15 +13,15 @@
 // minutes of statistics.
 //
 // wWinMain owns one and gives it to the dump service, which it must outlive.
-// It only reads the statistics; they belong to GameDiagnostics.
+// It only reads the statistics (reading takes their lock); they belong to GameDiagnostics.
 class CrashDumpLog final : public PhantomCore::ICrashDumpObserver
 {
   public:
-    explicit CrashDumpLog(const RecentStatistics &recent) noexcept : recent_(recent) {}
+    explicit CrashDumpLog(RecentStatistics &recent) noexcept : recent_(recent) {}
 
     // From the dump service's thread, possibly in a process that is about to die: nothing here allocates.
     void OnCrashDump(const PhantomCore::CrashDumpReport &report) noexcept override;
 
   private:
-    PhantomCore::Borrowed<const RecentStatistics> recent_;
+    PhantomCore::Borrowed<RecentStatistics> recent_;
 };

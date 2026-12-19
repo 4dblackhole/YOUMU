@@ -4,6 +4,8 @@
 #include "DengDengNoteLook.h"
 #include "RollNoteLook.h"
 #include "TintedNoteLook.h"
+#include <array>
+#include <functional>
 
 namespace
 {
@@ -14,29 +16,25 @@ namespace
     constexpr BuzzNoteLook Buzz;
     constexpr BalloonNoteLook Balloon;
     constexpr DengDengNoteLook DengDeng;
+    // In NoteVisualKind order; the looks hold the behaviour.
+    constexpr std::array<std::reference_wrapper<const INoteLook>, NoteVisualKindCount> Looks{
+        NormalNote, // Unknown
+        NormalNote, // Don
+        NormalNote, // Kat
+        BigNote,    // BigDon
+        BigNote,    // BigKat
+        BigNote,    // Purple
+        Roll,
+        BigRoll,
+        Balloon,
+        DengDeng,
+        Buzz, // DonBuzz
+        Buzz, // KatBuzz
+    };
 }
 
 const INoteLook &NoteLookFor(const NoteVisualKind kind) noexcept
 {
-    // style-allow(enum-switch): the one place that maps a kind to its look; the looks hold the behaviour.
-    switch (kind)
-    {
-    case NoteVisualKind::BigDon:
-    case NoteVisualKind::BigKat:
-    case NoteVisualKind::Purple:
-        return BigNote;
-    case NoteVisualKind::Roll:
-        return Roll;
-    case NoteVisualKind::BigRoll:
-        return BigRoll;
-    case NoteVisualKind::Balloon:
-        return Balloon;
-    case NoteVisualKind::DengDeng:
-        return DengDeng;
-    case NoteVisualKind::DonBuzz:
-    case NoteVisualKind::KatBuzz:
-        return Buzz;
-    default:
-        return NormalNote; // Unknown, Don and Kat.
-    }
+    const auto index = static_cast<std::size_t>(kind);
+    return index < Looks.size() ? Looks[index].get() : NormalNote;
 }

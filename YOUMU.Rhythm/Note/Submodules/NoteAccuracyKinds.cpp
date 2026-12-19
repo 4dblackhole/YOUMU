@@ -1,7 +1,9 @@
 #include "Note/Submodules/NoteAccuracyKinds.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
+#include <functional>
 #include <numeric>
 
 namespace
@@ -124,17 +126,9 @@ const INoteAccuracyKind &AccuracyKindOf(const NoteAccuracyKind kind) noexcept
     static const HitCountKind hitCount;
     static const TicksKind ticks;
     static const HoldKind hold;
-    // style-allow(enum-switch): the one place that maps a kind to its object; the objects hold the behaviour.
-    switch (kind)
-    {
-    case NoteAccuracyKind::HitCount:
-        return hitCount;
-    case NoteAccuracyKind::Ticks:
-        return ticks;
-    case NoteAccuracyKind::Hold:
-        return hold;
-    case NoteAccuracyKind::TimingHits:
-        break;
-    }
-    return timingHits;
+    // In NoteAccuracyKind order; the objects hold the behaviour.
+    static const std::array<std::reference_wrapper<const INoteAccuracyKind>, NoteAccuracyKindCount> kinds{
+        timingHits, hitCount, ticks, hold};
+    const auto index = static_cast<std::size_t>(kind);
+    return index < kinds.size() ? kinds[index].get() : timingHits;
 }

@@ -51,23 +51,23 @@ class RecentStatistics final
 
     void Add(const StatisticsSample &sample) noexcept;
     // Copies the kept samples, oldest first, and returns how many there are.
-    [[nodiscard]] std::size_t Snapshot(std::array<StatisticsSample, Capacity> &samples) const noexcept;
+    [[nodiscard]] std::size_t Snapshot(std::array<StatisticsSample, Capacity> &samples) noexcept;
     // One log line per sample, oldest first, under a heading. Safe in a
     // handler that must not allocate.
-    void WriteToLog() const noexcept;
+    void WriteToLog() noexcept;
 
   private:
     // Held for a few nanoseconds. A reader that cannot get it (the adding
     // thread died inside Add) reads anyway rather than wait forever.
-    [[nodiscard]] bool Enter() const noexcept;
+    [[nodiscard]] bool Enter() noexcept;
     // Holds busy_ for one scope when Enter got it.
     class Hold;
 
-    mutable std::atomic_flag busy_; // style-allow(mutable): the lock a const reader (crash handler, stall watch) takes.
+    std::atomic_flag busy_;
     std::array<StatisticsSample, Capacity> samples_{};
     // WriteToLog copies the samples here: a handler that runs on a nearly exhausted stack still has room.
     // Two threads ending the run at once would only interleave their lines.
-    mutable std::array<StatisticsSample, Capacity> logCopy_{}; // style-allow(mutable): WriteToLog's scratch copy, off the handler's stack.
+    std::array<StatisticsSample, Capacity> logCopy_{};
     std::size_t next_{};
     std::size_t count_{};
 

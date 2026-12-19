@@ -76,7 +76,8 @@ class GameplayPresenter final
     void ApplyFeedback(const GameplayNoteFeedback &feedback);
     // Drops the key beams, judgement words, hit lines, highlight and completion effects.
     void ApplyFeedback(GameplayVisualReset) noexcept;
-    void UpdatePresentation(const RhythmTime time);
+    // automation: the session's effects, lent for this call.
+    void UpdatePresentation(RhythmTime time, AutomationPlayback &automation);
     void UpdateHp(const GameplayHpState &state) { hpView_.Update(state); }
     // The first skin image that did not decode and why; it shows the Default Skin image or nothing.
     [[nodiscard]] const std::optional<std::string> &SkinWarning() const noexcept

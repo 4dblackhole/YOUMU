@@ -3,6 +3,7 @@
 #include "GameFlow/GameplayFeedback.h"
 #include "GameFlow/PlayInputSource.h"
 #include "Mode/Replay/ReplayPlayback.h"
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "Modes/IEditorContext.h"
 #include <chrono>
@@ -44,6 +45,11 @@ class EditorPreviewPlay final
     [[nodiscard]] bool Collect();
     // The session shown; none before the first compile or when the mode cannot play the document.
     [[nodiscard]] const PlaySession *Session() const noexcept { return play_ ? play_->session.get() : nullptr; }
+    // The shown session's effects; none with no session. The screen borrows it while it draws.
+    [[nodiscard]] AutomationPlayback *Automation() noexcept
+    {
+        return play_ && play_->automation ? &*play_->automation : nullptr;
+    }
 
     // Puts the session at `time`. While playing forward each step between the last time and this one is handed to
     // `feedback` in order (key beams, completion effects); otherwise the session jumps there without them and the
@@ -62,6 +68,7 @@ class EditorPreviewPlay final
     struct Play
     {
         std::unique_ptr<PlaySession> session;
+        std::optional<AutomationPlayback> automation; // Borrows session; made when Collect takes the play.
         std::optional<ReplayPlayback> playback; // None when the mode cannot play the document itself.
         std::optional<RhythmTime> time;         // Where MoveTo left the session.
     };

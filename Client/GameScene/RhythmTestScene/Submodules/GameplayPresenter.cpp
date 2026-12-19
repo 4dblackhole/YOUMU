@@ -173,7 +173,7 @@ void GameplayPresenter::ApplyFeedback(GameplayVisualReset) noexcept
     gear_.Reset();
 }
 
-void GameplayPresenter::UpdatePresentation(const RhythmTime time)
+void GameplayPresenter::UpdatePresentation(const RhythmTime time, AutomationPlayback &automation)
 {
     progressView_.Update(time);
     UpdateAccuracyPresentation();
@@ -181,7 +181,7 @@ void GameplayPresenter::UpdatePresentation(const RhythmTime time)
 #if defined(_DEBUG)
     UpdateDebugPresentation(time);
 #endif
-    gear_.Update(time);
+    gear_.Update(time, automation);
 }
 
 void GameplayPresenter::UpdateInputPresentation(const PlayKeyState &keys, const double deltaSeconds)
