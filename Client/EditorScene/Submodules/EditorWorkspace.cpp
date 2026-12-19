@@ -1,4 +1,5 @@
 #include "EditorWorkspace.h"
+#include "Contract/ContractFailure.h"
 #include "App/AssetPaths.h"
 #include "Catalog/SongLayout.h"
 #include "EditorFieldEdit.h"
@@ -33,10 +34,12 @@ void EditorWorkspace::Initialize()
 {
     if (!mode_)
         mode_ = CreateEditorMode(request_.mode);
-    std::optional<EditorMessage> failed;
+    // Song select enters the editor only with a chart its mode opened (EditorDocumentLoader) or a new difficulty of
+    // a supported mode, so a workspace with no mode or no document here is a bug.
     if (!mode_)
-        failed = EditorMessage::Literal("Unsupported editor mode: " + request_.mode);
-    else if (!editor_ && request_.editorNewDifficulty)
+        FailContract("The editor requires a supported mode.");
+    std::optional<EditorMessage> failed;
+    if (!editor_ && request_.editorNewDifficulty)
     {
         failed = Take(mode_->NewDocument(request_), editor_);
         creating_ = true;
@@ -44,13 +47,8 @@ void EditorWorkspace::Initialize()
     }
     else if (!editor_)
         failed = Take(mode_->OpenDocument(request_), editor_);
-    // Song select enters the editor only with a chart its mode opened (EditorDocumentLoader) or a new difficulty of
-    // a supported mode, so a workspace with no document here is a bug.
     if (failed)
-    {
-        // style-allow(throw): entered only with a document; none here is a bug.
-        throw std::logic_error(std::string(failed->Describe()));
-    }
+        FailContract("The editor requires a chart its mode opened or a new difficulty.");
     audioSourceRevision_ = editor_->AudioSourceRevision();
 }
 void EditorWorkspace::UpdateAnalysis()
