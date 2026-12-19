@@ -107,8 +107,8 @@ namespace
     }
 
     // Runs worker work and returns why it failed. Expected failures already come back as values (a source that does not
-    // open or that analysis refuses, a cancelled pass); what reaches here is a real error, such as memory or data the
-    // engine decoder cannot decode, which it reports by throwing. The editor shows the reason in its status line.
+    // open or decode or that analysis refuses, a cancelled pass); what reaches here is a real error, such as memory.
+    // The editor shows the reason in its status line.
     template <typename Work> std::optional<EditorMessage> WorkFailure(Work &&work, const std::string_view unnamed)
     {
         try

@@ -99,14 +99,14 @@ namespace
                 "An already-cancelled analysis must not open or decode the file.");
         std::stop_source inFlight;
         std::size_t frames{};
-        DecodeAudioPcm(fixture, inFlight.get_token(),
+        const auto stopped = TryDecodeAudioPcm(fixture, inFlight.get_token(),
             [&](std::uint32_t channels, std::uint32_t, std::span<const float> samples)
             {
                 frames += samples.size() / channels;
                 if (!samples.empty())
                     inFlight.request_stop();
             });
-        Require(frames > 0 && frames <= 4096,
+        Require(!stopped && frames > 0 && frames <= 4096,
                 "Vorbis decoding must observe cancellation between bounded PCM chunks.");
 
         const auto broken = directory.Path() / "truncated.ogg";
@@ -117,16 +117,10 @@ namespace
             std::ofstream output(broken, std::ios::binary);
             output.write(header.data(), static_cast<std::streamsize>(header.size()));
         }
-        bool rejected = false;
-        try
-        {
-            static_cast<void>(AnalyzeAudio(broken, {}, TryDecodeAudioPcm));
-        }
-        catch (const std::runtime_error &error)
-        {
-            rejected = std::string_view(error.what()).find("Ogg Vorbis") != std::string_view::npos;
-        }
-        Require(rejected, "A truncated Ogg stream must report its decoder failure.");
+        const auto truncated = AnalyzeAudio(broken, {}, TryDecodeAudioPcm);
+        const std::string *const rejected = std::get_if<std::string>(&truncated);
+        Require(rejected != nullptr && rejected->find("Ogg Vorbis") != std::string::npos,
+                "A truncated Ogg stream must be returned as its decoder failure, not thrown.");
         const auto missing = AnalyzeAudio(directory.Path() / "missing.ogg", {}, TryDecodeAudioPcm);
         Require(std::holds_alternative<std::string>(missing),
                 "A source that cannot be opened must be returned as a reason, not thrown.");
