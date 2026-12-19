@@ -86,7 +86,7 @@ double ComposeChannel::AutomationValueAt(const EffectCommandType type, const std
                                          const double fallback, const RhythmTime at) const
 {
     const auto track = BuildAutomationTrack(state_->Document(), type, target, target.empty());
-    return TrackValueAt(track, at, fallback);
+    return TrackValueAt(track, state_->DisplayValues(), at, fallback);
 }
 
 bool ComposeChannel::SelectedRow(const std::size_t row) const
@@ -120,10 +120,10 @@ void ComposeChannel::PlotCurve(const ComposeGraph &graph, const ComposeAutomatio
 {
     constexpr float Step = 3;
     const auto &axis = graph.axis;
-    float previous = scale.Y(TrackValueAt(track, axis.TimeAt(graph.Left()), fallback));
+    float previous = scale.Y(TrackValueAt(track, state_->DisplayValues(), axis.TimeAt(graph.Left()), fallback));
     for (float x = graph.Left(); x < graph.Right(); x += Step)
     {
-        const float y = scale.Y(TrackValueAt(track, axis.TimeAt(x + Step), fallback));
+        const float y = scale.Y(TrackValueAt(track, state_->DisplayValues(), axis.TimeAt(x + Step), fallback));
         Box({x, std::min(previous, y) - 1, Step, std::abs(y - previous) + 2}, color);
         previous = y;
     }

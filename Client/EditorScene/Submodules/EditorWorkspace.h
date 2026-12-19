@@ -108,6 +108,7 @@ class EditorWorkspace final : public IEditorContext
     {
         return timeMs_;
     }
+    EditorDisplayValues &DisplayValues() noexcept override { return displayValues_; }
     const IEditorDocument &Document() const noexcept override
     {
         return *editor_;
@@ -178,7 +179,7 @@ class EditorWorkspace final : public IEditorContext
         status_ = std::move(value);
         Changed(EditorChange::Status);
     }
-    // A curve with no value where a view drew it was drawn at its last good value (IEditorDocument::EffectValueAt).
+    // A curve with no value where a view drew it was drawn at its last good value (EditorDisplayValues).
     // The view calls this after drawing: each distinct failure goes to the status line once, not on every build
     // that draws the same curve again.
     void ReportAutomationError();
@@ -420,6 +421,8 @@ class EditorWorkspace final : public IEditorContext
     EditorMessage status_;
     // The last failure ReportAutomationError showed; the same text is not shown again.
     std::string reportedAutomationError_;
+    // What the views drew of the effects (see IEditorContext::DisplayValues); it follows the document's Revision.
+    EditorDisplayValues displayValues_;
     // The playback's music warning the status line last took; the same one is not shown again.
     std::optional<EditorMessage> shownMusicWarning_;
     std::uint64_t saves_{};

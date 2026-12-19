@@ -165,6 +165,7 @@ class EditorView final : public IEditorModeDrawing
             buildFailure_ = std::move(reason);
     }
     [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return *skin_; }
+    [[nodiscard]] EditorDisplayValues &DisplayValues() noexcept override { return state_->DisplayValues(); }
     // The fonts this view was lent; the tabs draw their own text packets with them.
     [[nodiscard]] const UiFonts &Fonts() const noexcept { return theme_->Fonts(); }
     // The theme this view was lent; a tab makes its engine controls with it.

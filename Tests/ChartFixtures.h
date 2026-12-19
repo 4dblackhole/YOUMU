@@ -1,5 +1,6 @@
 #pragma once
 #include "Editing/ChartEditor.h"
+#include "Editing/EditorDisplayValues.h"
 #include "Timing/MusicalTimeline.h"
 
 #include <memory>
@@ -16,6 +17,14 @@
         // style-allow(throw): a fixture that breaks a rule fails the test.
         throw std::runtime_error("Fixture timeline: " + rejection->error.message);
     return std::get<MusicalTimeline>(std::move(built));
+}
+
+// What a display shows of an effect on a document, with no memory of earlier draws (a fresh EditorDisplayValues).
+[[nodiscard]] inline double EffectValueOf(const IEditorDocument &document, EffectCommandType type, MusicalPosition position,
+                                          double fallback = 1)
+{
+    EditorDisplayValues display;
+    return display.EffectValueAt(document, type, position, fallback);
 }
 
 [[nodiscard]] inline ChartEditor MakeEditor(PatternDocument pattern, EffectDocument effects = {},
