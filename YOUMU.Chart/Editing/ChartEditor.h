@@ -153,11 +153,11 @@ class ChartEditor final : public IEditorDocument
     // Empty until a note edit, and in a copy or a replacement of the whole document.
     std::optional<EditorNotePatch> lastNotePatch_;
     // Lazy long-note range indices: the const range queries rebuild them once per edit (EnsureLongIntervalIndices).
-    // style-allow(mutable): a cache of the note trees that const readers fill.
+    // style-allow(mutable): lazy, filled by the const range queries (EnsureLongIntervalIndices).
     mutable IntervalIndex<RhythmTime, std::size_t> longTimeIntervals_;
-    // style-allow(mutable): a cache of the note trees that const readers fill.
+    // style-allow(mutable): lazy, filled by the const range queries (EnsureLongIntervalIndices).
     mutable IntervalIndex<std::int64_t, std::size_t> longMeasureIntervals_;
-    // style-allow(mutable): the revision the caches above were built at.
+    // style-allow(mutable): lazy, the revision the indices above were made at.
     mutable std::uint64_t longIntervalRevision_{};
     std::multimap<MusicalPosition, TimingDirective> timingTree_;
     std::multimap<MusicalPosition, EffectCommand> effectTree_;
@@ -176,16 +176,16 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] AutomationFallback &DisplayFallback() const;
     // Lazy read-only projections of the trees (Pattern(), Effects(), Notes(), Timing()): rebuilt once after an edit
     // when read, never while drawing or hit testing.
-    // style-allow(mutable): a projection of the trees that const readers fill.
+    // style-allow(mutable): lazy, made by the const readers (Pattern, Timing) after a change.
     mutable PatternDocument pattern_;
-    // style-allow(mutable): a projection of the trees that const readers fill.
+    // style-allow(mutable): lazy, made by the const reader Effects after a change.
     mutable EffectDocument effects_;
     RhythmDuration runtimeOffset_{}; // Session option; never serialized as chart data.
     MusicalTimeline timeline_;
     ScrollAutomation scroll_;
-    // style-allow(mutable): a projection of the trees that const readers fill.
+    // style-allow(mutable): lazy, made by the const reader Notes after a change.
     mutable std::vector<CompiledPatternNote> notes_;
-    // style-allow(mutable): which projections are out of date.
+    // style-allow(mutable): lazy, the dirty flags of the views above.
     mutable bool patternNotesDirty_{true}, timingDirty_{true}, effectsDirty_{true}, notesDirty_{true};
     std::size_t nextNoteId_{};
     std::uint64_t audioSourceRevision_{1};
