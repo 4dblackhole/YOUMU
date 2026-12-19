@@ -555,16 +555,7 @@ void EditorPlayback::Update(const std::map<std::string, std::filesystem::path> &
     if (!wanted_)
         return;
     // A failed step stops playback and keeps its reason; the workspace shows it in the status line.
-    std::optional<EditorMessage> failed;
-    try
-    {
-        failed = Advance(files, filesRevision, markers, documentRevision, chartEnd);
-    }
-    // style-allow(catch): the engine decoder throws on a sound file it cannot decode.
-    catch (const std::exception &error)
-    {
-        failed = EditorMessage::Literal(error.what());
-    }
+    std::optional<EditorMessage> failed = Advance(files, filesRevision, markers, documentRevision, chartEnd);
     if (!failed)
         return;
     Pause();

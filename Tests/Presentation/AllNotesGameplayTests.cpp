@@ -96,13 +96,14 @@ namespace
             {
                 std::uint64_t sourceFrames{}, attack = UINT64_MAX;
                 std::uint32_t sourceRate{};
-                DecodeAudioPcm(song->audioPath, {}, [&](auto channels, auto rate, auto samples) {
+                const auto undecoded = TryDecodeAudioPcm(song->audioPath, {}, [&](auto channels, auto rate, auto samples) {
                     sourceRate = rate;
                     for (std::size_t i = 0; i < samples.size(); ++i)
                         if (attack == UINT64_MAX && std::abs(samples[i]) > .0316227766F)
                             attack = sourceFrames + i / channels;
                     sourceFrames += samples.size() / channels;
                 });
+                Require(!undecoded, undecoded.value_or(""));
                 const auto note = session_->Gear().Lanes().front().Notes().front().Timing();
                 const double attackMs = static_cast<double>(attack) * 1000 / sourceRate;
                 Require(std::abs(note.count() / 1000.0 - attackMs) < 1,
