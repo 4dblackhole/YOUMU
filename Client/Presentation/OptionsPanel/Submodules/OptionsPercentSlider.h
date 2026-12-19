@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 // A 0..maximum% slider shared by the categories: the three volumes (Audio, inline rows; each up to its
 // AudioVolumes::MaximumOf) and the key beam opacity and background brightness (Display, captioned rows). The engine slider
@@ -18,8 +19,7 @@ class OptionsPercentSlider final
     {
         int (*read)(const OptionValues &){};
         void (*write)(OptionValues &, int){};
-        // style-allow(raw-pointer-member): static table
-        const char *textKey{};
+        std::string_view textKey; // A literal.
         int maximum{MaxScreenPercent};
         std::optional<int> mark;
     };

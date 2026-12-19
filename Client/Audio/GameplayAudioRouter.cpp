@@ -13,6 +13,20 @@ using namespace PhantomCore;
 
 namespace
 {
+// The buses the router makes. Their names are string literals, so the restart gate can keep one.
+constexpr std::array<std::string_view, 5> BusNames{
+    "Music",
+    "HitSound",
+    "TickSound",
+    "UserInputFeedback",
+    "UI"};
+// The entry of BusNames with this text; empty for a name that is not one.
+[[nodiscard]] std::string_view BusNameEntry(const std::string_view name) noexcept
+{
+    const auto found = std::ranges::find(BusNames, name);
+    return found != BusNames.end() ? *found : std::string_view{};
+}
+
 // The bus effect each automation command drives; commands not listed are not bus effects.
 constexpr std::array<std::pair<EffectCommandType, AudioEffectType>, 3> BusEffects{{
     {EffectCommandType::ReverbSend, AudioEffectType::Reverb},
@@ -50,12 +64,6 @@ std::optional<std::string> GameplayAudioRouter::Initialize(AudioSystem& audioSys
     Shutdown();
     audioSystem_ = Borrowed<AudioSystem>(audioSystem);
 
-    constexpr std::array<std::string_view, 5> BusNames{
-        "Music",
-        "HitSound",
-        "TickSound",
-        "UserInputFeedback",
-        "UI"};
     for (const std::string_view name : BusNames)
     {
         auto made = audioSystem.CreateBus(name, nullptr);
@@ -492,6 +500,8 @@ void GameplayAudioRouter::Route(
         const auto bus = buses_.find(cue.bus.View());
         const std::shared_ptr<AudioBus> playbackBus =
             bus == buses_.end() ? nullptr : bus->second;
+        const std::string_view busName =
+            playbackBus != nullptr ? BusNameEntry(bus->first) : std::string_view{};
 
         const AudioClip* const clipAddress =
             sound->second.clip.get();
@@ -504,7 +514,7 @@ void GameplayAudioRouter::Route(
                     playback_->FindVoice(active->second);
                 if (voice != nullptr && voice->IsPlaying())
                 {
-                    RestartSample(active->second, clipAddress, settings, playbackBus, timer == nullptr);
+                    RestartSample(active->second, settings, playbackBus, busName, timer == nullptr);
                     continue;
                 }
 
@@ -534,31 +544,32 @@ void GameplayAudioRouter::Route(
             sampleVoices_.insert_or_assign(clipAddress, voice);
             // A new voice plays from the start at the next mix, like a restart would.
             if (timer == nullptr)
-                restartGate_.Remember(RestartRequest(clipAddress, playbackBus.get(), settings));
+                restartGate_.Remember(RestartRequest(voice, busName, settings));
             else
-                restartGate_.Forget(clipAddress);
+                restartGate_.Forget(voice);
         }
     }
 }
 
-SampleRestartGate::Request GameplayAudioRouter::RestartRequest(const AudioClip *const clip, const AudioBus *const bus,
+SampleRestartGate::Request GameplayAudioRouter::RestartRequest(const AudioPlaybackId voice,
+                                                               const std::string_view busName,
                                                                const AudioPlaybackSettings &settings) const noexcept
 {
     // The engine reports 0 while it cannot read the mixer clock.
     const std::uint64_t dspClock = audioSystem_->DspClock();
-    return {clip, bus, settings.volume, settings.pitch,
+    return {voice, busName, settings.volume, settings.pitch,
             dspClock != 0 ? std::optional{dspClock} : std::nullopt};
 }
 
-void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioClip *const clip,
-                                        const AudioPlaybackSettings &settings,
-                                        const std::shared_ptr<AudioBus> &bus, const bool immediate)
+void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioPlaybackSettings &settings,
+                                        const std::shared_ptr<AudioBus> &bus, const std::string_view busName,
+                                        const bool immediate)
 {
     // Immediate restarts the mixer has not read yet are dropped by the gate; a scheduled
     // restart moves the voice to a later clock, so the gate forgets it.
     if (!immediate)
-        restartGate_.Forget(clip);
-    else if (!restartGate_.Admit(RestartRequest(clip, bus.get(), settings)))
+        restartGate_.Forget(id);
+    else if (!restartGate_.Admit(RestartRequest(id, busName, settings)))
     {
         ++counts_.sameMixSkips;
         return;
@@ -571,7 +582,7 @@ void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioCli
     }
     ++counts_.failed;
     lastError_ = std::move(*failed);
-    restartGate_.Forget(clip);
+    restartGate_.Forget(id);
 }
 
 void GameplayAudioRouter::ApplyAutomation(

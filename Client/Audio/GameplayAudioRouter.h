@@ -122,11 +122,11 @@ private:
         std::span<const AudioCueRequest> cues,
         const RhythmTimer* timer);
     // Restarts a still-playing sample voice; immediate requests pass restartGate_.
-    void RestartSample(PhantomCore::AudioPlaybackId id, const PhantomCore::AudioClip* clip,
-                       const PhantomCore::AudioPlaybackSettings& settings,
-                       const std::shared_ptr<PhantomCore::AudioBus>& bus, bool immediate);
+    // busName is the bus's entry of the router's bus names (empty for none), as the gate compares it.
+    void RestartSample(PhantomCore::AudioPlaybackId id, const PhantomCore::AudioPlaybackSettings& settings,
+                       const std::shared_ptr<PhantomCore::AudioBus>& bus, std::string_view busName, bool immediate);
     [[nodiscard]] SampleRestartGate::Request RestartRequest(
-        const PhantomCore::AudioClip* clip, const PhantomCore::AudioBus* bus,
+        PhantomCore::AudioPlaybackId voice, std::string_view busName,
         const PhantomCore::AudioPlaybackSettings& settings) const noexcept;
     [[nodiscard]] PhantomCore::AudioBus* FindBus(
         std::string_view id) noexcept;
@@ -177,7 +177,7 @@ private:
     // loaded sound resource.
     std::map<const PhantomCore::AudioClip*, PhantomCore::AudioPlaybackId>
         sampleVoices_;
-    // Keyed by the same clip address as sampleVoices_.
+    // Keyed by the voices of sampleVoices_.
     SampleRestartGate restartGate_;
     // Order a (bus, effect) or (command, bus) key like std::pair, but also take the bus as a string_view, so the
     // per-frame automation lookups build no string.

@@ -85,8 +85,7 @@ namespace
     {
         bool ordered{};
         std::optional<std::string> (*value)(const std::string &){};
-        // style-allow(raw-pointer-member): static table
-        const char *placeholder{};
+        std::string_view placeholder;
     };
     constexpr FieldKind Number{true, NumberValue, " CAST(? AS REAL)"};
     constexpr FieldKind Flag{false, FlagValue, " CAST(? AS REAL)"};
@@ -255,7 +254,7 @@ namespace
                 return Fail();
             output_.values.push_back(std::move(*value));
             Next();
-            return "(" + name + " " + op + kind.placeholder + close + ")";
+            return ("(" + name + " " + op).append(kind.placeholder) + close + ")";
         }
         // The records' mode's option whose key is `word` in any case, or null.
         [[nodiscard]] const ModeOptionDefinition *FindModeOptionField(const std::string &word) const

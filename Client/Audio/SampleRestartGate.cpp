@@ -31,7 +31,7 @@ void SampleRestartGate::Remember(const Request &request)
     applied_.insert_or_assign(request.voice, request);
 }
 
-void SampleRestartGate::Forget(const void *const voice) noexcept
+void SampleRestartGate::Forget(const std::uint64_t voice) noexcept
 {
     applied_.erase(voice);
 }

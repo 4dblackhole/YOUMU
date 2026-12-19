@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <memory>
 #include <numbers>
+#include <optional>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <utility>
@@ -113,8 +115,8 @@ namespace
 
     struct PcmView
     {
-        // style-allow(raw-pointer-member): domain library: no engine dependency
-        const float *samples{};
+        // Interleaved: frames * channels samples.
+        std::span<const float> samples;
         std::size_t frames{};
         std::uint32_t channels{};
     };
@@ -215,7 +217,7 @@ namespace
 
         const auto &plan = GetSpectrumPlan(Window);
         std::array<float, Window / 2 + 1> power{};
-        AnalyzeWindow(plan, {audio.samples.data(), sampleCount, audio.channels}, static_cast<std::int64_t>(start),
+        AnalyzeWindow(plan, {audio.samples, sampleCount, audio.channels}, static_cast<std::int64_t>(start),
                       scratch, power.data());
         const float normalization = PowerNormalization(plan, audio.channels);
         for (std::size_t band = 0; band < frame.bands.size(); ++band)
@@ -312,11 +314,12 @@ namespace
     // a shorter one is analysed inside every column and max-pooled, so no attack between windows is skipped.
     struct WindowSpectra
     {
-        // style-allow(raw-pointer-member): domain library: no engine dependency
-        const SpectrumPlan *plan{};
+        explicit WindowSpectra(const SpectrumPlan &source) noexcept : plan(source) {}
+        // One of GetSpectrumPlan's plans, which last for the whole program.
+        const SpectrumPlan &plan;
         float normalization{};
         std::int64_t gridStep{}, gridFirst{}; // gridStep is 0 while the window is analysed per column
-        std::vector<float> grid;              // consecutive spectra, each plan->size / 2 + 1 bins
+        std::vector<float> grid;              // consecutive spectra, each plan.size / 2 + 1 bins
         std::vector<float> column;            // the current column's power
     };
 
@@ -331,18 +334,18 @@ namespace
     void AnalyzeGrid(WindowSpectra &spectra, const PcmView &audio, const std::int64_t firstSample,
                      const std::int64_t lastSample, DetailScratch &scratch, const std::stop_token &stop)
     {
-        const auto bins = spectra.plan->size / 2 + 1;
+        const auto bins = spectra.plan.size / 2 + 1;
         spectra.gridFirst = firstSample / spectra.gridStep;
         const auto count = static_cast<std::size_t>(lastSample / spectra.gridStep + 1 - spectra.gridFirst + 1);
         spectra.grid.assign(count * bins, 0.0F);
         for (std::size_t index = 0; index < count && !stop.stop_requested(); ++index)
-            AnalyzeWindow(*spectra.plan, audio, (spectra.gridFirst + static_cast<std::int64_t>(index)) * spectra.gridStep,
+            AnalyzeWindow(spectra.plan, audio, (spectra.gridFirst + static_cast<std::int64_t>(index)) * spectra.gridStep,
                           scratch.values.data(), spectra.grid.data() + index * bins);
     }
 
     void InterpolateGrid(WindowSpectra &spectra, const std::int64_t center) noexcept
     {
-        const auto bins = spectra.plan->size / 2 + 1;
+        const auto bins = spectra.plan.size / 2 + 1;
         const auto index = static_cast<std::size_t>(center / spectra.gridStep - spectra.gridFirst);
         const float fraction = static_cast<float>(center % spectra.gridStep) / static_cast<float>(spectra.gridStep);
         const float *const before = spectra.grid.data() + index * bins;
@@ -355,24 +358,25 @@ namespace
     void PoolColumn(WindowSpectra &spectra, const PcmView &audio, const double firstSample, const double lastSample,
                     DetailScratch &scratch, const std::stop_token &stop)
     {
-        const auto bins = spectra.plan->size / 2 + 1;
+        const auto bins = spectra.plan.size / 2 + 1;
         float *const column = spectra.column.data();
         float *const current = scratch.power.data();
         std::fill_n(column, bins, 0.0F);
         // Wide overview columns must not skip short attacks between FFT windows.
         const auto windows = static_cast<std::size_t>(
-            std::max(1.0, std::ceil((lastSample - firstSample) / (static_cast<double>(spectra.plan->size) / 4))));
+            std::max(1.0, std::ceil((lastSample - firstSample) / (static_cast<double>(spectra.plan.size) / 4))));
         for (std::size_t window = 0; window < windows && !stop.stop_requested(); ++window)
         {
             const auto center = static_cast<std::int64_t>(std::llround(std::lerp(
                 firstSample, lastSample, (static_cast<double>(window) + .5) / static_cast<double>(windows))));
-            AnalyzeWindow(*spectra.plan, audio, center, scratch.values.data(), current);
+            AnalyzeWindow(spectra.plan, audio, center, scratch.values.data(), current);
             for (std::size_t bin = 1; bin < bins; ++bin)
                 column[bin] = std::max(column[bin], current[bin]);
         }
     }
 
-    using WindowSpectraSet = std::array<WindowSpectra, WindowSizeCount>;
+    // Empty for a window size no band uses.
+    using WindowSpectraSet = std::array<std::optional<WindowSpectra>, WindowSizeCount>;
 
     // Prepares every window size the bands use for the part of the clip that the tile shows.
     void PrepareWindowSpectra(WindowSpectraSet &set, const std::vector<DetailBand> &bands, const PcmView &audio,
@@ -380,14 +384,16 @@ namespace
                               const std::int64_t lastSample, DetailScratch &scratch, const std::stop_token &stop)
     {
         for (const auto &band : bands)
-            set[WindowIndex(band.window)].plan = &GetSpectrumPlan(band.window);
-        for (auto &spectra : set)
+            if (auto &slot = set[WindowIndex(band.window)]; !slot)
+                slot.emplace(GetSpectrumPlan(band.window));
+        for (auto &slot : set)
         {
-            if (!spectra.plan)
+            if (!slot)
                 continue;
-            spectra.normalization = PowerNormalization(*spectra.plan, audio.channels);
-            spectra.column.assign(spectra.plan->size / 2 + 1, 0.0F);
-            const auto step = static_cast<std::int64_t>(spectra.plan->size) / GridStepsPerWindow;
+            WindowSpectra &spectra = *slot;
+            spectra.normalization = PowerNormalization(spectra.plan, audio.channels);
+            spectra.column.assign(spectra.plan.size / 2 + 1, 0.0F);
+            const auto step = static_cast<std::int64_t>(spectra.plan.size) / GridStepsPerWindow;
             if (static_cast<double>(step) <= columnSamples)
                 continue;
             spectra.gridStep = step;
@@ -558,7 +564,7 @@ void AccumulateAudioSpectrum(SpectrumTile &output, const AudioPcm &audio, const 
         output.bands = region.bands;
         output.levels.assign(region.columns * region.bands, 0);
     }
-    const PcmView pcm{audio.samples.data(), audio.samples.size() / audio.channels, audio.channels};
+    const PcmView pcm{audio.samples, audio.samples.size() / audio.channels, audio.channels};
     const double duration = static_cast<double>(pcm.frames) / audio.sampleRate;
     if (offset >= region.begin + region.seconds || offset + duration <= region.begin) return;
 
@@ -582,17 +588,17 @@ void AccumulateAudioSpectrum(SpectrumTile &output, const AudioPcm &audio, const 
         const double firstSample = std::max(0.0, left) * audio.sampleRate;
         const double lastSample = std::min(duration, right) * audio.sampleRate;
         const auto center = static_cast<std::int64_t>(std::llround((firstSample + lastSample) * .5));
-        for (auto &spectra : set)
+        for (auto &slot : set)
         {
-            if (!spectra.plan) continue;
-            if (spectra.gridStep != 0) InterpolateGrid(spectra, center);
-            else PoolColumn(spectra, pcm, firstSample, lastSample, scratch, stop);
+            if (!slot) continue;
+            if (slot->gridStep != 0) InterpolateGrid(*slot, center);
+            else PoolColumn(*slot, pcm, firstSample, lastSample, scratch, stop);
         }
         for (std::size_t band = 0; band < bands.size(); ++band)
         {
             const auto &mapping = bands[band];
             if (!mapping.visible) continue;
-            const auto &spectra = set[WindowIndex(mapping.window)];
+            const WindowSpectra &spectra = *set[WindowIndex(mapping.window)];
             auto &level = output.levels[column * region.bands + band];
             level = std::max(level, BandLevel(mapping, spectra.column.data(), spectra.normalization));
         }
