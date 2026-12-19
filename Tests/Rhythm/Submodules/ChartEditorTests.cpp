@@ -466,4 +466,48 @@ namespace tests
         backup += L".editor.bak";
         Require(!std::filesystem::exists(backup), "Successful save must clean its own backup.");
     }
+
+    // The read-only views are made once after an edit, when read, so an edit and the read that follows cost O(notes). A
+    // chart far larger than any real one takes edits as a drag makes them (a note moves), reading the views after each.
+    void TestChartEditCost()
+    {
+        constexpr int NoteCount = 20'000;
+        constexpr int Edits = 300;
+        constexpr double BudgetMilliseconds = 100;
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        for (int i = 0; i < NoteCount; ++i)
+        {
+            PatternNote note{{i / 4, {i % 4, 4}}, 1};
+            note.sourceOrder = static_cast<std::size_t>(i);
+            pattern.notes.push_back(std::move(note));
+        }
+        auto editor = MakeEditor(pattern);
+        Require(editor.Notes().size() == NoteCount && editor.Pattern().notes.size() == NoteCount,
+                "A chart made with 20,000 notes shows all of them.");
+        using Clock = std::chrono::steady_clock;
+        const auto begin = Clock::now();
+        for (int i = 0; i < Edits; ++i)
+        {
+            const std::size_t id = static_cast<std::size_t>((i * 37) % NoteCount);
+            // A drag: the note moves one beat on, and the views follow in the same call.
+            const auto found = editor.FindNote(id);
+            Require(found.has_value(), "A note of the big chart is found.");
+            PatternNote moved = found->head.note;
+            moved.position = {NoteCount / 4 + 1 + i, {0, 1}};
+            RequireEdit(editor.UpdateNote(id, moved, {}));
+            Require(editor.Notes().size() == NoteCount && editor.Pattern().notes.size() == NoteCount,
+                    "An edit keeps the views whole.");
+        }
+        const std::chrono::duration<double, std::milli> spent = Clock::now() - begin;
+        const double perEdit = spent.count() / Edits;
+        std::cout << "Chart edit cost: " << Edits << " edits of a 20,000-note chart took " << spent.count() << " ms ("
+                  << perEdit << " ms each).\n";
+        Require(perEdit < BudgetMilliseconds, "One edit of a 20,000-note chart must take far less than a tenth of a second.");
+        bool sorted = true;
+        const auto &notes = editor.Notes();
+        for (std::size_t i = 1; i < notes.size(); ++i)
+            sorted = sorted && notes[i - 1].timing <= notes[i].timing;
+        Require(sorted, "After many edits the compiled notes stay in time order.");
+    }
 } // namespace tests

@@ -192,6 +192,7 @@ namespace tests
     void TestBigNoteBothHitsSound();
     void TestEveryPressIsHeard();
     void TestChartEditingAndSave();
+    void TestChartEditCost();
     void TestChartEditorIndices();
     void TestChartSaveFailureRecovery();
     void TestChartSavePathCollisions();
