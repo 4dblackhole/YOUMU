@@ -21,6 +21,7 @@
     <ClInclude Include="Catalog\SongLayout.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\SongsFolderStamp.h"><Filter>Catalog</Filter></ClInclude>
     <ClCompile Include="Editing\ChartEditor.cpp"><Filter>Editing</Filter></ClCompile>
+    <ClCompile Include="Editing\EditorDisplayValues.cpp"><Filter>Editing</Filter></ClCompile>
     <ClInclude Include="Editing\ChartEditor.h"><Filter>Editing</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\ChartTypes.h"><Filter>Model\Submodules</Filter></ClInclude>
     <ClInclude Include="Model\Submodules\CompiledChart.h"><Filter>Model\Submodules</Filter></ClInclude>
@@ -47,7 +48,7 @@
     <ClCompile Include="Utility\RationalNumber.cpp"><Filter>Utility</Filter></ClCompile>
     <ClInclude Include="Utility\RationalNumber.h"><Filter>Utility</Filter></ClInclude>
   </ItemGroup>
-  <ItemGroup><ClInclude Include="Editing\IEditorDocument.h"><Filter>Editing</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Editing\EditorDisplayValues.h"><Filter>Editing</Filter></ClInclude><ClInclude Include="Editing\IEditorDocument.h"><Filter>Editing</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Automation\InterpolationExpression.h"><Filter>Automation</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClCompile Include="Automation\InterpolationExpression.cpp"><Filter>Automation</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClInclude Include="Automation\ScrollAutomation.h"><Filter>Automation</Filter></ClInclude></ItemGroup>

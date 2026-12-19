@@ -487,30 +487,9 @@ if (notesDirty_)
 return notes_;
 }
 
-double ChartEditor::EffectValueAt(EffectCommandType type, MusicalPosition position, double fallback) const
+const EffectCommand *ChartEditor::ActiveEffect(EffectCommandType type, MusicalPosition position) const
 {
-const auto *command = FindIndexedEffect(effectIndex_, timeline_, type, position);
-return command ? DisplayFallback().Resolve(*command, timeline_.TryEffectValueAt(*command, position)) : fallback;
-}
-
-double ChartEditor::CurveValueAt(const EffectCommand &command, double progress) const
-{
-return DisplayFallback().Resolve(command, TryEvaluateInterpolation(command, progress));
-}
-
-std::string_view ChartEditor::AutomationError() const noexcept
-{
-return displayFallbackRevision_ == revision_ ? displayFallback_.Error() : std::string_view{};
-}
-
-AutomationFallback &ChartEditor::DisplayFallback() const
-{
-if (displayFallbackRevision_ != revision_)
-{
-    displayFallback_.Clear();
-    displayFallbackRevision_ = revision_;
-}
-return displayFallback_;
+return FindIndexedEffect(effectIndex_, timeline_, type, position);
 }
 
 std::optional<std::pair<RhythmTime, RhythmTime>> ChartEditor::NoteTimeRange() const

@@ -71,7 +71,7 @@ void EditorWorkspace::UpdateAnalysis()
 }
 void EditorWorkspace::ReportAutomationError()
 {
-    const auto error = Document().AutomationError();
+    const auto error = displayValues_.Error(Document());
     if (error.empty() || error == reportedAutomationError_)
         return;
     reportedAutomationError_ = error;

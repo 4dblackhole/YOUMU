@@ -66,6 +66,9 @@ class IEditorModeDrawing
     virtual EditorModeAreas Areas() const noexcept { return {}; }
     // The skin selection the common view was lent (the game client's); a mode resolves its skin images with it.
     [[nodiscard]] virtual const SkinSetSelection &Skin() const noexcept = 0;
+    // The workspace's memory of what effects were drawn (EditorDisplayValues): where a curve has no value, the view draws
+    // its last good one. A drawing function reads effect values through it, as the context it is lent is const.
+    [[nodiscard]] virtual EditorDisplayValues &DisplayValues() noexcept = 0;
     // Device pixels per local drawing unit, including the editor's layout scale.
     virtual float PixelScale() const noexcept { return 1; }
     virtual void Box(PhantomCore::Rect, PhantomCore::Color, float radius = 0) = 0;

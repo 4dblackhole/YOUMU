@@ -333,7 +333,7 @@ namespace tests
             RequireEdit(indexed.Replace(indexed.Pattern(), effects));
             auto copied = indexed;
             RequireEdit(indexed.Replace(indexed.Pattern(), {}));
-            Require(copied.EffectValueAt(EffectCommandType::NoteSpeed, {3, {}}) == .5,
+            Require(EffectValueOf(copied, EffectCommandType::NoteSpeed, {3, {}}) == .5,
                     "Copied event trees must own independent effect lookup pointers.");
         }
     }
@@ -465,5 +465,62 @@ namespace tests
         auto backup = pattern.sourcePath;
         backup += L".editor.bak";
         Require(!std::filesystem::exists(backup), "Successful save must clean its own backup.");
+    }
+
+    // The read-only views are made once after an edit, when read, so an edit and the read that follows cost O(notes).
+    // Edits are made as a drag makes them (a note moves), reading the views after each, on a chart far larger than any
+    // real one. The time of one edit is judged by how it grows with the chart, not by a fixed budget, so a slow or busy
+    // PC does not fail it: 8x the notes cost about 8x as much (linear; up to about 16x once the data leaves the CPU cache),
+    // far under 64x (quadratic).
+    double ChartEditMilliseconds(int noteCount, int edits, bool &keptInOrder)
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        for (int i = 0; i < noteCount; ++i)
+        {
+            PatternNote note{{i / 4, {i % 4, 4}}, 1};
+            note.sourceOrder = static_cast<std::size_t>(i);
+            pattern.notes.push_back(std::move(note));
+        }
+        auto editor = MakeEditor(pattern);
+        Require(editor.Notes().size() == static_cast<std::size_t>(noteCount) &&
+                    editor.Pattern().notes.size() == static_cast<std::size_t>(noteCount),
+                "A big chart shows all of its notes.");
+        using Clock = std::chrono::steady_clock;
+        const auto begin = Clock::now();
+        for (int i = 0; i < edits; ++i)
+        {
+            const std::size_t id = static_cast<std::size_t>((i * 37) % noteCount);
+            const auto found = editor.FindNote(id);
+            Require(found.has_value(), "A note of the big chart is found.");
+            PatternNote moved = found->head.note;
+            moved.position = {noteCount / 4 + 1 + i, {0, 1}};
+            RequireEdit(editor.UpdateNote(id, moved, {}));
+            Require(editor.Notes().size() == static_cast<std::size_t>(noteCount) &&
+                        editor.Pattern().notes.size() == static_cast<std::size_t>(noteCount),
+                    "An edit keeps the views whole.");
+        }
+        const std::chrono::duration<double, std::milli> spent = Clock::now() - begin;
+        const auto &notes = editor.Notes();
+        keptInOrder = true;
+        for (std::size_t i = 1; i < notes.size(); ++i)
+            keptInOrder = keptInOrder && notes[i - 1].timing <= notes[i].timing;
+        return spent.count() / edits;
+    }
+
+    void TestChartEditCost()
+    {
+        constexpr int SmallNotes = 2'500;
+        constexpr int LargeNotes = 20'000;
+        constexpr int Edits = 100;
+        constexpr double MaxGrowth = 32; // the chart is 8x bigger: linear is 8 to 16, quadratic is 64
+        bool smallInOrder = false, largeInOrder = false;
+        const double small = ChartEditMilliseconds(SmallNotes, Edits, smallInOrder);
+        const double large = ChartEditMilliseconds(LargeNotes, Edits, largeInOrder);
+        const double growth = large / small;
+        std::cout << "Chart edit cost: " << small << " ms per edit at " << SmallNotes << " notes, " << large
+                  << " ms at " << LargeNotes << " notes (x" << growth << ").\n";
+        Require(smallInOrder && largeInOrder, "After many edits the compiled notes stay in time order.");
+        Require(growth < MaxGrowth, "An edit of a chart 8x as big must cost far under 64x as much.");
     }
 } // namespace tests

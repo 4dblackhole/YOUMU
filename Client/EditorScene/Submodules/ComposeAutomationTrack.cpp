@@ -23,7 +23,7 @@ ComposeAutomationTrack BuildAutomationTrack(const IEditorDocument &document, Eff
     return track;
 }
 
-double TrackValueAt(const ComposeAutomationTrack &track, RhythmTime time, double fallback)
+double TrackValueAt(const ComposeAutomationTrack &track, EditorDisplayValues &values, RhythmTime time, double fallback)
 {
     double value = fallback;
     for (std::size_t i = 0; i < track.commands.size(); ++i)
@@ -35,7 +35,7 @@ double TrackValueAt(const ComposeAutomationTrack &track, RhythmTime time, double
         if (command.endPosition && time < end && end > begin)
         {
             const double progress = static_cast<double>((time - begin).count()) / static_cast<double>((end - begin).count());
-            value = track.document.CurveValueAt(command, std::clamp(progress, 0.0, 1.0));
+            value = values.CurveValueAt(track.document, command, std::clamp(progress, 0.0, 1.0));
         }
         else
             value = command.endPosition ? command.endValue : command.beginValue;

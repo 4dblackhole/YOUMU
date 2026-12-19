@@ -34,7 +34,11 @@ class EditorSurface final : public IEditorModeDrawing
 {
   public:
     // skin, fonts: the game client's, which outlive every Scene and the surfaces they own.
-    EditorSurface(const SkinSetSelection &skin, const UiFonts &fonts) noexcept : skin_(skin), texts_(fonts) {}
+    // displayValues: the workspace's, which outlives the surfaces its views own.
+    EditorSurface(const SkinSetSelection &skin, const UiFonts &fonts, EditorDisplayValues &displayValues) noexcept
+        : skin_(skin), texts_(fonts), displayValues_(displayValues)
+    {
+    }
     EditorSurface(const EditorSurface &) = delete;
     EditorSurface &operator=(const EditorSurface &) = delete;
 
@@ -68,6 +72,7 @@ class EditorSurface final : public IEditorModeDrawing
     // IEditorModeDrawing
     [[nodiscard]] EditorModeAreas Areas() const noexcept override { return areas_; }
     [[nodiscard]] const SkinSetSelection &Skin() const noexcept override { return *skin_; }
+    [[nodiscard]] EditorDisplayValues &DisplayValues() noexcept override { return displayValues_; }
     [[nodiscard]] float PixelScale() const noexcept override { return pixelScale_; }
     void Box(PhantomCore::Rect r, PhantomCore::Color color, float radius = 0) override;
     void Text(PhantomCore::Rect r, std::wstring text, float size = 20,
@@ -117,6 +122,7 @@ class EditorSurface final : public IEditorModeDrawing
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     EditorStage stage_; // On the node given to Attach.
     EditorTextCache texts_;
+    EditorDisplayValues &displayValues_; // The workspace's (see the constructor).
     EditorModeAreas areas_;
     PhantomCore::Size space_{};
     float pixelScale_{1};

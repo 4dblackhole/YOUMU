@@ -2942,7 +2942,9 @@ int main(int argc, char** argv)
             cancelled.Analysis().Stop();
             Check(!cancelled.Analysis().Running(), "Stopped worker must detach its editor immediately");
         }
-        EditorWorkspace state(skin, launch);
+        // On the heap: main's stack is near its limit (the workspace owns the display values).
+        const auto stateOwner = std::make_unique<EditorWorkspace>(skin, launch);
+        EditorWorkspace &state = *stateOwner;
         state.Initialize();
         state.InitializeAnalysis(analysisWorker);
         Check(state.MusicMetadataPath() == song.metadataPath.lexically_normal() &&
