@@ -114,7 +114,7 @@ event, 이전/다음 상태, 판정 등급, hit index, tick index다.
 
 YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자동화. 문법은 [YME](../../Formats/Yme.md)가 기준이다.
 
-- `PlaySession::EvaluateAutomation`이 값을 평가하고 `GameplayAudioRouter`가 엔진 bus/effect에 원래 명령 순서대로 적용한다.
+- `AutomationPlayback::Evaluate`가 값을 평가하고 `GameplayAudioRouter`가 엔진 bus/effect에 원래 명령 순서대로 적용한다.
 - Reverb/필터는 첫 자동화부터 켜진다.
 - `#Volume`의 대상은 HitSound/TickSound/UserInputFeedback이다. 음악과 UI 볼륨은 바꿀 수 없다.
 - 플레이어 음량(옵션 패널의 Master·Music·Effects)이 bus의 기본 크기다. `Music` bus는 음악 음량, 나머지는 효과음 음량을 쓰고

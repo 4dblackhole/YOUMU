@@ -130,6 +130,8 @@ enum class NoteAccuracyKind : std::uint8_t
     Ticks,
     Hold,
 };
+// Tables indexed by the kind have this many entries, in the order above.
+inline constexpr std::size_t NoteAccuracyKindCount = static_cast<std::size_t>(NoteAccuracyKind::Hold) + 1;
 
 struct NoteAccuracyTarget
 {

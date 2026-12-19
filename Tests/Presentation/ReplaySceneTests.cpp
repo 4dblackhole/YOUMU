@@ -342,21 +342,15 @@ namespace
 
         void Run()
         {
-            switch (step_) // style-allow(enum-switch): the test's own script.
-            {
-            case Step::ToTheEnd: return PlayToTheEnd();
-            case Step::StopAndJump: return StopAndJump();
-            case Step::BackAtOnce: return BackAtOnce();
-            case Step::Repeats: return Repeat();
-            case Step::ChangedChart: return ChangeChart();
-            case Step::MissingMusic: return LoseMusic();
-            case Step::AutoPlayLeft: return LeaveAutoPlay();
-            case Step::AutoPlayToEnd: return FinishAutoPlay();
-            case Step::AutoPlayRepeats: return RepeatAutoPlay();
-            case Step::OwnPlay: return PlayByHand();
-            case Step::StoppedLoads: return StopLoads();
-            case Step::Done: return;
-            }
+            // In Step order, up to Done.
+            using Run = void (ReplayClient::*)();
+            static constexpr std::array<Run, static_cast<std::size_t>(Step::Done)> steps{
+                &ReplayClient::PlayToTheEnd,   &ReplayClient::StopAndJump,    &ReplayClient::BackAtOnce,
+                &ReplayClient::Repeat,         &ReplayClient::ChangeChart,    &ReplayClient::LoseMusic,
+                &ReplayClient::LeaveAutoPlay,  &ReplayClient::FinishAutoPlay, &ReplayClient::RepeatAutoPlay,
+                &ReplayClient::PlayByHand,     &ReplayClient::StopLoads};
+            if (step_ != Step::Done)
+                (this->*steps[static_cast<std::size_t>(step_)])();
         }
 
         void PlayToTheEnd()

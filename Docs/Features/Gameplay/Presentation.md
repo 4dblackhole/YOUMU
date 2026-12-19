@@ -226,7 +226,7 @@ HP 게이지([UI-02](../../Design/Decisions.md#ui-02-ui-리디자인)):
 - HP가 클리어 기준(`HpGaugeState::clearPercent`, 기본 60%) 이상이면 `FillClear`, 미만이면 `FillLow`. `ClearMarker`는 그 기준 자리에 둔다.
 - 일시정지 메뉴나 Rewind로 그 시도의 HP가 꺼지면 자물쇠(`Lock`)를 보이고 채움은 멈춘다.
 
-Highlight(YME `#Highlight`, `PlaySession::IsHighlightActive`):
+Highlight(YME `#Highlight`, `AutomationPlayback::IsHighlightActive`):
 
 - 판정원을 금빛으로 덧그리고 뒤에 호박색 빛, 바깥에 금빛 고리 한 겹을 둔다. 빛의 불투명도와 고리 크기는 박(4분음표)마다
   커졌다 줄어든다.

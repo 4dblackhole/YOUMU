@@ -57,7 +57,7 @@ void GameplaySessionController::MoveClock(const UpdateContext &context, const Rh
     const auto clock = context.audio.CaptureClockSnapshot();
     timer_.Seek(target, clock.performanceCounterTicks);
     time_ = target;
-    audio_.ApplyAutomation(session_->EvaluateAutomation(target));
+    audio_.ApplyAutomation(automation_->Evaluate(target));
     feedback_.push_back(GameplayVisualReset{}); // Invalidate visuals only; Resume keeps domain state.
     completedElapsedSeconds_ = 0;
     playbackStart_.reset();

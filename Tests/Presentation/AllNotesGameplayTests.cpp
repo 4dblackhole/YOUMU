@@ -88,6 +88,7 @@ namespace
                 : "Unknown - All Notes Verification/angeldream [all notes test].ymp"));
             Require(loaded.Succeeded(), "All-notes gameplay chart must load.");
             session_ = std::move(loaded.session);
+            automation_.emplace(*session_);
             Require(!effects_ || session_->Gear().Lanes().front().Notes().size() == 15,
                     "Effects replay must load the effect fixture, not the all-notes fixture.");
             std::cout << (effects_ ? "Replay fixture: YME effects\n" : "Replay fixture: all notes\n");
@@ -156,7 +157,7 @@ namespace
                 [](const NoteEvent &event) { return event.inputAction.has_value(); });
             sawInput_ = sawInput_ || keyPressed;
             presenter_.ApplyFeedback({.keyPressed = keyPressed, .result = result});
-            presenter_.UpdatePresentation(time);
+            presenter_.UpdatePresentation(time, *automation_);
             const auto *progressSprite = ProgressFill(visuals_.FindCanvas(1)->Root())
                                              .GetComponent<SpriteVisualComponent>();
             if (!progressSprite)
@@ -165,7 +166,7 @@ namespace
             Require(progress >= 0 && progress <= 1, "Rendered progress must remain within the track.");
             sawPartialProgress_ = sawPartialProgress_ || (progress > 0 && progress < 1);
             audio_.PlayNow(result.audioCues);
-            audio_.ApplyAutomation(session_->EvaluateAutomation(time));
+            audio_.ApplyAutomation(automation_->Evaluate(time));
             audio_.Update();
             playback_.Update();
             Require(audio_.LastError().empty(), "Real hit/tick/pop playback must have no audio error.");
@@ -195,12 +196,12 @@ namespace
                               << " accuracy=" << result_->Summary().accuracy.Percent() << std::endl;
                     return true;
                 }
-                presenter_.UpdatePresentation(time + RhythmDuration{1'000'000});
+                presenter_.UpdatePresentation(time + RhythmDuration{1'000'000}, *automation_);
                 Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) == 0,
                         "Expired note subtrees must not accumulate during play.");
                 session_->Reset();
                 presenter_.ApplyFeedback(GameplayVisualReset{});
-                presenter_.UpdatePresentation(session_->Gear().Lanes().front().Notes().front().Timing());
+                presenter_.UpdatePresentation(session_->Gear().Lanes().front().Notes().front().Timing(), *automation_);
                 Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) > 0,
                         "Reset/backward presentation must recreate visible notes from cached images.");
                 verified_ = true;
@@ -266,6 +267,7 @@ namespace
         TextCatalog texts_{assets_};
         SkinSetSelection skin_{assets_};
         std::unique_ptr<PlaySession> session_;
+        std::optional<AutomationPlayback> automation_; // Borrows session_.
         std::unique_ptr<tests::AllNotesReplay> replay_;
         GameplayPresenter presenter_;
         GameplayAudioRouter audio_;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
@@ -20,7 +21,8 @@ class GameplayHighlightView final
                     PhantomCore::ImageHandle circleImage);
     // Lane-local size; the glow is clipped to the lane so it never spills over the input panel.
     void SetLaneLayout(float laneWidth, float laneLength, float judgementLocalY);
-    void Update(const PlaySession &session, RhythmTime time);
+    // automation: lent for this call.
+    void Update(const PlaySession &session, AutomationPlayback &automation, RhythmTime time);
     // Restarts from the state at the next update without fading (Retry, seeks).
     void Reset() noexcept;
     void Shutdown() noexcept;

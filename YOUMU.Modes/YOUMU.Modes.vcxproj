@@ -22,8 +22,10 @@
     <ClInclude Include="Taiko\Submodules\TaikoNoteOptions.h" />
     <ClInclude Include="Mode\PlayGameMode.h" />
     <ClInclude Include="Mode\Submodules\NoteVisualKind.h" />
+    <ClCompile Include="Mode\Submodules\AutomationPlayback.cpp" />
     <ClCompile Include="Mode\Submodules\PlaySession.cpp" />
     <ClCompile Include="Mode\Submodules\PlaySessionSeeking.cpp" />
+    <ClInclude Include="Mode\Submodules\AutomationPlayback.h" />
     <ClInclude Include="Mode\Submodules\PlaySession.h" />
     <ClInclude Include="Mode\Submodules\PlaySessionTypes.h" />
     <ClInclude Include="Taiko\Submodules\TaikoBuildSupport.h" />

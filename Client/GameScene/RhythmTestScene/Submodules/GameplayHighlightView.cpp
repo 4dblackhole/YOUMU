@@ -49,11 +49,11 @@ void GameplayHighlightView::SetLaneLayout(const float laneWidth, const float lan
                       glowSize_.width, glowSize_.height});
 }
 
-void GameplayHighlightView::Update(const PlaySession &session, const RhythmTime time)
+void GameplayHighlightView::Update(const PlaySession &session, AutomationPlayback &automation, const RhythmTime time)
 {
     if (clip_ == nullptr)
         return;
-    const float target = session.IsHighlightActive(time) ? 1.0F : 0.0F;
+    const float target = automation.IsHighlightActive(time) ? 1.0F : 0.0F;
     // Song time drives the fade, so a pause holds it and a seek backwards lands on the new state.
     const bool continuous = lastTime_.has_value() && time >= *lastTime_;
     if (!continuous)

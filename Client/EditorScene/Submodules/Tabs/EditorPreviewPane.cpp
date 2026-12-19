@@ -106,7 +106,8 @@ void EditorPreviewPane::Update(const IEditorContext &state, const std::string_vi
     if (jumped)
         gear_.Reset();
     gear_.AdvanceEffects(deltaSeconds);
-    gear_.Update(time);
+    if (AutomationPlayback *const automation = play_.Automation())
+        gear_.Update(time, *automation);
     gear_.UpdateInput(play_.Keys(), deltaSeconds);
 }
 

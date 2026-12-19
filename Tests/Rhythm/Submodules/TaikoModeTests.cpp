@@ -1,5 +1,6 @@
 #include "TestSupport.h"
 #include "Model/Submodules/LongNotePairing.h"
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
@@ -742,15 +743,16 @@ Mode: Taiko
                                          {ramp, RhythmTime{100'000}, RhythmDuration{100'000}},
                                          {other, RhythmTime{100'000}, {}}}),
                     "Effects without a Whole scroll track always compile.");
-            const auto &values = session.EvaluateAutomation(RhythmTime{150'000});
+            AutomationPlayback automation(session);
+            const auto &values = automation.Evaluate(RhythmTime{150'000});
             Require(values.size() == 2 && std::abs(values[0].value - .75) < 1e-9 &&
                     std::abs(values[1].value - .8) < 1e-9,
                     "Automation must select the latest command per target, interpolate and reuse same-time results.");
-            Require(session.EvaluateAutomation(RhythmTime{150'000}).data() == values.data(),
+            Require(automation.Evaluate(RhythmTime{150'000}).data() == values.data(),
                     "Automation must select the latest command per target, interpolate and reuse same-time results.");
-            Require(session.EvaluateAutomation(RhythmTime{50'000}).size() == 1 &&
-                        session.EvaluateAutomation(RhythmTime{50'000})[0].value == .25 &&
-                        session.EvaluateAutomation(RhythmTime{-1}).empty(),
+            Require(automation.Evaluate(RhythmTime{50'000}).size() == 1 &&
+                        automation.Evaluate(RhythmTime{50'000})[0].value == .25 &&
+                        automation.Evaluate(RhythmTime{-1}).empty(),
                     "Automation lookup must remain correct after backward seeks and before the first command.");
         }
         Require(TaikoInputBindings.size() == 4,
