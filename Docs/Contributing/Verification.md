@@ -164,7 +164,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
   | 규칙 | `style-config.json` | 받는 `style-allow` |
   | --- | --- | --- |
   | `enum-switch` | `allow-reasons` | 이유가 `small`·`simple`·`closed`로 시작([구조](../Design/Principles.md#구조)) |
-  | `mutable` | `allow-reasons` | 이유가 `counter`(감시용 카운터)로 시작 |
+  | `mutable` | `allow-reasons` | 이유가 `counter`(감시용 카운터)나 `lazy`(dirty 플래그로 무효화하고 `const` get에서 다시 계산하는 캐시)로 시작 |
   | `global-mutable` | `allow-only` | 감시 모듈 파일 안. YOUMU `YOUMU.Diagnostics/`와 테스트의 할당 횟수 hook(`Tests/Presentation/EditorFoundationTests.cpp`, `Tests`는 지금 검사 범위 밖), 엔진 `CrashDump.cpp`·`ThrownExceptionWatch.cpp`·`BackgroundWork.cpp` |
 
 ```powershell
