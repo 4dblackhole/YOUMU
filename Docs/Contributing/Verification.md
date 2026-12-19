@@ -165,7 +165,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
   | --- | --- | --- |
   | `enum-switch` | `allow-reasons` | 이유가 `small`·`simple`·`closed`로 시작([구조](../Design/Principles.md#구조)) |
   | `mutable` | `allow-reasons` | 이유가 `counter`(감시용 카운터)로 시작 |
-  | `global-mutable` | `allow-only` | 감시 모듈 파일 안. YOUMU `YOUMU.Diagnostics/`, 엔진 `CrashDump.cpp`·`ThrownExceptionWatch.cpp`·`BackgroundWork.cpp` |
+  | `global-mutable` | `allow-only` | 감시 모듈 파일 안. YOUMU `YOUMU.Diagnostics/`와 테스트의 할당 횟수 hook(`Tests/Presentation/EditorFoundationTests.cpp`, `Tests`는 지금 검사 범위 밖), 엔진 `CrashDump.cpp`·`ThrownExceptionWatch.cpp`·`BackgroundWork.cpp` |
 
 ```powershell
 python Scripts/Verify/check_style.py --changed [기준]  # PR 전: 기준(기본 origin/main)과 다른 파일과 새 파일만

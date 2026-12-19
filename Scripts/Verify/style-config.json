@@ -4,5 +4,5 @@
  "strict": ["raw-pointer-member"],
  "allow": [],
  "allow-reasons": {"enum-switch": ["small", "simple", "closed"], "mutable": ["counter"]},
- "allow-only": {"global-mutable": ["YOUMU.Diagnostics/*"]}
+ "allow-only": {"global-mutable": ["YOUMU.Diagnostics/*", "Tests/Presentation/EditorFoundationTests.cpp"]}
 }
