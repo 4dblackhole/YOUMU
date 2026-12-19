@@ -12,14 +12,15 @@
 
 // The selected skin set and its image table. The game client (YOUMUGame) owns one as a value member and lends it
 // to the Scenes and views it creates, which never outlive it; Options changes it through Select.
-// The tables are read from disk when the set is made (the Default Skin's), initialized or changed by Select (the
-// named set's), never while a frame asks for an image: Image and DefaultImageFor only read them.
+// The tables are lazy caches: Initialize and Select only drop the current set's table, and the first Image,
+// StateImage or DefaultImageFor after that reads it from disk once. The Default Skin's own table is read at its first
+// use and kept.
 class SkinSetSelection final
 {
   public:
     // Borrows the built-in assets for the user skin folder and the Default Skin fallback. Their owner (wWinMain for
     // the game, the test itself in tests) is declared before this selection's owner, so they outlive it.
-    explicit SkinSetSelection(const BuiltInAssets &assets);
+    explicit SkinSetSelection(const BuiltInAssets &assets) noexcept : assets_(assets) {}
     SkinSetSelection(const SkinSetSelection &) = delete;
     SkinSetSelection &operator=(const SkinSetSelection &) = delete;
 
@@ -39,18 +40,27 @@ class SkinSetSelection final
     // made for the Default Skin's key image; the caller then shows key's own image.
     [[nodiscard]] std::filesystem::path StateImage(std::string_view scene, std::string_view key,
                                                    std::string_view state) const;
+    // How many image tables were read from disk so far (tests count the lazy reads).
+    [[nodiscard]] std::uint64_t TableReads() const noexcept { return tableReads_; }
 
   private:
     [[nodiscard]] std::filesystem::path SkinsRoot() const;
     [[nodiscard]] std::filesystem::path DefaultsRoot() const;
     // The image table of the named set over the Default Skin.
     [[nodiscard]] SkinImages LoadImages(const std::wstring &name) const;
+    // The current set's table and the Default Skin's, each read on first use.
+    [[nodiscard]] const SkinImages &Current() const;
+    [[nodiscard]] const SkinImages &Defaults() const;
 
     const BuiltInAssets &assets_;
     std::wstring currentName_{L"Default Skin"};
     std::uint64_t revision_{};
-    SkinImages defaultImages_; // The Default Skin's own table, the fallback of every set.
-    SkinImages images_;        // The current set's.
+    // style-allow(mutable): lazy, dropped by Initialize and Select, read on the first const Image after that.
+    mutable std::optional<SkinImages> images_;
+    // style-allow(mutable): lazy, the Default Skin's own table, read on the first const DefaultImageFor.
+    mutable std::optional<SkinImages> defaultImages_;
+    // style-allow(mutable): counter, the table reads TableReads reports.
+    mutable std::uint64_t tableReads_{};
 
   public:
     // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
