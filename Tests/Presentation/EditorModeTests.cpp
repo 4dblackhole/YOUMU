@@ -193,6 +193,8 @@ namespace
         std::vector<std::pair<Rect, Color>> boxes;
         std::vector<bool> selectedButtons;
         float deviceScale{1};
+        EditorDisplayValues displayValues;
+        EditorDisplayValues &DisplayValues() noexcept override { return displayValues; }
         float PixelScale() const noexcept override { return deviceScale; }
         // The note panel is open (an empty body: these checks look at what is drawn, not where).
         EditorModeAreas areas = [] {
@@ -476,17 +478,9 @@ namespace
         {
             return score.Dirty();
         }
-        double EffectValueAt(EffectCommandType type, MusicalPosition position, double fallback) const override
+        const EffectCommand *ActiveEffect(EffectCommandType type, MusicalPosition position) const override
         {
-            return score.EffectValueAt(type, position, fallback);
-        }
-        double CurveValueAt(const EffectCommand &command, double progress) const override
-        {
-            return score.CurveValueAt(command, progress);
-        }
-        std::string_view AutomationError() const noexcept override
-        {
-            return score.AutomationError();
+            return score.ActiveEffect(type, position);
         }
         void NotesInMeasures(std::int64_t begin, std::int64_t end,
                              std::vector<const CompiledPatternNote *> &notes) const override
@@ -2338,9 +2332,10 @@ Singular: 1/(u-0.1)^2
             const auto document = MakeEditor(pattern, effects);
             const auto track = BuildAutomationTrack(document, EffectCommandType::BusVolume, "HitSound", false);
             const double good = 1 / ((.05 - .1) * (.05 - .1));
-            Check(TrackValueAt(track, RhythmTime{200'000}, 1) == .5 &&
-                      std::abs(TrackValueAt(track, RhythmTime{100'000}, 1) - good) < 1e-6 &&
-                      std::abs(TrackValueAt(track, RhythmTime{200'000}, 1) - good) < 1e-6,
+            EditorDisplayValues display;
+            Check(TrackValueAt(track, display, RhythmTime{200'000}, 1) == .5 &&
+                      std::abs(TrackValueAt(track, display, RhythmTime{100'000}, 1) - good) < 1e-6 &&
+                      std::abs(TrackValueAt(track, display, RhythmTime{200'000}, 1) - good) < 1e-6,
                   "A lane must draw a failing curve at its last good value, else its From value, without throwing.");
         }
         const BuiltInAssets assets = InstallTestAssets();
