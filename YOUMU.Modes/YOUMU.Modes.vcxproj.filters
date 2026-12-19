@@ -40,8 +40,10 @@
     <ClInclude Include="Mode\Submodules\SessionHpGauge.h"><Filter>Mode\Submodules</Filter></ClInclude>
     <ClCompile Include="Mode\Submodules\SessionHpGauge.cpp"><Filter>Mode\Submodules</Filter></ClCompile>
     <ClInclude Include="Mode\Submodules\NoteVisualKind.h"><Filter>Mode\Submodules</Filter></ClInclude>
+    <ClCompile Include="Mode\Submodules\AutomationPlayback.cpp"><Filter>Mode\Submodules</Filter></ClCompile>
     <ClCompile Include="Mode\Submodules\PlaySession.cpp"><Filter>Mode\Submodules</Filter></ClCompile>
     <ClCompile Include="Mode\Submodules\PlaySessionSeeking.cpp"><Filter>Mode\Submodules</Filter></ClCompile>
+    <ClInclude Include="Mode\Submodules\AutomationPlayback.h"><Filter>Mode\Submodules</Filter></ClInclude>
     <ClInclude Include="Mode\Submodules\PlaySession.h"><Filter>Mode\Submodules</Filter></ClInclude>
     <ClInclude Include="Mode\Submodules\PlaySessionTypes.h"><Filter>Mode\Submodules</Filter></ClInclude>
     <ClInclude Include="Taiko\Submodules\TaikoBuildSupport.h"><Filter>Taiko\Submodules</Filter></ClInclude>

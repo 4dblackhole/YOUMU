@@ -21,6 +21,7 @@
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Utf8/Utf8.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -538,28 +539,39 @@ float RhythmTestScene::LoadingFraction() const
 }
 RhythmTestScene::ScreenErrorParts RhythmTestScene::CurrentScreenError() const
 {
+    // In GameplayErrorSource order.
+    using Line = ScreenErrorParts (RhythmTestScene::*)() const;
+    static constexpr std::array<Line, GameplayErrorSourceCount> lines{
+        &RhythmTestScene::WarningLine, &RhythmTestScene::ChartErrorLine, &RhythmTestScene::EffectErrorLine,
+        &RhythmTestScene::AudioErrorLine};
+    return (this->*lines[static_cast<std::size_t>(controller_.ErrorSource())])();
+}
+RhythmTestScene::ScreenErrorParts RhythmTestScene::WarningLine() const
+{
     const auto &text = Gameplay(*texts_);
-    switch (controller_.ErrorSource()) // style-allow(enum-switch): the one place that maps an error source to its line.
-    {
-    case GameplayErrorSource::Chart:
-        return {text.errorChart, controller_.ChartError()->location, controller_.ErrorMessage()};
-    case GameplayErrorSource::Effect:
-        return {text.errorEffect, controller_.Session().AutomationErrorLocation(),
-                controller_.Session().AutomationErrorCause()};
-    case GameplayErrorSource::Audio:
-        return {text.errorAudio, {}, controller_.ErrorMessage()};
-    default:
-        // Music that did not load is like no music: the attempt plays on silent and the line says why.
-        if (controller_.MusicWarning())
-            return {text.errorMusic, {}, *controller_.MusicWarning()};
-        // The chart's BG is optional: without it the screen keeps its plain colour and says why.
-        if (presentationReady_ && background_.Warning())
-            return {text.errorBackground, {}, *background_.Warning(), true};
-        // A skin image that did not decode was replaced; the play goes on and the line says which one.
-        if (view_.SkinWarning())
-            return {text.errorSkin, {}, *view_.SkinWarning()};
-        return {};
-    }
+    // Music that did not load is like no music: the attempt plays on silent and the line says why.
+    if (controller_.MusicWarning())
+        return {text.errorMusic, {}, *controller_.MusicWarning()};
+    // The chart's BG is optional: without it the screen keeps its plain colour and says why.
+    if (presentationReady_ && background_.Warning())
+        return {text.errorBackground, {}, *background_.Warning(), true};
+    // A skin image that did not decode was replaced; the play goes on and the line says which one.
+    if (view_.SkinWarning())
+        return {text.errorSkin, {}, *view_.SkinWarning()};
+    return {};
+}
+RhythmTestScene::ScreenErrorParts RhythmTestScene::ChartErrorLine() const
+{
+    return {Gameplay(*texts_).errorChart, controller_.ChartError()->location, controller_.ErrorMessage()};
+}
+RhythmTestScene::ScreenErrorParts RhythmTestScene::EffectErrorLine() const
+{
+    return {Gameplay(*texts_).errorEffect, controller_.Automation().ErrorLocation(),
+            controller_.Automation().ErrorCause()};
+}
+RhythmTestScene::ScreenErrorParts RhythmTestScene::AudioErrorLine() const
+{
+    return {Gameplay(*texts_).errorAudio, {}, controller_.ErrorMessage()};
 }
 ScreenErrorText RhythmTestScene::WidenScreenError(const ScreenErrorParts &parts) const
 {
@@ -645,7 +657,7 @@ void RhythmTestScene::Render(const RenderContext &)
             const auto hp = hpGauges_.front()->State();
             view_.UpdateHp({hp.percent, hp.clearPercent, controller_.HpDisabled()});
         }
-        view_.UpdatePresentation(time);
+        view_.UpdatePresentation(time, controller_.Automation());
     }
 }
 WindowResolution RhythmTestScene::Window() const noexcept

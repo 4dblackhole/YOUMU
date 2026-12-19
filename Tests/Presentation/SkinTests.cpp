@@ -244,8 +244,16 @@ namespace
         SkinSetSelection selection{assets};
         selection.Initialize(L"Test Skin");
         Check(selection.CurrentName() == L"Test Skin", "The isolated custom skin must be selected.");
+        // The tables are lazy: making and initializing the selection reads none, the first image reads the set's table
+        // once, and the Default Skin's table is read once at the first fallback lookup.
+        Check(selection.TableReads() == 0, "Making and initializing the selection reads no image table.");
         Check(InGame(selection, "note") == skin / "Play/custom.png",
               "Gameplay and editor must use the manifest's shared image mapping.");
+        Check(selection.TableReads() == 1, "The first image reads the set's table once.");
+        static_cast<void>(selection.Image("InGame", "Skip"));
+        static_cast<void>(selection.DefaultImageFor(skin / "Play/custom.png"));
+        static_cast<void>(selection.DefaultImageFor(skin / "Play/custom.png"));
+        Check(selection.TableReads() == 2, "Later images read nothing; the Default Skin's table is read once.");
         // A state image counts only from the skin that drew the key: this skin's own Skip has no Hovered of its own, so
         // the Default Skin's (made for its own Skip) is not borrowed, while the skin's own Menu.Button.Hovered and the
         // Default Skin's selected pause names (with their default names) are used.
@@ -372,6 +380,7 @@ namespace
             error = selection.Select(L"Test Skin").value_or(std::string{});
             Check(error.empty() && selection.Revision() == revision, "Selecting the set in use keeps its revision.");
             Check(selection.Image("InGame", "note") == fallback, "Selecting the set in use keeps its table.");
+            const auto readsBefore = selection.TableReads();
             const auto started = std::chrono::steady_clock::now();
             for (int round = 0; round < 200; ++round)
             {
@@ -379,8 +388,13 @@ namespace
                 const auto counted = selection.Revision();
                 error = selection.Select(toDefault ? L"Default Skin" : L"Test Skin").value_or(std::string{});
                 Check(error.empty() && selection.Revision() == counted + 1, "Each switch counts one revision.");
+                const auto readsAtSelect = selection.TableReads();
+                Check(readsAtSelect == readsBefore + static_cast<std::uint64_t>(round), "Select reads no table.");
                 Check(selection.Image("InGame", "note") == (toDefault ? fallback : edited),
                       "Each switch takes the selected set's table.");
+                static_cast<void>(selection.StateImage("Logo", "Menu.Button", "Hovered"));
+                static_cast<void>(selection.DefaultImageFor(defaults / "InGame/note.png"));
+                Check(selection.TableReads() == readsAtSelect + 1, "The first read after Select reads the table once.");
             }
             const double ms =
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();

@@ -2,6 +2,7 @@
 #include "GameFlow/Submodules/KeyboardInputSource.h"
 #include "Records/LocalOffsetStore.h"
 #include <algorithm>
+#include <array>
 #include <utility>
 using namespace PhantomCore;
 
@@ -41,7 +42,9 @@ void GameplaySessionController::UseSession(GameplaySessionFactory::Result opened
         chartError_ = ChartOpenError{{}, "A chart with no playable notes cannot be played."};
         return;
     }
+    automation_.reset();
     session_ = std::move(session);
+    automation_.emplace(*session_);
     playbackRate_ = session_->Options().accelerate;
     firstNoteTime_.reset();
     for (const Lane &lane : session_->Gear().Lanes())
@@ -101,22 +104,13 @@ void GameplaySessionController::Update(const UpdateContext &context)
         return;
     }
     const auto previousState = state_;
-    // A closed lifecycle: the helpers below change state_ in the middle of their work (restart, ESC, a Debug
-    // freeze, a resume that starts at once) and re-read it right away, so they stay controller members.
-    switch (state_) // style-allow(enum-switch): a closed lifecycle that moves between states mid-call, not a kind that picks behavior.
-    {
-    case PlayState::Loading:
-        UpdateLoading(context);
-        break;
-    case PlayState::Gameplay:
-        UpdateGameplay(context);
-        break;
-    case PlayState::Pause:
-        UpdatePause(context);
-        break;
-    case PlayState::Ending:
-        break;
-    }
+    // In PlayState order. A closed lifecycle: the helpers below change state_ in the middle of their work (restart,
+    // ESC, a Debug freeze, a resume that starts at once) and re-read it right away, so they stay controller members.
+    using StateUpdate = void (GameplaySessionController::*)(const UpdateContext &);
+    static constexpr std::array<StateUpdate, PlayStateCount> updates{
+        &GameplaySessionController::UpdateLoading, &GameplaySessionController::UpdateGameplay,
+        &GameplaySessionController::UpdatePause, &GameplaySessionController::UpdateEnding};
+    (this->*updates[static_cast<std::size_t>(state_)])(context);
     // Keep events timestamped after the scheduled start even when this is the
     // update that finishes Loading/Pause. Earlier preparation input is ignored.
     if (previousState != PlayState::Gameplay && state_ == PlayState::Gameplay)
@@ -151,7 +145,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
         launchRequest_.timingProbe->OnGameplayClock(clock, time_);
     // At an exit the held keys are the ones before ESC, so later releases cannot fail a Buzz tick at the exit time.
     JudgeInput(input, judged, end, time_);
-    audio_.ApplyAutomation(session_->EvaluateAutomation(time_));
+    audio_.ApplyAutomation(automation_->Evaluate(time_));
     if (!exitTicks && timer_.CurrentState() == RhythmTimer::State::Running)
         audio_.ScheduleMetronome(session_->metronomeBeats, time_, playbackRate_, timer_);
     if (exitTicks)
@@ -192,15 +186,15 @@ std::string_view GameplaySessionController::ErrorMessage() const noexcept
 {
     if (chartError_)
         return chartError_->cause;
-    if (session_ && !session_->AutomationError().empty())
-        return session_->AutomationError();
+    if (automation_ && !automation_->Error().empty())
+        return automation_->Error();
     return audio_.Error();
 }
 GameplayErrorSource GameplaySessionController::ErrorSource() const noexcept
 {
     if (chartError_)
         return GameplayErrorSource::Chart;
-    if (session_ && !session_->AutomationError().empty())
+    if (automation_ && !automation_->Error().empty())
         return GameplayErrorSource::Effect;
     return audio_.Error().empty() ? GameplayErrorSource::None : GameplayErrorSource::Audio;
 }
@@ -213,6 +207,7 @@ void GameplaySessionController::Shutdown() noexcept
     playbackStart_.reset();
     playbackRequested_ = false;
     audio_.Shutdown();
+    automation_.reset();
     session_.reset();
     sessionInitialized_ = false;
     feedback_.clear();

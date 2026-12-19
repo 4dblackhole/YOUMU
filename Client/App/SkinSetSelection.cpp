@@ -4,13 +4,6 @@
 #include <algorithm>
 #include <utility>
 
-// The Default Skin's table is read once here; the current set starts as it and is read from disk only when
-// Initialize or Select names a set (so a game that initializes with its saved set reads that set once).
-SkinSetSelection::SkinSetSelection(const BuiltInAssets &assets)
-    : assets_(assets), defaultImages_(LoadSkinImages(DefaultsRoot(), DefaultsRoot())), images_(defaultImages_)
-{
-}
-
 std::filesystem::path SkinSetSelection::SkinsRoot() const
 {
     return assets_.UserAssetRoot() / L"Skins";
@@ -23,10 +16,28 @@ std::filesystem::path SkinSetSelection::DefaultsRoot() const
 
 SkinImages SkinSetSelection::LoadImages(const std::wstring &name) const
 {
+    ++tableReads_;
     auto images = LoadSkinImages(SkinsRoot() / name, DefaultsRoot());
     for (const auto &diagnostic : images.diagnostics)
         OutputDebugStringA((diagnostic + "\n").c_str());
     return images;
+}
+
+const SkinImages &SkinSetSelection::Current() const
+{
+    if (!images_)
+        images_ = LoadImages(currentName_);
+    return *images_;
+}
+
+const SkinImages &SkinSetSelection::Defaults() const
+{
+    if (!defaultImages_)
+    {
+        ++tableReads_;
+        defaultImages_ = LoadSkinImages(DefaultsRoot(), DefaultsRoot());
+    }
+    return *defaultImages_;
 }
 
 std::vector<std::wstring> SkinSetSelection::AvailableNames() const
@@ -56,7 +67,7 @@ void SkinSetSelection::Initialize(const std::wstring &savedName)
     currentName_ = std::ranges::find(names, savedName) != names.end()
         ? savedName : L"Default Skin";
     ++revision_;
-    images_ = LoadImages(currentName_);
+    images_.reset();
 }
 
 const std::wstring &SkinSetSelection::CurrentName() const noexcept { return currentName_; }
@@ -71,7 +82,7 @@ std::optional<std::string> SkinSetSelection::Select(const std::wstring &name)
     {
         currentName_ = name;
         ++revision_;
-        images_ = LoadImages(currentName_);
+        images_.reset();
     }
     return std::nullopt;
 }
@@ -83,11 +94,13 @@ std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &rel
 
 std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::path &image) const
 {
-    const auto key = std::ranges::find_if(images_.paths, [&image](const auto &entry) { return entry.second == image; });
-    if (key == images_.paths.end())
+    const SkinImages &images = Current();
+    const auto key = std::ranges::find_if(images.paths, [&image](const auto &entry) { return entry.second == image; });
+    if (key == images.paths.end())
         return {};
-    const auto fallback = defaultImages_.paths.find(key->first);
-    if (fallback == defaultImages_.paths.end() || fallback->second == image)
+    const SkinImages &defaults = Defaults();
+    const auto fallback = defaults.paths.find(key->first);
+    if (fallback == defaults.paths.end() || fallback->second == image)
         return {};
     return fallback->second;
 }
@@ -111,6 +124,7 @@ std::filesystem::path SkinSetSelection::StateImage(const std::string_view scene,
 
 std::filesystem::path SkinSetSelection::Image(std::string_view scene, std::string_view key) const
 {
-    const auto found = images_.paths.find(SkinImageKey(scene, key));
-    return found == images_.paths.end() ? std::filesystem::path{} : found->second;
+    const SkinImages &images = Current();
+    const auto found = images.paths.find(SkinImageKey(scene, key));
+    return found == images.paths.end() ? std::filesystem::path{} : found->second;
 }

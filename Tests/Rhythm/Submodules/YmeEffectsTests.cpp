@@ -5,6 +5,8 @@
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
 #include "ContractCases.h"
+#include "Mode/Replay/ReplayPlayback.h"
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestSupport.h"
@@ -123,12 +125,13 @@ Ramp: From+(To-From)*u
                                                                     {0, {1, 2}})) -
                          (.2 + .6 * u)) < 1e-12,
             "Separate speed and authored interpolation must evaluate actual elapsed microseconds, not beat ratios.");
-        const auto &values = loaded.session->EvaluateAutomation(RhythmTime{1'475'000});
+        AutomationPlayback automation(*loaded.session);
+        const auto &values = automation.Evaluate(RhythmTime{1'475'000});
         const auto volume = std::ranges::find(values, std::string("HitSound"), &AutomationValue::target);
         Require(volume != values.end() && std::abs(volume->value - (.2 + .6 * u)) < 1e-12 &&
-                !loaded.session->IsHighlightActive(RhythmTime{1'624'999}),
+                !automation.IsHighlightActive(RhythmTime{1'624'999}),
                 "Runtime volume and zone changes must follow the same delayed endpoint times as the editor.");
-        Require(loaded.session->IsHighlightActive(RhythmTime{1'625'000}),
+        Require(automation.IsHighlightActive(RhythmTime{1'625'000}),
                 "Runtime volume and zone changes must follow the same delayed endpoint times as the editor.");
         RequireEdit(editor.ReplaceTiming({}));
         Require(std::abs(editor.EffectValueAt(EffectCommandType::NoteSpeed, {0, {1, 2}}) - 1.5) < 1e-12,
@@ -234,9 +237,10 @@ Ramp: From+(To-From)*u
             { return EffectTarget(effect.command) == "HitSound" ? effect.command.Type() : EffectCommandType::Custom; });
         Require(equal != compiled.end() && equal->duration == RhythmDuration{},
                 "An Area whose compiled endpoints are equal must remain an instantaneous change.");
+        AutomationPlayback automation(*loaded.session);
         Require(editor.EffectValueAt(EffectCommandType::NoteSpeed, {1, {3, 4}}) == 3 &&
                     loaded.session->FindNotePresentation(1)->scrollMultiplier == 3 &&
-                    !loaded.session->IsHighlightActive(RhythmTime{3'000'000}),
+                    !automation.IsHighlightActive(RhythmTime{3'000'000}),
                 "Retained Areas and excluded point state must agree between editor and gameplay.");
         const auto hit = loaded.session->ProcessInput('C', InputEdge::Pressed, RhythmTime{2'000'000});
         const auto preview = BuildTaikoAudioPreview(pattern, effects, editor.Timeline(), editor.Notes()).cues;
@@ -269,9 +273,10 @@ Singular: 1/(u-0.1)^2
         auto loaded = TaikoMode{}.CreateSession(RegressionPattern(), effects);
         Require(loaded.Succeeded(), "An unsampled singularity must exercise runtime recovery.");
         auto &session = *loaded.session;
-        const auto volume = [&session](long long time, std::string_view target)
+        AutomationPlayback automation(session);
+        const auto volume = [&automation](long long time, std::string_view target)
         {
-            for (const auto &value : session.EvaluateAutomation(RhythmTime{time}))
+            for (const auto &value : automation.Evaluate(RhythmTime{time}))
                 if (value.target == target)
                     return value.value;
             throw std::runtime_error("Missing effect track.");
@@ -280,19 +285,43 @@ Singular: 1/(u-0.1)^2
         Require(std::abs(volume(200'000, "HitSound") - 400) < 1e-8 &&
                     std::abs(volume(200'000, "TickSound") - .1) < 1e-12,
                 "A failing track must retain its value while another track continues.");
-        Require(session.AutomationError().find("quality-regression.yme:4") != std::string_view::npos,
+        Require(automation.Error().find("quality-regression.yme:4") != std::string_view::npos,
                 "The visible error must identify the authored command.");
-        Require(!session.IsHighlightActive(RhythmTime{200'000}),
+        Require(!automation.IsHighlightActive(RhythmTime{200'000}),
                 "Other consumers must reuse the safe cached result.");
-        Require(std::abs(volume(400'000, "HitSound") - 100) < 1e-8 && !session.AutomationError().empty(),
+        Require(std::abs(volume(400'000, "HitSound") - 100) < 1e-8 && !automation.Error().empty(),
                 "Valid samples must resume while retaining the diagnostic until reset.");
         Require(std::abs(volume(2'200'000, "HitSound") - 100) < 1e-8,
                 "A replacement command on the same track must retain the track's prior normal value on failure.");
+        // The history is the attempt's: a pause and a resume keep it, even one that moves the clock back; a rewind,
+        // a Debug seek back, a replay's jump back and a restart clear it before the next call.
+        session.RecordPause(RhythmTime{2'200'000}, true);
+        session.RecordResume(RhythmTime{2'200'000}, RhythmTime{100'000});
+        Require(!automation.Error().empty() && std::abs(volume(200'000, "HitSound") - 100) < 1e-8,
+                "Pause and resume keep the error and the track's last valid value.");
+        session.Rewind(RhythmTime{200'000}, RhythmTime{100'000});
+        Require(automation.Error().empty(), "A rewind clears the error before the next evaluation.");
+        Require(volume(200'000, "HitSound") == 1 && !automation.Error().empty(),
+                "After a rewind a failing first sample uses the From anchor and reports again.");
+        Require(std::abs(volume(400'000, "HitSound") - 100) < 1e-8, "The track takes valid samples again.");
+        session.RewindJudgements(RhythmTime{100'000});
+        Require(automation.Error().empty() && volume(200'000, "HitSound") == 1,
+                "A Debug seek back clears the history as a rewind does.");
+        static_cast<void>(volume(400'000, "HitSound"));
+        ReplayPlayback replay({{RhythmTime{100'000}, {AttemptClock{RhythmTime{100'000}, {}}}},
+                               {RhythmTime{400'000}, {AttemptClock{RhythmTime{400'000}, {}}}}});
+        replay.MoveTo(session, RhythmTime{400'000});
+        Require(!automation.Error().empty() && std::abs(volume(200'000, "HitSound") - 100) < 1e-8,
+                "Replay steps forward keep the history.");
+        replay.MoveTo(session, RhythmTime{100'000});
+        Require(automation.Error().empty() && volume(200'000, "HitSound") == 1,
+                "A replay's jump back clears the history.");
+        static_cast<void>(volume(400'000, "HitSound"));
         session.Reset();
-        Require(session.AutomationError().empty() && volume(200'000, "HitSound") == 1,
+        Require(automation.Error().empty() && volume(200'000, "HitSound") == 1,
                 "Reset clears history; first-sample failure uses the validated From anchor.");
         Require(!session.SetEffects({}), "Effects without a Whole scroll track always compile.");
-        Require(session.AutomationError().empty() && session.EvaluateAutomation({}).empty(),
+        Require(automation.Error().empty() && automation.Evaluate({}).empty(),
                 "Replacing tracks must discard all previous history and errors.");
 
         const auto negative = ParseRegressionEffects(R"([Interpolation]
@@ -302,9 +331,10 @@ NarrowDip: (u-0.1)^2-0.000001
 )");
         loaded = TaikoMode{}.CreateSession(RegressionPattern(), negative);
         Require(loaded.Succeeded(), "A narrow negative dip must pass sampling and be guarded at runtime.");
-        const auto good = loaded.session->EvaluateAutomation(RhythmTime{100'000}).front().value;
-        Require(loaded.session->EvaluateAutomation(RhythmTime{200'000}).front().value == good &&
-                    !loaded.session->AutomationError().empty(),
+        AutomationPlayback negativeAutomation(*loaded.session);
+        const auto good = negativeAutomation.Evaluate(RhythmTime{100'000}).front().value;
+        Require(negativeAutomation.Evaluate(RhythmTime{200'000}).front().value == good &&
+                    !negativeAutomation.Error().empty(),
                 "Finite but semantically invalid values must also retain the last valid value.");
     }
 
@@ -510,7 +540,7 @@ Ramp: From+(To-From)*u
         auto editor = MakeEditor(pattern, effects);
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
         Require(loaded.Succeeded() && editor.EffectValueAt(EffectCommandType::BusVolume, {0, {1, 2}}) == .25 &&
-                    loaded.session->EvaluateAutomation(RhythmTime{1'000'000}).front().value == .25,
+                    AutomationPlayback(*loaded.session).Evaluate(RhythmTime{1'000'000}).front().value == .25,
                 "Editor and gameplay must recompile edited formulas from the same document.");
     }
 
@@ -865,11 +895,12 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
     }
     const auto &timeline = session.Timeline();
     const auto time = [&timeline](long long measure) { return timeline.Compile({measure - 1, {}}); };
-    Require(!session.IsHighlightActive(time(3) - RhythmDuration{1}) && session.IsHighlightActive(time(3)) &&
-            session.IsHighlightActive(time(7) - RhythmDuration{1}),
+    AutomationPlayback automation(session);
+    Require(!automation.IsHighlightActive(time(3) - RhythmDuration{1}) && automation.IsHighlightActive(time(3)) &&
+            automation.IsHighlightActive(time(7) - RhythmDuration{1}),
             "Highlight must honor ON/OFF boundaries and backward queries without "
             "adding display/score behavior.");
-    Require(!session.IsHighlightActive(time(7)) && session.IsHighlightActive(time(4)),
+    Require(!automation.IsHighlightActive(time(7)) && automation.IsHighlightActive(time(4)),
             "Highlight must honor ON/OFF boundaries and backward queries without "
             "adding display/score behavior.");
     const auto middle = time(3) + (time(4) - time(3)) / 2;
@@ -885,8 +916,8 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
                      session.ScrollDistance(time(6), middle + RhythmDuration{1}) - 3) < .01,
             "Scroll coordinates must remain continuous as time advances through a "
             "ramp.");
-    const auto volumeAt = [&session](RhythmTime at, std::string_view target) {
-        for (const auto &v : session.EvaluateAutomation(at))
+    const auto volumeAt = [&automation](RhythmTime at, std::string_view target) {
+        for (const auto &v : automation.Evaluate(at))
             if (v.type == EffectCommandType::BusVolume && v.target == target)
                 return v.value;
         throw std::runtime_error("Missing volume automation.");

@@ -70,6 +70,10 @@ class PlaySession final
     // previous effects then.
     [[nodiscard]] std::optional<EditError> SetEffects(std::vector<CompiledEffectCommand> effects);
     const std::vector<CompiledEffectCommand> &Effects() const noexcept { return effects_; }
+    // The effects' indices for each automation target, each track in time order.
+    [[nodiscard]] const auto &EffectTracks() const noexcept { return effectTracks_; }
+    // Changes whenever the effects' playback starts over: new effects, a restart, a rewind (AutomationPlayback).
+    [[nodiscard]] std::uint64_t AutomationRevision() const noexcept { return automationRevision_; }
     void SetHitSoundFiles(std::map<SoundId, std::filesystem::path> files);
     [[nodiscard]] const std::map<SoundId, std::filesystem::path> &HitSoundFiles()
         const noexcept;
@@ -90,7 +94,6 @@ class PlaySession final
     }
     long double ScrollDistance(RhythmTime target, RhythmTime current) const
     { return scroll_.Distance(target, current) * scrollMultiplier_; }
-    bool IsHighlightActive(RhythmTime time) const;
 
     [[nodiscard]] NoteProcessResult ProcessInput(PhysicalKey physicalKey,
                                                          InputEdge edge,
@@ -101,23 +104,6 @@ class PlaySession final
     [[nodiscard]] NoteProcessResult UpdateHolding(RhythmTime time, const PhysicalKeySet &heldKeys);
     // Judges a step of an earlier attempt on the same chart (JudgedSteps), with its sounds.
     [[nodiscard]] NoteProcessResult Repeat(const AttemptJudgedStep &judged);
-    // The reference remains valid until the next evaluation or SetEffects.
-    [[nodiscard]] const std::vector<AutomationValue> &EvaluateAutomation(
-        RhythmTime time) const;
-    [[nodiscard]] std::string_view AutomationError() const noexcept
-    {
-        return automation_.fault ? std::string_view{automation_.fault->text} : std::string_view{};
-    }
-    // The "file:line" prefix of AutomationError and the rest after it, for a display that names both.
-    [[nodiscard]] std::string_view AutomationErrorLocation() const noexcept
-    {
-        return AutomationError().substr(0, automation_.fault ? automation_.fault->locationLength : 0);
-    }
-    [[nodiscard]] std::string_view AutomationErrorCause() const noexcept
-    {
-        const auto rest = AutomationError().substr(automation_.fault ? automation_.fault->locationLength : 0);
-        return rest.starts_with(' ') ? rest.substr(1) : rest;
-    }
     void Reset() noexcept;
     // The attempt's controls. Each call is one step of the log: the marker and what it does to the judgements together.
     // A shown pause menu turns HP off for the attempt; an invisible one (Debug) does not.
@@ -161,21 +147,6 @@ class PlaySession final
   private:
     // First, so it is destroyed after every member whose cues borrow its names.
     InternedNameTable names_;
-    // The first automation failure: "file:line [target] cause" and the length of its "file:line" prefix.
-    struct AutomationFault
-    {
-        std::string text;
-        std::size_t locationLength{};
-    };
-    // What EvaluateAutomation last computed: a cache of a const query, kept for the next call at the same time.
-    struct AutomationCache
-    {
-        std::optional<RhythmTime> time;
-        std::vector<AutomationValue> values;
-        std::vector<std::pair<std::size_t, std::size_t>> indices;
-        std::vector<std::optional<double>> lastValues;
-        std::optional<AutomationFault> fault;
-    };
     // A step of attempt_ that the current judgements come from.
     struct JudgementStep
     {
@@ -205,11 +176,6 @@ class PlaySession final
     bool hpDisabled_{};
     void AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed = false);
     void ResolveSoundOverrides(NoteProcessResult &result) const;
-    [[nodiscard]] static InterpolationResult Interpolate(const CompiledEffectCommand &command,
-                                                         RhythmTime time) noexcept;
-    double EvaluateTrack(std::size_t effectIndex, std::size_t trackIndex, RhythmTime time) const;
-    // Keeps only the first failure: "file:line [target] cause".
-    void RecordAutomationError(const CompiledEffectCommand &effect, std::string_view cause) const;
 
     PlayOptions playOptions_;
     HpLevel hpLevel_;
@@ -229,8 +195,7 @@ class PlaySession final
     std::vector<CompiledEffectCommand> effects_;
     ScrollAutomation scroll_;
     std::map<std::pair<EffectCommandType, std::string>, std::vector<std::size_t>> effectTracks_;
-    // style-allow(mutable): the cache of the const EvaluateAutomation; the session is used on one thread.
-    mutable AutomationCache automation_;
+    std::uint64_t automationRevision_{1};
     std::vector<MeasureLinePresentationInfo> measureLines_;
     std::map<SoundId, std::filesystem::path> hitSoundFiles_;
     std::map<SoundId, std::vector<TimedSoundOverride>, std::less<>> soundOverrides_;

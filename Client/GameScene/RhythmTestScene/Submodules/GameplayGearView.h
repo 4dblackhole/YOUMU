@@ -66,7 +66,8 @@ class GameplayGearView final
     void ApplyFeedback(const GameplayNoteFeedback &feedback);
     // Drops the key beam, Highlight and completion effects (Retry, seeks).
     void Reset() noexcept;
-    void Update(RhythmTime time);
+    // automation: the bound session's effects, lent for this call.
+    void Update(RhythmTime time, AutomationPlayback &automation);
     void UpdateInput(const PlayKeyState &keys, double deltaSeconds);
     [[nodiscard]] RhythmTime InitialTimelineTime() const { return noteView_.InitialTimelineTime(); }
     // Removes the gear's nodes from the Canvas, then ends the images they drew.

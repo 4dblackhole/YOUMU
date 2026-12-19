@@ -1,4 +1,5 @@
 #include "Gauge/BasicHpGauge.h"
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "ReplaySupport.h"
@@ -125,14 +126,14 @@ namespace tests
                        session.HpDisabled());
         }
 
-        void TraceFrame(JudgementTrace &trace, const PlaySession &session, const RhythmTime now)
+        void TraceFrame(JudgementTrace &trace, const PlaySession &session, AutomationPlayback &automation,
+                        const RhythmTime now)
         {
             std::string values;
-            for (const auto &value : session.EvaluateAutomation(now))
+            for (const auto &value : automation.Evaluate(now))
                 values += std::format("{}:{}={} ", static_cast<int>(value.type), value.target, value.value);
-            trace.Line("F {} {} {} [{}] {}", now.count(), session.IsHighlightActive(now),
-                       session.ScrollDistance(now + RhythmDuration{1'000'000}, now), values,
-                       session.AutomationError());
+            trace.Line("F {} {} {} [{}] {}", now.count(), automation.IsHighlightActive(now),
+                       session.ScrollDistance(now + RhythmDuration{1'000'000}, now), values, automation.Error());
         }
 
         // Plays the session frame by frame like the gameplay controller: before each input the session resolves
@@ -142,7 +143,7 @@ namespace tests
           public:
             // Both are borrowed for one case; the case owns them and outlives this player.
             ScriptedPlay(PlaySession &session, const IHpGauge &gauge, JudgementTrace &trace)
-                : session_(session), gauge_(gauge), trace_(trace)
+                : session_(session), automation_(session), gauge_(gauge), trace_(trace)
             {
             }
             void Run(const std::span<const ScriptInput> inputs, const RhythmTime from, const RhythmTime to)
@@ -178,7 +179,7 @@ namespace tests
                         std::erase(held_, input.key);
                 }
                 Record(session_.Update(now, held_));
-                TraceFrame(trace_, session_, now);
+                TraceFrame(trace_, session_, automation_, now);
             }
             void Record(const NoteProcessResult &result)
             {
@@ -189,6 +190,7 @@ namespace tests
             }
 
             PlaySession &session_;
+            AutomationPlayback automation_;
             const IHpGauge &gauge_;
             JudgementTrace &trace_;
             std::vector<PhysicalKey> held_;
