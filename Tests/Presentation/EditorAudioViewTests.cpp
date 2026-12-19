@@ -506,6 +506,20 @@ namespace
               "A successful save must publish the actual YME selected by Save.");
     }
 
+    // Makes the call of the named contract case (RunEditorPresentationTests.ps1 checks that it ends the process);
+    // returns false for an unknown name. Song select enters the editor only with a supported mode and a document.
+    bool BreakEditorContract(const SkinSetSelection &skin, const std::string_view name)
+    {
+        GameplayLaunchRequest request{std::filesystem::temp_directory_path() / "youmu-no-such-chart.ymp", {}, {}, "Taiko"};
+        if (name == "editor-unsupported-mode")
+            request.mode = "NoSuchMode";
+        else if (name != "editor-no-document")
+            return false;
+        // On the heap: main's stack is near its limit.
+        std::make_unique<EditorWorkspace>(skin, request)->Initialize();
+        return true;
+    }
+
     // A song without a background sound: X, the timeline and the cursor follow the notes alone.
     void TestEditorWithoutMusic(const SkinSetSelection &skin)
     {
@@ -2548,6 +2562,16 @@ int main(int argc, char** argv)
     {
         // The runner's own assets, for the tests below that take them; the tests above make their own.
         const BuiltInAssets assets = InstallTestAssets();
+        constexpr std::string_view ContractOption = "--contract-test=";
+        if (argc > 1 && std::string_view(argv[1]).starts_with(ContractOption))
+        {
+            // On the heap: main's stack is near its limit.
+            const auto contractSkin = std::make_unique<const SkinSetSelection>(assets);
+            // Reaching the next line means the call returned: the runner expects the process to have ended.
+            Check(BreakEditorContract(*contractSkin, std::string_view(argv[1]).substr(ContractOption.size())),
+                  "A contract test must name a known case.");
+            return 0;
+        }
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: the test's stack is near its limit.
         const UiTheme &theme = *themeOwner;
