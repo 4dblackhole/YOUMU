@@ -13,12 +13,12 @@ def anchors(path):
             a = a.replace(' ', '-')
             out.add(a)
     return out
-DECISIONS = 'Docs/Design/Decisions.md'
-# Decisions.md의 하위 ID. 항목 줄은 `- **ID.n**`, 표 줄은 `| ID.n |`로 시작한다. 정의가 틀리면 (이유, 줄) 목록을 돌려준다.
+DECISIONS = ['Docs/Design/Decisions.md', 'Dependencies/PhantomCore/Docs/Decisions.md']  # Client, 엔진(서브모듈)
+# Decisions.md(Client·엔진)의 하위 ID. 항목 줄은 `- **ID.n**`, 표 줄은 `| ID.n |`로 시작한다. 정의가 틀리면 (이유, 줄) 목록을 돌려준다.
 def decision_ids(path):
     ids, errors, section = set(), [], None
     for no, line in enumerate(open(path, encoding='utf-8-sig'), start=1):
-        head = re.match(r'^### ([A-Z]+-\d+) ', line)
+        head = re.match(r'^#{2,3} ([A-Z]+-\d+) ', line)
         if head:
             section = head.group(1)
         sub = re.match(r'^(?:- \*\*|\| |\*\*)([A-Z]+-\d+\.\d+)(?:\*\*| \|)', line)
@@ -36,9 +36,14 @@ if not files:
     listed = subprocess.run(['git', 'ls-files', '-z', '*.md'], capture_output=True).stdout.decode('utf-8').split('\0')
     files = [f for f in listed if f and not f.startswith('Dependencies/')]
 bad = 0
-subids, errors = decision_ids(os.path.join(root, DECISIONS))
-for kind, no, what in errors:
-    print(kind, DECISIONS, no, what); bad += 1
+subids = set()
+for decisions in DECISIONS:
+    if not os.path.exists(os.path.join(root, decisions)):
+        continue
+    ids, errors = decision_ids(os.path.join(root, decisions))
+    subids |= ids
+    for kind, no, what in errors:
+        print(kind, decisions, no, what); bad += 1
 idprefix = {s.split('.')[0] for s in subids}
 for md in files:
     text = open(md, encoding='utf-8-sig').read()
