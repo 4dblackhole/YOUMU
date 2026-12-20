@@ -119,10 +119,6 @@ class UiTheme final
         PhantomCore::ButtonStyle headRow, headRowChosen;
         PhantomCore::ControlTextStyle headCaption, headValue, rulerPosition;
         PhantomCore::Color headMark, headRule;
-        // The lane head over its cobalt picture: the caption's row, the caption, the note count, the Spacing caption,
-        // the −/+ steps and the spacing.
-        PhantomCore::ButtonStyle laneRow, laneStep;
-        PhantomCore::ControlTextStyle laneCaption, laneValue, laneSpacingCaption, laneSpacing;
         // The zones' colours (Syncopation, Highlight, bar lines) and a zone's square while it is off.
         std::array<PhantomCore::Color, 3> zoneColors;
         PhantomCore::Color zoneOff;

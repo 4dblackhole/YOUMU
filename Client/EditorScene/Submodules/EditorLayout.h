@@ -28,9 +28,10 @@ namespace editor_layout
     inline constexpr float RateStepWidth = 24, RateValueWidth = 52;
     inline constexpr float TimelineHeight = 24, MinimumTimeline = 40, LengthWidth = 64;
 
-    // Compose. A divider splits the body: over it the tools, Preview and the Inspector, under it the heads, the time
-    // axis (ruler, lane and the chosen effect row's graph) and the chosen row's list. Score folds Preview: the
-    // Inspector stands under the tools and the score takes the rest.
+    // Compose. A divider splits the body: over it the tools, the centre and the Inspector, under it the heads, the time
+    // axis (the ruler and the chosen effect row's graph) and the chosen row's list. The centre is the mode's edit area
+    // in Realtime and Preview's play in Preview. Score folds the centre: the Inspector stands under the tools and the
+    // score takes the rest.
     inline constexpr float SideWidth = 288, SidePadding = 8, ScoreToolsHeight = 248;
     // The score's strip at its right: the scroll rail over the two zoom buttons, as tall as it is wide.
     inline constexpr float ScoreStripWidth = 24;
@@ -44,20 +45,16 @@ namespace editor_layout
     inline constexpr float ToolNameHeight = 20, ToolVariantHeight = 32;
     inline constexpr float ToolVariantTop = SidePadding + ToolNameHeight + SidePadding;
     inline constexpr float BeatTop = ToolVariantTop + ToolVariantHeight + SidePadding;
-    inline constexpr float HeadWidth = 184, RulerHeight = 20, LaneHeight = 96, StripHeight = 12;
+    inline constexpr float HeadWidth = 184, RulerHeight = 20, StripHeight = 12;
+    // The current time's distance from the time axis's left end (the ruler's and the graph's gold line).
+    inline constexpr float TimeAxisNowOffset = 60;
     inline constexpr float SplitHit = 4, SplitGripWidth = 80, SplitGripHeight = 4;
     // An effect row's head starts with the grip that moves the row.
     inline constexpr float HeadGripWidth = 16;
     // A press that moves this far is a drag (the score's Alt+drag, an effect row's grip), as the selection drag counts
     // it.
     inline constexpr float DragThreshold = 4;
-    // The lane from its top: the long notes' captions, the notes, the music's waveform.
-    inline constexpr float LaneCaptionHeight = 14, LaneWaveHeight = 20;
-    inline constexpr float LaneNotesHeight = LaneHeight - LaneCaptionHeight - LaneWaveHeight;
-    // The game's big note, 192 pixels, fills the notes' height.
-    inline constexpr float LaneScale = LaneNotesHeight / 192.0F;
-    inline constexpr float JudgeOffset = LaneHeight * .62F;
-    // The effect rows' heads share the height under the lane.
+    // The effect rows' heads share the height under the ruler.
     inline constexpr float MinimumEffectRow = 16, MaximumEffectRow = 22;
     inline constexpr float ListHeaderHeight = 20, ListRowHeight = 20;
 
@@ -79,23 +76,16 @@ namespace editor_layout
     struct ComposePlaces
     {
         PhantomCore::Rect tools, inspector;
-        // Realtime: Preview's column and the 16:9 picture centred in it; the heads' column beside the ruler, the lane
-        // and the effect rows; under the lane the strip of every row's changes, then the graph and the list beside it.
-        PhantomCore::Rect previewColumn, preview, heads, ruler, lane, strip, graph, list;
+        // Realtime and Preview: the centre (the mode's edit area, or Preview's column) and Preview's 16:9 picture
+        // centred in it; the heads' column beside the ruler and the effect rows; under the ruler the strip of every
+        // row's changes, then the graph and the list beside it.
+        PhantomCore::Rect centre, preview, heads, ruler, strip, graph, list;
         // Score: the score and the strip at its right.
         PhantomCore::Rect score, scoreStrip;
-        // Realtime: the divider under Tools, Preview and the Inspector. A press SplitHit above or below its line takes
-        // it; its grip lies in the middle.
+        // Realtime and Preview: the divider under Tools, the centre and the Inspector. A press SplitHit above or below
+        // its line takes it; its grip lies in the middle.
         PhantomCore::Rect split, splitGrip;
-        [[nodiscard]] constexpr PhantomCore::Rect LaneNotes() const noexcept
-        {
-            return {lane.x, lane.y + LaneCaptionHeight, lane.width, LaneNotesHeight};
-        }
-        [[nodiscard]] constexpr PhantomCore::Rect LaneWave() const noexcept
-        {
-            return {lane.x, lane.y + LaneHeight - LaneWaveHeight, lane.width, LaneWaveHeight};
-        }
-        // The ruler, the lane, the strip and the graph: everything on the time axis.
+        // The ruler, the strip and the graph: everything on the time axis.
         [[nodiscard]] constexpr PhantomCore::Rect TimeAxis() const noexcept
         {
             return {ruler.x, ruler.y, ruler.width, graph.y + graph.height - ruler.y};
@@ -116,15 +106,13 @@ namespace editor_layout
         const float split = BodyTop + splitHeight, right = width - SideWidth;
         at.tools = {0, BodyTop, SideWidth, splitHeight};
         at.inspector = {right, BodyTop, SideWidth, splitHeight};
-        at.previewColumn = {SideWidth, BodyTop, right - SideWidth, splitHeight};
+        at.centre = {SideWidth, BodyTop, right - SideWidth, splitHeight};
         const auto picture = static_cast<float>(static_cast<int>(splitHeight * 16 / 9 + .5F));
         const float previewWidth = std::min(picture, PreviewMaximumWidth);
-        at.preview = {at.previewColumn.x + (at.previewColumn.width - previewWidth) * .5F, BodyTop, previewWidth,
-                      splitHeight};
+        at.preview = {at.centre.x + (at.centre.width - previewWidth) * .5F, BodyTop, previewWidth, splitHeight};
         at.heads = {0, split, HeadWidth, BodyBottom - split};
         at.ruler = {HeadWidth, split, width - HeadWidth, RulerHeight};
-        at.lane = {HeadWidth, split + RulerHeight, width - HeadWidth, LaneHeight};
-        at.strip = {HeadWidth, at.lane.y + LaneHeight, width - HeadWidth, StripHeight};
+        at.strip = {HeadWidth, split + RulerHeight, width - HeadWidth, StripHeight};
         const float effects = at.strip.y + StripHeight;
         at.graph = {HeadWidth, effects, right - HeadWidth, BodyBottom - effects};
         at.list = {right, effects, SideWidth, BodyBottom - effects};

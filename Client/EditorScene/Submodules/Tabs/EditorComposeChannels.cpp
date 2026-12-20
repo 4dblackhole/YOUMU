@@ -1,4 +1,5 @@
 #include "../EditorTime.h"
+#include "../EditorCutMarks.h"
 #include "../EditorTimeAxis.h"
 #include "EditorComposeTab.h"
 #include <algorithm>
@@ -10,18 +11,23 @@ using namespace editor_ui;
 namespace layout = editor_layout;
 namespace theme = ui_colors::theme;
 
+namespace
+{
+    // How far down from the strip's top a cut's hatching reaches.
+    constexpr float HatchHeight = 64;
+} // namespace
+
 void EditorComposeTab::DrawTimeAxis()
 {
-    const auto axis = EditorTimeAxis::Realtime(state_->Document().Timeline(), state_->Score().realtimeZoom, Areas().judgeX,
-                                               state_->TimeMilliseconds());
     const auto &places = view_.Places();
+    const auto axis = EditorTimeAxis::Realtime(state_->Document().Timeline(), state_->Score().realtimeZoom,
+                                               places.ruler.x + layout::TimeAxisNowOffset, state_->TimeMilliseconds());
     DrawRuler(axis);
     DrawStrip(axis);
     Row().DrawGraph({axis, places.graph});
-    state_->Mode().DrawChart(view_, *state_, *texts_);
-    DrawWaveform(axis);
     DrawCutsAndRange(axis);
-    // The current time crosses the ruler, the lane and the graph at the judgement line.
+    DrawShownRange(axis);
+    // The current time crosses the ruler, the strip and the graph on one gold line.
     const Rect all = places.TimeAxis();
     Box({axis.judgeX - 1, all.y, 2, all.height}, theme::Sun);
     Box({axis.judgeX - 4, all.y, 8, 4}, theme::Sun);
@@ -115,66 +121,16 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
     });
 }
 
-void EditorComposeTab::DrawWaveform(const EditorTimeAxis &axis)
-{
-    constexpr float Step = 3, Height = layout::LaneWaveHeight;
-    const Rect strip = view_.Places().LaneWave();
-    const float middle = strip.y + Height * .5F;
-    // A full-scale sample reaches this share of the strip on each side of its middle.
-    constexpr float Reach = .45F;
-    const float left = strip.x, right = strip.x + strip.width;
-    Box(strip, ui_colors::Rgb(0x0E1424));
-    Box({left, strip.y, strip.width, 1}, ui_colors::Rgb(0xFFFFFF, .12F));
-    const auto &sounds = state_->Analysis().Data().sounds;
-    const auto music = sounds.find("Music");
-    if (music == sounds.end() || !music->second.pcm)
-        return;
-    const double begin = axis.TimeAt(left).count() / 1'000'000.0;
-    const double window = axis.TimeAt(right).count() / 1'000'000.0 - begin;
-    const auto columns = static_cast<std::size_t>(std::max(1.0F, (right - left) / Step));
-    const auto peaks = BuildAudioWaveform(*music->second.pcm, begin, window, columns);
-    for (std::size_t column = 0; column < peaks.size(); ++column)
-    {
-        const float upper = std::clamp(peaks[column].maximum, -1.0F, 1.0F) * Height * Reach;
-        const float lower = std::clamp(peaks[column].minimum, -1.0F, 1.0F) * Height * Reach;
-        if (upper > lower)
-            Box({left + Step * static_cast<float>(column), middle - upper, Step - 1, upper - lower},
-                ui_colors::Rgb(0x35C47A));
-    }
-}
-
 void EditorComposeTab::DrawCutsAndRange(const EditorTimeAxis &axis)
 {
-    const auto &document = state_->Document();
-    const auto &timeline = document.Timeline();
+    const auto &timeline = state_->Document().Timeline();
     const auto &places = view_.Places();
     const Rect &ruler = places.ruler;
     const float left = ruler.x, right = ruler.x + ruler.width;
-    // A negative delay removes the section from its new time up to the directive's former time.
-    const float top = places.lane.y, bottom = places.graph.y + places.graph.height;
-    for (const auto &directive : document.Timing())
-    {
-        const bool cut = directive.type == TimingDirectiveType::DelayMilliseconds && directive.value < 0;
-        if (!cut || !timeline.IsPositionActive(directive.position))
-            continue;
-        const auto begin = timeline.Compile(directive.position);
-        const auto end = begin + Microseconds(-directive.value);
-        const float x0 = std::max(left, axis.X(begin)), x1 = std::min(right, axis.X(end));
-        if (x1 <= x0)
-            continue;
-        Box({x0, top, x1 - x0, bottom - top}, ui_colors::Rgb(0xE5484D, .16F));
-        // Diagonal hatching over the lane down to the waveform, drawn as short steps.
-        constexpr float Hatched = layout::LaneHeight - layout::LaneWaveHeight;
-        for (float start = x0 - Hatched; start < x1; start += 10)
-            for (float d = 0; d < Hatched; d += 3)
-            {
-                const float x = start + d;
-                if (x >= x0 && x < x1)
-                    Box({x, top + Hatched - d - 3, 1.5F, 3}, ui_colors::Rgb(0xE5484D, .45F));
-            }
-        Box({axis.X(begin) - 1, top, 2, bottom - top}, ui_colors::Rgb(0xE5484D));
-        Box({axis.X(end) - 1, top, 2, bottom - top}, ui_colors::Rgb(0xE5484D));
-    }
+    // Cuts over the strip and the graph, hatched HatchHeight down from the strip's top.
+    editor_cut_marks::MarkCuts(state_->Document(), axis, left, right, places.strip.y,
+                               places.graph.y + places.graph.height, HatchHeight,
+                               [this](const Rect r, const Color c) { Box(r, c); });
 
     // The dragged beat range: a wash on the ruler and gold edges (its extent is written in the tools).
     // A range an edit left off the clock or too fine is not drawn.
@@ -187,5 +143,26 @@ void EditorComposeTab::DrawCutsAndRange(const EditorTimeAxis &axis)
         ui_colors::Faded(ui_colors::theme::Brand, .16F));
     for (const float x : {a, b})
         if (x >= left && x <= right)
-            Box({x - 1, ruler.y, 2, ruler.height + places.lane.height}, theme::Sun);
+            Box({x - 1, ruler.y, 2, ruler.height}, theme::Sun);
+}
+
+void EditorComposeTab::DrawShownRange(const EditorTimeAxis &axis)
+{
+    // Only Realtime shows the mode's edit area; the frame's edges stand at the span's ends, cut to the ruler.
+    if (state_->Score().View() != ComposeView::Realtime)
+        return;
+    const auto shown = state_->Mode().ShownTimeRange(*state_, view_.Areas());
+    if (!shown)
+        return;
+    constexpr float Edge = 2;
+    const Rect &ruler = view_.Places().ruler;
+    const float right = ruler.x + ruler.width;
+    const float x0 = std::clamp(axis.X(shown->first), ruler.x, right);
+    const float x1 = std::clamp(axis.X(shown->second), ruler.x, right);
+    if (x1 - x0 < Edge * 2)
+        return;
+    Box({x0, ruler.y, x1 - x0, Edge}, theme::Sun);
+    Box({x0, ruler.y + ruler.height - Edge, x1 - x0, Edge}, theme::Sun);
+    Box({x0, ruler.y, Edge, ruler.height}, theme::Sun);
+    Box({x1 - Edge, ruler.y, Edge, ruler.height}, theme::Sun);
 }

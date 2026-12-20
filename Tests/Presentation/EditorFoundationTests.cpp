@@ -6,6 +6,7 @@
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorForm.h"
 #include "EditorScene/Submodules/EditorLayout.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorLayout.h"
 #include "EditorScene/Submodules/EditorModeForm.h"
 #include "EditorScene/Submodules/EditorNodes.h"
 #include "EditorScene/Submodules/EditorShell.h"
@@ -885,16 +886,15 @@ namespace
             }
         };
         std::size_t checked = 0;
-        for (const float width : {1280.0F, 1680.0F, 2560.0F})
+        // 16:9, 21:9 and 32:9 screens widen the frame; a 4:3 one (960 logical) scales the 16:9 frame.
+        for (const float width : {layout::CalculateFrame(960).width, 1280.0F, 1680.0F, 2560.0F})
         {
             for (int split = MinEditorSplitHeight; split <= MaxEditorSplitHeight; ++split)
             {
                 if (FitEditorSplitHeight(split) != split)
                     continue;
                 const auto at = layout::RealtimePlaces(width, static_cast<float>(split));
-                fits({at.tools, at.previewColumn, at.inspector, at.heads, at.ruler, at.lane, at.strip, at.graph,
-                      at.list},
-                     width);
+                fits({at.tools, at.centre, at.inspector, at.heads, at.ruler, at.strip, at.graph, at.list}, width);
                 // The divider's press area spans its line, over the panels and the ruler; its grip is in the middle.
                 const float line = at.tools.y + at.tools.height;
                 const bool centred = at.split.y + at.split.height * .5F == line && at.ruler.y == line;
@@ -905,11 +905,22 @@ namespace
                 Check(gripInside && std::abs(at.splitGrip.x + at.splitGrip.width * .5F - width * .5F) < .01F,
                       "The divider's grip is in its middle.");
                 const bool sides = at.tools.width == 288 && at.inspector.width == 288 && at.list.width == 288;
-                Check(sides && at.lane.height == 96, "The sides and the lane keep their size.");
-                const bool inside = at.preview.x >= at.previewColumn.x &&
-                                    at.preview.x + at.preview.width <= at.previewColumn.x + at.previewColumn.width;
+                Check(sides && at.strip.y == at.ruler.y + layout::RulerHeight, "The strip follows the ruler.");
+                const bool inside =
+                    at.preview.x >= at.centre.x && at.preview.x + at.preview.width <= at.centre.x + at.centre.width;
                 Check(inside && std::abs(at.preview.width * 9 / 16 - at.preview.height) < .5F,
-                      "Preview is a 16:9 picture inside its column.");
+                      "Preview is a 16:9 picture inside the centre.");
+                // The Taiko lane across the centre: its band, its captions over it and a big note all fit, the
+                // judgement line stands in it, and the whole centre is the edit area.
+                const auto lane = taiko_editor_layout::RealtimeLaneIn(at.centre);
+                const float big = taiko_editor_layout::RealtimeNoteDiameter * 1.5F;
+                const float captions = lane.band.y - taiko_editor_layout::RealtimeCaptionHeight * 2;
+                Check(captions >= at.centre.y && lane.band.y + lane.band.height <= at.centre.y + at.centre.height &&
+                          big <= lane.band.height,
+                      "The lane's band, its captions and a big note fit in the centre.");
+                Check(lane.judgeX > at.centre.x && lane.judgeX < at.centre.x + at.centre.width &&
+                          std::abs(lane.centerY - (lane.band.y + lane.band.height * .5F)) < .01F,
+                      "The judgement line stands in the centre, on the band's middle.");
                 const Rect last = at.EffectHead(layout::EffectRows.size() - 1);
                 Check(last.y + last.height <= at.graph.y + at.graph.height + .01F, "Every effect row's head fits.");
                 Check(layout::VisibleListRows(at.list.height) >= 3, "The list shows three rows at least.");
@@ -918,8 +929,14 @@ namespace
             const auto score = layout::ScorePlaces(width);
             fits({score.tools, score.inspector, score.score}, width);
         }
-        Check(layout::VisibleListRows(layout::RealtimePlaces(1280, DefaultEditorSplitHeight).list.height) == 5,
-              "Five rows at the default divider.");
+        Check(layout::VisibleListRows(layout::RealtimePlaces(1280, DefaultEditorSplitHeight).list.height) == 9,
+              "Nine rows at the default divider.");
+        for (const auto &[split, effects] : {std::pair{240.0F, 348.0F}, {360.0F, 228.0F}, {396.0F, 192.0F}})
+        {
+            const auto at = layout::RealtimePlaces(1280, split);
+            Check(std::abs(at.graph.y + at.graph.height - at.strip.y - effects) < .01F,
+                  "The effect area (strip and graph) takes the height under the ruler.");
+        }
         // A drag moves the divider in 8-pixel steps (half a step rounds on), within 240..396.
         constexpr std::array<std::tuple<int, float, int>, 10> drags{{{360, 0.0F, 360},
                                                                       {360, 3.0F, 360},
@@ -1006,7 +1023,7 @@ namespace
         pane.Initialize(visuals, {}, texts, canvas, parent, 1);
         const auto places = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight);
         const auto toNode = [](const Rect &r) { return Rect{r.x - 640, 360 - r.y - r.height, r.width, r.height}; };
-        pane.Place(toNode(places.previewColumn), toNode(places.preview), 1.5F);
+        pane.Place(toNode(places.centre), toNode(places.preview), 1.5F);
         // A panel over the whole play screen covers the picture; one half outside it is clipped there.
         auto &full = CreatePanel(pane.Screen(), {-640, -360, 1280, 720}, "Full");
         auto &corner = CreatePanel(pane.Screen(), {600, 320, 160, 160}, "Corner");

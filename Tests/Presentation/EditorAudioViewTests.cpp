@@ -937,7 +937,7 @@ namespace
         const auto division = state.Score().division;
         const double spacing = state.Score().realtimeZoom, time = state.TimeMilliseconds();
         const auto &places = view.Places();
-        const Point onLane{places.lane.x + 300, places.lane.y + 40}, onRuler{places.ruler.x + 300, places.ruler.y + 10};
+        const Point onLane{places.centre.x + 300, places.centre.y + 40}, onRuler{places.ruler.x + 300, places.ruler.y + 10};
         const Point onGraph{places.graph.x + 300, places.graph.y + 10};
         const auto controlWheel = [&](const float delta, const Point at) {
             InputStateTestAccess::WheelAt(input, delta, window(at.x), window(at.y));
@@ -972,8 +972,8 @@ namespace
         Accept(state.Seek(static_cast<double>(first.timing.count()) / 1000.0));
         state.SelectNotes({});
         view.Build();
-        const Rect notes = view.Places().LaneNotes();
-        const Point judge{places.lane.x + layout::JudgeOffset, notes.y + notes.height * .5F};
+        const auto lane = taiko_editor_layout::RealtimeLaneIn(view.Places().centre);
+        const Point judge{lane.judgeX, lane.centerY};
         click(judge, true);
         Check(state.SelectedNoteIds().contains(head), "Ctrl+click on the lane adds the note.");
         click(judge, true);
@@ -1150,8 +1150,8 @@ namespace
             Accept(state.Seek(state.Document().Timeline().Compile(position).count() / 1000.0));
         };
 
-        // Seven changes by the list's +, a measure apart: each starts from the value playing there and is the one
-        // selected, whose form the Inspector shows. The list shows five, and the wheel stops at its last ones.
+        // Eleven changes by the list's +, a measure apart: each starts from the value playing there and is the one
+        // selected, whose form the Inspector shows. The list shows nine, and the wheel stops at its last ones.
         const std::wstring apply(texts.Get("Editor.applyRow")), revert(texts.Get("Editor.revert"));
         const auto commands = [&] { return state.Document().Effects().commands.size(); };
         const std::size_t start = commands();
@@ -1159,7 +1159,9 @@ namespace
         const float headY = list.y + layout::ListHeaderHeight * .5F, removeX = list.x + list.width - 4 - 28;
         const auto pressAdd = [&] { pressAt(list.x + list.width - 4 - 56 - 12, headY); };
         const auto pressRemove = [&] { pressAt(removeX, headY); };
-        for (std::int64_t measure = 0; measure < 7; ++measure)
+        constexpr std::int64_t Added = 11;
+        constexpr std::size_t Shown = 9;
+        for (std::int64_t measure = 0; measure < Added; ++measure)
         {
             seek({measure, {}});
             view.Build();
@@ -1167,10 +1169,10 @@ namespace
             Check(commands() == start + static_cast<std::size_t>(measure) + 1 && state.ListAnchor() == commands() - 1,
                   "+ adds a change at the cursor and selects it.");
         }
-        Check(state.EffectForm().startMeasure == "7" && state.EffectForm().beginValue == "1" &&
+        Check(state.EffectForm().startMeasure == std::to_string(Added) && state.EffectForm().beginValue == "1" &&
                   NodeWithText(*inspector, "Label", notesCaption) == nullptr,
               "The added change starts from the value playing there, and the Inspector shows it.");
-        Check(layout::VisibleListRows(list.height) == 5, "The list shows five rows at the default divider.");
+        Check(layout::VisibleListRows(list.height) == Shown, "The list shows nine rows at the default divider.");
         const float rowX = list.x + 60;
         const auto rowY = [&](const std::size_t index) {
             return list.y + layout::ListHeaderHeight + layout::ListRowHeight * (static_cast<float>(index) + .5F);
@@ -1182,7 +1184,7 @@ namespace
         }
         InputStateTestAccess::Reset(input);
         static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
-        Check(state.ListOffset() == start + 7 - 5, "The wheel stops where the last row is the fifth.");
+        Check(state.ListOffset() == start + Added - Shown, "The wheel stops where the last row is the ninth.");
 
         // The fourth shown row is measure 6 (the list is in time order): a press selects it, loads it into the form
         // and moves the cursor to it.
@@ -1203,7 +1205,7 @@ namespace
         state.EditEffectForm([](auto &form) { form.beginValue = "0.75"; });
         view.Build();
         pressButton(apply);
-        Check(commands() == start + 7 && atMeasure(5) != nullptr && atMeasure(5)->beginValue == .75,
+        Check(commands() == start + Added && atMeasure(5) != nullptr && atMeasure(5)->beginValue == .75,
               "Apply writes the form over the selected row.");
         state.EditEffectForm([](auto &form) { form.beginValue = "0.1"; });
         view.Build();
@@ -1212,15 +1214,15 @@ namespace
         // The list's Delete removes it; with nothing selected the Inspector is the notes' again and Delete does
         // nothing.
         pressRemove();
-        Check(commands() == start + 6 && atMeasure(5) == nullptr && atMeasure(4) != nullptr,
+        Check(commands() == start + Added - 1 && atMeasure(5) == nullptr && atMeasure(4) != nullptr,
               "Delete removes the selected row.");
         Check(!state.InspectedRow() && NodeWithText(*inspector, "Label", notesCaption) != nullptr,
               "With nothing selected the Inspector is the notes'.");
         pressRemove();
-        Check(commands() == start + 6, "Delete is off while no row is selected.");
+        Check(commands() == start + Added - 1, "Delete is off while no row is selected.");
         // A tick on the strip chooses its row and selects the change, without moving the cursor.
         const auto axis = EditorTimeAxis::Realtime(state.Document().Timeline(), state.Score().realtimeZoom,
-                                                   view.Areas().judgeX, state.TimeMilliseconds());
+                                                   view.Places().ruler.x + layout::TimeAxisNowOffset, state.TimeMilliseconds());
         const float tickX = axis.X(state.Document().Timeline().Compile({6, {}}));
         const double cursor = state.TimeMilliseconds();
         pressAt(tickX, places.strip.y + places.strip.height * .5F);
@@ -1232,7 +1234,7 @@ namespace
 
         // Shift takes the changes between two in the list's time order, not the file's: three added out of order.
         const std::size_t before3 = commands();
-        for (const std::int64_t measure : {12, 10, 11})
+        for (const std::int64_t measure : {14, 12, 13})
         {
             seek({measure, {}});
             view.Build();
@@ -1241,10 +1243,10 @@ namespace
         const auto rowAt = [&](const std::int64_t measure) {
             return static_cast<std::size_t>(atMeasure(measure) - state.Document().Effects().commands.data());
         };
-        Accept(state.SelectListRow(rowAt(10), false, false));
-        Accept(state.SelectListRow(rowAt(12), false, true));
+        Accept(state.SelectListRow(rowAt(12), false, false));
+        Accept(state.SelectListRow(rowAt(14), false, true));
         const auto selected = [&](const std::int64_t measure) { return state.IsListRowSelected(rowAt(measure)); };
-        Check(std::array{selected(10), selected(11), selected(12), selected(6)} == std::array{true, true, true, false},
+        Check(std::array{selected(12), selected(13), selected(14), selected(6)} == std::array{true, true, true, false},
               "Shift selects the changes between in time order.");
         Check(commands() == before3 + 3, "Three added.");
         // A chip on the Timing graph selects its change and scrolls the list to it.
@@ -1257,7 +1259,7 @@ namespace
         seek({39, {}});
         view.Build();
         const auto chipAxis = EditorTimeAxis::Realtime(state.Document().Timeline(), state.Score().realtimeZoom,
-                                                       view.Areas().judgeX, state.TimeMilliseconds());
+                                                       view.Places().ruler.x + layout::TimeAxisNowOffset, state.TimeMilliseconds());
         Accept(state.SelectListRow(0, false, false));
         view.Build();
         pressAt(chipAxis.X(state.Document().Timeline().Compile({40, {}})) + 12,
@@ -1359,7 +1361,7 @@ namespace
               "The Timing clock button types the cursor's measure and beat.");
 
         // A press on the lane gives the Inspector to the notes and keeps the chosen row; Delete then acts on notes.
-        pressAt(places.lane.x + places.lane.width - 40, places.lane.y + 50);
+        pressAt(places.centre.x + places.centre.width - 40, places.centre.y + 50);
         Check(!state.InspectedRow() && state.Row() == EditorPanel::Timing &&
                   NodeWithText(*inspector, "Label", notesCaption) != nullptr,
               "A press on the lane goes back to the notes and keeps the row.");
@@ -1552,7 +1554,7 @@ namespace
         state.SelectNotes({});
         view.Build();
         const auto frame = [&] { static_cast<void>(view.Update({0, 0, 1, input, audio, {}})); };
-        const int laneY = static_cast<int>((view.Places().lane.y + 60) * 1.5F);
+        const int laneY = static_cast<int>((view.Places().centre.y + 60) * 1.5F);
         const int footerY = static_cast<int>(698 * 1.5F);
         InputStateTestAccess::Click(input, static_cast<int>(400 * 1.5F), laneY);
         frame();
@@ -2298,7 +2300,7 @@ namespace
             pressAt(head.x + 40, head.y + head.height * .5F);
         };
         const auto axis = EditorTimeAxis::Realtime(state.Document().Timeline(), state.Score().realtimeZoom,
-                                                   view.Areas().judgeX, state.TimeMilliseconds());
+                                                   view.Places().ruler.x + layout::TimeAxisNowOffset, state.TimeMilliseconds());
         const auto xOf = [&](const MusicalPosition at) { return axis.X(state.Document().Timeline().Compile(at)); };
         const Rect &graph = places.graph;
         const auto lineY = [&](const std::size_t line) { return graph.y + graph.height * (static_cast<float>(line) + .5F) / 3; };
@@ -3256,8 +3258,9 @@ int main(int argc, char** argv)
             Accept(state.Seek(noteMs + 5));
             view.Build();
             // Judge line and lane centre of the 16:9 frame with no panel open, in window pixels.
-            const int judgeX = static_cast<int>((editor_layout::HeadWidth + editor_layout::JudgeOffset) * 1.5F);
-            const int laneY = static_cast<int>((view.Places().LaneNotes().y + 31) * 1.5F);
+            const auto lane = taiko_editor_layout::RealtimeLaneIn(view.Places().centre);
+            const int judgeX = static_cast<int>(lane.judgeX * 1.5F);
+            const int laneY = static_cast<int>(lane.centerY * 1.5F);
             const auto press = [&](std::int64_t ticks) {
                 InputStateTestAccess::ClickAt(input, judgeX, laneY, ticks, 10'000'000);
                 static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
