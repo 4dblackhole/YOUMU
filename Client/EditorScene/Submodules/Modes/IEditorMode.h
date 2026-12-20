@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -25,12 +26,9 @@ using EditorDocumentOpen = std::variant<std::unique_ptr<IEditorDocument>, std::s
 struct EditorModeAreas
 {
     PhantomCore::Rect tools{DefaultPlaces().tools};
-    PhantomCore::Rect lane{DefaultPlaces().lane};
-    // Where the lane's notes are: under their captions and over the waveform, which the common view draws over the
-    // lane.
-    PhantomCore::Rect laneNotes{DefaultPlaces().LaneNotes()};
-    // Current-time x of the realtime lane (the judgement line).
-    float judgeX{editor_layout::HeadWidth + editor_layout::JudgeOffset};
+    // Realtime's edit area, the centre over the divider: the mode lays out what it draws there (its direction, scale,
+    // note size and current-time line) and turns presses there into positions.
+    PhantomCore::Rect edit{DefaultPlaces().centre};
     PhantomCore::Rect score{editor_layout::ScorePlaces(editor_layout::BaseWidth).score};
     // The whole body (Metadata).
     PhantomCore::Rect body{0, editor_layout::BodyTop, editor_layout::BaseWidth, editor_layout::BodyHeight};
@@ -172,8 +170,17 @@ class IEditorMode : public IEditorAudioSource
     // The Tools panel (Areas().tools): the mode draws its two button strips, the current tool's name and its variants
     // there (editor_layout's Tool sizes) and presses them through Regions. The common view owns the rows under them.
     virtual void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) = 0;
-    // The realtime lane's or the score's content (EditorScoreState::View), in Areas().lane or Areas().score.
+    // The realtime edit area's or the score's content (EditorScoreState::View), in Areas().edit or Areas().score.
     virtual void DrawChart(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) = 0;
+    // The times at the two ends of the edit area (areas.edit) in Realtime, which the ruler frames in gold; none when
+    // the mode shows no span of time there.
+    [[nodiscard]] virtual std::optional<std::pair<RhythmTime, RhythmTime>> ShownTimeRange(
+        const IEditorContext &state, const EditorModeAreas &areas) const
+    {
+        static_cast<void>(state);
+        static_cast<void>(areas);
+        return std::nullopt;
+    }
     // The Inspector while it edits the notes, inside Areas().inspector: the mode lists its controls on a form the
     // editor keeps (the selected note's values, or what the notes are). ShowNotePanel runs when the document, the
     // selection, the layout or the language changed: it declares the form again when its rows changed or the form no

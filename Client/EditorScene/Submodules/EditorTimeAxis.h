@@ -4,13 +4,13 @@
 #include "Timing/MusicalTimeline.h"
 #include <limits>
 
-// The realtime lane, ruler and channels share one uniform time axis (EDIT-01):
-// Base BPM fixes the speed, speed effects never bend it, and compiled times
-// keep BPM changes as real distances.
+// The ruler, the effect rows and a mode's realtime edit area keep one kind of uniform time axis (EDIT-01.7):
+// Base BPM fixes the speed, speed effects never bend it, and compiled times keep BPM changes as real distances.
 struct EditorTimeAxis
 {
-    // A normal note is the game's 128-pixel head at the lane's scale.
-    static constexpr float NormalHeadDiameter = 128 * editor_layout::LaneScale;
+    // The ruler's scale: the game's 128-pixel normal head drawn at 62/192 of its size. An edit area that draws its
+    // notes larger passes its own head size and is that much wider (Realtime's headDiameter).
+    static constexpr float NormalHeadDiameter = 128 * 62 / 192.0F;
     float judgeX{};
     long double pixelsPerMicrosecond{};
     RhythmTime now{};
