@@ -49,6 +49,9 @@ git -c protocol.file.allow=always submodule update --init
 git -C ..\..\..\OsuTaikoConverter worktree add --detach ..\w\o2\OsuTaikoConverter origin/main
 ```
 
+- 다음 일을 시작하기 전에 `Scripts/SyncWorkerCheckouts.ps1 [-Root w\<세션>]`으로 작업 폴더의 YOUMU·엔진·변환기 워크트리를
+  origin/main에 detached로 맞추고 YOUMU 서브모듈을 gitlink로 맞춘다. 커밋하지 않은 변경(서브모듈 안 포함), origin/main에 없는
+  커밋, 주 체크아웃이 하나라도 있으면 아무것도 바꾸지 않고 이유를 적은 뒤 실패한다. `submodule deinit`은 쓰지 않는다.
 - 다른 세션의 폴더·브랜치·잠금 파일을 건드리지 않는다.
 - git stash는 모든 워크트리가 함께 쓴다. 이름 없는 `git stash`/`git stash pop`을 쓰지 말고 임시 커밋으로 비켜 둔다.
 - 병합되면 워크트리를 지운다(`git worktree remove`, 정션은 `cmd /c rmdir`). 지우기 전에 `git status`로 커밋하지 않은 변경이
