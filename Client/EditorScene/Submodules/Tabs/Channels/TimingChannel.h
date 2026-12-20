@@ -12,7 +12,7 @@ class TimingChannel final : public ComposeChannel
         : ComposeChannel(view, state, texts, editor_layout::Channel::Timing, "Editor.channelTiming")
     {
     }
-    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
+    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor, std::size_t line) const override;
     void DrawGraph(const ComposeGraph &graph) override;
     void DrawList(PhantomCore::Rect list) override;
     [[nodiscard]] std::size_t ListSize() const override;

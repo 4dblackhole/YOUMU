@@ -21,7 +21,7 @@ namespace
     constexpr std::array Targets{BusCurve{"HitSound"}, BusCurve{"TickSound"}, BusCurve{"UserInputFeedback"}};
 } // namespace
 
-std::wstring VolumeChannel::HeadValue(MusicalPosition) const
+std::wstring VolumeChannel::HeadValue(MusicalPosition, std::size_t) const
 {
     return std::format(L"{}%", std::lround(AutomationValueAt(EffectCommandType::BusVolume, "HitSound", 1) * 100));
 }

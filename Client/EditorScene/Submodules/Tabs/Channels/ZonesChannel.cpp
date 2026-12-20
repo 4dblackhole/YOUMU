@@ -12,7 +12,8 @@ namespace
     constexpr std::array ZoneLines{BundleChannel::Line{EffectCommandType::SyncopationZone, "Editor.zoneSyncopation"},
                                    BundleChannel::Line{EffectCommandType::Highlight, "Editor.zoneHighlight"},
                                    BundleChannel::Line{EffectCommandType::MeasureLineVisible, "Editor.zoneBarLines"}};
-    constexpr float SquareSize = 8, SquareGap = 4, SquareInset = 8;
+    static_assert(ZoneLines.size() == editor_layout::HeadLines(editor_layout::Channel::Zones));
+    constexpr float SquareSize = 8, SquareInset = 8;
 } // namespace
 
 ZonesChannel::ZonesChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept
@@ -22,22 +23,21 @@ ZonesChannel::ZonesChannel(EditorView &view, EditorWorkspace &state, TextCatalog
 
 void ZonesChannel::DeclareHead(EditorForm &heads, const Rect row)
 {
-    ComposeChannel::DeclareHead(heads, row);
-    // A square per zone at the row's right end, lit in the zone's colour while it is on.
-    float x = row.x + row.width - SquareInset - SquareSize;
-    for (auto square = squares_.rbegin(); square != squares_.rend(); ++square)
+    BundleChannel::DeclareHead(heads, row);
+    // A square at each zone's line's right end, lit in the zone's colour while it is on.
+    const float x = row.x + row.width - SquareInset - SquareSize;
+    for (std::size_t index = 0; index < squares_.size(); ++index)
     {
-        const Rect at{x, row.y + (row.height - SquareSize) * .5F, SquareSize, SquareSize};
-        const auto index = static_cast<std::size_t>(squares_.rend() - square - 1);
+        const Rect line = HeadLine(row, index);
+        const Rect at{x, line.y + (line.height - SquareSize) * .5F, SquareSize, SquareSize};
         static_cast<void>(heads.Box(at, view_.Theme().Compose().zoneOff));
-        *square = heads.Box(at, view_.Theme().Compose().zoneColors[index]);
-        x -= SquareSize + SquareGap;
+        squares_[index] = heads.Box(at, view_.Theme().Compose().zoneColors[index]);
     }
 }
 
 void ZonesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
 {
-    ComposeChannel::ShowHead(heads, cursor);
+    BundleChannel::ShowHead(heads, cursor);
     for (std::size_t i = 0; i < ZoneLines.size(); ++i)
     {
         const auto type = *ZoneLines[i].type;

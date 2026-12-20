@@ -17,13 +17,36 @@ std::optional<std::size_t> EditorComposeTab::HeadAt(const Point point) const
 {
     if (!state_->Score().TimeAxisShown())
         return std::nullopt;
-    const auto &places = view_.Places();
     for (std::size_t index = 0; index < channels_.size(); ++index)
     {
-        if (places.EffectHead(index).Contains(point))
+        if (HeadOf(index).Contains(point))
             return index;
     }
     return std::nullopt;
+}
+
+Rect EditorComposeTab::HeadOf(const std::size_t index) const noexcept
+{
+    return view_.Places().EffectHead(state_->RowOrder(), index);
+}
+
+float EditorComposeTab::GapY(const std::size_t gap) const noexcept
+{
+    if (gap < channels_.size())
+        return HeadOf(gap).y;
+    const Rect last = HeadOf(channels_.size() - 1);
+    return last.y + last.height;
+}
+
+std::size_t EditorComposeTab::NearestGap(const float y) const noexcept
+{
+    std::size_t nearest = 0;
+    for (std::size_t gap = 1; gap <= channels_.size(); ++gap)
+    {
+        if (std::abs(y - GapY(gap)) < std::abs(y - GapY(nearest)))
+            nearest = gap;
+    }
+    return nearest;
 }
 
 bool EditorComposeTab::TakesRightPress(const Point point) const
@@ -44,18 +67,18 @@ bool EditorComposeTab::UpdateRowDrag(const InputState &input, const Point point)
     }
     RowDrag &drag = *rowDrag_;
     drag.moving |= std::abs(point.y - drag.startY) >= layout::DragThreshold;
-    // Where the row would go: a gap between rows, 0 above the first; none away from the heads.
-    const Rect first = places.EffectHead(0);
-    const float rows = static_cast<float>(channels_.size());
+    // Where the row would go: the gap between rows nearest the pointer, 0 above the first; none away from the heads.
+    const float line = places.HeadLineHeight();
     const bool beside = point.x >= places.heads.x && point.x <= places.heads.x + places.heads.width;
-    const bool aroundRows = point.y >= first.y - first.height && point.y <= first.y + first.height * (rows + 1);
+    const bool aroundRows = point.y >= GapY(0) - line && point.y <= GapY(channels_.size()) + line;
     std::optional<std::size_t> gap;
     if (beside && aroundRows)
-        gap = static_cast<std::size_t>(std::clamp(std::round((point.y - first.y) / first.height), 0.0F, rows));
+        gap = NearestGap(point.y);
     if (drag.moving)
     {
-        ShowRowGhost(drag.row, {places.heads.x, point.y - first.height * .5F, places.heads.width, first.height});
-        const float lineY = first.y + first.height * static_cast<float>(gap.value_or(0));
+        const float height = HeadOf(state_->RowIndex(drag.row)).height;
+        ShowRowGhost(drag.row, {places.heads.x, point.y - height * .5F, places.heads.width, height});
+        const float lineY = GapY(gap.value_or(0));
         heads_->Place(dropLine_, {places.heads.x, lineY - DropLineHeight * .5F, places.heads.width, DropLineHeight});
         heads_->SetVisible(dropLine_, gap.has_value());
     }
@@ -89,7 +112,7 @@ void EditorComposeTab::ShowRowGhost(const EditorPanel row, const Rect at)
 {
     for (const EditorForm::Id id : {rowGhost_.veil, rowGhost_.edge, rowGhost_.fill, rowGhost_.caption})
         heads_->SetVisible(id, true);
-    heads_->Place(rowGhost_.veil, view_.Places().EffectHead(state_->RowIndex(row)));
+    heads_->Place(rowGhost_.veil, HeadOf(state_->RowIndex(row)));
     heads_->Place(rowGhost_.edge, at);
     heads_->Place(rowGhost_.fill, {at.x + GhostEdge, at.y + GhostEdge, at.width - GhostEdge * 2, at.height - GhostEdge * 2});
     heads_->Place(rowGhost_.caption,
@@ -123,7 +146,7 @@ bool EditorComposeTab::UpdateRowMenu(const InputState &input, const Point point)
     if (!row.has_value())
         return false;
     if (began == row)
-        OpenRowMenu(*row, view_.Places().EffectHead(*at));
+        OpenRowMenu(*row, HeadOf(*at));
     return true;
 }
 

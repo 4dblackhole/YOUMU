@@ -45,10 +45,14 @@ void ComposeChannel::DeclareHead(EditorForm &heads, const Rect row)
 {
     const auto &looks = view_.Theme().Compose();
     shownChosen_.reset();
-    // The grip is not part of the button: a press on it moves the row (EditorComposeTab).
-    head_.row = heads.Button({row.x + layout::HeadGripWidth, row.y, row.width - layout::HeadGripWidth, row.height}, L"",
-                             looks.headRow, [channel = channel_](const EditorActionContext &context)
-                             { context.state.ChooseRow(channel); });
+    // The grip is not part of the buttons: a press on it moves the row (EditorComposeTab).
+    for (std::size_t line = 0; line < HeadLineCount(); ++line)
+    {
+        const Rect at = HeadLine(row, line);
+        head_.lines[line] = heads.Button({at.x + layout::HeadGripWidth, at.y, at.width - layout::HeadGripWidth, at.height},
+                                         L"", looks.headRow, [this, line](const EditorActionContext &context)
+                                         { PressHeadLine(context, line); });
+    }
     const float gripTop = row.y + (row.height - GripStep * (GripRows - 1) - GripDot) * .5F;
     for (int column = 0; column < GripColumns; ++column)
         for (int dot = 0; dot < GripRows; ++dot)
@@ -56,10 +60,15 @@ void ComposeChannel::DeclareHead(EditorForm &heads, const Rect row)
                                          gripTop + GripStep * static_cast<float>(dot), GripDot, GripDot},
                                         looks.headGrip));
     head_.mark = heads.Box({row.x, row.y, MarkWidth, row.height}, looks.headMark);
-    head_.caption = heads.Label({row.x + CaptionInset, row.y, CaptionWidth, row.height}, L"", looks.headCaption);
-    const float valueX = row.x + CaptionInset + CaptionWidth;
-    head_.value = heads.Label({valueX, row.y, row.x + row.width - ValueInset - valueX, row.height}, L"",
-                              looks.headValue, TextAlignment::Trailing);
+    const Rect first = HeadLine(row, 0);
+    head_.caption = heads.Label({row.x + CaptionInset, first.y, HeadCaptionWidth(), first.height}, L"", looks.headCaption);
+    const float valueX = HeadValueLeft(row);
+    for (std::size_t line = 0; line < HeadLineCount(); ++line)
+    {
+        const Rect at = HeadLine(row, line);
+        head_.values[line] = heads.Label({valueX, at.y, row.x + row.width - ValueInset - valueX, at.height}, L"",
+                                         looks.headValue, TextAlignment::Trailing);
+    }
     head_.rule = heads.Box({row.x, row.y + row.height - RuleHeight, row.width, RuleHeight}, looks.headRule);
 }
 
@@ -70,11 +79,34 @@ void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
     {
         const auto &looks = view_.Theme().Compose();
         shownChosen_ = chosen;
-        heads.SetLook(head_.row, chosen ? looks.headRowChosen : looks.headRow);
+        for (std::size_t line = 0; line < HeadLineCount(); ++line)
+            heads.SetLook(head_.lines[line], chosen ? looks.headRowChosen : looks.headRow);
         heads.SetVisible(head_.mark, chosen);
     }
     heads.SetText(head_.caption, std::wstring(texts_->Get(captionKey_)));
-    heads.SetText(head_.value, HeadValue(cursor));
+    for (std::size_t line = 0; line < HeadLineCount(); ++line)
+        heads.SetText(head_.values[line], HeadValue(cursor, line));
+}
+
+void ComposeChannel::PressHeadLine(const EditorActionContext &context, std::size_t)
+{
+    context.state.ChooseRow(channel_);
+}
+
+float ComposeChannel::HeadCaptionWidth() const noexcept
+{
+    return CaptionWidth;
+}
+
+float ComposeChannel::HeadValueLeft(const Rect row) const noexcept
+{
+    return row.x + CaptionInset + HeadCaptionWidth();
+}
+
+Rect ComposeChannel::HeadLine(const Rect row, const std::size_t line) const noexcept
+{
+    const float height = row.height / static_cast<float>(HeadLineCount());
+    return {row.x, row.y + height * static_cast<float>(line), row.width, height};
 }
 
 double ComposeChannel::AutomationValueAt(EffectCommandType type, std::string_view target, double fallback) const

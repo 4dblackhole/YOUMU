@@ -111,7 +111,7 @@ void EditorComposeTab::DeclareHeads()
     laneHead_.Declare(*heads_, {Left, layout::BodyTop + NotesTop, Width, NotesHeight});
     headsOrder_ = state_->RowOrder();
     for (std::size_t index = 0; index < channels_.size(); ++index)
-        ChannelOf(state_->RowAt(index)).DeclareHead(*heads_, places.EffectHead(index));
+        ChannelOf(state_->RowAt(index)).DeclareHead(*heads_, places.EffectHead(headsOrder_, index));
     rulerPosition_ =
         heads_->Label({places.heads.x, places.ruler.y, places.heads.width - PositionInset, places.ruler.height}, L"",
                       looks.rulerPosition, TextAlignment::Trailing);

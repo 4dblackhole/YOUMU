@@ -655,6 +655,8 @@ ReplaySceneTests.
   노트가 크며 파형이 없다. Taiko의 악보 뷰는 그대로다.
 - **EDIT-01.19** (구현 선택) Taiko 레인의 노트 지름은 70(일반)·105(큰)이고 판정원과 현재 시각 선은 영역 왼쪽에서 105에 고정한다.
   눈금자는 수정 영역에 보이는 구간을 금빛 틀로 표시한다(모드가 알려 준 시작·끝 시각). Notes·Spacing은 Tools 아래에 둔다.
+- **EDIT-01.20** 효과 행 머리에서 Speed(Scroll · Note · Overall)와 Zones(Syncopation · Highlight · Bar lines)는 종류마다 한 줄씩,
+  3줄을 차지한다. 머리는 모두 10줄이다. 줄을 누르면 그 종류가 편집 대상이 된다.
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests.
 

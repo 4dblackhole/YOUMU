@@ -89,6 +89,11 @@ class EditorComposeTab final : public EditorFormTab
     [[nodiscard]] bool UpdateRowMenu(const PhantomCore::InputState &input, PhantomCore::Point point);
     // The index from the top of the effect row head under point; none off the heads.
     [[nodiscard]] std::optional<std::size_t> HeadAt(PhantomCore::Point point) const;
+    // The head of the effect row index from the top in the workspace's order (heads of bundle rows are taller).
+    [[nodiscard]] PhantomCore::Rect HeadOf(std::size_t index) const noexcept;
+    // The top of the gap above head index (under the last head for the row count), and the gap nearest y.
+    [[nodiscard]] float GapY(std::size_t gap) const noexcept;
+    [[nodiscard]] std::size_t NearestGap(float y) const noexcept;
     void OpenRowMenu(EditorPanel row, PhantomCore::Rect head);
     // Opens a popup menu below at, from the form's anchor placed there; 0 when it could not open.
     PhantomCore::OverlayId OpenMenuBelow(EditorForm::Id anchor, PhantomCore::Rect at,
