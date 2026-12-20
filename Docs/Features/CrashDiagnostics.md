@@ -25,7 +25,7 @@
 | `<게임 이름> QA.exe`(QA) | 언제나 감시 | 일반 기록 + [DRED](#장치-제거-추가-정보dred) + 1초 통계 줄 + [작업](#메인-루프-밖의-작업) 시작·끝 줄 + 멈춤 한도 3초 + 빌림 검사 |
 
 - QA는 Release 최적화에 엔진의 [빌림 검사](../../Dependencies/PhantomCore/Docs/BorrowedPointers.md)를 켠 구성이다
-  ([ARC-02](../Design/Decisions.md#arc-02-빌린-포인터-검사)). 빌림이 남은 채 객체가 소멸하면 그 자리에서 멈추고,
+  ([ARC-02.4](../Design/Decisions.md#arc-02-빌린-포인터-검사)). 빌림이 남은 채 객체가 소멸하면 그 자리에서 멈추고,
   `-terminate.dmp`와 로그의 `crash cause:` 줄이 객체와 빌린 자리(소스 파일·줄)를 남긴다. 보통 실행 파일은 검사하지 않는다.
 - QA 실행 파일 이름은 Client 프로젝트의 `TargetName`(게임 이름 + ` QA`)이다. 전처리기 정의 `YOUMU_QA_BUILD`가 감시 모드를
   켠다(`LaunchDiagnostics`). QA에서는 `--diagnostics=watch`를 줘도 같다.

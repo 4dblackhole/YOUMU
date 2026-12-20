@@ -6,7 +6,7 @@
 
 | 용어 | 뜻 |
 | --- | --- |
-| YOUMU | 이 게임의 프로젝트·코드 이름([ID-01](Design/Decisions.md#id-01-제품과-이름)) |
+| YOUMU | 이 게임의 프로젝트·코드 이름([ID-01.1](Design/Decisions.md#id-01-제품과-이름)) |
 | PhantomCore | 재사용 엔진. 서브모듈 `Dependencies/PhantomCore` |
 | OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로 바꾸는 별도 저장소의 변환기 |
 | Client | 엔진 위의 게임 쪽 코드(`Client/`) |
@@ -39,7 +39,7 @@
 | MISS | 치지 못하고 지나간 노트, 또는 Retire로 남은 노트 |
 | POOR | 거부된 틀린 입력. 그 노트의 최종 정확도는 0([GAME-03](Design/Decisions.md#game-03-poor)) |
 | OK | 타격·틱을 하나라도 처리하고 끝난 롤 계열 노트 |
-| 정확도 | 논리 노트 점수의 평균(%)([GAME-02](Design/Decisions.md#game-02-판정과-정확도)) |
+| 정확도 | 논리 노트 점수의 평균(%)([GAME-02.8](Design/Decisions.md#game-02-판정과-정확도)) |
 | SCORE | 정확도 × 100,000,000 × 처리한 논리 노트 비율 |
 | JudgeLevel | 판정 폭 레벨. 레벨 `L`의 폭은 레벨 50의 `50/L`배 |
 | 싱코페이션 · Highlight | YME 구간 설정. 판정 폭을 등급마다 10 ms 넓힘 · 판정원 강조 연출 |

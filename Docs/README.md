@@ -42,7 +42,7 @@
 | 문서 | 내용 |
 | --- | --- |
 | [Design/Principles](Design/Principles.md) | 판단 순서, 코드 구조 원칙, 결정 ID 목록, 변경 규칙 |
-| [Design/Decisions](Design/Decisions.md) | 결정 ID별 확정 내용과 이유 |
+| [Design/Decisions](Design/Decisions.md) | 카테고리·ID·하위 ID별 확정 내용과 이유 |
 | [Design/UI](Design/UI.md) | 화면 설계, 공용 부품, 스킨 부품, 남은 미구현 |
 | [Design/References](Design/References.md) | Penpot 페이지·보드 |
 | [Design/AudioIdentity](Design/AudioIdentity.md) | 음원 고유값과 곡 폴더 이름, 가져오기 배치 |

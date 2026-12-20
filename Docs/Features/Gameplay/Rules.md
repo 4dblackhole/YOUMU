@@ -183,7 +183,7 @@ DengDeng 교대(Balloon은 동만 받는다):
 BAD는 타이밍이 틀린 처리, POOR는 동작이 틀린 처리다([GAME-03](../../Design/Decisions.md#game-03-poor)).
 맞는 동작이 BAD 범위에 들면 BAD(early·늦은), 판정 범위 안에서 동작이 틀리면 POOR다.
 POOR는 BAD의 한 종류이며 POOR가 된 노트의 결과는 POOR 하나다. early BAD는 배드말림을 막으려고 포커스만 유지할 뿐
-BAD 처리다([GAME-02](../../Design/Decisions.md#game-02-판정과-정확도)).
+BAD 처리다([GAME-05.1](../../Design/Decisions.md#game-05-bad-복귀-판정)).
 
 - BAD·POOR 처리된 논리 노트는 최종 정확도 0이고 콤보를 더하지 않는다. 큰 노트는 한 타격만 BAD·POOR여도 노트 전체가 0이다.
 - 콤보·HP는 노트 처리가 완전히 끝났을 때 한 번 반영한다.
