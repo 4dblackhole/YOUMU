@@ -26,6 +26,14 @@ struct EditorScoreState
 {
     // Beat division: grid steps to a whole note (16 = sixteenth notes), counted from each measure line (EditorTime.h).
     int division{16};
+    // The Beat slider covers 1/4..1/32. A division outside it (typed, or stepped by Ctrl+wheel, 1..1024) stays as it
+    // is; the slider then stands at its nearer end and the field shows the division.
+    static constexpr int MinimumSliderDivision = 4, MaximumSliderDivision = 32;
+    [[nodiscard]] static constexpr int SliderDivision(const int value) noexcept
+    {
+        return std::clamp(value, MinimumSliderDivision, MaximumSliderDivision);
+    }
+    [[nodiscard]] static constexpr bool OnSlider(const int value) noexcept { return SliderDivision(value) == value; }
     std::int64_t firstMeasure{};
     [[nodiscard]] constexpr ComposeView View() const noexcept { return view_; }
     constexpr void Show(ComposeView view) noexcept { view_ = view; }

@@ -56,5 +56,5 @@ void EditorView::SyncInputControls()
 void EditorView::SyncDivisionSlider()
 {
     ui_kit::SliderOf(*divisionSliderNode_).SetValue(
-        static_cast<float>(std::min(state_->Score().division, MaximumSliderDivision)));
+        static_cast<float>(EditorScoreState::SliderDivision(state_->Score().division)));
 }

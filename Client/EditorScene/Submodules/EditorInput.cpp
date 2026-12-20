@@ -64,8 +64,8 @@ void EditorView::ProcessActions()
 
 void EditorView::ChangeDivision(const Action &action)
 {
-    // A drag changes the division as it goes; a press that leaves the value (at the end, over a typed division
-    // above 16) sets it when released.
+    // A drag changes the division as it goes; a press that leaves the value (at an end, over a typed division past
+    // it) sets it when released.
     const bool moved = action.Type() == ActionType::ValueChanged || action.Type() == ActionType::ValueCommitted;
     if (!moved)
         return;
