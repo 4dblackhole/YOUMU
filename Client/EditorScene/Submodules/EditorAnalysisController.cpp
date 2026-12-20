@@ -301,14 +301,13 @@ std::optional<EditorMessage> EditorAnalysisController::CacheAudioMarkers(const I
                                                                          const EditorDocumentKey key,
                                                                          const IEditorAudioSource &mode)
 {
-    if (audioMarkerDocument_ == key && audioMarkerMode == &mode)
+    if (audioMarkerDocument_ == key)
         return std::nullopt;
     auto markers = mode.AudioMarkers(document);
     if (markers.error)
         return std::move(markers.error);
     audioMarkers = std::move(markers.markers);
     audioMarkerDocument_ = key;
-    audioMarkerMode = &mode;
     return std::nullopt;
 }
 
