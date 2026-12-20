@@ -222,7 +222,7 @@ void EditorComposeTab::Resize()
 void EditorComposeTab::PlaceParts()
 {
     const auto &places = view_.Places();
-    const bool realtime = state_->Score().View() == ComposeView::Realtime;
+    const bool realtime = state_->Score().TimeAxisShown(), play = state_->Score().PlayShown();
     chartNode_->SetClipRect(chart_.ToNode(realtime ? places.TimeAxis() : places.score));
     listNode_->SetVisible(realtime);
     stripNode_->SetVisible(!realtime);
@@ -241,13 +241,13 @@ void EditorComposeTab::PlaceParts()
         CancelRowDrag();
         CancelSplitDrag();
     }
-    preview_.SetVisible(realtime);
-    if (realtime)
+    preview_.SetVisible(play);
+    if (play)
         preview_.Place(chart_.ToNode(places.previewColumn), chart_.ToNode(places.preview), PixelScale());
     const Rect &picture = places.preview;
     FormOf().Place(tools_.previewLive, {picture.x + picture.width - PreviewLiveWidth - PreviewLiveInset,
                                          picture.y + PreviewLiveInset, PreviewLiveWidth, PreviewLiveHeight});
-    FormOf().SetVisible(tools_.previewLive, realtime);
+    FormOf().SetVisible(tools_.previewLive, play);
     headsNode_->SetVisible(realtime);
 }
 
@@ -258,7 +258,7 @@ void EditorComposeTab::Show(const bool current)
         return;
     for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get(), stripNode_.Get()})
         node->SetVisible(current);
-    preview_.SetVisible(current);
+    preview_.SetVisible(current && state_->Score().PlayShown());
     if (!current)
     {
         CloseRowMenu();
@@ -315,7 +315,7 @@ void EditorComposeTab::Build()
         surface.End();
         return true;
     };
-    const bool realtime = state_->Score().View() == ComposeView::Realtime;
+    const bool realtime = state_->Score().TimeAxisShown();
     redraw(Part::Tools, toolStrip_, [this] { DrawToolStrip(); });
     const bool chartDrawn = redraw(Part::Chart, chart_, [&] {
         if (realtime)
@@ -354,7 +354,7 @@ bool EditorComposeTab::OverLane(const std::optional<Point> point) const
 {
     // The realtime ruler and lane; the score has neither.
     const auto &places = view_.Places();
-    const bool realtime = state_->Score().View() == ComposeView::Realtime;
+    const bool realtime = state_->Score().TimeAxisShown();
     const bool over = point && (places.ruler.Contains(*point) || places.lane.Contains(*point));
     return realtime && over;
 }
@@ -472,7 +472,7 @@ void EditorComposeTab::DrawPanels()
         // The edge toward the middle of the screen.
         Box({panel.x > 0 ? panel.x : panel.x + panel.width - 1, panel.y, 1, panel.height}, theme::RuleStrong);
     }
-    if (state_->Score().View() != ComposeView::Realtime)
+    if (!state_->Score().TimeAxisShown())
     {
         Box({places.inspector.x, places.inspector.y, places.inspector.width, 1}, theme::RuleStrong);
         return;
@@ -494,7 +494,8 @@ void EditorComposeTab::DrawToolStrip()
 
 void EditorComposeTab::Advance(const double deltaSeconds)
 {
-    if (state_->Score().View() != ComposeView::Realtime || !preview_.Visible())
+    // Only Preview makes the play again; Realtime and Score edit without it.
+    if (!state_->Score().PlayShown() || !preview_.Visible())
         return;
     preview_.Play().SetLive(view_.PreviewLive());
     ShowPreviewLive();
@@ -521,7 +522,8 @@ void EditorComposeTab::ShowPreviewLive()
 
 void EditorComposeTab::UpdateKeys(const InputState &input)
 {
-    state_->Mode().HandleToolKeys(*state_, input);
+    if (state_->Score().ToolsOn())
+        state_->Mode().HandleToolKeys(*state_, input);
 }
 
 void EditorComposeTab::UpdateTypingKeys(const InputState &input)
@@ -558,7 +560,10 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
 
 bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
 {
-    state_->Mode().TrackPointer(*state_, point);
+    // Preview's tools are off: the chart neither follows the pointer nor takes a range or an erase.
+    const bool tools = state_->Score().ToolsOn();
+    if (tools)
+        state_->Mode().TrackPointer(*state_, point);
     if (UpdateRowDrag(input, point))
         return true;
     if (UpdateSplit(input, point))
@@ -567,6 +572,8 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
         return true;
     if (UpdateScoreView(input, point))
         return true;
+    if (!tools)
+        return false;
     if (state_->Mode().UpdateScoreSelection(*state_, point, !input.IsMouseButtonDown(MouseButton::Left)))
         return true;
     // A right press erases; the refused erase was this press, and nothing else takes it.
@@ -576,9 +583,12 @@ bool EditorComposeTab::UpdatePointer(const InputState &input, Point point)
 
 void EditorComposeTab::Press(const InputState &input, Point point, bool doubleClick)
 {
+    // Preview's tools are off: a press on its lane edits nothing.
+    if (!state_->Score().ToolsOn())
+        return;
     // A press on the lane or the score gives the Inspector, and Copy, Paste and Delete, back to the notes.
     const auto &places = view_.Places();
-    const Rect &chart = state_->Score().View() == ComposeView::Realtime ? places.lane : places.score;
+    const Rect &chart = state_->Score().TimeAxisShown() ? places.lane : places.score;
     if (state_->Focus() != EditorFocus::Notes && chart.Contains(point))
         state_->ClosePanel();
     // Ctrl+click picks notes one by one, as in Explorer; it neither edits nor starts a range. A note tool places.
@@ -646,8 +656,8 @@ bool EditorComposeTab::Editing() const
 
 std::optional<EditorAction> EditorComposeTab::ActionAt(const Point point) const
 {
-    const bool realtime = state_->Score().View() == ComposeView::Realtime;
-    if (auto action = toolStrip_.ActionAt(point))
+    const bool realtime = state_->Score().TimeAxisShown();
+    if (auto action = state_->Score().ToolsOn() ? toolStrip_.ActionAt(point) : std::nullopt)
         return action;
     if (auto action = realtime ? list_.ActionAt(point) : std::nullopt)
         return action;

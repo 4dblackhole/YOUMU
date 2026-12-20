@@ -335,9 +335,9 @@ std::optional<EditorMessage> EditorWorkspace::SetDivision(std::int64_t division)
     Changed(EditorChange::Score);
     return std::nullopt;
 }
-void EditorWorkspace::SetRealtime(bool realtime)
+void EditorWorkspace::ShowView(const ComposeView view)
 {
-    score_.Show(realtime ? ComposeView::Realtime : ComposeView::Score);
+    score_.Show(view);
     Changed(EditorChange::Layout);
 }
 void EditorWorkspace::SelectTab(EditorTab value)

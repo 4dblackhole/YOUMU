@@ -134,9 +134,8 @@ void EditorView::PlaceNode(Visual2DNode &target, Rect r) const
 
 void EditorView::PlaceCompose() noexcept
 {
-    const bool realtime = state_->Score().View() == ComposeView::Realtime;
     const float split = static_cast<float>(SplitHeight());
-    places_ = realtime ? layout::RealtimePlaces(frame_.width, split) : layout::ScorePlaces(frame_.width);
+    places_ = state_->Score().TimeAxisShown() ? layout::RealtimePlaces(frame_.width, split) : layout::ScorePlaces(frame_.width);
 }
 
 void EditorView::RequestPointerShape(const PointerShape shape) const noexcept
