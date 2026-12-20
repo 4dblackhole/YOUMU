@@ -249,7 +249,8 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 계약: [차트 에디터](../Features/ChartEditor.md#화면-구성)(배치·도구·키·효과 행·Inspector·Audio·Metadata 포함).
 
 - 탭은 Compose·Audio·Metadata다. Test 플레이는 없고 플레이 모습은 Compose의 보기 탭 Preview로 본다.
-- 위: 남색 메뉴 줄(File·Edit, 화면 탭, 문서 이름(대표 곡명·아티스트·[난이도]), 저장 안 함 표시(금빛 점)). 고른 화면 탭은 금빛 밑줄.
+- 위: 남색 메뉴 줄. 왼쪽에 File·Edit·View와 화면 탭, 오른쪽에 문서 이름(대표 곡명·아티스트·[난이도]), 저장 안 함 표시(금빛 점),
+  모드 표시([EDIT-01.21](Decisions.md#edit-01-에디터)). 고른 화면 탭은 금빛 밑줄.
 - 재생 줄(아래 줄 바로 위에 고정, 모든 탭 공통): Compose의 보기 탭, 재생·이동, 현재 시각, 재생 속도 −/+, Metronome, 타임라인
   (모든 변경 위치의 눈금, Highlight 구간 띠).
 - 아래 줄: Back, 상태 문구, Save.

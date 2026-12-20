@@ -265,8 +265,17 @@ namespace
             rectangleColors.push_back(color);
             boxes.emplace_back(r, color);
         }
-        void Text(Rect, std::wstring text, float, Color) override
+        // Where each Text was drawn, with its text and size (labels holds every caption, the Regions' included).
+        struct Written
         {
+            Rect rect;
+            std::wstring text;
+            float size{};
+        };
+        std::vector<Written> written;
+        void Text(Rect r, std::wstring text, float size, Color) override
+        {
+            written.push_back({r, text, size});
             labels.push_back(std::move(text));
         }
         void Image(Rect rect, const std::filesystem::path &path, Color color) override
@@ -3535,6 +3544,45 @@ namespace
         });
         Check(washed && colored(editor_cut_marks::Hatch) > 10 && colored(editor_cut_marks::Edge) == 2,
               "A cut shows on the lane: the wash across the band, its hatching and its two ends.");
+
+        // The labels over the band never run into each other: at 1920 BPM and 25% spacing the bar lines stand 15 apart,
+        // and a roll in each measure has a caption far longer than that; each row draws only the labels with room.
+        PatternDocument crowded;
+        crowded.baseBpm = 120;
+        crowded.timing.push_back({{0, {}}, TimingDirectiveType::Bpm, 1920});
+        for (std::int64_t measure = 2; measure < 42; ++measure)
+        {
+            const int roll = static_cast<int>(TaikoNoteType::Roll);
+            crowded.notes.push_back({.position = {measure, {}}, .keyType = roll, .actionType = 1,
+                                     .sourceOrder = crowded.notes.size()});
+            crowded.notes.push_back({.position = {measure, {1, 2}}, .keyType = roll, .actionType = 2,
+                                     .sourceOrder = crowded.notes.size()});
+        }
+        Accept(state.Replace(crowded, {}));
+        Accept(state.SetRealtimeZoom(.25));
+        Accept(state.Seek(0));
+        lane.written.clear();
+        draw();
+        std::size_t numberLabels = 0, captionLabels = 0;
+        for (const float rowY : {NotesTop - taiko_editor_layout::RealtimeCaptionHeight * 2,
+                                 NotesTop - taiko_editor_layout::RealtimeCaptionHeight})
+        {
+            float free = -1e9F;
+            bool apart = true;
+            std::size_t count = 0;
+            for (const auto &label : lane.written)
+            {
+                if (std::abs(label.rect.y - rowY) > .01F)
+                    continue;
+                apart = apart && label.rect.x >= free;
+                free = label.rect.x + EstimateTextWidth(label.text, label.size);
+                ++count;
+            }
+            Check(apart, "The labels of a row over the band never run into each other.");
+            (rowY < NotesTop - taiko_editor_layout::RealtimeCaptionHeight ? numberLabels : captionLabels) = count;
+        }
+        Check(numberLabels > 1 && captionLabels > 1, "Each row still shows labels.");
+        Accept(state.SetRealtimeZoom(.5));
 
         // Stress: the most notes in view (8 a 120 BPM measure, spacing 25%), the cursor first note ↔ last note.
         constexpr std::size_t Notes = 20000;

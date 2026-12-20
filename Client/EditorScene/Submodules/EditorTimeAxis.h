@@ -1,5 +1,4 @@
 #pragma once
-#include "EditorLayout.h"
 #include "EditorTime.h"
 #include "Timing/MusicalTimeline.h"
 #include <limits>

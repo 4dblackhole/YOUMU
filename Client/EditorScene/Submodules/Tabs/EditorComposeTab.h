@@ -9,7 +9,7 @@
 #include "Channels/ZonesChannel.h"
 #include "../EditorModeForm.h"
 #include "EditorFormTab.h"
-#include "EditorLaneHead.h"
+#include "EditorNotesSpacing.h"
 #include "EditorPreviewPane.h"
 #include <array>
 #include <optional>
@@ -146,7 +146,7 @@ class EditorComposeTab final : public EditorFormTab
     // A drag on the strip's rail or an Alt press on the score: it moves the score's view until the release.
     bool UpdateScoreView(const PhantomCore::InputState &input, PhantomCore::Point point);
 
-    EditorLaneHead laneHead_;
+    EditorNotesSpacing notesSpacing_;
     TimingChannel timing_;
     ScrollSpeedChannel scrollSpeed_;
     VolumeChannel volume_;

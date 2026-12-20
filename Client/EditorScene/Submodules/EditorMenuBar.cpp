@@ -150,19 +150,28 @@ void EditorMenuBar::Resize(const float frameWidth, const float scale)
 void EditorMenuBar::LayoutDocument()
 {
     using editor_ui::EstimateTextWidth;
-    // Title · artist [difficulty] and the unsaved dot read left to right after the tabs.
+    // Title · artist [difficulty], New and the unsaved dot read left to right and end at the mode badge (the dot's
+    // place is kept while it is hidden, so the names do not move when the document is saved). When they do not fit,
+    // they start after the tabs and the last ones narrow, as far as nothing.
     const float right = width_ - EdgeGap - BadgeWidth - EdgeGap;
-    float x = tabsRight_ + editor_layout::DocumentGap;
+    const auto &looks = theme_->Editor();
+    const std::wstring artist = document_.artist.empty() ? std::wstring{} : L"· " + document_.artist;
+    const std::wstring pattern = document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]";
+    const auto width = [](const std::wstring &text, const float size) { return EstimateTextWidth(text, size) + 4; };
+    float names = width(document_.title, looks.title.size) + width(artist, looks.artist.size) +
+                  width(pattern, looks.pattern.size) + NameGap * 3 + DotSize;
+    if (!document_.created)
+        names += NewWidth + NameGap;
+    float x = std::max(tabsRight_ + editor_layout::DocumentGap, right - names);
     const auto place = [&](Visual2DNode &node, const std::wstring &text, const float size) {
         const float line = size * LineShare;
-        const float w = std::min(EstimateTextWidth(text, size) + 4, std::max(0.0F, right - x));
+        const float w = std::min(width(text, size), std::max(0.0F, right - x));
         node.SetBounds({x, (Height - line) * .5F, w, line});
         x += w + NameGap;
     };
-    const auto &looks = theme_->Editor();
     place(*title_, document_.title, looks.title.size);
-    place(*artist_, document_.artist.empty() ? std::wstring{} : L"· " + document_.artist, looks.artist.size);
-    place(*pattern_, document_.pattern.empty() ? std::wstring{} : L"[" + document_.pattern + L"]", looks.pattern.size);
+    place(*artist_, artist, looks.artist.size);
+    place(*pattern_, pattern, looks.pattern.size);
     newBadge_->SetVisible(!document_.created);
     if (!document_.created)
     {
