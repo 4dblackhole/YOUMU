@@ -112,6 +112,11 @@ void EditorComposeTab::DeclareHeads()
     headsOrder_ = state_->RowOrder();
     for (std::size_t index = 0; index < channels_.size(); ++index)
         ChannelOf(state_->RowAt(index)).DeclareHead(*heads_, places.EffectHead(headsOrder_, index));
+    // The rules between the rows over their heads; the graph's part is drawn with the chart (DrawRowRules).
+    for (const float y : RowRuleYs(places))
+        static_cast<void>(heads_->Box({places.heads.x, y - looks.rowRuleWidth * .5F, places.heads.width,
+                                       looks.rowRuleWidth},
+                                      looks.rowRule));
     rulerPosition_ =
         heads_->Label({places.heads.x, places.ruler.y, places.heads.width - PositionInset, places.ruler.height}, L"",
                       looks.rulerPosition, TextAlignment::Trailing);
@@ -496,6 +501,23 @@ void EditorComposeTab::DrawPanels()
     Box({heads.x, places.ruler.y, heads.width, places.ruler.height}, ui_colors::Rgb(0xEAF1FA, .97F));
     Box({heads.x, places.strip.y - 1, heads.width, 1}, theme::Rule);
     Box({heads.x + heads.width - 1, places.graph.y, 1, places.graph.height}, theme::RuleStrong);
+}
+
+std::array<float, layout::EffectRows.size() - 1> EditorComposeTab::RowRuleYs(const layout::ComposePlaces &places) const
+{
+    // Between two rows only (EDIT-01.23): at the top of each row but the first, in the workspace's row order.
+    std::array<float, layout::EffectRows.size() - 1> ys{};
+    for (std::size_t index = 1; index < layout::EffectRows.size(); ++index)
+        ys[index - 1] = places.EffectHead(state_->RowOrder(), index).y;
+    return ys;
+}
+
+void EditorComposeTab::DrawRowRules()
+{
+    const auto &looks = view_.Theme().Compose();
+    const Rect &graph = view_.Places().graph;
+    for (const float y : RowRuleYs(view_.Places()))
+        Box({graph.x, y - looks.rowRuleWidth * .5F, graph.width, looks.rowRuleWidth}, looks.rowRule);
 }
 
 void EditorComposeTab::DrawToolStrip()

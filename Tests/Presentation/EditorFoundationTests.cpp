@@ -19,6 +19,7 @@
 #include "EditorScene/Submodules/Tabs/EditorComposeTab.h"
 #include "EditorScene/Submodules/Tabs/EditorPreviewPane.h"
 #include "Parsing/ChartParser.h"
+#include "Presentation/DisplayText.h"
 #include "Presentation/UiKit.h"
 #include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
@@ -970,6 +971,125 @@ namespace
         std::cout << "Compose places: " << checked << " divider heights and widths passed." << std::endl;
     }
 
+    // The effect rows' heads show what applies at the current time (EDIT-01.24): with every kind changing at measure 2,
+    // each head line reads the value before it at 1000 ms and the new one at 2100 ms, and the Zones' squares turn with
+    // them. The rules between the six rows (EDIT-01.23) stand at
+    // the rows' tops but the first, over the heads, and follow a row moved to another place.
+    void TestHeadsFollowTime(EditorUnderTest &editor, const UiTheme &theme, const TextCatalog &texts)
+    {
+        using namespace std::chrono_literals;
+        auto &state = editor.state;
+        auto &view = editor.view;
+        state.SelectTab(EditorTab::Compose);
+        state.ShowView(ComposeView::Realtime);
+        state.ClosePanel();
+        auto pattern = EditorUnderTest::Pattern();
+        pattern.timing.push_back({{1, {}}, TimingDirectiveType::Bpm, 180});
+        EffectDocument effects;
+        const auto change = [&](const EffectCommandType type, const double value, const std::string_view bus = {}) {
+            EffectCommand command;
+            command.position = {1, {}};
+            command.kind = MakeEffectKind(type);
+            if (!bus.empty())
+                SetEffectBus(command.kind, bus);
+            command.beginValue = command.endValue = value;
+            effects.commands.push_back(command);
+        };
+        change(EffectCommandType::ScrollSpeed, 1.5);
+        change(EffectCommandType::NoteSpeed, .8);
+        change(EffectCommandType::BusVolume, .5, "HitSound");
+        change(EffectCommandType::ReverbSend, .3);
+        change(EffectCommandType::SyncopationZone, 1);
+        change(EffectCommandType::Highlight, 1);
+        change(EffectCommandType::MeasureLineVisible, 0);
+        const auto choices = state.Mode().SoundChoices(texts);
+        Check(!choices.empty(), "The mode names its hit sounds.");
+        effects.hitSounds.emplace("2", "don2.wav");
+        effects.hitSoundChanges.push_back({{1, {}}, "2", choices.front().keyType, {}});
+        if (const auto refused = state.Replace(pattern, effects))
+            throw std::runtime_error("The fixture takes the changes: " + std::string(refused->Describe()));
+        const auto *heads = FindNamedNode(view.Canvas().Root(), "Compose.Heads");
+        if (heads == nullptr)
+            throw std::runtime_error("The heads are missing.");
+        // The texts of the heads' shown labels, and how many of their boxes show.
+        const auto shown = [&] {
+            std::vector<std::wstring> texts;
+            std::size_t boxes = 0;
+            for (std::vector<const Visual2DNode *> stack{heads}; !stack.empty();)
+            {
+                const Visual2DNode *node = stack.back();
+                stack.pop_back();
+                if (!node->IsVisible())
+                    continue;
+                if (const auto *label = node->Name() == "Label" ? node->GetComponent<TextVisualComponent>() : nullptr)
+                    texts.emplace_back(label->Text());
+                boxes += node->Name() == "Box" ? 1 : 0;
+                for (const auto &child : node->Children())
+                    stack.push_back(child.get());
+            }
+            return std::pair{texts, boxes};
+        };
+        const auto has = [](const std::vector<std::wstring> &texts, const std::wstring_view part) {
+            return std::ranges::any_of(texts, [part](const std::wstring &text) { return text.find(part) != std::wstring::npos; });
+        };
+        const auto at = [&](const double milliseconds) {
+            Check(!state.Seek(milliseconds), "The cursor moves.");
+            view.Build();
+            return shown();
+        };
+        const auto hasAll = [&has](const std::vector<std::wstring> &texts,
+                                   const std::initializer_list<std::wstring_view> parts) {
+            return std::ranges::all_of(parts, [&](const std::wstring_view part) { return has(texts, part); });
+        };
+        const auto [before, boxesBefore] = at(1000);
+        Check(hasAll(before, {L"120 ·", L"100%", display_text::NoValue, L"Def · Def"}) && !has(before, L"1.50"),
+              "Before the change the heads read the values playing there.");
+        const auto [after, boxesAfter] = at(2100);
+        Check(hasAll(after, {L"180 ·", L"1.50", L"0.80", L"50%"}),
+              "After it Timing, Scroll, Note and Volume read the new values.");
+        Check(hasAll(after, {L"Rev 0.30", L"2 · Def"}) && !has(after, L"Def · Def"),
+              "Audio FX and Hit sounds read the new ones.");
+        Check(boxesAfter == boxesBefore + 1, "Syncopation and Highlight light their squares, Bar lines puts its out.");
+        // Playing moves the time through the same change (EditorWorkspace::UpdatePlayback raises EditorChange::Time at
+        // each presented step), which the heads follow as they follow these seeks; this fixture has no music, so its
+        // playback never starts the clock and is not stepped here.
+        // The rules between the rows: five, at each row's top but the first's, across the heads; a moved row takes
+        // them along.
+        const auto rules = [&] {
+            std::vector<float> ys;
+            const Rect &head = view.Places().heads;
+            for (const auto &child : heads->Children())
+            {
+                const Rect bounds = child->BoundsInCanvas();
+                const bool across = child->Name() == "Box" && std::abs(bounds.width - head.width) < .01F;
+                if (across && std::abs(bounds.height - theme.Compose().rowRuleWidth) < .01F)
+                    ys.push_back(360 - (bounds.y + bounds.height * .5F));
+            }
+            std::ranges::sort(ys);
+            return ys;
+        };
+        const auto expected = [&] {
+            std::vector<float> ys;
+            for (std::size_t index = 1; index < editor_layout::EffectRows.size(); ++index)
+                ys.push_back(view.Places().EffectHead(state.RowOrder(), index).y);
+            return ys;
+        };
+        const auto matches = [&] {
+            const auto found = rules(), wanted = expected();
+            return found.size() == wanted.size() &&
+                   std::ranges::equal(found, wanted, [](const float a, const float b) { return std::abs(a - b) < .01F; });
+        };
+        Check(matches(), "Five rules stand between the six rows.");
+        Check(state.MoveRow(EditorPanel::ScrollSpeed, editor_layout::EffectRows.size() - 1), "Speed moves to the bottom.");
+        view.Build();
+        Check(matches(), "The rules follow the moved row.");
+        Check(state.MoveRow(EditorPanel::ScrollSpeed, 1), "Speed goes back.");
+        state.Undo();
+        view.Build();
+        std::cout << "Effect heads: values before and after a change, rules between the rows passed."
+                  << std::endl;
+    }
+
     // Preview's switch (the view's PreviewLive, which the Scene saves in Option.ini): off, edits compile nothing however
     // many frames pass; on again, one compile. The Compose tab's Preview view follows it every frame (Advance).
     void TestPreviewSwitch(EditorUnderTest &editor)
@@ -1450,6 +1570,7 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestTransport(theme, *editor, texts, context);
     TestComposePlaces();
     TestPreviewSwitch(*editor);
+    TestHeadsFollowTime(*editor, theme, texts);
     TestPreviewPane(visuals, texts);
     TestMetadataForm(theme, *editor, texts, context);
     TestCoveredImageFits(editor->view, visuals);

@@ -126,6 +126,11 @@ class EditorComposeTab final : public EditorFormTab
     void DrawTimeAxis();
     void DrawRuler(const EditorTimeAxis &axis);
     void DrawStrip(const EditorTimeAxis &axis);
+    // The rules between the effect rows (EDIT-01.23): where they stand, and their part across the graph (the heads'
+    // part is a form box, DeclareHeads).
+    [[nodiscard]] std::array<float, editor_layout::EffectRows.size() - 1> RowRuleYs(
+        const editor_layout::ComposePlaces &places) const;
+    void DrawRowRules();
     // In Realtime, the gold frame on the ruler around the span the mode's edit area shows.
     void DrawShownRange(const EditorTimeAxis &axis);
     void DrawCutsAndRange(const EditorTimeAxis &axis);
