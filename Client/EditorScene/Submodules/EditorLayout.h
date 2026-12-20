@@ -54,8 +54,9 @@ namespace editor_layout
     // A press that moves this far is a drag (the score's Alt+drag, an effect row's grip), as the selection drag counts
     // it.
     inline constexpr float DragThreshold = 4;
-    // The effect rows' heads share the height under the ruler.
-    inline constexpr float MinimumEffectRow = 16, MaximumEffectRow = 22;
+    // The effect rows' heads share the height under the ruler as lines of one height (a bundle row takes a line per
+    // kind).
+    inline constexpr float MinimumHeadLine = 16, MaximumHeadLine = 22;
     inline constexpr float ListHeaderHeight = 20, ListRowHeight = 20;
 
     // What the Inspector edits: the notes, or the changes of one effect row.
@@ -71,6 +72,24 @@ namespace editor_layout
     };
     inline constexpr std::array EffectRows{Channel::Timing,       Channel::ScrollSpeed, Channel::Volume,
                                            Channel::AudioEffects, Channel::HitSounds,   Channel::Zones};
+    // The lines of each effect row's head, in EffectRows order (EditorEffectRow's): Speed and Zones a line per kind.
+    inline constexpr std::array<std::size_t, EffectRows.size()> EffectRowLines{1, 3, 1, 1, 1, 3};
+    inline constexpr std::size_t MaximumHeadLines = std::ranges::max(EffectRowLines);
+    inline constexpr std::size_t EffectLineCount = [] {
+        std::size_t count = 0;
+        for (const std::size_t lines : EffectRowLines)
+            count += lines;
+        return count;
+    }();
+    [[nodiscard]] constexpr std::size_t HeadLines(const EditorEffectRow row) noexcept
+    {
+        return EffectRowLines[static_cast<std::size_t>(row)];
+    }
+    [[nodiscard]] constexpr std::size_t HeadLines(const Channel row) noexcept
+    {
+        const auto found = std::ranges::find(EffectRows, row);
+        return found == EffectRows.end() ? 1 : EffectRowLines[static_cast<std::size_t>(found - EffectRows.begin())];
+    }
 
     // The places of Compose in frame coordinates. A view that does not show a place leaves it empty.
     struct ComposePlaces
@@ -90,14 +109,24 @@ namespace editor_layout
         {
             return {ruler.x, ruler.y, ruler.width, graph.y + graph.height - ruler.y};
         }
-        // Effect row index's head, from the top.
-        [[nodiscard]] constexpr PhantomCore::Rect EffectHead(const std::size_t index) const noexcept
+        // A head line's height: the lines share the height beside the strip and the graph.
+        [[nodiscard]] constexpr float HeadLineHeight() const noexcept
         {
-            // Beside the strip and the graph.
             const float rows = graph.y + graph.height - strip.y;
-            const float height =
-                std::clamp(rows / static_cast<float>(EffectRows.size()), MinimumEffectRow, MaximumEffectRow);
-            return {heads.x, strip.y + height * static_cast<float>(index), heads.width, height};
+            return std::clamp(rows / static_cast<float>(EffectLineCount), MinimumHeadLine, MaximumHeadLine);
+        }
+        // The head of the effect row index from the top in order: as many lines as the row has, under the rows above.
+        [[nodiscard]] constexpr PhantomCore::Rect EffectHead(const EditorRowOrder &order,
+                                                             const std::size_t index) const noexcept
+        {
+            const auto &rows = order.FromTop();
+            const std::size_t at = std::min(index, rows.size() - 1);
+            std::size_t above = 0;
+            for (std::size_t row = 0; row < at; ++row)
+                above += HeadLines(rows[row]);
+            const float line = HeadLineHeight();
+            return {heads.x, strip.y + line * static_cast<float>(above), heads.width,
+                    line * static_cast<float>(HeadLines(rows[at]))};
         }
     };
     [[nodiscard]] constexpr ComposePlaces RealtimePlaces(const float width, const float splitHeight) noexcept

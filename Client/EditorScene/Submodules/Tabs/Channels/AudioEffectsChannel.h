@@ -10,7 +10,7 @@ class AudioEffectsChannel final : public EffectChannel
     {
     }
     // Only effects away from their neutral value are listed.
-    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
+    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor, std::size_t line) const override;
     void DrawGraph(const ComposeGraph &graph) override;
 
   private:
