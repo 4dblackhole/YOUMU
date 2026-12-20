@@ -57,7 +57,7 @@
 - 화면의 Note Statistics는 그룹마다 `콤보를 더한 노트/전체`, Ticks는 `처리한 틱/전체 틱`을 보인다. 그룹 정확도는 데이터와
   기록에 남지만 화면에는 없다.
 
-**판정 개수**([GAME-02](../../Design/Decisions.md#game-02-판정과-정확도), [POOR](../../Design/Decisions.md#game-03-poor))
+**판정 개수**([GAME-02.11](../../Design/Decisions.md#game-02-판정과-정확도), [GAME-03.9](../../Design/Decisions.md#game-03-poor))
 
 - MAX/PERFECT/GREAT/GOOD/BAD: 실제 `HitAccepted`의 타이밍 판정 개수.
   - [BAD 복귀](Rules.md#bad-복귀-판정) 타격은 자기 등급이 아니라 BAD로 센다. early BAD 상태로 놓친 노트도 MISS가 아니라 BAD다.
@@ -105,7 +105,7 @@
 
 ## 음악
 
-끝까지 마친 플레이의 남은 곡은 결과 화면에서 끊기지 않고 이어진다([ARC-01](../../Design/Decisions.md#arc-01-구조와-소유권)).
+끝까지 마친 플레이의 남은 곡은 결과 화면에서 끊기지 않고 이어진다([ARC-01.3](../../Design/Decisions.md#arc-01-구조와-소유권)).
 
 - 재생 속도(Accelerate, pitch 유지 여부)는 플레이 그대로다(osu!와 같음).
 - 음악 bus의 YME 효과(`#LowPassCutoff`·`#HighPassCutoff`·`#ReverbSend`)와 bus 볼륨 자동화는 `ReleasedMusicBus::EaseSeconds`

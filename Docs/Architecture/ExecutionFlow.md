@@ -61,7 +61,7 @@ flowchart TD
 곡 목록과 타이틀:
 
 - `SongCatalogLoader`가 worker에서 준비하고 검증한 곡·패턴부터 점진 게시한다
-  ([LOAD-01](../Design/Decisions.md#load-01-로딩과-캐시)). 읽힌 패턴은 탐색 중에도 플레이·에디터에 들어갈 수 있다.
+  ([LOAD-01.7](../Design/Decisions.md#load-01-로딩과-캐시)). 읽힌 패턴은 탐색 중에도 플레이·에디터에 들어갈 수 있다([LOAD-01.8](../Design/Decisions.md#load-01-로딩과-캐시)).
 - 탐색은 그 `SongLibrary`를 처음 Initialize한 Scene(보통 Logo)에서 시작하고 KeepAlive 재진입 때 이어받는다.
 - Songs 폴더를 바꾸면 활성 타이틀·곡 선택 Scene이 미리듣기를 멈추고 다시 요청한다. 이전 루트 작업은 취소하고 최신
   루트의 결과만 게시한다.
@@ -111,13 +111,13 @@ flowchart TD
   Canvas 위)에 있어 Scene 전환과 무관하다.
 - 종료는 활성 Scene부터 `Shutdown`해 Canvas observer와 voice를 놓고, 남은 전역 재생을 멈춘 뒤 엔진 장치를 역순으로 닫는다.
   `YOUMUGame::OnClientShuttingDown`은 그 전에 엔진에서 빌린 창·렌더 속도 서비스를 놓고, 곡 선택 미리듣기는 `Shutdown`에서
-  `AudioSystem`을 놓는다. 엔진의 `Run`이 그것들을 게임 클라이언트보다 먼저 없앤다([ARC-02](../Design/Decisions.md#arc-02-빌린-포인터-검사)).
+  `AudioSystem`을 놓는다. 엔진의 `Run`이 그것들을 게임 클라이언트보다 먼저 없앤다([ARC-02.7](../Design/Decisions.md#arc-02-빌린-포인터-검사)).
 - 엔진 루프에서 예외가 나면 GPU 대기를 시도한 뒤 Client를 먼저 `Shutdown`하고 오디오와 renderer를 정리한다.
 
 ## 플레이 한 프레임
 
 엔진은 `Update`를 가능한 한 자주, `Render`는 주사율에 맞춰 부른다. 판정은 `Update` 안에서 입력 이벤트의 QPC 시각과
-세션의 `RhythmTimer` 하나로만 한다([TIME-01](../Design/Decisions.md#time-01-시간과-입력)).
+세션의 `RhythmTimer` 하나로만 한다([TIME-01.1](../Design/Decisions.md#time-01-시간과-입력), [TIME-01.2](../Design/Decisions.md#time-01-시간과-입력)).
 
 `Update`의 순서(`GameplaySessionController`. 2와 3은 [`IPlayInputSource`](Gameplay.md#클래스)인 `KeyboardInputSource`가
 한다. 리플레이는 `ReplayInputSource`가 2와 3 대신 그 시각까지의 기록된 단계를 넣고, 1은 없다):
