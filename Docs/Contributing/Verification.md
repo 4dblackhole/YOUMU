@@ -155,10 +155,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `sentinel-default` | 클래스 멤버의 `{-1}`·`= -1` 기본값 |
 | `enum-switch` | `switch (` |
 
-- **기준치**: 남아 있는 자리는 파일·규칙별 기준치(`style-baseline.json`)다. 기준치보다 늘면 실패한다. 새 파일은 0이다.
-- 줄면 검사가 `--update-baseline`을 안내한다. 낮춘 기준치는 같은 PR에 커밋한다. 이 인자는 낮추기만 한다.
-- **필요한 자리**(실제 오류의 `throw`, OS API가 요구하는 `const_cast` 등): 그 줄이나 바로 윗줄에
-  `// style-allow(규칙): 이유`를 달면 세지 않는다. 폴더 단위 예외는 `style-config.json`의 `allow`에 이유와 함께 둔다.
+- **위반 0**: 위반이 하나라도 있으면 실패한다. 기준치는 없다.
+- **새 규칙**: 규칙을 더하거나 넓히는 PR은 그 규칙에 걸리는 기존 위반을 같은 PR에서 고친다.
+- **고칠 수 없는 자리만**(실제 오류의 `throw`, OS API가 요구하는 `const_cast` 등): 그 줄이나 바로 윗줄에
+  `// style-allow(규칙): 이유`를 달면 세지 않는다. 고칠 수 있는 위반에 달지 않는다. 폴더 단위 예외는
+  `style-config.json`의 `allow`에 이유와 함께 둔다.
 - **허용 조건**: 아래 규칙은 조건에 맞는 `style-allow`만 받는다. 맞지 않으면 주석이 없는 것으로 센다. 두 저장소가 같다.
 
   | 규칙 | `style-config.json` | 받는 `style-allow` |
@@ -172,7 +173,6 @@ python Scripts/Verify/check_style.py --changed [기준]  # PR 전: 기준(기본
 python Scripts/Verify/check_style.py --files a.cpp b.h
 python Scripts/Verify/check_style.py                   # 전체
 python Scripts/Verify/check_style.py --list [규칙]     # 지금 잡히는 자리
-python Scripts/Verify/check_style.py --update-baseline
 python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 넣은 위반을 잡는지
 ```
 
