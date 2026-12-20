@@ -3,6 +3,8 @@
 # - cl/msbuild가 PATH에 없으면 vswhere로 찾은 Visual Studio 개발자 환경(x64)을 엽니다.
 # - FMOD_ROOT가 비어 있으면 Directory.Build.props와 같은 기본 설치 경로를 씁니다.
 # - WinGet으로 설치한 ripgrep(rg)을 PATH에 더합니다(CheckArchitecture.ps1이 사용).
+# - 공유 잠금·테스트 음량·빌드 재시도 도우미는 서브모듈 엔진의 Scripts/Verify에 있습니다($script:EngineVerifyDir).
+#   엔진 검증(VerifyEngine.ps1)과 같은 잠금 폴더를 씁니다.
 $script:RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $script:RepoRoot
 $script:VerifyLogDir = Join-Path $script:RepoRoot 'build\verify'
@@ -29,4 +31,8 @@ if (-not $env:FMOD_ROOT) {
 $wingetLinks = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'
 if ((Test-Path -LiteralPath $wingetLinks) -and ($env:Path -notlike "*$wingetLinks*")) { $env:Path = "$wingetLinks;$env:Path" }
 
-. (Join-Path $PSScriptRoot 'VerifyLock.ps1')
+$script:EngineVerifyDir = Join-Path $script:RepoRoot 'Dependencies\PhantomCore\Scripts\Verify'
+if (-not (Test-Path -LiteralPath (Join-Path $script:EngineVerifyDir 'VerifyLock.ps1'))) {
+    throw "엔진 검증 도우미가 없습니다: $script:EngineVerifyDir. git submodule update --init으로 서브모듈을 받으세요."
+}
+. (Join-Path $script:EngineVerifyDir 'VerifyLock.ps1')
