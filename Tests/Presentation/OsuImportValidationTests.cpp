@@ -221,7 +221,7 @@ namespace
     // already cut) and the SHA-256 of the bytes.
     fs::path NewFolder(const fs::path &songs, const std::string_view titleStart, const std::string_view audio)
     {
-        return songs / utf8::PathFromUtf8Lossy(std::string(titleStart) + ChartBytesHash(audio));
+        return songs / utf8::PathFromUtf8Lossy(std::string(titleStart) + ChartBytesHash(audio).value());
     }
     std::size_t Patterns(const fs::path &songs)
     {
@@ -511,7 +511,7 @@ namespace
         Write(source.folder / "nested/bg.png", "image");
         source.version = "Chart 0";
         auto folder = Placed(PlaceConvertedOsuChart(songs, source.Convert())).songFolder;
-        const auto hash = ChartBytesHash("any name audio");
+        const auto hash = ChartBytesHash("any name audio").value();
         std::size_t charts = 1;
         // The bare hash is the rule before 2026-12-03; the others follow no rule at all.
         for (const auto &name : {utf8::PathFromUtf8Lossy(hash), utf8::PathFromUtf8Lossy("Else" + hash), utf8::PathFromUtf8Lossy("Test" + hash.substr(0, 10)), fs::path(L"아무 이름 (2)"),

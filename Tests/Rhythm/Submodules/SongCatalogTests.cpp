@@ -497,10 +497,10 @@ namespace tests
                 "Reading a chart in the old line order leaves its file as it is.");
         read.close();
         // Collections find charts by the SHA-256 of the pattern file; the index keeps it.
-        Require(ChartBytesHash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        Require(ChartBytesHash("abc").value() == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 "Chart hashes are SHA-256 in lowercase hex.");
         Require(first.songs.front().patterns.front().chartHash == TryChartFileHash(pattern) &&
-                restored.songs.front().patterns.front().chartHash == ChartBytesHash(source),
+                restored.songs.front().patterns.front().chartHash == ChartBytesHash(source).value(),
                 "A pattern carries its file hash, also when it comes from the disk index.");
         const auto readVersion = [&](std::streamoff offset)
         {
@@ -526,7 +526,7 @@ namespace tests
         const auto edited = load();
         Require(edited.songs.front().patterns.front().pattern.name == "Other",
             "Same-size source edits must invalidate cached metadata by modification time.");
-        Require(edited.songs.front().patterns.front().chartHash == ChartBytesHash(source),
+        Require(edited.songs.front().patterns.front().chartHash == ChartBytesHash(source).value(),
             "An edited chart gets the hash of its new bytes.");
         {
             std::fstream file(cache, std::ios::binary | std::ios::in | std::ios::out);
@@ -589,8 +589,8 @@ namespace tests
         WriteTextFile(audio, "audio bytes");
         const auto present = AudioFileHash(audio);
         Require(std::holds_alternative<std::string>(present) &&
-                    std::get<std::string>(present) == ChartBytesHash("audio bytes") &&
-                    TryChartFileHash(audio) == ChartBytesHash("audio bytes"),
+                    std::get<std::string>(present) == ChartBytesHash("audio bytes").value() &&
+                    TryChartFileHash(audio) == ChartBytesHash("audio bytes").value(),
                 "The same file hashes once it exists.");
     }
 

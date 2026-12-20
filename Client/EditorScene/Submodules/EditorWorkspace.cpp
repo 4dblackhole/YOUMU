@@ -140,21 +140,13 @@ void EditorWorkspace::UpdatePlayback()
 }
 std::optional<EditorMessage> EditorWorkspace::PrepareAudioPreview()
 {
-    try
-    {
-        if (auto failed = analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_))
-            return failed;
-        constexpr double ShortestMetronomeSeconds = 8.0;
-        const double end = std::max(ChartEnd().count() / 1'000'000.0,
-                                    analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
-        return EditorMessage::From(metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(),
-                                                      analysis_.FilesRevision(), analysis_.Markers()));
-    }
-    // style-allow(catch): the chart's timing queries (YOUMU.Chart) throw on a chart they cannot compile.
-    catch (const std::exception &error)
-    {
-        return EditorMessage::Literal(error.what());
-    }
+    if (auto failed = analysis_.CacheAudioMarkers(Document(), DocumentKey(), *mode_))
+        return failed;
+    constexpr double ShortestMetronomeSeconds = 8.0;
+    const double end = std::max(ChartEnd().count() / 1'000'000.0,
+                                analysis_.MusicDurationSeconds().value_or(ShortestMetronomeSeconds));
+    return EditorMessage::From(metronome_.Prepare(*skin_, Document(), DocumentKey(), end, analysis_.Files(),
+                                                  analysis_.FilesRevision(), analysis_.Markers()));
 }
 std::optional<EditorMessage> EditorWorkspace::SetPatternOffset(double milliseconds)
 {

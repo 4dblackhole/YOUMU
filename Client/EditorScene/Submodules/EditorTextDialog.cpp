@@ -53,7 +53,7 @@ namespace editor_ui
         }
         return FALSE;
     }
-    std::optional<std::string> EditText(
+    EditedText EditText(
         const std::wstring &title, const std::string &value,
         const EditorTextSet &texts)
     {
@@ -68,8 +68,7 @@ namespace editor_ui
         EditDialog data{title, utf8::ToWideLossy(value), std::wstring(texts.ok), std::wstring(texts.cancel)};
         if (DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &layout.dialog, GetActiveWindow(),
                                     EditProcedure, reinterpret_cast<LPARAM>(&data)) == -1)
-            // style-allow(throw): Windows could not make a modal dialog (no memory or window station), not user data.
-            throw std::runtime_error("Could not open the text input dialog.");
+            return EditorMessage::Keyed("Editor.errors.textDialog");
         return data.accepted ? std::optional{utf8::ToUtf8Lossy(data.value)} : std::nullopt;
     }
 } // namespace editor_ui

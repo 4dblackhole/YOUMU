@@ -434,7 +434,7 @@ namespace
         const auto chartBackground = Result(skin, L"Background.Sky");
         presenter.ConfigureBackground(70, -25);
         // The Scene's PlayBackground leases the BG and hands it over before the play screen exists.
-        const ImageLease backgroundLease = visuals.LeaseImage(chartBackground);
+        const ImageLease backgroundLease = RequireImageLease(visuals, chartBackground);
         const ImageHandle expectedBackground = backgroundLease.Get();
         presenter.SetBackgroundImage(expectedBackground, visuals.GetImageSize(expectedBackground));
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
@@ -1467,7 +1467,7 @@ namespace
         const std::filesystem::path path = L"chart-bg.png";
         const Size small{640, 360};
         // Song select read the BG for this window: the 1024 step, smaller than the 1920x1080 file.
-        ImageLease selected = visuals.LeaseImage(path, ScreenImageFit(small));
+        ImageLease selected = RequireImageLease(visuals, path, ScreenImageFit(small));
         const auto registrations = visuals.ImageCount();
         PlayBackground background(visuals, path);
         background.Initialize(renderer, small);
@@ -1533,7 +1533,7 @@ namespace
         // (b) Song select read at a larger window that then shrank (no new read); the Scene registers a smaller step
         // that shares song select's picture, and releases it at its end.
         selected.Reset(); // Song select's recent list lets it go.
-        ImageLease large = visuals.LeaseImage(path, ScreenImageFit({2560, 1440}));
+        ImageLease large = RequireImageLease(visuals, path, ScreenImageFit({2560, 1440}));
         PlayBackground afterShrink(visuals, path);
         afterShrink.Initialize(renderer, small);
         Check(afterShrink.Update() && afterShrink.Image().value != large.Get().value, "The Scene leases the smaller step.");
@@ -1542,7 +1542,7 @@ namespace
         Check(renderer.LiveHandles() == 0, "After the Scene and song select release theirs, no handle is left (b).");
         // (c) The window grows during play and shrinks before song select comes back, which then registers the
         // smaller step again: the Scene's larger handle left with the Scene.
-        ImageLease first = visuals.LeaseImage(path, ScreenImageFit(small));
+        ImageLease first = RequireImageLease(visuals, path, ScreenImageFit(small));
         PlayBackground grownPlay(visuals, path);
         grownPlay.Initialize(renderer, small);
         Check(grownPlay.Update() && grownPlay.Image().value == first.Get().value, "The Scene shares song select's picture.");
@@ -1551,7 +1551,7 @@ namespace
         grownPlay.SetWindow(small);
         Check(!grownPlay.Update(), "A shrink keeps the read.");
         grownPlay.Reset();
-        ImageLease back = visuals.LeaseImage(path, ScreenImageFit(small));
+        ImageLease back = RequireImageLease(visuals, path, ScreenImageFit(small));
         Check(back.Get().value == first.Get().value && renderer.LiveHandles() == 1,
               "Song select comes back to its own picture.");
         first.Reset();

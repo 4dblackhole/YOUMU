@@ -82,17 +82,8 @@ bool EditorView::SaveDocument()
                     creating ? "MusicSelect.createDifficultyError" : "Editor.saveFailedMessage",
                     detail + reason.Show(*texts_));
     };
-    std::optional<EditorWorkspace::SaveRefusal> refused;
-    try
-    {
-        refused = state_->Save();
-    }
-    catch (const std::exception &error) // style-allow(catch): ChartEditor::Save reports a failed write by throwing.
-    {
-        // An I/O failure stops the save like the document's refusal does.
-        showStopped(EditorMessage::Literal(error.what()));
-        return false;
-    }
+    // A failed write comes back as a refusal, like the document's own.
+    const std::optional<EditorWorkspace::SaveRefusal> refused = state_->Save();
     if (!refused)
         return true;
     const auto *failure = std::get_if<CreationFailure>(&*refused);
@@ -123,15 +114,7 @@ bool EditorView::SaveDocument()
 void EditorView::Paste(bool includeBlanks)
 {
     // The copied block is all-or-nothing, so a refusal or a failure changed nothing.
-    std::optional<EditorWorkspace::BlockRefusal> refused;
-    try
-    {
-        refused = state_->PasteSelection(includeBlanks);
-    }
-    catch (const std::exception &error) // style-allow(catch): YOUMU.Chart throws on a pasted block it cannot compile.
-    {
-        refused = EditorMessage::Literal(error.what());
-    }
+    const std::optional<EditorWorkspace::BlockRefusal> refused = state_->PasteSelection(includeBlanks);
     if (refused)
         ShowFailure(AlertKind::Warning, "Editor.pasteFailedTitle", "Editor.pasteFailedMessage",
                     RefusalText(*refused).Show(*texts_));

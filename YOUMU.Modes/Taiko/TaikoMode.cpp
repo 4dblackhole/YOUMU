@@ -91,32 +91,24 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
         result.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, std::move(message)});
         return result;
     };
-    try
-    {
-        auto resolved = effects;
-        if (auto error = TryResolveEffectInterpolations(resolved))
-            return failed(std::move(error->message));
-        if (auto error = CheckEffectDocument(resolved))
-            return failed(std::move(error->message));
-        // The player's keys may not fit the layout; that is reported like a chart problem.
-        auto layout = ResolveInputLayout(InputLayout(), options_.inputKeys);
-        if (auto *problem = std::get_if<std::string>(&layout))
-            return failed(std::move(*problem));
-        if (auto problem = options_.play.Problem())
-            return failed(std::move(*problem));
-        // The session plays (and its result and record keep) Taiko's own options, a missing one at its default.
-        // The copy is the session's; options_ keeps what the player chose.
-        PlaySessionOptions prepared = options_;
-        if (auto problem = PrepareOptions(prepared.play.modeOptions))
-            return failed(std::move(*problem));
-        return TaikoSessionBuilder::CreateSession(pattern, resolved, prepared,
-                                                  std::move(std::get<ModeInputLayout>(layout)), stop);
-    }
-    // The chart's timing compile (MusicalTimeline, YOUMU.Chart) throws on a chart it cannot compile.
-    catch (const std::exception &error) // style-allow(catch): that chart's reason becomes its load diagnostic.
-    {
-        return failed(error.what());
-    }
+    auto resolved = effects;
+    if (auto error = TryResolveEffectInterpolations(resolved))
+        return failed(std::move(error->message));
+    if (auto error = CheckEffectDocument(resolved))
+        return failed(std::move(error->message));
+    // The player's keys may not fit the layout; that is reported like a chart problem.
+    auto layout = ResolveInputLayout(InputLayout(), options_.inputKeys);
+    if (auto *problem = std::get_if<std::string>(&layout))
+        return failed(std::move(*problem));
+    if (auto problem = options_.play.Problem())
+        return failed(std::move(*problem));
+    // The session plays (and its result and record keep) Taiko's own options, a missing one at its default.
+    // The copy is the session's; options_ keeps what the player chose.
+    PlaySessionOptions prepared = options_;
+    if (auto problem = PrepareOptions(prepared.play.modeOptions))
+        return failed(std::move(*problem));
+    return TaikoSessionBuilder::CreateSession(pattern, resolved, prepared,
+                                              std::move(std::get<ModeInputLayout>(layout)), stop);
 }
 
 PlayResultLoad TaikoMode::LoadResult(PlayResultSummary summary, std::string_view detail) const

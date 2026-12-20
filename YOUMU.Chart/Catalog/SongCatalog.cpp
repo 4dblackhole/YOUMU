@@ -494,16 +494,8 @@ std::optional<SongCatalogEntry> SongCatalog::LoadMusicEntry(
 {
     const auto &path = file.path();
     std::shared_ptr<const ParseResult<MusicDocument>> parsed;
-    try
-    {
-        parsed = ParseChangedFile(musicCache_, file,
-                                  [&parser](const auto &source) { return parser.ParseMusicFile(source); }, cacheDirty_, false).parsed;
-    }
-    catch (const std::exception& exception)
-    {
-        AddCatalogError(result, path, exception.what());
-        return std::nullopt;
-    }
+    parsed = ParseChangedFile(musicCache_, file,
+                              [&parser](const auto &source) { return parser.ParseMusicFile(source); }, cacheDirty_, false).parsed;
     const bool valid = parsed->Succeeded();
     AppendDiagnostics(result.diagnostics, parsed->diagnostics);
     if (!valid)
@@ -536,37 +528,29 @@ std::optional<SongCatalogPattern> SongCatalog::LoadPatternEntry(
     std::optional<std::pair<double, double>> bpmRange;
     std::optional<double> chartLength, chartEnd;
     std::optional<std::string> chartHash;
-    try
+    InvalidateChangedPatternEffect(patternCache_, effectCache_, path);
+    const auto countNotes = [&](const PatternDocument& document) -> std::optional<std::size_t>
     {
-        InvalidateChangedPatternEffect(patternCache_, effectCache_, path);
-        const auto countNotes = [&](const PatternDocument& document) -> std::optional<std::size_t>
+        if (!countNotes_) return std::nullopt;
+        EffectDocument effects;
+        if (!document.effectFile.empty())
         {
-            if (!countNotes_) return std::nullopt;
-            EffectDocument effects;
-            if (!document.effectFile.empty())
-            {
-                auto parsedEffects = parser.ParseEffectFile(
-                    (path.parent_path() / document.effectFile).lexically_normal());
-                if (!parsedEffects.Succeeded()) return std::nullopt;
-                effects = std::move(parsedEffects.document);
-            }
-            return countNotes_(document, effects, {});
-        };
-        const auto cached = ParseChangedFile(patternCache_, file,
-            [&parser](const auto &source) { return parser.ParsePatternFile(source); },
-            cacheDirty_, metadataOnly_, countNotes);
-        parsed = cached.parsed;
-        noteCount = cached.noteCount;
-        bpmRange = cached.bpmRange;
-        chartLength = cached.chartLengthSeconds;
-        chartEnd = cached.chartEndSeconds;
-        chartHash = cached.contentHash;
-    }
-    catch (const std::exception& exception)
-    {
-        AddCatalogError(result, path, exception.what());
-        return std::nullopt;
-    }
+            auto parsedEffects = parser.ParseEffectFile(
+                (path.parent_path() / document.effectFile).lexically_normal());
+            if (!parsedEffects.Succeeded()) return std::nullopt;
+            effects = std::move(parsedEffects.document);
+        }
+        return countNotes_(document, effects, {});
+    };
+    const auto cached = ParseChangedFile(patternCache_, file,
+        [&parser](const auto &source) { return parser.ParsePatternFile(source); },
+        cacheDirty_, metadataOnly_, countNotes);
+    parsed = cached.parsed;
+    noteCount = cached.noteCount;
+    bpmRange = cached.bpmRange;
+    chartLength = cached.chartLengthSeconds;
+    chartEnd = cached.chartEndSeconds;
+    chartHash = cached.contentHash;
     const bool valid = parsed->Succeeded();
     AppendDiagnostics(result.diagnostics, parsed->diagnostics);
     if (!valid)
@@ -635,19 +619,12 @@ bool SongCatalog::AttachPatternEffect(SongCatalogPattern& pattern, const Pattern
                 : "The matching effect path is not a regular file.");
         return false;
     }
-    std::shared_ptr<const ParseResult<EffectDocument>> effects;
-    try
-    {
-        const auto effectFile = discoveredEffect == discovered.end()
-            ? std::filesystem::directory_entry{effectPath} : discoveredEffect->second;
-        effects = ParseChangedFile(effectCache_, effectFile,
-            [&parser](const auto &source) { return parser.ParseEffectFile(source); }, cacheDirty_, metadataOnly_).parsed;
-    }
-    catch (const std::exception& exception)
-    {
-        AddCatalogError(result, effectPath, exception.what());
-        return false;
-    }
+    // An entry Windows cannot read now is read again by ParseChangedFile, which parses the file without its times.
+    std::error_code effectEntryError;
+    const auto effectFile = discoveredEffect == discovered.end()
+        ? std::filesystem::directory_entry{effectPath, effectEntryError} : discoveredEffect->second;
+    const auto effects = ParseChangedFile(effectCache_, effectFile,
+        [&parser](const auto &source) { return parser.ParseEffectFile(source); }, cacheDirty_, metadataOnly_).parsed;
     const bool effectsValid = effects->Succeeded();
     AppendDiagnostics(
         result.diagnostics,

@@ -16,7 +16,8 @@ using namespace PhantomCore;
 
 namespace
 {
-    enum class StopBehavior { Succeed, Fail, Throw };
+    // A backend reports a stop it could not make as a value; it does not throw (no memory is a crash).
+    enum class StopBehavior { Succeed, Fail };
     struct ClipProbe
     {
         StopBehavior stop{};
@@ -45,8 +46,6 @@ namespace
         }
         std::optional<std::string> Stop() override
         {
-            if (probe_->stop == StopBehavior::Throw)
-                throw std::runtime_error("Injected stop exception");
             if (probe_->stop == StopBehavior::Fail)
             {
                 return "Injected stop failure";
@@ -616,7 +615,7 @@ namespace
         probe->state = AudioClipLoadState::Loading;
         router.Shutdown();
         Check(playback.PlaybackCount() == (behavior == StopBehavior::Succeed ? 0U : 1U),
-            "Failed or throwing stops must keep the voice owned by its manager.");
+            "A failed stop must keep the voice owned by its manager.");
         probe->playing = false;
         playback.Update();
         Check(playback.PlaybackCount() == 0, "Ended voices must be collected.");
@@ -760,7 +759,7 @@ int main()
         ++failures;
         std::cerr << "FAIL cancel unused load: " << error.what() << '\n';
     }
-    for (const auto behavior : {StopBehavior::Succeed, StopBehavior::Fail, StopBehavior::Throw})
+    for (const auto behavior : {StopBehavior::Succeed, StopBehavior::Fail})
     {
         try
         {

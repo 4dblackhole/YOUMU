@@ -295,9 +295,16 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     if (fieldsCovered_)
         return;
     Control(r, [label, text, commit](const EditorActionContext &context) {
-        if (auto edited = EditText(label, utf8::ToUtf8Lossy(text), context.view.Texts()))
+        auto dialog = EditText(label, utf8::ToUtf8Lossy(text), context.view.Texts());
+        // A click's action is the last step of its Update, so a dialog Windows cannot open or a rejection goes to
+        // the status line.
+        if (auto *const failed = std::get_if<EditorMessage>(&dialog))
         {
-            // A click's action is the last step of its Update, so a rejection is shown as Update shows a throw.
+            context.state.SetStatus(std::move(*failed));
+            return;
+        }
+        if (const auto &edited = std::get<std::optional<std::string>>(dialog))
+        {
             if (auto rejected = commit(context, *edited))
             {
                 context.state.SetStatus(std::move(*rejected));
@@ -385,7 +392,7 @@ void EditorView::BuildContent()
     fieldsCovered_ = curves_.has_value() || findOpen_ || alert_->IsOpen();
     Box({0, 0, frame_.width, layout::Height}, ui_colors::theme::Surface);
     CurrentTab().Build();
-    // A failed draw ends the build here, as a chart query that throws does.
+    // A failed draw or chart query (FailBuild) ends the build here.
     if (buildFailure_)
         return;
     // Before the footer, so a curve failure the tab just drew shows in this build's status line.
@@ -403,15 +410,8 @@ void EditorView::BuildContent()
 void EditorView::Build()
 {
     buildFailure_.reset();
-    try
-    {
-        BuildContent();
-    }
-    // A build reaches chart and mode queries (YOUMU.Chart) that throw on a chart they cannot compile.
-    catch (const std::exception &error) // style-allow(catch): the reason replaces a half-built screen.
-    {
-        FailBuild(EditorMessage::Literal(error.what()));
-    }
+    // A chart or mode query that cannot compile the chart, or a failed draw, calls FailBuild with its reason.
+    BuildContent();
     buildFailed_ = buildFailure_.has_value();
     if (buildFailure_)
     {
