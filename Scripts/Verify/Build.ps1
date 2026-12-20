@@ -16,7 +16,7 @@
 #   한 번만 다시 빌드합니다. 첫 로그는 build-<구성>.log.first로 남습니다. 다시 실패하면 그대로 실패합니다.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
-. (Join-Path $PSScriptRoot 'BuildRetry.ps1')
+. (Join-Path $script:EngineVerifyDir 'BuildRetry.ps1')
 Enter-YoumuDevShell
 $root = $script:RepoRoot
 $lock = Enter-VerifyLock -Kind $(if ($Analyze) { 'Build' } else { 'Engine' })

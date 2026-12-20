@@ -86,6 +86,8 @@ BAD·POOR·복귀 순서를 노트 종류별 표로 두고, 값 전체를 세 �
 
 `Scripts/Verify`의 스크립트는 일반 PowerShell에서 Visual Studio 개발자 환경을 스스로 열고 워크트리 공유 잠금을 잡는다
 ([잠금](Workflow.md#검증과-공유-잠금)). 로그는 `build/verify/`다.
+공유 잠금·테스트 음량·빌드 재시도 도우미는 서브모듈 엔진의 `Scripts/Verify`에 있고, 엔진 검증(`VerifyEngine.ps1`)과 같은 잠금 폴더를 쓴다.
+잠금 폴더와 엔진 병합 전 검증은 [엔진 테스트 문서](../../Dependencies/PhantomCore/Docs/Testing.md#병합-전-검증)다.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/VerifyAll.ps1 -Runners "GameplayPauseTests,ResultPresentationTests" -SkipAnalysis

@@ -20,7 +20,7 @@ if ($Asan -and ($Core -or $Smoke)) { throw '-Asan은 러너만 계측합니다. 
 # 남지 않습니다. 바꾸는 것은 try 안에서만 합니다.
 $savedTestEnvironment = @{ YOUMU_TEST_BUILD_CACHE = $env:YOUMU_TEST_BUILD_CACHE; YOUMU_TEST_ASAN = $env:YOUMU_TEST_ASAN }
 
-# 테스트하는 동안 이 워크트리의 게임·테스트 exe 소리를 그 앱 볼륨으로 줄입니다(TestAudioVolume.ps1, Windows 전체 볼륨은 그대로).
+# 테스트하는 동안 이 워크트리의 게임·테스트 exe 소리를 그 앱 볼륨으로 줄입니다(엔진의 TestAudioVolume.ps1, Windows 전체 볼륨은 그대로).
 # 크기는 YOUMU_TEST_AUDIO_VOLUME(0~1, 기본 0.1)이고 1이면 감시를 띄우지 않습니다. 감시 프로세스는 이 스크립트가 소유합니다.
 function Start-TestAudioVolume {
     $level = 0.1
@@ -32,7 +32,7 @@ function Start-TestAudioVolume {
     if ($level -ge 1) { Write-Host 'test app volume: unchanged (YOUMU_TEST_AUDIO_VOLUME=1)'; return $null }
     $log = Join-Path $script:VerifyLogDir 'test-audio-volume.log'
     Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
-    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'TestAudioVolume.ps1')`"",
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $script:EngineVerifyDir 'TestAudioVolume.ps1')`"",
         '-Root', "`"$($script:RepoRoot.TrimEnd('\'))`"", '-Level', $level.ToString([Globalization.CultureInfo]::InvariantCulture),
         '-OwnerProcessId', $PID, '-Log', "`"$log`"")
     $watch = Start-Process -FilePath powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
