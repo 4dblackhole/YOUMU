@@ -885,7 +885,11 @@ namespace
                     Check(apart(rect, rects[j]), "Compose places do not overlap.");
             }
         };
+        static_assert(layout::EffectLineCount == 10, "Ten head lines: Speed and Zones take a line per kind.");
         std::size_t checked = 0;
+        constexpr std::array rowsReversed{EditorEffectRow::Zones,        EditorEffectRow::HitSounds,
+                                          EditorEffectRow::AudioEffects, EditorEffectRow::Volume,
+                                          EditorEffectRow::Speed,        EditorEffectRow::Timing};
         // 16:9, 21:9 and 32:9 screens widen the frame; a 4:3 one (960 logical) scales the 16:9 frame.
         for (const float width : {layout::CalculateFrame(960).width, 1280.0F, 1680.0F, 2560.0F})
         {
@@ -921,8 +925,13 @@ namespace
                 Check(lane.judgeX > at.centre.x && lane.judgeX < at.centre.x + at.centre.width &&
                           std::abs(lane.centerY - (lane.band.y + lane.band.height * .5F)) < .01F,
                       "The judgement line stands in the centre, on the band's middle.");
-                const Rect last = at.EffectHead(layout::EffectRows.size() - 1);
-                Check(last.y + last.height <= at.graph.y + at.graph.height + .01F, "Every effect row's head fits.");
+                // Ten head lines (Speed and Zones a line per kind) fit beside the strip and the graph, in any order.
+                for (const EditorRowOrder &order : {EditorRowOrder{}, EditorRowOrder(rowsReversed)})
+                {
+                    const Rect last = at.EffectHead(order, layout::EffectRows.size() - 1);
+                    Check(last.y + last.height <= at.graph.y + at.graph.height + .01F, "Every effect row's head fits.");
+                }
+                Check(at.HeadLineHeight() >= layout::MinimumHeadLine, "No head line is lower than the minimum.");
                 Check(layout::VisibleListRows(at.list.height) >= 3, "The list shows three rows at least.");
                 ++checked;
             }

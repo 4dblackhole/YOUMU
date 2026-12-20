@@ -7,8 +7,8 @@ class ScrollSpeedChannel final : public BundleChannel
 {
   public:
     ScrollSpeedChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept;
-    // Scroll · Note · — at the cursor.
-    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
+    // Each line's speed at the cursor; — for Overall.
+    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor, std::size_t line) const override;
 
   protected:
     void DrawLine(const ComposeGraph &band, std::size_t index) override;

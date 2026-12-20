@@ -10,7 +10,7 @@ class VolumeChannel final : public EffectChannel
         : EffectChannel(view, state, texts, editor_layout::Channel::Volume, "Editor.channelVolume")
     {
     }
-    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
+    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor, std::size_t line) const override;
     void DrawGraph(const ComposeGraph &graph) override;
 
   private:

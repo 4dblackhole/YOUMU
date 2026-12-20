@@ -122,8 +122,10 @@ class UiTheme final
         // The zones' colours (Syncopation, Highlight, bar lines) and a zone's square while it is off.
         std::array<PhantomCore::Color, 3> zoneColors;
         PhantomCore::Color zoneOff;
-        // A bundle row's lines (Speed, Zones): a line kept for a kind to come, and the target line.
+        // A bundle row's lines (Speed, Zones): a line kept for a kind to come, and the target line; in the head, a
+        // line's name and a kept line's.
         PhantomCore::Color bundleOff, bundleTarget;
+        PhantomCore::ControlTextStyle headLine, headLineOff;
         // An effect row's grip dots, and the row as it follows the pointer while it is moved: its fill and its edge.
         PhantomCore::Color headGrip, headGhost, headGhostEdge;
         // Laid over the moved row's own head while it moves, so that head shows faint (30%).

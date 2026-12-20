@@ -13,6 +13,7 @@ namespace
     constexpr std::array SpeedLines{BundleChannel::Line{EffectCommandType::ScrollSpeed, "Editor.effectTypes.3"},
                                     BundleChannel::Line{EffectCommandType::NoteSpeed, "Editor.effectTypes.2"},
                                     BundleChannel::Line{std::nullopt, "Editor.speedOverall"}};
+    static_assert(SpeedLines.size() == editor_layout::HeadLines(editor_layout::Channel::ScrollSpeed));
     // The curves' range: the band's bottom is .4x and its top 2x.
     constexpr float SlowestShown = .4F, FastestShown = 2;
     constexpr float DashStep = 6, DashWidth = 3;
@@ -23,10 +24,12 @@ ScrollSpeedChannel::ScrollSpeedChannel(EditorView &view, EditorWorkspace &state,
 {
 }
 
-std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition) const
+std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition, const std::size_t line) const
 {
-    return std::format(L"{:.2f} · {:.2f} · {}", AutomationValueAt(EffectCommandType::ScrollSpeed, {}, 1),
-                       AutomationValueAt(EffectCommandType::NoteSpeed, {}, 1), display_text::NoValue);
+    const auto type = SpeedLines[line].type;
+    if (!type)
+        return std::wstring(display_text::NoValue);
+    return std::format(L"{:.2f}", AutomationValueAt(*type, {}, 1));
 }
 
 void ScrollSpeedChannel::DrawLine(const ComposeGraph &band, const std::size_t index)

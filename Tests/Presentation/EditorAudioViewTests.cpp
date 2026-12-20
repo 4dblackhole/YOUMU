@@ -15,7 +15,9 @@
 #include "EditorPlaybackTests.h"
 #include "EditorSavedBandTests.h"
 #include "EditorScene/EditorLayoutSetting.h"
+#include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "EditorScene/Submodules/EditorNodes.h"
+#include "EditorScene/Submodules/EditorTime.h"
 #include "EditorScene/Submodules/EditorTimeAxis.h"
 #include "EditorScene/Submodules/EditorView.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
@@ -24,6 +26,7 @@
 #include "EditorTestInput.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "Parsing/ChartParser.h"
+#include "Presentation/DisplayText.h"
 #include "Presentation/UiKit.h"
 #include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
@@ -1123,9 +1126,9 @@ namespace
         const auto pressAt = [&](const float x, const float y)
         { PressAt(canvas, view, input, audio, {x - 640, 360 - y}); };
         const auto pressHead = [&](const EditorPanel row) {
-            const auto index = std::ranges::find(layout::EffectRows, row) - layout::EffectRows.begin();
-            const Rect head = places.EffectHead(static_cast<std::size_t>(index));
-            pressAt(head.x + 40, head.y + head.height * .5F);
+            // On the head's first line (a bundle row's first kind).
+            const Rect head = places.EffectHead(state.RowOrder(), state.RowIndex(row));
+            pressAt(head.x + 40, head.y + places.HeadLineHeight() * .5F);
         };
         auto *inspector = FindNode(canvas.Root(), "Compose.Inspector");
         if (inspector == nullptr)
@@ -1623,11 +1626,16 @@ namespace
         state.SetRowOrder(EditorRowOrder{});
         view.Build();
         const auto &places = view.Places();
-        const Rect first = places.EffectHead(0);
+        const auto head = [&](const std::size_t index) { return places.EffectHead(state.RowOrder(), index); };
+        const Rect first = head(0);
         const auto px = [](const float value) { return static_cast<int>(value * 1.5F); };
         const float gripX = first.x + layout::HeadGripWidth * .5F, captionX = first.x + 60;
-        const auto rowY = [&](const std::size_t index) { return first.y + first.height * (static_cast<float>(index) + .5F); };
-        const auto gapY = [&](const std::size_t gap) { return first.y + first.height * static_cast<float>(gap); };
+        // The middle of head index and the top of gap (under the last head for the row count), in the order now.
+        const auto rowY = [&](const std::size_t index) { return head(index).y + head(index).height * .5F; };
+        const auto gapY = [&](const std::size_t gap) {
+            const std::size_t last = layout::EffectRows.size() - 1;
+            return gap <= last ? head(gap).y : head(last).y + head(last).height;
+        };
         const auto order = [&] {
             std::vector<P> rows;
             for (std::size_t index = 0; index < layout::EffectRows.size(); ++index)
@@ -1649,9 +1657,9 @@ namespace
         };
         // The veil covers the head at index (Canvas Y up) under the ghost, and lets 30% of it show.
         const auto veils = [&](const std::size_t index) {
-            const Rect head = places.EffectHead(index), at = veil().BoundsInCanvas();
-            const bool top = std::abs(at.y + at.height - (360 - head.y)) < .5F;
-            const bool over = top && std::abs(at.height - head.height) < .5F;
+            const Rect moved = head(index), at = veil().BoundsInCanvas();
+            const bool top = std::abs(at.y + at.height - (360 - moved.y)) < .5F;
+            const bool over = top && std::abs(at.height - moved.height) < .5F;
             const Color look = view.Theme().Compose().headMoved;
             const bool faint = HasTint(veil(), look) && std::abs(look.alpha - .7F) < .01F;
             const bool shown = veil().IsVisible() && DrawsBelow(veil(), *marks().first);
@@ -1691,6 +1699,15 @@ namespace
         release(gripX, gapY(0) + 2);
         Check(order() == std::vector<P>{P::Zones, P::Timing, P::ScrollSpeed, P::Volume, P::AudioEffects, P::HitSounds},
               "The drop puts Zones first.");
+        const float line = places.HeadLineHeight();
+        const auto heights = [&](const std::vector<float> &lines) {
+            bool same = true;
+            for (std::size_t index = 0; index < lines.size(); ++index)
+                same = same && std::abs(head(index).height - line * lines[index]) < .01F;
+            return same && std::abs(head(0).y - first.y) < .01F;
+        };
+        Check(heights({3, 1, 3, 1, 1, 1}) && std::abs(head(1).y - first.y - line * 3) < .01F,
+              "Zones moves with its three lines, and Timing follows under them.");
         Check(!marks().first->IsVisible() && !marks().second->IsVisible() && !veil().IsVisible(),
               "The drop hides the ghost and the line, and the heads show plain.");
         PressAt(canvas, view, input, audio, {captionX - 640, 360 - rowY(0)});
@@ -1789,6 +1806,7 @@ namespace
         menu(3);
         choose("Editor.rowReset");
         Check(order() == defaults && state.Document().Revision() == revision, "Reset gives the default order; the chart stays.");
+        Check(heights({1, 3, 1, 1, 1, 3}), "After Reset Speed and Zones take three lines each in their places.");
 
         // Alt+Up and Alt+Down move the chosen row, and stop at the ends.
         state.ChooseRow(P::Volume);
@@ -2189,8 +2207,10 @@ namespace
         state.ClosePanel();
         state.SetRowOrder(EditorRowOrder{});
         view.Build();
-        const Rect first = view.Places().EffectHead(0);
-        const Point grip{first.x + layout::HeadGripWidth * .5F, first.y + first.height * 5.5F};
+        // The last head line: Zones's in the default order, then the row above it once Zones moved.
+        const Rect first = view.Places().EffectHead(state.RowOrder(), 0);
+        const float lines = static_cast<float>(layout::EffectLineCount);
+        const Point grip{first.x + layout::HeadGripWidth * .5F, first.y + view.Places().HeadLineHeight() * (lines - .5F)};
         const Point top{grip.x, first.y + 2};
         press(grip, true);
         hold(top);
@@ -2295,9 +2315,9 @@ namespace
         const auto &places = view.Places();
         const auto pressAt = [&](const float x, const float y) { PressAt(canvas, view, input, audio, {x - 640, 360 - y}); };
         const auto pressHead = [&](const EditorPanel row) {
-            const auto index = std::ranges::find(layout::EffectRows, row) - layout::EffectRows.begin();
-            const Rect head = places.EffectHead(static_cast<std::size_t>(index));
-            pressAt(head.x + 40, head.y + head.height * .5F);
+            // On the head's first line (a bundle row's first kind).
+            const Rect head = places.EffectHead(state.RowOrder(), state.RowIndex(row));
+            pressAt(head.x + 40, head.y + places.HeadLineHeight() * .5F);
         };
         const auto axis = EditorTimeAxis::Realtime(state.Document().Timeline(), state.Score().realtimeZoom,
                                                    view.Places().ruler.x + layout::TimeAxisNowOffset, state.TimeMilliseconds());
@@ -2400,12 +2420,114 @@ namespace
         for (int edit = 0; edit < 5; ++edit)
             state.Undo();
         Check(commands.size() == total, "Undo takes the added changes back.");
+
+        // The heads: Speed and Zones take a line per kind, each named after the caption with its value. A press on a
+        // head line chooses the row and makes that kind the target (a press on its graph line then adds at once);
+        // Overall keeps the target it had.
+        state.ClosePanel();
+        Accept(state.Seek(0));
+        view.Build();
+        const float line = places.HeadLineHeight();
+        const auto headLine = [&](const EditorPanel row, const std::size_t index) {
+            const Rect head = places.EffectHead(state.RowOrder(), state.RowIndex(row));
+            return Rect{head.x, head.y + line * static_cast<float>(index), head.width, line};
+        };
+        auto *heads = FindNode(canvas.Root(), "Compose.Heads");
+        if (heads == nullptr)
+            throw std::runtime_error("The heads are missing.");
+        // Whether a shown label of the heads with text stands on the line at (other heads may show the same text).
+        const auto labelIn = [&](const Rect at, const std::wstring_view text) {
+            std::vector<const Visual2DNode *> stack{heads};
+            while (!stack.empty())
+            {
+                const Visual2DNode *node = stack.back();
+                stack.pop_back();
+                const auto *label = node->Name() == "Label" ? node->GetComponent<TextVisualComponent>() : nullptr;
+                if (label != nullptr && node->IsVisible() && label->Text() == text)
+                {
+                    const Rect bounds = node->BoundsInCanvas();
+                    const float middle = 360 - (bounds.y + bounds.height * .5F);
+                    if (middle > at.y && middle < at.y + at.height)
+                        return true;
+                }
+                for (const auto &child : node->Children())
+                    stack.push_back(child.get());
+            }
+            return false;
+        };
+        const std::array<std::pair<EditorPanel, std::string_view>, 6> names{{
+            {EditorPanel::ScrollSpeed, "Editor.effectTypes.3"},
+            {EditorPanel::ScrollSpeed, "Editor.effectTypes.2"},
+            {EditorPanel::ScrollSpeed, "Editor.speedOverall"},
+            {EditorPanel::Zones, "Editor.zoneSyncopation"},
+            {EditorPanel::Zones, "Editor.zoneHighlight"},
+            {EditorPanel::Zones, "Editor.zoneBarLines"},
+        }};
+        for (std::size_t index = 0; index < names.size(); ++index)
+            Check(labelIn(headLine(names[index].first, index % 3), texts.Get(names[index].second)),
+                  "Each kind of Speed and Zones is named on its own head line.");
+        Check(labelIn(headLine(EditorPanel::ScrollSpeed, 0), texts.Get("Editor.channelScrollSpeed")) &&
+                  labelIn(headLine(EditorPanel::Zones, 0), texts.Get("Editor.channelZones")),
+              "The caption stands on the row's first line.");
+        const auto speedAt = [&](const EffectCommandType type) {
+            const auto track = BuildAutomationTrack(state.Document(), type, {}, true);
+            const double value = TrackValueAt(track, state.DisplayValues(), Microseconds(state.TimeMilliseconds()), 1);
+            return std::format(L"{:.2f}", value);
+        };
+        Check(labelIn(headLine(EditorPanel::ScrollSpeed, 0), speedAt(EffectCommandType::ScrollSpeed)) &&
+                  labelIn(headLine(EditorPanel::ScrollSpeed, 1), speedAt(EffectCommandType::NoteSpeed)) &&
+                  labelIn(headLine(EditorPanel::ScrollSpeed, 2), display_text::NoValue),
+              "Each speed line shows its value at the cursor; Overall shows none.");
+        const auto pressLine = [&](const EditorPanel row, const std::size_t index) {
+            const Rect at = headLine(row, index);
+            pressAt(at.x + 40, at.y + at.height * .5F);
+        };
+        // Adds a change on graph line `index` at `at` with one press when that line is the target.
+        const auto addsAtOnce = [&](const std::size_t index, const EffectCommandType type, const MusicalPosition at) {
+            const auto before = count(type);
+            pressAt(xOf(at), lineY(index));
+            return count(type) == before + 1 && added(type, at);
+        };
+        const auto headTotal = commands.size();
+        pressHead(EditorPanel::Timing);
+        pressLine(EditorPanel::ScrollSpeed, 1);
+        Check(state.Row() == EditorPanel::ScrollSpeed && commands.size() == headTotal,
+              "A press on the Note head line chooses Speed and adds nothing.");
+        Check(addsAtOnce(1, EffectCommandType::NoteSpeed, {1, {1, 8}}), "It makes Note the target.");
+        pressLine(EditorPanel::ScrollSpeed, 2);
+        Check(state.Row() == EditorPanel::ScrollSpeed && addsAtOnce(1, EffectCommandType::NoteSpeed, {1, {3, 8}}),
+              "A press on the Overall head line keeps the target.");
+        pressLine(EditorPanel::ScrollSpeed, 0);
+        Check(addsAtOnce(0, EffectCommandType::ScrollSpeed, {1, {5, 8}}), "The Scroll head line makes Scroll the target.");
+        pressLine(EditorPanel::Zones, 2);
+        Check(state.Row() == EditorPanel::Zones && addsAtOnce(2, EffectCommandType::MeasureLineVisible, {1, {1, 8}}),
+              "The Bar lines head line chooses Zones and makes bar lines the target.");
+        pressLine(EditorPanel::Zones, 1);
+        Check(addsAtOnce(1, EffectCommandType::Highlight, {1, {3, 8}}), "The Highlight head line makes it the target.");
+
+        // Short stress: 600 presses going round the six head lines add nothing and make no nodes. One round first, so
+        // that the count is taken where the presses end (every row and target drawn once).
+        const auto pressRound = [&](const int presses) {
+            for (int press = 0; press < presses; ++press)
+                pressLine(press % 2 == 0 ? EditorPanel::ScrollSpeed : EditorPanel::Zones,
+                          static_cast<std::size_t>(press / 2 % 3));
+        };
+        pressRound(6);
+        const std::size_t headNodes = NodeCount(canvas.Root()), headChanges = commands.size();
+        const auto lap = std::chrono::steady_clock::now();
+        pressRound(600);
+        const auto roundMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - lap).count();
+        Check(commands.size() == headChanges && NodeCount(canvas.Root()) == headNodes,
+              "Pressing head lines again and again adds no change and no node.");
+        for (int edit = 0; edit < 5; ++edit)
+            state.Undo();
+        Check(commands.size() == total, "Undo takes the head lines' changes back.");
         state.ClosePanel();
         pressHead(EditorPanel::Timing);
         view.Build();
-        std::cout << "Editor bundle rows: target by press, add on the target, +, chosen change, Overall, Zones, texts "
-                     "and YME round trip passed; 200 target presses in "
-                  << swingMs << " ms." << std::endl;
+        std::cout << "Editor bundle rows: target by press, add on the target, +, chosen change, Overall, Zones, head "
+                     "lines, texts and YME round trip passed; 200 target presses in "
+                  << swingMs << " ms, 600 head line presses in " << roundMs << " ms." << std::endl;
     }
 
     // The score's strip and Alt+drag in the editor view (L9): the wheel on the strip scrolls a row, a press on the rail
@@ -3364,7 +3486,7 @@ int main(int argc, char** argv)
         Check(hasText(L"50%"), "Realtime view must expose the note spacing buttons and current spacing.");
         {
             // The window closes while a row is being moved: the drag ends with the view and the order stays.
-            const Rect head = view.Places().EffectHead(0);
+            const Rect head = view.Places().EffectHead(state.RowOrder(), 0);
             const int gripX = static_cast<int>((head.x + editor_layout::HeadGripWidth * .5F) * 1.5F);
             InputStateTestAccess::Click(input, gripX, static_cast<int>((head.y + head.height * .5F) * 1.5F));
             static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));

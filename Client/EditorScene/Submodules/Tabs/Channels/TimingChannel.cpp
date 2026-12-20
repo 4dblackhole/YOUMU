@@ -43,7 +43,7 @@ namespace
     }
 } // namespace
 
-std::wstring TimingChannel::HeadValue(MusicalPosition cursor) const
+std::wstring TimingChannel::HeadValue(MusicalPosition cursor, std::size_t) const
 {
     const auto &timeline = state_->Document().Timeline();
     const double bpm = BpmAt(state_->Document(), cursor);
