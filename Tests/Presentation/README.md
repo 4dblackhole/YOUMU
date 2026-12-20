@@ -20,6 +20,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - 내장 자산은 테스트마다 `TestAssets.h`의 `InstallTestAssets()`로 만든다. 이미 설치된 캐시는 검사만 한다.
 - 테스트 데이터는 `build/` 아래 고유 임시 폴더에 두고 끝나면 지운다(`ScopedTestFolder.h`). 사용자의 Songs·스킨·
   `Option.ini`·기록 DB·내장 자산 캐시는 바꾸지 않는다.
+- 가짜 오디오 백엔드는 `TestAudioBackends.h`의 `TestAudioBackend`·`TestAudioVoice`·`TestAudioClip`을 상속해 시험이 확인하거나
+  주입하는 메서드만 override한다. 엔진 오디오 인터페이스의 서명이 바뀌면 이 헤더를 고친다.
 - 러너가 보는 것은 합성한 입력 의도·그리기 기하·오디오 실행이다. 실제 키보드·마우스 조작, 눈으로 보는 화면, 청음을
   대신하지 않는다. 완료 보고에서 구분한다.
 

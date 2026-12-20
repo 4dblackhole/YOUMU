@@ -1,5 +1,6 @@
 #include "EditorPlaybackTests.h"
 #include "AudioResults.h"
+#include "TestAudioBackends.h"
 #include "EditorScene/Submodules/EditorPlayback.h"
 #include <algorithm>
 #include <array>
@@ -36,78 +37,12 @@ namespace
     // Clock snapshots are dspClock + snapshotOffset. A real mixer's smoothed
     // snapshot leads or trails its raw, block-stepped clock by part of a wake.
     std::int64_t snapshotOffset{};
-    class ClockBackend final : public IAudioBackend
+    class ClockBackend final : public TestAudioBackend
     {
       public:
-        std::optional<std::string> Initialize(const AudioConfig &) override
-        {
-            return std::nullopt;
-        }
-        void Update() override
-        {
-        }
-        void Shutdown() noexcept override
-        {
-        }
         std::string_view Name() const noexcept override
         {
             return "Clock probe";
-        }
-        AudioOutputBackend RequestedOutput() const noexcept override
-        {
-            return AudioOutputBackend::NoSound;
-        }
-        AudioOutputBackend ActiveOutput() const noexcept override
-        {
-            return RequestedOutput();
-        }
-        std::optional<std::string> SetOutputBackend(AudioOutputBackend) override
-        {
-            return std::string{};
-        }
-        int DriverCount() const noexcept override
-        {
-            return 0;
-        }
-        const std::vector<AudioDeviceInfo> &OutputDrivers() const noexcept override
-        {
-            return devices;
-        }
-        std::optional<int> ActiveDriverIndex() const noexcept override
-        {
-            return std::nullopt;
-        }
-        std::optional<std::string> SetOutputDriver(int) override
-        {
-            return std::string{};
-        }
-        std::optional<int> RequestedSampleRate() const noexcept override
-        {
-            return 48000;
-        }
-        int SampleRate() const noexcept override
-        {
-            return 48000;
-        }
-        std::uint32_t DspBufferLength() const noexcept override
-        {
-            return 256;
-        }
-        int DspBufferCount() const noexcept override
-        {
-            return 4;
-        }
-        double EstimatedDspLatencyMilliseconds() const noexcept override
-        {
-            return 0;
-        }
-        std::optional<std::string> SetSampleRate(int) override
-        {
-            return std::string{};
-        }
-        std::optional<std::string> SetDspBufferSize(std::uint32_t, int) override
-        {
-            return std::string{};
         }
         std::uint64_t DspClock() const noexcept override
         {
@@ -118,14 +53,6 @@ namespace
             return {static_cast<std::uint64_t>(static_cast<std::int64_t>(dspClock) + snapshotOffset),
                     snapshotOffset != 0};
         }
-        std::variant<std::unique_ptr<IAudioBusBackend>, std::string> CreateBus(std::string_view,
-                                                                               IAudioBusBackend *) override
-        {
-            return std::string{};
-        }
-
-      private:
-        std::vector<AudioDeviceInfo> devices;
     };
     std::unique_ptr<IAudioBackend> CreateClockBackend()
     {
@@ -149,7 +76,7 @@ namespace
     bool failPitch{};
     std::uint64_t clockOnStop{};
     AudioClipLoadState loadState{AudioClipLoadState::Ready};
-    class Voice final : public IAudioVoiceBackend
+    class Voice final : public TestAudioVoice
     {
       public:
         explicit Voice(std::shared_ptr<Probe> value) : probe(std::move(value))
@@ -178,10 +105,6 @@ namespace
             probe->paused = value;
             return std::nullopt;
         }
-        std::optional<std::string> SetVolume(float) override
-        {
-            return std::nullopt;
-        }
         std::optional<std::string> SetPitch(float pitch) override
         {
             if (failPitch)
@@ -200,7 +123,7 @@ namespace
       private:
         std::shared_ptr<Probe> probe;
     };
-    class Clip final : public IAudioClipBackend
+    class Clip final : public TestAudioClip
     {
       public:
         explicit Clip(std::filesystem::path value) : path(std::move(value))

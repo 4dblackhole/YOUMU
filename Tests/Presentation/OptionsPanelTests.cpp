@@ -12,6 +12,7 @@
 #include "Presentation/UiNameDialog.h"
 #include "Presentation/VolumeOverlay.h"
 #include "TestAssets.h"
+#include "TestAudioBackends.h"
 #include "YOUMUAssets.h"
 
 #include <tuple>
@@ -131,7 +132,7 @@ namespace
         }
     }
 
-    class TestBackend final : public IAudioBackend
+    class TestBackend final : public TestAudioBackend
     {
       public:
         bool rejectAsio{};
@@ -153,9 +154,6 @@ namespace
             SetDevices();
             return std::nullopt;
         }
-        void Update() override {}
-        void Shutdown() noexcept override {}
-        std::string_view Name() const noexcept override { return "Test"; }
         AudioOutputBackend RequestedOutput() const noexcept override { return requested; }
         AudioOutputBackend ActiveOutput() const noexcept override
         {
@@ -184,24 +182,6 @@ namespace
             return "Missing device";
         }
         std::optional<int> RequestedSampleRate() const noexcept override { return std::nullopt; }
-        int SampleRate() const noexcept override { return 48000; }
-        std::uint32_t DspBufferLength() const noexcept override { return 256; }
-        int DspBufferCount() const noexcept override { return 4; }
-        double EstimatedDspLatencyMilliseconds() const noexcept override { return 0; }
-        std::optional<std::string> SetSampleRate(int) override
-        {
-            return std::string{};
-        }
-        std::optional<std::string> SetDspBufferSize(std::uint32_t, int) override
-        {
-            return std::string{};
-        }
-        std::uint64_t DspClock() const noexcept override { return 0; }
-        std::variant<std::unique_ptr<IAudioBusBackend>, std::string> CreateBus(std::string_view,
-                                                                               IAudioBusBackend *) override
-        {
-            return std::string{};
-        }
     };
     TestBackend *backend{};
     int backendCreations{};
@@ -212,23 +192,11 @@ namespace
         ++backendCreations;
         return value;
     }
-    class TestClip final : public IAudioClipBackend
-    {
-        std::variant<std::uint64_t, std::string> GetDurationMicroseconds() const override
-        {
-            return std::uint64_t{0};
-        }
-        std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &,
-                                                                            IAudioBusBackend *) override
-        {
-            return std::string{};
-        }
-    };
     std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateClip(IAudioBackend &,
                                                                              const std::filesystem::path &,
                                                                              AudioLoadMode)
     {
-        return std::make_unique<TestClip>();
+        return std::make_unique<TestAudioClip>();
     }
 
     Visual2DNode &FindNode(Visual2DNode &root, std::string_view name)
