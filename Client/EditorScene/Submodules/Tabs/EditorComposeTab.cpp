@@ -24,6 +24,8 @@ namespace
     constexpr float SliderTop = BeatTop + BeatHeight + Pad, SliderHeight = 18;
     constexpr float LineBreakTop = SliderTop + SliderHeight + Pad, LineBreakWidth = 132, LineBreakHeight = 24;
     constexpr float SelectionTop = LineBreakTop + LineBreakHeight + Pad, SelectionHeight = 16;
+    // Notes and Spacing (EditorLaneHead) under the selection's line.
+    constexpr float NotesTop = SelectionTop + SelectionHeight + Pad, NotesHeight = EditorLaneHead::Height;
     constexpr float PositionInset = 8;
     // Preview's switch in its picture's top-right corner.
     constexpr float PreviewLiveWidth = 56, PreviewLiveHeight = 22, PreviewLiveInset = 8;
@@ -46,9 +48,11 @@ EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, Tex
       channels_{&timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}, visuals_(visuals),
       toolStrip_(view.Skin(), view.Fonts(), view.DisplayValues()), chart_(view.Skin(), view.Fonts(), view.DisplayValues()),
       list_(view.Skin(), view.Fonts(), view.DisplayValues()), strip_(view.Skin(), view.Fonts(), view.DisplayValues()),
-      inspectorArt_(view.Skin(), view.Fonts(), view.DisplayValues()),
+      inspectorArt_(view.Skin(), view.Fonts(), view.DisplayValues()), edit_(view.Skin(), view.Fonts(), view.DisplayValues()),
       preview_(view.Skin(), view.Fonts(), view.Workers()),
       parts_{{EditorRevisionWatch{EditorChange::Mode, EditorChange::Layout},
+              EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
+                                  EditorChange::Layout, EditorChange::Score, EditorChange::Mode},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
                                   EditorChange::Layout, EditorChange::Score, EditorChange::Mode},
               EditorRevisionWatch{EditorChange::Time, EditorChange::Document, EditorChange::Selection,
@@ -67,6 +71,7 @@ void EditorComposeTab::Initialize(Visual2DNode &editorNode)
         return node;
     };
     chartNode_ = surface(chart_, "Compose.Chart");
+    editNode_ = surface(edit_, "Compose.Edit");
     listNode_ = surface(list_, "Compose.List");
     stripNode_ = surface(strip_, "Compose.Strip");
     toolsNode_ = surface(toolStrip_, "Compose.Tools");
@@ -103,7 +108,7 @@ void EditorComposeTab::DeclareHeads()
     headsSplit_ = view_.SplitHeight();
     const auto places = layout::RealtimePlaces(frame_.width, static_cast<float>(headsSplit_));
     const auto &looks = view_.Theme().Compose();
-    laneHead_.Declare(*heads_, {places.heads.x, places.lane.y, places.heads.width, places.lane.height});
+    laneHead_.Declare(*heads_, {Left, layout::BodyTop + NotesTop, Width, NotesHeight});
     headsOrder_ = state_->RowOrder();
     for (std::size_t index = 0; index < channels_.size(); ++index)
         ChannelOf(state_->RowAt(index)).DeclareHead(*heads_, places.EffectHead(index));
@@ -187,11 +192,12 @@ void EditorComposeTab::Shutdown() noexcept
     inspectorArtNode_.Reset();
     inspectorNode_.Reset();
     tools_ = {};
-    for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_})
+    for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_, &edit_})
         surface->Detach();
     preview_.Shutdown();
     toolsNode_.Reset();
     chartNode_.Reset();
+    editNode_.Reset();
     listNode_.Reset();
     stripNode_.Reset();
     scoreDrag_.reset();
@@ -210,7 +216,7 @@ void EditorComposeTab::Resize()
         inspectorNode_->SetBounds({0, 0, size.width, size.height});
         // A surface's node stands at the middle of its space.
         inspectorArtNode_->SetBounds({size.width * .5F, size.height * .5F, 0, 0});
-        for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_})
+        for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_, &edit_})
             surface->SetSpace({frame_.width, layout::Height}, PixelScale());
         // The Inspector's controls stand at its right edge, which the width moves.
         inspector_->Reset();
@@ -224,6 +230,9 @@ void EditorComposeTab::PlaceParts()
     const auto &places = view_.Places();
     const bool realtime = state_->Score().TimeAxisShown(), play = state_->Score().PlayShown();
     chartNode_->SetClipRect(chart_.ToNode(realtime ? places.TimeAxis() : places.score));
+    // The mode's edit area in the centre, in Realtime (Preview shows the play there instead).
+    editNode_->SetClipRect(edit_.ToNode(places.centre));
+    editNode_->SetVisible(realtime && !play);
     listNode_->SetVisible(realtime);
     stripNode_->SetVisible(!realtime);
     const Rect &strip = places.scoreStrip;
@@ -243,7 +252,7 @@ void EditorComposeTab::PlaceParts()
     }
     preview_.SetVisible(play);
     if (play)
-        preview_.Place(chart_.ToNode(places.previewColumn), chart_.ToNode(places.preview), PixelScale());
+        preview_.Place(chart_.ToNode(places.centre), chart_.ToNode(places.preview), PixelScale());
     const Rect &picture = places.preview;
     FormOf().Place(tools_.previewLive, {picture.x + picture.width - PreviewLiveWidth - PreviewLiveInset,
                                          picture.y + PreviewLiveInset, PreviewLiveWidth, PreviewLiveHeight});
@@ -258,6 +267,7 @@ void EditorComposeTab::Show(const bool current)
         return;
     for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get(), stripNode_.Get()})
         node->SetVisible(current);
+    editNode_->SetVisible(current && state_->Score().View() == ComposeView::Realtime);
     preview_.SetVisible(current && state_->Score().PlayShown());
     if (!current)
     {
@@ -271,7 +281,7 @@ void EditorComposeTab::Show(const bool current)
 void EditorComposeTab::BuildFailed() noexcept
 {
     EditorFormTab::BuildFailed();
-    for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get(), stripNode_.Get()})
+    for (Visual2DNode *node : {toolsNode_.Get(), chartNode_.Get(), listNode_.Get(), stripNode_.Get(), editNode_.Get()})
         node->SetVisible(false);
     preview_.SetVisible(false);
     // A part whose redraw was cut short starts again at the next build.
@@ -317,6 +327,9 @@ void EditorComposeTab::Build()
     };
     const bool realtime = state_->Score().TimeAxisShown();
     redraw(Part::Tools, toolStrip_, [this] { DrawToolStrip(); });
+    // The mode's edit area first: the ruler frames the span it shows.
+    if (state_->Score().View() == ComposeView::Realtime)
+        redraw(Part::Edit, edit_, [this] { state_->Mode().DrawChart(view_, *state_, *texts_); });
     const bool chartDrawn = redraw(Part::Chart, chart_, [&] {
         if (realtime)
             DrawTimeAxis();
@@ -352,10 +365,10 @@ void EditorComposeTab::Build()
 
 bool EditorComposeTab::OverLane(const std::optional<Point> point) const
 {
-    // The realtime ruler and lane; the score has neither.
+    // The realtime ruler and the mode's edit area; the score has neither, and Preview shows its play in the centre.
     const auto &places = view_.Places();
-    const bool realtime = state_->Score().TimeAxisShown();
-    const bool over = point && (places.ruler.Contains(*point) || places.lane.Contains(*point));
+    const bool realtime = state_->Score().View() == ComposeView::Realtime;
+    const bool over = point && (places.ruler.Contains(*point) || places.centre.Contains(*point));
     return realtime && over;
 }
 
@@ -478,12 +491,10 @@ void EditorComposeTab::DrawPanels()
         return;
     }
     // The head column's backgrounds; its buttons and values are the heads form above them.
-    const Rect &heads = places.heads, &lane = places.lane;
+    const Rect &heads = places.heads;
     Box(heads, {1, 1, 1, .62F});
     Box({heads.x, places.ruler.y, heads.width, places.ruler.height}, ui_colors::Rgb(0xEAF1FA, .97F));
-    Box({heads.x, lane.y - 1, heads.width, 1}, theme::Rule);
-    Box({heads.x, lane.y, heads.width, lane.height}, theme::Brand);
-    Image({heads.x, lane.y, heads.width, lane.height}, EditorSound(view_.Skin(), L"LaneHead.png"), White);
+    Box({heads.x, places.strip.y - 1, heads.width, 1}, theme::Rule);
     Box({heads.x + heads.width - 1, places.graph.y, 1, places.graph.height}, theme::RuleStrong);
 }
 
@@ -586,9 +597,9 @@ void EditorComposeTab::Press(const InputState &input, Point point, bool doubleCl
     // Preview's tools are off: a press on its lane edits nothing.
     if (!state_->Score().ToolsOn())
         return;
-    // A press on the lane or the score gives the Inspector, and Copy, Paste and Delete, back to the notes.
+    // A press on the edit area or the score gives the Inspector, and Copy, Paste and Delete, back to the notes.
     const auto &places = view_.Places();
-    const Rect &chart = state_->Score().TimeAxisShown() ? places.lane : places.score;
+    const Rect &chart = state_->Score().TimeAxisShown() ? places.centre : places.score;
     if (state_->Focus() != EditorFocus::Notes && chart.Contains(point))
         state_->ClosePanel();
     // Ctrl+click picks notes one by one, as in Explorer; it neither edits nor starts a range. A note tool places.
@@ -660,6 +671,8 @@ std::optional<EditorAction> EditorComposeTab::ActionAt(const Point point) const
     if (auto action = state_->Score().ToolsOn() ? toolStrip_.ActionAt(point) : std::nullopt)
         return action;
     if (auto action = realtime ? list_.ActionAt(point) : std::nullopt)
+        return action;
+    if (auto action = state_->Score().View() == ComposeView::Realtime ? edit_.ActionAt(point) : std::nullopt)
         return action;
     return chart_.ActionAt(point);
 }

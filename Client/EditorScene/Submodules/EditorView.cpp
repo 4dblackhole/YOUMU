@@ -318,9 +318,7 @@ EditorModeAreas EditorView::Areas() const noexcept
 {
     EditorModeAreas areas;
     areas.tools = places_.tools;
-    areas.lane = places_.lane;
-    areas.laneNotes = places_.LaneNotes();
-    areas.judgeX = layout::HeadWidth + layout::JudgeOffset;
+    areas.edit = places_.centre;
     areas.score = places_.score;
     areas.body = {0, layout::BodyTop, frame_.width, layout::BodyHeight};
     areas.background = buildBackground_;

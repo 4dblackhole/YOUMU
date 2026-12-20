@@ -1,10 +1,30 @@
 #pragma once
+#include "PhantomCore.h"
 #include <algorithm>
 #include <cstdint>
 #include <span>
 
 namespace taiko_editor_layout
 {
+    // Realtime's lane across the edit area (EditorModeAreas::edit), left to right: a normal note RealtimeNoteDiameter
+    // wide, the judgement circle and the current time fixed RealtimeJudgeInset from the area's left edge, and over the
+    // band a row of measure numbers above a row of long notes' captions.
+    inline constexpr float RealtimeNoteDiameter = 70, RealtimeBandHeight = RealtimeNoteDiameter * 2;
+    inline constexpr float RealtimeJudgeInset = RealtimeNoteDiameter * 1.5F, RealtimeCaptionHeight = 16;
+    struct RealtimeLane
+    {
+        PhantomCore::Rect band;
+        float judgeX{}, centerY{};
+    };
+    // The band with its two caption rows above it stands in the middle of the area's height.
+    [[nodiscard]] constexpr RealtimeLane RealtimeLaneIn(const PhantomCore::Rect area) noexcept
+    {
+        constexpr float Captions = RealtimeCaptionHeight * 2;
+        const float top = area.y + (area.height - RealtimeBandHeight + Captions) * .5F;
+        return {{area.x, top, area.width, RealtimeBandHeight}, area.x + RealtimeJudgeInset,
+                top + RealtimeBandHeight * .5F};
+    }
+
     // The score view lays four measures per row; the row count follows the area's height.
     inline constexpr int MeasuresPerRow = 4;
 

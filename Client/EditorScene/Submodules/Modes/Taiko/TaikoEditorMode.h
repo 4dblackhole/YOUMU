@@ -47,6 +47,11 @@ class TaikoEditorMode final : public IEditorMode
     }
     void DrawTools(IEditorModeDrawing &, IEditorContext &, const TextCatalog &) override;
     void DrawChart(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
+    [[nodiscard]] std::optional<std::pair<RhythmTime, RhythmTime>> ShownTimeRange(
+        const IEditorContext &state, const EditorModeAreas &areas) const override
+    {
+        return TaikoRealtimeView::ShownTimeRange(state, areas);
+    }
     void ShowNotePanel(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog) override
     {
         notePanel_.Show(form, state, catalog);
