@@ -21,6 +21,14 @@ namespace
     constexpr float CaptionInset = 4, CaptionWidth = 220, SelectionRing = 3;
     // A measure's number stands over its bar line, beside a short mark above the band.
     constexpr float MeasureNumberInset = 4, MeasureNumberWidth = 60, MeasureMarkHeight = 6, MeasureMarkWidth = 2;
+    // The labels over the band (measure numbers, long notes' captions) are 12 high; in each row a label is drawn only
+    // where it starts LabelGap past the end of the last one drawn, so none runs into another.
+    constexpr float LabelSize = 12, LabelGap = 4;
+    // Where the row's next label may start after one at x.
+    [[nodiscard]] float LabelEnd(const float x, const std::wstring &text) noexcept
+    {
+        return x + editor_ui::EstimateTextWidth(text, LabelSize) + LabelGap;
+    }
     // The game's judgement circle (144 pixels) around its normal head (128).
     constexpr float JudgementShare = 144.0F / 128;
     constexpr Color AreaFill = ui_colors::Rgb(0x0E1424), BandFill{.031F, .031F, .094F, 1};
@@ -114,6 +122,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
     if (auto refused = Assign(currentMeasure, MeasureNearTime(timeline, state.TimeMilliseconds())))
         return canvas.FailBuild(std::move(*refused));
     const auto gridBegin = std::max<std::int64_t>(0, currentMeasure - 1);
+    float numbersFree = -std::numeric_limits<float>::infinity();
     const auto visibleBegin = axis.TimeAt(area.x - bigRadius);
     const auto visibleEnd = axis.TimeAt(right + bigRadius);
     // Drawing and input share the same visible snap positions.
@@ -136,8 +145,13 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
                 canvas.Box({barX - measureWidth * .5F, band.y, measureWidth, band.height}, BarLine);
             canvas.Box({barX - MeasureMarkWidth * .5F, band.y - MeasureMarkHeight, MeasureMarkWidth, MeasureMarkHeight},
                        White);
-            canvas.Text({barX + MeasureNumberInset, numbersY, MeasureNumberWidth, RealtimeCaptionHeight},
-                        std::to_wstring(m + 1), 12, White);
+            const float numberX = barX + MeasureNumberInset;
+            if (numberX >= numbersFree)
+            {
+                const std::wstring number = std::to_wstring(m + 1);
+                canvas.Text({numberX, numbersY, MeasureNumberWidth, RealtimeCaptionHeight}, number, LabelSize, White);
+                numbersFree = LabelEnd(numberX, number);
+            }
         }
         float lastDrawnX = -std::numeric_limits<float>::infinity();
         for (int i = 0; i < count; ++i)
@@ -166,6 +180,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
     canvas.Image({lane.judgeX - judgement * .5F, centerY - judgement * .5F, judgement, judgement},
                  mode.SkinImage(canvas.Skin(), L"JudgementCircle"), White);
     std::optional<float> headX;
+    float captionsFree = -std::numeric_limits<float>::infinity();
     // Borrowed from the visible notes, which live until this Draw returns.
     const PatternNote *realtimeHead{};
     const auto visibleNotes = mode.playable_.InTimeRange(state.Document(), state.DocumentKey(), visibleBegin, visibleEnd);
@@ -186,10 +201,15 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
             DrawLongNote(mode, canvas, state, *realtimeHead, n.note, {left, end, x, centerY});
             // Its caption runs over the band from the head's left edge.
             const float headRadius = big ? bigRadius : normalRadius;
-            if (realtimeHead && *headX >= area.x - headRadius && *headX <= right)
-                canvas.Text({std::max(area.x + CaptionInset, *headX - headRadius), captionsY, CaptionWidth,
-                             RealtimeCaptionHeight},
-                            mode.LongNoteCaption(state.Document(), *realtimeHead, n.note, labels), 12, White);
+            const float captionX = std::max(area.x + CaptionInset, *headX - headRadius);
+            const bool shown = *headX >= area.x - headRadius && *headX <= right;
+            if (shown && captionX >= captionsFree)
+            {
+                std::wstring caption = mode.LongNoteCaption(state.Document(), *realtimeHead, n.note, labels);
+                captionsFree = LabelEnd(captionX, caption);
+                canvas.Text({captionX, captionsY, CaptionWidth, RealtimeCaptionHeight}, std::move(caption), LabelSize,
+                            White);
+            }
             headX.reset();
         }
         heads_.emplace_back(&n, x);

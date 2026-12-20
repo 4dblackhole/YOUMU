@@ -657,6 +657,14 @@ ReplaySceneTests.
   눈금자는 수정 영역에 보이는 구간을 금빛 틀로 표시한다(모드가 알려 준 시작·끝 시각). Notes·Spacing은 Tools 아래에 둔다.
 - **EDIT-01.20** 효과 행 머리에서 Speed(Scroll · Note · Overall)와 Zones(Syncopation · Highlight · Bar lines)는 종류마다 한 줄씩,
   3줄을 차지한다. 머리는 모두 10줄이다. 줄을 누르면 그 종류가 편집 대상이 된다.
+- **EDIT-01.21** 에디터 위쪽 줄의 곡 제목·난이도명·게임 모드는 모두 화면 오른쪽에 붙인다. 메뉴(File·Edit·View)와 화면 탭은 왼쪽 그대로다.
+- **EDIT-01.22** (구현 선택) 아티스트는 제목 옆에 붙어 함께 옮기고 순서(제목 · 아티스트 [난이도], `New`, 저장 안 함 점)는 그대로다.
+  점이 숨어도 자리를 지켜 저장할 때 이름이 움직이지 않는다. 이름이 탭과 모드 표시 사이에 다 들어가지 않으면 탭 바로 뒤에서 시작하고
+  뒤쪽이 좁아진다.
+- **EDIT-01.23** 효과 영역은 항목 6개(Timing, Speed, Volume, Audio FX, Hit sounds, Zones) 사이에만 가로줄로 나눈다. 줄은 줄 머리부터
+  그래프 끝까지이고 행 순서를 바꾸면 따라간다. 색과 두께는 테마 한 곳이다.
+- **EDIT-01.24** 효과 행 머리에서 현재 위치(커서, 재생 중이면 흐르는 시각)에 어떤 효과가 적용되어 있는지 확인할 수 있다. 10줄 모두
+  그 시각의 값을 보인다(효과가 없는 Overall은 `—`).
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests.
 

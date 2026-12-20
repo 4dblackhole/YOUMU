@@ -25,6 +25,7 @@ void EditorComposeTab::DrawTimeAxis()
     DrawRuler(axis);
     DrawStrip(axis);
     Row().DrawGraph({axis, places.graph});
+    DrawRowRules();
     DrawCutsAndRange(axis);
     DrawShownRange(axis);
     // The current time crosses the ruler, the strip and the graph on one gold line.
