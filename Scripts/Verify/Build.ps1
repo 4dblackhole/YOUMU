@@ -12,8 +12,11 @@
 # - 종료 코드는 msbuild의 종료 코드와 로그의 오류 줄을 함께 봅니다. 솔루션 빌드는 XML이 깨져 읽지 못하는 프로젝트를
 #   오류가 아니라 경고(MSB4078)로 건너뛰고 종료 코드 0을 내므로, 그 경고를 오류로 올리고(-warnaserror:MSB4078)
 #   로그에 오류 줄이 있으면 msbuild가 0을 내도 실패로 끝냅니다.
+# - 솔루션 빌드가 손상된 obj·pdb(LNK1103, LNK4209, LNK1236)로 실패하면 그 구성의 중간 파일 폴더(솔루션 프로젝트의 IntDir)를 지우고
+#   한 번만 다시 빌드합니다. 첫 로그는 build-<구성>.log.first로 남습니다. 다시 실패하면 그대로 실패합니다.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
+. (Join-Path $PSScriptRoot 'BuildRetry.ps1')
 Enter-YoumuDevShell
 $root = $script:RepoRoot
 $lock = Enter-VerifyLock -Kind $(if ($Analyze) { 'Build' } else { 'Engine' })
@@ -29,7 +32,20 @@ try {
     } else {
         $log = Join-Path $script:VerifyLogDir "build-$Configuration.log"
         $buildWarnings = Join-Path $PSScriptRoot 'BuildWarnings.targets'
-        msbuild YOUMU.sln /m /nologo /v:m /t:$Target /p:Configuration=$Configuration /p:Platform=x64 "/p:YOUMURoot=$root\" "/p:ForceImportAfterCppTargets=$buildWarnings" /warnaserror:MSB4078 *> $log
+        $buildSolution = { msbuild YOUMU.sln /m /nologo /v:m /t:$Target /p:Configuration=$Configuration /p:Platform=x64 "/p:YOUMURoot=$root\" "/p:ForceImportAfterCppTargets=$buildWarnings" /warnaserror:MSB4078 *> $log }
+        & $buildSolution
+        if (Test-CorruptIntermediates $log) {
+            # 중간에 멈춘 빌드가 남긴 깨진 obj·pdb입니다. 이 구성의 중간 파일을 지우고 한 번만 다시 빌드합니다.
+            "corrupt intermediates (LNK1103/LNK4209/LNK1236) -> removing $Configuration intermediates and retrying once"
+            Copy-Item -LiteralPath $log -Destination "$log.first" -Force
+            # 엔진은 서브모듈, 변환기는 형제 폴더의 자기 build 아래에 중간 파일을 둡니다. 분석 전용 폴더는 따로 관리하므로 뺍니다.
+            $intermediateRoots = @((Join-Path $root 'build\obj'), (Join-Path $root 'Dependencies\PhantomCore\build\obj'),
+                (Join-Path (Split-Path -Parent $root) 'OsuTaikoConverter\build'))
+            $configurations = Get-SolutionProjectConfigurations -Solution (Join-Path $root 'YOUMU.sln') -Configuration $Configuration
+            Get-IntermediateDirs -Roots $intermediateRoots -Configurations $configurations -Exclude @('YOUMU.Client.Analysis') |
+                ForEach-Object { "  remove $_"; Remove-Item -LiteralPath $_ -Recurse -Force }
+            & $buildSolution
+        }
     }
     $code = $LASTEXITCODE
 }

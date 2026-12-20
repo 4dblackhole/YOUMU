@@ -1,4 +1,5 @@
-﻿param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [string[]]$Runners = @(), [switch]$AllRunners, [switch]$Core,
+﻿[CmdletBinding()]
+param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [string[]]$Runners = @(), [switch]$AllRunners, [switch]$Core,
       [switch]$Smoke, [switch]$NoBuildCache, [switch]$Asan)
 # 로직·카탈로그 테스트, smoke 4종(-Core), 이름을 준 Presentation 러너(-Runners A,B 또는 -AllRunners)를 차례로 돌립니다.
 # -Smoke는 로직 테스트 없이 smoke 4종만 돌립니다(QA: 도메인 라이브러리는 Release 빌드를 쓰므로 로직 테스트는 Release가 봅니다).
@@ -9,6 +10,7 @@
 # 테스트는 언제나 실행합니다. -NoBuildCache는 테스트 exe도 언제나 다시 빌드합니다.
 # -Asan은 러너의 테스트 소스를 AddressSanitizer로 빌드해 돌립니다(TestBuildCache.ps1). 보관한 exe를 쓰지 않고 늘 다시
 # 빌드하므로 링크한 PDB와 exe가 어긋나지 않습니다. 게임 exe·로직 테스트는 계측하지 않으므로 -Core와 함께 쓰지 않습니다.
+# 모르는 인자·러너 이름이나 아무 시험도 고르지 않은 실행(-Core·-Smoke·러너가 모두 없음)은 시험 없이 실패로 끝납니다.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Enter-YoumuDevShell
@@ -49,11 +51,16 @@ function Stop-TestAudioVolume($Watch) {
     if ($null -eq $Watch -or $Watch.HasExited) { return }
     Stop-Process -Id $Watch.Id -Force -ErrorAction SilentlyContinue
 }
-$Runners = @($Runners | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
-if ($AllRunners) {
-    $Runners = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'Tests\Presentation') -Filter 'Run*.ps1' |
-        ForEach-Object { $_.BaseName.Substring(3) } | Where-Object { $_ -ne 'GameplayTimingProbe' } | Sort-Object)
+$Runners = @($Runners | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$knownRunners = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'Tests\Presentation') -Filter 'Run*.ps1' |
+    ForEach-Object { $_.BaseName.Substring(3) } | Sort-Object)
+if ($AllRunners) { $Runners = @($knownRunners | Where-Object { $_ -ne 'GameplayTimingProbe' }) }
+# 이름이 틀린 러너나 아무것도 고르지 않은 실행은 시험 없이 통과한 것처럼 보이므로, 잠금을 잡기 전에 실패로 끝냅니다.
+$unknownRunners = @($Runners | Where-Object { $knownRunners -notcontains $_ })
+if ($unknownRunners.Count) {
+    throw "모르는 러너: $($unknownRunners -join ', '). Tests/Presentation/Run<이름>.ps1의 <이름>을 쓰세요: $($knownRunners -join ', ')"
 }
+if (-not ($Core -or $Smoke -or $Runners.Count)) { throw '돌릴 시험이 없습니다. -Core, -Smoke, -Runners A,B, -AllRunners 중 하나를 주세요.' }
 $lock = $null
 $audioWatch = $null
 try {
