@@ -36,11 +36,11 @@ flowchart LR
 
 - 아래 층은 위 층을 모른다: `Rhythm` ← `Chart` ← `Modes` ← Client. `Rhythm`·`Editor`·`Assets`는 아무것도 참조하지 않는다.
 - `YOUMU.Text/`와 `YOUMU.Diagnostics/`는 프로젝트가 아닌 폴더다. `YOUMU.Text/Utf8/Utf8.h`는 UTF-8·UTF-16·경로 변환이고
-  표준 라이브러리만 include한다([ARC-01](../Design/Decisions.md#arc-01-구조와-소유권)).
+  표준 라이브러리만 include한다([ARC-01.9](../Design/Decisions.md#arc-01-구조와-소유권)).
 - 계약 위반 처리 `FailContract`는 엔진 기능의 일부인 엔진의 `Shared/Contract/ContractFailure.h`다.
   표준 라이브러리만 쓰는 헤더라 모든 층이 `Dependencies/PhantomCore/Shared`를 include 경로로 쓴다(`Directory.Build.props`, 러너의 `/I`). 엔진 구현이 아니므로
   도메인 라이브러리도 쓴다. 보고 함수 `ReportContractFailure`는 실행 파일마다 정의한다(게임: `Client/Diagnostics`가 엔진의
-  `ReportContractFailureToCrashDump`로 넘김, 로직 테스트: `Tests/Rhythm`, 변환기 CLI·테스트: 변환기 Core)([ERR-01](../Design/Decisions.md#err-01-계약-위반)).
+  `ReportContractFailureToCrashDump`로 넘김, 로직 테스트: `Tests/Rhythm`, 변환기 CLI·테스트: 변환기 Core)([ERR-01.5](../Design/Decisions.md#err-01-계약-위반)).
 - `YOUMU.Diagnostics/`는 include 경로(`YOUMU.Diagnostics`)만 쓰고 `ProjectReference`는 없는 폴더다. 그대로 정적 라이브러리로
   감쌀 수 있게 자기 안에서 끝난다.
   - `GameLog/`: 게임 로그 `game_log`. 표준 라이브러리, Win32, `YOUMU.Text`만 include한다. Client가 컴파일하고(Client의 미리 컴파일된 헤더

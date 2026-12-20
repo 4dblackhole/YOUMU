@@ -66,7 +66,7 @@ classDiagram
   HP·통계 View를 소유한다(`Client/GameScene/RhythmTestScene/Submodules/Gameplay*View`, 키빔은 `Client/Presentation/LaneKeyBeam`).
 - 결과는 Ending에 들어갈 때 한 번 만들어져 `ResultScene`으로 옮겨진다. 플레이 객체는 결과 화면까지 살아남지 않는다.
   예외는 끝까지 마친 플레이의 음악 하나다: `EnterEnding(Completed)`가 voice를 멈추기 전에 `ContinuingMusic`으로 꺼내
-  `PlayResultSlot`으로 옮긴다(Retire는 꺼내지 않음, [ARC-01](../Design/Decisions.md#arc-01-구조와-소유권)).
+  `PlayResultSlot`으로 옮긴다(Retire는 꺼내지 않음, [ARC-01.3](../Design/Decisions.md#arc-01-구조와-소유권)).
 
 ### 노트 규칙
 

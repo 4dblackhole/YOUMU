@@ -72,7 +72,7 @@
 | Random | 시드 uint64, 시도 확률 0..100% | 끔, 시드 0, 100% |
 | Max Stroke(Taiko) | 1..4 | 2 |
 
-- 패널의 Pitch 스위치(BGM, Hitsound)는 "음높이가 바뀐다"로 읽는다: 켜면 Accelerate만큼 음높이가 바뀌고 끄면 유지한다(사용자 결정).
+- 패널의 Pitch 스위치(BGM, Hitsound)는 "음높이가 바뀐다"로 읽는다: 켜면 Accelerate만큼 음높이가 바뀌고 끄면 유지한다([PLAY-01.18](../../Design/Decisions.md#play-01-플레이-옵션)).
   저장값은 음정 유지(`PreserveMusicPitch`·`PreserveHitSoundPitch`)이므로 스위치는 저장값의 반대를 보인다. 기본은 BGM 켬, Hitsound 끔이다.
 
 - **Overall Speed**: BPM은 채보 Base BPM에 대한 비율로 전체 스크롤 거리를 조절한다.

@@ -293,7 +293,7 @@ Rewind·뒤로 탐색은 남은 판정 이력으로 다시 계산하며, Resume�
 
 ## SKIP
 
-osu!의 SKIP이다. 결정은 [PAUSE-01](../../Design/Decisions.md#pause-01-일시정지와-복원).
+osu!의 SKIP이다. 결정은 [PAUSE-01.6](../../Design/Decisions.md#pause-01-일시정지와-복원).
 
 - 첫 노트(모든 레인의 첫 노트 중 가장 이른 것)가 채보 시각 3초 이상(3초 포함)이면 첫 노트 2초 전으로 옮길 수 있다.
 - 3초와 2초는 채보 시간이다. Accelerate 2.0이면 목표는 실제로 첫 노트 1초 전이다(osu!와 같다).
@@ -369,7 +369,7 @@ osu!의 SKIP이다. 결정은 [PAUSE-01](../../Design/Decisions.md#pause-01-일�
 - 노트의 표시 노드는 화면 snapshot에 처음 들 때 만든다. 화면 구간과 완료 연출을 벗어난 노드 subtree는 지운다.
   되돌아 탐색하면 같은 모델 ID와 등록된 이미지로 다시 만든다.
 - 롱노트 tick과 마디선은 보이는 구간만 찾아 표시 객체를 재사용한다(tick 시각 배열과 판정 규칙은 그대로).
-- 화면에서 겹치는 틱은 `ScreenMarkThinning`으로 솎는다([PERF-01](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)).
+- 화면에서 겹치는 틱은 `ScreenMarkThinning`으로 솎는다([PERF-01.2](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)).
   노트 시각으로부터의 레인 거리를 화면 픽셀로 바꿔 2px 띠로 나누고, 띠마다 처음 보이는 틱 하나만 그린다.
   띠의 기준이 노트에 고정되어 스크롤 중에도 같은 틱이 뽑힌다. 기준은 화면 거리뿐이며 노트 종류·모드를 보지 않는다.
   검증: `ScreenMarkThinningTests`.
