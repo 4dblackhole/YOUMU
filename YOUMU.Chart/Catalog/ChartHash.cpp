@@ -6,7 +6,8 @@
 #include <cctype>
 #include <fstream>
 #include <iterator>
-#include <stdexcept>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -17,14 +18,7 @@ namespace
 {
     constexpr std::size_t DigestBytes = 32;
 
-    void Require(const NTSTATUS status)
-    {
-        if (!BCRYPT_SUCCESS(status))
-            // style-allow(throw): the system SHA-256 provider failing is a broken system, like a lost device.
-            throw std::runtime_error("Cannot compute a chart hash.");
-    }
-
-    // Closes the CNG handles even when hashing throws.
+    // Closes the CNG handles on every way out.
     struct HashHandles
     {
         BCRYPT_ALG_HANDLE algorithm{};
@@ -36,30 +30,36 @@ namespace
         }
     };
 
-    // One SHA-256 over bytes given in pieces.
+    // One SHA-256 over bytes given in pieces. A failing system SHA-256 provider (CNG) leaves no hash: Finish then
+    // returns nothing, as for a file that cannot be read.
     class Sha256 final
     {
       public:
-        Sha256()
+        Sha256() noexcept
         {
-            Require(BCryptOpenAlgorithmProvider(&handles_.algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0));
-            Require(BCryptCreateHash(handles_.algorithm, &handles_.hash, nullptr, 0, nullptr, 0, 0));
+            working_ = BCRYPT_SUCCESS(
+                BCryptOpenAlgorithmProvider(&handles_.algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0));
+            if (working_)
+                working_ = BCRYPT_SUCCESS(BCryptCreateHash(handles_.algorithm, &handles_.hash, nullptr, 0, nullptr, 0, 0));
         }
-        void Add(const std::string_view bytes)
+        void Add(const std::string_view bytes) noexcept
         {
             constexpr std::size_t Chunk = 1U << 30;
-            for (std::size_t offset = 0; offset < bytes.size(); offset += Chunk)
+            for (std::size_t offset = 0; working_ && offset < bytes.size(); offset += Chunk)
             {
                 const auto count = static_cast<ULONG>((std::min)(Chunk, bytes.size() - offset));
                 // style-allow(const-cast): CNG's BCryptHashData takes a mutable pointer but only reads the input.
                 auto *data = reinterpret_cast<PUCHAR>(const_cast<char *>(bytes.data() + offset));
-                Require(BCryptHashData(handles_.hash, data, count, 0));
+                working_ = BCRYPT_SUCCESS(BCryptHashData(handles_.hash, data, count, 0));
             }
         }
-        [[nodiscard]] std::string Finish()
+        [[nodiscard]] std::optional<std::string> Finish()
         {
             std::array<UCHAR, DigestBytes> digest{};
-            Require(BCryptFinishHash(handles_.hash, digest.data(), static_cast<ULONG>(digest.size()), 0));
+            if (!working_)
+                return std::nullopt;
+            if (!BCRYPT_SUCCESS(BCryptFinishHash(handles_.hash, digest.data(), static_cast<ULONG>(digest.size()), 0)))
+                return std::nullopt;
             constexpr char Hex[] = "0123456789abcdef";
             std::string text;
             text.reserve(DigestBytes * 2);
@@ -73,16 +73,17 @@ namespace
 
       private:
         HashHandles handles_;
+        bool working_{};
     };
 
-    // The step ("open" or "read") that kept a file from being hashed. A file may vanish or become unreadable at
-    // any time, so this is a value, not a throw.
+    // The step ("open", "read" or "hash") that kept a file from being hashed. A file may vanish or become unreadable
+    // at any time, so this is a value, not a throw.
     struct FileHashFailure
     {
         std::string_view step;
     };
 
-    // Reads the file a megabyte at a time, so a long song never sits in memory whole. Only CNG failures throw.
+    // Reads the file a megabyte at a time, so a long song never sits in memory whole.
     [[nodiscard]] std::variant<std::string, FileHashFailure> HashFileBytes(const std::filesystem::path &path)
     {
         std::ifstream file(path, std::ios::binary);
@@ -97,7 +98,10 @@ namespace
         }
         if (file.bad())
             return FileHashFailure{"read"};
-        return hash.Finish();
+        auto finished = hash.Finish();
+        if (!finished)
+            return FileHashFailure{"hash"};
+        return std::move(*finished);
     }
 
     [[nodiscard]] std::variant<std::string, HashFailure> FileHash(const std::filesystem::path &path,
@@ -106,8 +110,10 @@ namespace
         auto result = HashFileBytes(path);
         if (auto *hash = std::get_if<std::string>(&result))
             return std::move(*hash);
-        return HashFailure{std::string("Cannot ").append(std::get<FileHashFailure>(result).step) + " the " + what +
-                           " file to hash it."};
+        const std::string_view step = std::get<FileHashFailure>(result).step;
+        if (step == "hash")
+            return HashFailure{std::string("Cannot hash the ") + what + " file."};
+        return HashFailure{std::string("Cannot ") + std::string(step) + " the " + what + " file to hash it."};
     }
 
     [[nodiscard]] bool IsHexDigit(const char ch) noexcept
@@ -116,7 +122,7 @@ namespace
     }
 } // namespace
 
-std::string ChartBytesHash(const std::string_view bytes)
+std::optional<std::string> ChartBytesHash(const std::string_view bytes)
 {
     Sha256 hash;
     hash.Add(bytes);

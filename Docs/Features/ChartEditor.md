@@ -559,7 +559,8 @@ EditorScene                     조립 흐름만
 - 모드는 `IEditorContext`로 읽기 전용 문서·악보 설정을 받고 Replace/AddNote/DeleteNote/Seek 같은 명령만 넘긴다.
   다른 모드·진입 요청·분석 worker·공통 탭 내부를 참조하지 않고 Scene 전환을 부르지 않는다.
 - 거절한 명령(겹치는 노트, 범위 밖 시각, 아직 모르는 음악 길이)은 `EditorMessage` 값을 돌려주고 아무것도 바꾸지 않는다.
-  예외는 입출력 실패 같은 실제 오류에만 쓴다.
+  저장의 쓰기 실패와 Windows가 입력 대화 상자를 못 연 경우도 값이다. 에디터는 예외를 잡지 않는다: 실제 오류(메모리 부족,
+  장치 손실)는 `Engine::Run`이 보고한다.
 - `EditorMessage`는 에디터 자신의 문구면 문구 표의 키(`[Editor.errors]`)와 `{}` 자리에 넣을 인자(인자도 `EditorMessage`)이고,
   차트 라이브러리(`EditError`)·엔진·시스템이 준 이유면 그 원문이다. 거절하는 코드는 문구 표를 모른다.
   상태 줄·알림·목록 창이 보여 줄 때 문구 표에서 읽는다. 지금은 영어만 있다. 번역을 더하는 키는 `ExplanationTextKeys`에도 넣는다.

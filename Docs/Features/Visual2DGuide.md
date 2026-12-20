@@ -22,7 +22,8 @@ Client가 엔진 Visual2D(Canvas·Sprite·위젯·입력)를 쓰는 법이다. �
 ```cpp
 canvasHandle_ = screenVisuals_.CreateOwnedCanvas();
 canvas_ = canvasHandle_.Get();
-image_ = screenVisuals_.LeaseImage(imagePath); // ImageLease 멤버, canvasHandle_보다 먼저 선언
+// ImageLease 멤버, canvasHandle_보다 먼저 선언. 실패하면 이유(std::string)가 온다.
+auto leased = screenVisuals_.TryLeaseImage(imagePath);
 ```
 
 - Scene은 `BeginScene`/`EndScene`에서 Canvas 표시 상태를 바꾸고, `Shutdown`에서 InputRouter를 Reset한 뒤
@@ -41,8 +42,9 @@ image_ = screenVisuals_.LeaseImage(imagePath); // ImageLease 멤버, canvasHandl
     `ImageLease`를 받은 뒤 옛 것이 끝나므로 다시 읽지 않는다. 스킨 그림 하나를 줄마다 쓰면 `SkinImageCache`로 받는다:
     경로가 바뀔 때(스킨 변경)만 다시 받으므로, 스킨과 기본 스킨 모두에서 디코드되지 않는 그림을 줄마다 다시 읽고 로그에
     적지 않는다.
-- 스킨 그림은 `LeaseSkinImage`([스킨 대체](Assets.md))로 받는다. 반드시 있는 파일은 `LeaseImage`(실패하면 예외),
-  없거나 깨질 수 있는 파일(곡 배경·아트워크)은 `TryLeaseImage`를 쓰고 돌아온 이유(`std::string`)로 대체 화면을 보인다.
+- 스킨 그림은 `LeaseSkinImage`([스킨 대체](Assets.md))로 받는다. 그 밖의 그림은 `TryLeaseImage`로 받는다.
+  - 없거나 깨질 수 있는 파일(곡 배경·아트워크)은 돌아온 이유(`std::string`)로 대체 화면을 보이거나 자리를 비운다.
+  - 방금 준비(`PrepareImages`)한 그림처럼 실패할 수 없는 파일의 실패는 버그라 `FailContract`를 부른다.
 
 Canvas는 렌더링되지 않는 앵커 노드 아홉 개를 소유한다(`Top|Middle|Bottom` × `Left|Center|Right`, 가운데는 `Center`).
 앵커에 붙인 노드의 위치는 그 기준점에서 노드 pivot까지의 거리다. 창 크기가 바뀌면 앵커가 새 논리 크기를 따라간다.

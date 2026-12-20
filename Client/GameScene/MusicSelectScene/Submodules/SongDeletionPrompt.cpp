@@ -34,27 +34,20 @@ AlertContent SongDeletionPrompt::AskForSong(const SongCatalogEntry &song, const 
                                             const TextNotation notation, const std::filesystem::path &songsRoot)
 {
     Drop();
-    // A real error (a path Windows cannot resolve) is reported the same way as a refused plan.
-    try
-    {
-        auto planned = pattern ? PlanDifficultyDeletion(song, *pattern, songsRoot) : PlanSongDeletion(song, songsRoot);
-        if (const auto *refused = std::get_if<std::string>(&planned))
-            return Failure(*refused);
-        auto &deletion = std::get<SongDeletion>(planned);
-        // The detail names what goes: the song (and difficulty), then the paths under Songs.
-        std::wstring name = SongTitle(song, notation);
-        if (pattern)
-            name += L" [" + PatternName(song.patterns[*pattern], notation) + L"]";
-        auto question = Question(Text(pattern ? "SongMenu.deleteDifficultyTitle" : "SongMenu.deleteSongTitle"),
-                                 Text(pattern ? "SongMenu.deleteDifficultyMessage" : "SongMenu.deleteSongMessage"),
-                                 name + L"\n" + DeletionListing(deletion, songsRoot));
-        waiting_.files = std::move(deletion);
-        return question;
-    }
-    catch (const std::exception &error) // style-allow(catch): a path Windows cannot resolve throws while the plan is made; shown as a refusal.
-    {
-        return Failure(error.what());
-    }
+    // A path Windows cannot resolve is refused like a path outside Songs.
+    auto planned = pattern ? PlanDifficultyDeletion(song, *pattern, songsRoot) : PlanSongDeletion(song, songsRoot);
+    if (const auto *refused = std::get_if<std::string>(&planned))
+        return Failure(*refused);
+    auto &deletion = std::get<SongDeletion>(planned);
+    // The detail names what goes: the song (and difficulty), then the paths under Songs.
+    std::wstring name = SongTitle(song, notation);
+    if (pattern)
+        name += L" [" + PatternName(song.patterns[*pattern], notation) + L"]";
+    auto question = Question(Text(pattern ? "SongMenu.deleteDifficultyTitle" : "SongMenu.deleteSongTitle"),
+                             Text(pattern ? "SongMenu.deleteDifficultyMessage" : "SongMenu.deleteSongMessage"),
+                             name + L"\n" + DeletionListing(deletion, songsRoot));
+    waiting_.files = std::move(deletion);
+    return question;
 }
 
 AlertContent SongDeletionPrompt::AskForRecord(const std::int64_t id, std::wstring detail)

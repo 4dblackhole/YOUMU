@@ -43,14 +43,8 @@ void ScreenImageRead::DropPending() noexcept
 {
     if (!std::exchange(pending_, false) || rendering_ == nullptr || !request_)
         return;
-    try
-    {
-        rendering_->ReleasePreparedImages(std::span{&*request_, 1});
-    }
-    catch (const std::exception &) // style-allow(catch): the list of a noexcept drop may fail to allocate; nothing is lost.
-    {
-        // The decoded picture stays prepared; it is used if the same picture is read again.
-    }
+    // No memory here ends the process (noexcept: std::terminate, then the crash dump).
+    rendering_->ReleasePreparedImages(std::span{&*request_, 1});
 }
 
 void ScreenImageRead::Clear() noexcept

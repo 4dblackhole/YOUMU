@@ -584,8 +584,9 @@ namespace
         void DrawChart(IEditorModeDrawing &canvas, const IEditorContext &, const TextCatalog &) override
         {
             ++chartCalls;
+            // A mode reports a chart it cannot draw as a value (FailBuild); the editor does not catch exceptions.
             if (failDrawing)
-                throw std::runtime_error("Injected chart drawing failure.");
+                return canvas.FailBuild(EditorMessage::Literal("Injected chart drawing failure."));
             if (failPosition)
                 return canvas.FailBuild(EditorMessage::Keyed("Editor.errors.fractionTooFine"));
             // Vertical rectangular lanes instead of Taiko circles/horizontal lane.

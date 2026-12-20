@@ -10,7 +10,6 @@
 #include "Contract/ContractFailure.h"
 #include "Utf8/Utf8.h"
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
@@ -34,15 +33,8 @@ class PlaySessionLoader final
         job_ = StartChartLoad(workers_, [request = std::move(request)](std::stop_token stop) -> std::optional<Result>
         {
             PhantomCore::BackgroundWork work("load chart");
-            std::optional<Result> opened;
-            try
-            {
-                opened = Open(request, stop);
-            }
-            catch (const std::exception &error) // style-allow(catch): the chart and effect code still throws on broken files; this is the one place that turns it into the failure text.
-            {
-                opened = std::string(error.what());
-            }
+            // A chart that does not open is a Result failure; only a real error (no memory) reaches the future.
+            std::optional<Result> opened = Open(request, stop);
             if (!opened)
                 work.Cancelled();
             else if (std::holds_alternative<std::string>(*opened))
