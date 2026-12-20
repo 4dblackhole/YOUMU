@@ -86,6 +86,8 @@ BAD·POOR·복귀 순서를 노트 종류별 표로 두고, 값 전체를 세 �
 
 `Scripts/Verify`의 스크립트는 일반 PowerShell에서 Visual Studio 개발자 환경을 스스로 열고 워크트리 공유 잠금을 잡는다
 ([잠금](Workflow.md#검증과-공유-잠금)). 로그는 `build/verify/`다.
+공유 잠금·테스트 음량·빌드 재시도 도우미는 서브모듈 엔진의 `Scripts/Verify`에 있고, 엔진 검증(`VerifyEngine.ps1`)과 같은 잠금 폴더를 쓴다.
+잠금 폴더와 엔진 병합 전 검증은 [엔진 테스트 문서](../../Dependencies/PhantomCore/Docs/Testing.md#병합-전-검증)다.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/VerifyAll.ps1 -Runners "GameplayPauseTests,ResultPresentationTests" -SkipAnalysis
@@ -95,8 +97,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | 스크립트 | 인자(기본값) | 하는 일 |
 | --- | --- | --- |
 | `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke 4종·`CrashDiagnostics` → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
-| `Build.ps1` | `-Configuration`(Debug, Release, QA), `-Target`(Build), `-Analyze` | 솔루션 빌드. 프로젝트 파일의 XML이 깨져 솔루션이 그 프로젝트를 건너뛰면(경고 MSB4078, msbuild는 종료 코드 0) 실패로 끝낸다. 로그에 오류 줄이 있으면 msbuild가 0을 내도 실패다. `-Analyze`는 Client 코드 분석만. QA는 솔루션(이 스크립트, `YOUMU.sln`)으로만 빌드한다: 도메인 라이브러리를 Release로 쓰는 매핑이 솔루션에만 있어 Client 프로젝트만 QA로 빌드하면 MSB8013으로 실패한다 |
-| `Test.ps1` | `-Configuration`(Debug, Release, QA), `-Core`, `-Smoke`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. `-Smoke`: smoke 4종만. 이어서 고른 러너 |
+| `Build.ps1` | `-Configuration`(Debug, Release, QA), `-Target`(Build), `-Analyze` | 솔루션 빌드. 프로젝트 파일의 XML이 깨져 솔루션이 그 프로젝트를 건너뛰면(경고 MSB4078, msbuild는 종료 코드 0) 실패로 끝낸다. 로그에 오류 줄이 있으면 msbuild가 0을 내도 실패다. 손상된 obj·pdb(LNK1103, LNK4209, LNK1236)로 실패하면 그 구성(QA는 솔루션이 잇는 Release 포함)의 중간 파일 폴더를 지우고 한 번만 다시 빌드한다. 첫 로그는 `build-<구성>.log.first`다. `-Analyze`는 Client 코드 분석만. QA는 솔루션(이 스크립트, `YOUMU.sln`)으로만 빌드한다: 도메인 라이브러리를 Release로 쓰는 매핑이 솔루션에만 있어 Client 프로젝트만 QA로 빌드하면 MSB8013으로 실패한다 |
+| `Test.ps1` | `-Configuration`(Debug, Release, QA), `-Core`, `-Smoke`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. `-Smoke`: smoke 4종만. 이어서 고른 러너. 모르는 인자·러너 이름, 아무 시험도 고르지 않은 실행은 시험 없이 실패한다 |
 | `SyntaxCheck.ps1` | `-Files a.cpp,b.cpp`, `-Tests` | 잠금 없이 `cl /Zs`로 문법만. `-Tests`는 `Pch.h`를 강제로 넣지 않는다 |
 | `Architecture.ps1` | `CheckArchitecture.ps1`의 인자 | `rg`를 확인하고 `Scripts/CheckArchitecture.ps1` 실행 |
 | `count_conditions.py` | `--check`, `--list`, `[폴더…]` | `if`·`while` 조건 안에 `&&`·`\|\|`가 세 개 이상인 자리(Tests 포함). `--check`는 있으면 종료 코드 1 |
@@ -227,7 +229,8 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 
 알려진 빌드 사항:
 
-- LNK1103이 다시 나면 OBJ·LIB·대상 PDB·링크 캐시와 실제 링크 명령을 먼저 보존한 뒤 비교한다.
+- `Build.ps1`의 자동 재시도 뒤에도 LNK1103이 나면 OBJ·LIB·대상 PDB·링크 캐시와 실제 링크 명령을 먼저 보존한 뒤 비교한다.
+  재시도가 실패하면 중간 파일은 지우지 않고 남는다.
 - Release 증분 LTCG의 LNK4020/LNK1318은 같은 구성의 전체 Rebuild로 복구한다. 최적화를 끄거나 경고를 억제하지 않는다.
 
 ## 완료와 동기화
