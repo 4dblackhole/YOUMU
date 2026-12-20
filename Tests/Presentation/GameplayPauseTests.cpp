@@ -24,6 +24,7 @@
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/TaikoMode.h"
 #include "TestAssets.h"
+#include "TestAudioBackends.h"
 #include "YOUMUAssets.h"
 #include <Windows.h>
 #include <algorithm>
@@ -456,15 +457,11 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
     }
-    class Voice final : public IAudioVoiceBackend
+    class Voice final : public TestAudioVoice
     {
       public:
         explicit Voice(std::shared_ptr<ClipState> state) : state_(std::move(state))
         {
-        }
-        bool IsPlaying() const noexcept override
-        {
-            return playing_;
         }
         AudioPreparationStatus PreparationState() override
         {
@@ -488,11 +485,6 @@ namespace
             }
             return std::nullopt;
         }
-        std::optional<std::string> Stop() override
-        {
-            playing_ = false;
-            return std::nullopt;
-        }
         std::optional<std::string> SetPaused(bool paused) override
         {
             if (!paused && state_->music)
@@ -501,14 +493,6 @@ namespace
                       "Music must finish its async seek before being unpaused.");
                 ++musicResumes;
             }
-            return std::nullopt;
-        }
-        std::optional<std::string> SetVolume(float) override
-        {
-            return std::nullopt;
-        }
-        std::optional<std::string> SetPitch(float) override
-        {
             return std::nullopt;
         }
         std::optional<std::string> SetDelay(std::uint64_t start, std::optional<std::uint64_t>) override
@@ -524,13 +508,12 @@ namespace
         }
 
       private:
-        bool playing_{true};
         std::shared_ptr<ClipState> state_;
     };
-    class Clip final : public IAudioClipBackend
+    class Clip final : public TestAudioClip
     {
       public:
-        explicit Clip(bool music) : state_(std::make_shared<ClipState>())
+        explicit Clip(bool music) : TestAudioClip(120'000'000), state_(std::make_shared<ClipState>())
         {
             state_->music = music;
             if (!music && sampleDelayMs)
@@ -572,10 +555,6 @@ namespace
             }
             return std::chrono::steady_clock::now() < state_->readyAt ? AudioClipLoadState::Loading
                                                                       : AudioClipLoadState::Ready;
-        }
-        std::variant<std::uint64_t, std::string> GetDurationMicroseconds() const override
-        {
-            return std::uint64_t{120'000'000};
         }
         std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &settings,
                                                                             IAudioBusBackend *) override

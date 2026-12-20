@@ -1,6 +1,7 @@
 #include "../TestFailureReporting.h"
 #include "Audio/GameplayAudioRouter.h"
 #include "AudioResults.h"
+#include "TestAudioBackends.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "PhantomCore.h"
@@ -34,7 +35,7 @@ namespace
         if (!value) throw std::runtime_error(message);
     }
 
-    class ProbeVoice final : public IAudioVoiceBackend
+    class ProbeVoice final : public TestAudioVoice
     {
     public:
         explicit ProbeVoice(std::shared_ptr<ClipProbe> probe) : probe_(std::move(probe)) {}
@@ -53,21 +54,9 @@ namespace
             probe_->playing = false;
             return std::nullopt;
         }
-        std::optional<std::string> SetPaused(bool) override
-        {
-            return std::nullopt;
-        }
         std::optional<std::string> SetVolume(float volume) override
         {
             probe_->volume = volume;
-            return std::nullopt;
-        }
-        std::optional<std::string> SetPitch(float) override
-        {
-            return std::nullopt;
-        }
-        std::optional<std::string> SetDelay(std::uint64_t, std::optional<std::uint64_t>) override
-        {
             return std::nullopt;
         }
 
@@ -75,15 +64,11 @@ namespace
         std::shared_ptr<ClipProbe> probe_;
     };
 
-    class ProbeClip final : public IAudioClipBackend
+    class ProbeClip final : public TestAudioClip
     {
     public:
-        explicit ProbeClip(std::shared_ptr<ClipProbe> probe) : probe_(std::move(probe)) {}
+        explicit ProbeClip(std::shared_ptr<ClipProbe> probe) : TestAudioClip(1'000'000), probe_(std::move(probe)) {}
         ~ProbeClip() override { ++probe_->destroyed; }
-        std::variant<std::uint64_t, std::string> GetDurationMicroseconds() const override
-        {
-            return std::uint64_t{1'000'000};
-        }
         AudioClipStatus Poll() override
         { return probe_->state; }
         std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &,
@@ -185,41 +170,13 @@ namespace
     private:
         std::string name_;
     };
-    class BusBackend final : public IAudioBackend
+    class BusBackend final : public TestAudioBackend
     {
     public:
-      std::optional<std::string> Initialize(const AudioConfig &) override
-      {
-          return std::nullopt;
-      }
-        void Update() override {}
-        void Shutdown() noexcept override {}
         std::string_view Name() const noexcept override { return "Bus probe"; }
-        AudioOutputBackend RequestedOutput() const noexcept override { return AudioOutputBackend::NoSound; }
-        AudioOutputBackend ActiveOutput() const noexcept override { return AudioOutputBackend::NoSound; }
         std::optional<std::string> SetOutputBackend(AudioOutputBackend) override
         {
             return std::nullopt;
-        }
-        int DriverCount() const noexcept override { return 0; }
-        const std::vector<AudioDeviceInfo>& OutputDrivers() const noexcept override { return devices_; }
-        std::optional<int> ActiveDriverIndex() const noexcept override { return std::nullopt; }
-        std::optional<std::string> SetOutputDriver(int) override
-        {
-            return std::string{};
-        }
-        std::optional<int> RequestedSampleRate() const noexcept override { return 48000; }
-        int SampleRate() const noexcept override { return 48000; }
-        std::uint32_t DspBufferLength() const noexcept override { return 256; }
-        int DspBufferCount() const noexcept override { return 4; }
-        double EstimatedDspLatencyMilliseconds() const noexcept override { return 0; }
-        std::optional<std::string> SetSampleRate(int) override
-        {
-            return std::string{};
-        }
-        std::optional<std::string> SetDspBufferSize(std::uint32_t, int) override
-        {
-            return std::string{};
         }
         std::uint64_t DspClock() const noexcept override { return mixerClock; }
         std::variant<std::unique_ptr<IAudioBusBackend>, std::string> CreateBus(std::string_view name,
@@ -227,9 +184,6 @@ namespace
         {
             return std::make_unique<ProbeBus>(std::string(name));
         }
-
-    private:
-        std::vector<AudioDeviceInfo> devices_;
     };
     std::unique_ptr<IAudioBackend> CreateBusBackend() { return std::make_unique<BusBackend>(); }
 
