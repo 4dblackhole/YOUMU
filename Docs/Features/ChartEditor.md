@@ -12,7 +12,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 
 | 줄 | y | 높이 | 내용(왼쪽부터) |
 | --- | --- | --- | --- |
-| 메뉴 줄 | 0 | 36 | File·Edit·View, 화면 탭(Compose·Audio·Metadata), 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점, 모드 표시 |
+| 메뉴 줄 | 0 | 36 | 왼쪽: File·Edit·View, 화면 탭(Compose·Audio·Metadata). 오른쪽(`EDIT-01.21`): 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점, 모드 표시 |
 | 본문 | 36 | 608 | 고른 화면 탭 |
 | 재생 줄 | 644 | 32 | 보기 탭(Realtime·Score·Preview), 재생/일시정지, 첫 노트·마지막 노트로 이동(Z·X와 같음), 현재 시각, 재생 속도, Metronome, 타임라인, 곡 길이 |
 | 아래 줄 | 676 | 44 | Back, 상태 문구(입력 오류·화면 구성 오류), Save(새 난이도는 Create) |
@@ -71,7 +71,7 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
 - Tools: 왼쪽 끝에 세로 막대 두 줄(44 + 52, 단추 높이 44). 그 옆 칸(192)에 도구 이름, 변형 한 줄, Beat(글·분할·입력칸·
   슬라이더), Line break(Score에서만 켜짐), 선택 구간 글(`2 · 0/1 → 3 · 0/1 · 24 notes`, 끈 구간이 있을 때만). 막대·이름·변형은
   모드가 그리는 그림이고 나머지는 엔진 컨트롤이며 뗄 때 실행한다. 단추 5개(220)는 H가 가장 낮을 때(240)도 막대 안에 든다.
-  그 아래(Realtime·Preview) Notes 줄(노트 수, 누르면 Inspector가 노트로)과 Spacing 줄(−/+, 값)이 있다(`EditorLaneHead`, 20 + 4 + 24).
+  그 아래(Realtime·Preview) Notes 줄(노트 수, 누르면 Inspector가 노트로)과 Spacing 줄(−/+, 값)이 있다(`EditorNotesSpacing`, 20 + 4 + 24).
 - Realtime: 가운데 위는 모드의 노트 수정 영역이다(`EditorModeAreas::edit`). 공통 코드는 이 사각형만 넘기고, 방향·배율·노트 크기·
   현재 시각 선의 자리는 모드가 정한다. 아래는 눈금자(마디 번호·박·눈금, 누르면 그 시각) → 변경 띠 → 고른 효과 행의 그래프를
   같은 시간축에 놓는다. 금빛 세로선이 현재 시각, 음수 delay로 잘린 구간은 빨간 빗금이다(변경 띠 위부터 64까지 빗금). 눈금자의 금빛 틀(2)은 수정 영역에 보이는
@@ -83,7 +83,7 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
   | 레인 띠 | 높이 140. 위의 글 줄 둘과 함께 영역 높이의 가운데 |
   | 노트 지름 | 일반 70, 큰 105(눈금자 배율의 약 1.7배) |
   | 판정원·현재 시각 | 영역 왼쪽에서 105에 고정. 금빛 세로선이 영역 높이를 가로지른다 |
-  | 글 줄(띠 위) | 마디 번호 16(마디선 위 짧은 표시), 롱노트 헤드의 종류와 연타 수·틱 간격 16 |
+  | 글 줄(띠 위) | 마디 번호 16(마디선 위 짧은 표시), 롱노트 헤드의 종류와 연타 수·틱 간격 16. 한 줄에서 앞 글의 끝(+4)보다 앞서 시작하는 글은 그리지 않는다 |
   | 잘린 구간 | 시간축과 같은 빨간 바탕·빗금·양끝 선을 띠 높이 전체에, 노트 위에 |
 
   영역 안이면 높이와 관계없이 그 시각의 노트를 놓고 고르고 지운다. 마디선은 띠 높이로 긋는다.
@@ -549,7 +549,7 @@ EditorScene                     조립 흐름만
                                 EditorLayoutSetting이 Option.ini와 맞춘다
           EditorComposeSplit    경계 끌기·두 번 눌러 360·손잡이 모습. 높이는 EditorView가 갖고(끄는 중의 값과 정한 값)
                                 EditorLayoutSetting이 정한 값만 Option.ini와 맞춘다
-          EditorLaneHead        Tools 아래 Notes·Spacing
+          EditorNotesSpacing    Tools 아래 Notes·Spacing
           EditorPreviewPane     플레이 화면 1280×720을 줄여 잘라 내는 노드 자리, 그 안의 BG와 GameplayGearView
             EditorPreviewPlay   Preview의 플레이 세션: 작업 스레드에서 다시 만들기, 에디터 시각으로 옮기기
           IComposeChannel       효과 행마다 머리·그래프·목록·Inspector 양식(Tabs/Channels)

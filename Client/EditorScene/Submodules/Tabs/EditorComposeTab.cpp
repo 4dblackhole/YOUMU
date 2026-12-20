@@ -24,8 +24,8 @@ namespace
     constexpr float SliderTop = BeatTop + BeatHeight + Pad, SliderHeight = 18;
     constexpr float LineBreakTop = SliderTop + SliderHeight + Pad, LineBreakWidth = 132, LineBreakHeight = 24;
     constexpr float SelectionTop = LineBreakTop + LineBreakHeight + Pad, SelectionHeight = 16;
-    // Notes and Spacing (EditorLaneHead) under the selection's line.
-    constexpr float NotesTop = SelectionTop + SelectionHeight + Pad, NotesHeight = EditorLaneHead::Height;
+    // Notes and Spacing (EditorNotesSpacing) under the selection's line.
+    constexpr float NotesTop = SelectionTop + SelectionHeight + Pad, NotesHeight = EditorNotesSpacing::Height;
     constexpr float PositionInset = 8;
     // Preview's switch in its picture's top-right corner.
     constexpr float PreviewLiveWidth = 56, PreviewLiveHeight = 22, PreviewLiveInset = 8;
@@ -42,7 +42,7 @@ namespace
 
 EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, TextCatalog &texts,
                                    ScreenVisual2DManager &visuals) noexcept
-    : EditorFormTab(view, state, texts), laneHead_(view, state, texts), timing_(view, state, texts),
+    : EditorFormTab(view, state, texts), notesSpacing_(view, state, texts), timing_(view, state, texts),
       scrollSpeed_(view, state, texts), volume_(view, state, texts), audioEffects_(view, state, texts),
       hitSounds_(view, state, texts), zones_(view, state, texts),
       channels_{&timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}, visuals_(visuals),
@@ -108,7 +108,7 @@ void EditorComposeTab::DeclareHeads()
     headsSplit_ = view_.SplitHeight();
     const auto places = layout::RealtimePlaces(frame_.width, static_cast<float>(headsSplit_));
     const auto &looks = view_.Theme().Compose();
-    laneHead_.Declare(*heads_, {Left, layout::BodyTop + NotesTop, Width, NotesHeight});
+    notesSpacing_.Declare(*heads_, {Left, layout::BodyTop + NotesTop, Width, NotesHeight});
     headsOrder_ = state_->RowOrder();
     for (std::size_t index = 0; index < channels_.size(); ++index)
         ChannelOf(state_->RowAt(index)).DeclareHead(*heads_, places.EffectHead(headsOrder_, index));
@@ -458,7 +458,7 @@ void EditorComposeTab::ShowHeads()
     MusicalPosition cursor;
     if (auto refused = Assign(cursor, HeadPosition()))
         return view_.FailBuild(std::move(*refused));
-    laneHead_.Show(*heads_);
+    notesSpacing_.Show(*heads_);
     for (auto *channel : channels_)
         channel->ShowHead(*heads_, cursor);
     MusicalPosition grid;
