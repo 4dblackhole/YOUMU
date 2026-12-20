@@ -97,6 +97,10 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
   | Hit sounds | 동/캇 소리 바뀜 | 동 · 캇 소리 |
   | Zones | 묶음: Syncopation·Highlight·Bar lines | 줄마다 켜진 것이 색으로 보이는 네모 |
 
+  - 머리의 값은 모두 현재 시각(커서, 재생 중이면 흐르는 시각)에 적용되는 것이다(`EDIT-01.24`). 시각이 바뀌면 다시 적는다.
+  - 여섯 행 사이에만 가로선(`UiTheme::ComposeLooks`의 `rowRule`·`rowRuleWidth`, 지금 `RuleStrong` 1)이 줄 머리부터 그래프 끝까지 있다
+    (`EDIT-01.23`). 행 순서를 바꾸면 따라간다. 묶음 행 안의 줄 사이에는 없다.
+
 - 묶음 행(Speed·Zones, `BundleChannel`, [EDIT-01.20](../Design/Decisions.md#edit-01-에디터)): 그래프를 종류마다 한 줄씩 위아래로 나누고
   줄 이름을 그래프 오른쪽 끝에 적는다. 머리도 종류마다 한 줄이고, 첫 줄에 행 이름, 그 뒤에 줄 이름과 값을 적는다(Overall은 옅게).
   줄 하나가 편집 대상이다(금빛 왼쪽 막대, 옅은 금빛 바탕). 처음 대상은 첫 줄이고, 편집 세션에만 남는다(저장하지 않음).

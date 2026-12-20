@@ -118,7 +118,10 @@ class UiTheme final
         // chosen row's mark and the rule under each; the cursor's position over the heads.
         PhantomCore::ButtonStyle headRow, headRowChosen;
         PhantomCore::ControlTextStyle headCaption, headValue, rulerPosition;
-        PhantomCore::Color headMark, headRule;
+        PhantomCore::Color headMark;
+        // The rules between the effect rows (EDIT-01.23), across the heads and the graph: colour and thickness.
+        PhantomCore::Color rowRule;
+        float rowRuleWidth{};
         // The zones' colours (Syncopation, Highlight, bar lines) and a zone's square while it is off.
         std::array<PhantomCore::Color, 3> zoneColors;
         PhantomCore::Color zoneOff;
