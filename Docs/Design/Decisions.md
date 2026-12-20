@@ -648,6 +648,13 @@ ReplaySceneTests.
 - **EDIT-01.16** (구현 선택) Preview의 플레이 세션은 `Preview` 보기에서만 다시 만든다. Realtime·Score에서 편집하는 동안은 만들지 않고,
   `Preview`로 오면 그때의 문서로 한 번 만든다. 느린 PC에서 편집마다 세션을 만드는 비용을 없애려는 것이다.
   `Preview`에서는 도구가 꺼지고 효과 그래프·목록·Inspector는 쓸 수 있다.
+- **EDIT-01.17** Compose Realtime의 가운데 위(경계 위, Tools와 Inspector 사이)는 마우스로 노트를 놓고 지우는 노트 수정 영역이다.
+  눈금자 아래의 노트 줄은 없고 그 자리는 효과 영역이 차지한다. 효과(속도 등) 행은 그 아래에 그대로 있다.
+- **EDIT-01.18** 게임 모드에 따라 에디터의 형태가 달라질 수 있다. 수정 영역의 형태는 모드가 정하고(`IEditorMode` 구현을 바꿔 끼움),
+  공통 코드는 가운데 위의 사각형만 넘기며 모드별 분기가 없다. Taiko의 수정 영역은 왼쪽에서 오른쪽으로 가는 가로 레인이고
+  노트가 크며 파형이 없다. Taiko의 악보 뷰는 그대로다.
+- **EDIT-01.19** (구현 선택) Taiko 레인의 노트 지름은 70(일반)·105(큰)이고 판정원과 현재 시각 선은 영역 왼쪽에서 105에 고정한다.
+  눈금자는 수정 영역에 보이는 구간을 금빛 틀로 표시한다(모드가 알려 준 시작·끝 시각). Notes·Spacing은 Tools 아래에 둔다.
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests.
 

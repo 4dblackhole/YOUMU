@@ -226,14 +226,11 @@ namespace
     constexpr std::uint16_t SelectionWeight = 700;
     constexpr Color ViewTabOff = ui_colors::Faded(theme::Caption, .45F);
     constexpr float ToggleTextSize = 12, HeadCaptionSize = 12, HeadValueSize = 13;
-    constexpr float LaneCaptionSize = 14, LaneSpacingCaptionSize = 12, LaneStepSize = 14;
-    constexpr float LaneCountSize = 16, PanelCaptionSize = 12;
+    constexpr float PanelCaptionSize = 12;
     constexpr Color SyncopationColor = ui_colors::Rgb(0xA640E6), HighlightColor = ui_colors::Rgb(0xF29A1E);
     constexpr Color ZoneOff = ui_colors::Rgb(0x0F2A47, .16F);
     constexpr std::uint16_t ViewTabWeight = 800, BeatCaptionWeight = 700, ComposeNumberWeight = 800, ToggleWeight = 700;
     constexpr std::uint16_t HeadCaptionWeight = 700, PanelCaptionWeight = 600;
-    constexpr Color LaneRowHover = ui_colors::Rgb(0xFFFFFF, .1F);
-    constexpr Color LaneStepFill = ui_colors::Rgb(0xFFFFFF, .12F), LaneSpacingCaption = ui_colors::Rgb(0xFFFFFF, .62F);
     // A filter row's switch: the track first, its caption after it.
     constexpr float RowSwitchWidth = 40, RowSwitchHeight = 24, RowSwitchCaptionSize = 13;
     constexpr std::uint16_t RowSwitchCaptionWeight = 600;
@@ -417,17 +414,6 @@ namespace
         looks.headMark = theme::Sun;
         looks.headRule = theme::Rule;
 
-        looks.laneRow = looks.headRow;
-        looks.laneRow.frame.states = States(ClearFill, LaneRowHover, LaneStepFill, ClearFill);
-        looks.laneCaption = Text(fonts, LaneCaptionSize, HeadCaptionWeight, ui_colors::White);
-        looks.laneStep = MakeButton(fonts, States(LaneStepFill, LaneSpacingCaption, LaneRowHover, LaneStepFill),
-                                    ui_colors::White);
-        looks.laneStep.frame.cornerRadius = 0;
-        looks.laneStep.text = Text(fonts, LaneStepSize, ComposeNumberWeight, ui_colors::White);
-        looks.laneStep.padding = 0;
-        looks.laneValue = numberText(LaneCountSize, theme::Sun);
-        looks.laneSpacingCaption = Text(fonts, LaneSpacingCaptionSize, HeadCaptionWeight, LaneSpacingCaption);
-        looks.laneSpacing = numberText(LaneStepSize, ui_colors::White);
         looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
         looks.zoneOff = ZoneOff;
         looks.bundleOff = ui_colors::Rgb(0x7C8DA6, .2F);

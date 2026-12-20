@@ -58,6 +58,7 @@ class EditorComposeTab final : public EditorFormTab
     {
         Tools,   // The mode's strip: Mode, Layout.
         Chart,   // The time axis or the score: Time, Document, Selection, Layout, Score, Mode.
+        Edit,    // Realtime's edit area (the mode's, in the centre): as Chart.
         List,    // The chosen row's list: Time (the cursor's rows), Document, Selection, Layout, Lists.
         Count,
     };
@@ -116,11 +117,12 @@ class EditorComposeTab final : public EditorFormTab
     // The fills under the tools, the heads and the Inspector: drawn on the view's surface.
     void DrawPanels();
     void DrawToolStrip();
-    // The chart's surface: the ruler, the lane with its waveform and the chosen row's graph, or the score.
+    // The chart's surface: the ruler, the strip and the chosen row's graph, or the score.
     void DrawTimeAxis();
     void DrawRuler(const EditorTimeAxis &axis);
     void DrawStrip(const EditorTimeAxis &axis);
-    void DrawWaveform(const EditorTimeAxis &axis);
+    // In Realtime, the gold frame on the ruler around the span the mode's edit area shows.
+    void DrawShownRange(const EditorTimeAxis &axis);
     void DrawCutsAndRange(const EditorTimeAxis &axis);
     // Preview's switch shows whether edits make it again (Preview view only).
     void ShowPreviewLive();
@@ -158,11 +160,13 @@ class EditorComposeTab final : public EditorFormTab
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     // On the Canvas from Initialize until Shutdown: the surfaces' nodes, and the heads' (Realtime only) and the
     // Inspector's under the form's.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> toolsNode_, chartNode_, listNode_, stripNode_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> toolsNode_, chartNode_, listNode_, stripNode_, editNode_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> headsNode_, inspectorNode_, inspectorArtNode_;
     EditorSurface toolStrip_, chart_, list_, strip_;
     // Over the Inspector's controls: the pictures a mode draws on its blank ones.
     EditorSurface inspectorArt_;
+    // Realtime's edit area, which the mode draws (IEditorMode::DrawChart).
+    EditorSurface edit_;
     EditorPreviewPane preview_;
     std::optional<bool> shownLive_; // What Preview's switch shows; none before it shows anything.
     std::optional<EditorForm> heads_, inspector_;
