@@ -11,12 +11,12 @@
 | 대상 | 무엇으로 구분되나 | 근거 |
 | --- | --- | --- |
 | 곡 | Songs 바로 아래의 곡 폴더. `Music`에 YMM이 정확히 하나, 그 YMM의 `File:`이 음원 | [곡 폴더 배치](../Features/Assets.md#곡-폴더-배치) |
-| 채보(YMP) | 놓인 위치(두 단계 위 곡 폴더의 YMM에 속함) | FMT-01 |
+| 채보(YMP) | 놓인 위치(두 단계 위 곡 폴더의 YMM에 속함) | FMT-01.9 |
 | 채보의 고유값 | YMP 파일 바이트의 SHA-256(`Catalog/ChartHash`) | 컬렉션이 이것으로 채보를 찾음 |
 | 음원의 고유값 | 음원 파일 바이트의 SHA-256(`AudioFileHash`, 같은 코드) | 이 문서 |
 | 기록 DB·곡별 오프셋 | YMP의 정규화된 경로와 모드 | [PlayOptions](../Features/Gameplay/PlayOptions.md#로컬-기록) |
 
-- 곡·YMM·YMP·YME 파일에는 해시나 곡 ID를 적지 않는다(FMT-01).
+- 곡·YMM·YMP·YME 파일에는 해시나 곡 ID를 적지 않는다(FMT-01.5).
 - 폴더 이름은 파일 내용이 아니다. 프로그램은 폴더 이름을 해석하지 않는다.
 
 ## 음원의 고유값

@@ -104,7 +104,7 @@ demo/
 설치 단계(리소스 읽기, 팩 해석, 캐시 쓰기)는 예외 대신 `AssetResult<T>`(값 또는 실패 이유)로 실패를 알리고, 깨진 팩의 해석
 (`ParseAssetPack`, 필드마다 오류 문구)은 `RunFailureBoundaryTests`가 확인한다. 메모리 부족은 `Install`이 받아 빈 값으로 돌려준다.
 `Resolve`·`Embedded`·`ResolveSkin`의 호출부 실수(상대 경로가 아님, `Embedded`에 팩에 없는 이름)는 `FailContract`로 끝난다
-([ERR-01](../Design/Decisions.md#err-01-계약-위반)). 던지는 것은 실행 중 망가진 캐시(`Resolve`가 파일을 못 찾음)뿐이다.
+([ERR-01.1](../Design/Decisions.md#err-01-계약-위반)). 던지는 것은 실행 중 망가진 캐시(`Resolve`가 파일을 못 찾음)뿐이다.
 
 ### 소유권
 
@@ -312,7 +312,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 
 ## 곡 폴더 배치
 
-Songs 바로 아래 폴더 하나가 곡 하나다([FMT-01](../Design/Decisions.md#fmt-01-파일-형식과-편집-원본)).
+Songs 바로 아래 폴더 하나가 곡 하나다([FMT-01.8](../Design/Decisions.md#fmt-01-파일-형식과-편집-원본)).
 코드: `YOUMU.Chart/Catalog/SongLayout`, `SongCatalog`.
 
 ```text
