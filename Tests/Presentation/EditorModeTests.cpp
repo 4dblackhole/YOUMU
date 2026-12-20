@@ -755,7 +755,7 @@ namespace
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"),
                               MakeEditorPtr(PatternDocument{}));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(1);
         RecordingCanvas canvas;
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
@@ -765,7 +765,7 @@ namespace
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth * .25F, ScoreY}, true));
         Check(state.Document().Notes().empty(), "Mode-owned note hit testing did not delete the note.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.SelectTool(1);
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
         for (const Point outside : {Point{120, LaneY}, {1290, LaneY}, {JudgeX, LaneTop - 1},
@@ -814,7 +814,7 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(PatternDocument{}));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(1);
         Accept(state.PlaceNote({0, {1, 4}}));
         Accept(state.PlaceNote({0, {3, 4}}));
@@ -950,7 +950,7 @@ namespace
         pattern.baseBpm = 120;
         pattern.notes = {{{1, {1, 4}}, 1, 0}, {{1, {3, 4}}, 2, 0}};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         RecordingCanvas canvas;
         const auto draw = [&] {
             canvas.rectangles.clear();
@@ -1101,7 +1101,7 @@ namespace
         Accept(state.SetFirstMeasure(MaximumMeasureCount - 1));
         RecordingCanvas canvas;
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         Accept(state.Seek(state.Document().Timeline().Compile({MaximumMeasureCount - 1, {}}).count() / 1000.0));
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::Korean));
     }
@@ -1284,7 +1284,7 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(PatternDocument{}));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         const auto seekMeasure = [&state](std::int64_t measure) {
             Accept(state.Seek(static_cast<double>(state.Document().Timeline().Compile({measure, {}}).count()) / 1000.0 + 1));
         };
@@ -1413,7 +1413,7 @@ namespace
         add({80, {}}, Don, 0); // The chart runs to row 21.
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(0);
         const auto &notes = state.Document().Notes();
         const std::size_t rollId = notes.front().note.sourceOrder, donId = notes[2].note.sourceOrder;
@@ -1505,9 +1505,9 @@ namespace
         redraw();
         const auto moved = scroll();
         Check(moved.offset > 0 && state.TimeMilliseconds() == 0, "Alt+drag moves the view and not the cursor.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         redraw();
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         redraw();
         Check(scroll().offset == moved.offset && scroll().view == moved.view, "The view survives a trip to Realtime.");
 
@@ -1569,7 +1569,7 @@ namespace
                 put({m, {q, 16}}, key(q % 3 == 0 ? TaikoNoteType::Kat : TaikoNoteType::Don), 0);
         }
         EditorWorkspace many(skin, CreateEditorMode("Taiko"), MakeEditorPtr(dense));
-        many.SetRealtime(false);
+        many.ShowView(ComposeView::Score);
         Accept(many.SetDivision(1024));
         for (int step = 0; step < 2; ++step)
             many.Mode().ZoomScoreView(many, -1, std::nullopt);
@@ -1625,7 +1625,7 @@ namespace
         add({3, {3, 4}}, key(TaikoNoteType::Buzz), 2);
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(0);
         RecordingCanvas canvas;
         const auto parts = [&](const std::wstring_view file) {
@@ -1681,7 +1681,7 @@ namespace
         }
 
         // Realtime draws the same parts.
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         canvas.turned.clear();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
         Check(!parts(L"LNBody.png").empty() && !parts(L"LNTail.png").empty() && !parts(L"TickMarker.png").empty(),
@@ -1694,7 +1694,7 @@ namespace
                                    std::filesystem::copy_options::overwrite_existing);
         std::ofstream(skinRoot / "skin.ini") << "[Folders]\nInGame=Play\n[InGame]\nnote=note.png\n";
         canvas.skin.Initialize(L"Score Skin");
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         canvas.turned.clear();
         canvas.images.clear();
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
@@ -1723,7 +1723,7 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(0);
         RecordingCanvas overview;
         state.Mode().DrawChart(overview, state, catalogs.Get(Language::English));
@@ -1749,7 +1749,7 @@ namespace
         Accept(state.Mode().EditScore(state, {ScoreLeft + MeasureWidth, ScoreY}, false));
         Check(state.TimeMilliseconds() == 1000,
               "Overview snapping must use the visible delayed grid rather than the original uniform source spacing.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         EffectDocument effects;
         effects.commands.push_back(
             {.position = {0, {}}, .kind = MakeEffectKind(EffectCommandType::MeasureLineVisible), .endValue = 1});
@@ -1906,7 +1906,7 @@ namespace
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
         Check(state.Score().View() == ComposeView::Realtime, "Compose must open on the Realtime view.");
         // The score view seeks to a clicked beat; the realtime lane keeps the cursor.
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         Accept(state.PlaceNote({0, {1, 4}}));
         Check(state.Document().Notes().empty() && !state.Mode().HasPendingPlacement() &&
                   state.TimeMilliseconds() == 500,
@@ -1935,7 +1935,7 @@ namespace
             std::pair{4, Color{.2F, .5F, 1, 1}}, std::pair{8, Color{1, .9F, .1F, 1}},
             std::pair{16, Color{.65F, .65F, .65F, 1}}, std::pair{3, Color{.15F, 1, .3F, 1}},
             std::pair{6, Color{.8F, .35F, 1, 1}}, std::pair{5, Color{1, .55F, .1F, 1}}};
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         Accept(state.Seek(0));
         // The cases name quarter-note divisions; the Beat division counts whole-note steps (d quarters = 4d steps).
         for (const auto &[division, expected] : cases)
@@ -1984,7 +1984,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         const auto revision = state.Document().Revision();
         const auto &timeline = state.Document().Timeline();
         const auto milliseconds = [&](const MusicalPosition &at) { return timeline.Compile(at).count() / 1000.0; };
@@ -2047,7 +2047,7 @@ namespace
             const TestCatalogs catalogs{assets};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
             state.SelectTool(1);
-            state.SetRealtime(true);
+            state.ShowView(ComposeView::Realtime);
             Accept(state.SetRealtimeZoom(zoom));
             RecordingCanvas empty;
             state.Mode().DrawChart(empty, state, catalogs.Get(Language::English));
@@ -2092,14 +2092,14 @@ namespace
             Accept(state.Mode().ScrollScore(state, -1));
             Check(state.TimeMilliseconds() == 0 && state.Document().Revision() == revision,
                   "Realtime wheel must clamp at the chart start and preserve the score.");
-            state.SetRealtime(false);
+            state.ShowView(ComposeView::Score);
             Check(state.Score().View() == ComposeView::Score, "The score view must be selected for the wheel check.");
             Accept(state.Mode().ScrollScore(state, 1));
             Check(state.TimeMilliseconds() == 125,
                   "Score wheel must advance the same one-division grid step as the realtime view, not one measure.");
             Accept(state.Mode().ScrollScore(state, -1));
             Check(state.TimeMilliseconds() == 0, "Score wheel must step back by the same grid division.");
-            state.SetRealtime(true);
+            state.ShowView(ComposeView::Realtime);
             const bool rejected = state.SetRealtimeZoom(std::numeric_limits<double>::infinity()).has_value();
             Check(rejected && state.Score().realtimeZoom == 1, "Invalid zoom must preserve the current scale.");
         }
@@ -2114,7 +2114,7 @@ namespace
         SkinSetSelection skin{assets};
         const TestCatalogs catalogs{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(source));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(0);
         RecordingCanvas canvas;
         state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
@@ -2377,7 +2377,7 @@ Singular: 1/(u-0.1)^2
         const bool badDivision = state.SetDivision(1025).has_value();
         Check(badDivision && state.Score().division == 8 && !state.NeedsRebuild(),
               "Rejected grid settings must not change state or request a rebuild.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         Check(state.Score().View() == ComposeView::Realtime && state.NeedsRebuild(), "View mode changes must request a rebuild.");
         Accept(state.Seek(-1000));
         for (const double invalid :
@@ -2527,8 +2527,8 @@ Dip: 1-3*u*(1-u)
         Check(state.Document().Notes().back().scrollMultiplier < 1 &&
                   state.Document().ScrollDistance(RhythmTime{1'000'000}, {}) > 1'000'000,
               "The fixture must retain active Whole and custom Separate effects in the chart.");
-        baseline.SetRealtime(true);
-        state.SetRealtime(true);
+        baseline.ShowView(ComposeView::Realtime);
+        state.ShowView(ComposeView::Realtime);
         for (const double zoom : {.25, .5, 1., 2., 4.})
             for (const double time : {0., 1000., 2500., 4500., 5500.})
             {
@@ -3110,7 +3110,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         Accept(state.AddNote({0, {}}, static_cast<int>(TaikoNoteType::BigDon)));
         Accept(state.AddNote({0, {1, 4}}, static_cast<int>(TaikoNoteType::Don)));
         Accept(state.AddNote({0, {1, 2}}, static_cast<int>(TaikoNoteType::BigRoll), MusicalPosition{1, {}}));
@@ -3297,7 +3297,7 @@ namespace
             std::cout << "Compose realtime zoom stress: " << ZoomSteps << " steps " << ms(Clock::now() - begin)
                       << " ms, chart redraws " << chartRedraws() - before << std::endl;
         }
-        screen.State().SetRealtime(false);
+        screen.State().ShowView(ComposeView::Score);
         screen.Frame();
         seekThrough("score");
     }
@@ -3390,6 +3390,113 @@ namespace
         play.Reset();
         Check(play.Session() == nullptr && !play.Compiling(), "Reset drops the play.");
         std::cout << "Preview play: first compile, quiet edits, Live off/on, seeks and steps passed." << std::endl;
+    }
+
+    // The Preview view (EDIT-01.16): only it makes Preview's play again. Ten edits in Realtime compile nothing; going to
+    // Preview compiles once, an edit while it shows once more, nothing with Live off. Its tools are off: a press on its
+    // lane places nothing and tool keys do nothing. Stress: 1000 view changes (Realtime, Score, Preview in turn) compile
+    // nothing more for an unchanged document.
+    void TestPreviewView(const EngineServices &services, TextCatalog &texts, const BuiltInAssets &assets)
+    {
+        using namespace std::chrono_literals;
+        using Clock = std::chrono::steady_clock;
+        const auto ms = [](const Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        constexpr std::size_t Notes = 16;
+        auto state = std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"), MakeEditorPtr(DenseChart(Notes)));
+        state->Initialize();
+        EditorTestScreen screen(services, texts, std::move(state), skin, *theme);
+        auto &workspace = screen.State();
+        workspace.SelectTab(EditorTab::Compose);
+        screen.Frame();
+        const auto &compose = static_cast<const EditorComposeTab &>(screen.View().TabOf(EditorTab::Compose));
+        const auto &play = compose.Preview().Play();
+        // Long enough for QuietTime and the worker; the frames take the finished play.
+        const auto settle = [&] {
+            for (int frame = 0; frame < static_cast<int>(EditorPreviewPlay::QuietTime / 1ms) + 20; ++frame)
+            {
+                screen.Frame();
+                std::this_thread::sleep_for(1ms);
+            }
+            for (int frame = 0; frame < 2000 && play.Compiling(); ++frame)
+            {
+                screen.Frame();
+                std::this_thread::sleep_for(1ms);
+            }
+        };
+        const auto notes = [&] { return workspace.Document().Notes().size(); };
+        Check(workspace.Score().View() == ComposeView::Realtime && !compose.Preview().Visible(),
+              "Compose opens on Realtime, which does not show Preview.");
+        settle();
+        Check(play.Compiles() == 0, "Realtime makes no play.");
+        for (int edit = 0; edit < 10; ++edit)
+        {
+            Accept(workspace.AddNote({40, Rational{edit, 10}}, 1));
+            settle();
+        }
+        Check(play.Compiles() == 0 && notes() == Notes + 10, "Ten edits in Realtime compile nothing.");
+
+        workspace.ShowView(ComposeView::Preview);
+        settle();
+        Check(compose.Preview().Visible() && play.Compiles() == 1, "Going to Preview compiles once.");
+        Check(play.Session() != nullptr && play.Session()->PlayableNoteCount() == Notes + 10,
+              "The play has every edit made in Realtime.");
+        Accept(workspace.AddNote({41, {}}, 2));
+        settle();
+        Check(play.Compiles() == 2 && play.Session()->PlayableNoteCount() == Notes + 11,
+              "An edit while Preview shows compiles once more.");
+        screen.View().SetPreviewLive(false);
+        Accept(workspace.AddNote({41, {1, 2}}, 1));
+        settle();
+        Check(play.Compiles() == 2, "With Live off, an edit in Preview compiles nothing.");
+        screen.View().SetPreviewLive(true);
+        settle();
+        Check(play.Compiles() == 3 && play.Session()->PlayableNoteCount() == Notes + 12, "Live on compiles once.");
+
+        // Preview's tools are off: a press on its lane and a tool key change nothing; Realtime takes both.
+        auto &mode = static_cast<TaikoEditorMode &>(workspace.Mode());
+        // Past the chart's notes, so the press neither lands on nor replaces one.
+        Accept(workspace.Seek(60'000));
+        workspace.SelectTool(1);
+        screen.Frame();
+        const Rect lane = screen.View().Places().lane;
+        const int laneX = static_cast<int>(lane.x + lane.width * .75F), laneY = static_cast<int>(lane.y + lane.height * .5F);
+        const std::size_t before = notes();
+        screen.PressAt(laneX, laneY);
+        Check(notes() == before, "A press on Preview's lane places nothing.");
+        screen.Key('Q');
+        Check(mode.CurrentTool() == 1, "A tool key does nothing in Preview.");
+        workspace.ShowView(ComposeView::Realtime);
+        screen.Frame();
+        screen.PressAt(laneX, laneY);
+        Check(notes() == before + 1, "The same press in Realtime places a note.");
+        screen.Key('Q');
+        Check(mode.CurrentTool() == SelectToolId, "A tool key chooses a tool in Realtime.");
+        settle();
+        Check(play.Compiles() == 3 && !compose.Preview().Visible(), "Back in Realtime, the edit compiles nothing.");
+
+        // Stress: the views in turn, a frame each; the document changed once (above), so one compile at the first
+        // Preview and none after.
+        constexpr int Changes = 1000;
+        const auto begin = Clock::now();
+        for (int change = 0; change < Changes; ++change)
+        {
+            const auto view = static_cast<ComposeView>(change % static_cast<int>(ComposeViewCount));
+            workspace.ShowView(view);
+            screen.Frame();
+            Check(compose.Preview().Visible() == (view == ComposeView::Preview), "Only Preview shows the play.");
+        }
+        const double total = ms(Clock::now() - begin);
+        workspace.ShowView(ComposeView::Preview);
+        settle();
+        Check(play.Compiles() == 4 && play.Session()->PlayableNoteCount() == Notes + 13,
+              "1000 view changes compile once for the one edit and nothing more.");
+        std::cout << std::format("Preview view: Realtime edits compile 0, Preview 1, watched edit 1, Live off 0, tools off; "
+                                 "{} view changes {:.1f} ms ({:.3f} ms each) passed.",
+                                 Changes, total, total / Changes)
+                  << std::endl;
     }
 
     // Short stress: Preview's compile time, the frame it lands in and the frame of an edit that does not compile, for
@@ -3494,7 +3601,7 @@ namespace
                   state.Document().FindNote(id)->head.note.extraData ==
                       std::vector<std::string>{"Custom=keep", "HitCount=6"},
               "The inspector must update the paired type/count and preserve unrelated options.");
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(0);
         RecordingCanvas score;
         state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
@@ -3505,7 +3612,7 @@ namespace
         state.Mode().ShowNotePanel(panel, state, catalogs.Get(Language::Korean));
         Check(panel.Shows(Name(16, TaikoEditor(catalogs.Get(Language::Korean)).toolVariants)),
               "Selecting a note must expose the note panel.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         score.images.clear();
         state.Mode().DrawChart(score, state, catalogs.Get(Language::Korean));
         Check(std::ranges::any_of(score.images, [](const auto &path) { return path.filename() == L"DengDeng.png"; }),
@@ -3549,7 +3656,7 @@ namespace
             pattern.baseBpm = 120;
             pattern.notes = {{{0, {1, 16}}, keyType, 1}, {{0, {5, 16}}, keyType, 2}};
             EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-            state.SetRealtime(true);
+            state.ShowView(ComposeView::Realtime);
             Accept(state.Seek(0));
             RecordingCanvas canvas;
             state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
@@ -3809,7 +3916,7 @@ namespace
         pattern.notes = {{{0, {}}, 11, 1, {}, {"HitCount=6"}}, {{40, {}}, 11, 2}};
         SkinSetSelection skin{assets};
         EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(0);
         RecordingCanvas score;
         state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
@@ -3818,7 +3925,7 @@ namespace
         state.Mode().ShowNotePanel(panel, state, catalogs.Get(Language::English));
         Check(panel.Shows(L"6") && state.TimeMilliseconds() == 0,
               "A long body spanning the viewport must select its source without moving the cursor.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         Accept(state.Seek(8000));
         state.Mode().DrawChart(score, state, catalogs.Get(Language::English));
         Accept(state.Mode().EditScore(state, {800, LaneY}, false));
@@ -3896,6 +4003,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestImageBoxes();
     TestChartBackgroundPreviews(texts);
     TestPreviewPlay(assets);
+    TestPreviewView(services, texts, assets);
     TimePreviewRebuild(texts, assets);
     TimeComposeRedraws(services, texts, assets);
     TestPlayableNotesMatchRangePairing();

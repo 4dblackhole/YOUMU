@@ -14,8 +14,9 @@
 #include <array>
 #include <optional>
 
-// Compose: the tools, Preview and the Inspector over the time axis with its heads and the chosen effect row's list; the
-// score in place of Preview and the time axis (editor_layout::ComposePlaces). The controls are engine controls on the
+// Compose: the tools, the top centre and the Inspector over the time axis with its heads and the chosen effect row's
+// list; the score in place of the top centre and the time axis (editor_layout::ComposePlaces). The Preview view shows
+// Preview's play in the top centre, with the tools off; only it makes the play again. The controls are engine controls on the
 // tab's forms. What is drawn has a surface per part (the tools' strip, the chart, the list, Preview), each redrawn only
 // when its own numbers moved. Each effect row (Channels/) owns its head, graph, list and Inspector form. A right press
 // on a tool button with variants opens them as an engine popup menu.
@@ -121,7 +122,7 @@ class EditorComposeTab final : public EditorFormTab
     void DrawStrip(const EditorTimeAxis &axis);
     void DrawWaveform(const EditorTimeAxis &axis);
     void DrawCutsAndRange(const EditorTimeAxis &axis);
-    // Preview's switch shows whether edits make it again.
+    // Preview's switch shows whether edits make it again (Preview view only).
     void ShowPreviewLive();
     [[nodiscard]] IComposeChannel &Row() const;
     // The cursor's position at 1/1024-note steps, for the head values, or why it has none.

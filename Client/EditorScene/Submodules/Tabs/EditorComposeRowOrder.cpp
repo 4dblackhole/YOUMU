@@ -15,7 +15,7 @@ namespace
 
 std::optional<std::size_t> EditorComposeTab::HeadAt(const Point point) const
 {
-    if (state_->Score().View() != ComposeView::Realtime)
+    if (!state_->Score().TimeAxisShown())
         return std::nullopt;
     const auto &places = view_.Places();
     for (std::size_t index = 0; index < channels_.size(); ++index)
@@ -164,7 +164,7 @@ void EditorComposeTab::CloseRowMenu() noexcept
 void EditorComposeTab::UpdateAltKeys(const InputState &input)
 {
     // The chosen row, while the heads show.
-    if (state_->Score().View() != ComposeView::Realtime)
+    if (!state_->Score().TimeAxisShown())
         return;
     const EditorPanel row = state_->Row();
     const std::size_t index = state_->RowIndex(row);

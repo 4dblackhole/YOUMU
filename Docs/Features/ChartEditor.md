@@ -1,6 +1,6 @@
 # 차트 에디터
 
-YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋이고 플레이 모습은 Compose의 Realtime 보기 위쪽 Preview로 본다.
+YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋이고 플레이 모습은 Compose의 보기 탭 `Preview`로 본다(`EDIT-01.9`).
 진입은 타이틀 → Editor → [에디터 곡 선택](EditorSongSelect.md)의 난이도 또는 [새 난이도](#새-난이도)다.
 결정: [EDIT-01·02](../Design/Decisions.md#edit-01-에디터), [UI-01](../Design/Decisions.md#ui-01-화면과-키-설정),
 [UI-02](../Design/Decisions.md#ui-02-ui-리디자인). 시안: [UI 리디자인](../Design/UI.md#차트-에디터).
@@ -14,7 +14,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 | --- | --- | --- | --- |
 | 메뉴 줄 | 0 | 36 | File·Edit·View, 화면 탭(Compose·Audio·Metadata), 문서 이름(`대표 곡명 · 아티스트 [난이도]`), 새 난이도의 `New`, 저장 안 한 변경의 금빛 점, 모드 표시 |
 | 본문 | 36 | 608 | 고른 화면 탭 |
-| 재생 줄 | 644 | 32 | 보기 탭(Realtime·Score), 재생/일시정지, 첫 노트·마지막 노트로 이동(Z·X와 같음), 현재 시각, 재생 속도, Metronome, 타임라인, 곡 길이 |
+| 재생 줄 | 644 | 32 | 보기 탭(Realtime·Score·Preview), 재생/일시정지, 첫 노트·마지막 노트로 이동(Z·X와 같음), 현재 시각, 재생 속도, Metronome, 타임라인, 곡 길이 |
 | 아래 줄 | 676 | 44 | Back, 상태 문구(입력 오류·화면 구성 오류), Save(새 난이도는 Create) |
 
 - 재생 줄은 모든 화면 탭에서 같은 자리다. 보기 탭은 Compose의 것이라 다른 화면 탭에서는 꺼진 채 자리를 지키고 고른 보기를 유지한다.
@@ -37,11 +37,12 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 ### Compose
 
 자리는 `editor_layout::RealtimePlaces`·`ScorePlaces`가 정한다(1280×720, 경계 위 높이 H, 기본 360).
+`Preview` 보기는 Realtime과 같은 자리를 쓰고 가운데 위에 Preview를 보인다.
 
-| 자리 | Realtime | Score |
+| 자리 | Realtime · Preview | Score |
 | --- | --- | --- |
 | Tools | 왼쪽 위 288×H | 왼쪽 위 288×248 |
-| Preview | 가운데 열. 그림은 16:9(최대 704×396), 양옆은 어두운 색 | 없음 |
+| Preview | `Preview` 보기만: 가운데 열. 그림은 16:9(최대 704×396), 양옆은 어두운 색. Realtime에서는 비어 있다 | 없음 |
 | Inspector | 오른쪽 위 288×H | Tools 아래 288×360 |
 | 줄 머리 | 왼쪽 184. 레인 머리와 효과 행 6개(레인 아래부터, 높이 16~22, 행 순서대로) | 없음 |
 | 눈금자·레인·변경 띠 | 20 · 96 · 12, 화면 오른쪽 끝까지 | 없음 |
@@ -51,7 +52,7 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
 | 띠 | 없음 | 오른쪽 끝 24. 스크롤 막대, 그 아래 확대 `+`·`−`(24×24) |
 
 - 넓은 화면에서는 가운데(Preview 열, 시간축, 악보)만 넓어진다.
-- 경계(Realtime): Preview 아래의 가로선(36 + H). 선 위아래 4px를 누르고 끌면 H가 8px 단위로 240–396 사이에서 바로 바뀐다.
+- 경계(Realtime·Preview): Preview 열 아래의 가로선(36 + H). 선 위아래 4px를 누르고 끌면 H가 8px 단위로 240–396 사이에서 바로 바뀐다.
   남는 높이는 효과 영역만 받고 레인(96)·재생 줄·아래 줄과 가로 자리는 그대로다. 가운데 손잡이(80×4, 흰 테두리 60%)는 평소
   `#8FA6C8`, 포인터가 올라가면 brand, 끄는 동안 금빛이고 그동안 금빛 선(2)이 화면을 가로지른다.
   포인터가 누르는 범위 위에 있거나 끄는 동안 창의 포인터는 위아래 화살표(`PointerShape::ResizeVertical`)다. 그 Update에 포인터를
@@ -166,14 +167,18 @@ YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋
     다음 줄부터 다시 따라간다.
 - Score의 `---  Line break`(한국어 `줄바꿈`) 버튼: 커서가 있는 마디를 새 줄의 시작으로 만들거나 그 줄바꿈을 지운다.
   이미 있으면 켜진 모양, Undo 한 번, 1마디는 거부(항상 줄의 시작).
-- Preview: 현재 시각의 플레이 화면(1280×720)을 그림 크기로 줄여 보인다(`EditorPreviewPane`: 플레이 화면 좌표의 노드를 줄이고
-  그림 밖을 잘라 냄). 누를 수 없고 편집 표시는 없다.
+- Preview(보기 탭 `Preview`): 현재 시각의 플레이 화면(1280×720)을 그림 크기로 줄여 보인다(`EditorPreviewPane`: 플레이 화면 좌표의
+  노드를 줄이고 그림 밖을 잘라 냄). 누를 수 없고 편집 표시는 없다.
+  - 이 보기에서는 도구가 꺼진다(`EDIT-01.16`): 레인을 누르거나 끌어도 편집·선택하지 않고, 도구 키(Q·W, 1–5)와 도구 단추가 듣지 않는다.
+    효과 그래프·목록·Inspector와 메뉴의 편집 명령(Undo 등)은 그대로 쓴다.
   - 그리는 것은 플레이 화면의 부품 그대로다: BG(cover·offset·밝기, `PlayBackground`·`BackgroundLayout`)와
     기어(`GameplayGearView`: 기어 띠, 입력 패널과 키·키 섬광·콤보, 레인, 키빔, 판정원, Highlight, 노트·롱노트·tick·마디선,
     풍선·뎅뎅 처리 그림과 남은 타수 배지). 크기·자리도 플레이와 같다. 점수·정확도·HP·진행바·판정 글자·타이밍 인디케이터는 없다.
   - 보이는 노트 상태는 플레이 세션의 것이다(`EditorPreviewPlay`). 문서로 모드가 플레이 세션을 만들고(`IPlayGameMode::CreateSession`,
     기본 플레이 옵션·키) 그 세션에 모드의 오토플레이를 리플레이로 돌린다(`OpenAutoPlay`). 프레임마다 에디터 시각으로 옮긴다.
     재생 중 앞으로 가면 단계마다 키빔·키 섬광·완료 효과가 나오고, 그 밖의 이동은 효과 없이 그 시각의 상태로 간다.
+  - 세션은 `Preview` 보기에서만 다시 만든다(`EDIT-01.16`). Realtime·Score에서 편집하는 동안은 만들지 않고, `Preview`로 오면
+    그때의 문서로 아래 규칙대로 한 번 만든다.
   - 문서가 바뀌면 세션을 차트 작업 스레드(`ChartLoadWorkers`)에서 다시 만든다. 편집이 이어지는 동안(끌기, 키 반복,
     롱노트 놓기) 만들지 않고 마지막 편집 뒤 120 ms(`EditorPreviewPlay::QuietTime`) 동안 바뀌지 않으면 한 번 만든다.
     새 세션이 준비될 때까지 앞의 것을 보인다. 만드는 중에 바뀐 문서는 그것이 끝난 뒤에 만든다.

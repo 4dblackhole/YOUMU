@@ -20,6 +20,8 @@
 // A changed document is compiled again on the chart workers, off the frame. Edits that come one after another (a drag,
 // held keys, a long note being placed) wait until none came for QuietTime, so one compile follows the last of them.
 // The play shown stays until the new one is ready. With Live off, edits compile nothing; turning it on compiles once.
+// Only the Compose tab's Preview view watches (EditorComposeTab::Advance): edits in Realtime and Score compile nothing
+// until Preview shows again.
 class EditorPreviewPlay final
 {
   public:
