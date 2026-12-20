@@ -109,8 +109,8 @@ class TaikoEditorMode final : public IEditorMode
     std::optional<SelectionDrag> selectionDrag_;
     TaikoRealtimeView realtime_;
     TaikoScoreView score_;
-    // The views above in ComposeView order (borrowed from this mode's own members).
-    const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_};
+    // The views above in ComposeView order (borrowed from this mode's own members); Preview shows the realtime lane.
+    const std::array<TaikoComposeView *, ComposeViewCount> views_{&realtime_, &score_, &realtime_};
     // The notes the views draw, paired as play pairs them.
     TaikoPlayableNotes playable_;
     // What the Metadata form was declared for: a change of any of these declares it again (its rows moved).

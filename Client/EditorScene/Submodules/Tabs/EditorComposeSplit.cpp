@@ -17,7 +17,7 @@ bool EditorComposeTab::FollowSplit(const InputState &input, const Point point)
 {
     if (!splitDrag_.has_value())
     {
-        const bool realtime = state_->Score().View() == ComposeView::Realtime;
+        const bool realtime = state_->Score().TimeAxisShown();
         const bool over = realtime && view_.Places().split.Contains(point);
         if (over != splitHovered_)
         {

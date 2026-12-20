@@ -631,7 +631,8 @@ ReplaySceneTests.
 - **EDIT-01.7** (구현 선택) 실시간 뷰는 Base BPM과 시간축 줌으로 환산한 등속 시간축이다. YME의 Whole·Separate 속도 효과를 적용하지 않는다
   (같은 시간 차이는 BPM이 변해도 같은 거리). 원본 효과는 보존하고 플레이에서 적용한다.
 - **EDIT-01.8** (구현 선택) 실시간 뷰에서 선택 도구로 빈 레인을 클릭하면 선택만 해제한다. 악보 뷰의 빈 그리드 클릭은 그 시각으로 이동한다.
-- **EDIT-01.9** Test 플레이 화면은 없다. 플레이 모습은 Compose의 Realtime에 늘 보이는 Preview(읽기 전용)로 본다.
+- **EDIT-01.9** Test 플레이 화면과 직접 치는 테스트 플레이는 없다. 플레이 모습은 Compose의 보기 탭 `Preview`(읽기 전용)로 본다.
+  `Preview`로 가는 단축키는 없다.
 - **EDIT-01.10** Preview는 플레이 화면의 부품(BG·기어·노트·키·콤보·키빔·Highlight·처리 그림)을 그대로 쓰고, 에디터용으로 따로 그리지 않는다.
   노트 상태는 문서로 만든 플레이 세션에 오토플레이를 돌린 것이다. 그래서 규칙과 모양이 플레이와 한 코드다.
   점수·HP·판정 글자·타이밍 인디케이터는 없다. BG는 플레이와 같은 cover·offset·밝기다.
@@ -644,6 +645,9 @@ ReplaySceneTests.
   마디 중간의 BPM 변경은 온음표 길이를 바꾸지 않으므로 눈금을 다시 시작하지 않는다. 위치 표시는 이동과 같은 눈금·반올림이고 분수는 약분한다.
 - **EDIT-01.15** (구현 선택) 새 난이도는 파일 없는 초안으로 Metadata에서 시작하고 Create가 처음 파일을 쓴다.
   위치는 고른 곡 폴더의 `Chart/<첫 제작자> - <난이도명>`이다.
+- **EDIT-01.16** (구현 선택) Preview의 플레이 세션은 `Preview` 보기에서만 다시 만든다. Realtime·Score에서 편집하는 동안은 만들지 않고,
+  `Preview`로 오면 그때의 문서로 한 번 만든다. 느린 PC에서 편집마다 세션을 만드는 비용을 없애려는 것이다.
+  `Preview`에서는 도구가 꺼지고 효과 그래프·목록·Inspector는 쓸 수 있다.
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests.
 

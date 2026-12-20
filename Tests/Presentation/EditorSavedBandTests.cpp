@@ -172,7 +172,7 @@ namespace
         screen.Key(VK_ESCAPE);
         // Compose: the ruler reaches under it and takes a press, and the time still moves.
         screen.State().SelectTab(EditorTab::Compose);
-        screen.State().SetRealtime(true);
+        screen.State().ShowView(ComposeView::Realtime);
         screen.PressSave();
         const Rect ruler = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight).ruler;
         // Below the divider's press area, which reaches SplitHit into the ruler.
