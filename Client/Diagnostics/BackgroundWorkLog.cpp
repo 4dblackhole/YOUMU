@@ -24,11 +24,13 @@ void BackgroundWorkLog::OnBackgroundWork(const BackgroundWorkEvent &event) noexc
     int result = 0;
     if (event.end)
     {
-        result = std::snprintf(line, sizeof(line), "work ended: %s, %s after %.1f ms (thread %u)", event.name,
+        result = std::snprintf(line, sizeof(line), "work ended: %.*s, %s after %.1f ms (thread %u)",
+                               static_cast<int>(event.name.size()), event.name.data(),
                                BackgroundWorkOutcomeName(event.end->outcome), event.end->milliseconds, event.threadId);
     }
     else
-        result = std::snprintf(line, sizeof(line), "work started: %s (thread %u)", event.name, event.threadId);
+        result = std::snprintf(line, sizeof(line), "work started: %.*s (thread %u)", static_cast<int>(event.name.size()),
+                               event.name.data(), event.threadId);
     if (const std::size_t length = Written(result, sizeof(line)); length > 0)
         game_log::WritePlain(std::string_view(line, length));
 }
@@ -48,8 +50,9 @@ void BackgroundWorkLog::WriteRunning() noexcept
         const RunningBackgroundWork &piece = running[listed];
         const std::size_t room = sizeof(line) - NoteRoom - length;
         const std::size_t added =
-            Written(std::snprintf(line + length, room, "%s %s (thread %u, %.0f ms)", listed == 0 ? "" : ";",
-                                  piece.name, piece.threadId, piece.milliseconds),
+            Written(std::snprintf(line + length, room, "%s %.*s (thread %u, %.0f ms)", listed == 0 ? "" : ";",
+                                  static_cast<int>(piece.name.size()), piece.name.data(), piece.threadId,
+                                  piece.milliseconds),
                     room);
         if (added == 0)
             break;

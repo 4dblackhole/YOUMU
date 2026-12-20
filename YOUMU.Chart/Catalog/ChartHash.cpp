@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -78,8 +79,7 @@ namespace
     // any time, so this is a value, not a throw.
     struct FileHashFailure
     {
-        // style-allow(raw-pointer-member): domain library: no engine dependency
-        const char *step;
+        std::string_view step;
     };
 
     // Reads the file a megabyte at a time, so a long song never sits in memory whole. Only CNG failures throw.
@@ -106,7 +106,7 @@ namespace
         auto result = HashFileBytes(path);
         if (auto *hash = std::get_if<std::string>(&result))
             return std::move(*hash);
-        return HashFailure{std::string("Cannot ") + std::get<FileHashFailure>(result).step + " the " + what +
+        return HashFailure{std::string("Cannot ").append(std::get<FileHashFailure>(result).step) + " the " + what +
                            " file to hash it."};
     }
 

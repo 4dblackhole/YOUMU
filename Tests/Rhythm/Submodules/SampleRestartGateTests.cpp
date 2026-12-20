@@ -4,17 +4,18 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <string_view>
 
 namespace tests
 {
     namespace
     {
-        // Stand-ins for voices and buses; the gate compares addresses only. Not const, so the
-        // linker cannot fold them into one address.
-        int VoiceA{}, VoiceB{}, BusTick{}, BusHit{};
+        // Stand-ins for voices (playback ids) and buses (names).
+        constexpr std::uint64_t VoiceA = 1, VoiceB = 2;
+        constexpr std::string_view BusTick = "TickSound", BusHit = "HitSound";
 
-        SampleRestartGate::Request At(std::optional<std::uint64_t> dspClock, const void *voice = &VoiceA, const void *bus = &BusTick,
-                                      float volume = 1.0F, float pitch = 1.0F)
+        SampleRestartGate::Request At(std::optional<std::uint64_t> dspClock, const std::uint64_t voice = VoiceA,
+                                      const std::string_view bus = BusTick, float volume = 1.0F, float pitch = 1.0F)
         {
             return {voice, bus, volume, pitch, dspClock};
         }
@@ -28,19 +29,19 @@ namespace tests
                 "A repeated restart with the same settings before the mixer runs changes nothing and is dropped.");
         Require(gate.Admit(At(960)), "After the mixer clock advances the restart reaches the voice again.");
 
-        Require(gate.Admit(At(960, &VoiceA, &BusTick, 0.5F)),
+        Require(gate.Admit(At(960, VoiceA, BusTick, 0.5F)),
                 "A different volume in the same mixer period is applied: the last request wins.");
-        Require(!gate.Admit(At(960, &VoiceA, &BusTick, 0.5F)), "Repeating the new volume is dropped again.");
-        Require(gate.Admit(At(960, &VoiceA, &BusTick, 0.5F, 1.5F)), "A different pitch is applied.");
-        Require(gate.Admit(At(960, &VoiceA, &BusHit, 0.5F, 1.5F)), "A different bus is applied.");
-        Require(gate.Admit(At(960, &VoiceB)), "Another voice is judged on its own.");
+        Require(!gate.Admit(At(960, VoiceA, BusTick, 0.5F)), "Repeating the new volume is dropped again.");
+        Require(gate.Admit(At(960, VoiceA, BusTick, 0.5F, 1.5F)), "A different pitch is applied.");
+        Require(gate.Admit(At(960, VoiceA, BusHit, 0.5F, 1.5F)), "A different bus is applied.");
+        Require(gate.Admit(At(960, VoiceB)), "Another voice is judged on its own.");
 
         Require(gate.Admit(At(std::nullopt)) && gate.Admit(At(std::nullopt)),
                 "An unknown mixer clock never drops a restart.");
 
         gate.Remember(At(1440));
         Require(!gate.Admit(At(1440)), "A new voice started in this period already plays the request.");
-        gate.Forget(&VoiceA);
+        gate.Forget(VoiceA);
         Require(gate.Admit(At(1440)), "A voice changed outside the gate is restarted again.");
         gate.Clear();
         Require(gate.Admit(At(1440)), "Clearing forgets every voice.");

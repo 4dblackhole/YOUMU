@@ -86,7 +86,8 @@ class EditorAnalysisController final
     // Cancels unfinished tile work; finished tiles stay available.
     void StopSpectrum() noexcept;
     bool SpectrumRunning() const noexcept;
-    // key: which document and edit the markers come from (EditorWorkspace::DocumentKey).
+    // key: which document and edit the markers come from (EditorWorkspace::DocumentKey). The workspace keeps one mode
+    // for its whole life, so the key alone says whether the markers are current.
     // Returns the mode's marker error and keeps the previous markers and key when there is one.
     [[nodiscard]] std::optional<EditorMessage> CacheAudioMarkers(const IEditorDocument &, EditorDocumentKey key,
                                                                  const IEditorAudioSource &);
@@ -114,7 +115,6 @@ class EditorAnalysisController final
     {
         audioMarkers.clear();
         audioMarkerDocument_.reset();
-        audioMarkerMode = nullptr;
     }
 
   private:
@@ -144,7 +144,4 @@ class EditorAnalysisController final
     std::map<std::string, std::filesystem::path> analysisFiles;
     std::vector<AudioMarker> audioMarkers;
     std::optional<EditorDocumentKey> audioMarkerDocument_;
-    // Compared, never dereferenced: the workspace keeps one mode for its whole life.
-    // style-allow(raw-pointer-member): identity key: compared only
-    const IEditorAudioSource *audioMarkerMode{};
 };

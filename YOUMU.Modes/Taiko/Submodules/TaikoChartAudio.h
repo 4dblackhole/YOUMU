@@ -3,6 +3,8 @@
 #include "TaikoSoundIds.h"
 #include "Timing/MusicalTimeline.h"
 
+#include <string_view>
+
 inline std::string ChartSoundId(const std::string &index)
 {
     return "Chart.HitSound." + index;
@@ -21,8 +23,7 @@ inline std::string NoteSound(const PatternNote &note, TaikoAction action, bool b
 }
 struct TimedSoundBinding
 {
-    // style-allow(raw-pointer-member): domain library: no engine dependency
-    const char *sound;
+    std::string_view sound;
     int keyType;
 };
 inline constexpr TimedSoundBinding TimedSoundBindings[]{
