@@ -11,7 +11,7 @@ class HitSoundsChannel final : public EffectChannel
     {
     }
     // The current sound of each key: the latest change at or before the cursor.
-    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor) const override;
+    [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor, std::size_t line) const override;
     void DrawGraph(const ComposeGraph &graph) override;
 
   private:

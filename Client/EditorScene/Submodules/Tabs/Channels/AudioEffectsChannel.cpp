@@ -20,7 +20,7 @@ namespace
     }
 } // namespace
 
-std::wstring AudioEffectsChannel::HeadValue(MusicalPosition) const
+std::wstring AudioEffectsChannel::HeadValue(MusicalPosition, std::size_t) const
 {
     std::wstring text;
     const auto append = [&text](std::wstring part) { text += (text.empty() ? L"" : L" · ") + part; };

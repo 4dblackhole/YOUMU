@@ -2,6 +2,7 @@
 #include "../EditorTabDrawing.h"
 #include "../../ComposeAutomationTrack.h"
 #include "IComposeChannel.h"
+#include <array>
 #include <functional>
 #include <optional>
 #include <span>
@@ -19,7 +20,8 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
 {
   public:
     [[nodiscard]] std::string_view CaptionKey() const noexcept final { return captionKey_; }
-    // The row's button with its caption and the value at its right end, the chosen row's mark and the rule under it.
+    // A button per line of the row (editor_layout::HeadLines) with the value at its right end, the caption on the first
+    // line, the chosen row's mark and the rule under the row.
     void DeclareHead(EditorForm &heads, PhantomCore::Rect row) override;
     void ShowHead(EditorForm &heads, MusicalPosition cursor) override;
 
@@ -76,6 +78,14 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
                   const std::function<ListCells(const ListEntry &)> &cells);
     // The change's own values into the Inspector's draft (a selection, Revert).
     virtual void LoadRow(EditorWorkspace &state, std::size_t row) const = 0;
+    // A press on head line `line`: chooses the row.
+    virtual void PressHeadLine(const EditorActionContext &context, std::size_t line);
+    // How wide the caption is on the head's first line.
+    [[nodiscard]] virtual float HeadCaptionWidth() const noexcept;
+    [[nodiscard]] std::size_t HeadLineCount() const noexcept { return editor_layout::HeadLines(channel_); }
+    // Head line `line`'s place in row, and where the values start after the caption.
+    [[nodiscard]] PhantomCore::Rect HeadLine(PhantomCore::Rect row, std::size_t line) const noexcept;
+    [[nodiscard]] float HeadValueLeft(PhantomCore::Rect row) const noexcept;
 
   public:
     void SelectChange(const EditorActionContext &context, std::size_t row, bool seek) override;
@@ -126,7 +136,9 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     std::optional<EditorDocumentKey> entriesKey_;
     struct Head
     {
-        EditorForm::Id row, mark, caption, value, rule;
+        // Per line: its button and its value.
+        std::array<EditorForm::Id, editor_layout::MaximumHeadLines> lines, values;
+        EditorForm::Id mark, caption, rule;
     };
     Head head_{};
     std::optional<bool> shownChosen_;

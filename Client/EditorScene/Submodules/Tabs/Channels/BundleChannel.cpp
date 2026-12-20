@@ -11,6 +11,8 @@ namespace
     // A line's name at the graph's right end, the target's bar at its left end and the rule between lines.
     constexpr float NameWidth = 100, NameInset = 14, NameSize = 12, NameHeight = 16, TargetBar = 4, Rule = 1;
     constexpr float PaleName = .5F;
+    // The head: the caption's width before the lines' names.
+    constexpr float HeadCaption = 48;
 } // namespace
 
 BundleChannel::BundleChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts,
@@ -18,6 +20,46 @@ BundleChannel::BundleChannel(EditorView &view, EditorWorkspace &state, TextCatal
                              const std::span<const Line> lines) noexcept
     : EffectChannel(view, state, texts, channel, captionKey), lines_(lines), target_(*lines.front().type)
 {
+}
+
+void BundleChannel::DeclareHead(EditorForm &heads, const Rect row)
+{
+    ComposeChannel::DeclareHead(heads, row);
+    const auto &looks = view_.Theme().Compose();
+    const float nameX = HeadValueLeft(row);
+    for (std::size_t index = 0; index < lines_.size(); ++index)
+    {
+        const Rect line = HeadLine(row, index);
+        names_[index] = heads.Label({nameX, line.y, row.x + row.width - nameX, line.height}, L"",
+                                    lines_[index].type ? looks.headLine : looks.headLineOff);
+    }
+}
+
+void BundleChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
+{
+    ComposeChannel::ShowHead(heads, cursor);
+    for (std::size_t index = 0; index < lines_.size(); ++index)
+        heads.SetText(names_[index], std::wstring(texts_->Get(lines_[index].nameKey)));
+}
+
+float BundleChannel::HeadCaptionWidth() const noexcept
+{
+    return HeadCaption;
+}
+
+void BundleChannel::PressHeadLine(const EditorActionContext &context, const std::size_t line)
+{
+    ComposeChannel::PressHeadLine(context, line);
+    MakeTarget(context, line);
+}
+
+void BundleChannel::MakeTarget(const EditorActionContext &context, const std::size_t index)
+{
+    const auto type = lines_[index].type;
+    if (!type || *type == target_)
+        return;
+    target_ = *type;
+    context.state.RequestRebuild();
 }
 
 void BundleChannel::DrawGraph(const ComposeGraph &graph)
@@ -52,13 +94,8 @@ void BundleChannel::DrawGraph(const ComposeGraph &graph)
 
 void BundleChannel::PressLine(const EditorActionContext &context, const ComposeGraph &graph, const std::size_t index)
 {
-    const EffectCommandType type = *lines_[index].type;
-    if (type != target_)
-    {
-        target_ = type;
-        context.state.RequestRebuild();
-        return;
-    }
+    if (*lines_[index].type != target_)
+        return MakeTarget(context, index);
     const auto &pointer = context.view.LastPointer();
     if (!pointer)
         return;

@@ -6,7 +6,7 @@ using namespace PhantomCore;
 
 using namespace editor_ui;
 
-std::wstring HitSoundsChannel::HeadValue(MusicalPosition cursor) const
+std::wstring HitSoundsChannel::HeadValue(MusicalPosition cursor, std::size_t) const
 {
     std::wstring text;
     for (const auto &choice : state_->Mode().SoundChoices(*texts_))

@@ -39,10 +39,11 @@ class IComposeChannel
     virtual ~IComposeChannel() = default;
     // Text key of the head's caption and the list's title.
     [[nodiscard]] virtual std::string_view CaptionKey() const noexcept = 0;
-    // The value beside the caption in the head; `cursor` is the cursor's position.
-    [[nodiscard]] virtual std::wstring HeadValue(MusicalPosition cursor) const = 0;
-    // The head at row: declared once on the Compose tab's heads form, then shown again with the value at the cursor and
-    // whether the row is the chosen one. A press on it chooses the row.
+    // The value at the right end of the head's line `line` (editor_layout::HeadLines); `cursor` is the cursor's
+    // position.
+    [[nodiscard]] virtual std::wstring HeadValue(MusicalPosition cursor, std::size_t line) const = 0;
+    // The head at row: declared once on the Compose tab's heads form, then shown again with the values at the cursor
+    // and whether the row is the chosen one. A press on it chooses the row.
     virtual void DeclareHead(EditorForm &heads, PhantomCore::Rect row) = 0;
     virtual void ShowHead(EditorForm &heads, MusicalPosition cursor) = 0;
     // Draws the row's changes on the time axis.
