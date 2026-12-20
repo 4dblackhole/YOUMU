@@ -138,7 +138,7 @@ namespace
                [&] { state.SelectTimingPosition({2, {}}); });
         raises("ScrollList", {EditorChange::Lists}, [&] { state.ScrollList(1, 5); });
         raises("ClosePanel", {EditorChange::Layout}, [&] { state.ClosePanel(); });
-        raises("SetRealtime", {EditorChange::Layout}, [&] { state.SetRealtime(true); });
+        raises("ShowView", {EditorChange::Layout}, [&] { state.ShowView(ComposeView::Realtime); });
         raises("ToggleMetronome", {EditorChange::Transport}, [&] { state.ToggleMetronome(); });
         raises("ZoomAudioIn", {EditorChange::Transport}, [&] { state.ZoomAudioIn(); });
         raises("ZoomAudioOut", {EditorChange::Transport}, [&] { state.ZoomAudioOut(); });
@@ -945,14 +945,14 @@ namespace
     }
 
     // Preview's switch (the view's PreviewLive, which the Scene saves in Option.ini): off, edits compile nothing however
-    // many frames pass; on again, one compile. The Compose tab's Preview follows it every frame (Advance).
+    // many frames pass; on again, one compile. The Compose tab's Preview view follows it every frame (Advance).
     void TestPreviewSwitch(EditorUnderTest &editor)
     {
         using namespace std::chrono_literals;
         auto &state = editor.state;
         auto &view = editor.view;
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Preview);
         view.Build();
         const auto &compose = static_cast<const EditorComposeTab &>(view.TabOf(EditorTab::Compose));
         const auto &play = compose.Preview().Play();
@@ -1065,12 +1065,16 @@ namespace
         };
 
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         row.Refresh(state);
         canvas.Update(0.0);
         Check(enabled() && views().Chosen() == std::size_t{0}, "Compose opens on Realtime with the views on.");
         pressView(ComposeView::Score);
         Check(state.Score().View() == ComposeView::Score && views().Chosen() == std::size_t{1}, "Score is the view.");
+        pressView(ComposeView::Preview);
+        Check(state.Score().View() == ComposeView::Preview && views().Chosen() == std::size_t{2},
+              "Preview is the third view.");
+        pressView(ComposeView::Score);
         for (const EditorTab tab : {EditorTab::Audio, EditorTab::Metadata})
         {
             state.SelectTab(tab);
@@ -1125,14 +1129,14 @@ namespace
         const auto began = std::chrono::steady_clock::now();
         for (int round = 0; round < 1000; ++round)
         {
-            const auto view = static_cast<ComposeView>(round % 2);
+            const auto view = static_cast<ComposeView>(round % static_cast<int>(ComposeViewCount));
             pressView(view);
             press(*row.Node(&Controls::metronome));
             Check(state.Score().View() == view && on() == (round % 2 == 0), "Each press changes its own.");
         }
         const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
         Check(nodes() == before, "View changes and toggles make no nodes.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         row.Shutdown();
         Check(nodes() == 1, "Shutdown removes the row.");
         std::cout << "Editor transport: views, jumps, metronome passed; 1,000 view changes and toggles " << elapsed

@@ -295,7 +295,7 @@ namespace
         // The Compose Beat field (C-14, C-15): a division past 1/1024 is refused with its reason and changes nothing;
         // 1/24 goes in and the division shows it.
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         auto *compose = FindNode(canvas->Root(), "Compose.Form");
         Visual2DNode *divisionBox = nullptr;
@@ -890,7 +890,7 @@ namespace
         };
         auto &mode = static_cast<TaikoEditorMode &>(state.Mode());
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         state.SelectTool(SelectToolId);
         view.Build();
@@ -1016,7 +1016,7 @@ namespace
                             AudioSystem &audio)
     {
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         view.Build();
         auto *form = FindNode(canvas.Root(), "Compose.Form");
@@ -1067,14 +1067,18 @@ namespace
         const std::size_t nodes = NodeCount(*form);
         const auto began = std::chrono::steady_clock::now();
         for (int round = 0; round < 200; ++round)
-            pressView(static_cast<ComposeView>(round % 2));
+            pressView(static_cast<ComposeView>(round % static_cast<int>(ComposeViewCount)));
         const auto switched = std::chrono::steady_clock::now();
         Check(NodeCount(*form) == nodes, "200 view changes make no nodes.");
 
         // The spacing steps to its widest and narrowest and stops there; the label follows.
+        pressView(ComposeView::Preview);
+        view.Build();
+        Check(picture->IsVisible() && heads->IsVisible() && !lineBreak->IsEnabled(),
+              "The Preview view shows Preview over the heads and turns Line break off.");
         pressView(ComposeView::Realtime);
         view.Build();
-        Check(picture->IsVisible() && !lineBreak->IsEnabled(), "Realtime shows Preview and turns Line break off.");
+        Check(!picture->IsVisible() && !lineBreak->IsEnabled(), "Realtime shows no Preview and turns Line break off.");
         auto *wider = NodeWithText(*heads, "Button", L"+");
         auto *narrower = NodeWithText(*heads, "Button", L"−");
         if (wider == nullptr || narrower == nullptr)
@@ -1111,7 +1115,7 @@ namespace
         namespace layout = editor_layout;
         using Part = EditorComposeTab::Part;
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         Accept(state.Seek(0));
         view.Build();
@@ -1422,7 +1426,7 @@ namespace
                            AudioSystem &audio, const TextCatalog &texts)
     {
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         Accept(state.AddNote({40, {}}, 11, MusicalPosition{40, {1, 2}}));
         const auto roll = [&]
@@ -1543,7 +1547,7 @@ namespace
     void TestDragOverShell(EditorView &view, EditorWorkspace &state, InputState &input, AudioSystem &audio)
     {
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.SelectTool(0);
         state.SelectNotes({});
         view.Build();
@@ -1612,7 +1616,7 @@ namespace
         using P = EditorPanel;
         const auto frame = [&] { return view.Update({0, 0, 1, input, audio, {}}); };
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         state.SetRowOrder(EditorRowOrder{});
         view.Build();
@@ -1726,9 +1730,9 @@ namespace
             static_cast<void>(frame());
         });
         cancels("Another view", [&] {
-            state.SetRealtime(false);
+            state.ShowView(ComposeView::Score);
             view.Build();
-            state.SetRealtime(true);
+            state.ShowView(ComposeView::Realtime);
             view.Build();
         });
         cancels("Another tab", [&] {
@@ -1899,7 +1903,7 @@ namespace
             return leave;
         };
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         state.SetRowOrder(EditorRowOrder{});
         view.SetSplitHeight(DefaultEditorSplitHeight);
@@ -2007,9 +2011,9 @@ namespace
             static_cast<void>(frame());
         });
         cancels("Score", [&] {
-            state.SetRealtime(false);
+            state.ShowView(ComposeView::Score);
             view.Build();
-            state.SetRealtime(true);
+            state.ShowView(ComposeView::Realtime);
             view.Build();
         });
         cancels("Another tab", [&] {
@@ -2027,10 +2031,10 @@ namespace
         };
         Check(pointerAt(dividerY() - 4) == PointerShape::ResizeVertical, "4 above the line the pointer is up-and-down.");
         Check(pointerAt(dividerY() - 6) == PointerShape::Arrow, "6 above it the arrow.");
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         view.Build();
         Check(pointerAt(dividerY()) == PointerShape::Arrow, "Score has no divider: the arrow where it was.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         state.SelectTab(EditorTab::Audio);
         view.Build();
@@ -2060,10 +2064,10 @@ namespace
         Check(shown == PointerShape::Arrow, "With the pointer gone from the window the arrow.");
 
         // Score keeps H.
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         view.Build();
         Check(view.SplitHeight() == 280, "Score keeps the height.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         Check(view.SplitHeight() == 280 && onLine(), "Realtime after Score shows the height dragged before.");
 
@@ -2179,7 +2183,7 @@ namespace
 
         // Two grip drags 0.2 s apart from the same point: both move their row to the top.
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         state.SetRowOrder(EditorRowOrder{});
         view.Build();
@@ -2198,7 +2202,7 @@ namespace
         state.SetRowOrder(EditorRowOrder{});
 
         // Two presses at the rail's bottom 0.2 s apart: both scroll to the score's end.
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.SelectTool(0);
         state.SelectNotes({});
         Accept(state.Seek(0));
@@ -2268,7 +2272,7 @@ namespace
                   << std::endl;
         state.SelectNotes({});
         Accept(state.Seek(0));
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
     }
 
@@ -2281,7 +2285,7 @@ namespace
     {
         namespace layout = editor_layout;
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         state.ClosePanel();
         Accept(state.SetDivision(16));
         Accept(state.Seek(0));
@@ -2410,7 +2414,7 @@ namespace
                         AudioSystem &audio)
     {
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         state.ClosePanel();
         state.SelectTool(0);
         state.SelectNotes({});
@@ -2491,18 +2495,18 @@ namespace
         frame();
         quiet();
         Check(scroll().view == score.height / .75F && state.TimeMilliseconds() == time, "Ctrl+wheel zooms the score.");
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         Check(!stripNode->IsVisible() && !plus->IsVisible(), "Realtime has no strip.");
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         view.Build();
         Check(scroll().view == score.height / .75F, "The zoom stays over a trip to Realtime.");
         while (scroll().view != score.height)
             PressNode(canvas, view, input, audio, *plus);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         // Through the view a long note's skin parts reach the chart's surface turned across the lane (L9b).
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         Accept(state.AddNote({1, {}}, static_cast<int>(TaikoNoteType::Roll), MusicalPosition{1, {1, 2}}));
         view.Build();
         std::vector<DrawPacket> chart;
@@ -2514,7 +2518,7 @@ namespace
                   return image != nullptr && image->quarterTurns == 1;
               }), "The score's long notes reach the surface as turned skin pictures.");
         state.Undo();
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         std::cout << "Editor score strip: wheel, rail press and drag, Alt+drag, Alt tap, zoom buttons, Ctrl+wheel, "
                      "turned long notes passed."
@@ -3245,7 +3249,7 @@ int main(int argc, char** argv)
         // Double-click on a realtime note: the second press moves the cursor to the note; one press does not.
         {
             state.SelectTab(EditorTab::Compose);
-            state.SetRealtime(true);
+            state.ShowView(ComposeView::Realtime);
             state.ClosePanel();
             state.SelectTool(0);
             const double noteMs = static_cast<double>(state.Document().Notes().front().timing.count()) / 1000.0;
@@ -3349,7 +3353,7 @@ int main(int argc, char** argv)
         waitDetails();
         TestAudioRangeSelection(*canvas, view, state, renderer, texts);
         state.SelectTab(EditorTab::Compose);
-        state.SetRealtime(true);
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         visuals.Render({});
         Check(hasText(L"−") && hasText(L"+") && hasText(L"Spacing"),
@@ -3367,7 +3371,7 @@ int main(int argc, char** argv)
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Editor Canvas survived shutdown");
         Check(state.RowOrder() == EditorRowOrder{}, "Closing during a row's move keeps the order.");
-        state.SetRealtime(false);
+        state.ShowView(ComposeView::Score);
         TestAudioOffsetField(state, meshes, textRendering, audio, texts);
         TestSpectrumTextures(state, meshes, textRendering, audio, texts, [&] {
             const double seconds = state.AudioWindow() / visibleColumns * 128;

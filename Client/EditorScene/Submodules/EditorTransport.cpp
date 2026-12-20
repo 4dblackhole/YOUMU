@@ -26,7 +26,8 @@ namespace
     constexpr float TimelineInset = 4;
     constexpr double RateUnit = 1, RateTolerance = 1e-9;
     // The view tabs' captions in ComposeView order.
-    constexpr std::array<std::string_view, ComposeViewCount> ViewKeys{"Editor.realtime", "Editor.overview"};
+    constexpr std::array<std::string_view, ComposeViewCount> ViewKeys{"Editor.realtime", "Editor.overview",
+                                                                          "Editor.preview"};
 
     // A control height high at x, centred on the row (so the same from the row's top and from its bottom).
     [[nodiscard]] constexpr Rect Centred(const float x, const float width, const float height) noexcept
@@ -36,7 +37,7 @@ namespace
 
     void ChooseView(const EditorActionContext &context, const std::size_t index)
     {
-        context.state.SetRealtime(static_cast<ComposeView>(index) == ComposeView::Realtime);
+        context.state.ShowView(static_cast<ComposeView>(index));
     }
 } // namespace
 

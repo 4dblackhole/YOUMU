@@ -135,7 +135,7 @@ class EditorWorkspace final : public IEditorContext
     }
     std::optional<EditorMessage> SetFirstMeasure(std::int64_t) override;
     [[nodiscard]] std::optional<EditorMessage> SetDivision(std::int64_t);
-    void SetRealtime(bool);
+    void ShowView(ComposeView);
     // A YMP system break (---) makes the cursor's measure start a new score row; measure 1 always starts one. Why
     // the cursor's measure cannot be found (a measure line off the clock) instead.
     [[nodiscard]] std::variant<bool, EditError> HasSystemBreakAtCursor() const;

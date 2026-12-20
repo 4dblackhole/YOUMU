@@ -13,13 +13,14 @@
 #include <string>
 #include <vector>
 
-// The Compose views, in view tab order: the realtime lane with Preview over it, and the score rows.
+// The Compose views, in view tab order: the realtime lane, the score rows, and Preview's play picture over the lane.
 enum class ComposeView
 {
     Realtime,
-    Score
+    Score,
+    Preview
 };
-inline constexpr std::size_t ComposeViewCount = 2;
+inline constexpr std::size_t ComposeViewCount = 3;
 
 struct EditorScoreState
 {
@@ -28,6 +29,12 @@ struct EditorScoreState
     std::int64_t firstMeasure{};
     [[nodiscard]] constexpr ComposeView View() const noexcept { return view_; }
     constexpr void Show(ComposeView view) noexcept { view_ = view; }
+    // Realtime and Preview show the time axis (the ruler, the lane and the effect rows); Score shows the score instead.
+    [[nodiscard]] constexpr bool TimeAxisShown() const noexcept { return view_ != ComposeView::Score; }
+    // Only Preview shows the play, and only there is it made again (EditorPreviewPlay::Watch).
+    [[nodiscard]] constexpr bool PlayShown() const noexcept { return view_ == ComposeView::Preview; }
+    // Preview turns the tools off: the chart takes no edit, tool keys and tool buttons do nothing.
+    [[nodiscard]] constexpr bool ToolsOn() const noexcept { return view_ != ComposeView::Preview; }
     // Note spacing of the realtime lane; 1 is the game's spacing at Base BPM.
     static constexpr double MinimumRealtimeZoom = .25;
     static constexpr double MaximumRealtimeZoom = 4;
