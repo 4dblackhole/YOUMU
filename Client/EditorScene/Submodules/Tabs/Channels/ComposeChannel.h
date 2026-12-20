@@ -21,7 +21,7 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
   public:
     [[nodiscard]] std::string_view CaptionKey() const noexcept final { return captionKey_; }
     // A button per line of the row (editor_layout::HeadLines) with the value at its right end, the caption on the first
-    // line, the chosen row's mark and the rule under the row.
+    // line and the chosen row's mark. The rules between the rows are the Compose tab's (EditorComposeTab::DrawRowRules).
     void DeclareHead(EditorForm &heads, PhantomCore::Rect row) override;
     void ShowHead(EditorForm &heads, MusicalPosition cursor) override;
 
@@ -138,7 +138,7 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     {
         // Per line: its button and its value.
         std::array<EditorForm::Id, editor_layout::MaximumHeadLines> lines, values;
-        EditorForm::Id mark, caption, rule;
+        EditorForm::Id mark, caption;
     };
     Head head_{};
     std::optional<bool> shownChosen_;

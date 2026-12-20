@@ -26,7 +26,7 @@ Rect DrawComposeChip(EditorView &view, float x, float middle, std::wstring text,
 namespace
 {
     // A head: the mark at its left, the caption after it and the value at its right end.
-    constexpr float MarkWidth = 4, RuleHeight = 1, CaptionInset = 16, CaptionWidth = 84, ValueInset = 8;
+    constexpr float MarkWidth = 4, CaptionInset = 16, CaptionWidth = 84, ValueInset = 8;
     // The grip's dots: two columns of three, a step apart, from the grip's left.
     constexpr float GripDot = 2, GripStep = 4, GripLeft = 5;
     constexpr int GripColumns = 2, GripRows = 3;
@@ -69,7 +69,6 @@ void ComposeChannel::DeclareHead(EditorForm &heads, const Rect row)
         head_.values[line] = heads.Label({valueX, at.y, row.x + row.width - ValueInset - valueX, at.height}, L"",
                                          looks.headValue, TextAlignment::Trailing);
     }
-    head_.rule = heads.Box({row.x, row.y + row.height - RuleHeight, row.width, RuleHeight}, looks.headRule);
 }
 
 void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)

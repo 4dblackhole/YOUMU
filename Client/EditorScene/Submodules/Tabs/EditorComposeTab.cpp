@@ -24,8 +24,8 @@ namespace
     constexpr float SliderTop = BeatTop + BeatHeight + Pad, SliderHeight = 18;
     constexpr float LineBreakTop = SliderTop + SliderHeight + Pad, LineBreakWidth = 132, LineBreakHeight = 24;
     constexpr float SelectionTop = LineBreakTop + LineBreakHeight + Pad, SelectionHeight = 16;
-    // Notes and Spacing (EditorLaneHead) under the selection's line.
-    constexpr float NotesTop = SelectionTop + SelectionHeight + Pad, NotesHeight = EditorLaneHead::Height;
+    // Notes and Spacing (EditorNotesSpacing) under the selection's line.
+    constexpr float NotesTop = SelectionTop + SelectionHeight + Pad, NotesHeight = EditorNotesSpacing::Height;
     constexpr float PositionInset = 8;
     // Preview's switch in its picture's top-right corner.
     constexpr float PreviewLiveWidth = 56, PreviewLiveHeight = 22, PreviewLiveInset = 8;
@@ -42,7 +42,7 @@ namespace
 
 EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, TextCatalog &texts,
                                    ScreenVisual2DManager &visuals) noexcept
-    : EditorFormTab(view, state, texts), laneHead_(view, state, texts), timing_(view, state, texts),
+    : EditorFormTab(view, state, texts), notesSpacing_(view, state, texts), timing_(view, state, texts),
       scrollSpeed_(view, state, texts), volume_(view, state, texts), audioEffects_(view, state, texts),
       hitSounds_(view, state, texts), zones_(view, state, texts),
       channels_{&timing_, &scrollSpeed_, &volume_, &audioEffects_, &hitSounds_, &zones_}, visuals_(visuals),
@@ -108,10 +108,15 @@ void EditorComposeTab::DeclareHeads()
     headsSplit_ = view_.SplitHeight();
     const auto places = layout::RealtimePlaces(frame_.width, static_cast<float>(headsSplit_));
     const auto &looks = view_.Theme().Compose();
-    laneHead_.Declare(*heads_, {Left, layout::BodyTop + NotesTop, Width, NotesHeight});
+    notesSpacing_.Declare(*heads_, {Left, layout::BodyTop + NotesTop, Width, NotesHeight});
     headsOrder_ = state_->RowOrder();
     for (std::size_t index = 0; index < channels_.size(); ++index)
         ChannelOf(state_->RowAt(index)).DeclareHead(*heads_, places.EffectHead(headsOrder_, index));
+    // The rules between the rows over their heads; the graph's part is drawn with the chart (DrawRowRules).
+    for (const float y : RowRuleYs(places))
+        static_cast<void>(heads_->Box({places.heads.x, y - looks.rowRuleWidth * .5F, places.heads.width,
+                                       looks.rowRuleWidth},
+                                      looks.rowRule));
     rulerPosition_ =
         heads_->Label({places.heads.x, places.ruler.y, places.heads.width - PositionInset, places.ruler.height}, L"",
                       looks.rulerPosition, TextAlignment::Trailing);
@@ -458,7 +463,7 @@ void EditorComposeTab::ShowHeads()
     MusicalPosition cursor;
     if (auto refused = Assign(cursor, HeadPosition()))
         return view_.FailBuild(std::move(*refused));
-    laneHead_.Show(*heads_);
+    notesSpacing_.Show(*heads_);
     for (auto *channel : channels_)
         channel->ShowHead(*heads_, cursor);
     MusicalPosition grid;
@@ -496,6 +501,23 @@ void EditorComposeTab::DrawPanels()
     Box({heads.x, places.ruler.y, heads.width, places.ruler.height}, ui_colors::Rgb(0xEAF1FA, .97F));
     Box({heads.x, places.strip.y - 1, heads.width, 1}, theme::Rule);
     Box({heads.x + heads.width - 1, places.graph.y, 1, places.graph.height}, theme::RuleStrong);
+}
+
+std::array<float, layout::EffectRows.size() - 1> EditorComposeTab::RowRuleYs(const layout::ComposePlaces &places) const
+{
+    // Between two rows only (EDIT-01.23): at the top of each row but the first, in the workspace's row order.
+    std::array<float, layout::EffectRows.size() - 1> ys{};
+    for (std::size_t index = 1; index < layout::EffectRows.size(); ++index)
+        ys[index - 1] = places.EffectHead(state_->RowOrder(), index).y;
+    return ys;
+}
+
+void EditorComposeTab::DrawRowRules()
+{
+    const auto &looks = view_.Theme().Compose();
+    const Rect &graph = view_.Places().graph;
+    for (const float y : RowRuleYs(view_.Places()))
+        Box({graph.x, y - looks.rowRuleWidth * .5F, graph.width, looks.rowRuleWidth}, looks.rowRule);
 }
 
 void EditorComposeTab::DrawToolStrip()

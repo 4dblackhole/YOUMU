@@ -225,7 +225,7 @@ namespace
     constexpr float SelectionSize = 13;
     constexpr std::uint16_t SelectionWeight = 700;
     constexpr Color ViewTabOff = ui_colors::Faded(theme::Caption, .45F);
-    constexpr float ToggleTextSize = 12, HeadCaptionSize = 12, HeadValueSize = 13;
+    constexpr float ToggleTextSize = 12, HeadCaptionSize = 12, HeadValueSize = 13, RowRuleWidth = 1;
     constexpr float PanelCaptionSize = 12;
     constexpr Color SyncopationColor = ui_colors::Rgb(0xA640E6), HighlightColor = ui_colors::Rgb(0xF29A1E);
     constexpr Color ZoneOff = ui_colors::Rgb(0x0F2A47, .16F);
@@ -414,7 +414,8 @@ namespace
         looks.headValue = numberText(HeadValueSize, theme::Brand);
         looks.rulerPosition = numberText(HeadValueSize, theme::Brand);
         looks.headMark = theme::Sun;
-        looks.headRule = theme::Rule;
+        looks.rowRule = theme::RuleStrong;
+        looks.rowRuleWidth = RowRuleWidth;
 
         looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
         looks.zoneOff = ZoneOff;

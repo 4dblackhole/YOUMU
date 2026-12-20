@@ -194,12 +194,22 @@ void TestEditorMenu()
     Check(screen.tabs == std::vector<std::size_t>{1} && screen.chosen.empty(), "A press on a tab names it once.");
     screen.Click(CenterOf(*group.TabNode(2)));
     Check(screen.tabs.size() == 1, "A locked tab takes no press.");
+    // The names stand at the right: the dot's place (kept while hidden) ends one edge gap before the mode badge, the
+    // order stays title · artist [difficulty], and a short title leaves room after the tabs.
+    const Rect mode = Find(screen.canvas.Root(), "Editor.Document.Mode")->BoundsInCanvas();
+    const Rect artistBounds = Find(screen.canvas.Root(), "Editor.Document.Artist")->BoundsInCanvas();
+    const Rect dot = unsaved->BoundsInCanvas(), patternBounds = pattern->BoundsInCanvas();
+    const float gapToBadge = mode.x - (dot.x + dot.width);
+    Check(gapToBadge > 0 && gapToBadge < 17, "The names end at the mode badge.");
+    Check(title->BoundsInCanvas().x < artistBounds.x && artistBounds.x < patternBounds.x && patternBounds.x < dot.x,
+          "Title, artist, difficulty and the dot keep their order.");
+    Check(title->BoundsInCanvas().x > tabsBounds.x + tabsBounds.width + 100, "A short title stands well off the tabs.");
     const std::wstring longTitle(200, L'W');
     menu.Show({longTitle, longTitle, longTitle, L"TAIKO"}, true);
-    const Rect mode = Find(screen.canvas.Root(), "Editor.Document.Mode")->BoundsInCanvas();
     const Rect names = title->BoundsInCanvas();
-    Check(names.x > tabsBounds.x + tabsBounds.width && names.x + names.width <= mode.x,
-          "A long title stays between the tabs and the mode badge.");
+    Check(names.x > tabsBounds.x + tabsBounds.width && names.x < tabsBounds.x + tabsBounds.width + 25 &&
+              names.x + names.width <= mode.x,
+          "A long title starts after the tabs and stays before the mode badge.");
     menu.Show(document, false);
 
     const std::array fileActions{EditorMenuAction::Save, EditorMenuAction::OpenYmmFolder,

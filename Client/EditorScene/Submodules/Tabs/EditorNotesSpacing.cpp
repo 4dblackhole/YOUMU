@@ -1,4 +1,4 @@
-#include "EditorLaneHead.h"
+#include "EditorNotesSpacing.h"
 #include "Presentation/DisplayText.h"
 #include <cmath>
 #include <format>
@@ -9,16 +9,16 @@ namespace
 {
     // The Notes row with the count at its right end, and the Spacing row with the −/+ steps around the value at the
     // right end.
-    constexpr float CountWidth = 60, StepSize = EditorLaneHead::StepRowHeight, SpacingWidth = 44;
+    constexpr float CountWidth = 60, StepSize = EditorNotesSpacing::StepRowHeight, SpacingWidth = 44;
 } // namespace
 
-void EditorLaneHead::StepSpacing(EditorWorkspace &state, const int direction)
+void EditorNotesSpacing::StepSpacing(EditorWorkspace &state, const int direction)
 {
     if (const auto next = EditorScoreState::NextSpacing(state.Score().realtimeZoom, direction))
         state.ReportRefusal(state.SetRealtimeZoom(*next));
 }
 
-void EditorLaneHead::Declare(EditorForm &heads, const Rect head)
+void EditorNotesSpacing::Declare(EditorForm &heads, const Rect head)
 {
     // The Tools' own looks: their captions, their numbers and their step buttons.
     const auto &looks = view_.Theme().Compose();
@@ -42,7 +42,7 @@ void EditorLaneHead::Declare(EditorForm &heads, const Rect head)
                      [](const EditorActionContext &context) { StepSpacing(context.state, 1); });
 }
 
-void EditorLaneHead::Show(EditorForm &heads) const
+void EditorNotesSpacing::Show(EditorForm &heads) const
 {
     heads.SetText(controls_.caption, std::wstring(texts_->Get("Editor.channelNotes")));
     heads.SetText(controls_.count, std::to_wstring(state_->Document().HeadCount()));
