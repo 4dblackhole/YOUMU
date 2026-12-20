@@ -28,8 +28,11 @@
 #include <array>
 #include <limits>
 #include <ranges>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
+#include <vector>
 #include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
@@ -803,6 +806,8 @@ namespace
         WindowMode mode{WindowMode::Windowed};
         std::optional<WindowPosition> placement;
         bool reject{};
+        // Why Windows cannot describe the monitor; none lists two sizes.
+        std::optional<std::string> listFailure;
         int resizes{}; // Accepted SetClientSize calls.
         // The largest client Windows lets the window take (its maximum tracking size); none takes any size.
         std::optional<WindowResolution> largest;
@@ -810,9 +815,11 @@ namespace
         {
             return size;
         }
-        std::vector<WindowResolution> DisplayResolutions() const override
+        std::variant<std::vector<WindowResolution>, std::string> DisplayResolutions() const override
         {
-            return {{1280, 720}, {960, 540}};
+            if (listFailure)
+                return *listFailure;
+            return std::vector<WindowResolution>{{1280, 720}, {960, 540}};
         }
         std::optional<std::string> SetClientSize(WindowResolution value) override
         {
@@ -1122,6 +1129,17 @@ namespace
         Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.WindowMode.Combo")).SelectedIndex() == 1 &&
                   window.size.width == 960,
               "The borderless choice is shown and keeps the resolution.");
+        // A monitor Windows cannot describe: its reason is shown and the list keeps only the window's size.
+        window.listFailure = "Injected monitor failure";
+        Check(panel.ProcessAction(Select(canvas, "Options.WindowMode.Combo", 1)), "The display controls refresh.");
+        Check(Combo(canvas, "Options.Resolution.Combo").Items().size() == 1 &&
+                  FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text().find(
+                      L"Injected monitor failure") != std::wstring_view::npos,
+              "A failed monitor query shows its reason and lists only the window's size.");
+        window.listFailure.reset();
+        Check(panel.ProcessAction(Select(canvas, "Options.WindowMode.Combo", 1)) &&
+                  Combo(canvas, "Options.Resolution.Combo").Items().size() == 2,
+              "The list comes back once Windows describes the monitor.");
         SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
         Check(panel.ProcessAction(Select(canvas, "Options.WindowMode.Combo", 0)) &&
                   window.mode == WindowMode::Borderless && settings.Values().windowMode == WindowMode::Borderless,

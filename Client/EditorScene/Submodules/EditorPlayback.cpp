@@ -184,19 +184,11 @@ void EditorPlayback::StopVoices() noexcept
 void EditorPlayback::Pause() noexcept
 {
     UpdatePosition();
-    try
-    {
-        if (auto failed = PauseVoices())
-        {
-            StopVoices();
-            error_ = std::move(*failed);
-        }
-    }
-    // style-allow(catch): Pause is noexcept; a native call that throws (a lost device) stops the voices.
-    catch (const std::exception &error)
+    // Engine audio reports a failed pause as a value; no memory here ends the process (noexcept: std::terminate).
+    if (auto failed = PauseVoices())
     {
         StopVoices();
-        error_ = EditorMessage::Literal(error.what());
+        error_ = std::move(*failed);
     }
     wanted_ = false;
 }

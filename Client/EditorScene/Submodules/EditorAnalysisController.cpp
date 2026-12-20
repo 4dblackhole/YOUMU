@@ -192,13 +192,8 @@ namespace
     {
         if (!result || worker == nullptr)
             return;
-        try
-        {
-            worker->Enqueue([result = std::move(result)] {});
-        }
-        catch (...) // style-allow(catch): release stays noexcept when the queue cannot grow during low-memory shutdown.
-        {
-        }
+        // No memory to queue the release ends the process (noexcept: std::terminate, then the crash dump).
+        worker->Enqueue([result = std::move(result)] {});
     }
 } // namespace
 

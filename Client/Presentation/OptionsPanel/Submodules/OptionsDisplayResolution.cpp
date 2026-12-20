@@ -2,7 +2,10 @@
 #include "OptionsPanelStyle.h"
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
+#include <variant>
+#include <vector>
 
 using namespace PhantomCore;
 
@@ -94,15 +97,17 @@ void OptionsDisplay::RefreshResolutionControls()
     SetCaption(context_.Fonts(), *resolutionLabel_, std::wstring(Options(texts).resolution));
     resolutions_.clear();
     const auto current = CurrentResolution();
-    try
+    if (window)
     {
-        if (window)
-            resolutions_ = window->DisplayResolutions();
-    }
-    catch (const std::exception &error) // style-allow(catch): the monitor's mode query failed; shown in the status.
-    {
-        context_.SetStatus(OptionsStatus::WindowFailed);
-        context_.StatusDetail() = error.what();
+        auto listed = window->DisplayResolutions();
+        if (auto *const failure = std::get_if<std::string>(&listed))
+        {
+            // The monitor's mode query failed: shown in the status, and the list keeps only the current size.
+            context_.SetStatus(OptionsStatus::WindowFailed);
+            context_.StatusDetail() = std::move(*failure);
+        }
+        else
+            resolutions_ = std::move(std::get<std::vector<WindowResolution>>(listed));
     }
     std::vector<std::wstring> names;
     for (const auto size : resolutions_)

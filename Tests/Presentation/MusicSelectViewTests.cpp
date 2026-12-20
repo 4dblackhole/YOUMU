@@ -1404,7 +1404,7 @@ namespace
         Check(first.differences.empty() && !OsuImportAlert(first, alertTexts),
               "A difficulty that converts as it is says nothing.");
         // The song folder is named by four characters of the Title and the audio's SHA-256; the files after the Title.
-        const auto song = root / ("Song" + ChartBytesHash("audio fixture"));
+        const auto song = root / ("Song" + ChartBytesHash("audio fixture").value());
         Check(fs::exists(song / "Music/Song.ymm") && fs::exists(song / "Music/Song.mp3") &&
                   fs::exists(song / "Chart/Author - Oni/Song [Oni].ymp"),
               "The Client names and places the music, the chart pair and the background.");
@@ -1979,7 +1979,7 @@ namespace
             for (std::size_t i = 0; i < 3; ++i)
             {
                 song.patterns[i].patternPath = "build/favorite-view-" + std::to_string(i) + ".ymp";
-                song.patterns[i].chartHash = ChartBytesHash("favorite-view-" + std::to_string(i));
+                song.patterns[i].chartHash = ChartBytesHash("favorite-view-" + std::to_string(i)).value();
                 song.patterns[i].noteCount = (i + 1) * 100;
             }
             const auto key = *song.patterns[2].chartHash;

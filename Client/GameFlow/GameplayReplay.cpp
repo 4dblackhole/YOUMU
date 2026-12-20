@@ -1,5 +1,4 @@
 #include "GameFlow/GameplayReplay.h"
-#include "GameLog/GameLog.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Contract/ContractFailure.h"
 #include "Utf8/Utf8.h"
@@ -48,15 +47,7 @@ void GameplayReplay::Start(const IPlayResult &result)
                                      effect = effectPath_](const std::stop_token stop) mutable {
         BackgroundWork work("open replay");
         Finished finished{std::move(record), std::nullopt};
-        try
-        {
-            finished.replay = OpenRecordReplay(finished.record, effect, stop);
-        }
-        catch (const std::exception &error) // style-allow(catch): a broken chart file may throw; a value here.
-        {
-            game_log::Write(std::string("Replay not opened: ") + error.what());
-            finished.replay = ReplayProblem::ChartNotOpened;
-        }
+        finished.replay = OpenRecordReplay(finished.record, effect, stop);
         if (finished.replay && std::holds_alternative<ReplayProblem>(*finished.replay))
             work.Failed();
         return finished;

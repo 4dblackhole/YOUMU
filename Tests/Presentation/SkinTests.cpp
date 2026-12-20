@@ -342,7 +342,7 @@ namespace
         Check(Image(start) && Image(start).value != customButton.value && Image(sheet),
               "Returning to the default skin must restore the built-in title and song-select parts.");
         Check(Image(sheet).value != customSheet.value &&
-              Image(sheet).value == visuals.LeaseImage(selection.Image("MusicSelect", "Panels.Sheet")).Get().value &&
+              Image(sheet).value == RequireImageLease(visuals, selection.Image("MusicSelect", "Panels.Sheet")).Get().value &&
               Image(back), "Returning to the default skin must restore the built-in title and song-select parts.");
         Check(Image(back).value != customSheet.value && Image(Find(logoRoot, "YOUMU.LogoBackground")),
               "Returning to the default skin must restore the built-in title and song-select parts.");
@@ -556,7 +556,7 @@ namespace
             const auto facesOwner = std::make_unique<OptionsPanel>(faceCanvas, audio, texts, options, selection, theme,
                                                                    nullptr, &visuals);
             // A lease of the default face finds the image the panel leased for the broken one.
-            const ImageLease defaultFace = visuals.LeaseImage(selection.DefaultImageFor(brokenFace));
+            const ImageLease defaultFace = RequireImageLease(visuals, selection.DefaultImageFor(brokenFace));
             bool shown = false;
             for (std::vector<const Visual2DNode *> stack{&faceCanvas.Root()}; !stack.empty() && !shown;)
             {

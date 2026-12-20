@@ -48,7 +48,7 @@ namespace tests
         const auto directory = root / L"Collections";
         const auto pattern = root / L"天使の夢 한글.ymp";
         WriteTextFile(pattern, "chart bytes must remain untouched");
-        const auto hash = TryChartFileHash(pattern).value(), other = ChartBytesHash("other chart");
+        const auto hash = TryChartFileHash(pattern).value(), other = ChartBytesHash("other chart").value();
         SongFavorites store(directory);
         Require(!store.Load() && !std::filesystem::exists(directory), "A missing folder loads as empty without creating it.");
         auto values = store.Values();
@@ -112,8 +112,8 @@ namespace tests
                 "A new collection takes another file name instead of the unreadable one.");
 
         // Two files with one name are one collection; the next save folds them into one file.
-        WriteTextFile(directory / L"copy.json", CollectionSource("NEW", ChartBytesHash("shared chart")));
-        Require(store.Load().has_value() && store.Values().FindName(L"New")->charts.contains(ChartBytesHash("shared chart")),
+        WriteTextFile(directory / L"copy.json", CollectionSource("NEW", ChartBytesHash("shared chart").value()));
+        Require(store.Load().has_value() && store.Values().FindName(L"New")->charts.contains(ChartBytesHash("shared chart").value()),
                 "A dropped-in copy with the same name joins the collection.");
         Require(!store.Save(store.Values()) && !std::filesystem::exists(directory / L"copy.json") &&
                 Collection(SongFavorites::ReadCollectionFile(directory / L"New.json")).charts.size() == 1,
@@ -125,7 +125,7 @@ namespace tests
         auto imported = Collection(SongFavorites::ReadCollectionFile(exported));
         Require(imported.name == L"Favorites 🎵" && imported.charts.size() == 2, "An exported collection reads back.");
         values = store.Values();
-        imported.charts.emplace(ChartBytesHash("friend's chart"), SongCollectionChart{L"Song", L"", L"Hard"});
+        imported.charts.emplace(ChartBytesHash("friend's chart").value(), SongCollectionChart{L"Song", L"", L"Hard"});
         const auto mergedId = Joined(values.Merge(imported));
         Require(mergedId == second && values.Find(second)->charts.size() == 3, "Importing a collection with the same name merges it.");
         imported.name = L"From a friend";
@@ -209,7 +209,7 @@ namespace tests
                             "{\"id\":3,\"name\":\"\\uD55C\\uAE00\",\"patterns\":[\"" + key(chartB) + "\"]}]}";
         WriteTextFile(legacy, source);
         // A collection already in the folder with the same name (another letter case) takes the old folder's charts.
-        WriteTextFile(directory / L"mine.json", CollectionSource("practice", ChartBytesHash("chart C")));
+        WriteTextFile(directory / L"mine.json", CollectionSource("practice", ChartBytesHash("chart C").value()));
         SongFavorites store(directory, legacy);
         Require(!store.Load(), "favorites.json moves into the collections folder.");
         const auto *practice = store.Values().FindName(L"Practice");
@@ -238,13 +238,13 @@ namespace tests
         for (std::size_t i = 0; i < 3; ++i)
         {
             song.patterns[i].patternPath = std::filesystem::path{"build"} / (std::to_string(i) + ".ymp");
-            song.patterns[i].chartHash = ChartBytesHash(std::to_string(i));
+            song.patterns[i].chartHash = ChartBytesHash(std::to_string(i)).value();
             song.patterns[i].noteCount = i * 100;
         }
         other.music.names = {"Other"};
         other.patterns = {song.patterns[1]};
         other.patterns[0].patternPath = "build/other.ymp";
-        other.patterns[0].chartHash = ChartBytesHash("other");
+        other.patterns[0].chartHash = ChartBytesHash("other").value();
         EditCatalog(state, [&](auto &catalog) { catalog.songs = {song, other, empty}; });
         SongFavoritesValues values;
         const auto first = std::get<std::uint64_t>(values.Create(L"Practice"));

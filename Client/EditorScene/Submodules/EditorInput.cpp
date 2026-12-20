@@ -159,58 +159,49 @@ bool EditorView::Update(const UpdateContext &context)
         textRevision_ = texts_->Revision();
         state_->RequestRebuild();
     }
-    try
+    if (alert_->IsOpen())
     {
-        if (alert_->IsOpen())
-        {
-            leave = UpdateAlert(input);
-            if (state_->NeedsRebuild())
-                Build();
-            return leave;
-        }
-        if (list_->IsOpen())
-        {
-            UpdateList(input);
-            if (state_->NeedsRebuild())
-                Build();
-            shell_.Refresh(*state_);
-            return false;
-        }
-        // What a menu (the menu bar's or a tab's) open at the start of this Update saw is its own: the editor below takes
-        // no key or press.
-        const bool menuWasOpen = PopupOpen();
-        // A field typed in at the start of this Update keeps its keys (its Escape that ends the typing included).
-        const bool typedIn = Typing();
-        shiftDown_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
-        // The editor reads the wheel itself (UpdateTimelineNavigation); its controls take none.
-        static_cast<void>(RouteInput(input, 0.0F));
-        ProcessActions();
-        if (typedIn && !menuWasOpen)
-            CurrentTab().UpdateTypingKeys(input);
-        if (auto rejected = fields_.Update(ActionContext()))
-            state_->SetStatus(*rejected);
-        UpdateForms();
-        // While a field has focus its keys type text; editor shortcuts wait (Save commits the field first).
-        const bool typing = typedIn || Typing();
-        UpdateMenuKeys(input, typing);
-        const bool menuOpen = menuWasOpen || PopupOpen();
-        if (!menuOpen && !typing)
-            leave = UpdateKeyboard(input);
-        UpdateTimelineNavigation(input, !menuOpen && !typing, !menuOpen);
-        // A right press closes a menu too and erases nothing below it.
-        if (menuOpen && input.WasMouseButtonPressed(MouseButton::Right))
-            ClosePopups();
-        if (!menuOpen)
-            UpdatePointer(context);
-        if (auto request = state_->TakeListRequest())
-            OpenList(std::move(*request));
+        leave = UpdateAlert(input);
+        if (state_->NeedsRebuild())
+            Build();
+        return leave;
     }
-    // Editor actions reach YOUMU.Chart, which reports a refused edit or a failed write by throwing.
-    // style-allow(catch): an action's real error goes to the status line, not out of the editor.
-    catch (const std::exception &e)
+    if (list_->IsOpen())
     {
-        state_->SetStatus(EditorMessage::Literal(e.what()));
+        UpdateList(input);
+        if (state_->NeedsRebuild())
+            Build();
+        shell_.Refresh(*state_);
+        return false;
     }
+    // What a menu (the menu bar's or a tab's) open at the start of this Update saw is its own: the editor below takes
+    // no key or press.
+    const bool menuWasOpen = PopupOpen();
+    // A field typed in at the start of this Update keeps its keys (its Escape that ends the typing included).
+    const bool typedIn = Typing();
+    shiftDown_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
+    // The editor reads the wheel itself (UpdateTimelineNavigation); its controls take none.
+    static_cast<void>(RouteInput(input, 0.0F));
+    ProcessActions();
+    if (typedIn && !menuWasOpen)
+        CurrentTab().UpdateTypingKeys(input);
+    if (auto rejected = fields_.Update(ActionContext()))
+        state_->SetStatus(*rejected);
+    UpdateForms();
+    // While a field has focus its keys type text; editor shortcuts wait (Save commits the field first).
+    const bool typing = typedIn || Typing();
+    UpdateMenuKeys(input, typing);
+    const bool menuOpen = menuWasOpen || PopupOpen();
+    if (!menuOpen && !typing)
+        leave = UpdateKeyboard(input);
+    UpdateTimelineNavigation(input, !menuOpen && !typing, !menuOpen);
+    // A right press closes a menu too and erases nothing below it.
+    if (menuOpen && input.WasMouseButtonPressed(MouseButton::Right))
+        ClosePopups();
+    if (!menuOpen)
+        UpdatePointer(context);
+    if (auto request = state_->TakeListRequest())
+        OpenList(std::move(*request));
     if (state_->NeedsRebuild())
         Build();
     shell_.Refresh(*state_);

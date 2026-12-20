@@ -1,5 +1,6 @@
 #pragma once
 #include "Editing/IEditorDocument.h"
+#include "EditorMessage.h"
 #include "EditorValueParsing.h"
 #include "PhantomCore.h"
 #include "Presentation/UiColors.h"
@@ -47,6 +48,8 @@ namespace editor_ui
 
 namespace editor_ui
 {
-    std::optional<std::string> EditText(const std::wstring &, const std::string &,
-                                        const EditorTextSet &);
+    // The text the player accepted in Windows' text dialog (nothing when they cancelled), or why Windows could not
+    // open the dialog (no memory or window station).
+    using EditedText = std::variant<std::optional<std::string>, EditorMessage>;
+    [[nodiscard]] EditedText EditText(const std::wstring &, const std::string &, const EditorTextSet &);
 }

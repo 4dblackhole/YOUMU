@@ -209,16 +209,11 @@ void GameplayAudioSession::LogCueCounts() const noexcept
     const auto &counts = router_.Counts();
     if (counts.requested == 0)
         return;
-    try
-    {
-        game_log::Write(std::format("audio cues: {} cues, {} new voices, {} restarts, {} skipped in the same mix, "
-                                    "{} unregistered, {} failed",
-                                    counts.requested, counts.newVoices, counts.restarts, counts.sameMixSkips,
-                                    counts.unregistered, counts.failed));
-    }
-    catch (const std::exception &) // style-allow(catch): a log line that cannot be built is dropped; shutdown goes on.
-    {
-    }
+    // No memory here ends the process (noexcept: std::terminate, then the crash dump).
+    game_log::Write(std::format("audio cues: {} cues, {} new voices, {} restarts, {} skipped in the same mix, "
+                                "{} unregistered, {} failed",
+                                counts.requested, counts.newVoices, counts.restarts, counts.sameMixSkips,
+                                counts.unregistered, counts.failed));
 }
 
 void GameplayAudioSession::Shutdown() noexcept

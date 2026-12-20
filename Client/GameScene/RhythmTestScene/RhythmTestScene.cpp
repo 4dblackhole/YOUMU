@@ -240,15 +240,9 @@ void RhythmTestScene::ReleasePreparedImages() noexcept
 {
     if (!services_)
         return;
-    try
-    {
-        view_.ReleasePreparedImages(services_->visual2DRendering);
-        background_.ReleasePrepared(services_->visual2DRendering);
-    }
-    catch (const std::exception &) // style-allow(catch): this noexcept release lists images in memory that may run out.
-    {
-        // Without memory for the list the images stay prepared: a memory cost, not a wrong image.
-    }
+    // No memory here ends the process (noexcept: std::terminate, then the crash dump).
+    view_.ReleasePreparedImages(services_->visual2DRendering);
+    background_.ReleasePrepared(services_->visual2DRendering);
 }
 void RhythmTestScene::FollowSavedVolumes()
 {
@@ -454,8 +448,9 @@ void RhythmTestScene::ApplyBackgroundBrightness(const int percent)
 }
 namespace
 {
-    // Runs a save of a play's leaving path, which is noexcept. A refused save is the save's value; memory that runs out
-    // while the values are copied is the real error caught here. Either goes to the debugger output, not to the player.
+    // Runs a save of a play's leaving path, which is noexcept. A refused save is the save's value and goes to the
+    // debugger output, not to the player. Memory that runs out while the values are copied ends the process
+    // (noexcept: std::terminate, then the crash dump).
     template <typename Save> void SaveQuietly(const char *const what, Save &&save) noexcept
     {
         const auto report = [what](const char *const reason) noexcept
@@ -465,15 +460,8 @@ namespace
             OutputDebugStringA(reason);
             OutputDebugStringA("\n");
         };
-        try
-        {
-            if (const std::optional<std::string> error = save())
-                report(error->c_str());
-        }
-        catch (const std::exception &failure) // style-allow(catch): memory for the copied values ran out.
-        {
-            report(failure.what());
-        }
+        if (const std::optional<std::string> error = save())
+            report(error->c_str());
     }
 } // namespace
 void RhythmTestScene::SaveBackgroundBrightness() noexcept

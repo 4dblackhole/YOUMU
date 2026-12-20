@@ -101,14 +101,9 @@ void ContinuingMusic::Stop() noexcept
 {
     if (!parts_)
         return;
-    try
-    {
-        static_cast<void>(playback_->Stop(parts_->voice));
-    }
-    catch (...) // style-allow(catch): a stop that throws must not leave a destructor; the voice then plays out.
-    {
-        // The manager keeps a voice it could not stop until it plays out or the audio system shuts down.
-    }
+    // A voice the manager could not stop stays with it until it plays out or the audio system shuts down. No memory
+    // for the reason ends the process (noexcept: std::terminate, then the crash dump).
+    static_cast<void>(playback_->Stop(parts_->voice));
     // A clip a voice still plays stays with that voice; the audio system keeps it until its native work settles.
     if (parts_->clip)
         audio_->DiscardClip(std::move(parts_->clip));
