@@ -123,35 +123,30 @@ void GameDiagnostics::OnEngineRecord(const std::string_view line) noexcept
 
 void GameDiagnostics::OnGraphicsDeviceLost(const GraphicsDeviceLossReport &report) noexcept
 {
-    try
+    // No memory for the report's lines ends the process (noexcept: std::terminate, then the crash dump).
+    // A loss found while another failure was handled names no call.
+    const FailedCall failed = report.failedCall.value_or(FailedCall{"an earlier call", 0});
+    game_log::WriteNow(std::format("graphics device lost: {} failed with 0x{:08X}, reason {} (0x{:08X})",
+                                   failed.operation, failed.resultCode, report.removedReasonName,
+                                   report.removedReason));
+    game_log::Write(std::format("  frame {}, back buffer {}x{}, {} draw calls in the last finished frame",
+                                report.renderIndex, report.width, report.height, report.lastFrameDrawCalls));
+    if (report.memory)
     {
-        // A loss found while another failure was handled names no call.
-        const FailedCall failed = report.failedCall.value_or(FailedCall{"an earlier call", 0});
-        game_log::WriteNow(std::format("graphics device lost: {} failed with 0x{:08X}, reason {} (0x{:08X})",
-                                       failed.operation, failed.resultCode, report.removedReasonName,
-                                       report.removedReason));
-        game_log::Write(std::format("  frame {}, back buffer {}x{}, {} draw calls in the last finished frame",
-                                    report.renderIndex, report.width, report.height, report.lastFrameDrawCalls));
-        if (report.memory)
-        {
-            game_log::Write(std::format("  graphics memory {} of {} MB, {} MB in system memory",
-                                        Megabytes(report.memory->usageBytes), Megabytes(report.memory->budgetBytes),
-                                        Megabytes(report.memory->sharedUsageBytes)));
-        }
-        if (!report.extendedData)
-            game_log::Write("  device removed data was off (Option.ini [Diagnostics] DeviceRemovedData=1 turns it on)");
-        else
-        {
-            for (const std::string &line : *report.extendedData)
-                game_log::Write("  " + line);
-        }
-        if (!report.gpuCrashDumpStatus.empty())
-            game_log::Write("  gpu crash dump: " + report.gpuCrashDumpStatus);
-        WriteGpuCrashDump(report);
+        game_log::Write(std::format("  graphics memory {} of {} MB, {} MB in system memory",
+                                    Megabytes(report.memory->usageBytes), Megabytes(report.memory->budgetBytes),
+                                    Megabytes(report.memory->sharedUsageBytes)));
     }
-    catch (...) // style-allow(catch): the device-lost report formats its lines; no memory must not stop the rest of the report.
+    if (!report.extendedData)
+        game_log::Write("  device removed data was off (Option.ini [Diagnostics] DeviceRemovedData=1 turns it on)");
+    else
     {
+        for (const std::string &line : *report.extendedData)
+            game_log::Write("  " + line);
     }
+    if (!report.gpuCrashDumpStatus.empty())
+        game_log::Write("  gpu crash dump: " + report.gpuCrashDumpStatus);
+    WriteGpuCrashDump(report);
     BackgroundWorkLog::WriteRunning();
     WriteRecentOnce();
 }
@@ -210,20 +205,14 @@ FatalErrorPresentation GameDiagnostics::OnFatalError(const std::string_view mess
     WriteRecentOnce();
     if (!showFatalErrors_)
         return FatalErrorPresentation::EngineDialog;
-    try
-    {
-        // The engine's text, then where the record of this run is.
-        std::wstring text = utf8::ToWideLossy(message);
-        const std::filesystem::path log = game_log::CurrentFile();
-        if (!log.empty())
-            text += L"\n\n" + fatalErrorNote_ + L"\n" + log.wstring();
-        MessageBoxW(nullptr, text.c_str(), GameName, MB_OK | MB_ICONERROR);
-        return FatalErrorPresentation::Handled;
-    }
-    catch (...) // style-allow(catch): no memory for the message text; the engine's own dialog shows it instead.
-    {
-        return FatalErrorPresentation::EngineDialog;
-    }
+    // No memory for the message text ends the process (noexcept: std::terminate, then the crash dump).
+    // The engine's text, then where the record of this run is.
+    std::wstring text = utf8::ToWideLossy(message);
+    const std::filesystem::path log = game_log::CurrentFile();
+    if (!log.empty())
+        text += L"\n\n" + fatalErrorNote_ + L"\n" + log.wstring();
+    MessageBoxW(nullptr, text.c_str(), GameName, MB_OK | MB_ICONERROR);
+    return FatalErrorPresentation::Handled;
 }
 
 void GameDiagnostics::ShowFatalErrors(std::wstring note)

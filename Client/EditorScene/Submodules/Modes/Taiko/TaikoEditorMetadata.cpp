@@ -374,7 +374,13 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     static_cast<void>(form.Button({x2, tableTop, std::min(w2, TableWidth), TableHeight}, std::wstring(text.hitSoundTable),
                                   [&state, &catalog] {
                                       const auto &labels = Editor(catalog);
-                                      const auto edited = EditText(labels.hitSoundTable.data(), SoundTable(state), labels);
+                                      auto dialog = EditText(labels.hitSoundTable.data(), SoundTable(state), labels);
+                                      if (auto *const failed = std::get_if<EditorMessage>(&dialog))
+                                      {
+                                          state.ReportRefusal(std::move(*failed));
+                                          return;
+                                      }
+                                      const auto &edited = std::get<std::optional<std::string>>(dialog);
                                       if (!edited)
                                           return;
                                       const auto parsed = ChartParser{}.ParseEffect("[HitSounds]\n" + *edited);

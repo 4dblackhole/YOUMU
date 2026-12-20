@@ -4,6 +4,7 @@
 #include "Presentation/SkinVisualComponent.h"
 #include <algorithm>
 #include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -166,8 +167,11 @@ ImageHandle EditorSurface::Lease(const std::filesystem::path &path, const ImageF
     const std::uint32_t step = ImageFitStep(fit);
     if (const DrawnImage *const drawn = Find(drawing_, path, step))
         return drawn->image.Get();
-    // The shown redraw's lease of the same image ends only after this one is taken (End), so it stays loaded.
-    drawing_.push_back({path, step, visuals_->LeaseImage(path, fit)});
+    // The shown redraw's lease of the same image ends only after this one is taken (End), so it stays loaded. A file
+    // that does not decode leases nothing: its place stays empty for this redraw.
+    auto leased = visuals_->TryLeaseImage(path, fit);
+    auto *const image = std::get_if<ImageLease>(&leased);
+    drawing_.push_back({path, step, image != nullptr ? std::move(*image) : ImageLease{}});
     return drawing_.back().image.Get();
 }
 

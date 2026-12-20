@@ -1,7 +1,9 @@
 #include "GameplayPresenter.h"
 #include "GameplaySupport.h"
 #include "App/SkinSetSelection.h"
+#include "Contract/ContractFailure.h"
 #include <utility>
+#include <variant>
 
 using namespace PhantomCore;
 
@@ -62,7 +64,13 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
             return false;
         // The skin path now shows the Default Skin image it fell back to, while this play screen lives.
         if (image.fallback)
-            Alias(image.skin, screenVisuals_->LeaseImage(*image.fallback));
+        {
+            // PrepareImages just read the Default Skin image, so leasing it cannot fail.
+            auto leased = screenVisuals_->TryLeaseImage(*image.fallback);
+            if (!std::holds_alternative<ImageLease>(leased))
+                FailContract("A prepared Default Skin image must lease.");
+            Alias(image.skin, std::get<ImageLease>(std::move(leased)));
+        }
         ++preparedImages_;
     }
     return true;

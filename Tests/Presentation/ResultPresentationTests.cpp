@@ -1449,7 +1449,7 @@ namespace
                 if (!background) throw std::runtime_error("The played result BG must survive gameplay destruction.");
                 // A lease at the file's size finds the result's own lease of the chart BG.
                 Check(background->GetComponent<SpriteVisualComponent>()->Style().normalImage.value ==
-                          ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).Get().value,
+                          RequireImageLease(ScreenVisuals(), assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).Get().value,
                       "Actual Result rendering retains the played chart BG after gameplay Canvas destruction.");
                 const auto *retry = FindNode(canvas->Root(), "Result.Retry");
                 if (!retry)
@@ -1510,7 +1510,7 @@ namespace
                 return;
             if (!songSelect_)
             {
-                songSelect_ = ScreenVisuals().LeaseImage(assets_.ResolveDefaultSkin(L"InGame/InputPanel.png"),
+                songSelect_ = RequireImageLease(ScreenVisuals(), assets_.ResolveDefaultSkin(L"InGame/InputPanel.png"),
                                                          ScreenImageFit(loading->ViewportSize()));
                 // The resolution changes while it plays, as from the options: the Result Scene made afterwards is laid
                 // out for the new size.

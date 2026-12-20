@@ -832,7 +832,7 @@ namespace
             request.backgroundOffsetY = -20;
             // The selection view already leases this same BG in the shared manager, read for the window; the Scene takes
             // its own lease of it while this one lives.
-            const ImageLease selectedBackground = visuals_.LeaseImage(
+            const ImageLease selectedBackground = RequireImageLease(visuals_,
                 *request.backgroundPath,
                 ScreenImageFit({static_cast<float>(services.window.ClientSize().width),
                                 static_cast<float>(services.window.ClientSize().height)}));
@@ -3485,7 +3485,7 @@ namespace
         {
             window_.SetClientSize({static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height)});
             visuals_.OnResize(static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height));
-            ImageLease songSelect = visuals_.LeaseImage(background_, ScreenImageFit(window));
+            ImageLease songSelect = RequireImageLease(visuals_, background_, ScreenImageFit(window));
             const auto loads = rendering_->backgroundLoads;
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Play BG fixture must load.");
@@ -4001,7 +4001,7 @@ namespace
             const auto background = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             const WindowResolution window = services_->window.ClientSize();
             Check(window == Changed, "The services report the window's size now.");
-            songSelect_ = visuals_.LeaseImage(
+            songSelect_ = RequireImageLease(visuals_,
                 background, ScreenImageFit({static_cast<float>(window.width), static_cast<float>(window.height)}));
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Window size fixture must load.");

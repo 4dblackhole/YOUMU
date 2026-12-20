@@ -1867,7 +1867,10 @@ namespace
     {
       public:
         WindowResolution ClientSize() const noexcept override { return {1920, 1080}; }
-        std::vector<WindowResolution> DisplayResolutions() const override { return {}; }
+        std::variant<std::vector<WindowResolution>, std::string> DisplayResolutions() const override
+        {
+            return std::vector<WindowResolution>{};
+        }
         std::optional<std::string> SetClientSize(WindowResolution) override
         {
             return "This test window keeps its size.";
