@@ -158,7 +158,8 @@ namespace tests
                 "A chart that is gone cannot be played.");
     }
 
-    // Replays live in their own table (schema 6): 5 -> 6 keeps every record and leaves schema 5 when it fails.
+    // Replays live in their own table (schema 6): 5 -> 6 (and on to 7) keeps every record and leaves schema 5 when it
+    // fails.
     void TestReplaySchemaMigration()
     {
         const RecordedChart chart;
@@ -167,16 +168,17 @@ namespace tests
         const auto record = PlayRecord::From(*chart.Play());
         record_results::Saved(store, record);
         record_results::Saved(store, record);
-        Require(Sql(database, "PRAGMA user_version") == "6|", "A new database starts at schema 6.");
+        Require(Sql(database, "PRAGMA user_version") == "7|", "A new database starts at schema 7.");
 
-        // A schema 5 database is this one without the table.
+        // A schema 5 database is this one without the tables of schemas 6 and 7.
         const std::string everything = "SELECT * FROM Plays ORDER BY Id; SELECT * FROM PlayModeOptions ORDER BY PlayId;"
-                                       "SELECT sql FROM sqlite_master WHERE name <> 'Replays' ORDER BY name";
-        static_cast<void>(Sql(database, "DROP TABLE Replays; PRAGMA user_version=5"));
+                                       "SELECT sql FROM sqlite_master WHERE tbl_name NOT IN ('Replays', 'PlayJudgements') "
+                                       "ORDER BY name";
+        static_cast<void>(Sql(database, "DROP TABLE Replays; DROP TABLE PlayJudgements; PRAGMA user_version=5"));
         const auto before = Sql(database, everything);
         Require(record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).size() == 2, "The migrated records are read.");
-        Require(Sql(database, "PRAGMA user_version") == "6|" && Sql(database, everything) == before,
-                "Schema 5 -> 6 changes no record, option row or other table.");
+        Require(Sql(database, "PRAGMA user_version") == "7|" && Sql(database, everything) == before,
+                "Schema 5 -> 6 -> 7 changes no record, option row or other table.");
         Require(Sql(database, "SELECT COUNT(*) FROM Replays") == "0|" && !record_results::Replay(store.LoadReplay(1)),
                 "Records made before schema 6 have no replay.");
         record_results::Saved(store, record);
@@ -184,7 +186,8 @@ namespace tests
 
         // Another program holds the write lock: the migration gives up and changes nothing.
         static_cast<void>(Sql(database, "DELETE FROM Plays WHERE Id = 3; DELETE FROM PlayModeOptions WHERE PlayId = 3;"
-                                        "DROP TABLE Replays; PRAGMA user_version=5"));
+                                        "DELETE FROM PlayJudgements WHERE PlayId = 3; DROP TABLE Replays;"
+                                        "DROP TABLE PlayJudgements; PRAGMA user_version=5"));
         {
             const auto busy = OpenDatabase(database);
             Require(sqlite3_exec(busy.get(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK,
