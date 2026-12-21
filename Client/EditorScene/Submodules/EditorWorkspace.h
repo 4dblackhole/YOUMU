@@ -393,8 +393,9 @@ class EditorWorkspace final : public IEditorContext
         // Writes a clip this kind holds at `anchor` as one edit (all or nothing).
         [[nodiscard]] virtual std::optional<BlockRefusal> Paste(EditorWorkspace &, const Clipboard &,
                                                                 MusicalPosition anchor, bool includeBlanks) const = 0;
-        // Removes the selected items from the copies; false when nothing is selected.
-        [[nodiscard]] virtual bool Erase(const EditorWorkspace &, PatternDocument &, EffectDocument &) const = 0;
+        [[nodiscard]] virtual bool HasSelection(const EditorWorkspace &) const noexcept = 0;
+        // Removes the selected items as one edit of this list's part of the document (all or nothing).
+        [[nodiscard]] virtual std::optional<EditorMessage> Erase(EditorWorkspace &) const = 0;
         // The workspace's row selection of this list and its row count; the note list has none (notes are
         // selected on the score).
         [[nodiscard]] virtual ListSelection EditorWorkspace::*Rows() const noexcept { return nullptr; }

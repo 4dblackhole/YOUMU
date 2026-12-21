@@ -129,6 +129,12 @@ class ChartEditor final : public IEditorDocument
     void TransferHistory(ChartEditor &) noexcept;
     void RestoreHistory(const HistoryState &, const HistoryState &, std::uint64_t);
     void RestoreNotes(const HistoryState &, const HistoryState &);
+    // An edit's effects as the document keeps them (interpolations resolved, the YME path filled in), or the first
+    // rule they break with the notes and timing as they are.
+    [[nodiscard]] std::optional<EditError> CheckEffects(EffectDocument &) const;
+    // Publishes checked effects in place of the current ones: the notes keep their trees and only their speeds
+    // change. Why the effects' automation cannot be built instead; nothing changes then.
+    [[nodiscard]] std::optional<EditError> SwapEffects(EffectDocument);
     void RestoreMusic(MusicDocument);
     void ApplyNotePatch(std::span<const std::size_t>, std::span<const CompiledPatternNote>);
     void ReplaceData(PatternDocument, EffectDocument);
@@ -151,7 +157,9 @@ class ChartEditor final : public IEditorDocument
     // Trees own all editable events. DTO vectors below are lazy, read-only projections.
     std::map<NoteKey, CompiledPatternNote> noteTree_;
     std::map<std::size_t, NoteKey> noteKeys_;
-    std::map<TimeKey, NoteKey> timeIndex_;
+    // Time order of the notes. It borrows the notes owned by noteTree_: map nodes keep their addresses through
+    // insert, erase, merge, swap and move, and the copy constructor rebuilds it.
+    std::map<TimeKey, const CompiledPatternNote *> timeIndex_;
     // Actual compiled speeds, keyed by stable ID for transactional insertion/removal.
     std::set<std::pair<double, std::size_t>> noteSpeedIndex_;
     std::map<std::size_t, std::size_t> longPartners_;
