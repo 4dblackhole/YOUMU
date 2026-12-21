@@ -1,0 +1,205 @@
+#include "EditorEditStressTests.h"
+#include "EditorScene/Submodules/Modes/EditorModeFactory.h"
+#include "EditorTestScreen.h"
+#include "Parsing/ChartParser.h"
+#include "TestAssets.h"
+#include <algorithm>
+#include <chrono>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+#include "../ChartFixtures.h"
+
+using namespace PhantomCore;
+
+namespace
+{
+    void Check(const bool value, const std::string &message)
+    {
+        if (!value)
+            throw std::runtime_error(message);
+    }
+
+    // A long chart with many effects: notes on every eighth, a note speed change on every beat and a hit sound
+    // volume on every measure, and one BPM change.
+    constexpr int Measures = 520;
+    constexpr int NotesPerMeasure = 8;
+    constexpr int SpeedChangesPerMeasure = 4;
+    constexpr int BpmChangeMeasure = 200;
+    // The rows Shift+click takes: the note speed changes of these measures (YME counts measures from 1).
+    constexpr std::int64_t FirstDeleted = 70, LastDeleted = 500;
+    constexpr int Rounds = 6;
+    // A 60 Hz frame is 16.7 ms, and an edit and the frame that shows it must fit in one on a PC four times as slow as
+    // the ones the tests run on. The median of each kind of edit must stay under half a frame here, leaving room for
+    // a busy PC.
+    constexpr double MedianBudgetMilliseconds = 1000.0 / 60 / 2;
+
+    [[nodiscard]] PatternDocument LongPattern()
+    {
+        std::string text = "Version: 1\n[Metadata]\nPattern Name: Stress\nBase BPM: 180\n[Difficulty]\nMode: Taiko\n"
+                           "[Time Signature]\n0/1, #bpm 180\n";
+        for (int measure = 0; measure < BpmChangeMeasure; ++measure)
+            text += "--\n";
+        text += "0/1, #bpm 240\n[Pattern]\n";
+        for (int measure = 0; measure < Measures; ++measure)
+        {
+            for (int note = 0; note < NotesPerMeasure; ++note)
+                text += std::to_string(note) + "/" + std::to_string(NotesPerMeasure) + ", " +
+                        std::to_string(1 + note % 2) + ", 0, \n";
+            text += "--\n";
+        }
+        auto parsed = ChartParser{}.ParsePattern(text, "stress.ymp");
+        Check(parsed.Succeeded(), "The long pattern parses.");
+        return parsed.document;
+    }
+
+    [[nodiscard]] EffectDocument ManyEffects()
+    {
+        std::string speed = "[Speed]\n", sounds = "[Sounds]\n";
+        for (int measure = 1; measure <= Measures; ++measure)
+        {
+            for (int change = 0; change < SpeedChangesPerMeasure; ++change)
+                speed += std::to_string(measure) + ", " + std::to_string(change) + "/" +
+                         std::to_string(SpeedChangesPerMeasure) + ", #ScrollSpeed Separate, Value=" +
+                         std::to_string(1 + (measure + change) % 7 * .125) + "\n";
+            sounds += std::to_string(measure) + ", 0/1, #Volume HitSound, Value=" +
+                      std::to_string(.5 + measure % 4 * .125) + "\n";
+        }
+        auto parsed = ChartParser{}.ParseEffect("Version: 1\n" + speed + sounds, "stress.yme");
+        Check(parsed.Succeeded(), "The many effects parse.");
+        return parsed.document;
+    }
+
+    using Clock = std::chrono::steady_clock;
+    [[nodiscard]] double Milliseconds(const Clock::time_point from)
+    {
+        return std::chrono::duration<double, std::milli>(Clock::now() - from).count();
+    }
+    [[nodiscard]] double Median(std::vector<double> values)
+    {
+        std::ranges::sort(values);
+        return values[values.size() / 2];
+    }
+
+    // One kind of edit: the time of each edit together with the frame that shows it.
+    struct Timed
+    {
+        std::string name;
+        std::vector<double> milliseconds;
+    };
+
+    // Every note of the document in time order: the same pointers after an edit mean the notes were kept.
+    [[nodiscard]] std::vector<const CompiledPatternNote *> AllNotes(const IEditorDocument &document)
+    {
+        std::vector<const CompiledPatternNote *> notes;
+        document.NotesInTimeRange(RhythmTime{-1'000'000'000}, RhythmTime{1'000'000'000'000}, notes);
+        return notes;
+    }
+    [[nodiscard]] std::vector<double> Speeds(const IEditorDocument &document)
+    {
+        std::vector<double> speeds;
+        for (const auto &note : document.Notes())
+            speeds.push_back(note.scrollMultiplier);
+        return speeds;
+    }
+}
+
+void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
+{
+    const BuiltInAssets assets = InstallTestAssets();
+    SkinSetSelection skin{assets};
+    const UiFonts fonts{assets};
+    const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+    auto state = std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"),
+                                                   MakeEditorPtr(LongPattern(), ManyEffects()));
+    state->Initialize();
+    const auto screen = std::make_unique<EditorTestScreen>(services, texts, std::move(state), skin, *theme);
+    EditorWorkspace &workspace = screen->State();
+    const IEditorDocument &document = workspace.Document();
+    workspace.SelectTab(EditorTab::Compose);
+    workspace.OpenPanel(EditorPanel::ScrollSpeed);
+    screen->Frame();
+    screen->Render();
+
+    // The first or last speed change row of a measure.
+    const auto rowAt = [&document](const std::int64_t measure, const bool last)
+    {
+        const auto &commands = document.Effects().commands;
+        std::optional<std::size_t> found;
+        for (std::size_t row = 0; row < commands.size(); ++row)
+            if (commands[row].position.measure == measure - 1 && (last || !found))
+                found = row;
+        Check(found.has_value(), "The measure has speed changes.");
+        return *found;
+    };
+    std::vector<Timed> timed{{"Delete", {}}, {"Undo", {}}, {"Redo", {}}};
+    const auto step = [&](Timed &into, const auto &edit)
+    {
+        const auto from = Clock::now();
+        edit();
+        screen->Frame();
+        screen->Render();
+        into.milliseconds.push_back(Milliseconds(from));
+    };
+    const auto notes = AllNotes(document);
+    const auto speeds = Speeds(document);
+    const auto effects = ChartEditor::WriteEffects(document.Effects());
+    const std::size_t count = document.Effects().commands.size();
+    std::string deleted;
+    for (int round = 0; round < Rounds; ++round)
+    {
+        Check(!workspace.SelectListRow(rowAt(FirstDeleted, false), false, false), "The first row is chosen.");
+        Check(!workspace.SelectListRow(rowAt(LastDeleted, true), false, true), "Shift takes the rows between.");
+        step(timed[0], [&] { Check(!workspace.DeleteSelection(), "Delete removes the rows."); });
+        const auto expected = count - static_cast<std::size_t>((LastDeleted - FirstDeleted + 1) * SpeedChangesPerMeasure);
+        Check(document.Effects().commands.size() == expected, "Delete removes the speed changes of the measures.");
+        Check(AllNotes(document) == notes && Speeds(document) != speeds,
+              "Deleting effects keeps the notes and changes their speeds.");
+        if (round == 0)
+            deleted = ChartEditor::WriteEffects(document.Effects());
+        step(timed[1], [&] { workspace.Undo(); });
+        Check(ChartEditor::WriteEffects(document.Effects()) == effects && Speeds(document) == speeds,
+              "Undo brings the effects and the notes' speeds back exactly.");
+        Check(AllNotes(document) == notes, "Undo of effects keeps the notes.");
+        step(timed[2], [&] { workspace.Redo(); });
+        Check(ChartEditor::WriteEffects(document.Effects()) == deleted && AllNotes(document) == notes,
+              "Redo deletes the same rows again and keeps the notes.");
+        step(timed[1], [&] { workspace.Undo(); });
+    }
+
+    // A timing row's Delete moves the notes after it, and its Undo brings them back.
+    workspace.OpenPanel(EditorPanel::Timing);
+    screen->Frame();
+    const auto &timing = document.Timing();
+    const auto bpm = std::ranges::find_if(timing, [](const auto &directive) {
+        return directive.position.measure == BpmChangeMeasure && directive.type == TimingDirectiveType::Bpm;
+    });
+    Check(bpm != timing.end(), "The chart has its BPM change.");
+    const auto later = [&document] {
+        std::vector<const CompiledPatternNote *> found;
+        document.NotesInMeasures(BpmChangeMeasure + 100, BpmChangeMeasure + 101, found);
+        return found.front()->timing;
+    };
+    const RhythmTime before = later();
+    Check(!workspace.SelectListRow(static_cast<std::size_t>(bpm - timing.begin()), false, false), "The BPM row is chosen.");
+    Check(!workspace.DeleteSelection(), "Delete removes the BPM change.");
+    screen->Frame();
+    Check(document.Timing().size() == 1 && later() > before, "Without the faster BPM the later notes come later.");
+    workspace.Undo();
+    screen->Frame();
+    Check(document.Timing().size() == 2 && later() == before && Speeds(document) == speeds,
+          "Undo brings the BPM change and the notes' times back.");
+
+    std::cout << "Editor edit stress (" << count << " effects, " << notes.size() << " notes), edit and frame median:";
+    for (const auto &kind : timed)
+        std::cout << ' ' << kind.name << ' ' << Median(kind.milliseconds) << " ms";
+    std::cout << std::endl;
+#if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
+    // Only an optimized build without instrumentation is timed.
+    for (const auto &kind : timed)
+        Check(Median(kind.milliseconds) < MedianBudgetMilliseconds,
+              kind.name + " of many effects and the frame after it take under half a frame.");
+#endif
+}

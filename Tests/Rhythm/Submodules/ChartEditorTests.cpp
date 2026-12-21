@@ -508,6 +508,118 @@ namespace tests
         return spent.count() / edits;
     }
 
+    namespace
+    {
+        // Every note of the editor in time order, and each one's speed.
+        [[nodiscard]] std::vector<const CompiledPatternNote *> AllNotes(const ChartEditor &editor)
+        {
+            return NotesInTimeRange(editor, RhythmTime{-1'000'000'000}, RhythmTime{1'000'000'000'000});
+        }
+        [[nodiscard]] std::vector<double> Speeds(const ChartEditor &editor)
+        {
+            std::vector<double> speeds;
+            for (const auto &note : editor.Notes())
+                speeds.push_back(note.scrollMultiplier);
+            return speeds;
+        }
+        // The time order reads the notes the editor holds (as FindNote finds them by ID): each at its compiled time,
+        // in time order.
+        [[nodiscard]] bool TimeOrderHolds(const ChartEditor &editor)
+        {
+            const auto notes = AllNotes(editor);
+            bool holds = notes.size() == editor.Notes().size();
+            for (std::size_t i = 0; holds && i < notes.size(); ++i)
+            {
+                const auto &note = *notes[i];
+                const auto found = editor.FindNote(note.note.sourceOrder);
+                const bool isHead = found && found->head.note.sourceOrder == note.note.sourceOrder;
+                const CompiledPatternNote *held = isHead ? &found->head : nullptr;
+                if (!isHead && found && found->tail)
+                    held = &*found->tail;
+                holds = held != nullptr && held->note.position == note.note.position && held->timing == note.timing;
+                holds = holds && note.timing == editor.Timeline().Compile(note.note.position);
+                holds = holds && (i == 0 || notes[i - 1]->timing <= note.timing);
+            }
+            return holds;
+        }
+    } // namespace
+
+    // Delete, Undo and Redo of effects alone keep every note where it is (the same objects: nothing is compiled
+    // again) and change only the notes' speeds; Undo and Redo bring back exactly the effects and speeds of each state.
+    // The time order borrows the notes, so after note edits, a copy and a timing edit it still reads the notes held.
+    void TestEffectHistoryKeepsNotes()
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        for (int i = 0; i < 64; ++i)
+        {
+            PatternNote note{{i / 4, {i % 4, 4}}, 1 + i % 2};
+            note.sourceOrder = static_cast<std::size_t>(i);
+            pattern.notes.push_back(std::move(note));
+        }
+        EffectDocument effects;
+        for (int measure = 0; measure < 16; ++measure)
+        {
+            EffectCommand speed;
+            speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
+            speed.position = {measure, {}};
+            speed.beginValue = speed.endValue = 1 + measure * .25;
+            effects.commands.push_back(speed);
+        }
+        auto editor = MakeEditor(pattern, effects);
+        // A roll goes in through the note patch, and with it into the time order.
+        RequireEdit(editor.AddNote({20, {}}, 11, MusicalPosition{21, {}}));
+        Require(TimeOrderHolds(editor), "A note edit puts its notes in the time order.");
+        const auto notes = AllNotes(editor);
+        const auto speeds = Speeds(editor);
+        const auto text = ChartEditor::WriteEffects(editor.Effects());
+
+        auto fewer = editor.Effects();
+        std::erase_if(fewer.commands, [](const auto &command) {
+            return command.position.measure >= 4 && command.position.measure <= 12;
+        });
+        RequireEdit(editor.ReplaceEffects(fewer));
+        const auto fewerSpeeds = Speeds(editor);
+        const auto fewerText = ChartEditor::WriteEffects(editor.Effects());
+        const auto atMeasure = [&editor](const std::int64_t measure) {
+            return NotesInMeasures(editor, measure, measure + 1).front()->scrollMultiplier;
+        };
+        Require(AllNotes(editor) == notes && atMeasure(8) == 1.75 && atMeasure(13) == 4.25,
+                "Deleting effects keeps the notes and gives them the speed now in effect.");
+        for (int round = 0; round < 3; ++round)
+        {
+            const auto revision = editor.Revision();
+            editor.Undo();
+            Require(AllNotes(editor) == notes && Speeds(editor) == speeds && editor.Revision() > revision,
+                    "Undo of an effect edit keeps the notes and brings their speeds back.");
+            Require(ChartEditor::WriteEffects(editor.Effects()) == text && editor.CanRedo(),
+                    "Undo of an effect edit brings the effects back exactly.");
+            editor.Redo();
+            Require(AllNotes(editor) == notes && Speeds(editor) == fewerSpeeds &&
+                        ChartEditor::WriteEffects(editor.Effects()) == fewerText,
+                    "Redo of an effect edit keeps the notes and brings the edit back.");
+        }
+        Require(TimeOrderHolds(editor), "Effect history keeps the time order.");
+
+        // The roll's edit and its Undo patch the notes; the time order follows both.
+        editor.Undo();
+        editor.Undo();
+        Require(TimeOrderHolds(editor) && editor.Notes().size() == 64, "Undo of a note edit leaves the time order whole.");
+        editor.Redo();
+        editor.Redo();
+        Require(TimeOrderHolds(editor) && editor.Notes().size() == 66, "Redo of a note edit leaves the time order whole.");
+        // A copy reads its own notes; the original's next edit leaves the copy as it was.
+        const auto copy = editor;
+        RequireEdit(editor.ReplaceEffects({}));
+        Require(TimeOrderHolds(copy) && AllNotes(copy) != AllNotes(editor) && Speeds(copy) == fewerSpeeds,
+                "A copy's time order reads the copy's notes.");
+        // A timing edit moves the notes in place; its Undo makes the chart again.
+        RequireEdit(editor.ReplaceTiming({{{8, {}}, TimingDirectiveType::Bpm, 240}}));
+        Require(TimeOrderHolds(editor) && AllNotes(editor).size() == 66, "A timing edit keeps the time order.");
+        editor.Undo();
+        Require(TimeOrderHolds(editor) && editor.Timing().empty(), "Undo of a timing edit keeps the time order.");
+    }
+
     void TestChartEditCost()
     {
         constexpr int SmallNotes = 2'500;
