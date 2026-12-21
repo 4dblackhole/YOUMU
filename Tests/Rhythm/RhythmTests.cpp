@@ -234,6 +234,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestChartLoadJobLifetime", TestChartLoadJobLifetime},
         {"TestSongCatalogProgressSelection", TestSongCatalogProgressSelection},
         {"TestSongCatalogRemovedSelection", TestSongCatalogRemovedSelection},
+        {"TestSongCatalogImportFocus", TestSongCatalogImportFocus},
         {"TestSongsFolderStamp", TestSongsFolderStamp},
         {"TestChartSaveFailureRecovery", TestChartSaveFailureRecovery},
         {"TestChartSavePathCollisions", TestChartSavePathCollisions},
