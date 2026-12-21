@@ -7,6 +7,7 @@
 #include "DrawPacketQueries.h"
 #include "Editing/ChartEditor.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
+#include "EditorEditStressTests.h"
 #include "EditorFoundationTests.h"
 #include "EditorListTests.h"
 #include "EditorMenuTests.h"
@@ -3567,6 +3568,7 @@ int main(int argc, char** argv)
         TestEditorFoundation(visuals, {meshes, textRendering, renderer, audio, windowSize}, texts);
         TestEditorList({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestEditorSavedBand({meshes, textRendering, renderer, audio, windowSize}, texts);
+        TestEditorEditStress({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestSavePublishesEffectPath();
         std::cout << "Editor audio view tests passed.\n";
         return 0;
