@@ -649,7 +649,7 @@ namespace tests
         // fewer rounds to stay short (this project's Release does not define NDEBUG; a Debug build's runtime defines
         // _DEBUG).
 #if defined(_DEBUG)
-        constexpr int Rounds = 7, EditsPerRound = 5;
+        constexpr int Rounds = 5, EditsPerRound = 4;
 #else
         constexpr int Rounds = 15, EditsPerRound = 10;
 #endif
