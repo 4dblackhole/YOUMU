@@ -107,27 +107,22 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
     }
     session.SetHitSoundFiles(std::move(files));
 
-    std::vector<TimedSoundOverride> donChanges;
-    std::vector<TimedSoundOverride> katChanges;
-    for (const auto &change : effects.hitSoundChanges)
-    {
+    const auto timed = CompileHitSoundChanges(effects, timeline, [&](const HitSoundChange &change) {
         const bool knownKey = change.keyType == 1 || change.keyType == 2;
-        if (!knownKey || !effects.hitSounds.contains(change.soundIndex) ||
-            !IsPositionWithinMeasure(change.position, timeline))
-        {
-            diagnostics.push_back({DiagnosticSeverity::Error, change.source,
-                                   "Hit sound change references an undefined table index, "
-                                   "invalid key ID, or a position outside its measure."});
-            continue;
-        }
-        if (!timeline.IsPositionActive(change.position))
-            continue;
-        auto &changes = change.keyType == 1 ? donChanges : katChanges;
-        changes.push_back({timeline.Compile(change.position), session.Names().Intern(ChartSoundId(change.soundIndex))});
-    }
+        if (knownKey && effects.hitSounds.contains(change.soundIndex) && IsPositionWithinMeasure(change.position, timeline))
+            return true;
+        diagnostics.push_back({DiagnosticSeverity::Error, change.source,
+                               "Hit sound change references an undefined table index, "
+                               "invalid key ID, or a position outside its measure."});
+        return false;
+    });
+    std::array<std::vector<TimedSoundOverride>, 2> overrides;
+    for (std::size_t key = 0; key < timed.size(); ++key)
+        for (const auto &change : timed[key])
+            overrides[key].push_back({change.time, session.Names().Intern(ChartSoundId(std::string(change.soundIndex)))});
     for (const auto &binding : TimedSoundBindings)
     {
-        session.SetSoundOverrides(SoundId(binding.sound), binding.keyType == 1 ? donChanges : katChanges);
+        session.SetSoundOverrides(SoundId(binding.sound), overrides[static_cast<std::size_t>(binding.keyType - 1)]);
     }
 }
 

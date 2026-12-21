@@ -23,6 +23,10 @@ struct NotePattern
     [[nodiscard]] bool Usable() const noexcept;
 };
 
+// Moves the window's begin edge (else its end edge) to `cell`, keeping one cell at least between the edges. False when
+// the edge stays where it was: the matches found for the pattern still stand.
+[[nodiscard]] bool MoveWindowEdge(NotePattern &pattern, bool begin, int cell) noexcept;
+
 struct PatternMatch
 {
     Rational begin;                  // Window start in whole notes from the chart's start.

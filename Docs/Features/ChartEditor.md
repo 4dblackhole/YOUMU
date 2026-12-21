@@ -619,7 +619,8 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
   구현한다. 기본 구현은 둘 다 이유를 돌려주며 거부한다. 디스크가 쓰기를 거부하면 `Failure::WriteFailed`이고, 만든 것은 지운다.
 - `AudioFiles`는 파일 목록이나 목록을 만들지 못한 이유(문서에 YMM이 없음)를 돌려준다. 이유는 status line에 뜨고 분석은 시작하지 않는다.
   `Music` 키는 음악 파형/FFT용이고 나머지 키는 `AudioMarker.sound`와 대응하는 히트사운드다.
-  Taiko cue ID는 플레이와 같고 사용자 표의 사운드는 `Chart.HitSound.<index>`다. 메타데이터 화면과 오디오 파일 해석은
+  Taiko cue ID는 플레이와 같고 사용자 표의 사운드는 `Chart.HitSound.<index>`다. 시간별 히트사운드 변경은 플레이와 같은
+  `CompileHitSoundChanges`가 키마다 한 번 컴파일해 시간순으로 두고, cue마다 이진 탐색으로 읽는다. 메타데이터 화면과 오디오 파일 해석은
   모드 소유이므로 YMM 경로를 강제하지 않는다.
 
 새 파일 형식 추가:
@@ -710,7 +711,8 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | 메뉴, 메트로놈, 재생 | `EditorMenuTests`, `EditorMetronomeTests`, `EditorPlaybackTests` |
 | 목록 창: 빈 행, 대표 바꾸기, 닫는 방법마다 버림·적용, 거부, 새 난이도 저장 왕복, 많은 행 | `EditorListTests` |
 | 저장 띠: 시간, 다시 저장, 실패, 띠 아래 누르기, 탭 전환·나가기, 1000번 저장 | `EditorSavedBandTests` |
-| 효과가 많은 긴 차트에서 효과 행 지우기·Undo·Redo 되풀이: 노트를 그대로 두고 효과·속도를 정확히 되돌림, 빌린 효과 트랙이 편집을 따름, 편집과 그 프레임·재생 프레임의 시간 상한. 타이밍 행 지우기·Undo | `EditorEditStressTests`, `ChartEditorTests`(TestEffectHistoryKeepsNotes) |
+| 효과가 많은 긴 차트에서 효과 행 지우기·Undo·Redo 되풀이: 노트를 그대로 두고 효과·속도를 정확히 되돌림, 빌린 효과 트랙이 편집을 따름, 편집과 그 프레임·재생 프레임(히트사운드 행 포함)의 시간 상한. 타이밍 행 지우기·Undo. 범위 끌기를 같은 눈금에 둔 프레임은 선택을 다시 만들지 않음. 히트사운드 변경 2080개의 미리듣기 cue | `EditorEditStressTests`, `ChartEditorTests`(TestEffectHistoryKeepsNotes) |
+| 히트사운드 그래프: 시간 범위 안의 변경만, 이동·편집 뒤 따라감. 미리듣기 cue의 시간별 히트사운드(같은 시각은 뒤의 것), 편집 뒤 따라감. 찾기 창 가장자리를 같은 칸에 둘 때 다시 찾지 않음 | `EditorModeTests`(TestHitSoundGraph, TestPreviewMatchesPlay, TestFindReplacePatterns) |
 | 효과 트랙: 편집마다 한 번 만들어 같은 트랙을 빌려줌, 다른 대상, 편집·Undo 뒤 다시 만듦 | `EditorModeTests`(TestAutomationTrackCache) |
 | 새 난이도의 만들기 전 상태·Create·거부 시 초안 보존 | `NewDifficultyTests` |
 

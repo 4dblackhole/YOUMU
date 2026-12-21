@@ -208,11 +208,10 @@ void ComposeChannel::DrawRows(const Rect list, const std::span<const ListEntry> 
               {CellSize, theme::Caption, TextAlignment::Leading, 700, true});
         return;
     }
-    // The cursor's change of each kind: the latest at or before it.
-    const auto &timeline = state_->Document().Timeline();
+    // The cursor's change of each kind: the latest at or before it (the entries hold their compiled times).
     const auto now = Microseconds(state_->TimeMilliseconds());
     std::vector<std::pair<std::size_t, std::size_t>> current; // kind, entry
-    for (std::size_t index = 0; index < entries.size() && timeline.Compile(entries[index].at) <= now; ++index)
+    for (std::size_t index = 0; index < entries.size() && entries[index].time <= now; ++index)
     {
         const auto kind = std::ranges::find(current, entries[index].kind, &std::pair<std::size_t, std::size_t>::first);
         if (kind == current.end())

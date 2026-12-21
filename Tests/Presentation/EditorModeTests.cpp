@@ -921,6 +921,15 @@ namespace
               "1/2 'd d' with blanks around must match only the measure that has those blanks.");
         Check(Found(FindNotePattern(chart, find, std::pair{MusicalPosition{3, {}}, MusicalPosition{8, {}}})).empty(),
               "A selected range must keep matches inside it.");
+        // An edge dragged within its own cell leaves the pattern, so the matches stand and nothing is searched again.
+        NotePattern window{8, 16, 2, 6, {}};
+        const bool held = !MoveWindowEdge(window, true, 2) && !MoveWindowEdge(window, false, 6);
+        Check(held && std::pair{window.begin, window.end} == std::pair{2, 6}, "An edge held on its own cell does not move.");
+        Check(MoveWindowEdge(window, true, 4) && window.begin == 4, "The begin edge moves to another cell.");
+        Check(MoveWindowEdge(window, true, 9) && window.begin == 5 && !MoveWindowEdge(window, true, 9),
+              "The begin edge stops a cell before the end, and pressing on past it moves nothing.");
+        Check(!MoveWindowEdge(window, false, 1) && window.end == 6, "The end edge stops a cell after the begin edge.");
+        Check(MoveWindowEdge(window, false, 8) && window.end == 8, "The end edge moves to a later cell.");
 
         auto overlap = MakeEditor(PatternDocument{});
         for (const auto fraction : {Rational{0, 1}, Rational{2, 16}, Rational{4, 16}})
@@ -2320,6 +2329,30 @@ namespace
         const auto assigned = editorMode->AudioMarkers(purpleDocument).markers;
         Check(assigned[0].sound == "Chart.HitSound.own" && assigned[1].sound == assigned[0].sound,
               "Explicit hit sound must override both default Purple sounds.");
+
+        // Timed overrides by compiled time, as play builds them (CompileHitSoundChanges): of two changes at one time
+        // the later in the document wins, a Kat change leaves Don alone, and an edit moves what plays.
+        PatternDocument dons;
+        dons.mode = "Taiko";
+        for (std::int64_t measure = 0; measure < 5; ++measure)
+            dons.notes.push_back({{measure, {}}, 1, 0});
+        EffectDocument timedSounds;
+        timedSounds.hitSounds = {{"a", "a.wav"}, {"b", "b.wav"}, {"c", "c.wav"}, {"k", "k.wav"}};
+        timedSounds.hitSoundChanges = {{{1, {}}, "a", 1}, {{1, {}}, "b", 1}, {{2, {}}, "k", 2}, {{3, {}}, "c", 1}};
+        auto donDocument = MakeEditor(dons, timedSounds);
+        const auto sounds = [&] {
+            std::vector<std::string> played;
+            for (const auto &marker : editorMode->AudioMarkers(donDocument).markers)
+                played.push_back(marker.sound);
+            return played;
+        };
+        const auto own = [](const char *index) { return "Chart.HitSound." + std::string(index); };
+        Check(sounds() == std::vector<std::string>{DonHit, own("b"), own("b"), own("c"), own("c")},
+              "Each Don plays the last Don change by its time; the later of two at one time.");
+        timedSounds.hitSoundChanges.back().position = {4, {}};
+        Accept(donDocument.Replace(dons, timedSounds));
+        Check(sounds() == std::vector<std::string>{DonHit, own("b"), own("b"), own("b"), own("c")},
+              "A moved change plays from its new time.");
 
         auto invalid = parsed.document;
         invalid.notes.front().extraData = {"Action = Kat", "TickDivision = 1025"};
@@ -4213,6 +4246,51 @@ namespace
         std::cout << "Automation tracks: lent once per edit, built again after an edit and its Undo passed." << std::endl;
     }
 
+    // The hit sound row's graph draws the changes in its time span from the entries compiled once per edit; a seek shows
+    // the span there, and an edit that moves a change moves its chip.
+    void TestHitSoundGraph(const EngineServices &services, TextCatalog &texts, const BuiltInAssets &assets)
+    {
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        pattern.notes = {{{0, {}}, 1, 0}, {{80, {}}, 1, 0}};
+        EffectDocument effects;
+        effects.hitSounds = {{"a", "a.wav"}, {"b", "b.wav"}, {"c", "c.wav"}};
+        effects.hitSoundChanges = {{{0, {1, 4}}, "a", 1}, {{0, {1, 2}}, "b", 2}, {{60, {}}, "c", 1}};
+        auto owned = std::make_unique<EditorWorkspace>(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern, effects));
+        owned->Initialize();
+        EditorTestScreen screen(services, texts, std::move(owned), skin, *theme);
+        auto &state = screen.State();
+        state.SelectTab(EditorTab::Compose);
+        state.OpenPanel(EditorPanel::HitSounds);
+        screen.Frame();
+        const auto choices = state.Mode().SoundChoices(texts);
+        Check(choices.size() >= 2, "Taiko has Don and Kat sounds.");
+        const auto chip = [&choices](const std::size_t key, const std::wstring_view index) {
+            return choices[key].label + L" " + std::wstring(index);
+        };
+        Check(screen.DrawsText(chip(0, L"a")) && screen.DrawsText(chip(1, L"b")) && !screen.DrawsText(chip(0, L"c")),
+              "The graph draws the changes near the cursor and not the one a minute later.");
+        const auto measure = [&state](const std::int64_t at) {
+            return static_cast<double>(state.Document().Timeline().Compile({at, {}}).count()) / 1000;
+        };
+        Accept(state.Seek(measure(60)));
+        screen.Frame();
+        Check(screen.DrawsText(chip(0, L"c")) && !screen.DrawsText(chip(0, L"a")),
+              "After a seek the graph draws the changes of the span there.");
+        Accept(state.Seek(0));
+        auto moved = state.Document().Effects();
+        moved.hitSoundChanges.back().position = {0, {3, 4}};
+        Accept(state.Replace(state.Document().Pattern(), moved));
+        screen.Frame();
+        Check(screen.DrawsText(chip(0, L"c")) && screen.DrawsText(chip(0, L"a")),
+              "A change moved near the cursor is drawn there after the edit.");
+        std::cout << "Hit sound graph: changes in the span, after a seek and after an edit passed." << std::endl;
+    }
+
     // A long body selected in either view resolves its head and keeps the audio cursor.
     void TestLongBodySelection(const BuiltInAssets &assets, const TestCatalogs &catalogs)
     {
@@ -4311,6 +4389,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestRealtimeEditArea(assets, catalogs);
     TimePreviewRebuild(texts, assets);
     TimeComposeRedraws(services, texts, assets);
+    TestHitSoundGraph(services, texts, assets);
     TestPlayableNotesMatchRangePairing();
     TestInitialSelectionAndRealtimeGrid();
     TestLaneArrangement(catalogs);
