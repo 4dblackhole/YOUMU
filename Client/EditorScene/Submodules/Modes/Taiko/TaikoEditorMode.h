@@ -110,6 +110,8 @@ class TaikoEditorMode final : public IEditorMode
         MusicalPosition anchor;
         PhantomCore::Point start;
         bool moved{};
+        // The end the selection was last made to: a pointer that stays on its grid tick selects nothing again.
+        std::optional<MusicalPosition> selected;
     };
     std::optional<SelectionDrag> selectionDrag_;
     TaikoRealtimeView realtime_;

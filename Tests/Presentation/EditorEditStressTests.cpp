@@ -1,6 +1,7 @@
 #include "EditorEditStressTests.h"
 #include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
+#include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorTestScreen.h"
 #include "Parsing/ChartParser.h"
 #include "TestAssets.h"
@@ -30,6 +31,8 @@ namespace
     constexpr int SpeedChangesPerMeasure = 4;
     constexpr int BpmChangeMeasure = 200;
     constexpr int AreaEvery = 10, AreaLength = 4;
+    // A hit sound change on every beat, Don and Kat in turn.
+    constexpr int HitSoundChangesPerMeasure = 4;
     // The rows Shift+click takes: the note speed changes of these measures (YME counts measures from 1).
     constexpr std::int64_t FirstDeleted = 70, LastDeleted = 500;
     constexpr int Rounds = 6;
@@ -41,6 +44,10 @@ namespace
     // Playback: the cursor moves one frame's time each frame from this measure on.
     constexpr std::int64_t PlayedFromMeasure = 100;
     constexpr int PlayedFrames = 120;
+    // A range drag held still: the pointer stays on its grid tick this many frames.
+    constexpr int HeldFrames = 60;
+    // How many times the play sounds of the Audio tab (the preview's cues) are built.
+    constexpr int PreviewBuilds = 5;
 
     [[nodiscard]] PatternDocument LongPattern()
     {
@@ -79,7 +86,16 @@ namespace
                       ", 0/1, #Volume TickSound, From=0.2, To=0.9, Curve=Linear\n";
         auto parsed = ChartParser{}.ParseEffect("Version: 1\n" + speed + sounds, "stress.yme");
         Check(parsed.Succeeded(), "The many effects parse.");
-        return parsed.document;
+        auto effects = std::move(parsed.document);
+        effects.hitSounds = {{"don", "don.wav"}, {"kat", "kat.wav"}};
+        for (int measure = 0; measure < Measures; ++measure)
+            for (int change = 0; change < HitSoundChangesPerMeasure; ++change)
+            {
+                const int key = 1 + change % 2;
+                effects.hitSoundChanges.push_back(
+                    {{measure, {change, HitSoundChangesPerMeasure}}, key == 1 ? "don" : "kat", key});
+            }
+        return effects;
     }
 
     using Clock = std::chrono::steady_clock;
@@ -265,14 +281,60 @@ void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
     for (int frame = 0; frame < PlayedFrames; ++frame)
         step(timed.back(), [&] { Check(!workspace.Seek(start + frame * FrameMilliseconds), "The cursor moves."); });
 
+    // The hit sound row during playback: its graph's chips, its list's current rows and its head.
+    workspace.OpenPanel(EditorPanel::HitSounds);
+    screen->Frame();
+    timed.push_back({"Play hit sounds", {}});
+    for (int frame = 0; frame < PlayedFrames; ++frame)
+        step(timed.back(), [&] { Check(!workspace.Seek(start + frame * FrameMilliseconds), "The cursor moves."); });
+
+    // A range drag on the lane held still: the notes panel counts the selected notes only when the range changes.
+    workspace.ClosePanel();
+    workspace.SelectTool(SelectToolId);
+    screen->Frame();
+    const auto &centre = screen->View().Places().centre;
+    const int y = static_cast<int>(centre.y + centre.height * .5F);
+    const int from = static_cast<int>(centre.x + centre.width * .25F), to = static_cast<int>(centre.x + centre.width * .75F);
+    screen->Down(from, y);
+    screen->Hold(to, y);
+    Check(!workspace.SelectedNoteIds().empty(), "The drag takes the notes of its range.");
+    const auto heldFrom = workspace.Revisions().Of(EditorChange::Selection);
+    timed.push_back({"Hold drag", {}});
+    for (int frame = 0; frame < HeldFrames; ++frame)
+    {
+        const auto begin = Clock::now();
+        screen->Hold(to, y);
+        screen->Render();
+        timed.back().milliseconds.push_back(Milliseconds(begin));
+    }
+    const auto heldChanges = workspace.Revisions().Of(EditorChange::Selection) - heldFrom;
+    // Moved to another tick, the range and its notes change at once.
+    screen->Hold(from, y);
+    Check(workspace.Revisions().Of(EditorChange::Selection) == heldFrom + heldChanges + 1,
+          "A drag moved to another grid tick selects its new range.");
+    screen->Up(from, y);
+
+    // The play sounds of the Audio tab, made again after an edit: every note's sound with the hit sound changes.
+    std::vector<double> previews;
+    for (int build = 0; build < PreviewBuilds; ++build)
+    {
+        const auto from = Clock::now();
+        const auto markers = workspace.Mode().AudioMarkers(document);
+        previews.push_back(Milliseconds(from));
+        Check(!markers.error && markers.markers.size() == notes.size(), "Every note has its play sound.");
+    }
+
     std::cout << "Editor edit stress (" << count << " effects, " << notes.size() << " notes), edit and frame median:";
     for (const auto &kind : timed)
         std::cout << ' ' << kind.name << ' ' << Median(kind.milliseconds) << " ms";
-    std::cout << std::endl;
+    std::cout << "; play sounds (" << document.Effects().hitSoundChanges.size() << " hit sound changes) "
+              << Median(previews) << " ms" << std::endl;
+    Check(heldChanges == 0, "A drag held on its grid tick selects nothing again.");
 #if defined(NDEBUG) && !defined(__SANITIZE_ADDRESS__)
     // Only an optimized build without instrumentation is timed.
     for (const auto &kind : timed)
         Check(Median(kind.milliseconds) < MedianBudgetMilliseconds,
               kind.name + " of many effects and the frame after it take under half a frame.");
+    Check(Median(previews) < MedianBudgetMilliseconds, "The play sounds of every note take under half a frame.");
 #endif
 }

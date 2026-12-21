@@ -40,9 +40,10 @@ bool TaikoEditorMode::UpdateScoreSelection(IEditorContext &state, Point point, b
     auto &drag = *selectionDrag_;
     drag.moved |= std::hypot(point.x - drag.start.x, point.y - drag.start.y) >= 4;
     if (drag.moved)
-        if (const auto end = View(state).DragPosition(point))
+        if (const auto end = View(state).DragPosition(point); end && end != drag.selected)
         {
             state.SelectNoteRange(drag.anchor, *end);
+            drag.selected = end;
         }
     if (released)
         selectionDrag_.reset();
