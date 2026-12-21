@@ -672,6 +672,8 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
   창 길이 규칙의 나머지는 `EditorAudioAnalysis`에 있다.
 - 줌을 줄여도 짧은 타격을 놓치지 않게 시간/주파수 구간의 최대 강도를 쓴다. 겹치는 히트사운드도 구간별 최대 강도이며
   실제 믹스의 FFT가 아니다.
+- 히트사운드 타일 하나는 소리마다 그 타일의 예상 타격 위치를 모아 한 번에 계산한다. 열보다 훨씬 긴 창은 소리 자체의 표본에 놓인
+  격자에서 분석하므로 그 소리의 모든 타격이 같은 스펙트럼을 읽고, 타일 안에서 한 번만 분석한다(타일 작업이 끝나면 버림).
 - 캐시 무효화: 분석한 파일이 바뀌면 전부, 예상 타격이 바뀌면 히트사운드 타일만. 줌·화면 크기·주파수 범위가 바뀌면 다시 계산한다.
 - 재생과 분석은 같은 디코더·원본 sample rate·샘플 0을 쓴다([엔진 오디오](../../Dependencies/PhantomCore/Docs/AudioPlayback.md#공통-pcm-시간축)).
 - 분석 대상은 편집 중인 곡 폴더 `Music`의 YMM이 가리키는 음원이다. 음원이 없으면 히트사운드만 분석한다.
@@ -705,7 +707,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | --- | --- |
 | 실제 차트로 숨은 에디터 렌더링 | `--smoke-editor` |
 | 마디 이월, YMP/YME 저장 왕복, 보간, Scroll 속도 누적 거리의 플레이 일치, 동·캇 변경 경계 | `Tests/Rhythm`의 `ChartEditorTests` |
-| FFT의 Hz/dBFS(반대 위상 스테레오 1kHz)·무음, 실제 MP3 분석 | `EditorAudioAnalysisTests`, `EditorAudioAnalysisIntegrationTests` |
+| FFT의 Hz/dBFS(반대 위상 스테레오 1kHz)·무음, 실제 MP3 분석. 한 소리를 여러 위치에 한 번에 쌓은 타일 = 위치마다 쌓은 타일(가까운·중간·넓은 줌, 가장자리에 걸친 위치·밖·중복·NaN), 취소 | `EditorAudioAnalysisTests`(TestSpectrumClipOffsets 포함), `EditorAudioAnalysisIntegrationTests` |
 | Audio 탭 draw packet, 타임라인 범위·슬라이더, 탭별 숨김, 언어 전환 | `EditorAudioViewTests` |
 | Taiko 도구·배치·스냅, 편집 패널, Score·Preview, 찾기·바꾸기, 테스트 전용 모드·문서 adapter 연결 | `EditorModeTests` |
 | 메뉴, 메트로놈, 재생 | `EditorMenuTests`, `EditorMetronomeTests`, `EditorPlaybackTests` |
