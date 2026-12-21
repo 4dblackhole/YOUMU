@@ -130,7 +130,11 @@ class OptionSettings final
     [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
     [[nodiscard]] const OptionValues &Values() const noexcept { return values_; }
     [[nodiscard]] std::filesystem::path SongsRoot() const;
+    // Counts up when something but the volumes changes (Load, and every Save that is not of the volumes alone).
+    // VolumeRevision counts up when the volumes change: Alt+wheel and the volume sliders, so the options drawer
+    // refreshes its volume rows only, not the whole drawer.
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
+    [[nodiscard]] std::uint64_t VolumeRevision() const noexcept { return volumeRevision_; }
     // What the last Load could not use, until the next Save; none when all was used.
     [[nodiscard]] const std::optional<std::string> &LoadWarning() const noexcept { return loadWarning_; }
     // A value that cannot be used keeps its default (a missing or unreadable file: every value) and the warning is
@@ -154,7 +158,7 @@ class OptionSettings final
     std::filesystem::path path_;
     OptionValues values_;
     std::optional<std::string> loadWarning_;
-    std::uint64_t revision_{};
+    std::uint64_t revision_{}, volumeRevision_{};
     bool unwritten_{};
     std::uint64_t fileWrites_{};
 

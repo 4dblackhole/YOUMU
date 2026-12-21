@@ -1077,8 +1077,15 @@ namespace
         {
             VolumeOverlay overlay(fonts, texts, options);
             overlay.Initialize(visuals, nullptr);
+            auto *canvas = visuals.FindCanvas(1);
+            if (canvas == nullptr)
+                throw std::runtime_error("The volume overlay must have its Canvas.");
+            auto &shownMaster = Need(Find(Need(Find(canvas->Root(), "Volume.Master"), "The master meter must exist."),
+                                          "Value"),
+                                     "The master meter must show its value.");
             InputState input;
             constexpr int Notches = 1000;
+            bool followed = true;
             const auto begin = std::chrono::steady_clock::now();
             for (int notch = 0; notch < Notches; ++notch)
             {
@@ -1086,8 +1093,11 @@ namespace
                 InputStateTestAccess::Key(input, VK_LMENU, true);
                 InputStateTestAccess::AddWheel(input, notch % 3 == 0 ? 1.0F : -1.0F);
                 overlay.Update(input, 0.0);
+                const auto expected = std::to_wstring(options.Values().volumes.master) + L"%";
+                followed = followed && shownMaster.GetComponent<TextVisualComponent>()->Text() == expected;
             }
             const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+            Check(followed, "The master meter shows the volume after every notch.");
             std::cout << "perf: " << Notches << " Alt+wheel notches: " << spent.count() << " ms, "
                       << options.FileWrites() - 1 << " file writes" << std::endl;
             Check(options.FileWrites() == 1 && std::filesystem::last_write_time(file) == writtenBefore,
