@@ -49,6 +49,8 @@ class OptionsPanel final : private OptionsContext
     // A number being typed or a key being captured in any category.
     [[nodiscard]] bool OwnsKeyboard() const noexcept;
     [[nodiscard]] bool IsVisible() const noexcept;
+    // How many times the whole drawer was refreshed (RefreshTexts) so far; tests count them.
+    [[nodiscard]] std::uint64_t FullRefreshes() const noexcept { return fullRefreshes_; }
     // Whether the drawer holds the screen's input: from the opening on until it closes, not while it slides out.
     [[nodiscard]] bool IsOpen() const noexcept override { return targetOpen_; }
     // Whether the open drawer is under pointer and so takes the wheel itself.
@@ -195,6 +197,9 @@ class OptionsPanel final : private OptionsContext
     bool dragging_{};
     // The mouse button that went down outside the drawer and is still held.
     std::optional<PhantomCore::MouseButton> outsidePress_;
-    std::uint64_t optionRevision_{};
+    // The option revisions the drawer shows: a new Revision refreshes the whole drawer, a new VolumeRevision only the
+    // volume rows (OptionsCategory::OnVolumesChanged).
+    std::uint64_t optionRevision_{}, volumeRevision_{};
     std::uint64_t themeRevision_{};
+    std::uint64_t fullRefreshes_{};
 };

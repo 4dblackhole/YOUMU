@@ -129,6 +129,8 @@ class OptionsCategory
     virtual void OnSkinChanged() {}
     // Views of the shared footer notice outside the footer (the key settings modal).
     virtual void OnStatusChanged() {}
+    // The volumes changed and nothing else did (OptionSettings::VolumeRevision): the rows that show them follow.
+    virtual void OnVolumesChanged() {}
     // A footer notice while nothing failed (the fallback output, an unavailable driver, a pending restart).
     [[nodiscard]] virtual std::wstring Notice() const { return {}; }
 
