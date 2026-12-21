@@ -1404,7 +1404,10 @@ namespace
               "A scan writes neither into Songs nor into the osu! song folder.");
         importer.StartPlacement({0});
         const auto first = await([&] { return importer.PollPlacement(); });
-        Check(first.failures.empty() && first.changed, first.failures.c_str());
+        Check(first.failures.empty() && first.Changed(), first.failures.c_str());
+        Check(first.firstPlaced && first.firstPlaced->pattern.filename() == L"Song [Oni].ymp" &&
+                  first.firstPlaced->music.filename() == L"Song.ymm",
+              "The placement names the chart it placed and its song's YMM.");
         TextCatalog alertTexts("Client/Texts/Languages");
         Check(first.differences.empty() && !OsuImportAlert(first, alertTexts),
               "A difficulty that converts as it is says nothing.");
@@ -1437,7 +1440,7 @@ namespace
               "A difficulty whose chart set exists is reported instead of offered.");
         importer.StartPlacement({0, 1});
         const auto second = await([&] { return importer.PollPlacement(); });
-        Check(second.changed && !second.failures.empty(),
+        Check(second.Changed() && !second.failures.empty(),
               "Placing an existing chart set fails for that difficulty only and says so.");
         const auto merged = SongCatalog{}.Load(root);
         Check(merged.Succeeded() && merged.songs.size() == 1 && merged.PatternCount() == 2,
