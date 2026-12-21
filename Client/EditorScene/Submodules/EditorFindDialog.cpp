@@ -133,12 +133,12 @@ bool EditorView::UpdateFindPointer(const InputState &input, const Point point)
         const auto [index, begin] = *find_.dragging;
         auto &pattern = index == 0 ? find_.find : find_.replace;
         const int cell = NearestCell(find_.lanes[static_cast<std::size_t>(index)], pattern, point.x);
-        if (begin)
-            pattern.begin = std::min(cell, pattern.end - 1);
-        else
-            pattern.end = std::max(cell, pattern.begin + 1);
-        find_.dirty = true;
-        state_->RequestRebuild();
+        // Only an edge that moved to another cell searches and draws again; the pointer within its cell changes nothing.
+        if (MoveWindowEdge(pattern, begin, cell))
+        {
+            find_.dirty = true;
+            state_->RequestRebuild();
+        }
         if (!input.IsMouseButtonDown(MouseButton::Left))
             find_.dragging.reset();
         return true;

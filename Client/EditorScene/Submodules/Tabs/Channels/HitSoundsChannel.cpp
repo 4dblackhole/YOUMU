@@ -29,19 +29,25 @@ std::wstring HitSoundsChannel::HeadValue(MusicalPosition cursor, std::size_t) co
 
 void HitSoundsChannel::DrawGraph(const ComposeGraph &graph)
 {
-    // Don changes above, Kat changes below.
+    // Don changes above, Kat changes below. A chip reaches this far past the graph's edges.
+    constexpr float ChipReach = 90;
     const float top = graph.area.y, h = graph.area.height;
     const auto &document = state_->Document();
     const auto &timeline = document.Timeline();
     const auto &effects = document.Effects();
     const auto choices = state_->Mode().SoundChoices(*texts_);
-    for (std::size_t i = 0; i < effects.hitSoundChanges.size(); ++i)
+    // Only the changes in the graph's time span (Entries are compiled once per edit and sorted by time).
+    const auto &entries = Entries();
+    const auto shown =
+        std::ranges::lower_bound(entries, graph.axis.TimeAt(graph.Left() - ChipReach), {}, &ListEntry::time);
+    for (auto entry = shown; entry != entries.end(); ++entry)
     {
+        const float x = graph.axis.X(entry->time);
+        if (x > graph.Right() + ChipReach)
+            break;
+        const std::size_t i = entry->row - effects.commands.size();
         const auto &change = effects.hitSoundChanges[i];
-        if (!timeline.IsPositionActive(change.position))
-            continue;
-        const float x = graph.axis.X(timeline.Compile(change.position));
-        if (!graph.Visible(x, 90))
+        if (!timeline.IsPositionActive(change.position) || !graph.Visible(x, ChipReach))
             continue;
         const auto choice = std::ranges::find(choices, change.keyType, &EditorSoundChoice::keyType);
         const bool first = choice == choices.begin();

@@ -117,6 +117,16 @@ namespace
     }
 } // namespace
 
+bool MoveWindowEdge(NotePattern &pattern, const bool begin, const int cell) noexcept
+{
+    const auto edges = std::pair{pattern.begin, pattern.end};
+    if (begin)
+        pattern.begin = std::min(cell, pattern.end - 1);
+    else
+        pattern.end = std::max(cell, pattern.begin + 1);
+    return edges != std::pair{pattern.begin, pattern.end};
+}
+
 std::variant<std::vector<PatternMatch>, EditorMessage> FindNotePattern(const IEditorDocument &document,
                                                                        const NotePattern &pattern,
                                                                        const PatternScope &scope)
