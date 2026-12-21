@@ -4,12 +4,15 @@
 // a new difficulty is written into.
 
 #include "CanvasQueries.h"
+#include "DrawPacketQueries.h"
 #include "EditorScene/Submodules/EditorView.h"
+#include "EditorScene/Submodules/EditorVisual.h"
 #include "EditorTestInput.h"
 #include "Parsing/ChartParser.h"
 #include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -119,6 +122,23 @@ class EditorTestScreen
         PhantomCore::InputStateTestAccess::Release(input_, x, y);
         Frame();
     }
+    // A drag by the point of the 1280x720 screen: Down presses there, each Hold is a frame with the button still down
+    // over its point, and Up lets the button go.
+    void Down(const int x, const int y)
+    {
+        PhantomCore::InputStateTestAccess::Click(input_, x, y);
+        Frame();
+    }
+    void Hold(const int x, const int y)
+    {
+        PhantomCore::InputStateTestAccess::Hold(input_, x, y);
+        Frame();
+    }
+    void Up(const int x, const int y)
+    {
+        PhantomCore::InputStateTestAccess::Release(input_, x, y);
+        Frame();
+    }
     void Chord(const std::uint16_t modifier, const std::uint16_t key)
     {
         PhantomCore::InputStateTestAccess::Chord(input_, modifier, key);
@@ -162,6 +182,24 @@ class EditorTestScreen
                 stack.push_back(child.get());
         }
         return found;
+    }
+    // Whether the editor's drawing (its EditorVisual parts: graphs, chips, list cells) has a text reading `text`.
+    [[nodiscard]] bool DrawsText(const std::wstring_view text) const
+    {
+        std::vector<PhantomCore::DrawPacket> packets;
+        for (std::vector<const PhantomCore::Visual2DNode *> stack{&canvas_->Root()}; !stack.empty();)
+        {
+            const PhantomCore::Visual2DNode *node = stack.back();
+            stack.pop_back();
+            if (const auto *visual = node->GetComponent<EditorVisual>())
+                visual->AppendDrawPackets(packets);
+            for (const auto &child : node->Children())
+                stack.push_back(child.get());
+        }
+        return std::ranges::any_of(packets, [text](const PhantomCore::DrawPacket &packet) {
+            const auto *drawn = PacketText(packet);
+            return drawn != nullptr && drawn->value == text;
+        });
     }
     // The editor's button of that caption.
     [[nodiscard]] const PhantomCore::Visual2DNode &Button(const std::wstring_view caption) const

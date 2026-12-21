@@ -12,7 +12,9 @@ namespace
       public:
         PreviewCues(const EffectDocument &effects, const MusicalTimeline &timeline,
                     std::vector<TaikoPreviewCue> &cues, std::optional<std::string> &error) noexcept
-            : effects_(effects), timeline_(timeline), cues_(cues), error_(error)
+            : effects_(effects),
+              changes_(CompileHitSoundChanges(effects, timeline, [](const HitSoundChange &) { return true; })),
+              cues_(cues), error_(error)
         {
         }
         void Append(const PatternNote &source, const TaikoAction action, const RhythmTime time,
@@ -21,7 +23,7 @@ namespace
             PatternNote note = source;
             if (effects_.hitSounds.contains(note.hitSound))
                 note.hitSound = ChartSoundId(note.hitSound);
-            cues_.push_back({time, ResolveSound(NoteSound(note, action, big), time, effects_, timeline_)});
+            cues_.push_back({time, ResolveSound(NoteSound(note, action, big), time, changes_)});
         }
         void Reject(std::string reason) override
         {
@@ -32,7 +34,8 @@ namespace
       private:
         // Borrowed from BuildTaikoAudioPreview's arguments and result for that call.
         const EffectDocument &effects_;
-        const MusicalTimeline &timeline_;
+        // The hit sound changes, compiled once for every cue; they borrow effects_.
+        const TimedHitSoundChanges changes_;
         std::vector<TaikoPreviewCue> &cues_;
         std::optional<std::string> &error_;
     };
