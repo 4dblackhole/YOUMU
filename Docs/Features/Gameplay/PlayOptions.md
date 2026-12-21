@@ -120,32 +120,81 @@
 - 저장 내용: 옵션 스냅샷, 정확도(0.000001% 정수 단위), SCORE, 최대 콤보, 게이지 종류, 모드의 결과 상세.
 - 결과 상세는 `IPlayResult::SaveDetail`이 만든다. Taiko는 `TaikoResultArchive`: 판정·틱 개수, 노트 그룹 정확도, 타이밍 표본과
   통계, HP 게이지와 곡선, 종료 사유·시각, 제어 표지. 이것으로 결과 화면을 다시 만든다(`PlayRecord::LoadResult`).
-- 기록되는 플레이는 Retire를 포함해 모두 [리플레이](Replay.md)(입력·제어 로그와 키 배치)와 친 채보 파일의 해시를 함께
-  저장한다. 리플레이를 남기지 않는 시도는 기록만 저장한다.
+- 기록마다 친 [채보 버전](#채보-버전)을 저장한다. 기록되는 플레이는 Retire를 포함해 모두 [리플레이](Replay.md)(입력·제어
+  로그와 키 배치)를 함께 저장한다. 리플레이를 남기지 않는 시도는 기록만 저장한다.
 - 노트별 결과와 채보 자체는 저장하지 않는다.
 - 기록 목록 툴팁에 보이는 값은 모두 상세 밖에 저장한다. 상세에서만 나오던 판정 개수는 저장할 때 결과가 정한 이름과 순서
   (`IPlayResult::JudgementCounts`)로 `PlayJudgements`에 따로 쓴다.
 - 목록 조회는 상세와 리플레이를 읽지 않는다. `PlayRecordStore::LoadDetail`·`LoadReplay`가 기록을 열 때 하나의 것만 읽는다.
-- 기록칸 = 패턴의 정규화된 절대 경로 + 모드. 같은 경로의 편집본은 같은 칸, 파일을 옮기면 새 경로의 칸이다.
-- 기록은 원본에서 복구할 수 없으므로 자동 삭제·재생성하지 않는다. 사용자가 곡 선택에서 확인한 기록 하나만
-  `PlayRecordStore::Delete`로 지운다([기록 삭제](../SongSelect.md#기록-삭제)).
+- 기록칸 = 패턴의 정규화된 절대 경로 + 모드. 파일을 옮기면 새 경로의 칸이다. 같은 경로라도 지금 채보 버전의 기록만 보인다.
+- 기록은 원본에서 복구할 수 없으므로 다시 만들지 않는다. 자동으로 지우는 것은 [채보 버전](#채보-버전) 규칙이 지우는
+  오래된 버전의 기록뿐이다. 그 밖에는 사용자가 곡 선택에서 확인한 기록 하나만 `PlayRecordStore::Delete`로 지운다
+  ([기록 삭제](../SongSelect.md#기록-삭제)).
 - 기록 옵션 스냅샷과 스키마는 차트 문법과 독립이다. 기록 필드의 뜻이나 배치를 바꾸면 마이그레이션 정책을 명시한다.
+
+### 채보 버전
+
+패턴의 YMP·YME가 바뀌면 옛 기록이 보이지 않는다(DATA-01.15).
+
+- 채보 버전 = YMP 바이트의 SHA-256과 YME 바이트의 SHA-256을 묶은 SHA-256(`ChartVersionOf`). YME가 없는 패턴은 YMP만이다.
+  바이트가 하나라도 다르면 다른 버전이다. YMM은 보지 않는다.
+- 보이는 기록은 지금 버전의 것뿐이다. 기록 목록, 결과 상세, 리플레이, 필터 등 기록을 읽는 모든 곳이 같은 규칙이다
+  (`VisiblePlays` 하나로 읽는다).
+- 패턴마다 지금 버전과 이전 버전을 적어 둔다(`PatternVersions`). 이전 버전의 기록은 숨겨 두고, 그보다 오래된 버전의 기록은
+  리플레이·옵션 줄과 함께 지운다.
+
+새 버전 V를 처음 볼 때(위에서부터 먼저 맞는 줄):
+
+| 조건 | 지금 버전 | 이전 버전 |
+| --- | --- | --- |
+| 지금 버전에 기록이 있음 | V | 바로 전의 지금 버전 |
+| V가 이전 버전과 같음(되돌림) | V | 없음 |
+| 그 밖(기록 없는 버전) | V | 그대로 |
+
+- 기록 없는 버전은 이전 버전이 되지 않는다. 예: A의 기록이 있고 B(플레이 안 함)를 거쳐 C가 되면 A가 이전 버전으로 남는다.
+- 남는 버전(지금·이전)이 아닌 기록은 지운다. 예: A·B를 플레이하고 A로 되돌린 뒤 C가 되면 A가 남고 B를 지운다.
+
+새 버전을 보는 때:
+
+| 때 | 버전 |
+| --- | --- |
+| 목록 탐색이 끝날 때([자원 로딩](../ResourceLoading.md)) | 탐색이 읽은 YMP·YME 해시(목록 캐시가 보관). 목록을 게시하기 전에 worker에서 한 트랜잭션으로 |
+| 에디터 저장 직후 | 저장한 두 파일의 버전 |
+| 결과 저장 | 플레이가 읽은 파일의 버전(세션이 파일마다 파싱 직전에 해시). 기록을 넣는 트랜잭션에서 먼저 |
+
+- 판단할 수 없으면 아무것도 바꾸지 않는다: 목록에 없는 패턴(파일 없음·잠김·파싱 실패), 해시하지 못한 파일, 경로 키를 만들지 못한 패턴.
+- 기록이 없는 패턴은 `PatternVersions`에 줄을 만들지 않는다. 첫 기록이 줄을 만든다.
+- 에디터 저장은 기록이 지워질 때만 먼저 묻는다([에디터](../ChartEditor.md)).
+- 리플레이 일치 검사는 기록의 채보 버전과 지금 파일로 만든 세션의 버전을 비교한다([리플레이](Replay.md)).
+
+스키마 8 전의 기록(버전 없음)은 그 패턴을 처음 볼 때 버전을 정한다. 그 전에는 보이지 않는다.
+
+| 옛 기록 | 정하는 버전 |
+| --- | --- |
+| 리플레이가 있고 그 YMP 해시(`Replays.ChartHash`)가 지금 YMP와 같음 | 지금 버전 |
+| 리플레이가 없음(스키마 6 전, 다시 할 수 없는 시도) | 지금 버전(YME는 알 수 없음) |
+| 리플레이의 YMP 해시가 다름, 또는 지금 YMP를 해시하지 못함 | `earlier`: 숨긴 이전 버전. 어떤 파일로도 다시 보이지 않고 다음 변경 때 지워진다 |
 
 **위치와 스키마**
 
 - 게임 폴더(EXE 옆) `Data/Result/plays.sqlite3`(사용자가 찾기 쉽게). 개발 빌드는 `bin/x64/<구성>/Data/Result/`.
   테스트는 각자의 임시 DB 경로를 넘긴다.
-- Windows 내장 SQLite, `user_version=7`(`PlayRecordStore::SchemaVersion`).
-- `Plays`: [BAD 복귀 판정](Rules.md#bad-복귀-판정) 규칙의 기록. 모드별 열이 없다.
+- Windows 내장 SQLite, `user_version=8`(`PlayRecordStore::SchemaVersion`).
+- `Plays`: [BAD 복귀 판정](Rules.md#bad-복귀-판정) 규칙의 기록. 모드별 열이 없다. 마지막 열 `ChartVersion TEXT`는 기록의
+  채보 버전이다(스키마 8 전의 기록은 그 패턴을 볼 때까지 NULL).
+- `PatternVersions(Pattern TEXT PRIMARY KEY, CurrentVersion TEXT NOT NULL, PreviousVersion TEXT)`: 패턴(기록칸과 같은 키)의
+  지금·이전 버전. 색인 `PlayVersions ON Plays(Pattern, ChartVersion)`.
+- `VisiblePlays`: `Plays` 중 그 패턴의 지금 버전인 기록만 보이는 view. 조회·상세·리플레이 읽기는 이것만 읽는다.
 - `PlayModeOptions(PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, Key TEXT NOT NULL,
   Value INTEGER NOT NULL, PRIMARY KEY(PlayId, Key))`: 기록마다 그 모드의 모드 옵션 줄(Taiko `maxStrokes`).
 - `Replays(PlayId INTEGER PRIMARY KEY REFERENCES Plays(Id) ON DELETE CASCADE, ChartHash TEXT NOT NULL, Data BLOB NOT NULL)`:
-  기록마다 많아야 하나. `Data`는 [바이트 형식](Replay.md#바이트-형식)이다.
+  기록마다 많아야 하나. `Data`는 [바이트 형식](Replay.md#바이트-형식)이다. `ChartHash`는 기록의 채보 버전이다(스키마 8 전에는
+  YMP 바이트 해시였고, 옛 기록의 버전을 정할 때 한 번 비교한다).
 - `PlayJudgements(PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, Position INTEGER NOT NULL, Key TEXT NOT NULL,
   Count INTEGER NOT NULL, PRIMARY KEY(PlayId, Position))`: 기록마다 판정 개수 줄. `Key`는 결과가 정한 텍스트 키
   (Taiko `Judgements.MAX` 등), `Position`은 결과의 순서다. 모드마다 판정의 이름과 수가 달라 열이 아니라 키/개수 줄이다.
   개수를 읽지 못한 기록은 줄이 없다.
-- 저장은 기록·옵션 줄·판정 개수 줄·리플레이를 한 트랜잭션으로 쓴다. 모드가 선언했지만 기록에 없는 옵션은 기본값으로 저장한다. 범위 밖 값이면
+- 저장은 패턴의 버전 전환·기록·옵션 줄·판정 개수 줄·리플레이를 한 트랜잭션으로 쓴다. 모드가 선언했지만 기록에 없는 옵션은 기본값으로 저장한다. 범위 밖 값이면
   저장하지 않고 오류를 낸다.
 - 조회는 옵션 줄을 `PlayOptions::modeOptions`로, 판정 개수 줄을 `PlayRecord::judgements`로 읽는다. 범위 밖 저장값은 오류로
   알리고 기록은 보존한다.
@@ -153,17 +202,18 @@
 
 | 연 DB | 처리 |
 | --- | --- |
-| 스키마 6(`PlayJudgements` 표 없음) | 한 트랜잭션으로 `PlayJudgements`를 더하고 기록마다 상세에서 판정 개수를 한 번 계산해 채워 7로. 상세가 깨졌거나 저장값이 범위 밖이거나 모드가 없으면 그 기록만 개수 줄 없이 남음. 실패하면 6으로 남음 |
-| 스키마 5(`Replays` 표 없음) | 한 트랜잭션으로 빈 `Replays`를 더해 6으로. 다른 표와 모든 기록 보존, 옛 기록은 리플레이 없음. 실패하면 5로 남음. 이어서 7로 |
-| 스키마 4(`Plays.MaxStrokes` 열) | 한 트랜잭션으로 5로 옮기고 모든 기록 보존. Taiko 기록의 `MaxStrokes`가 `maxStrokes` 줄이 됨. 실패하면 4로 남음. 이어서 6, 7로 |
-| 스키마 1~3 | 파일과 딸린 `-journal`·`-wal`·`-shm`을 지우고 빈 스키마 7로 시작(예전 규칙의 기록은 이어받지 않음) |
-| 스키마 8 이상 | 오류 표시, 그 폴더의 파일을 지우지 않음 |
+| 스키마 7(채보 버전 없음) | 한 트랜잭션으로 `ChartVersion` 열·`PatternVersions`·색인·`VisiblePlays`를 더해 8로. 모든 기록 보존(버전은 위 표대로 나중에). 실패하면 7로 남음 |
+| 스키마 6(`PlayJudgements` 표 없음) | 한 트랜잭션으로 `PlayJudgements`를 더하고 기록마다 상세에서 판정 개수를 한 번 계산해 채워 7로. 상세가 깨졌거나 저장값이 범위 밖이거나 모드가 없으면 그 기록만 개수 줄 없이 남음. 실패하면 6으로 남음. 이어서 8로 |
+| 스키마 5(`Replays` 표 없음) | 한 트랜잭션으로 빈 `Replays`를 더해 6으로. 다른 표와 모든 기록 보존, 옛 기록은 리플레이 없음. 실패하면 5로 남음. 이어서 7, 8로 |
+| 스키마 4(`Plays.MaxStrokes` 열) | 한 트랜잭션으로 5로 옮기고 모든 기록 보존. Taiko 기록의 `MaxStrokes`가 `maxStrokes` 줄이 됨. 실패하면 4로 남음. 이어서 6, 7, 8로 |
+| 스키마 1~3 | 파일과 딸린 `-journal`·`-wal`·`-shm`을 지우고 빈 스키마 8로 시작(예전 규칙의 기록은 이어받지 않음) |
+| 스키마 9 이상 | 오류 표시, 그 폴더의 파일을 지우지 않음 |
 | 그 밖의 미지원 버전·손상 | 오류 표시, 보존 |
-| 스키마 7을 그 전 빌드가 엶 | 미지원 버전 오류, 파일 그대로 |
+| 스키마 8을 그 전 빌드가 엶 | 미지원 버전 오류, 파일 그대로 |
 
-- 전환은 한 번에 한 버전씩 차례로 오른다(4 → 5 → 6 → 7).
-- 4 → 5는 오래된 SQLite를 위해 `ALTER TABLE DROP COLUMN` 대신 새 표로 복사한다. 모든 전환은 다른 연결이 먼저 옮겼으면
-  아무것도 하지 않는다.
+- 전환은 한 번에 한 버전씩 차례로 오른다(4 → 5 → 6 → 7 → 8).
+- 4 → 5는 오래된 SQLite를 위해 `ALTER TABLE DROP COLUMN` 대신 새 표로 복사한다. 7 → 8은 `ALTER TABLE ADD COLUMN`이다.
+  새 DB도 같은 단계로 열을 더해 열 순서가 같다. 모든 전환은 다른 연결이 먼저 옮겼으면 아무것도 하지 않는다.
 - 열 때 같은 폴더에서 이전 빌드가 옆에 둔 파일도 지운다. 이름이 정확히 `plays.v<숫자>.sqlite3` 또는
   `plays.v<숫자> (<숫자>).sqlite3`, 또는 거기에 `-journal`·`-wal`·`-shm`이 붙은 것만이다. 다른 이름(예 `plays.backup.sqlite3`)은 둔다.
 - 지우기가 실패하면 남은 파일을 두고 오류를 표시하며 게임은 기록 없이 계속한다.

@@ -39,7 +39,7 @@ bool GameplayReplay::HasReplay(const IPlayResult &result, const std::optional<Pl
     // Retry plays an auto play again, exactly the same; no record keeps its replay.
     if (result.Summary().playOptions.autoPlay)
         return false;
-    return result.Summary().replay.has_value() && result.Summary().chartHash.has_value();
+    return result.Summary().replay.has_value() && result.Summary().chartVersion.has_value();
 }
 
 void GameplayReplay::Start(const IPlayResult &result)

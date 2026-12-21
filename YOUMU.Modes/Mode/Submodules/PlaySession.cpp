@@ -439,10 +439,8 @@ std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason,
     judgementHistory_.clear();
     AttemptLog log = std::exchange(attempt_, {});
     if (keepsReplay_)
-    {
         outcome.replay = AttemptReplay{std::move(log), KeysOf(inputLayout_), localOffsetChange};
-        outcome.chartHash = chartHash_;
-    }
+    outcome.chartVersion = chartVersion_;
     return resultCollector_->TakeResult(std::move(outcome));
 }
 

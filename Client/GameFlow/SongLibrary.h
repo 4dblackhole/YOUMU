@@ -33,7 +33,8 @@ class SongLibrary final
     };
 
     // The playback manager, the options and the workers belong to the game client, which declares them before its
-    // libraries, so they outlive every library. assets is read only here (the Collections folder).
+    // libraries, so they outlive every library. assets is read only here (the Collections folder, and the play records
+    // each scan brings up to date).
     SongLibrary(PhantomCore::AudioPlaybackManager &playback, const OptionSettings &options,
                 const BuiltInAssets &assets, ChartLoadWorkers &workers);
     SongLibrary(const SongLibrary &) = delete;

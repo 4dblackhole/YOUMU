@@ -1142,7 +1142,8 @@ namespace
         struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove_all(path,e);} } cleanup{directory};
         const auto database=directory/"plays.sqlite3", patternPath=directory/"fixture.ymp";
         PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.totalNotes=record.processedNotes=1;
-        record.replay=RecordedReplay{std::string(64,'a'),std::vector<std::byte>(1000,std::byte{7})};
+        record.chartVersion=std::string(64,'a');
+        record.replay=RecordedReplay{std::vector<std::byte>(1000,std::byte{7})};
         std::shared_ptr<const RecordSave> last;
         {
             RecordWriter writer;
@@ -1152,7 +1153,7 @@ namespace
         Check(last->Finished()&&!last->Error(),"The record writer finishes its queue before it is destroyed.");
         Check(record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==3,"Every queued record is kept.");
         const auto replay=record_results::Replay(PlayRecordStore(database).LoadReplay(3));
-        Check(replay&&replay->data==record.replay->data&&replay->chartHash==record.replay->chartHash,
+        Check(replay&&replay->data==record.replay->data,
               "The writer keeps each record's replay.");
     }
     void TestResultRecordSaving()
@@ -1170,6 +1171,8 @@ namespace
         PlaySessionOptions options;options.play.random.enabled=true;options.play.random.seed=123;options.play.judgeLevel=JudgeLevel{65};
         auto loaded=TaikoMode(options).CreateSession(pattern);
         Check(loaded.Succeeded(),"Result persistence fixture loads its actual session summary.");
+        // A session from a document has no files to name; a play loads them and so has a version a record keeps.
+        loaded.session->SetChartVersion(record_results::TestChartVersion);
         auto result=loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{});
         ResultViewContext display;display.recordDatabase=database;
         const BuiltInAssets assets = InstallTestAssets();
@@ -1253,6 +1256,7 @@ namespace
             std::filesystem::create_directories(database);
             auto loaded=TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
             Check(loaded.Succeeded(),"Record failure fixture loads its actual session summary.");
+            loaded.session->SetChartVersion(record_results::TestChartVersion); // As a play of the fixture's file has.
             ResultViewContext display;display.recordDatabase=database;
             const BuiltInAssets assets = InstallTestAssets();
             SkinSetSelection skin{assets};RecordWriter writer;

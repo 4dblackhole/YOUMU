@@ -169,7 +169,11 @@ namespace
                 }
             }
             if constexpr (requires { parsed.document.commands; })
+            {
+                // The effect file is half of the chart version (ChartVersionOf).
+                contentHash = TryChartFileHash(path);
                 if (metadataOnly) parsed.document = {};
+            }
             return typename Cache::mapped_type{modified, size,
                 std::make_shared<const Parsed>(std::move(parsed)), noteCount, bpmRange, chartLength, chartEnd,
                 std::move(contentHash)};
@@ -623,8 +627,9 @@ bool SongCatalog::AttachPatternEffect(SongCatalogPattern& pattern, const Pattern
     std::error_code effectEntryError;
     const auto effectFile = discoveredEffect == discovered.end()
         ? std::filesystem::directory_entry{effectPath, effectEntryError} : discoveredEffect->second;
-    const auto effects = ParseChangedFile(effectCache_, effectFile,
-        [&parser](const auto &source) { return parser.ParseEffectFile(source); }, cacheDirty_, metadataOnly_).parsed;
+    const auto cachedEffects = ParseChangedFile(effectCache_, effectFile,
+        [&parser](const auto &source) { return parser.ParseEffectFile(source); }, cacheDirty_, metadataOnly_);
+    const auto &effects = cachedEffects.parsed;
     const bool effectsValid = effects->Succeeded();
     AppendDiagnostics(
         result.diagnostics,
@@ -634,7 +639,19 @@ bool SongCatalog::AttachPatternEffect(SongCatalogPattern& pattern, const Pattern
         return false;
     }
     pattern.effectPath = effectPath;
+    pattern.effectHash = cachedEffects.contentHash;
     return true;
+}
+
+std::optional<std::string> ChartVersionOf(const SongCatalogPattern &pattern)
+{
+    if (!pattern.chartHash)
+        return std::nullopt;
+    if (!pattern.effectPath)
+        return ChartVersionOf(*pattern.chartHash, std::nullopt);
+    if (!pattern.effectHash)
+        return std::nullopt;
+    return ChartVersionOf(*pattern.chartHash, *pattern.effectHash);
 }
 
 std::optional<std::filesystem::path> AudioPathOf(const SongCatalogEntry &song)

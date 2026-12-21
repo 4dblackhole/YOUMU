@@ -1,3 +1,4 @@
+#include "Catalog/ChartHash.h"
 #include "Records/PlayRecordStore.h"
 #include "Records/RecordReplayCheck.h"
 #include "ReplaySupport.h"
@@ -146,6 +147,12 @@ namespace tests
         WriteTextFile(effects, "Version: nope\n[Speed]\nnot an effect\n");
         Require(CheckRecordReplay(record, *replay, effects) == ReplayProblem::ChartNotOpened,
                 "An effect file that does not load is not a changed chart.");
+        // The version names the effect file too: one the play did not have is another chart, though the judgement and
+        // the pattern bytes are the same.
+        const auto speeds = chart.Folder() / "speeds.yme";
+        WriteTextFile(speeds, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=2\n");
+        Require(CheckRecordReplay(record, *replay, speeds) == ReplayProblem::ChartChanged,
+                "An effect file the play did not have is another chart.");
 
         const auto text = ReadText(chart.Chart());
         WriteTextFile(chart.Chart(), text + "\n");
@@ -158,8 +165,8 @@ namespace tests
                 "A chart that is gone cannot be played.");
     }
 
-    // Replays live in their own table (schema 6): 5 -> 6 (and on to 7) keeps every record and leaves schema 5 when it
-    // fails.
+    // Replays live in their own table (schema 6), judgement counts came with schema 7 and versions with schema 8:
+    // 5 -> 6 -> 7 -> 8 keeps every record and a failure leaves schema 5.
     void TestReplaySchemaMigration()
     {
         const RecordedChart chart;
@@ -168,26 +175,34 @@ namespace tests
         const auto record = PlayRecord::From(*chart.Play());
         record_results::Saved(store, record);
         record_results::Saved(store, record);
-        Require(Sql(database, "PRAGMA user_version") == "7|", "A new database starts at schema 7.");
+        Require(Sql(database, "PRAGMA user_version") == "8|", "A new database starts at schema 8.");
 
-        // A schema 5 database is this one without the tables of schemas 6 and 7.
-        const std::string everything = "SELECT * FROM Plays ORDER BY Id; SELECT * FROM PlayModeOptions ORDER BY PlayId;"
-                                       "SELECT sql FROM sqlite_master WHERE tbl_name NOT IN ('Replays', 'PlayJudgements') "
-                                       "ORDER BY name";
-        static_cast<void>(Sql(database, "DROP TABLE Replays; DROP TABLE PlayJudgements; PRAGMA user_version=5"));
+        // A schema 5 database is this one without the versions, the counts and the replays.
+        const std::string toFive = std::string(record_results::WithoutChartVersions) +
+                                   "DROP TABLE Replays; DROP TABLE PlayJudgements; PRAGMA user_version=5";
+        const std::string everything = "SELECT * FROM Plays ORDER BY Id; SELECT * FROM PlayModeOptions ORDER BY PlayId";
+        const ChartSighting seen{chart.Chart(), record.chartVersion};
+        static_cast<void>(Sql(database, toFive));
         const auto before = Sql(database, everything);
+        Require(!store.UpdateChartVersions({&seen, 1}), "The migrated pattern is seen.");
         Require(record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).size() == 2, "The migrated records are read.");
-        Require(Sql(database, "PRAGMA user_version") == "7|" && Sql(database, everything) == before,
-                "Schema 5 -> 6 -> 7 changes no record, option row or other table.");
+        Require(Sql(database, "PRAGMA user_version") == "8|" &&
+                    Sql(database, "SELECT Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, "
+                                  "Completed, Cleared, PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, "
+                                  "IgnoreScrollEffects, Metronome, Mirror, Random, RandomSeed, RandomProbability, "
+                                  "Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, GlobalOffset, "
+                                  "Score, MaximumCombo, HpGauge, Detail FROM Plays ORDER BY Id; SELECT * FROM "
+                                  "PlayModeOptions ORDER BY PlayId") == before,
+                "Schema 5 -> 6 -> 7 -> 8 changes no record or option row.");
         Require(Sql(database, "SELECT COUNT(*) FROM Replays") == "0|" && !record_results::Replay(store.LoadReplay(1)),
                 "Records made before schema 6 have no replay.");
         record_results::Saved(store, record);
         Require(record_results::Replay(store.LoadReplay(3)).has_value(), "A play after the migration keeps its replay.");
 
         // Another program holds the write lock: the migration gives up and changes nothing.
-        static_cast<void>(Sql(database, "DELETE FROM Plays WHERE Id = 3; DELETE FROM PlayModeOptions WHERE PlayId = 3;"
-                                        "DELETE FROM PlayJudgements WHERE PlayId = 3; DROP TABLE Replays;"
-                                        "DROP TABLE PlayJudgements; PRAGMA user_version=5"));
+        static_cast<void>(
+            Sql(database, "DELETE FROM Plays WHERE Id = 3; DELETE FROM PlayModeOptions WHERE PlayId = 3;" + toFive));
+        const auto five = Sql(database, everything);
         {
             const auto busy = OpenDatabase(database);
             Require(sqlite3_exec(busy.get(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK,
@@ -195,9 +210,54 @@ namespace tests
             Require(!record_results::RecordProblem(store.Query(chart.Chart(), "Taiko", "", 0, 10)).empty(),
                     "A migration that cannot write reports it.");
         }
-        Require(Sql(database, "PRAGMA user_version") == "5|" && Sql(database, everything) == before,
+        Require(Sql(database, "PRAGMA user_version") == "5|" && Sql(database, everything) == five,
                 "A failed migration leaves schema 5 and its records.");
-        Require(record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).size() == 2, "The next open migrates it.");
+        Require(!store.UpdateChartVersions({&seen, 1}) &&
+                    record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).size() == 2,
+                "The next open migrates it.");
+    }
+
+    // Plays from before schema 8 get their version when their pattern is first seen: a replay played on the pattern
+    // bytes the file still has, or no replay at all, takes the current version; a replay of other bytes stays hidden as
+    // the previous version and goes with the next change.
+    void TestChartVersionMigration()
+    {
+        const RecordedChart chart;
+        const PlayRecordStore store(chart.Database());
+        const auto database = chart.Database();
+        const auto record = PlayRecord::From(*chart.Play());
+        for (int i = 0; i < 3; ++i)
+            record_results::Saved(store, record);
+        const auto bytes = TryChartFileHash(chart.Chart()).value();
+        const auto other = std::string(64, 'b');
+        static_cast<void>(Sql(database, std::string(record_results::WithoutChartVersions) + "PRAGMA user_version=7;"
+                                            "UPDATE Replays SET ChartHash = '" + bytes + "' WHERE PlayId = 1;"
+                                            "UPDATE Replays SET ChartHash = '" + other + "' WHERE PlayId = 2;"
+                                            "DELETE FROM Replays WHERE PlayId = 3"));
+        Require(record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).empty(),
+                "Before their pattern is seen, migrated plays are not read.");
+        const ChartSighting seen{chart.Chart(), record.chartVersion};
+        Require(!store.UpdateChartVersions({&seen, 1}), "The pattern is seen.");
+        const auto shown = record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10));
+        Require(shown.size() == 2 && shown[0].id == 3 && shown[1].id == 1,
+                "The play on the same bytes and the play without a replay are shown; the other is hidden.");
+        Require(!record_results::Replay(store.LoadReplay(2)) && record_results::Detail(store.LoadDetail(2)).empty(),
+                "The hidden play's replay and detail are not read.");
+        const auto versions =
+            "SELECT CurrentVersion = '" + record.chartVersion + "', PreviousVersion FROM PatternVersions";
+        Require(Sql(database, versions) == "1|earlier|",
+                "The other bytes' play is the previous version, which no file can bring back.");
+        Require(!store.UpdateChartVersions({&seen, 1}) && Sql(database, "SELECT COUNT(*) FROM Plays") == "3|",
+                "Seeing the same version again changes nothing.");
+
+        // The next version keeps the shown plays hidden and deletes the earlier one with its replay.
+        const ChartSighting next{chart.Chart(), std::string(64, 'd')};
+        Require(std::get<std::size_t>(store.CountDeletedBy(next)) == 1, "The earlier play is counted before it goes.");
+        Require(!store.UpdateChartVersions({&next, 1}), "The pattern is seen changed.");
+        Require(Sql(database, "SELECT Id FROM Plays ORDER BY Id; SELECT COUNT(*) FROM Replays") == "1|3|1|",
+                "Only the plays of the version before remain, with their replays.");
+        Require(record_results::Records(store.Query(chart.Chart(), "Taiko", "", 0, 10)).empty(),
+                "None of them is read while the pattern is another version.");
     }
 
     // A play and its replay are written and deleted together, and a reused id never takes an old replay over.
@@ -207,11 +267,12 @@ namespace tests
         const PlayRecordStore store(chart.Database());
         const auto database = chart.Database();
         const auto record = PlayRecord::From(*chart.Play());
-        Require(record.replay && record.replay->chartHash.size() == 64, "A played chart file leaves a replay.");
+        Require(record.replay && record.chartVersion.size() == 64,
+                "A played chart file leaves a replay and its version.");
         record_results::Saved(store, record);
         record_results::Saved(store, record);
         const auto kept = record_results::Replay(store.LoadReplay(2));
-        Require(kept && kept->chartHash == record.replay->chartHash && kept->data == record.replay->data,
+        Require(kept && kept->data == record.replay->data,
                 "The replay reads back byte for byte.");
         Require(record_results::Deleted(store.Delete(2)) && !record_results::Replay(store.LoadReplay(2)) && record_results::Replay(store.LoadReplay(1)),
                 "Deleting a record deletes its replay and keeps the others.");
