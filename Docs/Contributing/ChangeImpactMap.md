@@ -18,7 +18,7 @@
 
 | 작업 | 소유 코드 | 회귀 |
 | --- | --- | --- |
-| 곡 카드·검색·정렬·이동 | MusicSelectView, SongSelectInput.cpp, SongListView, SongBrowserPanel, SongSearchBar, SongSelectionState | SceneStateTests, RunMusicSelectViewTests |
+| 곡 카드·검색·정렬·이동 | MusicSelectView, SongSelectInput.cpp, SongListView, SongBrowserPanel, SongSearchBar, SongSelectionState(`SongTexts`) | SceneStateTests(TestSongSelectionScale), RunMusicSelectViewTests |
 | 게임/에디터 곡 선택의 차이·진입 로딩 | SongSelectRole, SongSelectPurpose, SongSelectUi, PendingLaunch, RecordLaunch, EditorDocumentLoader, `GameFlow/PlaySessionLoader`, MusicSelectScene | RunMusicSelectViewTests, EditorModeTests, RunSkinTests |
 | 곡 필터 | SongFilter, SongFilterPanel; 채보 길이는 `Chart/Catalog/SongCatalogIndex` | TestSongFilters, TestSongFilterRows, TestSongCatalogChartLength, RunMusicSelectViewTests |
 | 컬렉션(즐겨찾기) | SongFavorites/Json, JsonReader, `App/FileAccess`, SongFavoriteTabs, SongFavoritesPanel, SongSelectFavorites.cpp, `Chart/Catalog/ChartHash` | SongFavoritesTests, TestJsonReader, TestSongCatalogIndex, RunMusicSelectViewTests |
@@ -87,7 +87,7 @@ NoteView·NoteVisibility·HighlightView·InputView·StatisticsView·GameplaySupp
 | 리플레이 로그·형식·일치 검사 | `Modes/Mode/Replay`, PlaySession(단계를 남기는 조건), `Records/RecordReplayCheck`, `Records/PlayRecordStore`(`Replays`) | ReplayTests, ReplayRecordTests, JudgementRegressionTests, GameplayPauseTests(CheckRecordedReplay) |
 | 리플레이 재생·이동·속도, Replay 버튼 | `Modes/Mode/Replay/ReplayPlayback`, `GameFlow`의 GameplayReplay·ReplayLaunch·ReplayInputSource·GameplayPause.cpp(Stop·Continue·MoveTo·SetSpeed), `RhythmTestScene/Submodules/ReplayStage`, ResultScene | ReplayTests, AutoPlayTests, GameplayPauseTests(CheckReplayOnTheClock), RunReplaySceneTests |
 | 리플레이 조작 띠·막대·제어 표시 | `RhythmTestScene/Submodules`의 ReplayControls·ReplayControlValues·ReplayMarks, UiTheme(`Replay`), 문구 `[Replay]` | RunReplayControlsTests |
-| 기록·기록 필터 | `Client/Records`, RecordFilterPanel, SongRecordView, `Taiko/Results` | RecordFilterTests, PlayOptionsTests, RunMusicSelectViewTests, RunResultPresentationTests |
+| 기록·기록 필터 | `Client/Records`, RecordFilterPanel, SongRecordView, `Taiko/Results` | RecordFilterTests, PlayOptionsTests(TestRecordPageReads), RunMusicSelectViewTests, RunResultPresentationTests |
 | 정확도 표시 형식 | `Presentation/AccuracyText.h` | TestAccuracyText, RunGameplayJudgementTests |
 | 결과·그래프·판정 비율 원·Retry | `Modes/Mode/Results`, `Taiko/Results`, `GameScene/ResultScene` | PlayResultTests, ResultPresentationTests |
 

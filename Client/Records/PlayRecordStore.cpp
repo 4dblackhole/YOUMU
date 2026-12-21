@@ -710,20 +710,39 @@ std::variant<bool, std::string> PlayRecordStore::Delete(const std::int64_t id) c
 
 std::variant<RecordDetail, std::string> PlayRecordStore::LoadDetail(std::int64_t id) const
 {
+    auto details = LoadDetails({&id, 1});
+    if (auto *problem = std::get_if<std::string>(&details))
+        return std::move(*problem);
+    return std::move(std::get<std::vector<RecordDetail>>(details).front());
+}
+
+std::variant<std::vector<RecordDetail>, std::string> PlayRecordStore::LoadDetails(
+    const std::span<const std::int64_t> ids) const
+{
     Failure failure;
     const auto exists = DatabaseExists(path_, failure);
     if (exists == false)
-        return RecordDetail{};
+        return std::vector<RecordDetail>(ids.size());
     auto db = Open(path_, failure);
     const auto d = db.get();
     auto s = Prepare(d, "SELECT Detail FROM Plays WHERE Id=?", failure);
-    Integer(d, s.get(), 1, id, failure);
-    const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());
-    if (!failure.Failed())
-        failure.Check(d, status);
+    std::vector<RecordDetail> details;
+    details.reserve(ids.size());
+    for (const auto id : ids)
+    {
+        if (!failure.Failed())
+            failure.Check(d, sqlite3_reset(s.get()));
+        Integer(d, s.get(), 1, id, failure);
+        const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());
+        if (!failure.Failed())
+            failure.Check(d, status);
+        if (failure.Failed())
+            break;
+        details.push_back({status == SQLITE_ROW ? ReadText(s.get(), 0) : std::string{}});
+    }
     if (auto problem = failure.Take())
         return std::move(*problem);
-    return RecordDetail{status == SQLITE_ROW ? ReadText(s.get(), 0) : std::string{}};
+    return details;
 }
 
 std::variant<std::optional<RecordedReplay>, std::string> PlayRecordStore::LoadReplay(const std::int64_t id) const

@@ -29,7 +29,7 @@ void MusicSelectView::OpenFavoritesPanel()
     {
         chartHash = entry->chartHash;
         label = CollectionLabel(*song, *entry);
-        name = song_select::SongTitle(*song, selection_.Notation()) + L" / " +
+        name = selection_.FocusedTexts()->title + L" / " +
                song_select::PatternName(*entry, selection_.Notation());
     }
     // Charts moved over from favorites.json have no label yet; the catalog names the ones it has.

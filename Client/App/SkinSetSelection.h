@@ -6,6 +6,7 @@
 #include "YOUMUAssets.h"
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -14,7 +15,7 @@
 // to the Scenes and views it creates, which never outlive it; Options changes it through Select.
 // The tables are lazy caches: Initialize and Select only drop the current set's table, and the first Image,
 // StateImage or DefaultImageFor after that reads it from disk once. The Default Skin's own table is read at its first
-// use and kept.
+// use and kept. Resolve keeps each file's path the same way: a file is looked for once per chosen set.
 class SkinSetSelection final
 {
   public:
@@ -30,6 +31,8 @@ class SkinSetSelection final
     [[nodiscard]] std::uint64_t Revision() const noexcept;
     // Why the set cannot be used (the current one stays), or nothing.
     [[nodiscard]] std::optional<std::string> Select(const std::wstring &name);
+    // The set's file at relativePath, or the Default Skin's when the set lacks it. A file added to the set's folder
+    // after its first Resolve shows once the set is chosen again.
     [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &relativePath) const;
     [[nodiscard]] std::filesystem::path Image(std::string_view scene, std::string_view key) const;
     // The Default Skin's image for the same key as image (a path Image returned), or empty when image already is
@@ -59,6 +62,8 @@ class SkinSetSelection final
     mutable std::optional<SkinImages> images_;
     // style-allow(mutable): lazy, the Default Skin's own table, read on the first const DefaultImageFor.
     mutable std::optional<SkinImages> defaultImages_;
+    // style-allow(mutable): lazy, dropped by Initialize and Select, each path filled by its first const Resolve after.
+    mutable std::map<std::filesystem::path, std::filesystem::path> resolved_;
     // style-allow(mutable): counter, the table reads TableReads reports.
     mutable std::uint64_t tableReads_{};
 

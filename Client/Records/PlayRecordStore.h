@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -79,6 +80,9 @@ class PlayRecordStore final
                                                                            std::size_t offset, std::size_t limit) const;
     // The saved result detail of record `id` (empty when the record keeps none or is gone), or why it cannot be read.
     [[nodiscard]] std::variant<RecordDetail, std::string> LoadDetail(std::int64_t id) const;
+    // LoadDetail for each of ids, in their order, through one connection (a page's rows), or why they cannot be read.
+    [[nodiscard]] std::variant<std::vector<RecordDetail>, std::string> LoadDetails(
+        std::span<const std::int64_t> ids) const;
     // The replay of record `id` (none when the record keeps none or is gone), or why it cannot be read.
     [[nodiscard]] std::variant<std::optional<RecordedReplay>, std::string> LoadReplay(std::int64_t id) const;
     // Removes record `id`, its mode option rows and its replay for good (there is no recycle bin): false when it was

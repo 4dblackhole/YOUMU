@@ -7,6 +7,7 @@
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
 #include "../CommandChecks.h"
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <memory>
@@ -507,6 +508,16 @@ namespace
         const bool shown = music == static_cast<int>(std::lround(ui_kit::SliderOf(track).Value()));
         Check(shown && std::abs(static_cast<float>(music) - half) <= 2.5F,
               "A drag released in the Update of its last move saves where it was let go on the title.");
+        // Short stress: a long drag, timed and printed. A volume changes nothing the title shows.
+        frame(.5F, true);
+        constexpr int Moves = 100;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int move = 0; move < Moves; ++move)
+            frame(move % 2 == 0 ? .3F : .7F, std::nullopt);
+        const std::chrono::duration<double, std::milli> dragged = std::chrono::steady_clock::now() - begin;
+        frame(.5F, false);
+        std::cout << "perf: title volume drag: " << dragged.count() / Moves << " ms per frame\n";
+        Check(ui_kit::SliderOf(track).Value() > 0.0F, "The long drag ends with a saved volume.");
         std::error_code removed;
         fs::remove_all(folder, removed);
     }

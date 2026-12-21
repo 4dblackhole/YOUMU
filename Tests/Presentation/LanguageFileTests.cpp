@@ -7,6 +7,8 @@
 #include "Texts/Submodules/ExplanationKeys.h"
 #include "ScopedTestFolder.h"
 #include <Windows.h>
+#include <array>
+#include <chrono>
 #include <format>
 #include <fstream>
 #include <iostream>
@@ -127,6 +129,8 @@ int main()
             Check(shipped.Get("Options.saveError") == shipped.Get(language, "Options.saveError") &&
                       shipped.Get("MusicSelect.patternErrorPrefix") == shipped.Get(language, "MusicSelect.patternErrorPrefix"),
                   "Explanations and error notices use the selected language.");
+            for (const auto key : ExplanationTextKeys)
+                Check(shipped.Get(key) == shipped.Get(language, key), "Every explanation key uses the selected language.");
         }
         // Screen words the code reads from the table (not written in code) are all there, in every language.
         shipped.SetLanguage(Language::Korean);
@@ -155,6 +159,19 @@ int main()
         Check(display_text::UnitOf(ms) == L"ms" && display_text::UnitOf(L"") == L"" &&
               display_text::NoValue == L"\u2014",
               "A unit written apart drops the suffix's space; a missing value is a dash.");
+        {
+            // Screens read texts many times a frame: timed and printed (caption, explanation and missing keys).
+            constexpr std::array keys{"Options.title", "Options.saveError", "Keys.escape", "Result.timing",
+                                      "MusicSelect.noDifficulties", "Pause.preparing", "No.suchKey"};
+            constexpr int Reads = 700'000;
+            std::size_t length = 0;
+            const auto begin = std::chrono::steady_clock::now();
+            for (int read = 0; read < Reads; ++read)
+                length += shipped.Get(keys[static_cast<std::size_t>(read) % keys.size()]).size();
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+            std::cout << "perf: " << Reads << " text reads: " << spent.count() << " ms\n";
+            Check(length > 0 && shipped.Get("No.suchKey").empty(), "Known keys give texts and an unknown key none.");
+        }
         std::cout
             << "UTF-8 language files, English fallback, format validation and immutable catalog ownership passed.\n";
         return 0;

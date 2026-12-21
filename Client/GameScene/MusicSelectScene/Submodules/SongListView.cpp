@@ -234,11 +234,13 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     // One line each: the representative title and artist. A card with a + button keeps room for it.
     const float textLeft = focused ? 34.0F : 28.0F;
     const float textWidth = std::max(width - textLeft - (addsDifficulties_ ? 56.0F : 44.0F), 1.0F);
-    auto &title = CreateCaption(theme_->Fonts(), button, {textLeft, 10.0F, textWidth, 20.0F}, SongTitle(song, selection_.Notation()), focused ? 17.0F : 15.0F,
+    const auto &texts = selection_.Texts(row.catalogIndex);
+    auto &title = CreateCaption(theme_->Fonts(), button, {textLeft, 10.0F, textWidth, 20.0F}, texts.title,
+                                focused ? 17.0F : 15.0F,
                                 focused ? std::uint16_t{900} : std::uint16_t{800}, focused ? PureWhite : theme::Ink,
                                 "Title");
     title.SetClipRect({0.0F, 0.0F, textWidth, 20.0F});
-    auto &artist = CreateCaption(theme_->Fonts(), button, {textLeft, 30.0F, textWidth, 18.0F}, ArtistName(song, selection_.Notation()), 13.0F, 600,
+    auto &artist = CreateCaption(theme_->Fonts(), button, {textLeft, 30.0F, textWidth, 18.0F}, texts.artist, 13.0F, 600,
                                  focused ? FocusedArtist : theme::Caption, "Artist");
     artist.SetClipRect({0.0F, 0.0F, textWidth, 18.0F});
 

@@ -168,13 +168,13 @@ void SongInformationPanel::RefreshTexts()
         SetCaption(ui_.theme->Fonts(), *stats_[i].caption, captions[i]);
 }
 
-void SongInformationPanel::Show(const SongCatalogEntry *song, const SongCatalogPattern *pattern,
+void SongInformationPanel::Show(const SongCatalogEntry *song, const SongTexts *texts, const SongCatalogPattern *pattern,
                                 const TextNotation notation)
 {
-    if (song == nullptr)
+    if (song == nullptr || texts == nullptr)
         ClearSong();
     else
-        ShowSong(*song, notation);
+        ShowSong(*song, *texts);
     if (pattern == nullptr)
     {
         ClearPattern();
@@ -185,13 +185,12 @@ void SongInformationPanel::Show(const SongCatalogEntry *song, const SongCatalogP
     Layout();
 }
 
-void SongInformationPanel::ShowSong(const SongCatalogEntry &song, const TextNotation notation)
+void SongInformationPanel::ShowSong(const SongCatalogEntry &song, const SongTexts &texts)
 {
     // One notation is shown; the tooltips list every notation and search covers them all.
-    SetCaption(ui_.theme->Fonts(), *songLabel_, SongTitle(song, notation));
-    const std::wstring artist = ArtistName(song, notation);
-    SetCaption(ui_.theme->Fonts(), *artistLabel_, artist);
-    artistIcon_->SetVisible(!artist.empty());
+    SetCaption(ui_.theme->Fonts(), *songLabel_, texts.title);
+    SetCaption(ui_.theme->Fonts(), *artistLabel_, texts.artist);
+    artistIcon_->SetVisible(!texts.artist.empty());
     ui_.tooltip->Set(*songLabel_, {AllNames(song.music.names, song.music.romanizedName)});
     ui_.tooltip->Set(*artistLabel_, {AllNames(song.music.artists, song.music.romanizedArtist)});
 }

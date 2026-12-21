@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cwctype>
 #include <ranges>
-#include <span>
 #include <string_view>
 
 namespace song_select
@@ -44,10 +43,15 @@ namespace song_select
         return DecodeDisplayText(NotationText(song.music.artists, song.music.romanizedArtist, notation));
     }
 
+    // The artist a line shows: a dash when the song names none.
+    [[nodiscard]] inline std::wstring ShownArtist(std::wstring artist)
+    {
+        return artist.empty() ? std::wstring{display_text::NoValue} : std::move(artist);
+    }
+
     [[nodiscard]] inline std::wstring SongArtist(const SongCatalogEntry &song, const TextNotation notation)
     {
-        auto artist = ArtistName(song, notation);
-        return artist.empty() ? std::wstring{display_text::NoValue} : artist;
+        return ShownArtist(ArtistName(song, notation));
     }
 
     // Between the names a tooltip lists.
@@ -151,35 +155,13 @@ namespace song_select
         return terms;
     }
 
-    [[nodiscard]] inline bool MatchesSearch(const SongCatalogEntry &song, std::span<const std::wstring> terms)
+    // Each value decoded and folded for comparison (FoldSearchText), in order.
+    [[nodiscard]] inline std::vector<std::wstring> FoldTexts(const std::vector<std::string> &values)
     {
-        if (terms.empty())
-            return true;
-
-        std::vector<std::wstring> fields;
-        const auto append = [&fields](const std::vector<std::string> &values)
-        {
-            for (const auto &value : values)
-                fields.push_back(FoldSearchText(DecodeDisplayText(value)));
-        };
-        if (song.music.names.empty())
-            fields.push_back(FoldSearchText(song.metadataPath.stem().wstring()));
-        append(song.music.names);
-        append(song.music.artists);
-        // The romanized lines are searched whichever notation is shown.
-        fields.push_back(FoldSearchText(DecodeDisplayText(song.music.romanizedName)));
-        fields.push_back(FoldSearchText(DecodeDisplayText(song.music.romanizedArtist)));
-        append(song.music.tags);
-        for (const auto &pattern : song.patterns)
-            append(pattern.pattern.tags);
-
-        // Every word must match a real metadata field. Keep fields separate so
-        // a term cannot accidentally span the end of one field and the next.
-        return std::ranges::all_of(terms,
-                                   [&fields](const auto &term)
-                                   {
-                                       return std::ranges::any_of(fields, [&term](const auto &field)
-                                                                  { return field.find(term) != std::wstring::npos; });
-                                   });
+        std::vector<std::wstring> folded;
+        folded.reserve(values.size());
+        for (const auto &value : values)
+            folded.push_back(FoldSearchText(DecodeDisplayText(value)));
+        return folded;
     }
 } // namespace song_select

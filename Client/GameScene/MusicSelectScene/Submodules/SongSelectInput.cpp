@@ -96,8 +96,9 @@ bool MusicSelectView::ApplyOptionsAction(const Action &action)
 {
     if (!options_->ProcessAction(action))
         return false;
-    ApplyTexts();
-    songList_.Rebuild();
+    // A language or notation choice shows at once; the drawer's other options (a volume drag's every move among
+    // them) change nothing the screen shows.
+    FollowTextsAndNotation();
     return true;
 }
 

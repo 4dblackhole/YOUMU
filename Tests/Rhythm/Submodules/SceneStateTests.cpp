@@ -5,10 +5,24 @@
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionText.h"
 #include "TestSupport.h"
 #include "../../SongSelectionEdits.h"
+#include <chrono>
+#include <iostream>
+#include <iterator>
 #include <limits>
 
 namespace tests
 {
+    namespace
+    {
+        // A filter's answer for one chart, with the folded tags SongSelectionState keeps for it (SongTexts).
+        bool FilterKeeps(const SongFilter &filter, const SongCatalogEntry &song, const SongCatalogPattern &pattern)
+        {
+            const auto songTags = song_select::FoldTexts(song.music.tags);
+            const auto patternTags = song_select::FoldTexts(pattern.pattern.tags);
+            return filter.Matches(pattern, {song_select::FoldSearchText(filter.tag), songTags, patternTags});
+        }
+    } // namespace
+
     // HP, chart length and tag rows, and the row switches (UI-02 song filters).
     void TestSongFilterRows()
     {
@@ -23,19 +37,19 @@ namespace tests
         filter.hp.minimum = 12.5;
         filter.length.maximum = 95.0;
         filter.tag = L"cloud";
-        Require(filter.IsActive() && filter.Matches(song, entry),
+        Require(filter.IsActive() && FilterKeeps(filter, song, entry),
                 "HP and length bounds are inclusive, and a tag matches the song's tags ignoring case.");
         filter.tag = L"\u661F";
-        Require(filter.Matches(song, entry), "A tag also matches the pattern's own tags.");
+        Require(FilterKeeps(filter, song, entry), "A tag also matches the pattern's own tags.");
         filter.tag = L"clou";
-        Require(!filter.Matches(song, entry), "A tag must equal one tag; part of a tag is not enough.");
+        Require(!FilterKeeps(filter, song, entry), "A tag must equal one tag; part of a tag is not enough.");
         filter.switchedOff[static_cast<std::size_t>(SongFilterRow::Tag)] = true;
-        Require(filter.Matches(song, entry), "A switched-off row keeps its value and does not filter.");
+        Require(FilterKeeps(filter, song, entry), "A switched-off row keeps its value and does not filter.");
         filter.length.maximum = 94.0;
-        Require(!filter.Matches(song, entry), "Other rows keep filtering.");
+        Require(!FilterKeeps(filter, song, entry), "Other rows keep filtering.");
         entry.chartLengthSeconds.reset();
         filter.length.maximum = 1000.0;
-        Require(!filter.Matches(song, entry), "A chart without a known length is excluded by a length bound.");
+        Require(!FilterKeeps(filter, song, entry), "A chart without a known length is excluded by a length bound.");
 
         SongFilterDraft draft;
         constexpr auto notes = SongFilterRow::Notes;
@@ -81,7 +95,7 @@ namespace tests
         unknown.noteCount.reset();
         SongFilter countFilter;
         countFilter.notes.minimum = 0;
-        Require(!countFilter.Matches(song, unknown) && SongFilter{}.Matches(song, unknown),
+        Require(!FilterKeeps(countFilter, song, unknown) && FilterKeeps(SongFilter{}, song, unknown),
             "Unknown logical counts are excluded only when a note-count bound is active.");
         song.patterns[0].pattern.baseBpm = 90;
         song.patterns[1].pattern.mode = "Other";
@@ -571,5 +585,124 @@ namespace tests
         state.RebuildVisibleSongs();
         Require(state.VisibleSongs() == std::vector<std::size_t>{1},
                 "Romanized lines are searched even while the first notation is shown.");
+    }
+
+    namespace
+    {
+        // One song of a large library: a Korean name with a romanized line, an artist and a tag that other songs
+        // share, and four charts with their own tags.
+        SongCatalogEntry ScaleSong(const std::size_t index)
+        {
+            const auto number = std::to_string(index);
+            SongCatalogEntry song;
+            song.metadataPath = std::filesystem::path("scale") / number / "Music" / "song.ymm";
+            song.music.names = {"\xEB\x85\xB8\xEB\x9E\x98 " + number}; // "노래 N"
+            song.music.romanizedName = "Song " + number;
+            song.music.artists = {"Artist " + std::to_string(index % 97)};
+            song.music.tags = {"tag" + std::to_string(index % 13)};
+            song.patterns.resize(4);
+            for (std::size_t chart = 0; chart < song.patterns.size(); ++chart)
+            {
+                auto &pattern = song.patterns[chart];
+                pattern.patternPath = std::filesystem::path("scale") / number / "Chart" / (std::to_string(chart) + ".ymp");
+                pattern.pattern.tags = {"chart" + std::to_string(chart)};
+                pattern.pattern.baseBpm = 100.0 + static_cast<double>(index % 50);
+            }
+            return song;
+        }
+        std::vector<SongCatalogEntry> ScaleSongs(const std::size_t count)
+        {
+            std::vector<SongCatalogEntry> songs;
+            songs.reserve(count);
+            for (std::size_t index = 0; index < count; ++index)
+                songs.push_back(ScaleSong(index));
+            return songs;
+        }
+        double MillisecondsSince(const std::chrono::steady_clock::time_point begin)
+        {
+            return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+        }
+        // A first scan of count songs that come batch at a time while the list is sorted by title and searched; the
+        // list it ends with and the milliseconds its merges took.
+        std::pair<std::vector<std::size_t>, double> ScanInBatches(const std::size_t count, const std::size_t batch)
+        {
+            SongSelectionState state;
+            state.SetSort(SongSelectionState::SortMode::Title);
+            state.SetSearchText(L"song");
+            state.SetCatalogLoading(true);
+            auto songs = ScaleSongs(count);
+            const auto begin = std::chrono::steady_clock::now();
+            for (std::size_t first = 0; first < songs.size(); first += batch)
+            {
+                const auto from = songs.begin() + static_cast<std::ptrdiff_t>(first);
+                const auto to = songs.begin() + static_cast<std::ptrdiff_t>(std::min(first + batch, songs.size()));
+                state.MergeCatalogProgress({std::make_move_iterator(from), std::make_move_iterator(to)});
+            }
+            return {state.VisibleSongs(), MillisecondsSince(begin)};
+        }
+    } // namespace
+
+    // A large library through song select's list: a first scan in small batches, typed searches and the tag row, each
+    // timed (printed: twice the songs should take about twice the time) and listing what the whole catalog lists. The
+    // texts the list compares follow the catalog: a chart a batch changes, a song a new catalog renames.
+    void TestSongSelectionScale()
+    {
+        for (const std::size_t count : {1000U, 2000U, 4000U})
+        {
+            const auto [visible, milliseconds] = ScanInBatches(count, 10);
+            std::cout << "perf: first scan of " << count << " songs in batches of 10: " << milliseconds << " ms\n";
+            SongSelectionState whole;
+            whole.SetSort(SongSelectionState::SortMode::Title);
+            whole.SetSearchText(L"song");
+            SongCatalogLoadResult catalog;
+            catalog.songs = ScaleSongs(count);
+            whole.FinishCatalog(std::move(catalog));
+            Require(visible == whole.VisibleSongs() && visible.size() == count,
+                    "A scan in batches lists what the whole catalog lists, in the same order.");
+        }
+        SongSelectionState state;
+        SongCatalogLoadResult catalog;
+        catalog.songs = ScaleSongs(5000);
+        state.FinishCatalog(std::move(catalog));
+        state.SetSort(SongSelectionState::SortMode::Title);
+        auto begin = std::chrono::steady_clock::now();
+        std::wstring typed;
+        for (const wchar_t letter : std::wstring_view(L"song 4999"))
+        {
+            typed += letter;
+            state.SetSearchText(typed);
+        }
+        std::cout << "perf: 9 keystrokes over 5000 songs: " << MillisecondsSince(begin) << " ms\n";
+        Require(state.VisibleSongs() == std::vector<std::size_t>{4999}, "Typing narrows the list to the one song.");
+        state.SetSearchText({});
+        begin = std::chrono::steady_clock::now();
+        EditFilter(state, [](SongFilter &filter) { filter.tag = L"TAG7"; });
+        std::cout << "perf: tag row over 5000 songs: " << MillisecondsSince(begin) << " ms\n";
+        Require(state.VisibleSongs().size() == 385 && state.VisiblePatternCount(7) == 4,
+                "A song tag keeps every chart of the 385 songs that have it.");
+        EditFilter(state, [](SongFilter &filter) { filter.tag = L"chart2"; });
+        Require(state.VisibleSongs().size() == 5000 && state.VisiblePatternCount(0) == 1,
+                "A chart tag keeps that chart of every song.");
+        // A scan batch that changes a listed song's chart gives the tag row the chart's new tag.
+        EditFilter(state, [](SongFilter &filter) { filter.tag = L"fresh"; });
+        Require(state.VisibleSongs().empty(), "No chart has the new tag yet.");
+        auto changed = ScaleSong(42);
+        changed.patterns.resize(1);
+        changed.patterns[0].pattern.tags = {"Fresh"};
+        state.MergeCatalogProgress({changed});
+        Require(state.VisibleSongs() == std::vector<std::size_t>{42} && state.VisiblePatternCount(42) == 1,
+                "A chart a scan batch changes is filtered by its new tag.");
+        // A new catalog that renames a song is searched by the new name, and no longer by the old one.
+        state.SetFilter({});
+        SongCatalogLoadResult renamed;
+        renamed.songs = ScaleSongs(5000);
+        renamed.songs[42].music.romanizedName = "Renamed";
+        state.FinishCatalog(std::move(renamed));
+        state.SetSearchText(L"renamed");
+        Require(state.VisibleSongs() == std::vector<std::size_t>{42}, "A renamed song is found by its new name.");
+        state.SetSearchText(L"song 42");
+        const auto &found = state.VisibleSongs();
+        Require(std::ranges::find(found, 42U) == found.end() && std::ranges::find(found, 420U) != found.end(),
+                "A renamed song is no longer found by its old name; the others still are.");
     }
 } // namespace tests

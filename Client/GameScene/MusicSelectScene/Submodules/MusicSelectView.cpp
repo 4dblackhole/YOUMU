@@ -106,18 +106,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         keyless.emplace(rawInput.WithoutKeysOrWheel());
     const InputState &input = keyless ? *keyless : rawInput;
     SynchronizeSearchText();
-    // The notation option changes the shown texts and the name/artist order.
-    if (selection_.Notation() != settings_->Values().notation)
-    {
-        selection_.SetNotation(settings_->Values().notation);
-        ShowRebuiltSongs();
-        songList_.EnsureFocusedVisible();
-    }
-    if (textRevision_ != texts_->Revision())
-    {
-        ApplyTexts();
-        songList_.Rebuild();
-    }
+    FollowTextsAndNotation();
     UpdateRecords();
     options_->Update(deltaSeconds);
     if (parts_->board.SetShift(options_->ScreenShift()))
@@ -342,7 +331,7 @@ void MusicSelectView::RefreshSelectionPresentation()
                           viewport);
     else
         artwork_.SetImage(std::nullopt, viewport);
-    parts_->information.Show(song, pattern, selection_.Notation());
+    parts_->information.Show(song, selection_.FocusedTexts(), pattern, selection_.Notation());
     parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(*texts_)));
     parts_->footer.SetGoEnabled(pattern != nullptr);
 }
@@ -389,6 +378,22 @@ void MusicSelectView::ApplyTexts()
     RefreshSelectionPresentation();
     RefreshSearchPresentation();
     textRevision_ = texts_->Revision();
+}
+
+void MusicSelectView::FollowTextsAndNotation()
+{
+    // The notation option changes the shown texts and the name/artist order.
+    if (selection_.Notation() != settings_->Values().notation)
+    {
+        selection_.SetNotation(settings_->Values().notation);
+        ShowRebuiltSongs();
+        songList_.EnsureFocusedVisible();
+    }
+    if (textRevision_ != texts_->Revision())
+    {
+        ApplyTexts();
+        songList_.Rebuild();
+    }
 }
 
 ImageFit MusicSelectView::ScreenFit() const
