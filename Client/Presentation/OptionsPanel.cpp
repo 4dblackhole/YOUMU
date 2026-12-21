@@ -202,9 +202,16 @@ void OptionsPanel::Toggle()
 
 void OptionsPanel::Update(const double deltaSeconds)
 {
-    // A new saved value or a new theme (the skin chosen here gives its controls new parts) refreshes the drawer.
+    // A new saved value or a new theme (the skin chosen here gives its controls new parts) refreshes the drawer; new
+    // volumes alone (Alt+wheel, a volume slider) refresh only the volume rows.
     if (optionRevision_ != options_->Revision() || themeRevision_ != theme_->Revision())
         RefreshTexts();
+    else if (volumeRevision_ != options_->VolumeRevision())
+    {
+        for (const auto &category : categories_)
+            category->OnVolumesChanged();
+        volumeRevision_ = options_->VolumeRevision();
+    }
     frameSeconds_ = deltaSeconds;
     const float direction = targetOpen_ ? 1.0F : -1.0F;
     animationProgress_ = std::clamp(
@@ -454,7 +461,9 @@ void OptionsPanel::RefreshTexts()
     RefreshStatus();
     RefreshRail();
     optionRevision_ = options_->Revision();
+    volumeRevision_ = options_->VolumeRevision();
     themeRevision_ = theme_->Revision();
+    ++fullRefreshes_;
 }
 
 bool OptionsPanel::Save(const OptionValues &candidate)
