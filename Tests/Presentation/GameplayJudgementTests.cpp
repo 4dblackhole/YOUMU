@@ -2,7 +2,7 @@
 #include "YOUMUAssets.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayJudgementView.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPresenter.h"
-#include "GameScene/RhythmTestScene/Submodules/PlayBackground.h"
+#include "Presentation/Gameplay/PlayBackground.h"
 #include "Presentation/BackgroundLayout.h"
 #include "TestAssets.h"
 #include "DrawPacketQueries.h"

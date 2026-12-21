@@ -1,5 +1,5 @@
 #include "GameplayPauseMenu.h"
-#include "GameplaySupport.h"
+#include "Presentation/Gameplay/GameplaySupport.h"
 #include "App/AssetPaths.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
