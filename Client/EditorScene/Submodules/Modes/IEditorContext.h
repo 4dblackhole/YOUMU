@@ -124,6 +124,8 @@ class IEditorContext
     // For a mode's button actions, which return nothing to the view.
     virtual bool ReportRefusal(std::optional<EditorMessage> refused) = 0;
     [[nodiscard]] virtual std::optional<EditorMessage> Replace(PatternDocument, EffectDocument) = 0;
+    // The song's YMM values as one edit (IEditorDocument::ReplaceMusic), saved with the chart.
+    [[nodiscard]] virtual std::optional<EditorMessage> ReplaceMusic(MusicDocument) = 0;
     [[nodiscard]] virtual std::optional<EditorMessage> AddNote(MusicalPosition, int keyType,
                                                                std::optional<MusicalPosition> end = {},
                                                                std::vector<std::string> extra = {},

@@ -1,7 +1,5 @@
 #include "../../EditorSupport.h"
 #include "TaikoEditorMode.h"
-#include "Catalog/SongLayout.h"
-#include "Parsing/ChartParser.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <algorithm>
 using namespace editor_ui;
@@ -11,24 +9,18 @@ using namespace editor_ui;
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartAudio.h"
 
-AudioFileList TaikoEditorMode::AudioFiles(const IEditorDocument &document, const GameplayLaunchRequest &request,
+AudioFileList TaikoEditorMode::AudioFiles(const IEditorDocument &document, const GameplayLaunchRequest &,
                                           const SkinSetSelection &skin) const
 {
-    // The song's YMM is the one in the Music folder of the song folder being edited.
-    const auto folder = request.SongFolder();
-    const auto metadata =
-        folder ? SongLayout::FindMusicMetadata(*folder) : SongLayout::Metadata{SongLayout::MetadataProblem::Missing};
-    const auto *const found = std::get_if<std::filesystem::path>(&metadata);
-    // Without one YMM there is nothing to parse, which fails like a YMM that does not parse.
-    const auto metadataPath = found != nullptr ? *found : std::filesystem::path{};
-    const auto music = ChartParser{}.ParseMusicFile(metadataPath);
-    if (!music.Succeeded())
+    // The song's YMM as the editor holds it (opened with the chart, edited in Metadata).
+    const auto &music = document.Music();
+    if (!music)
         return {{}, EditorMessage::Keyed("Editor.errors.analysisMetadata")};
     std::map<std::string, std::filesystem::path> files;
     // A song without a background sound is edited by its notes' sounds alone.
-    const auto audio = metadataPath.parent_path() / music.document.audioFile;
+    const auto audio = music->sourcePath.parent_path() / music->audioFile;
     std::error_code error;
-    const bool named = !music.document.audioFile.empty();
+    const bool named = !music->audioFile.empty();
     if (named && std::filesystem::is_regular_file(audio, error))
         files["Music"] = audio;
     for (const auto &[id, file] : std::array<std::pair<const char *, const wchar_t *>, 4>{

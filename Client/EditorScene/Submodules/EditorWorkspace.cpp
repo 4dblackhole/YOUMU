@@ -6,6 +6,8 @@
 #include "EditorTime.h"
 #include "EditorValueParsing.h"
 #include "EditorSupport.h"
+#include "Presentation/DisplayText.h"
+#include "Utf8/Utf8.h"
 #include "EditorTimingKinds.h"
 #include "Modes/EditorModeFactory.h"
 
@@ -262,6 +264,13 @@ bool EditorWorkspace::ReportRefusal(std::optional<EditorMessage> refused)
 std::optional<EditorMessage> EditorWorkspace::Replace(PatternDocument pattern, EffectDocument effects)
 {
     if (auto refused = editor_->Replace(std::move(pattern), std::move(effects)))
+        return EditorMessage::From(*refused);
+    DocumentChanged();
+    return std::nullopt;
+}
+std::optional<EditorMessage> EditorWorkspace::ReplaceMusic(MusicDocument music)
+{
+    if (auto refused = editor_->ReplaceMusic(std::move(music)))
         return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
@@ -594,6 +603,7 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
     {
         // Create writes the pair, then the editor continues on the files it wrote.
         auto hitSounds = Document().Effects().hitSounds;
+        auto music = Document().Music();
         auto created = mode_->CreateDocument(Document(), request_);
         if (auto *failure = std::get_if<CreationFailure>(&created))
             return SaveRefusal{std::move(*failure)};
@@ -618,6 +628,14 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
             if (auto refused = editor_->Replace(Document().Pattern(), std::move(effects)))
                 return SaveRefusal{EditorMessage::From(*refused)};
         }
+        // Song values changed before Create are saved into the song's YMM with the new pair.
+        const auto &openedMusic = Document().Music();
+        if (music && openedMusic && *music != *openedMusic)
+        {
+            if (auto refused = editor_->ReplaceMusic(std::move(*music)))
+                return SaveRefusal{EditorMessage::From(*refused)};
+            write = true;
+        }
         DocumentChanged();
     }
     if (write)
@@ -636,6 +654,27 @@ std::optional<EditorMessage> EditorWorkspace::PlaceNote(MusicalPosition position
     return mode_->PlaceNote(*this, position);
 }
 
+std::wstring EditorWorkspace::SongTitle() const
+{
+    const auto &music = Document().Music();
+    if (!music)
+        return request_.songTitle.empty() ? Document().SourcePath().stem().wstring() : request_.songTitle;
+    const auto title = NotationText(music->names, music->romanizedName, notation_);
+    return title.empty() ? music->sourcePath.stem().wstring() : utf8::ToWideLossy(title);
+}
+std::wstring EditorWorkspace::SongArtist() const
+{
+    const auto &music = Document().Music();
+    if (!music)
+        return request_.songArtist;
+    const auto artist = NotationText(music->artists, music->romanizedArtist, notation_);
+    return artist.empty() ? std::wstring(display_text::NoValue) : utf8::ToWideLossy(artist);
+}
+void EditorWorkspace::SetNotation(const TextNotation notation)
+{
+    if (std::exchange(notation_, notation) != notation)
+        Changed(EditorChange::Document);
+}
 std::optional<std::filesystem::path> EditorWorkspace::MusicMetadataPath() const
 {
     const auto folder = request_.SongFolder();

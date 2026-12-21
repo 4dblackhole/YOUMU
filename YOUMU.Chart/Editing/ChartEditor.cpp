@@ -104,7 +104,7 @@ for (std::size_t i = 0; i < paths.size(); ++i)
         const bool sameName = resolved[i] == resolved[j];
 #endif
         if (sameName || sameFile(paths[i], paths[j]))
-            return EditError{"YMP, YME and their recovery files must have distinct save paths."};
+            return EditError{"YMP, YME, YMM and their recovery files must have distinct save paths."};
     }
 return std::nullopt;
 }
@@ -346,6 +346,8 @@ nextNoteId_ = source.nextNoteId_;
 audioSourceRevision_ = source.audioSourceRevision_;
 dirty_ = source.dirty_;
 revision_ = source.revision_;
+music_ = source.music_;
+savedMusic_ = source.savedMusic_;
 undo_ = source.undo_;
 redo_ = source.redo_;
 historyState_ = source.historyState_;
@@ -602,6 +604,9 @@ replacement.nextNoteId_ = std::max(nextNoteId_, replacement.nextNoteId_);
 replacement.dirty_ = true;
 replacement.revision_ = revision_ + 1;
 TransferHistory(replacement);
+// The song's YMM is not part of the chart the replacement was made from.
+replacement.music_ = std::move(music_);
+replacement.savedMusic_ = std::move(savedMusic_);
 *this = std::move(replacement);
 }
 
@@ -681,6 +686,60 @@ for (const auto &update : updates)
 }
 timingDirty_ = notesDirty_ = dirty_ = true;
 ++revision_;
+CommitHistory(history);
+return std::nullopt;
+}
+
+namespace
+{
+// The YMM as its file will read back, or why it would not: an audio path that leaves the Music folder (a song folder
+// keeps its audio there, FMT-01.8), or a value that would not stay one value (a line break, a comma in a tag).
+std::variant<MusicDocument, EditError> ReadBackMusic(const MusicDocument &music)
+{
+const auto &audio = music.audioFile;
+const bool rooted = audio.has_root_name() || audio.has_root_directory();
+const auto parent = [](const std::filesystem::path &part) { return part.native() == L".."; };
+const bool climbs = std::ranges::any_of(audio, parent);
+if (rooted || climbs)
+    return EditError{"The audio file must be inside the song's Music folder."};
+// A role is part of its line's key, which ends at the first colon.
+const auto colon = [](const std::string &role) { return role.find(':') != std::string::npos; };
+if (std::ranges::any_of(music.artistRoles, colon))
+    return EditError{"An artist's role must not contain a colon."};
+auto parsed = ChartParser{}.ParseMusic(ChartEditor::WriteMusic(music));
+const bool sameNotations = parsed.document.names.size() == music.names.size() &&
+                           parsed.document.artists.size() == music.artists.size();
+const bool sameTags = parsed.document.tags.size() == music.tags.size();
+if (!parsed.diagnostics.empty() || !sameNotations || !sameTags)
+    return EditError{"Song text must not contain line breaks, and a tag must not contain a comma."};
+return std::move(parsed.document);
+}
+} // namespace
+
+void ChartEditor::OpenMusic(MusicDocument music)
+{
+savedMusic_ = music;
+music_ = std::move(music);
+++revision_;
+}
+
+std::optional<EditError> ChartEditor::ReplaceMusic(MusicDocument music)
+{
+if (!music_)
+    return EditError{"This chart has no song file (YMM) to edit."};
+auto readBack = ReadBackMusic(music);
+if (auto *error = std::get_if<EditError>(&readBack))
+    return std::move(*error);
+// The editor keeps what the file will read back, so a later save and the catalog agree with the screen.
+auto &stored = std::get<MusicDocument>(readBack);
+stored.sourcePath = music_->sourcePath;
+if (stored == *music_)
+    return std::nullopt;
+HistoryState before, after;
+before.music = *music_;
+after.music = stored;
+auto history = PrepareHistory(std::move(before), std::move(after));
+RestoreMusic(std::move(stored));
 CommitHistory(history);
 return std::nullopt;
 }
@@ -1077,38 +1136,75 @@ for (const auto group : {"Speed", "Sounds", "Zone"})
 return out.str();
 }
 
+std::string ChartEditor::WriteMusic(const MusicDocument &music)
+{
+std::ostringstream out;
+out.imbue(std::locale::classic());
+out << "Version: " << music.version << '\n' << "File: " << utf8::GenericPathToUtf8Lossy(music.audioFile) << '\n';
+// Each notation on its own key line; the romanized line right below the first one, written even when empty so it can
+// be filled in, as the converter writes it.
+const auto notations = [&out](const std::string_view key, const std::vector<std::string> &values,
+                              const std::span<const std::string> roles, const std::string &romanized) {
+    for (std::size_t index = 0; index < values.size(); ++index)
+    {
+        const std::string_view role = index < roles.size() ? std::string_view(roles[index]) : std::string_view{};
+        const bool numbered = std::ranges::all_of(role, [](const char c) { return c >= '0' && c <= '9'; });
+        out << key << ' ';
+        if (numbered)
+            out << index + 1;
+        else
+            out << role;
+        out << ": " << values[index] << '\n';
+        if (index == 0)
+            out << "Romanized " << key << ": " << romanized << '\n';
+    }
+    if (values.empty())
+        out << "Romanized " << key << ": " << romanized << '\n';
+};
+notations("Music Name", music.names, {}, music.romanizedName);
+notations("Artist", music.artists, music.artistRoles, music.romanizedArtist);
+// An empty Tags line reads back as one empty tag, so a song without tags keeps no Tags line.
+if (music.tags.empty())
+    return out.str();
+out << "Tags: ";
+for (std::size_t index = 0; index < music.tags.size(); ++index)
+    out << (index == 0 ? "" : ",") << music.tags[index];
+out << '\n';
+return out.str();
+}
+
 namespace
 {
-// The files one save touches: the two targets, their staged copies and the backups kept until both are installed.
-struct SavePaths
+// One file of a save: where it goes, its staged copy, the backup kept until every file is installed, and its text.
+struct SaveFile
 {
-    std::filesystem::path pattern, effect, patternTemp, effectTemp, patternBackup, effectBackup;
+    std::filesystem::path target, temp, backup;
+    std::string text;
 };
 
-std::variant<SavePaths, EditError> BuildSavePaths(const std::filesystem::path &patternPath,
-                                                  const std::filesystem::path &effectFile)
+SaveFile PlanSaveFile(std::filesystem::path target, std::string text)
 {
-SavePaths paths;
-paths.pattern = patternPath;
-paths.effect = (patternPath.parent_path() / effectFile).lexically_normal();
-paths.patternTemp = paths.pattern;
-paths.patternTemp += L".editor.tmp";
-paths.effectTemp = paths.effect;
-paths.effectTemp += L".editor.tmp";
-paths.patternBackup = paths.pattern;
-paths.patternBackup += L".editor.bak";
-paths.effectBackup = paths.effect;
-paths.effectBackup += L".editor.bak";
-const std::array all{paths.pattern, paths.effect, paths.patternTemp, paths.effectTemp, paths.patternBackup,
-                     paths.effectBackup};
-if (auto error = CheckSavePaths(all))
-    return std::move(*error);
-return paths;
+SaveFile file{std::move(target), {}, {}, std::move(text)};
+file.temp = file.target;
+file.temp += L".editor.tmp";
+file.backup = file.target;
+file.backup += L".editor.bak";
+return file;
+}
+
+// No two files of one save, staged copies and backups included, may be one file.
+std::optional<EditError> CheckSaveFiles(std::span<const SaveFile> files)
+{
+std::vector<std::filesystem::path> all;
+for (const auto &file : files)
+    all.insert(all.end(), {file.target, file.temp, file.backup});
+return CheckSavePaths(all);
 }
 
 // The texts must read back as the same documents before any file is touched. Text the user typed (a name with a line
-// break) may not, so this is a value.
-std::optional<EditError> CheckRoundTrip(const std::string &patternText, const std::string &effectText)
+// break) may not, so this is a value. The YMM text is empty when the save does not write it.
+std::optional<EditError> CheckRoundTrip(const std::string &patternText, const std::string &effectText,
+                                        const std::string &musicText)
 {
 const ChartParser parser;
 const auto parsedPattern = parser.ParsePattern(patternText);
@@ -1117,15 +1213,23 @@ const bool reparsed = parsedPattern.Succeeded() && parsedEffects.Succeeded();
 if (!reparsed || ChartEditor::WritePattern(parsedPattern.document) != patternText ||
     ChartEditor::WriteEffects(parsedEffects.document) != effectText)
     return EditError{"Serialized chart failed validation; originals were not modified."};
+if (musicText.empty())
+    return std::nullopt;
+const auto parsedMusic = parser.ParseMusic(musicText);
+if (!parsedMusic.Succeeded() || ChartEditor::WriteMusic(parsedMusic.document) != musicText)
+    return EditError{"Serialized song file failed validation; originals were not modified."};
 return std::nullopt;
 }
 
-// Stages and installs both files. Dropped before Commit, it undoes what it did: removes the installed files,
+// Stages and installs every file. Dropped before Commit, it undoes what it did: removes the installed files,
 // puts the backups back and deletes the staged copies, in that order.
 class SaveTransaction final
 {
   public:
-    explicit SaveTransaction(const SavePaths &paths) noexcept : paths_(paths) {}
+    explicit SaveTransaction(std::span<const SaveFile> files) : files_(files), backed_(files.size()),
+                                                                installed_(files.size())
+    {
+    }
     ~SaveTransaction()
     {
         if (!committed_)
@@ -1136,35 +1240,39 @@ class SaveTransaction final
 
     // A file the user has open elsewhere, a full disk or a read-only folder stops the save; the destructor then
     // undoes what was done.
-    [[nodiscard]] std::optional<EditError> Stage(const std::string &patternText, const std::string &effectText) const
+    [[nodiscard]] std::optional<EditError> Stage() const
     {
-        if (!WriteFile(paths_.patternTemp, patternText) || !WriteFile(paths_.effectTemp, effectText))
-            return EditError{"Could not write the staged chart files."};
+        for (const auto &file : files_)
+            if (!WriteFile(file.temp, file.text))
+                return EditError{"Could not write the staged chart files."};
         return std::nullopt;
     }
     [[nodiscard]] std::optional<EditError> Install()
     {
-        if (auto error = MoveAside(paths_.pattern, paths_.patternBackup, backedPattern_))
-            return error;
-        if (auto error = MoveAside(paths_.effect, paths_.effectBackup, backedEffect_))
-            return error;
-        if (auto error = Move(paths_.patternTemp, paths_.pattern))
-            return error;
-        installedPattern_ = true;
-        if (auto error = Move(paths_.effectTemp, paths_.effect))
-            return error;
-        installedEffect_ = true;
+        for (std::size_t index = 0; index < files_.size(); ++index)
+        {
+            bool backed = false;
+            auto error = MoveAside(files_[index].target, files_[index].backup, backed);
+            backed_[index] = backed;
+            if (error)
+                return error;
+        }
+        for (std::size_t index = 0; index < files_.size(); ++index)
+        {
+            if (auto error = Move(files_[index].temp, files_[index].target))
+                return error;
+            installed_[index] = true;
+        }
         return std::nullopt;
     }
-    // Both files are in place: the backups are no longer needed.
+    // Every file is in place: the backups are no longer needed.
     void Commit() noexcept
     {
         committed_ = true;
         std::error_code ignored;
-        if (backedPattern_)
-            std::filesystem::remove(paths_.patternBackup, ignored);
-        if (backedEffect_)
-            std::filesystem::remove(paths_.effectBackup, ignored);
+        for (std::size_t index = 0; index < files_.size(); ++index)
+            if (backed_[index])
+                std::filesystem::remove(files_[index].backup, ignored);
     }
 
   private:
@@ -1193,46 +1301,47 @@ class SaveTransaction final
     void RollBack() const noexcept
     {
         std::error_code ignored;
-        if (installedPattern_)
-            std::filesystem::remove(paths_.pattern, ignored);
-        if (installedEffect_)
-            std::filesystem::remove(paths_.effect, ignored);
-        if (backedPattern_)
-            std::filesystem::rename(paths_.patternBackup, paths_.pattern, ignored);
-        if (backedEffect_)
-            std::filesystem::rename(paths_.effectBackup, paths_.effect, ignored);
-        std::filesystem::remove(paths_.patternTemp, ignored);
-        std::filesystem::remove(paths_.effectTemp, ignored);
+        for (std::size_t index = 0; index < files_.size(); ++index)
+            if (installed_[index])
+                std::filesystem::remove(files_[index].target, ignored);
+        for (std::size_t index = 0; index < files_.size(); ++index)
+            if (backed_[index])
+                std::filesystem::rename(files_[index].backup, files_[index].target, ignored);
+        for (const auto &file : files_)
+            std::filesystem::remove(file.temp, ignored);
     }
 
-    const SavePaths &paths_; // Borrowed from InstallFiles, whose paths outlive the transaction.
-    bool backedPattern_{}, backedEffect_{}, installedPattern_{}, installedEffect_{};
+    std::span<const SaveFile> files_; // Borrowed from Save, whose files outlive the transaction.
+    // Per file: moved aside to its backup, and installed. Sized once before any file is touched.
+    std::vector<bool> backed_, installed_;
     bool committed_{};
 };
 
 // Recovery files left by an interrupted save are reported, not overwritten. A file or folder that cannot be written
 // is reported too, after the transaction has undone what it did.
-std::optional<EditError> InstallFiles(const SavePaths &paths, const std::string &patternText,
-                                      const std::string &effectText)
+std::optional<EditError> InstallFiles(std::span<const SaveFile> files)
 {
 std::error_code error;
-if (!paths.effect.parent_path().empty())
-    std::filesystem::create_directories(paths.effect.parent_path(), error);
-if (error)
-    return EditError{"Could not create the chart folder: " + error.message()};
-
-// Stage both files first and retain recoverable backups if any replace
-// fails. Existing backups are never overwritten. A path that cannot be checked counts as present.
-for (const auto &path : {paths.patternTemp, paths.effectTemp, paths.patternBackup, paths.effectBackup})
+for (const auto &file : files)
 {
-    const bool present = std::filesystem::exists(path, error);
-    if (present || error)
-        return EditError{"Editor recovery files exist; recover/remove them before saving."};
+    if (!file.target.parent_path().empty())
+        std::filesystem::create_directories(file.target.parent_path(), error);
+    if (error)
+        return EditError{"Could not create the chart folder: " + error.message()};
 }
-SaveTransaction transaction(paths);
-// Staging can fail after creating either temporary file. It belongs to
-// the same rollback boundary as installing the two completed files.
-if (auto failure = transaction.Stage(patternText, effectText))
+// Stage every file first and retain recoverable backups if any replace
+// fails. Existing backups are never overwritten. A path that cannot be checked counts as present.
+for (const auto &file : files)
+    for (const auto &path : {file.temp, file.backup})
+    {
+        const bool present = std::filesystem::exists(path, error);
+        if (present || error)
+            return EditError{"Editor recovery files exist; recover/remove them before saving."};
+    }
+SaveTransaction transaction(files);
+// Staging can fail after creating any temporary file. It belongs to
+// the same rollback boundary as installing the completed files.
+if (auto failure = transaction.Stage())
     return failure;
 if (auto failure = transaction.Install())
     return failure;
@@ -1248,22 +1357,30 @@ if (pattern_.sourcePath.empty())
 auto savedPattern = Pattern();
 if (savedPattern.effectFile.empty())
     savedPattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
-auto built = BuildSavePaths(pattern_.sourcePath, savedPattern.effectFile);
-if (auto *error = std::get_if<EditError>(&built))
-    return std::move(*error);
-auto &paths = std::get<SavePaths>(built);
-const std::string patternText = WritePattern(savedPattern);
-const std::string effectText = WriteEffects(Effects());
-if (auto error = CheckRoundTrip(patternText, effectText))
+// The YMM goes with the chart only when its values differ from the file's (FMT-01.19).
+const bool writesMusic = music_.has_value() && music_ != savedMusic_;
+const std::string musicText = writesMusic ? WriteMusic(*music_) : std::string{};
+std::vector<SaveFile> files;
+files.push_back(PlanSaveFile(pattern_.sourcePath, WritePattern(savedPattern)));
+files.push_back(PlanSaveFile((pattern_.sourcePath.parent_path() / savedPattern.effectFile).lexically_normal(),
+                             WriteEffects(Effects())));
+if (writesMusic)
+    files.push_back(PlanSaveFile(music_->sourcePath, musicText));
+if (auto error = CheckSaveFiles(files))
+    return error;
+if (auto error = CheckRoundTrip(files[0].text, files[1].text, musicText))
     return error;
 auto historyPaths = PrepareSavedHistoryPaths(savedPattern.effectFile);
-if (auto error = InstallFiles(paths, patternText, effectText))
+auto effectPath = files[1].target;
+auto savedMusic = music_;
+if (auto error = InstallFiles(files))
     return error;
 // Publication cannot allocate after the on-disk transaction has committed.
 pattern_.effectFile.swap(savedPattern.effectFile);
-effects_.sourcePath.swap(paths.effect);
+effects_.sourcePath.swap(effectPath);
 for (auto &[target, value] : historyPaths)
     target->swap(value);
+savedMusic_.swap(savedMusic);
 dirty_ = false;
 savedHistoryState_ = historyState_;
 return std::nullopt;

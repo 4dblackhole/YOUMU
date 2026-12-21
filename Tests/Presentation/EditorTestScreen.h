@@ -141,9 +141,10 @@ class EditorTestScreen
         Require(found != nullptr, std::string(name) + " is on the screen.");
         return *found;
     }
-    // The editor's button of that caption.
-    [[nodiscard]] const PhantomCore::Visual2DNode &Button(const std::wstring_view caption) const
+    // The editor's buttons of that caption.
+    [[nodiscard]] std::vector<const PhantomCore::Visual2DNode *> Buttons(const std::wstring_view caption) const
     {
+        std::vector<const PhantomCore::Visual2DNode *> found;
         for (std::vector<const PhantomCore::Visual2DNode *> stack{&canvas_->Root()}; !stack.empty();)
         {
             const PhantomCore::Visual2DNode *node = stack.back();
@@ -151,11 +152,19 @@ class EditorTestScreen
             const auto *label =
                 node->Name() == "Button" ? node->GetComponent<PhantomCore::TextVisualComponent>() : nullptr;
             if (label != nullptr && label->Text() == caption)
-                return *node;
+                found.push_back(node);
             for (const auto &child : node->Children())
                 stack.push_back(child.get());
         }
-        throw std::runtime_error("The editor has its button.");
+        return found;
+    }
+    // The editor's button of that caption.
+    [[nodiscard]] const PhantomCore::Visual2DNode &Button(const std::wstring_view caption) const
+    {
+        const auto found = Buttons(caption);
+        if (found.empty())
+            throw std::runtime_error("The editor has its button.");
+        return *found.front();
     }
     [[nodiscard]] EditorView &View() noexcept
     {

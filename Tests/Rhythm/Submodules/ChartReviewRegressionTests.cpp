@@ -87,9 +87,126 @@ namespace tests
         pattern.effectFile = pattern.sourcePath.filename();
         RequireEdit(editor.Replace(pattern, editor.Effects()));
         const auto aliased = editor.Save();
-        Require(aliased && aliased->message == "YMP, YME and their recovery files must have distinct save paths." &&
+        Require(aliased &&
+                    aliased->message == "YMP, YME, YMM and their recovery files must have distinct save paths." &&
                     ChartParser{}.ParsePatternFile(pattern.sourcePath).Succeeded(),
                 "YMP/YME aliasing must not overwrite the score.");
+    }
+
+    // The song's YMM in the editor (EDIT-01.25, FMT-01.19): each change of its values is one edit, saved with the
+    // chart as one transaction, and the file is written only while its values differ from the file's.
+    void TestChartSongEdits()
+    {
+        TemporaryDirectory folder("chart-song-edits");
+        const auto musicPath = folder.Path() / L"Music" / L"\uace1.ymm";
+        const std::string mizutama = "\xE6\xB0\xB4\xE7\x8E\x89"; // U+6C34 U+7389
+        const std::string original = "Version: 1\nFile: audio.mp3\nMusic Name 1: " + mizutama +
+                                     "\nRomanized Music Name: Mizutama\nArtist Count: 2\nArtist Vocal: Nanahira\n"
+                                     "Romanized Artist:\nArtist 2: Camellia\nTags: a,b\n";
+        WriteTextFile(musicPath, original);
+        const auto read = ChartParser{}.ParseMusicFile(musicPath);
+        Require(read.Succeeded() && read.document.artistRoles == std::vector<std::string>{"Vocal", ""},
+                "An artist key's words are its role; a number is no role.");
+        PatternDocument pattern;
+        pattern.sourcePath = folder.Path() / L"Chart" / L"x" / L"song [Easy].ymp";
+        auto editor = MakeEditor(pattern);
+        auto refusedWithout = editor.ReplaceMusic(read.document);
+        Require(refusedWithout.has_value(), "A chart opened without its YMM has no song values to edit.");
+        editor.OpenMusic(read.document);
+        Require(!editor.Dirty() && !editor.CanUndo(), "Opening the YMM is no edit.");
+        RequireSaved(editor.Save());
+        const auto effectPath = editor.Effects().sourcePath;
+        Require(ReadFile(musicPath) == original, "A save leaves a YMM whose values did not change as its file has it.");
+
+        // One edit: Undo and Redo bring the values back, and a copy or a chart edit keeps them.
+        auto music = *editor.Music();
+        music.names = {"Mizutama", mizutama};
+        music.romanizedName.clear();
+        music.artistRoles = {"Vocal", "Composer"};
+        RequireEdit(editor.ReplaceMusic(music));
+        Require(editor.Dirty() && editor.Music()->names.front() == "Mizutama", "A song edit is an unsaved edit.");
+        editor.Undo();
+        Require(!editor.Dirty() && editor.Music()->names.front() == mizutama, "Undo restores the song values.");
+        editor.Redo();
+        RequireEdit(editor.AddNote({0, {}}, 1));
+        const ChartEditor copy = editor;
+        Require(editor.Music() == copy.Music() && editor.Music()->names.front() == "Mizutama",
+                "A chart edit and a copy keep the song values.");
+
+        // Refused values change nothing.
+        const auto revision = editor.Revision();
+        const auto refuses = [&](MusicDocument edited) { return editor.ReplaceMusic(std::move(edited)).has_value(); };
+        auto climbing = *editor.Music(), rooted = *editor.Music(), broken = *editor.Music(), comma = *editor.Music();
+        auto colonRole = *editor.Music();
+        colonRole.artistRoles = {"Vo:cal", ""};
+        climbing.audioFile = L"../other.mp3";
+        rooted.audioFile = folder.Path() / L"other.mp3";
+        broken.names = {"two\nlines"};
+        comma.tags = {"a,b"};
+        Require(refuses(climbing) && refuses(rooted), "An audio path outside the Music folder is refused.");
+        Require(refuses(broken) && refuses(comma), "A line break and a comma in a tag are refused.");
+        Require(refuses(colonRole), "A colon in an artist's role is refused.");
+        Require(editor.Revision() == revision && editor.Music()->names.front() == "Mizutama",
+                "A refused song edit changes nothing.");
+
+        // A failed save keeps all three files as they were.
+        const auto originalPattern = ReadFile(pattern.sourcePath), originalEffect = ReadFile(effectPath);
+        for (const auto &lockedPath : {pattern.sourcePath, effectPath, musicPath})
+        {
+            bool rejected = false;
+            {
+                RenameLock lock(lockedPath);
+                const auto refusal = editor.Save();
+                rejected = refusal && refusal->message.starts_with("Could not replace the chart files: ");
+            }
+            Require(rejected && editor.Dirty(), "A save that cannot replace a file is refused and stays unsaved.");
+            Require(ReadFile(pattern.sourcePath) == originalPattern && ReadFile(effectPath) == originalEffect &&
+                        ReadFile(musicPath) == original,
+                    "A failed save restores the YMP, the YME and the YMM.");
+            auto staged = musicPath;
+            staged += L".editor.tmp";
+            Require(!std::filesystem::exists(staged), "A failed save removes the YMM's staged copy.");
+        }
+        RequireSaved(editor.Save());
+        const std::string written = "Version: 1\nFile: audio.mp3\nMusic Name 1: Mizutama\nRomanized Music Name: \n"
+                                    "Music Name 2: " + mizutama +
+                                    "\nArtist Vocal: Nanahira\nRomanized Artist: \nArtist Composer: Camellia\n"
+                                    "Tags: a,b\n";
+        Require(!editor.Dirty() && ReadFile(musicPath) == written,
+                "The YMM is saved with the chart: roles kept, the romanized line under the first name.");
+
+        // Back to the saved values: nothing to write. A new audio file changes what the audio analysis reads.
+        music = *editor.Music();
+        music.audioFile = L"audio (TV size).mp3";
+        const auto audioRevision = editor.AudioSourceRevision();
+        RequireEdit(editor.ReplaceMusic(music));
+        Require(editor.AudioSourceRevision() != audioRevision, "A new audio file asks for a new analysis.");
+        editor.Undo();
+        RequireSaved(editor.Save());
+        Require(ReadFile(musicPath) == written, "Undoing a song edit leaves the YMM as saved.");
+
+        // A song without tags keeps no Tags line: an empty one would read back as one empty tag.
+        music = *editor.Music();
+        music.tags.clear();
+        RequireEdit(editor.ReplaceMusic(music));
+        Require(editor.Music()->tags.empty(), "A song without tags reads back without tags.");
+        RequireSaved(editor.Save());
+        Require(ReadFile(musicPath).find("Tags") == std::string::npos, "A song without tags has no Tags line.");
+        editor.Undo();
+        RequireSaved(editor.Save());
+        Require(ReadFile(musicPath) == written, "Undo brings the tags back into the YMM.");
+
+        // Saving one song edit after another (stress).
+        for (int index = 0; index < 100; ++index)
+        {
+            music = *editor.Music();
+            music.romanizedName = "Mizutama " + std::to_string(index);
+            RequireEdit(editor.ReplaceMusic(music));
+            RequireSaved(editor.Save());
+        }
+        const auto last = ChartParser{}.ParseMusicFile(musicPath);
+        Require(last.Succeeded() && last.document.romanizedName == "Mizutama 99" && !editor.Dirty(),
+                "Every song edit in a row is saved.");
     }
 
     void TestChartSavePathCollisions()
@@ -112,7 +229,7 @@ namespace tests
             const auto revision = editor.Revision();
             const auto refusal = editor.Save();
             const bool refused =
-                refusal && refusal->message == "YMP, YME and their recovery files must have distinct save paths.";
+                refusal && refusal->message == "YMP, YME, YMM and their recovery files must have distinct save paths.";
             Require(refused && editor.Dirty() && editor.Revision() == revision,
                     "Save-path aliases must be rejected before changing files, dirty state or document.");
             Require(ReadFile(pattern.sourcePath) == original && editor.Pattern().notes.size() == 1,

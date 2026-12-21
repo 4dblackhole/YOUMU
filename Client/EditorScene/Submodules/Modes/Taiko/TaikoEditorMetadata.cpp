@@ -79,11 +79,14 @@ namespace
             return std::nullopt;
         });
     }
-    // Three columns: the pattern's own values, its files, and the hit-sound table.
+    // Four columns: the song's YMM (EDIT-01.25), the pattern's own values, its files, and the hit-sound table.
+    constexpr std::size_t SongColumn = 0, PatternColumn = 1, FilesColumn = 2, SoundsColumn = 3, ColumnCount = 4;
+    // Each column's share of the width the gaps leave.
+    constexpr std::array<float, ColumnCount> ColumnShares{1.F, 1.F, 1.05F, .8F};
     struct Columns
     {
-        std::array<float, 3> lefts{};
-        std::array<float, 3> widths{};
+        std::array<float, ColumnCount> lefts{};
+        std::array<float, ColumnCount> widths{};
         float top{};
     };
     constexpr float ColumnGap = 48, ColumnInset = 24, TopInset = 14, HeadingRoom = 36, RowStep = 62;
@@ -104,12 +107,18 @@ namespace
 
     [[nodiscard]] Columns ColumnsOf(const PhantomCore::Rect body) noexcept
     {
-        const float inner = body.width - ColumnGap * 3;
+        const float inner = body.width - ColumnInset * 2 - ColumnGap * static_cast<float>(ColumnCount - 1);
+        float shares = 0;
+        for (const float share : ColumnShares)
+            shares += share;
         Columns columns;
-        columns.widths = {inner / 3.05F, inner * 1.15F / 3.05F, inner * .9F / 3.05F};
-        columns.lefts[0] = body.x + ColumnInset;
-        columns.lefts[1] = columns.lefts[0] + columns.widths[0] + ColumnGap;
-        columns.lefts[2] = columns.lefts[1] + columns.widths[1] + ColumnGap;
+        float left = body.x + ColumnInset;
+        for (std::size_t column = 0; column < ColumnCount; ++column)
+        {
+            columns.widths[column] = inner * ColumnShares[column] / shares;
+            columns.lefts[column] = left;
+            left += columns.widths[column] + ColumnGap;
+        }
         columns.top = body.y + TopInset;
         return columns;
     }
@@ -117,8 +126,8 @@ namespace
     // The BG box of the files column, under the music and effect file rows.
     [[nodiscard]] PhantomCore::Rect BackgroundBox(const Columns &columns) noexcept
     {
-        const float width = columns.widths[1];
-        return {columns.lefts[1], columns.top + HeadingRoom + RowStep * 2 + FieldDrop, width,
+        const float width = columns.widths[FilesColumn];
+        return {columns.lefts[FilesColumn], columns.top + HeadingRoom + RowStep * 2 + FieldDrop, width,
                 width * ScreenHeight / ScreenWidth};
     }
 
@@ -216,6 +225,97 @@ namespace
             sounds += id + ": " + utf8::PathToUtf8Lossy(path) + "\n";
         return sounds;
     }
+
+    // The song's names or artists on one line, the representative first.
+    [[nodiscard]] std::wstring NameSummary(const std::vector<std::string> &names)
+    {
+        std::wstring joined;
+        for (const auto &name : names)
+        {
+            if (!name.empty())
+                joined += (joined.empty() ? L"" : L", ") + utf8::ToWideLossy(name);
+        }
+        return joined.empty() ? std::wstring(display_text::NoValue) : joined;
+    }
+
+    // Puts the edited YMM into the document, which checks it, or returns why it is refused. Values left as they are
+    // record nothing. A form without a YMM declares no song field, so there is always one here.
+    [[nodiscard]] std::optional<EditorMessage> ReplaceSong(IEditorContext &state, MusicDocument music)
+    {
+        const auto &current = state.Document().Music();
+        if (!current || music == *current)
+            return std::nullopt;
+        if (auto refused = state.ReplaceMusic(std::move(music)))
+            return refused;
+        state.RequestRebuild();
+        return std::nullopt;
+    }
+
+    // Commits typed text into the song's YMM.
+    [[nodiscard]] IEditorModeForm::Commit SongCommit(IEditorContext &state,
+                                                     std::function<void(MusicDocument &, const std::string &)> set)
+    {
+        return [&state, set = std::move(set)](const std::string &typed) -> std::optional<EditorMessage> {
+            const auto &current = state.Document().Music();
+            if (!current)
+                return std::nullopt;
+            auto music = *current;
+            set(music, typed);
+            return ReplaceSong(state, std::move(music));
+        };
+    }
+
+    // The Title list window: a name each, the representative first.
+    [[nodiscard]] EditableList TitleList(const MusicDocument &music, const TextCatalog &catalog)
+    {
+        EditableList list{std::wstring(catalog.Get("Editor.songTitle")), {std::wstring(catalog.Get("Editor.listName"))},
+                          {}, true};
+        for (const auto &name : music.names)
+            list.rows.push_back({utf8::ToWideLossy(name)});
+        return list;
+    }
+
+    // The Artist list window: a role and a name each (the role is the word in the YMM key, `Artist Vocal:`).
+    [[nodiscard]] EditableList ArtistList(const MusicDocument &music, const TextCatalog &catalog)
+    {
+        EditableList list{std::wstring(catalog.Get("Editor.songArtist")),
+                          {std::wstring(catalog.Get("Editor.listRole")), std::wstring(catalog.Get("Editor.listName"))},
+                          {},
+                          true};
+        for (std::size_t index = 0; index < music.artists.size(); ++index)
+        {
+            const auto role = index < music.artistRoles.size() ? music.artistRoles[index] : std::string{};
+            list.rows.push_back({utf8::ToWideLossy(role), utf8::ToWideLossy(music.artists[index])});
+        }
+        return list;
+    }
+
+    // Writes the Title window's rows into the YMM: a row without a name is no title.
+    void SetTitles(MusicDocument &music, const std::vector<EditableListRow> &rows)
+    {
+        music.names.clear();
+        for (const auto &row : rows)
+        {
+            if (auto name = Trimmed(utf8::ToUtf8Lossy(row[NameColumn])); !name.empty())
+                music.names.push_back(std::move(name));
+        }
+    }
+
+    // Writes the Artist window's rows into the YMM: a row without a name is no artist.
+    constexpr std::size_t RoleColumn = 0, ArtistNameColumn = 1;
+    void SetArtists(MusicDocument &music, const std::vector<EditableListRow> &rows)
+    {
+        music.artists.clear();
+        music.artistRoles.clear();
+        for (const auto &row : rows)
+        {
+            auto name = Trimmed(utf8::ToUtf8Lossy(row[ArtistNameColumn]));
+            if (name.empty())
+                continue;
+            music.artists.push_back(std::move(name));
+            music.artistRoles.push_back(Trimmed(utf8::ToUtf8Lossy(row[RoleColumn])));
+        }
+    }
 } // namespace
 
 void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorContext &state, const TextCatalog &catalog)
@@ -226,16 +326,21 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     const auto &widths = columns.widths;
     for (std::size_t column = 1; column < lefts.size(); ++column)
         canvas.Box({lefts[column] - ColumnInset, body.y, 1, body.height}, ui_colors::theme::Rule);
-    const std::array<std::string_view, 3> headings{"Editor.metadataPattern", "Editor.metadataFiles",
-                                                   "Editor.metadataHitSounds"};
+    const std::array<std::string_view, ColumnCount> headings{"Editor.metadataSong", "Editor.metadataPattern",
+                                                             "Editor.metadataFiles", "Editor.metadataHitSounds"};
     for (std::size_t column = 0; column < headings.size(); ++column)
         canvas.Text({lefts[column], columns.top, widths[column], HeadingHeight}, std::wstring(catalog.Get(headings[column])),
                     HeadingSize, ui_colors::theme::Ink);
 
+    // Song: a chart opened without its YMM has no song values to edit.
+    if (!state.Document().Music())
+        canvas.Text({lefts[SongColumn], columns.top + HeadingRoom, widths[SongColumn], ValueHeight},
+                    std::wstring(display_text::NoValue), ValueSize, ui_colors::theme::Caption);
+
     // Files: the song's YMM and the effect file are shown only (the song folder and the first save decide them).
     const auto &text = Editor(catalog);
     const auto &p = state.Document().Pattern();
-    const float x1 = lefts[1], w1 = widths[1];
+    const float x1 = lefts[FilesColumn], w1 = widths[FilesColumn];
     float y = columns.top + HeadingRoom;
     const auto ymm = canvas.Areas().musicMetadata;
     canvas.Text({x1, y, w1, CaptionHeight}, std::wstring(text.ymmFile), CaptionSize, ui_colors::theme::Caption);
@@ -267,7 +372,7 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
     }
 
     // Hit sounds: one row per sound; the button below them edits the table as text (ShowMetadata).
-    const float x2 = lefts[2], w2 = widths[2];
+    const float x2 = lefts[SoundsColumn], w2 = widths[SoundsColumn];
     const float soundsTop = columns.top + HeadingRoom;
     std::size_t row = 0;
     for (const auto &[id, path] : state.Document().Effects().hitSounds)
@@ -286,7 +391,9 @@ void TaikoEditorMode::DrawMetadata(IEditorModeDrawing &canvas, const IEditorCont
 void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state, const TextCatalog &catalog)
 {
     const auto &p = state.Document().Pattern();
-    const MetadataShape shape{form.Areas().body, state.Document().Effects().hitSounds.size(), catalog.Revision()};
+    const auto &music = state.Document().Music();
+    const MetadataShape shape{form.Areas().body, state.Document().Effects().hitSounds.size(), catalog.Revision(),
+                              music.has_value()};
     // A form made again (a new editor screen) holds none of the ids declared on the last one.
     const bool held = metadata_.has_value() && form.Holds(metadata_->ids.name);
     if (!held || metadata_->shape != shape)
@@ -307,6 +414,14 @@ void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state,
     form.SetText(ids.background, p.backgroundFile.wstring());
     form.SetText(ids.backgroundX, NumberText(p.backgroundOffsetX));
     form.SetText(ids.backgroundY, NumberText(p.backgroundOffsetY));
+    if (!music)
+        return;
+    form.SetText(ids.song.titles, NameSummary(music->names));
+    form.SetText(ids.song.romanizedTitle, utf8::ToWideLossy(music->romanizedName));
+    form.SetText(ids.song.artists, NameSummary(music->artists));
+    form.SetText(ids.song.romanizedArtist, utf8::ToWideLossy(music->romanizedArtist));
+    form.SetText(ids.song.tags, utf8::ToWideLossy(JoinTags(music->tags)));
+    form.SetText(ids.song.audio, music->audioFile.wstring());
 }
 
 TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &form, IEditorContext &state,
@@ -317,7 +432,7 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     MetadataIds ids;
     // The pattern: the romanized name stands right below the name, as in the file. An empty one is fine: the romanized
     // display then shows the name as written.
-    const float x0 = columns.lefts[0], w0 = columns.widths[0], half0 = (w0 - FieldGap) * .5F;
+    const float x0 = columns.lefts[PatternColumn], w0 = columns.widths[PatternColumn], half0 = (w0 - FieldGap) * .5F;
     float y = columns.top + HeadingRoom;
     const auto field = [&](const PhantomCore::Rect rect, std::wstring caption, Apply apply, const bool number) {
         return form.Field(rect, std::move(caption), number, PatternCommit(state, std::move(apply)));
@@ -367,7 +482,7 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
                             NumberValue([](auto &d, double value) { d.backgroundOffsetY = value; }), true);
 
     // Hit sounds: the button under the rows edits the table in the Windows text editor (it has many lines).
-    const float x2 = columns.lefts[2], w2 = columns.widths[2];
+    const float x2 = columns.lefts[SoundsColumn], w2 = columns.widths[SoundsColumn];
     // An empty table still takes a row: DrawMetadata writes its — there.
     const auto soundRows = static_cast<float>(std::max<std::size_t>(shape.hitSounds, 1));
     const float tableTop = columns.top + HeadingRoom + SoundStep * soundRows + TableGap;
@@ -395,5 +510,62 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
                                           return;
                                       state.RequestRebuild();
                                   }));
+    if (shape.song)
+        ids.song = DeclareSong(form, state, catalog,
+                               {columns.lefts[SongColumn], columns.top + HeadingRoom, columns.widths[SongColumn], 0});
     return {shape, std::move(ids)};
+}
+
+TaikoEditorMode::SongIds TaikoEditorMode::DeclareSong(IEditorModeForm &form, IEditorContext &state,
+                                                     const TextCatalog &catalog, const PhantomCore::Rect column)
+{
+    // The song's YMM in the file's order: names, their romanized line, artists, theirs, tags and the audio file.
+    // Names and artists are lists, edited in the list window as Chart by is, so the rows below never move.
+    const float x = column.x, width = column.width;
+    const float summaryWidth = width - EditListWidth - EditListGap, buttonLeft = x + width - EditListWidth;
+    float y = column.y;
+    const auto field = [&](std::string_view caption, std::function<void(MusicDocument &, const std::string &)> set) {
+        return form.Field(FieldIn(x, y, width), std::wstring(catalog.Get(caption)), false,
+                          SongCommit(state, std::move(set)));
+    };
+    // A list field: its summary and the button that opens its list window (`list` makes the rows), whose rows go in
+    // through `set`.
+    const auto listField = [&](std::string_view caption, std::wstring summary, auto list, auto set) {
+        const auto id = form.Value(FieldIn(x, y, summaryWidth), std::wstring(catalog.Get(caption)), std::move(summary));
+        static_cast<void>(form.Button(
+            FieldIn(buttonLeft, y, EditListWidth), std::wstring(catalog.Get("Editor.editList")),
+            [&state, &catalog, list, set] {
+                const auto &current = state.Document().Music();
+                if (!current)
+                    return;
+                const auto apply = [&state, set](const std::vector<EditableListRow> &rows) {
+                    const auto &now = state.Document().Music();
+                    if (!now)
+                        return std::optional<EditorMessage>{};
+                    auto edited = *now;
+                    set(edited, rows);
+                    return ReplaceSong(state, std::move(edited));
+                };
+                state.EditList({list(*current, catalog), apply});
+            }));
+        return id;
+    };
+    const auto &music = *state.Document().Music();
+    SongIds ids;
+    ids.titles = listField("Editor.songTitle", NameSummary(music.names), TitleList, SetTitles);
+    y += RowStep;
+    ids.romanizedTitle = field("Editor.songRomanizedTitle",
+                               [](auto &m, const auto &value) { m.romanizedName = Trimmed(value); });
+    y += RowStep;
+    ids.artists = listField("Editor.songArtist", NameSummary(music.artists), ArtistList, SetArtists);
+    y += RowStep;
+    ids.romanizedArtist = field("Editor.songRomanizedArtist",
+                                [](auto &m, const auto &value) { m.romanizedArtist = Trimmed(value); });
+    y += RowStep;
+    ids.tags = field("Editor.tags", [](auto &m, const auto &value) { m.tags = SplitTags(value); });
+    y += RowStep;
+    // The audio file in the song's Music folder; the document refuses a path that leaves it.
+    ids.audio = field("Editor.songAudio",
+                      [](auto &m, const auto &value) { m.audioFile = utf8::PathFromUtf8Lossy(Trimmed(value)); });
+    return ids;
 }

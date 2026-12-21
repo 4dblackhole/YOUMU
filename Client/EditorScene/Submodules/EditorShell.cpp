@@ -135,13 +135,11 @@ void EditorShell::ShowSaved(const EditorWorkspace &state)
 
 void EditorShell::ShowMenu(const EditorWorkspace &state)
 {
-    const auto &request = state.Request();
     const auto header = state.Document().Header();
     std::wstring mode = utf8::ToWideLossy(header.Mode());
     std::ranges::transform(mode, mode.begin(), [](const wchar_t c) { return static_cast<wchar_t>(std::towupper(c)); });
-    const std::wstring title =
-        request.songTitle.empty() ? state.Document().SourcePath().stem().wstring() : request.songTitle;
-    menus_.Show({title, request.songArtist, utf8::ToWideLossy(header.Name()), std::move(mode), !state.Creating()},
+    menus_.Show({state.SongTitle(), state.SongArtist(), utf8::ToWideLossy(header.Name()), std::move(mode),
+                 !state.Creating()},
                 state.Document().Dirty());
 }
 

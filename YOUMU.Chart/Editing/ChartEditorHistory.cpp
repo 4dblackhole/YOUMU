@@ -134,8 +134,26 @@ void ChartEditor::TransferHistory(ChartEditor &replacement) noexcept
     replacement.nextHistoryState_ = nextHistoryState_;
 }
 
+void ChartEditor::RestoreMusic(MusicDocument music)
+{
+    const bool audioChanged = !music_ || music.audioFile != music_->audioFile;
+    music_ = std::move(music);
+    // A new audio file changes what playback and the audio analysis read.
+    audioSourceRevision_ += audioChanged;
+    dirty_ = true;
+    ++revision_;
+}
+
 void ChartEditor::RestoreHistory(const HistoryState &target, const HistoryState &removed, std::uint64_t id)
 {
+    if (target.music)
+    {
+        // A song edit records the YMM alone (ReplaceMusic).
+        RestoreMusic(*target.music);
+        historyState_ = id;
+        dirty_ = historyState_ != savedHistoryState_;
+        return;
+    }
     if (!target.metadata && !target.timing && !target.effects)
     {
         RestoreNotes(target, removed);
