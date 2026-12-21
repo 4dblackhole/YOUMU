@@ -1,6 +1,7 @@
 #include "PlayRecordStore.h"
 #include "App/FileAccess.h"
 #include "RecordCondition.h"
+#include "RecordJudgements.h"
 #include "Mode/Replay/ReplayFormat.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Utf8/Utf8.h"
@@ -212,7 +213,7 @@ namespace
     }
     // Schemas 1..3 hold records judged by earlier rules; the user dropped them all (schema 1: no score,
     // schema 2/3: before BAD recovery). The file is deleted and a fresh one starts. Schema 4 is migrated instead.
-    constexpr int MaxStrokesColumnSchema = 4, ModeOptionsSchema = 5;
+    constexpr int MaxStrokesColumnSchema = 4, ModeOptionsSchema = 5, ReplaysSchema = 6;
     [[nodiscard]] bool IsOldSchema(int schema) noexcept
     {
         return schema > 0 && schema < MaxStrokesColumnSchema;
@@ -247,6 +248,13 @@ namespace
     constexpr const char *CreateReplaysTable =
         "CREATE TABLE IF NOT EXISTS Replays (PlayId INTEGER PRIMARY KEY REFERENCES Plays(Id) ON DELETE CASCADE, "
         "ChartHash TEXT NOT NULL, Data BLOB NOT NULL)";
+    // A play's judgement counts as its result named them (IPlayResult::JudgementCounts), one row each in the result's
+    // order, so a page of records shows them without reading the detail. Key/count rows like PlayModeOptions, because
+    // each mode names its own judgements and how many it has; a play whose counts could not be read has no rows. As
+    // with the option rows, Delete removes them itself.
+    constexpr const char *CreatePlayJudgementsTable =
+        "CREATE TABLE IF NOT EXISTS PlayJudgements (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
+        "Position INTEGER NOT NULL, Key TEXT NOT NULL, Count INTEGER NOT NULL, PRIMARY KEY(PlayId, Position))";
     constexpr const char *CreatePatternHistoryIndex =
         "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)";
     void SetSchema(sqlite3 *db, const int version, Failure &failure)
@@ -286,9 +294,11 @@ namespace
         if (SchemaOf(db, failure) != ModeOptionsSchema)
             return;
         Execute(db, CreateReplaysTable, failure);
-        SetSchema(db, PlayRecordStore::SchemaVersion, failure);
+        SetSchema(db, ReplaysSchema, failure);
         transaction.Commit();
     }
+    // Schema 6 -> 7 (below, after the row helpers it uses).
+    void AddJudgementsTable(sqlite3 *db, Failure &failure);
     void CreateSchema(sqlite3 *db, Failure &failure)
     {
         Transaction transaction(db, failure);
@@ -298,6 +308,7 @@ namespace
         Execute(db, CreatePlaysTable("IF NOT EXISTS Plays").c_str(), failure);
         Execute(db, CreatePlayModeOptionsTable, failure);
         Execute(db, CreateReplaysTable, failure);
+        Execute(db, CreatePlayJudgementsTable, failure);
         Execute(db, CreatePatternHistoryIndex, failure);
         SetSchema(db, PlayRecordStore::SchemaVersion, failure);
         transaction.Commit();
@@ -324,6 +335,11 @@ namespace
         if (schema == ModeOptionsSchema)
         {
             AddReplaysTable(db.get(), failure);
+            schema = SchemaOf(db.get(), failure);
+        }
+        if (schema == ReplaysSchema)
+        {
+            AddJudgementsTable(db.get(), failure);
             schema = SchemaOf(db.get(), failure);
         }
         if (schema != 0 && schema != PlayRecordStore::SchemaVersion)
@@ -385,6 +401,30 @@ namespace
             failure.Check(db, sqlite3_bind_blob64(s.get(), 3, replay.data.data(), replay.data.size(), SQLITE_STATIC));
         Step(db, s.get(), failure);
     }
+    // The counts of play `playId`, in order, through one statement.
+    void SaveJudgements(sqlite3 *db, const std::int64_t playId, const std::vector<RecordJudgement> &judgements,
+                        Failure &failure)
+    {
+        auto s = Prepare(db, "INSERT INTO PlayJudgements (PlayId, Position, Key, Count) VALUES (?, ?, ?, ?)", failure);
+        for (std::size_t position = 0; position < judgements.size(); ++position)
+        {
+            if (!failure.Failed())
+                failure.Check(db, sqlite3_reset(s.get()));
+            Integer(db, s.get(), 1, playId, failure);
+            Integer(db, s.get(), 2, static_cast<std::int64_t>(position), failure);
+            Text(db, s.get(), 3, judgements[position].key, failure);
+            Integer(db, s.get(), 4, static_cast<std::int64_t>(judgements[position].count), failure);
+            Step(db, s.get(), failure);
+        }
+    }
+    std::vector<RecordJudgement> ToRecordJudgements(const std::vector<JudgementCount> &counts)
+    {
+        std::vector<RecordJudgement> judgements;
+        judgements.reserve(counts.size());
+        for (const auto &count : counts)
+            judgements.push_back({std::string(count.key), count.count});
+        return judgements;
+    }
     std::string ReadText(sqlite3_stmt *s, int column)
     {
         const auto *text = sqlite3_column_text(s, column);
@@ -414,6 +454,58 @@ namespace
             failure.Check(db, status);
         return values;
     }
+    // Play `id`'s judgement counts in order through `statement` (SELECT Key, Count ... WHERE PlayId=? ORDER BY
+    // Position), which is reset and reused for each play of a page.
+    std::vector<RecordJudgement> ReadJudgements(sqlite3 *db, sqlite3_stmt *statement, const std::int64_t id,
+                                                Failure &failure)
+    {
+        std::vector<RecordJudgement> judgements;
+        if (failure.Failed() || !failure.Check(db, sqlite3_reset(statement)))
+            return judgements;
+        Integer(db, statement, 1, id, failure);
+        int status{};
+        while (!failure.Failed() && (status = sqlite3_step(statement)) == SQLITE_ROW)
+        {
+            const auto count = sqlite3_column_int64(statement, 1);
+            if (count < 0)
+                failure.Set("Invalid stored judgement count. Records were preserved.");
+            else
+                judgements.push_back({ReadText(statement, 0), static_cast<std::size_t>(count)});
+        }
+        if (!failure.Failed())
+            failure.Check(db, status);
+        return judgements;
+    }
+    // The record of the current row of a query over the Plays columns (defined with Query).
+    std::optional<PlayRecord> ReadRecord(sqlite3_stmt *s, Failure &failure);
+    // Schema 6 -> 7 in one transaction: PlayJudgements is added and each play's counts are read from its detail once
+    // (RecordJudgementCounts). A play whose detail is damaged, whose columns do not read or whose mode this build lacks
+    // keeps its row without counts.
+    void AddJudgementsTable(sqlite3 *db, Failure &failure)
+    {
+        Transaction transaction(db, failure);
+        // Another connection may have added it while this one waited for the write lock.
+        if (SchemaOf(db, failure) != ReplaysSchema)
+            return;
+        Execute(db, CreatePlayJudgementsTable, failure);
+        auto plays = Prepare(db, std::format("SELECT {} FROM Plays", PlaysColumns), failure);
+        int status{};
+        while (!failure.Failed() && (status = sqlite3_step(plays.get())) == SQLITE_ROW)
+        {
+            Failure row;
+            auto record = ReadRecord(plays.get(), row);
+            if (!record)
+                continue;
+            record->mode = ReadText(plays.get(), 3);
+            record->detail = ReadText(plays.get(), 27);
+            SaveJudgements(db, record->id, ToRecordJudgements(RecordJudgementCounts(*record)), failure);
+        }
+        if (!failure.Failed())
+            failure.Check(db, status);
+        plays.reset();
+        SetSchema(db, PlayRecordStore::SchemaVersion, failure);
+        transaction.Commit();
+    }
 } // namespace
 PlayRecord PlayRecord::From(const IPlayResult &result)
 {
@@ -435,8 +527,10 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
     r.judgeLevel = s.judgementLevel;
     r.options = s.playOptions;
     r.globalOffset = s.globalOffset;
-    // The result writes its own detail; the record's mode reads it back in LoadResult.
+    // The result writes its own detail; the record's mode reads it back in LoadResult. Its counts, named by the
+    // result, are kept apart for the record list.
     r.detail = result.SaveDetail();
+    r.judgements = ToRecordJudgements(result.JudgementCounts());
     // Without the chart file's hash nothing could tell later whether the replay still fits the chart.
     if (s.replay && s.chartHash)
         r.replay = RecordedReplay{*s.chartHash, EncodeReplay(*s.replay)};
@@ -471,7 +565,8 @@ std::optional<std::string> PlayRecordStore::Save(const PlayRecord &r) const
         return "A record requires a real pattern and mode.";
     const bool judgeOverrideMismatch = r.options.judgeLevel && *r.options.judgeLevel != r.judgeLevel;
     constexpr auto largest = static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max());
-    const bool countsFit = r.totalNotes <= largest && r.maximumCombo <= largest;
+    const bool judgementsFit = std::ranges::all_of(r.judgements, [](const auto &j) { return j.count <= largest; });
+    const bool countsFit = r.totalNotes <= largest && r.maximumCombo <= largest && judgementsFit;
     if (r.processedNotes > r.totalNotes || !countsFit || judgeOverrideMismatch)
         return "Inconsistent play record summary.";
     // The record's mode's options, a missing one at its default, so that every record of a mode answers queries on
@@ -534,6 +629,7 @@ std::optional<std::string> PlayRecordStore::Save(const PlayRecord &r) const
             Integer(d, option.get(), 3, value, failure);
             Step(d, option.get(), failure);
         }
+        SaveJudgements(d, playId, r.judgements, failure);
         if (r.replay)
             SaveReplay(d, playId, *r.replay, failure);
         // Finalized before COMMIT, so that no statement keeps the write open.
@@ -658,6 +754,7 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
     Integer(d, s.get(), index++, static_cast<std::int64_t>(limit), failure);
     Integer(d, s.get(), index, static_cast<std::int64_t>(offset), failure);
     auto options = Prepare(d, "SELECT Key, Value FROM PlayModeOptions WHERE PlayId=?", failure);
+    auto judgements = Prepare(d, "SELECT Key, Count FROM PlayJudgements WHERE PlayId=? ORDER BY Position", failure);
     std::vector<PlayRecord> records;
     int status{};
     while (!failure.Failed() && (status = sqlite3_step(s.get())) == SQLITE_ROW)
@@ -669,6 +766,7 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
         r->mode = mode;
         auto &o = r->options;
         o.modeOptions = ReadModeOptions(d, options.get(), r->id, failure);
+        r->judgements = ReadJudgements(d, judgements.get(), r->id, failure);
         // A record of the mode before it declared an option has none stored; it played at the default.
         FillModeOptionDefaults(o.modeOptions, definitions);
         if (!failure.Failed() && ModeOptionProblem(o.modeOptions, definitions))
@@ -699,6 +797,7 @@ std::variant<bool, std::string> PlayRecordStore::Delete(const std::int64_t id) c
         // keys on, so the schema's cascade is not relied on, and a later play could reuse the id.
         Transaction transaction(d, failure);
         static_cast<void>(DeleteRows(d, "DELETE FROM PlayModeOptions WHERE PlayId=?", id, failure));
+        static_cast<void>(DeleteRows(d, "DELETE FROM PlayJudgements WHERE PlayId=?", id, failure));
         static_cast<void>(DeleteRows(d, "DELETE FROM Replays WHERE PlayId=?", id, failure));
         deleted = DeleteRows(d, "DELETE FROM Plays WHERE Id=?", id, failure);
         transaction.Commit();
@@ -710,39 +809,20 @@ std::variant<bool, std::string> PlayRecordStore::Delete(const std::int64_t id) c
 
 std::variant<RecordDetail, std::string> PlayRecordStore::LoadDetail(std::int64_t id) const
 {
-    auto details = LoadDetails({&id, 1});
-    if (auto *problem = std::get_if<std::string>(&details))
-        return std::move(*problem);
-    return std::move(std::get<std::vector<RecordDetail>>(details).front());
-}
-
-std::variant<std::vector<RecordDetail>, std::string> PlayRecordStore::LoadDetails(
-    const std::span<const std::int64_t> ids) const
-{
     Failure failure;
     const auto exists = DatabaseExists(path_, failure);
     if (exists == false)
-        return std::vector<RecordDetail>(ids.size());
+        return RecordDetail{};
     auto db = Open(path_, failure);
     const auto d = db.get();
     auto s = Prepare(d, "SELECT Detail FROM Plays WHERE Id=?", failure);
-    std::vector<RecordDetail> details;
-    details.reserve(ids.size());
-    for (const auto id : ids)
-    {
-        if (!failure.Failed())
-            failure.Check(d, sqlite3_reset(s.get()));
-        Integer(d, s.get(), 1, id, failure);
-        const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());
-        if (!failure.Failed())
-            failure.Check(d, status);
-        if (failure.Failed())
-            break;
-        details.push_back({status == SQLITE_ROW ? ReadText(s.get(), 0) : std::string{}});
-    }
+    Integer(d, s.get(), 1, id, failure);
+    const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());
+    if (!failure.Failed())
+        failure.Check(d, status);
     if (auto problem = failure.Take())
         return std::move(*problem);
-    return details;
+    return RecordDetail{status == SQLITE_ROW ? ReadText(s.get(), 0) : std::string{}};
 }
 
 std::variant<std::optional<RecordedReplay>, std::string> PlayRecordStore::LoadReplay(const std::int64_t id) const
