@@ -1,5 +1,6 @@
 #include "GameFlow/GameplayReplay.h"
 #include "GameFlow/YOUMUSceneIds.h"
+#include "Records/LocalOffsetStore.h"
 #include "Contract/ContractFailure.h"
 #include "Utf8/Utf8.h"
 #include <algorithm>
@@ -24,8 +25,10 @@ namespace
 } // namespace
 
 GameplayReplay::GameplayReplay(GameplayLaunchStore &store, ChartLoadWorkers &workers, const TextCatalog &texts,
-                               std::optional<PlayRecord> record, std::optional<std::filesystem::path> effectPath)
-    : store_(store), workers_(workers), texts_(texts), record_(std::move(record)), effectPath_(std::move(effectPath))
+                               std::optional<PlayRecord> record, std::optional<std::filesystem::path> effectPath,
+                               std::filesystem::path localOffsets)
+    : store_(store), workers_(workers), texts_(texts), record_(std::move(record)), effectPath_(std::move(effectPath)),
+      localOffsets_(std::move(localOffsets))
 {
 }
 
@@ -67,6 +70,11 @@ IResultLaunch::Progress GameplayReplay::Advance(SceneManager &scenes, std::uniqu
         const auto key = std::ranges::find(ProblemKeys, *problem, &std::pair<ReplayProblem, const char *>::first);
         return {Progress::State::Failed, utf8::ToUtf8Lossy(texts_->Get(key->second))};
     }
+    // A replay lines its music up with the offsets of now (ReplayMusicLead), and its -/+ keys add to the saved local
+    // offset. That may have changed during the attempt, so it is read again, as for a retry.
+    auto played = store_.Snapshot();
+    played.localOffsetMs = LocalOffsetStore(localOffsets_).Get(played.patternPath);
+    store_.Set(std::move(played));
     store_.SetReplay({std::get<OpenedReplay>(std::move(*finished->replay)), "Replay.tag", std::move(result),
                       std::move(finished->record), true});
     if (!scenes.ChangeScene(RhythmTestSceneId))

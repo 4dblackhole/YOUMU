@@ -7,6 +7,7 @@
 #include "DrawPacketQueries.h"
 #include "EngineWindow.h"
 #include "GameFlow/GameplaySessionController.h"
+#include "GameFlow/ReplayLaunch.h"
 #include "GameFlow/Submodules/ReplayInputSource.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
@@ -1857,6 +1858,7 @@ namespace
                   "The replay of a real play must judge to exactly its record.");
             records.front().replay = *replay;
             CheckReplayOnTheClock(ctx, request, records.front(), *result);
+            CheckReplayOffsets(ctx, request, records.front(), *result);
             std::printf("Real replay: %zu steps, %zu bytes, score %u, %zu controls\n", summary.replay->log.Steps().size(),
                         replay->data.size(), summary.score, summary.controls.size());
         }
@@ -1882,7 +1884,7 @@ namespace
             controller.InitializeSession();
             const auto gauge = CreateSessionHpGauge(controller.Session());
             controller.SetHpGauges(std::array{std::ref(*gauge)});
-            controller.SetMusicLead(opened.script.localOffsetChange);
+            controller.SetMusicLead(ReplayMusicLead(request, opened.script));
             const InputState none;
             const auto frame = [&]
             { controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, none, ctx.audio, {}}); };
@@ -1956,6 +1958,111 @@ namespace
             Check(controller.TakeContinuingMusic().has_value() == completed,
                   "Only a completed play's music goes on after its replay.");
             Check(!controller.LocalOffsetChanged(), "A replay never changes the local offset.");
+            controller.Shutdown();
+        }
+        // The record's replay with the player's offsets of today, as the replay screen plays it (as osu! does): the music
+        // is lined up with them, not with the recorded ones (nor the local offset change the attempt made), so +30 ms
+        // global or local puts the hit sounds 30 ms later against the music. A play made with +30 ms for the audio's input
+        // lag and watched at 0 (the global offset taken back by 30) gets its hits back on the beat, not 30 ms late. The
+        // steps keep their recorded times: every run ends with exactly the record's judgements, combo, accuracy and score.
+        void CheckReplayOffsets(const UpdateContext &ctx, const GameplayLaunchRequest &recordedRequest,
+                                const PlayRecord &record, const IPlayResult &recorded)
+        {
+            Check(record.globalOffset == recordedRequest.CompiledOffset(), "The record keeps the offset it compiled.");
+            auto later = recordedRequest;
+            later.globalOffsetMs += 30;
+            CheckReplayOffset(ctx, later, record, recorded, RhythmDuration{30'000}, false);
+            later = recordedRequest;
+            later.localOffsetMs += 30;
+            CheckReplayOffset(ctx, later, record, recorded, RhythmDuration{30'000}, true);
+            later = recordedRequest;
+            later.globalOffsetMs -= 30;
+            CheckReplayOffset(ctx, later, record, recorded, RhythmDuration{-30'000}, false);
+            CheckReplayOffset(ctx, recordedRequest, record, recorded, RhythmDuration{}, false);
+        }
+        // One run of CheckReplayOffsets with the offsets of now, whose music must lead chart time by lead. With keys,
+        // the local offset keys are passed on the way the replay screen does: before the first note they move the offset
+        // of now by a play's steps, and the music and the chart clock with it. A short stress presses them 200 more times.
+        void CheckReplayOffset(const UpdateContext &ctx, const GameplayLaunchRequest &now, const PlayRecord &record,
+                               const IPlayResult &recorded, const RhythmDuration lead, const bool keys)
+        {
+            auto opened = OpenRecordReplay(record, std::nullopt, {});
+            Check(opened && std::holds_alternative<OpenedReplay>(*opened), "The record's replay must open.");
+            auto replay = std::get<OpenedReplay>(std::move(*opened));
+            const auto start = replay.script.start, end = replay.script.end;
+            const auto musicLead = ReplayMusicLead(now, replay.script);
+            GameplaySessionController controller(
+                now, playback_, skins_, workers_, false, std::move(replay.session),
+                std::make_unique<ReplayInputSource>(ReplayPlayback(std::move(replay.script.steps)),
+                                                    PlayEnd{end, replay.script.endReason}));
+            controller.InitializeSession();
+            const auto gauge = CreateSessionHpGauge(controller.Session());
+            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            controller.SetMusicLead(musicLead);
+            Check(controller.MusicLead() == lead, "The replay's music is lined up with the offsets of now.");
+            InputState input;
+            const auto ticks = [&] { return ctx.audio.CaptureClockSnapshot().performanceCounterTicks; };
+            // One press of key with modifier held (0 for none), passed on the way the replay screen does.
+            const auto press = [&](const std::uint16_t modifier, const std::uint16_t key)
+            {
+                InputStateTestAccess::Begin(input);
+                if (modifier != 0)
+                    InputStateTestAccess::Press(input, modifier, ticks());
+                InputStateTestAccess::Press(input, key, ticks());
+                InputStateTestAccess::Release(input, key, ticks());
+                controller.ProcessLocalOffsetKeys(input);
+                if (modifier != 0)
+                    InputStateTestAccess::Release(input, modifier, ticks());
+            };
+            const auto base = controller.LocalOffsetMs();
+            Check(base == now.localOffsetMs, "A replay's local offset starts from the one of now.");
+            const auto moved = keys ? 24 : 0;
+            controller.Start(*services_, start);
+            if (keys)
+            {
+                press(0, VK_OEM_PLUS);
+                Check(controller.LocalOffsetMs() == base + 5, "+ moves a replay's local offset by 5 ms while it loads.");
+            }
+            WaitForGameplay(controller, ctx);
+            if (keys)
+            {
+                Check(controller.CanAdjustLocalOffset(), "The replay runs before its first note.");
+                const auto before = controller.Time();
+                press(VK_LSHIFT, VK_ADD);
+                Check(controller.LocalOffsetMs() == base + 25 && controller.Time() == before - RhythmDuration{20'000},
+                      "Shift with the numeric pad's + moves it by 20 ms, and the chart clock back by as much.");
+                press(VK_RCONTROL, VK_OEM_MINUS);
+                Check(controller.LocalOffsetMs() == base + 24, "Ctrl with - moves it back by 1 ms.");
+                const auto revision = controller.LocalOffsetRevision();
+                for (int i = 0; i < 200; ++i)
+                    press(0, i % 2 == 0 ? VK_SUBTRACT : VK_OEM_PLUS);
+                Check(controller.LocalOffsetMs() == base + 24 && controller.LocalOffsetRevision() == revision + 200,
+                      "Every one of 200 more presses moves it.");
+            }
+            Check(controller.MusicLead() == lead + GameplaySessionController::LocalOffsetOf(moved),
+                  "Each local offset change moves the music further.");
+            const InputState none;
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{15};
+            while (!controller.ShouldShowResult())
+            {
+                Check(std::chrono::steady_clock::now() < deadline, "A replay with other offsets stalled.");
+                controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, none, ctx.audio, {}});
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+            Check(controller.LocalOffsetMs() == base + moved, "After the first note the offset stays as it was left.");
+            const auto again = controller.TakeResult();
+            Check(again != nullptr, "A replay with other offsets ends with a result.");
+            const auto &got = again->Summary(), &want = recorded.Summary();
+            Check(got.endReason == want.endReason && got.maximumCombo == want.maximumCombo,
+                  "Other offsets end the replay the way the attempt did, with its maximum combo.");
+            if (want.endReason == PlayEndReason::Completed)
+            {
+                const auto counts = again->JudgementCounts(), wanted = recorded.JudgementCounts();
+                const bool sameCounts = std::ranges::equal(counts, wanted, [](const auto &a, const auto &b)
+                                                           { return a.key == b.key && a.count == b.count; });
+                Check(sameCounts && got.processedNotes == want.processedNotes, "It judges every note as recorded.");
+                Check(got.accuracy == want.accuracy && got.score == want.score, "Its accuracy and score are the record's.");
+            }
             controller.Shutdown();
         }
         // A chart whose only note is at position; started at -2 s and running.

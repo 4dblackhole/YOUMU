@@ -17,9 +17,11 @@ class GameplayReplay final : public IResultLaunch
 {
   public:
     // store, workers, texts: the game client's, which outlive every Scene. record: the one the result was opened from;
-    // a play's result has its replay itself. effectPath: the played chart's effect file.
+    // a play's result has its replay itself. effectPath: the played chart's effect file. localOffsets: the local offset
+    // file (GameDataPaths.h).
     GameplayReplay(GameplayLaunchStore &store, ChartLoadWorkers &workers, const TextCatalog &texts,
-                   std::optional<PlayRecord> record, std::optional<std::filesystem::path> effectPath);
+                   std::optional<PlayRecord> record, std::optional<std::filesystem::path> effectPath,
+                   std::filesystem::path localOffsets);
 
     // Whether there is a replay to play; it may still not fit the chart any more. An auto play's result has none.
     [[nodiscard]] static bool HasReplay(const IPlayResult &result, const std::optional<PlayRecord> &record) noexcept;
@@ -41,5 +43,6 @@ class GameplayReplay final : public IResultLaunch
     PhantomCore::Borrowed<const TextCatalog> texts_;
     std::optional<PlayRecord> record_; // With the worker while it opens the replay.
     std::optional<std::filesystem::path> effectPath_;
+    std::filesystem::path localOffsets_;
     ChartLoadJob<Finished> job_;
 };

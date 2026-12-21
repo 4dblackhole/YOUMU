@@ -501,8 +501,10 @@
 - **AUTO-01.6** 기록·리플레이·클리어·최고 점수를 저장하지 않는다.
 - **AUTO-01.7** 결과의 Retry는 같은 옵션의 오토플레이다. 그래서 Replay 버튼은 끈다.
 - **AUTO-01.8** 스스로 칠 수 없는 모드에서는 `Auto`가 꺼진 채이고 평소 플레이를 한다.
-- **AUTO-01.9** (구현 선택) 재생 중에는 개별 오프셋 조절 키를 받지 않는다.
+- **AUTO-01.9** 재생 중에도 개별 오프셋 -/+ 키를 받는다.
 - **AUTO-01.10** 에디터 Preview의 자동 연주는 그대로 둔다.
+- **AUTO-01.11** 리플레이는 지금의 글로벌·개별 오프셋으로 음악을 맞추고, 기록된 오프셋은 기록에만 둔다. osu!와 같다.
+  판정은 기록된 차트 시각 그대로이고, 히트사운드·노트가 지금 오프셋에 맞춰 음악 위에 놓인다.
 
 상세: [AutoPlay](../Features/Gameplay/AutoPlay.md). 검증: AutoPlayTests, ReplaySceneTests, ResultPresentationTests,
 MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGameplayTests.
