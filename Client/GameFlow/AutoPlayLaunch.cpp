@@ -18,8 +18,7 @@ std::optional<ReplayLaunch> OpenAutoPlay(const IPlayGameMode &mode, PlaySession 
     // The keys on screen are the ones the play presses: the mode's own, not the player's.
     if (!summary.replay || !UseReplayKeys(*playing, *summary.replay))
         return std::nullopt;
-    ReplayLaunch launch{{MakeReplayScript(summary, std::move(run->steps), summary.replay->localOffsetChange),
-                         std::move(playing)},
+    ReplayLaunch launch{{MakeReplayScript(summary, std::move(run->steps)), std::move(playing)},
                         "Replay.autoPlay",
                         nullptr,
                         std::nullopt,

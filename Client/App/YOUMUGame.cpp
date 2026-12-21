@@ -118,7 +118,8 @@ namespace
         const bool launchable = display.canRetry && taken.result != nullptr;
         if (launchable && GameplayReplay::HasReplay(*taken.result, taken.record))
             replay = std::make_unique<GameplayReplay>(sources.launchStore, sources.chartLoads, sources.texts,
-                                                      std::move(taken.record), launch.effectPath);
+                                                      std::move(taken.record), launch.effectPath,
+                                                      LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
         if (display.canRetry)
             retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
                                                     LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
