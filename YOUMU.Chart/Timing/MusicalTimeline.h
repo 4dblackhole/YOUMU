@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -53,6 +54,10 @@ class MusicalTimeline final
         const PatternDocument &pattern) const;
     [[nodiscard]] std::vector<CompiledEffectCommand> CompileEffects(
         const EffectDocument &effects) const;
+    // The same, from begins the caller compiled already: begins[i] is effects.commands[i].position compiled on this
+    // timeline for an active command (an inactive one's entry is not read).
+    [[nodiscard]] std::vector<CompiledEffectCommand> CompileEffects(
+        const EffectDocument &effects, std::span<const RhythmTime> begins) const;
     // Scheduled ticks include an active end position only when it lies on the begin-anchored grid.
     [[nodiscard]] std::vector<RhythmTime> CompileSubdivisions(MusicalPosition begin, MusicalPosition end,
                                                                       std::size_t divisionsPerWholeNote) const;
