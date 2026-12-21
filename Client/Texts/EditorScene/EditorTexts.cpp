@@ -39,7 +39,7 @@ EditorTextSet Editor(const TextCatalog &texts)
              texts.Get("Editor.effectTypes.2"), texts.Get("Editor.effectTypes.3"),
              texts.Get("Editor.effectTypes.4"), texts.Get("Editor.effectTypes.5"),
              texts.Get("Editor.effectTypes.6"), texts.Get("Editor.effectTypes.7"),
-             texts.Get("Editor.effectTypes.8")},
+             texts.Get("Editor.effectTypes.8"), texts.Get("Editor.effectTypes.9")},
             texts.Get("Editor.startBeat"),
             texts.Get("Editor.endMeasureOptional"),
             texts.Get("Editor.endBeatOptional"),

@@ -117,7 +117,7 @@ out << p.measure + 1 << ", " << Fraction(p.fraction);
 }
 std::string_view EffectSection(EffectCommandType type)
 {
-    if (type == EffectCommandType::ScrollSpeed || type == EffectCommandType::NoteSpeed) return "Speed";
+    if (IsSpeedEffect(type)) return "Speed";
     if (type == EffectCommandType::SyncopationZone || type == EffectCommandType::Highlight || type == EffectCommandType::MeasureLineVisible) return "Zone";
     return "Sounds";
 }

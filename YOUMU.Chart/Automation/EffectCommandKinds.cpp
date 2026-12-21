@@ -18,12 +18,20 @@ namespace
         return target == "Music" || IsHitSoundBus(target) || target == "UI";
     }
 
-    // #ScrollSpeed Whole or Separate; the speed multiplies scrolling, so it must stay positive.
-    class ScrollSpeedKind final : public IEffectCommandKind
+    // #ScrollSpeed, #NoteSpeed and #OverallSpeed name no target; the speed multiplies scrolling, so it must stay
+    // positive.
+    class SpeedKind final : public IEffectCommandKind
     {
       public:
-        explicit constexpr ScrollSpeedKind(std::string_view target) noexcept : target_(target)
+        explicit constexpr SpeedKind(std::string_view name) noexcept : name_(name)
         {
+        }
+        [[nodiscard]] std::optional<EditError> AcceptParsedTarget(EffectCommand &,
+                                                                  const std::string_view target) const override
+        {
+            if (!target.empty())
+                return EditError{"Speed effects take no target."};
+            return std::nullopt;
         }
         [[nodiscard]] std::optional<EditError> CheckValue(double value) const override
         {
@@ -33,11 +41,11 @@ namespace
         }
         void WriteCommand(std::ostream &out, const EffectCommand &) const override
         {
-            out << "ScrollSpeed " << target_;
+            out << name_;
         }
 
       private:
-        std::string_view target_;
+        std::string_view name_;
     };
 
     // #Volume acts on the hit-sound buses only and cannot go below silence.
@@ -164,8 +172,8 @@ namespace
         }
     };
 
-    const ScrollSpeedKind scrollSpeed{"Whole"};
-    const ScrollSpeedKind noteSpeed{"Separate"};
+    const SpeedKind scrollSpeed{"ScrollSpeed"};
+    const SpeedKind noteSpeed{"NoteSpeed"};
     const VolumeKind busVolume{};
     const AudioBusKind reverbSend{"ReverbSend"};
     const AudioBusKind lowPassCutoff{"LowPassCutoff"};
@@ -174,11 +182,12 @@ namespace
     const CustomKind custom{};
     const MeasureLineKind measureLineVisible{};
     const ZoneStateKind highlight{"Highlight", false};
+    const SpeedKind overallSpeed{"OverallSpeed"};
 
     // Indexed by EffectCommandType; the asserts keep the order tied to the enum.
-    const std::array<const IEffectCommandKind *, 10> kinds{
-        &scrollSpeed,    &noteSpeed,       &busVolume, &reverbSend,         &lowPassCutoff,
-        &highPassCutoff, &syncopationZone, &custom,    &measureLineVisible, &highlight};
+    const std::array<const IEffectCommandKind *, 11> kinds{
+        &scrollSpeed,    &noteSpeed,       &busVolume, &reverbSend,         &lowPassCutoff, &highPassCutoff,
+        &syncopationZone, &custom,         &measureLineVisible, &highlight, &overallSpeed};
     static_assert(static_cast<std::size_t>(EffectCommandType::ScrollSpeed) == 0);
     static_assert(static_cast<std::size_t>(EffectCommandType::NoteSpeed) == 1);
     static_assert(static_cast<std::size_t>(EffectCommandType::BusVolume) == 2);
@@ -189,6 +198,7 @@ namespace
     static_assert(static_cast<std::size_t>(EffectCommandType::Custom) == 7);
     static_assert(static_cast<std::size_t>(EffectCommandType::MeasureLineVisible) == 8);
     static_assert(static_cast<std::size_t>(EffectCommandType::Highlight) == 9);
+    static_assert(static_cast<std::size_t>(EffectCommandType::OverallSpeed) == 10);
 } // namespace
 
 const IEffectCommandKind &EffectCommandKindFor(EffectCommandType type) noexcept
@@ -202,7 +212,8 @@ EffectKind MakeEffectKind(const EffectCommandType type)
     // In EffectCommandType's order; a tag outside the enum is Custom.
     static const std::array<EffectKind, std::variant_size_v<EffectKind>> made{
         ScrollSpeedEffect{},    NoteSpeedEffect{},       BusVolumeEffect{}, ReverbSendEffect{},        LowPassCutoffEffect{},
-        HighPassCutoffEffect{}, SyncopationZoneEffect{}, CustomEffect{},    MeasureLineVisibleEffect{}, HighlightEffect{}};
+        HighPassCutoffEffect{}, SyncopationZoneEffect{}, CustomEffect{},    MeasureLineVisibleEffect{}, HighlightEffect{},
+        OverallSpeedEffect{}};
     static_assert(std::variant_size_v<EffectKind> == std::tuple_size_v<decltype(kinds)>);
     const auto index = static_cast<std::size_t>(type);
     return index < made.size() ? made[index] : EffectKind{CustomEffect{}};
@@ -232,9 +243,5 @@ void SetEffectBus(EffectKind &kind, const std::string_view bus)
 
 std::string_view EffectTarget(const EffectCommand &command) noexcept
 {
-    if (std::holds_alternative<ScrollSpeedEffect>(command.kind))
-        return "Whole";
-    if (std::holds_alternative<NoteSpeedEffect>(command.kind))
-        return "Separate";
     return EffectBus(command.kind).value_or(std::string_view{});
 }

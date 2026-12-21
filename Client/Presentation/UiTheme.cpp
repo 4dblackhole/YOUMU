@@ -231,8 +231,6 @@ namespace
     constexpr Color ZoneOff = ui_colors::Rgb(0x0F2A47, .16F);
     constexpr std::uint16_t ViewTabWeight = 800, BeatCaptionWeight = 700, ComposeNumberWeight = 800, ToggleWeight = 700;
     constexpr std::uint16_t HeadCaptionWeight = 700, PanelCaptionWeight = 600, HeadLineWeight = 600;
-    // A bundle row's kept line shows at this share.
-    constexpr float HeadLineOffOpacity = .5F;
     // A filter row's switch: the track first, its caption after it.
     constexpr float RowSwitchWidth = 40, RowSwitchHeight = 24, RowSwitchCaptionSize = 13;
     constexpr std::uint16_t RowSwitchCaptionWeight = 600;
@@ -419,10 +417,8 @@ namespace
 
         looks.zoneColors = {SyncopationColor, HighlightColor, theme::Brand};
         looks.zoneOff = ZoneOff;
-        looks.bundleOff = ui_colors::Rgb(0x7C8DA6, .2F);
         looks.bundleTarget = ui_colors::Faded(theme::Sun, .14F);
         looks.headLine = Text(fonts, HeadCaptionSize, HeadLineWeight, theme::InkSoft);
-        looks.headLineOff = Text(fonts, HeadCaptionSize, HeadLineWeight, ui_colors::Faded(theme::InkSoft, HeadLineOffOpacity));
         looks.headGrip = ui_colors::Rgb(0x7C8DA6);
         looks.headGhost = ui_colors::Faded(ui_colors::White, .8F);
         looks.headGhostEdge = theme::Brand;
@@ -449,6 +445,7 @@ namespace
                        ui_colors::Rgb(0xB7790B),
                        theme::Brand,
                        ui_colors::Rgb(0xB7790B),
+                       ui_colors::Rgb(0x2F8F5B),
                        ui_colors::Rgb(0xE0353F),
                        ui_colors::Rgb(0x2380DA),
                        {ui_colors::Rgb(0x2A93E8), ui_colors::Rgb(0xE39A1E), ui_colors::Rgb(0x7C8DA6)},

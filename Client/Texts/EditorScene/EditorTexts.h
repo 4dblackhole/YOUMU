@@ -44,7 +44,7 @@ struct EditorTextSet
 
     std::wstring_view effectsTitle;
     std::wstring_view effectsColumns;
-    std::array<std::wstring_view, 9> effectTypes;
+    std::array<std::wstring_view, 10> effectTypes;
     std::wstring_view startBeat;
     std::wstring_view endMeasureOptional;
     std::wstring_view endBeatOptional;

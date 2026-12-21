@@ -191,8 +191,20 @@
   이유: 폴더 이름은 뜻을 해석하지 않는 관례이고(`FMT-01.10`) 기존 폴더 이름은 바꾸지 않으며(`FMT-01.11`),
   기록·개별 오프셋이 YMP 경로로 이어져 이름이 바뀌면 끊긴다([PLAN-01](#plan-01-제안과-미구현-범위)).
 
+**속도 효과**
+
+- **FMT-01.20** YME의 속도 효과는 셋이다. BMS식 `#ScrollSpeed`(레인 전체 속도), 태고식 `#NoteSpeed`(노트마다 고정되는 속도),
+  펌프잇업(PIU)식 `#OverallSpeed`(지금 시각의 값으로 화면의 모든 노트 간격을 함께 바꿈). 셋 모두 순간 변경과
+  영역(From·To·Curve 보간) 변경을 한다. 화면 이름은 Scroll·Note·Overall이다. 동작: [YME 속도](../Formats/Yme.md#속도).
+- **FMT-01.21** 옛 이름 `#ScrollSpeed Whole`·`#ScrollSpeed Separate`는 읽지 않는다. 대상을 붙인 속도 명령은 그 줄이 오류다
+  (`ID-01.5`: 호환 별칭을 만들지 않는다).
+- **FMT-01.22** (가정: 추천값에 사용자 이의 없음) `#OverallSpeed`는 0보다 큰 배율이고 기본 1이다. 플레이 옵션 Overall Speed(x·BPM)에
+  곱한다. NSV는 속도 효과 셋을 모두 무시한다. 판정·기록에는 영향이 없다. 위치는 로드 때 정수 µs로 컴파일하고 프레임마다 지금
+  시각의 값만 읽는다(적분하지 않음). 노트를 미리 준비하는 범위는 채보의 가장 작은 `#OverallSpeed`로 잡는다.
+
 상세: [채보 형식](../Formats/README.md), [Timing](../Formats/Timing.md), [ResourceLoading](../Features/ResourceLoading.md),
-[Assets](../Features/Assets.md). 검증: ChartParserTests, YmeEffectsTests, ChartReviewRegressionTests, SongCatalogTests.
+[Assets](../Features/Assets.md). 검증: ChartParserTests, YmeEffectsTests(TestOverallSpeed), ChartReviewRegressionTests,
+SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 
 ### LOAD-01 로딩과 캐시
 
@@ -474,7 +486,7 @@
 
 | ID | 옵션 | 의미 |
 | --- | --- | --- |
-| PLAY-01.1 | Overall Speed | 배율 또는 BPM. NSV(ignore scroll effects)는 스크롤 자동화만 무시하고 음악·판정 시각은 그대로 |
+| PLAY-01.1 | Overall Speed | 배율 또는 BPM. NSV(ignore scroll effects)는 YME 속도 효과 셋만 무시하고 음악·판정 시각은 그대로 |
 | PLAY-01.2 | Metronome | 컴파일한 4분음표 박과 마디 강조 |
 | PLAY-01.3 | Mirror | 작은 동/캇, 큰 동/큰 캇, 동/캇 Buzz를 반전. 보라·롤·풍선·뎅뎅은 그대로 |
 | PLAY-01.4 | Random | 그룹 안의 **재배치 시도 확률**. 100%도 반드시 다른 색은 아님. 같은 uint64 시드는 같은 결과. 롱노트는 한 번만 추첨 |
@@ -640,7 +652,7 @@ ReplaySceneTests.
 - **EDIT-01.5** 실패한 배치·수정·저장은 원본·ID·dirty·Undo/Redo를 보존한다. 저장 전에 YMP·YME·tmp·bak 경로의
   정규화·대소문자·hardlink 별칭을 검사한다.
 - **EDIT-01.6** 빈 모드나 미지원 모드를 Taiko로 대신 열지 않는다.
-- **EDIT-01.7** (구현 선택) 실시간 뷰는 Base BPM과 시간축 줌으로 환산한 등속 시간축이다. YME의 Whole·Separate 속도 효과를 적용하지 않는다
+- **EDIT-01.7** (구현 선택) 실시간 뷰는 Base BPM과 시간축 줌으로 환산한 등속 시간축이다. YME 속도 효과(Scroll·Note·Overall)를 적용하지 않는다
   (같은 시간 차이는 BPM이 변해도 같은 거리). 원본 효과는 보존하고 플레이에서 적용한다.
 - **EDIT-01.8** (구현 선택) 실시간 뷰에서 선택 도구로 빈 레인을 클릭하면 선택만 해제한다. 악보 뷰의 빈 그리드 클릭은 그 시각으로 이동한다.
 - **EDIT-01.9** Test 플레이 화면과 직접 치는 테스트 플레이는 없다. 플레이 모습은 Compose의 보기 탭 `Preview`(읽기 전용)로 본다.
@@ -676,7 +688,7 @@ ReplaySceneTests.
 - **EDIT-01.23** 효과 영역은 항목 6개(Timing, Speed, Volume, Audio FX, Hit sounds, Zones) 사이에만 가로줄로 나눈다. 줄은 줄 머리부터
   그래프 끝까지이고 행 순서를 바꾸면 따라간다. 색과 두께는 테마 한 곳이다.
 - **EDIT-01.24** 효과 행 머리에서 현재 위치(커서, 재생 중이면 흐르는 시각)에 어떤 효과가 적용되어 있는지 확인할 수 있다. 10줄 모두
-  그 시각의 값을 보인다(효과가 없는 Overall은 `—`).
+  그 시각의 값을 보인다.
 - **EDIT-01.25** Metadata 탭 맨 왼쪽의 Song 칸에서 그 곡의 YMM(곡명·로마자 곡명·아티스트·로마자 아티스트·태그·음원)을 고친다.
   값 하나를 고치는 것이 편집 한 번(Undo 한 번)이고, Save가 YMP·YME와 함께 YMM을 쓴다. 셋 중 하나라도 쓰지 못하면 아무것도
   바꾸지 않는다. YMM은 곡의 모든 난이도가 함께 쓰므로 한 난이도에서 고치면 모두 바뀐다. 이유: 곡 정보를 에디터에서 고친다.

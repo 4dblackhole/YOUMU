@@ -1793,8 +1793,8 @@ namespace
     // Writing the form at a place takes the place of the same effect there, also of one a file made, and of no other.
     void TestFormReplacesTheSameEffect()
     {
-        const auto parsed = ChartParser{}.ParseEffect("[Speed]\n1,0/1,#ScrollSpeed Whole,Value=1\n"
-                                                      "1,0/1,#ScrollSpeed Separate,Value=1\n"
+        const auto parsed = ChartParser{}.ParseEffect("[Speed]\n1,0/1,#ScrollSpeed,Value=1\n"
+                                                      "1,0/1,#NoteSpeed,Value=1\n"
                                                       "[Sounds]\n1,0/1,#Volume HitSound,Value=1\n"
                                                       "1,0/1,#Volume TickSound,Value=1\n"
                                                       "1,0/1,#LowPassCutoff HitSound,Value=1000\n",
@@ -2425,6 +2425,23 @@ Singular: 1/(u-0.1)^2
               "Invalid effect draft must leave the document unchanged.");
         Accept(state.RemoveEffect(0));
         Check(state.Document().Effects().commands.empty(), "Effect row deletion failed.");
+        // Note and Overall speeds take an Area like Scroll (FMT-01.20).
+        for (const auto type : {EffectCommandType::NoteSpeed, EffectCommandType::OverallSpeed})
+        {
+            state.EditEffectForm([&](auto &draft) {
+                draft.selection = type;
+                draft.beginValue = "2";
+                draft.endMeasure = "2";
+                draft.endFraction = "0/4";
+                draft.endValue = "0.5";
+                draft.curve = AutomationCurve::Linear;
+            });
+            Accept(state.ApplyEffect());
+            const auto &made = state.Document().Effects().commands.front();
+            Check(made.Type() == type && made.endPosition.has_value() && made.endValue == .5,
+                  "Note and Overall speeds take an Area in the editor.");
+            Accept(state.RemoveEffect(0));
+        }
         state.EditTimingForm([&](auto &draft) { draft.bpm = "180"; });
         Accept(state.ApplyBpm());
         Check(state.Document().Pattern().timing.front().value == 180, "Timing command failed.");
@@ -2534,8 +2551,8 @@ Singular: 1/(u-0.1)^2
         const auto parsed = ChartParser{}.ParseEffect(R"([Interpolation]
 Dip: 1-3*u*(1-u)
 [Speed]
-1,0/1,Area,9,0/1,#ScrollSpeed Whole,From=1,To=2,Curve=Linear
-1,0/1,Area,9,0/1,#ScrollSpeed Separate,From=1,To=1,Curve=Dip
+1,0/1,Area,9,0/1,#ScrollSpeed,From=1,To=2,Curve=Linear
+1,0/1,Area,9,0/1,#NoteSpeed,From=1,To=1,Curve=Dip
 )");
         Check(parsed.Succeeded(), "Realtime scroll-effect regression fixture must parse.");
         const BuiltInAssets assets = InstallTestAssets();

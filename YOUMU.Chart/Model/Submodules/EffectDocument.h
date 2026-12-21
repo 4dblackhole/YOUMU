@@ -20,7 +20,15 @@ enum class EffectCommandType : std::uint8_t
     Custom,
     MeasureLineVisible,
     Highlight,
+    OverallSpeed,
 };
+
+// The three speed effects, the ones NSV (ignore scroll effects) leaves out.
+[[nodiscard]] constexpr bool IsSpeedEffect(const EffectCommandType type) noexcept
+{
+    const bool lane = type == EffectCommandType::ScrollSpeed || type == EffectCommandType::NoteSpeed;
+    return lane || type == EffectCommandType::OverallSpeed;
+}
 
 enum class AutomationCurve : std::uint8_t
 {
@@ -42,6 +50,8 @@ struct NamedCurve
 using CommandCurve = std::variant<AutomationCurve, NamedCurve>;
 
 // What a command does and the data only that kind has. The order is EffectCommandType's.
+// #ScrollSpeed: the whole lane's speed (BMS); #NoteSpeed: each note's own speed (Taiko); #OverallSpeed: the spacing of
+// every note on screen at once (Pump It Up).
 struct ScrollSpeedEffect
 {
 };
@@ -78,9 +88,13 @@ struct MeasureLineVisibleEffect
 struct HighlightEffect
 {
 };
+struct OverallSpeedEffect
+{
+};
 using EffectKind =
     std::variant<ScrollSpeedEffect, NoteSpeedEffect, BusVolumeEffect, ReverbSendEffect, LowPassCutoffEffect,
-                 HighPassCutoffEffect, SyncopationZoneEffect, CustomEffect, MeasureLineVisibleEffect, HighlightEffect>;
+                 HighPassCutoffEffect, SyncopationZoneEffect, CustomEffect, MeasureLineVisibleEffect, HighlightEffect,
+                 OverallSpeedEffect>;
 
 struct EffectCommand
 {
@@ -105,7 +119,7 @@ struct EffectCommand
 [[nodiscard]] std::optional<std::string_view> EffectBus(const EffectKind &kind) noexcept;
 // Gives a kind with a bus that bus; another kind stays as it is.
 void SetEffectBus(EffectKind &kind, std::string_view bus);
-// What a command acts on: Whole or Separate for the scroll speeds, the bus for a kind with one, otherwise nothing.
+// What a command acts on: the bus for a kind with one, otherwise nothing.
 [[nodiscard]] std::string_view EffectTarget(const EffectCommand &command) noexcept;
 
 // YME uses one-based measure numbers on disk; positions remain zero-based.

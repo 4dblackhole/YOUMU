@@ -114,6 +114,7 @@ NoteView·NoteVisibility·HighlightView·InputView·StatisticsView·GameplaySupp
 | 노트·타이밍·효과 편집·Undo/Redo·저장 | TaikoEditorNoteInspector(초안·Apply), TaikoEditorNotePanel(칸), EditorForms, `Chart/Editing/ChartEditor`, `Chart/Utility/IntervalIndex` | ChartEditorTests, ChartReviewRegressionTests, EditorModeTests, EditorEditStressTests, PerformanceRegressionTests |
 | 파형·FFT·배속·offset·메트로놈 | EditorAnalysisController, EditorSpectrumCache, `Tabs/EditorAudioTab`(도구 줄 `Tabs/EditorAudioControls`, `Tabs/EditorFormTab`), EditorPlayback, EditorMetronome, `YOUMU.Editor/Audio` | EditorAudioAnalysisTests, EditorAudioAnalysisIntegrationTests, EditorAudioViewTests, EditorMetronomeTests, EditorPlaybackTests |
 | YMM/YMP/YME 문법·효과·타이밍 | `Chart/Parsing`, `Chart/Model`, `Chart/Timing`, `Chart/Automation` | ChartParserTests, YmeEffectsTests, ChartEditorTests |
+| 속도 효과(Scroll·Note·Overall) | `Chart/Automation`(EffectCommandKinds·ScrollAutomation), `PlaySession`(MinimumOverallSpeed·OverallSpeedAt), GameplayNoteView·GameplayNoteVisibility, 에디터 ScrollSpeedChannel | TestOverallSpeed, YmeEffectsTests, PlayOptionsTests, RunGameplayJudgementTests(TestOverallSpeedSpacing·Stress), RunEditorPresentationTests(TestBundleRows), 변환기 테스트 |
 
 ## 소유권 경계
 

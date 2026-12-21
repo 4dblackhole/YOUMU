@@ -10,6 +10,7 @@
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
 #include "TestSupport.h"
+#include <format>
 #include <limits>
 
 namespace tests
@@ -37,9 +38,9 @@ namespace tests
         pattern.notes = {{{4, {}}, 1}};
         pattern.timing = {{{0, {1, 2}}, TimingDirectiveType::DelayMilliseconds, 500}};
         const auto effects = ParseRegressionEffects(R"([Speed]
-1,0/1,#ScrollSpeed Whole,Value=2
-1,0/1,Area,3,0/1,#ScrollSpeed Separate,From=1,To=0.25,Curve=Linear
-5,0/1,#ScrollSpeed Separate,Value=1
+1,0/1,#ScrollSpeed,Value=2
+1,0/1,Area,3,0/1,#NoteSpeed,From=1,To=0.25,Curve=Linear
+5,0/1,#NoteSpeed,Value=1
 )");
         auto loaded = TaikoMode{}.CreateSession(pattern, effects);
         Require(loaded.Succeeded(), "Measure-line scroll fixture must load.");
@@ -57,7 +58,7 @@ namespace tests
         // (EffectParser), and the session build refuses a curve that is not positive and finite at a bar
         // (ScrollSpeedAt, TestNoteSpeedFaultDiagnostic). One that reaches the session anyway is a caller's bug and ends
         // the process.
-        const auto nanSpeed = ChartParser{}.ParseEffect("[Speed]\n1,0/1,#ScrollSpeed Separate,Value=nan\n", "nan.yme");
+        const auto nanSpeed = ChartParser{}.ParseEffect("[Speed]\n1,0/1,#NoteSpeed,Value=nan\n", "nan.yme");
         Require(!nanSpeed.Succeeded() && !nanSpeed.diagnostics.empty() &&
                     nanSpeed.diagnostics.front().message.find("Effect value must be finite.") != std::string::npos,
                 "A YME scroll speed that is not a number must be refused when the file loads.");
@@ -66,13 +67,13 @@ namespace tests
 
         pattern.timing = {{{1, {1, 4}}, TimingDirectiveType::DelayMilliseconds, -1500}};
         pattern.notes = {{{1, {1, 4}}, 1}, {{2, {}}, 1}};
-        const auto clipped = ParseRegressionEffects("[Speed]\n2,1/4,#ScrollSpeed Separate,Value=3\n");
+        const auto clipped = ParseRegressionEffects("[Speed]\n2,1/4,#NoteSpeed,Value=3\n");
         loaded = TaikoMode{}.CreateSession(pattern, clipped);
         Require(loaded.Succeeded(), "Clipped measure-line fixture must load.");
         const auto &line = loaded.session->MeasureLines()[1];
         Require(line.timing == RhythmTime{1'000'000} && line.scrollMultiplier == 3 &&
                     loaded.session->FindNotePresentation(1)->scrollMultiplier == line.scrollMultiplier,
-                "A clipped bar and note at its surviving source start must use identical Separate speed.");
+                "A clipped bar and note at its surviving source start must use identical note speed.");
     }
 
     void BreakNonFiniteMeasureLine()
@@ -97,7 +98,7 @@ Ramp: From+(To-From)*u
 [HitSounds]
 1: hit.wav
 [Speed]
-1,1/4,Area,2,1/4,#ScrollSpeed Separate,From=1,To=3,Curve=Ramp
+1,1/4,Area,2,1/4,#NoteSpeed,From=1,To=3,Curve=Ramp
 [Sounds]
 1,1/4,Area,2,1/4,#Volume HitSound,From=0.2,To=0.8,Curve=Ramp
 1,3/4,#HitSound Don 1
@@ -124,7 +125,7 @@ Ramp: From+(To-From)*u
                 std::abs(std::get<double>(timeline.TryEffectValueAt(effects, EffectCommandType::BusVolume,
                                                                     {0, {1, 2}})) -
                          (.2 + .6 * u)) < 1e-12,
-            "Separate speed and authored interpolation must evaluate actual elapsed microseconds, not beat ratios.");
+            "Note speed and authored interpolation must evaluate actual elapsed microseconds, not beat ratios.");
         AutomationPlayback automation(*loaded.session);
         const auto &values = automation.Evaluate(RhythmTime{1'475'000});
         const auto volume = std::ranges::find(values, std::string("HitSound"), &AutomationValue::target);
@@ -142,7 +143,7 @@ Ramp: From+(To-From)*u
         pattern.timing = {{{0, {3, 4}}, TimingDirectiveType::DelayMilliseconds, -750}};
         pattern.notes = {{{0, {}}, 1}, {{0, {3, 4}}, 1}};
         const auto reordered = ParseRegressionEffects(R"([Speed]
-1,1/2,#ScrollSpeed Separate,Value=2
+1,1/2,#NoteSpeed,Value=2
 [Zone]
 1,1/2,#Syncopation ON
 )");
@@ -214,9 +215,9 @@ Ramp: From+(To-From)*u
 2: overwritten.wav
 3: new.wav
 [Speed]
-1,3/4,Area,2,3/4,#ScrollSpeed Separate,From=1,To=3,Curve=Linear
-1,3/4,Area,2,1/4,#ScrollSpeed Whole,From=1,To=2,Curve=Linear
-1,3/4,#ScrollSpeed Separate,Value=4
+1,3/4,Area,2,3/4,#NoteSpeed,From=1,To=3,Curve=Linear
+1,3/4,Area,2,1/4,#ScrollSpeed,From=1,To=2,Curve=Linear
+1,3/4,#NoteSpeed,Value=4
 [Sounds]
 1,1/2,Area,2,1/4,#Volume HitSound,From=0.2,To=0.8,Curve=Linear
 1,1/4,Area,1,3/4,#Volume TickSound,From=0.3,To=0.9,Curve=Linear
@@ -320,7 +321,7 @@ Singular: 1/(u-0.1)^2
         session.Reset();
         Require(automation.Error().empty() && volume(200'000, "HitSound") == 1,
                 "Reset clears history; first-sample failure uses the validated From anchor.");
-        Require(!session.SetEffects({}), "Effects without a Whole scroll track always compile.");
+        Require(!session.SetEffects({}), "Effects without a scroll speed track always compile.");
         Require(automation.Error().empty() && automation.Evaluate({}).empty(),
                 "Replacing tracks must discard all previous history and errors.");
 
@@ -340,14 +341,14 @@ NarrowDip: (u-0.1)^2-0.000001
 
     namespace
     {
-        // Separate speed curves that fail only at u = 0.3, which no load-time sample (u = k/128) hits: Spike is
+        // Note speed curves that fail only at u = 0.3, which no load-time sample (u = k/128) hits: Spike is
         // infinite there and Dip is negative there. At 120 BPM, u = 0.3 of a one-measure Area is 600 ms into it.
         constexpr std::string_view UnsampledSpeedFailures = R"([Interpolation]
 Spike: 1+1/(u-0.3)^2
 Dip: (u-0.3)^2-0.000001
 [Speed]
-1,0/1,Area,2,0/1,#ScrollSpeed Separate,From=2,To=2,Curve=Spike
-2,0/1,Area,3,0/1,#ScrollSpeed Separate,From=3,To=3,Curve=Dip
+1,0/1,Area,2,0/1,#NoteSpeed,From=2,To=2,Curve=Spike
+2,0/1,Area,3,0/1,#NoteSpeed,From=3,To=3,Curve=Dip
 )";
     } // namespace
 
@@ -439,7 +440,7 @@ Dip: (u-0.3)^2-0.000001
         const auto effects = ParseRegressionEffects(R"([Interpolation]
 Dip: 1-3*u*(1-u)
 [Speed]
-1,0/1,Area,9,0/1,#ScrollSpeed Separate,From=1,To=1,Curve=Dip
+1,0/1,Area,9,0/1,#NoteSpeed,From=1,To=1,Curve=Dip
 )");
         auto pattern = RegressionPattern();
         pattern.notes.push_back({{4, {}}, 1});
@@ -480,11 +481,10 @@ Dip: 1-3*u*(1-u)
             command.kind = MakeEffectKind(type);
             Require(command.Type() == type, "A made kind must keep its tag.");
             const bool hasBus = EffectBus(command.kind).has_value();
-            const bool speed = type == EffectCommandType::ScrollSpeed || type == EffectCommandType::NoteSpeed;
             SetEffectBus(command.kind, "Music");
             Require(command.Type() == type && EffectBus(command.kind).has_value() == hasBus,
                     "A bus must not change the kind.");
-            Require(EffectTarget(command).empty() == (!hasBus && !speed), "Only a speed or a kind with a bus has a target.");
+            Require(EffectTarget(command).empty() == !hasBus, "Only a kind with a bus has a target.");
             Require(!hasBus || EffectTarget(command) == "Music", "A kind with a bus must take it.");
         }
         Require(MakeEffectKind(static_cast<EffectCommandType>(200)).index() ==
@@ -495,15 +495,23 @@ Dip: 1-3*u*(1-u)
         Require(std::holds_alternative<NamedCurve>(CurveNamed("Smoothstep")) && CurveName(CurveNamed("Mine")) == "Mine" &&
                     CurveName(AutomationCurve::Step).empty(),
                 "Another name is one the file defines.");
-        const std::string text = "[Interpolation]\nMine: From+(To-From)*u\n[Speed]\n1,0/1,#ScrollSpeed Whole,Value=2\n"
-                                 "2,0/1,Area,3,0/1,#ScrollSpeed Separate,From=1,To=2,Curve=Mine\n"
+        const std::string text = "[Interpolation]\nMine: From+(To-From)*u\n[Speed]\n1,0/1,#ScrollSpeed,Value=2\n"
+                                 "2,0/1,Area,3,0/1,#NoteSpeed,From=1,To=2,Curve=Mine\n1,0/1,#NoteSpeed,Value=0.5\n"
+                                 "4,0/1,Area,5,0/1,#ScrollSpeed,From=1,To=3,Curve=Linear\n"
+                                 "1,0/1,#OverallSpeed,Value=1.5\n"
+                                 "2,0/1,Area,3,0/1,#OverallSpeed,From=2,To=0.5,Curve=Mine\n"
                                  "[Sounds]\n1,0/1,#Volume TickSound,Value=0.5\n1,0/1,#ReverbSend Music,Value=0.25\n"
                                  "1,0/1,Area,2,0/1,#LowPassCutoff UI,From=800,To=20000,Curve=Exponential\n"
                                  "1,0/1,#HighPassCutoff HitSound,Value=100\n[Zone]\n1,0/1,#Syncopation ON, Exclude=1|4\n"
                                  "2,0/1,#Syncopation OFF\n1,0/1,#Highlight ON\n1,0/1,#MeasureLineVisible,Value=0\n";
         const auto first = ParseRegressionEffects(text);
         const auto again = ParseRegressionEffects(ChartEditor::WriteEffects(first));
-        Require(first.commands.size() == 10 && again.commands.size() == first.commands.size(), "Every effect must be written.");
+        Require(first.commands.size() == 14 && again.commands.size() == first.commands.size(),
+                "Every effect must be written.");
+        const std::string written = ChartEditor::WriteEffects(first);
+        Require(written.find("#ScrollSpeed,") != std::string::npos && written.find("#NoteSpeed,") != std::string::npos &&
+                    written.find("#OverallSpeed,") != std::string::npos,
+                "The three speeds are written under their own names, without a target.");
         for (std::size_t i = 0; i < first.commands.size(); ++i)
         {
             const auto &before = first.commands[i];
@@ -574,21 +582,28 @@ Ramp: From+(To-From)*u
         constexpr std::string_view zone = "[Zone]\n";
         const std::vector<std::pair<std::string_view, Case>> cases{
             {speed, {"1,0/4", "An effect requires measure, N/D and command.", 3}},
-            {speed, {"0,0/4,#ScrollSpeed Whole,Value=1", "Expected a one-based measure and N/D position.", 3}},
+            {speed, {"0,0/4,#ScrollSpeed,Value=1", "Expected a one-based measure and N/D position.", 3}},
             {speed, {"1,0/4,Area,2,0/4", "Area requires end measure, N/D and command.", 3}},
-            {speed, {"1,0/4,Area,x,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Linear",
+            {speed, {"1,0/4,Area,x,0/4,#ScrollSpeed,From=1,To=2,Curve=Linear",
                      "Expected a one-based measure and N/D position.", 3}},
-            {speed, {"2,0/4,Area,1,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Linear",
+            {speed, {"2,0/4,Area,1,0/4,#ScrollSpeed,From=1,To=2,Curve=Linear",
                      "Area end must follow its start.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed Whole extra,Value=1", "Unexpected effect command argument.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed BMS,Value=1", "Unknown command or wrong effect section.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed Whole,Value", "Effect options require Name=Value.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed Whole,Value=1,Value=2", "Duplicate effect option.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed Whole,Value=x", "Effect value must be finite.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed Whole,Speed=1", "Unsupported option for this effect.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed Whole", "Point requires Value; Area requires From, To and Curve.", 3}},
-            {speed, {"1,0/4,#ScrollSpeed Whole,Value=0", "Scroll speed must be positive.", 3}},
-            {speed, {"1,0/4,Area,2,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Missing",
+            {speed, {"1,0/4,#ScrollSpeed extra more,Value=1", "Unexpected effect command argument.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed BMS,Value=1", "Speed effects take no target.", 3}},
+            // The old names (#ScrollSpeed Whole, #ScrollSpeed Separate) are not read.
+            {speed, {"1,0/4,#ScrollSpeed Whole,Value=1", "Speed effects take no target.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed Separate,Value=1", "Speed effects take no target.", 3}},
+            {speed, {"1,0/4,#NoteSpeed Separate,Value=1", "Speed effects take no target.", 3}},
+            {speed, {"1,0/4,#NoteSpeed,Value=0", "Scroll speed must be positive.", 3}},
+            {speed, {"1,0/4,Area,2,0/4,#OverallSpeed,From=1,To=-1,Curve=Linear", "Scroll speed must be positive.", 3}},
+            {sounds, {"1,0/4,#OverallSpeed,Value=1", "Unknown command or wrong effect section.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed,Value", "Effect options require Name=Value.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed,Value=1,Value=2", "Duplicate effect option.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed,Value=x", "Effect value must be finite.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed,Speed=1", "Unsupported option for this effect.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed", "Point requires Value; Area requires From, To and Curve.", 3}},
+            {speed, {"1,0/4,#ScrollSpeed,Value=0", "Scroll speed must be positive.", 3}},
+            {speed, {"1,0/4,Area,2,0/4,#ScrollSpeed,From=1,To=2,Curve=Missing",
                      "Undefined interpolation function.", 3}},
             {sounds, {"1,0/4,#Volume Music,Value=1",
                       "Volume targets hit sounds: HitSound, TickSound or UserInputFeedback.", 3}},
@@ -611,7 +626,7 @@ Ramp: From+(To-From)*u
             // A valid command follows the rejected line, in the section the case needs for it.
             const bool commandSection = section == speed || section == sounds || section == zone;
             const std::string after = commandSection ? std::string(section.substr(1, section.size() - 3)) : "Zone";
-            const std::string valid = after == "Speed" ? "3,0/4,#ScrollSpeed Whole,Value=1"
+            const std::string valid = after == "Speed" ? "3,0/4,#ScrollSpeed,Value=1"
                                       : after == "Sounds" ? "3,0/4,#Volume HitSound,Value=1"
                                                           : "3,0/4,#Highlight ON";
             const std::string text = "Version: 1\n" + std::string(section) + std::string(c.text) + "\n[" + after +
@@ -633,7 +648,7 @@ Ramp: From+(To-From)*u
                 "An unsupported version is reported, kept, and does not stop the commands.");
     }
 
-    // ScrollAutomation reports a Whole scroll track it cannot compile as a value; a good track compiles after it.
+    // ScrollAutomation reports a scroll speed track it cannot compile as a value; a good track compiles after it.
     void TestScrollAutomationFailures()
     {
         const auto ramp = [](double from, double to, long long begin) {
@@ -650,8 +665,8 @@ Ramp: From+(To-From)*u
             const auto *failure = std::get_if<EditError>(&created);
             return failure ? failure->message : std::string{};
         };
-        Require(error({ramp(1, -1, 0)}) == "Whole scroll interpolation must remain positive and finite.",
-                "A Whole scroll ramp through zero has no playable speed.");
+        Require(error({ramp(1, -1, 0)}) == "Scroll speed interpolation must remain positive and finite.",
+                "A scroll speed ramp through zero has no playable speed.");
         auto unresolved = ramp(1, 2, 0);
         unresolved.command.curve = NamedCurve{"Missing", nullptr};
         Require(error({unresolved}) == "Unresolved interpolation function.",
@@ -669,7 +684,7 @@ Ramp: From+(To-From)*u
             full.push_back(ramp(1, 2, static_cast<long long>(i) * 1'000));
         Require(error(full).empty(), "A track of exactly the piece limit compiles.");
         full.push_back(ramp(1, 2, static_cast<long long>(capacity) * 1'000));
-        Require(error(full) == "Whole scroll curve exceeds the compilation limit.",
+        Require(error(full) == "Scroll speed curve exceeds the compilation limit.",
                 "One piece past the limit is refused.");
 
         PlaySession session;
@@ -736,7 +751,7 @@ void TestShortestNumberText()
             "A pattern number must read back as the same double.");
 
     const auto effects = parser.ParseEffect(
-        "Version: 1\n[Speed]\n1,0/4,#ScrollSpeed Separate,Value=0.8751\n[Sounds]\n"
+        "Version: 1\n[Speed]\n1,0/4,#NoteSpeed,Value=0.8751\n[Sounds]\n"
         "1,0/4,#Volume HitSound,Value=0.90000000000000002\n2,0/4,#Volume HitSound,Value=1e-7\n"
         "3,0/4,#ReverbSend HitSound,Value=0.3333333333333333\n");
     Require(effects.Succeeded(), "The effect number fixture must parse.");
@@ -761,8 +776,8 @@ void TestYmeSyntax()
     };
     const auto valid = parse(R"(
 [Speed]
-1, 0/4, #ScrollSpeed Whole, Value=2
-2, 0/4, Area, 3, 0/4, #ScrollSpeed Separate, From=1, To=2, Curve=Soft
+1, 0/4, #ScrollSpeed, Value=2
+2, 0/4, Area, 3, 0/4, #NoteSpeed, From=1, To=2, Curve=Soft
 [Interpolation]
 Soft: From + (To - From) * Bezier(u, 0.25, 0.1, 0.25, 1)
 [HitSounds]
@@ -801,11 +816,11 @@ Soft: From + (To - From) * Bezier(u, 0.25, 0.1, 0.25, 1)
                 .Succeeded(),
             "Volume may target long-note ticks and empty-input hit sounds.");
     for (const std::string body : {"[Effects]\n0/4,#ScrollSpeed,,1,2,0,Linear",
-                                   "[Speed]\n1,0/4,2,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Linear",
-                                   "[Speed]\n1,0/4,Area,1,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Linear",
+                                   "[Speed]\n1,0/4,2,0/4,#ScrollSpeed,From=1,To=2,Curve=Linear",
+                                   "[Speed]\n1,0/4,Area,1,0/4,#ScrollSpeed,From=1,To=2,Curve=Linear",
                                    "[Speed]\n1,0/4,#ScrollSpeed BMS,Value=1",
-                                   "[Speed]\n1,0/4,#ScrollSpeed Whole,Value=0",
-                                   "[Sounds]\n1,0/4,#ScrollSpeed Whole,Value=1",
+                                   "[Speed]\n1,0/4,#ScrollSpeed,Value=0",
+                                   "[Sounds]\n1,0/4,#ScrollSpeed,Value=1",
                                    "[Sounds]\n1,0/4,#Volume HitSound,Value=nan",
                                    "[Sounds]\n1,0/4,#Volume Music,Value=0.5",
                                    "[Sounds]\n1,0/4,#Volume UI,Value=0.5",
@@ -821,10 +836,10 @@ Bad: From / (u-u)
                                    R"([Interpolation]
 Bad: From+(To-From)*Bezier(u,-1,0,1,1)
 [Speed]
-1,0/4,Area,2,0/4,#ScrollSpeed Whole,From=1,To=2,Curve=Bad)",
+1,0/4,Area,2,0/4,#ScrollSpeed,From=1,To=2,Curve=Bad)",
                                    "[Zone]\n1,0/4,#Syncopation ON,Exclude=0",
                                    "[Zone]\n1,0/4,Area,2,0/4,#Highlight ON",
-                                   "[Speed]\n1,0/4,#ScrollSpeed Whole,Value=1,Value=2",
+                                   "[Speed]\n1,0/4,#ScrollSpeed,Value=1,Value=2",
                                    "[HitSounds]\n1: a.wav\n1: b.wav",
                                    "[Sounds]\n1,0/4,#HitSound Kat missing",
                                    "[Speed]\n--"})
@@ -850,6 +865,81 @@ Bad: From+(To-From)*Bezier(u,-1,0,1,1)
     for (std::size_t i = 0; i < normal.Bands().size(); ++i)
         Require(sync.Bands()[i].halfWindow - normal.Bands()[i].halfWindow == RhythmDuration{10'000},
                 "Syncopation padding must remain +10ms after JudgeLevel scaling.");
+}
+
+// #OverallSpeed (FMT-01.20, FMT-01.22): its value at a time (1 before its first change, an instant change at once, an
+// Area by its curve, then To), the smallest value it takes, the playing automation, and judgement left as it was. The
+// note speed takes an Area too. A change every sixteenth (stress) loads and reads cheaply.
+void TestOverallSpeed()
+{
+    PatternDocument pattern;
+    pattern.mode = "Taiko";
+    pattern.baseBpm = 120;
+    for (std::int64_t i = 0; i < 16; ++i)
+        pattern.notes.push_back({{i / 4, {i % 4, 4}}, 1});
+    const auto effects = ParseRegressionEffects("[Speed]\n2,0/1,#OverallSpeed,Value=2\n"
+                                                "3,0/1,Area,4,0/1,#OverallSpeed,From=2,To=0.5,Curve=Linear\n"
+                                                "5,0/1,#OverallSpeed,Value=1\n"
+                                                "1,0/1,Area,2,0/1,#NoteSpeed,From=1,To=3,Curve=Linear\n");
+    auto loaded = TaikoMode{}.CreateSession(pattern, effects);
+    Require(loaded.Succeeded(), "The Overall speed fixture loads.");
+    const auto &session = *loaded.session;
+    const auto at = [&session](const std::int64_t measure, const Rational fraction) {
+        return session.Timeline().Compile({measure, fraction});
+    };
+    Require(session.OverallSpeedAt(at(0, {1, 2})) == 1 && session.OverallSpeedAt(at(1, {})) == 2,
+            "Overall speed is 1 before its first change and an instant change holds at once.");
+    Require(std::abs(session.OverallSpeedAt(at(2, {1, 2})) - 1.25) < 1e-9 && session.OverallSpeedAt(at(3, {1, 2})) == .5,
+            "An Area moves by its curve over its elapsed time and keeps To.");
+    Require(session.OverallSpeedAt(at(4, {})) == 1 && session.MinimumOverallSpeed() == .5,
+            "The next change takes over; the smallest value bounds the view.");
+    AutomationPlayback automation(session);
+    const auto playing = [&automation](const RhythmTime time) {
+        for (const auto &value : automation.Evaluate(time))
+            if (value.type == EffectCommandType::OverallSpeed)
+                return value.value;
+        throw std::runtime_error("Missing Overall speed automation.");
+    };
+    Require(playing(at(1, {})) == 2 && std::abs(playing(at(2, {1, 2})) - 1.25) < 1e-9,
+            "The playing automation reads the same Overall speed.");
+    const auto &notes = session.Gear().Lanes().front().Notes();
+    const auto noteSpeed = [&session, &notes](const std::size_t index) {
+        return session.FindNotePresentation(notes[index].Id())->scrollMultiplier;
+    };
+    Require(noteSpeed(0) == 1 && std::abs(noteSpeed(2) - 2) < 1e-9 && noteSpeed(5) == 3,
+            "A note speed Area fixes each note at its curve's value at the note.");
+    Require(session.ScrollDistance(at(2, {}), at(1, {})) == static_cast<long double>((at(2, {}) - at(1, {})).count()),
+            "Overall speed leaves the scroll distance; the view multiplies it.");
+    // Judgement: a late hit grades the same with and without the speed effects.
+    auto plain = TaikoMode{}.CreateSession(pattern, {});
+    const auto late = notes[6].Timing() + RhythmDuration{40'000};
+    auto withSpeed = loaded.session->ProcessInput('C', InputEdge::Pressed, late);
+    auto without = plain.session->ProcessInput('C', InputEdge::Pressed, late);
+    Require(!withSpeed.events.empty() && !without.events.empty() &&
+                withSpeed.events.back().judgement.grade == without.events.back().judgement.grade,
+            "Speed effects leave judgement as it was.");
+
+    // Stress: a change every sixteenth for 125 measures, then a reading per millisecond for 60 seconds.
+    std::string many = "[Speed]\n";
+    auto longer = pattern;
+    longer.notes.clear();
+    for (std::int64_t i = 0; i < 2000; ++i)
+    {
+        many += std::format("{},{}/16,#OverallSpeed,Value={}\n", i / 16 + 1, i % 16, i % 2 == 0 ? 2 : .5);
+        longer.notes.push_back({{i / 16, {i % 16, 16}}, 2});
+    }
+    const auto start = std::chrono::steady_clock::now();
+    auto stressed = TaikoMode{}.CreateSession(longer, ParseRegressionEffects(many));
+    Require(stressed.Succeeded() && stressed.session->MinimumOverallSpeed() == .5, "Many Overall changes load.");
+    double sum = 0;
+    for (std::int64_t ms = 0; ms < 60'000; ++ms)
+        sum += stressed.session->OverallSpeedAt(RhythmTime{ms * 1000});
+    const auto milliseconds =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    Require(sum > 0, "Every reading has a value.");
+    std::cout << std::format("Overall speed: values, Area, automation, note speed Area, judgement; 2000 changes and "
+                             "60000 readings in {:.0f} ms.\n",
+                             milliseconds);
 }
 
 void TestYmeEffects(const std::filesystem::path &songsRoot)
@@ -953,7 +1043,7 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
             "Editor realtime coordinates must share the gameplay Whole-scroll "
             "calculation.");
     std::cout << "YME effects verified: 15 notes; shared +10ms "
-                 "ranges/exclusions; Whole/Separate; all curves; "
+                 "ranges/exclusions; Scroll/Note speeds; all curves; "
                  "sound/volume; Highlight.\n";
 }
 } // namespace tests

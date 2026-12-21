@@ -742,7 +742,7 @@ Mode: Taiko
             Require(!session.SetEffects({{volume, RhythmTime{0}, {}},
                                          {ramp, RhythmTime{100'000}, RhythmDuration{100'000}},
                                          {other, RhythmTime{100'000}, {}}}),
-                    "Effects without a Whole scroll track always compile.");
+                    "Effects without a scroll speed track always compile.");
             AutomationPlayback automation(session);
             const auto &values = automation.Evaluate(RhythmTime{150'000});
             Require(values.size() == 2 && std::abs(values[0].value - .75) < 1e-9 &&
