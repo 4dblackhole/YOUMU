@@ -477,6 +477,14 @@ namespace
         {
             return score.Effects();
         }
+        const std::optional<MusicDocument> &Music() const noexcept override
+        {
+            return score.Music();
+        }
+        std::optional<EditError> ReplaceMusic(MusicDocument music) override
+        {
+            return score.ReplaceMusic(std::move(music));
+        }
         const MusicalTimeline &Timeline() const noexcept override
         {
             return score.Timeline();
@@ -2686,6 +2694,20 @@ Dip: 1-3*u*(1-u)
               "A refused Create must keep the draft unchanged.");
         Check(duplicate->Document().Effects().hitSounds.contains("1"),
               "A refused Create must keep the draft unchanged.");
+
+        // Song values typed before Create are written into the song's YMM with the new pair (EDIT-01.25).
+        auto withSong = draftOf("Song");
+        Check(withSong->Document().Music() && withSong->Document().Music()->sourcePath == music,
+              "The draft holds the YMM of the song it will be created in.");
+        auto edited = *withSong->Document().Music();
+        edited.romanizedName = "Ongaku";
+        Accept(withSong->ReplaceMusic(std::move(edited)));
+        AcceptSave(withSong->Save());
+        const auto reread = ChartParser{}.ParseMusicFile(music);
+        Check(reread.Succeeded() && reread.document.romanizedName == "Ongaku",
+              "Create saves the song values typed before it into the YMM.");
+        Check(!withSong->Creating() && !withSong->Document().Dirty(),
+              "After Create the song values are saved with the new pair.");
     }
     // The tool bar's keys (L8): Q and W pick a side and 1..5 a tool of the current side; the current tool's key cycles
     // its variants; each side comes back with the tool it had. Keys the current side has no tool for do nothing.
@@ -3207,7 +3229,8 @@ namespace
             if (metadata.covered.empty())
                 return;
             const auto &[box, offset] = metadata.covered.front();
-            const float columnWidth = (width - 48 * 3) * 1.15F / 3.05F;
+            // Four columns (Song, Pattern, Files, Hit sounds) share the body after two 24 insets and three 48 gaps.
+            const float columnWidth = (width - 24 * 2 - 48 * 3) * 1.05F / 3.85F;
             Check(Near(box.width, columnWidth) && Near(box.height, columnWidth * 9 / 16),
                   "The BG box is its column's width at 16:9.");
             Check(Near(offset.x, 30 * box.height / 720) && Near(offset.y, -20 * box.height / 720),

@@ -185,6 +185,12 @@
   그리드는 마지막 노트의 마디 뒤로 적어도 4마디까지 간다.
 - **FMT-01.18** 노트 없이 울리는 자동 소리와 BMS 읽기는 보류다.
 
+**곡 정보 고치기**
+
+- **FMT-01.19** 에디터에서 YMM의 곡명·아티스트를 고쳐도 곡 폴더 이름과 YMM 파일 이름은 바꾸지 않는다.
+  이유: 폴더 이름은 뜻을 해석하지 않는 관례이고(`FMT-01.10`) 기존 폴더 이름은 바꾸지 않으며(`FMT-01.11`),
+  기록·개별 오프셋이 YMP 경로로 이어져 이름이 바뀌면 끊긴다([PLAN-01](#plan-01-제안과-미구현-범위)).
+
 상세: [채보 형식](../Formats/README.md), [Timing](../Formats/Timing.md), [ResourceLoading](../Features/ResourceLoading.md),
 [Assets](../Features/Assets.md). 검증: ChartParserTests, YmeEffectsTests, ChartReviewRegressionTests, SongCatalogTests.
 
@@ -667,8 +673,15 @@ ReplaySceneTests.
   그래프 끝까지이고 행 순서를 바꾸면 따라간다. 색과 두께는 테마 한 곳이다.
 - **EDIT-01.24** 효과 행 머리에서 현재 위치(커서, 재생 중이면 흐르는 시각)에 어떤 효과가 적용되어 있는지 확인할 수 있다. 10줄 모두
   그 시각의 값을 보인다(효과가 없는 Overall은 `—`).
+- **EDIT-01.25** Metadata 탭 맨 왼쪽의 Song 칸에서 그 곡의 YMM(곡명·로마자 곡명·아티스트·로마자 아티스트·태그·음원)을 고친다.
+  값 하나를 고치는 것이 편집 한 번(Undo 한 번)이고, Save가 YMP·YME와 함께 YMM을 쓴다. 셋 중 하나라도 쓰지 못하면 아무것도
+  바꾸지 않는다. YMM은 곡의 모든 난이도가 함께 쓰므로 한 난이도에서 고치면 모두 바뀐다. 이유: 곡 정보를 에디터에서 고친다.
+- **EDIT-01.26** (구현 선택) 곡명·아티스트는 Chart by처럼 한 줄 요약과 목록 창이다. 아티스트 목록은 Role·Name 열이고 Role은
+  YMM 키의 낱말이다(`Artist Vocal:`의 `Vocal`, 숫자 키는 Role 없음). 음원은 곡 폴더 `Music` 안의 경로만 받는다.
+  Save는 YMM 값이 파일과 다를 때만 YMM을 쓰고, 그때 읽을 때 무시하던 줄(`Artist Count`, 모르는 항목)은 남지 않는다.
 
-상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests.
+상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests,
+TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
 
 ### EDIT-02 오디오 뷰
 

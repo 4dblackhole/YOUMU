@@ -1,6 +1,6 @@
 # 차트 에디터
 
-YMP/YME 채보를 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋이고 플레이 모습은 Compose의 보기 탭 `Preview`로 본다(`EDIT-01.9`).
+YMP/YME 채보와 그 곡의 YMM(Metadata의 Song 칸)을 편집하는 화면이다. 탭은 Compose·Audio·Metadata 셋이고 플레이 모습은 Compose의 보기 탭 `Preview`로 본다(`EDIT-01.9`).
 진입은 타이틀 → Editor → [에디터 곡 선택](EditorSongSelect.md)의 난이도 또는 [새 난이도](#새-난이도)다.
 결정: [EDIT-01·02](../Design/Decisions.md#edit-01-에디터), [UI-01](../Design/Decisions.md#ui-01-화면과-키-설정),
 [UI-02](../Design/Decisions.md#ui-02-ui-리디자인). 시안: [UI 리디자인](../Design/UI.md#차트-에디터).
@@ -293,11 +293,24 @@ Metadata 탭:
 
 | 묶음 | 칸 |
 | --- | --- |
+| Song | Title(곡명 요약 한 줄과 목록 창 버튼), Title (romanized), Artist(요약과 목록 창 버튼), Artist (romanized), Tags, Audio |
 | Pattern | Name·Name (romanized), Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
 | Files | Music YMM과 Effect file(표시만), BG 미리보기(열 폭의 16:9), 그 아래 BG 경로·x·y |
 | Hit sounds | 히트사운드 표(소유 파일은 YME, 사운드 상대 경로도 YME 폴더 기준) |
 
 - 로마자 이름 칸은 파일과 같이 이름 바로 아래이고 비워 둘 수 있다.
+- Song은 편집 중인 곡 폴더의 YMM이다(`EDIT-01.25`, `EDIT-01.26`). 칸은 넷이고 Song이 맨 왼쪽이다.
+  - 곡을 고치면 그 곡의 모든 난이도가 바뀐다. 값 하나가 편집 한 번이고 저장 안 한 점이 켜진다. 위쪽 줄의 곡명·아티스트도 바로 바뀐다
+    (옵션의 표기를 따름).
+  - Title 목록 창의 열은 Name, Artist 목록 창의 열은 Role·Name이다. ★ 첫 행이 대표다. 이름이 빈 행은 버린다.
+    Role은 YMM 키의 낱말(`Artist Vocal:`의 `Vocal`)이고 비우면 번호 키(`Artist 2:`)로 쓴다.
+  - Audio는 곡 폴더 `Music` 기준 경로다. 그 폴더를 벗어나는 경로(`..`, 절대 경로)는 거부한다. 파일이 없어도 받는다(음원 없는 곡, `FMT-01.14`).
+    바꾸면 재생과 오디오 분석이 새 파일을 읽는다.
+  - 줄바꿈이 든 값, 쉼표가 든 태그, 콜론이 든 Role은 거부하고 상태 문구에 이유를 둔다.
+  - YMM을 읽지 못한 채 열린 차트는 Song 칸에 `—`만 있고 고칠 수 없다.
+  - 곡 폴더와 YMM 파일 이름은 바꾸지 않는다(`FMT-01.19`).
+- Save는 YMP·YME와 함께, 값이 파일과 다를 때만 YMM을 쓴다. 셋을 임시 파일에 쓰고 다시 읽어 확인한 뒤 바꿔 넣고, 하나라도
+  실패하면 셋 모두 원래대로 둔다. YMM을 쓸 때 읽을 때 무시하던 줄은 남지 않는다([YMM](../Formats/Ymm.md#에디터가-쓰는-ymm)).
 - Chart by는 제작자를 대표부터 쉼표로 이은 한 줄이다. 넘치면 `…`로 끝나고, 없으면 `—`다. 제작자가 몇 명이든 아래 칸은
   제자리다. `Edit list`가 목록 창을 연다(열: Name·Romanized).
   - 로마자 이름은 제작자마다 하나이고, 대표를 바꾸거나 이름을 고쳐도 그 사람을 따라간다.
@@ -325,6 +338,7 @@ Metadata 탭:
 - Create는 고른 곡의 곡 폴더에 YMP/YME를 처음 쓰고(이름·폴더 검사, 기존 폴더는 덮어쓰지 않음, HP·JudgeLevel 등 형식 검사)
   쓴 파일을 이어서 연다. Create 전에 적은 히트사운드 표도 새 YME에 저장한다.
 - 거부되면 이유를 상태 문구에 두고 입력한 값은 그대로다. Create 전에 나가면 파일을 만들지 않는다.
+- Create 전에 Song 칸에서 고친 값은 Create가 그 곡의 YMM에 함께 쓴다.
 - 새 곡(YMM) 만들기는 없다.
 
 ### 입력칸과 대화상자
@@ -599,10 +613,12 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - `Modes/<Mode>/`에 `IEditorMode` 구현과 문구 표를 만들고 factory에 잇는다. 도구 개수·그리기 모양·방향은 모드가 정하고
   `DrawChart`가 만든 좌표를 그 모드의 `EditScore`가 해석한다.
 - Metadata는 `DrawMetadata`(읽기만 하는 그림)와 `ShowMetadata`(양식의 칸·버튼)다. 모드는 엔진 노드·UiKit을 모른다.
+- 곡의 YMM은 모드가 문서를 열 때 붙인다(Taiko는 곡 폴더 `Music`의 YMM, `ChartEditor::OpenMusic`). 문서가 `Music()`으로 보이고
+  `ReplaceMusic`으로 고치며(편집 기록 포함) Save가 함께 쓴다. 오디오 파일 목록도 문서의 YMM에서 만든다.
 - `OpenDocument`는 파일 형식에 맞는 `IEditorDocument`나 열지 못한 이유를 돌려준다(`EditorDocumentOpen`). 새 난이도를
   지원하면 `NewDocument`(파일 없는 초안)와 `CreateDocument`(파일을 쓰고 그 파일을 여는 요청, 또는 `CreationFailure`)를
   구현한다. 기본 구현은 둘 다 이유를 돌려주며 거부한다. 디스크가 쓰기를 거부하면 `Failure::WriteFailed`이고, 만든 것은 지운다.
-- `AudioFiles`는 파일 목록이나 목록을 만들지 못한 이유(YMM이 읽히지 않음)를 돌려준다. 이유는 status line에 뜨고 분석은 시작하지 않는다.
+- `AudioFiles`는 파일 목록이나 목록을 만들지 못한 이유(문서에 YMM이 없음)를 돌려준다. 이유는 status line에 뜨고 분석은 시작하지 않는다.
   `Music` 키는 음악 파형/FFT용이고 나머지 키는 `AudioMarker.sound`와 대응하는 히트사운드다.
   Taiko cue ID는 플레이와 같고 사용자 표의 사운드는 `Chart.HitSound.<index>`다. 메타데이터 화면과 오디오 파일 해석은
   모드 소유이므로 YMM 경로를 강제하지 않는다.

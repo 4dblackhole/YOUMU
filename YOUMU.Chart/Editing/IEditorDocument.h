@@ -1,5 +1,6 @@
 #pragma once
 #include "Model/Submodules/EditError.h"
+#include "Model/Submodules/MusicDocument.h"
 #include "Timing/MusicalTimeline.h"
 #include <algorithm>
 #include <cstdint>
@@ -68,6 +69,8 @@ class IEditorDocument
     [[nodiscard]] virtual const EditorNotePatch *LastNotePatch() const noexcept { return nullptr; }
     virtual const std::filesystem::path &SourcePath() const { return Pattern().sourcePath; }
     virtual const EffectDocument &Effects() const = 0;
+    // The song's YMM as the editor holds it (its sourcePath is the file); none when the chart was opened without one.
+    [[nodiscard]] virtual const std::optional<MusicDocument> &Music() const = 0;
     virtual const MusicalTimeline &Timeline() const noexcept = 0;
     virtual const std::vector<CompiledPatternNote> &Notes() const = 0;
     // Queries include long-note partners spanning the requested viewport.
@@ -97,6 +100,9 @@ class IEditorDocument
     [[nodiscard]] virtual std::optional<EditError> Replace(PatternDocument pattern, EffectDocument effects) = 0;
     [[nodiscard]] virtual std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) = 0;
     [[nodiscard]] virtual std::optional<EditError> ReplaceEffects(EffectDocument effects) = 0;
+    // Replaces the song's YMM values as one edit; its file stays the one Music() names. Refused without a YMM, with an
+    // audio path that leaves the Music folder, or with text that would not read back the same (a line break).
+    [[nodiscard]] virtual std::optional<EditError> ReplaceMusic(MusicDocument music) = 0;
     // Removes the replaced notes (with their long-note partners) and adds the
     // new note as one edit. The mode decides which notes a placement replaces.
     [[nodiscard]] virtual std::optional<EditError> AddNote(MusicalPosition position, int keyType,
@@ -124,5 +130,6 @@ class IEditorDocument
     {
     }
     // A missing save path or recovery files left by an interrupted save are an EditError; I/O failures throw.
+    // The YMM is written with the chart only when its values differ from the file's (FMT-01.19).
     [[nodiscard]] virtual std::optional<EditError> Save() = 0;
 };

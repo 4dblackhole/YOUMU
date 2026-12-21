@@ -19,7 +19,7 @@ Tags: taiko no tatsujin,test
 | `File` | [배경소리](#배경소리) 음원 경로. YMM 폴더 기준. 생략·빈 값 가능 |
 | `Romanized Music Name`, `Romanized Artist` | 그 묶음의 로마자 표기 한 줄. 묶음의 첫 원어 줄 바로 아래에 두며 비울 수 있다. 읽을 때는 자리와 무관하다 |
 | `Music Name ...` | `Music Name`으로 시작하는 줄마다 표시 곡명 하나 |
-| `Artist ...` | `Artist`로 시작하는 줄(`Artist Vocal:` 등)마다 표시 아티스트 하나 |
+| `Artist ...` | `Artist`로 시작하는 줄(`Artist Vocal:` 등)마다 표시 아티스트 하나. 키의 나머지 낱말은 역할이다(`Vocal`). 숫자만 있으면 역할이 없다 |
 | `Tags` | 쉼표로 구분한 태그 |
 
 `Music Name Count`·`Artist Count`는 읽지 않는다. 그 밖의 항목은 Warning이다.
@@ -44,6 +44,29 @@ Tags: taiko no tatsujin,test
 - `File`이 없거나 비어 있으면 경고 없이 배경소리 없는 곡이다.
 - 가리키는 파일이 없거나 폴더이면 경고를 남기고 배경소리 없는 곡으로 둔다. 파일을 넣으면 다음 목록 읽기에서 붙는다.
 - timer 0에서 재생하는 긴 히트사운드로 다루되, 일시정지하면 재생 위치를 기억하고 그 자리에서 잇는다.
+
+## 에디터가 쓰는 YMM
+
+에디터의 Song 칸([차트 에디터](../Features/ChartEditor.md#audiometadata))이 YMM을 고치면 Save가 파일 전체를 이 순서로 다시 쓴다.
+값이 파일과 같으면 쓰지 않는다.
+
+```text
+Version: 1
+File: audio.mp3
+Music Name 1: 水玉
+Romanized Music Name: Mizutama
+Music Name 2: Mizutama
+Artist Vocal: Nanahira
+Romanized Artist:
+Artist 2: Camellia
+Tags: a,b
+```
+
+- 곡명은 `Music Name <번호>`, 아티스트는 역할이 있으면 `Artist <역할>`, 없으면 `Artist <번호>`다(번호는 1부터 순서).
+- 로마자 줄은 묶음의 첫 원어 줄 바로 아래이고 비어도 쓴다. 원어가 없으면 로마자 줄만 쓴다.
+- 태그가 없으면 `Tags` 줄을 쓰지 않는다(빈 `Tags:`는 빈 태그 하나로 읽힌다).
+- 읽을 때 무시하던 줄(`Music Name Count`·`Artist Count`, 모르는 항목, 주석)은 남지 않는다.
+- 곡 폴더와 YMM 파일 이름은 그대로다([FMT-01.19](../Design/Decisions.md#fmt-01-파일-형식과-편집-원본)).
 
 ## 오류
 

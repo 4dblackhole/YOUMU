@@ -12,5 +12,10 @@ struct MusicDocument
     std::vector<std::string> names;
     std::string romanizedArtist;
     std::vector<std::string> artists;
+    // Each artist's role: the words after "Artist" in its key ("Vocal" for `Artist Vocal:`), in the order of artists.
+    // Empty for a numbered key (`Artist 1:`) and for an artist past the end of this list (a document made in code).
+    std::vector<std::string> artistRoles;
     std::vector<std::string> tags;
+
+    friend bool operator==(const MusicDocument &, const MusicDocument &) = default;
 };
