@@ -116,8 +116,9 @@ inline constexpr std::array<std::pair<PhantomCore::AudioOutputBackend, std::stri
 
 class BuiltInAssets;
 
-// Owns the persistent values, independently of the panel and audio handles.
-// A successful atomic file replacement is required before publishing a change.
+// Owns the persistent values, independently of the panel and audio handles. A change is checked and published in
+// memory at once (Save); the file is written once, by WriteFile, which the game calls as it shuts down (user
+// decision: every option reaches Option.ini at exit). A crash or a killed process loses the changes of that run.
 class OptionSettings final
 {
   public:
@@ -133,10 +134,18 @@ class OptionSettings final
     // What the last Load could not use, until the next Save; none when all was used.
     [[nodiscard]] const std::optional<std::string> &LoadWarning() const noexcept { return loadWarning_; }
     // A value that cannot be used keeps its default (a missing or unreadable file: every value) and the warning is
-    // returned; the file as read is copied to Option.ini.bad, since the next save rewrites it. Nothing: all was used.
+    // returned; the file as read is copied to Option.ini.bad, since the next write rewrites it. Nothing: all was used.
+    // A missing file is written with the defaults by the next WriteFile.
     [[nodiscard]] std::optional<std::string> Load();
-    // Why the values were not saved (the ones in use stay), or nothing.
+    // Takes the values in memory: why they were refused (the ones in use stay), or nothing. The file is not touched.
     [[nodiscard]] std::optional<std::string> Save(const OptionValues &values);
+    // Writes the values in use to the file (an atomic replacement) when something changed since the last Load or
+    // write; nothing to write is no failure. Why the file was not written (the values stay unwritten), or nothing.
+    [[nodiscard]] std::optional<std::string> WriteFile();
+    // Whether values were taken since the last Load or write.
+    [[nodiscard]] bool HasUnwrittenChanges() const noexcept { return unwritten_; }
+    // How many times the file was written so far (tests count the writes).
+    [[nodiscard]] std::uint64_t FileWrites() const noexcept { return fileWrites_; }
 
   private:
     void KeepUnreadFile() const noexcept;
@@ -146,6 +155,8 @@ class OptionSettings final
     OptionValues values_;
     std::optional<std::string> loadWarning_;
     std::uint64_t revision_{};
+    bool unwritten_{};
+    std::uint64_t fileWrites_{};
 
   public:
     // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.

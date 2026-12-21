@@ -1883,7 +1883,8 @@ namespace
             alt(VK_DOWN);
         Check(state.RowIndex(P::Volume) == 5, "Alt+Down stops at the bottom.");
 
-        // The order and the Preview switch save together, once, and open again; a save that fails says so.
+        // The order and the Preview switch are taken together, once, reach the file at the exit and open again; a file
+        // that cannot be written is found only at the exit (the game logs it), so the editor shows nothing.
         const ScopedTestFolder folder(std::filesystem::absolute("build/fixtures"), L"EditorRowOrder");
         const auto path = folder.Path() / L"Option.ini";
         {
@@ -1896,12 +1897,14 @@ namespace
             state.SetRowOrder(moved);
             view.SetPreviewLive(false);
             setting.Save(state, view);
-            const auto written = std::filesystem::last_write_time(path);
+            Check(options.HasUnwrittenChanges() && !std::filesystem::exists(path),
+                  "The arrangement is taken in memory; the file waits for the exit.");
+            Check(!options.WriteFile() && options.FileWrites() == 1, "The exit writes it once.");
             setting.Save(state, view);
+            Check(!options.HasUnwrittenChanges(), "An arrangement already saved is not saved again.");
             OptionSettings reloaded(path, assets);
             Check(!reloaded.Load() && reloaded.Values().editor.rowOrder == moved && !reloaded.Values().editor.previewLive,
                   "The moved order and the switch are saved.");
-            Check(std::filesystem::last_write_time(path) == written, "An arrangement already saved is not saved again.");
             state.SetRowOrder(EditorRowOrder{});
             view.SetPreviewLive(true);
             EditorLayoutSetting reopened(reloaded, texts);
@@ -1911,7 +1914,8 @@ namespace
             EditorLayoutSetting failing(unavailable, texts);
             state.SetStatus({});
             failing.Save(state, view);
-            Check(!state.Status().Empty(), "A save that fails shows in the status line.");
+            Check(state.Status().Empty() && unavailable.HasUnwrittenChanges() && unavailable.WriteFile().has_value(),
+                  "A file that cannot be written fails only at the exit; the editor's status line shows nothing.");
             view.SetPreviewLive(true);
         }
 
@@ -2189,6 +2193,7 @@ namespace
             Check(!std::filesystem::exists(path), "A divider being dragged is not saved.");
             release(dividerY());
             setting.Save(state, view);
+            Check(!options.WriteFile(), "The exit writes the settled height.");
             OptionSettings reloaded(path, assets);
             Check(!reloaded.Load() && reloaded.Values().editor.splitHeight == 280, "The settled 280 is saved.");
             view.SetSplitHeight(DefaultEditorSplitHeight);

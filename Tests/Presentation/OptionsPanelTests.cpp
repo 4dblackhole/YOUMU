@@ -349,7 +349,7 @@ namespace
         values.pauseResumeLeadInMs = 0;
         values.pauseRewindMeasures = 12;
         values.globalOffsetMs = -7;
-        Check(!settings.Save(values), "Pause values must save.");
+        Check(!settings.Save(values) && !settings.WriteFile(), "Pause values must save.");
         OptionSettings reloaded(path, assets);
         Check(!reloaded.Load() && reloaded.Values().pauseResumeLeadInMs == 0 &&
                   reloaded.Values().pauseRewindMeasures == 12,
@@ -441,7 +441,7 @@ namespace
         values.editor.previewLive = false;
         Check(!settings.Save(values), "The editor arrangement must save.");
         values.globalOffsetMs = 5;
-        Check(!settings.Save(values), "Another option must save.");
+        Check(!settings.Save(values) && !settings.WriteFile(), "Another option must save.");
         OptionSettings reloaded(path, assets);
         Check(!reloaded.Load() && reloaded.Values().editor == values.editor && reloaded.Values().globalOffsetMs == 5,
               "The saved arrangement reads back.");
@@ -540,9 +540,12 @@ namespace
         TestPauseChoiceEntries(path);
         TestEditorEntries(path);
         OptionSettings unavailable(folder / "missing-directory" / "Option.ini", assets);
-        Check(unavailable.Load().has_value() && unavailable.Values().audioDriver == SavedAudioDriver{} &&
-              unavailable.LoadWarning().has_value(),
-              "Failure creating a first-run INI must still provide defaults.");
+        Check(!unavailable.Load() && unavailable.Values().audioDriver == SavedAudioDriver{} &&
+                  unavailable.HasUnwrittenChanges(),
+              "A first run whose file cannot be made still starts with the defaults.");
+        const auto notMade = unavailable.WriteFile();
+        Check(notMade.has_value() && !notMade->empty() && unavailable.HasUnwrittenChanges(),
+              "Its write at exit fails, says why and keeps the defaults unwritten.");
     }
 
     // The two keys of the file make one choice, in either order, and a saved choice comes back as it was.
@@ -574,7 +577,7 @@ namespace
             OptionSettings settings(path, assets);
             Check(!settings.Load() && settings.Values().audioDriver == item.driver, item.content.c_str());
             error = settings.Save(settings.Values()).value_or(std::string{});
-            Check(error.empty(), error.c_str());
+            Check(error.empty() && !settings.WriteFile(), error.c_str());
             OptionSettings again(path, assets);
             Check(!again.Load() && again.Values().audioDriver == item.driver, item.content.c_str());
         }
@@ -595,7 +598,11 @@ namespace
         OptionSettings settings(folder / "Option.ini", assets);
         error = settings.Load().value_or(std::string{});
         Check(error.empty(), error.c_str());
-        Check(std::filesystem::exists(settings.Path()), "First load must create Option.ini.");
+        Check(!std::filesystem::exists(settings.Path()) && settings.HasUnwrittenChanges(),
+              "A first load takes the defaults in memory and leaves the file to the exit.");
+        Check(!settings.WriteFile() && std::filesystem::exists(settings.Path()) && settings.FileWrites() == 1,
+              "The exit creates Option.ini with the defaults.");
+        Check(!settings.WriteFile() && settings.FileWrites() == 1, "With nothing changed the exit writes nothing.");
         const auto systemLanguage = PRIMARYLANGID(GetUserDefaultUILanguage());
         const auto expectedLanguage = systemLanguage == LANG_KOREAN ? Language::Korean :
                                       systemLanguage == LANG_JAPANESE ? Language::Japanese : Language::English;
@@ -612,6 +619,7 @@ namespace
         values.songsPath = folder / L"한국어 Songs";
         error = settings.Save(values).value_or(std::string{});
         Check(error.empty(), error.c_str());
+        Check(settings.HasUnwrittenChanges() && !settings.WriteFile(), "The exit writes the taken values.");
         OptionSettings restored(settings.Path(), assets);
         error = restored.Load().value_or(std::string{});
         Check(error.empty(), error.c_str());
@@ -727,33 +735,36 @@ namespace
         Check(settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"ASIO device", 5}},
               "Successful switching must persist the new output's actual driver.");
 
+        // Option.ini is written only at the game's exit (WriteFile), so a read-only file refuses nothing while the game
+        // runs: values are taken in memory and the drawer's choices apply. Writing it fails, says why and keeps the values
+        // unwritten and the file as it was; once it is writable the next write saves them.
+        Check(!settings.WriteFile() && !settings.HasUnwrittenChanges(), "The values so far are written.");
         Check(SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY) != FALSE,
               "Test file must be made read-only.");
-        const OptionValues inUse = settings.Values();
-        OptionValues louder = inUse;
-        louder.volumes.music = inUse.volumes.music == 100 ? 90 : 100;
-        const auto refused = settings.Save(louder);
-        Check(refused.has_value() && !refused->empty() && settings.Values().volumes == inUse.volumes,
-              "A read-only Option.ini returns why the values were not saved and keeps the ones in use.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 1)) &&
-              audio.ActiveOutput() == AudioOutputBackend::Asio && audio.ActiveDriverIndex() == 5,
-              "Saving failure must restore runtime audio and preserve persisted values.");
-        Check(settings.Values().audioOutput == AudioOutputBackend::Asio,
-              "Saving failure must restore runtime audio and preserve persisted values.");
+        const auto writtenBefore = std::filesystem::last_write_time(settings.Path());
+        const auto writesBefore = settings.FileWrites();
+        OptionValues louder = settings.Values();
+        louder.volumes.music = louder.volumes.music == 100 ? 90 : 100;
+        Check(!settings.Save(louder) && settings.Values().volumes == louder.volumes,
+              "A read-only Option.ini still takes the values in memory.");
         Section(panel, canvas, "General");
         Check(panel.ProcessAction(Select(canvas, "Options.Language.Combo", 0)) &&
-              texts.CurrentLanguage() == Language::English,
-              "Saving failure must preserve the current language.");
+              texts.CurrentLanguage() == Language::Korean,
+              "A language chosen while the file is read-only applies at once.");
+        const auto unwritable = settings.WriteFile();
+        Check(unwritable.has_value() && !unwritable->empty() && settings.HasUnwrittenChanges(),
+              "Writing a read-only Option.ini fails, says why and keeps the values unwritten.");
+        Check(std::filesystem::last_write_time(settings.Path()) == writtenBefore && settings.FileWrites() == writesBefore,
+              "A failed write leaves the file as it was.");
         Check(SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL) != FALSE,
               "Test file attributes must be restored.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Language.Combo", 0)) &&
-              texts.CurrentLanguage() == Language::Korean,
-              "Language must apply after a successful save.");
+        Check(!settings.WriteFile() && !settings.HasUnwrittenChanges() && settings.FileWrites() == writesBefore + 1,
+              "Once the file is writable, one write saves everything taken.");
         OptionSettings nextRun(settings.Path(), assets);
         Check(!nextRun.Load() && nextRun.Values().language == Language::Korean &&
               nextRun.Values().audioOutput == AudioOutputBackend::Asio,
               "The next run must read the most recent successful settings.");
-        Check(DriverIndexOf(nextRun.Values().audioDriver) == 5,
+        Check(DriverIndexOf(nextRun.Values().audioDriver) == 5 && nextRun.Values().volumes == louder.volumes,
               "The next run must read the most recent successful settings.");
         backend->devices.clear();
         backend->driver = -1;
@@ -862,11 +873,6 @@ namespace
         Check(panel.ProcessAction(Select(canvas, "Options.Resolution.Combo", 1)) && window.size.width == 960 &&
                   settings.Values().windowHeight == 540,
               "Resolution applies and persists immediately.");
-        SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
-        Check(panel.ProcessAction(Select(canvas, "Options.Resolution.Combo", 0)) && window.size.width == 960 &&
-                  settings.Values().windowWidth == 960,
-              "INI write failure rolls the runtime window back.");
-        SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
         // The width and height boxes under the drop-down (engine number boxes), driven as a Scene drives them: a pick
         // sets both, a typed side applies when the typing ends, and wheel or Up/Down steps wait until then.
         {
@@ -991,13 +997,6 @@ namespace
             key(widthNode, VK_RETURN);
             expect(window.size.width == 961 && saved().width == 961, "The shown step applies when the typing ends.");
 
-            // A failed save puts the window back, as a pick's does.
-            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
-            typeInto(widthNode, L"1100", VK_RETURN);
-            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
-            expect(window.size.width == 961 && saved().width == 961,
-                   "A box whose size cannot be saved puts the window back.");
-            expect(width.Value() == 961, "The box shows the window's width again.");
             window.reject = true;
             typeInto(widthNode, L"800", VK_RETURN);
             window.reject = false;
@@ -1108,11 +1107,6 @@ namespace
         Check(panel.ProcessAction(Select(canvas, "Options.WindowMode.Combo", 1)) &&
                   Combo(canvas, "Options.Resolution.Combo").Items().size() == 2,
               "The list comes back once Windows describes the monitor.");
-        SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
-        Check(panel.ProcessAction(Select(canvas, "Options.WindowMode.Combo", 0)) &&
-                  window.mode == WindowMode::Borderless && settings.Values().windowMode == WindowMode::Borderless,
-              "INI write failure rolls the window mode back.");
-        SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
         // Screen position: a Borderless 960x540 picture on the 1920x1080 test monitor.
         auto &positionX = FindNode(canvas.Root(), "Options.Position.X");
         auto &positionY = FindNode(canvas.Root(), "Options.Position.Y");
@@ -1154,13 +1148,6 @@ namespace
         click("Options.Position.Center");
         Check(window.Position() == WindowPosition{480, 270} && !settings.Values().windowPosition.has_value(),
               "Center returns the picture to the middle and removes the saved position.");
-        SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
-        click("Options.Position.X");
-        Check(panel.HandleKey(static_cast<std::uint16_t>('5'), router) && panel.HandleKey(VK_RETURN, router),
-              "Enter a position while the file is read-only.");
-        Check(window.Position() == WindowPosition{480, 270} && !settings.Values().windowPosition.has_value(),
-              "INI write failure puts the picture back.");
-        SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
         click("Options.Position.X");
         for (const auto key : {'1', '0', '0'})
             Check(panel.HandleKey(static_cast<std::uint16_t>(key), router), "Capture position digit.");
@@ -1209,13 +1196,9 @@ namespace
             Check(before.has_value() && nodeOf(0) == before, "A click keeps the tab nodes; only new labels rebuild them.");
             clickTab(0);
             Check(shows(RenderRateMode::Display, 0), "A click on the chosen tab changes nothing.");
-            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_READONLY);
-            clickTab(1);
-            Check(shows(RenderRateMode::Display, 0), "A failed save shows the saved frame limit again.");
-            SetFileAttributesW(settings.Path().c_str(), FILE_ATTRIBUTE_NORMAL);
             clickTab(1);
             Check(shows(RenderRateMode::DisplayDouble, 1), "The frame limit can be twice the refresh rate.");
-            // Quick clicks through the tabs: each saves Option.ini once and the shown tab follows the saved value.
+            // Quick clicks through the tabs: each takes the value once and the shown tab follows the taken value.
             {
                 constexpr int Clicks = 300;
                 const auto began = std::chrono::steady_clock::now();
@@ -1363,6 +1346,7 @@ namespace
                 Check(offset.Value() == -5 + Repeats && offsetMs() == -5,
                       "Held Up steps the box and saves nothing yet.");
                 typeLine(std::to_wstring(-5 + Repeats), VK_RETURN);
+                Check(!settings.WriteFile(), "The exit writes the options.");
                 OptionSettings reread(settings.Path(), assets);
                 Check(!reread.Load() && reread.Values().globalOffsetMs == -5 + Repeats,
                       "Ending the typing saves the held steps once.");
@@ -1566,6 +1550,7 @@ namespace
         candidate.modeKeys["FutureMode"]["Lane1"] = {'L'};
         Check(!settings.Save(candidate),
               "Other mode settings can be preserved before loading its implementation.");
+        Check(!settings.WriteFile(), "The exit writes the options.");
         OptionSettings restored(settings.Path(), assets);
         Check(!restored.Load() && restored.Values().globalOffsetMs == -5 && restored.Values().windowWidth == 960,
               "Resolution, offset and all mode profiles survive restart.");
@@ -2084,6 +2069,7 @@ namespace
                           .GetComponent<TextVisualComponent>()->Text() == L"Display" &&
                   status.find(texts.Get(Language::Japanese, "Options.audioError")) != std::wstring_view::npos,
               "Japanese changes explanations while captions and section names remain English.");
+        Check(!settings.WriteFile(), "The exit writes the options.");
         OptionSettings restored(settings.Path(), assets);
         Check(!restored.Load() && restored.Values().language == Language::Japanese,
               "The ja setting survives restart with the existing INI field.");
@@ -2202,6 +2188,54 @@ namespace
         InputStateTestAccess::AltWheel(input, 1);
         Check(SceneWheelDelta(input) == 0.0F && input.MouseWheelDelta() == 1.0F,
               "With Alt held the wheel belongs to the volume control, not to a screen.");
+    }
+
+    // Option.ini is written once, at the game's exit (OptionSettings::WriteFile; YOUMUGame::OnClientShuttingDown calls
+    // it): changes of several options are taken in memory without touching the file, one write keeps them all, a run
+    // with no change writes nothing, and a refused value changes nothing and leaves nothing to write.
+    void TestOptionsWrittenAtExit(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        const auto file = folder / "AtExit.ini";
+        {
+            std::ofstream out(file);
+            out << "[General]\nGlobalOffsetMs=3\n";
+        }
+        const auto writtenBefore = std::filesystem::last_write_time(file);
+        OptionSettings settings(file, assets);
+        Check(!settings.Load() && !settings.HasUnwrittenChanges() && settings.FileWrites() == 0, "The file loads.");
+        auto refused = settings.Values();
+        refused.volumes.master = 101;
+        Check(settings.Save(refused).has_value() && !settings.HasUnwrittenChanges(),
+              "A refused value changes nothing and leaves nothing to write.");
+        auto values = settings.Values();
+        values.volumes.music = 150;
+        Check(!settings.Save(values), "A volume is taken.");
+        values.language = Language::Japanese;
+        values.windowPosition = WindowPosition{120, 80};
+        Check(!settings.Save(values), "A language and a window position are taken.");
+        values.editor.splitHeight = MaxEditorSplitHeight;
+        values.globalOffsetMs = -12;
+        values.keyBeamOpacity = 40;
+        Check(!settings.Save(values), "An editor height, an offset and the key beam are taken.");
+        Check(settings.Values().volumes.music == 150 && settings.Values().globalOffsetMs == -12,
+              "Every taken value is in use at once.");
+        Check(settings.HasUnwrittenChanges() && settings.FileWrites() == 0 &&
+                  std::filesystem::last_write_time(file) == writtenBefore,
+              "Taking values writes no file.");
+        Check(!settings.WriteFile() && settings.FileWrites() == 1 && !settings.HasUnwrittenChanges(),
+              "The exit writes the file once.");
+        Check(!settings.WriteFile() && settings.FileWrites() == 1, "A second write with nothing new writes nothing.");
+        OptionSettings nextRun(file, assets);
+        Check(!nextRun.Load(), "The next run reads the file.");
+        const auto &read = nextRun.Values();
+        Check(read.volumes.music == 150 && read.language == Language::Japanese && read.windowPosition == WindowPosition{120, 80},
+              "The next run reads the volume, the language and the window position.");
+        Check(read.editor.splitHeight == MaxEditorSplitHeight && read.globalOffsetMs == -12 && read.keyBeamOpacity == 40,
+              "The next run reads the editor height, the offset and the key beam.");
+        const auto writtenNow = std::filesystem::last_write_time(file);
+        Check(!nextRun.WriteFile() && nextRun.FileWrites() == 0 && std::filesystem::last_write_time(file) == writtenNow,
+              "A run that changes nothing writes nothing at its exit.");
     }
 
     // Music and effects saved when their top was 300%: 201..300% reads as today's 200% top without a warning, so the
@@ -2331,6 +2365,7 @@ namespace
                   settings.Values().volumes == AudioVolumes{100, 50, 200} &&
                   gains(settings.Values().volumes, .25F, 1),
               "Effects stop at 200%, play at full there, and music keeps its ratio to them.");
+        Check(!settings.WriteFile(), "The exit writes the options.");
         OptionSettings restored(settings.Path(), assets);
         Check(!restored.Load() && restored.Values().volumes == AudioVolumes{100, 50, 200},
               "Volumes survive restart.");
@@ -2379,6 +2414,7 @@ namespace
         Drive(panel, canvas, router, keyboard, SliderPoint(beamTrack, .25F), false, true);
         Check(settings.Values().keyBeamOpacity == 25 && settings.Values().volumes == AudioVolumes{100, 50, 200},
               "Releasing saves only the key beam opacity.");
+        Check(!settings.WriteFile(), "The exit writes the options.");
         OptionSettings restoredBeam(settings.Path(), assets);
         Check(!restoredBeam.Load() && restoredBeam.Values().keyBeamOpacity == 25,
               "The key beam opacity survives restart.");
@@ -2405,6 +2441,7 @@ namespace
               "Closing the drawer in a slider drag puts the value back unsaved.");
         panel.Toggle();
         panel.Update(.2);
+        Check(!settings.WriteFile(), "The exit writes the options.");
         OptionSettings restoredBrightness(settings.Path(), assets);
         Check(!restoredBrightness.Load() && restoredBrightness.Values().backgroundBrightness == 50,
               "The background brightness survives restart.");
@@ -2430,8 +2467,8 @@ namespace
         auto dimmer = displayRate.Values();
         dimmer.backgroundBrightness = 40;
         OptionSettings rereadRate(folder / "DisplayRate.ini", assets);
-        Check(!displayRate.Save(dimmer) && !rereadRate.Load() &&
-                  rereadRate.Values().renderRate == RenderRateMode::Display,
+        Check(!displayRate.Save(dimmer) && !displayRate.WriteFile(), "Another option is saved.");
+        Check(!rereadRate.Load() && rereadRate.Values().renderRate == RenderRateMode::Display,
               "Saving another option keeps the existing frame limit.");
         {
             std::ofstream file(folder / "UnlimitedRate.ini");
@@ -2494,6 +2531,7 @@ int main()
         TestSectionsAndJapanese(folder);
         TestVolumes(folder);
         TestFormerTopVolumes(folder);
+        TestOptionsWrittenAtExit(folder);
         TestAltWheelVolume();
         TestTooltipHints();
         TestAlert();

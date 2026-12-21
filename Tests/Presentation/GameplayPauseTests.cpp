@@ -4448,6 +4448,7 @@ namespace
         {
             Check(options_.Values().backgroundBrightness == dragTo_,
                   "Esc while dragging the brightness slider saves the dragged value.");
+            Check(!options_.WriteFile(), "The game's exit writes the options.");
             OptionSettings reread(optionFolder_ / "Option.ini", assets_);
             const auto warning = reread.Load();
             Check(!warning && reread.Values().backgroundBrightness == dragTo_,
