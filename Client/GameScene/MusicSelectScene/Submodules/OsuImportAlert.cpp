@@ -13,7 +13,8 @@ std::optional<AlertContent> OsuImportAlert(const EditorOsuImportResult &result, 
     alert.kind = failed ? AlertKind::Error : AlertKind::Warning;
     alert.title = texts.Get(failed ? "MusicSelect.importFailedTitle" : "MusicSelect.importDiffersTitle");
     if (failed)
-        alert.message = texts.Get(result.changed ? "MusicSelect.importPartialMessage" : "MusicSelect.importFailedMessage");
+        alert.message =
+            texts.Get(result.Changed() ? "MusicSelect.importPartialMessage" : "MusicSelect.importFailedMessage");
     if (differs)
     {
         if (failed)

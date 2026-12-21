@@ -201,8 +201,12 @@ void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
     view_.HideOsuProgress();
     // Imported difficulties appear in the list without a completion message; failures and charts that may differ
     // from their osu! map are told.
-    if (result.changed)
+    if (result.firstPlaced)
+    {
+        // The list moves to the first imported difficulty as soon as the new scan lists it (CONV-01.13).
+        selection_.FocusWhenListed(result.firstPlaced->music, result.firstPlaced->pattern);
         RefreshCatalog();
+    }
     else
     {
         selection_.SetCatalogLoading(false);

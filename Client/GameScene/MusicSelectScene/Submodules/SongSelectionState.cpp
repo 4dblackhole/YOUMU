@@ -37,18 +37,21 @@ void SongSelectionState::SetNotation(const TextNotation notation)
 
 void SongSelectionState::SetSearchText(std::wstring text)
 {
+    focusRequest_.reset();
     searchText_ = std::move(text);
     RebuildVisibleSongs();
 }
 
 void SongSelectionState::SetFilter(SongFilter filter)
 {
+    focusRequest_.reset();
     filter_ = std::move(filter);
     RebuildVisibleSongs();
 }
 
 void SongSelectionState::SelectFavoriteFolder(const std::optional<std::uint64_t> folder)
 {
+    focusRequest_.reset();
     favoriteFolder_ = folder;
     RebuildVisibleSongs();
 }
@@ -79,6 +82,7 @@ void SongSelectionState::ClearCatalog()
 
 void SongSelectionState::DropSongs() noexcept
 {
+    focusRequest_.reset();
     catalog_ = {};
     visibleSongIndices_.clear();
     focusedSongPosition_ = 0;
@@ -187,6 +191,53 @@ void SongSelectionState::RestoreFocus(const std::optional<std::size_t> previousC
     selectedPatternIndex_ = keepsPattern ? previousPatternIndex : (patterns.empty() ? 0 : patterns.front());
 }
 
+void SongSelectionState::FocusWhenListed(std::filesystem::path song, std::filesystem::path pattern)
+{
+    focusRequest_ = FocusRequest{std::move(song), std::move(pattern)};
+    ApplyFocusRequest();
+}
+
+void SongSelectionState::ApplyFocusRequest()
+{
+    if (!focusRequest_)
+        return;
+    const auto sameFile = [](const std::filesystem::path &left, const std::filesystem::path &right) {
+        return left.lexically_normal() == right.lexically_normal();
+    };
+    const auto song = std::ranges::find_if(catalog_.songs, [&](const SongCatalogEntry &entry) {
+        return sameFile(entry.metadataPath, focusRequest_->song);
+    });
+    if (song == catalog_.songs.end())
+        return;
+    const auto catalogIndex = static_cast<std::size_t>(song - catalog_.songs.begin());
+    const auto pattern = std::ranges::find_if(song->patterns, [&](const SongCatalogPattern &entry) {
+        return sameFile(entry.patternPath, focusRequest_->pattern);
+    });
+    std::optional<std::size_t> patternIndex;
+    if (pattern != song->patterns.end())
+        patternIndex = static_cast<std::size_t>(pattern - song->patterns.begin());
+    auto listed = std::ranges::find(visibleSongIndices_, catalogIndex);
+    const bool songHidden = listed == visibleSongIndices_.end();
+    const bool chartHidden = !songHidden && patternIndex && !VisiblePatterns(catalogIndex).PositionOf(*patternIndex);
+    if (songHidden || chartHidden)
+    {
+        // The import's song is what the user wants to see now: the search, the filter and the tab stop hiding it.
+        searchText_.clear();
+        filter_ = {};
+        favoriteFolder_.reset();
+        RebuildVisibleSongs();
+        listed = std::ranges::find(visibleSongIndices_, catalogIndex);
+        if (listed == visibleSongIndices_.end())
+            return;
+    }
+    focusedSongPosition_ = static_cast<std::size_t>(listed - visibleSongIndices_.begin());
+    const auto patterns = VisiblePatterns(catalogIndex);
+    selectedPatternIndex_ = patternIndex.value_or(patterns.empty() ? 0 : patterns.front());
+    ClearLaunchError();
+    if (patternIndex)
+        focusRequest_.reset();
+}
+
 void SongSelectionState::MoveSongFocus(const int delta)
 {
     if (visibleSongIndices_.empty())
@@ -239,6 +290,7 @@ void SongSelectionState::MoveDifficultyFocus(const int delta)
 
 void SongSelectionState::SelectVisibleSong(const std::size_t visiblePosition)
 {
+    focusRequest_.reset();
     if (visiblePosition >= visibleSongIndices_.size())
     {
         return;
@@ -251,6 +303,7 @@ void SongSelectionState::SelectVisibleSong(const std::size_t visiblePosition)
 
 void SongSelectionState::SelectPattern(std::size_t index)
 {
+    focusRequest_.reset();
     if (focusedSongPosition_ >= visibleSongIndices_.size())
         return;
     const auto &patterns = catalog_.songs[visibleSongIndices_[focusedSongPosition_]].patterns;
@@ -371,6 +424,7 @@ void SongSelectionState::MergeCatalogProgress(std::vector<SongCatalogEntry> entr
         }
     }
     RestoreSelection(selection);
+    ApplyFocusRequest();
 }
 
 void SongSelectionState::FinishCatalog(SongCatalogLoadResult catalog)
@@ -379,4 +433,7 @@ void SongSelectionState::FinishCatalog(SongCatalogLoadResult catalog)
     catalog_ = std::move(catalog);
     catalogLoading_ = false;
     RestoreSelection(selection);
+    // A finished catalog is all there is: a chart it does not list (refused when read) is not waited for.
+    ApplyFocusRequest();
+    focusRequest_.reset();
 }

@@ -50,9 +50,19 @@ using OsuImportScan = std::variant<std::vector<OsuImportDifficulty>, std::string
 // What a placement did. It succeeded when nothing failed; one the user stopped placed only what came before.
 struct EditorOsuImportResult
 {
-    bool changed{};          // At least one difficulty reached Songs, so the song list must be read again.
+    // A difficulty that reached Songs: its song's YMM and its YMP.
+    struct PlacedChart
+    {
+        std::filesystem::path music, pattern;
+    };
+    // The first chosen difficulty (in the list's order) that reached Songs; song select focuses it. None when nothing
+    // was placed.
+    std::optional<PlacedChart> firstPlaced;
     std::string failures;    // One line per difficulty that failed.
     std::string differences; // One line per placed difficulty that may differ from its osu! map.
+
+    // At least one difficulty reached Songs, so the song list must be read again.
+    [[nodiscard]] bool Changed() const noexcept { return firstPlaced.has_value(); }
 };
 // What a running import has done: .osu files converted, or chosen difficulties placed into Songs.
 struct OsuImportProgress

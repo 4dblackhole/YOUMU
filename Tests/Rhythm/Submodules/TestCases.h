@@ -176,6 +176,7 @@ namespace tests
     void TestChartLoadJobLifetime();
     void TestSongCatalogProgressSelection();
     void TestSongCatalogRemovedSelection();
+    void TestSongCatalogImportFocus();
     void TestSongsFolderStamp();
     void TestInvalidNumericFieldsReportDiagnostics();
     void TestNumericFieldsRejectEmbeddedNulls();
