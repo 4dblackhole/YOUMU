@@ -11,7 +11,7 @@
 
 enum class EditorMenuAction
 {
-    Save, OpenYmmFolder, OpenYmpFolder, OpenYmeFolder,
+    Save, Reload, OpenYmmFolder, OpenYmpFolder, OpenYmeFolder,
     Undo, Redo, Copy, Paste, PasteWithBlanks, FindReplace,
     ResetLayout
 };
@@ -24,8 +24,8 @@ enum class EditorMenu : std::uint8_t
 };
 
 // The menu action a Ctrl shortcut pressed in this Update names. While a text field holds the keys (typing), only
-// Ctrl+S (Save) is the editor's: the field edits with Ctrl+A/C/V/X itself, and Ctrl+Z/Y and Ctrl+F would act on
-// the chart behind it.
+// Ctrl+S (Save) is the editor's: the field edits with Ctrl+A/C/V/X itself, and Ctrl+Z/Y, Ctrl+F and Ctrl+L would act
+// on the chart behind it.
 [[nodiscard]] std::optional<EditorMenuAction> EditorShortcut(const PhantomCore::InputState &input, bool typing);
 
 // The document the menu bar names: representative title, artist and [difficulty].

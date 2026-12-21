@@ -54,6 +54,9 @@ class EditorSurface final : public IEditorModeDrawing
     // the last redraw stay until End, so the same ones are not read again.
     void Begin();
     void End();
+    // Ends the leases the shown redraw holds of the file at path before the next redraw, which then reads the file
+    // again (a picture written again under the same name). Between redraws only.
+    void ForgetImage(const std::filesystem::path &path);
     // The action of the topmost press area under point, in the surface's space.
     [[nodiscard]] std::optional<EditorAction> ActionAt(const PhantomCore::Point point) const
     {

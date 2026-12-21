@@ -32,6 +32,8 @@ std::optional<EditorMenuAction> EditorShortcut(const InputState &input, const bo
         return shift ? EditorMenuAction::PasteWithBlanks : EditorMenuAction::Paste;
     if (input.WasKeyPressed('F'))
         return EditorMenuAction::FindReplace;
+    if (input.WasKeyPressed('L'))
+        return EditorMenuAction::Reload;
     return std::nullopt;
 }
 
@@ -45,6 +47,7 @@ namespace
     };
     constexpr std::array FileItems{
         MenuItem{EditorMenuAction::Save, "Editor.menuSave", "Keys.save"},
+        MenuItem{EditorMenuAction::Reload, "Editor.menuReload", "Keys.reload"},
         MenuItem{EditorMenuAction::OpenYmmFolder, "Editor.openYmmFolder", ""},
         MenuItem{EditorMenuAction::OpenYmpFolder, "Editor.openYmpFolder", ""},
         MenuItem{EditorMenuAction::OpenYmeFolder, "Editor.openYmeFolder", ""}};

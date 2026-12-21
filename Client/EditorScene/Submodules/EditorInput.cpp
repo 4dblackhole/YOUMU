@@ -389,6 +389,7 @@ void EditorView::ExecuteMenuAction(EditorMenuAction action)
     };
     static constexpr std::array commands{
         MenuCommand{EditorMenuAction::Save, [](EditorView &view) { view.SaveDocument(); }},
+        MenuCommand{EditorMenuAction::Reload, [](EditorView &view) { view.Reload(); }},
         MenuCommand{EditorMenuAction::Undo, [](EditorView &view) { view.state_->Undo(); }},
         MenuCommand{EditorMenuAction::Redo, [](EditorView &view) { view.state_->Redo(); }},
         MenuCommand{EditorMenuAction::Copy,
@@ -398,7 +399,7 @@ void EditorView::ExecuteMenuAction(EditorMenuAction action)
         MenuCommand{EditorMenuAction::FindReplace, [](EditorView &view) { view.OpenFind(); }},
         MenuCommand{EditorMenuAction::ResetLayout, [](EditorView &view) { view.ResetLayout(); }},
         MenuCommand{EditorMenuAction::OpenYmmFolder, [](EditorView &view)
-                    { view.OpenDocumentFolder(view.state_->MusicMetadataPath().value_or(std::filesystem::path{})); }},
+                    { view.OpenDocumentFolder(view.state_->ChartFiles().musicMetadata.value_or(std::filesystem::path{})); }},
         MenuCommand{EditorMenuAction::OpenYmpFolder,
                     [](EditorView &view) { view.OpenDocumentFolder(view.state_->Document().SourcePath()); }},
         MenuCommand{EditorMenuAction::OpenYmeFolder,

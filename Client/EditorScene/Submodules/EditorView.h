@@ -73,6 +73,12 @@ class EditorView final : public IEditorModeDrawing
     };
     void SetPlayLook(const PlayLook look) noexcept { playLook_ = look; }
     [[nodiscard]] const PlayLook &GetPlayLook() const noexcept { return playLook_; }
+    // When the chart's BG file (Areas().background) was written, as this build took it: a picture written again under
+    // the same name is read again.
+    [[nodiscard]] const std::optional<std::filesystem::file_time_type> &BackgroundWritten() const noexcept
+    {
+        return buildBackgroundWritten_;
+    }
     // Whether edits make Preview again (Option.ini [Editor] PreviewLive); the Compose tab's switch turns it.
     [[nodiscard]] bool PreviewLive() const noexcept { return previewLive_; }
     void SetPreviewLive(const bool live) noexcept
@@ -221,7 +227,11 @@ class EditorView final : public IEditorModeDrawing
     // runs the same three around its error line. The shell is no part of a build: it shows its own numbers.
     void BeginBuild();
     void EndBuild();
-    void FindChartFiles();
+    // Takes the chart's files the workspace keeps (EditorWorkspace::ChartFiles) for this build.
+    void TakeChartFiles();
+    // Reads the chart's files again (Ctrl+L, File > Reload), after asking when there are unsaved edits.
+    void Reload();
+    void ReloadNow();
     void PlaceCompose() noexcept;
     void BuildContent();
     void SyncInputControls();
@@ -307,7 +317,9 @@ class EditorView final : public IEditorModeDrawing
         Leave,
         // A save that deletes records waits for this answer; the second one leaves the editor after it.
         DeleteRecords,
-        DeleteRecordsThenLeave
+        DeleteRecordsThenLeave,
+        // Reload waits for this answer: discard the unsaved edits and read the files, or cancel.
+        Reload
     };
     void ShowAlert(AlertContent content, AlertPurpose purpose);
     void ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::wstring detail);
@@ -385,9 +397,10 @@ class EditorView final : public IEditorModeDrawing
     editor_layout::Frame frame_{};
     editor_layout::ComposePlaces places_{};
     std::optional<PhantomCore::Rect> divisionRect_;
-    // The chart's BG (empty when the file is missing) and the song's YMM, looked up on disk once at the start
-    // of each content build; Areas hands them to every caller of that build.
+    // The chart's BG (empty when the file is missing), when it was written, and the song's YMM, as the workspace kept
+    // them (ChartFiles) at the start of each content build; Areas hands them to every caller of that build.
     std::optional<std::filesystem::path> buildBackground_, buildMusicMetadata_; // Areas().background, musicMetadata
+    std::optional<std::filesystem::file_time_type> buildBackgroundWritten_;
     bool buildFailed_{};
     // Why this build fails, from a drawing call (FailBuild) or a chart query that threw; reset as each build begins.
     std::optional<EditorMessage> buildFailure_;
