@@ -1,6 +1,7 @@
 #include "TaikoEditorMode.h"
 #include "../../EditorSupport.h"
 #include "../../EditorPatternCreation.h"
+#include "Catalog/SongLayout.h"
 #include "Parsing/ChartParser.h"
 #include "TaikoEditorPlacement.h"
 #include "TaikoEditorTool.h"
@@ -17,6 +18,32 @@ using namespace editor_ui;
 namespace
 {
     constexpr std::string_view NewDifficultyNeedsSong = "A new difficulty needs its song.";
+
+    // The song's YMM: the one in the Music folder of the song folder being edited. None when there is not exactly one
+    // or it does not read; the chart still opens, and the song values cannot be edited then.
+    std::optional<MusicDocument> SongMusic(const GameplayLaunchRequest &request)
+    {
+        const auto folder = request.SongFolder();
+        if (!folder)
+            return std::nullopt;
+        auto metadata = SongLayout::FindMusicMetadata(*folder);
+        const auto *const path = std::get_if<std::filesystem::path>(&metadata);
+        if (path == nullptr)
+            return std::nullopt;
+        auto parsed = ChartParser{}.ParseMusicFile(*path);
+        if (!parsed.Succeeded())
+            return std::nullopt;
+        return std::move(parsed.document);
+    }
+
+    // The chart's editor with its song's YMM.
+    std::unique_ptr<ChartEditor> WithSongMusic(ChartEditor chart, const GameplayLaunchRequest &request)
+    {
+        auto editor = std::make_unique<ChartEditor>(std::move(chart));
+        if (auto music = SongMusic(request))
+            editor->OpenMusic(std::move(*music));
+        return editor;
+    }
 }
 
 EditorDocumentOpen TaikoEditorMode::OpenDocument(const GameplayLaunchRequest &request) const
@@ -36,7 +63,7 @@ EditorDocumentOpen TaikoEditorMode::OpenDocument(const GameplayLaunchRequest &re
                                           RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
     if (auto *error = std::get_if<EditError>(&created))
         return std::move(error->message);
-    return std::make_unique<ChartEditor>(std::get<ChartEditor>(std::move(created)));
+    return WithSongMusic(std::get<ChartEditor>(std::move(created)), request);
 }
 
 EditorDocumentOpen TaikoEditorMode::NewDocument(const GameplayLaunchRequest &request) const
@@ -49,7 +76,7 @@ EditorDocumentOpen TaikoEditorMode::NewDocument(const GameplayLaunchRequest &req
     // An empty pattern breaks no rule.
     auto created = ChartEditor::TryCreate(std::move(pattern), EffectDocument{},
                                           RhythmDuration{static_cast<std::int64_t>(request.globalOffsetMs) * 1000});
-    return std::make_unique<ChartEditor>(std::get<ChartEditor>(std::move(created)));
+    return WithSongMusic(std::get<ChartEditor>(std::move(created)), request);
 }
 
 std::variant<GameplayLaunchRequest, CreationFailure> TaikoEditorMode::CreateDocument(

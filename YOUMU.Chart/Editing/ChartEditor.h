@@ -30,6 +30,9 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] const PatternDocument &Pattern() const override;
     const std::filesystem::path &SourcePath() const override { return pattern_.sourcePath; }
     [[nodiscard]] const EffectDocument &Effects() const override;
+    [[nodiscard]] const std::optional<MusicDocument> &Music() const override { return music_; }
+    // Gives the editor the song's YMM as read from its file (not an edit: nothing to undo or save).
+    void OpenMusic(MusicDocument music);
     [[nodiscard]] const MusicalTimeline &Timeline() const noexcept override
     {
         return timeline_;
@@ -69,6 +72,7 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] std::optional<EditError> Replace(PatternDocument pattern, EffectDocument effects) override;
     [[nodiscard]] std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) override;
     [[nodiscard]] std::optional<EditError> ReplaceEffects(EffectDocument effects) override;
+    [[nodiscard]] std::optional<EditError> ReplaceMusic(MusicDocument music) override;
     [[nodiscard]] std::optional<EditError> AddNote(MusicalPosition position, int keyType,
                                                    std::optional<MusicalPosition> end = {},
                                                    std::vector<std::string> extra = {},
@@ -91,6 +95,9 @@ class ChartEditor final : public IEditorDocument
     void Redo() override;
     [[nodiscard]] static std::string WritePattern(const PatternDocument &pattern);
     [[nodiscard]] static std::string WriteEffects(const EffectDocument &effects);
+    // The YMM text: Version, File, then each block of notations with its romanized line right below the first one
+    // (FMT-01.7), then Tags. An artist's key carries its role, or its number when it has none.
+    [[nodiscard]] static std::string WriteMusic(const MusicDocument &music);
 
   private:
     // Members are initialized but the documents are not yet checked; Finish checks them and builds the trees.
@@ -106,6 +113,7 @@ class ChartEditor final : public IEditorDocument
         std::optional<PatternDocument> metadata; // Contains no notes/timing.
         std::optional<std::vector<TimingDirective>> timing;
         std::optional<EffectDocument> effects;
+        std::optional<MusicDocument> music; // A song edit holds this alone.
     };
     struct HistoryEdit
     {
@@ -121,6 +129,7 @@ class ChartEditor final : public IEditorDocument
     void TransferHistory(ChartEditor &) noexcept;
     void RestoreHistory(const HistoryState &, const HistoryState &, std::uint64_t);
     void RestoreNotes(const HistoryState &, const HistoryState &);
+    void RestoreMusic(MusicDocument);
     void ApplyNotePatch(std::span<const std::size_t>, std::span<const CompiledPatternNote>);
     void ReplaceData(PatternDocument, EffectDocument);
     void PublishReplacement(ChartEditor &&);
@@ -179,6 +188,8 @@ class ChartEditor final : public IEditorDocument
     std::size_t nextNoteId_{};
     std::uint64_t audioSourceRevision_{1};
     double minimumScrollMultiplier_{1};
+    // The song's YMM as edited, and as its file holds it (Save writes the YMM only while they differ).
+    std::optional<MusicDocument> music_, savedMusic_;
     bool dirty_{};
     std::uint64_t revision_{1};
 };

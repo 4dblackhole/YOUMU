@@ -80,8 +80,9 @@ namespace
         ChartLoadWorkers workers; // Before the view, which borrows them.
         EditorView view;
 
-        EditorUnderTest(const BuiltInAssets &assets, ScreenVisual2DManager &visuals, TextCatalog &texts, const UiTheme &theme)
-            : skin(assets), state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(Pattern())),
+        EditorUnderTest(const BuiltInAssets &assets, ScreenVisual2DManager &visuals, TextCatalog &texts,
+                        const UiTheme &theme, std::unique_ptr<IEditorDocument> document = MakeEditorPtr(Pattern()))
+            : skin(assets), state(skin, CreateEditorMode("Taiko"), std::move(document)),
               view(visuals, state, texts, skin, theme, workers)
         {
         }
@@ -1423,6 +1424,75 @@ namespace
         std::cout << "Editor metadata form: values, commit, Chart by line and its neighbours passed." << std::endl;
     }
 
+    // The Song column (EDIT-01.25): a chart opened with its YMM edits the song's values in the same form, left of the
+    // pattern; the top bar's name follows at once.
+    void TestMetadataSong(const UiTheme &theme, EditorUnderTest &editor, TextCatalog &texts,
+                          const EditorActionContext &context)
+    {
+        Visual2DCanvas canvas{{1280, 720}};
+        auto &frame = canvas.CreateNode(Anchor::Center, "Editor");
+        auto &node = frame.CreateChild("Editor.Metadata");
+        node.SetBounds({-640, -360, 1280, 720});
+        EditorForm form{theme, node};
+        EditorModeForm modeForm{form, theme, editor.view};
+        EditorWorkspace &state = editor.state;
+        const auto show = [&] { state.Mode().ShowMetadata(modeForm, state, texts); };
+        const auto fields = [&node] {
+            std::vector<Visual2DNode *> found;
+            for (const auto &child : node.Children())
+            {
+                if (child->Name() == "Field.Box")
+                    found.push_back(child->Children().back().get());
+            }
+            return found;
+        };
+        // The text a label or a button of the form shows; null for any other node.
+        const auto textOf = [](const auto &child, const std::string_view name) -> const TextVisualComponent * {
+            return child->Name() == name ? child->template GetComponent<TextVisualComponent>() : nullptr;
+        };
+        const auto reads = [&](const std::wstring_view text) {
+            return std::ranges::any_of(node.Children(), [&](const auto &child) {
+                const auto *label = textOf(child, "Label");
+                return label != nullptr && label->Text() == text;
+            });
+        };
+        const auto editLists = [&] {
+            return std::ranges::count_if(node.Children(), [&](const auto &child) {
+                const auto *label = textOf(child, "Button");
+                return label != nullptr && label->Text() == texts.Get("Editor.editList");
+            });
+        };
+        const auto submit = [&](Visual2DNode *field, const std::wstring &typed) {
+            field->GetComponent<TextFieldComponent>()->SetText(typed);
+            const auto answer = form.Handle(Action{field->Id(), Action::TextSubmitted{}, 0}, context);
+            show();
+            return answer;
+        };
+        // The pattern's ten fields, then the song's romanized title and artist, tags and audio file.
+        constexpr std::size_t NameField = 0, RomanizedTitleField = 10, AudioField = 13;
+        show();
+        Check(fields().size() == 14 && editLists() == 3,
+              "A chart with its YMM adds the four song fields and two lists.");
+        Check(reads(L"\u6c34\u7389, Mizutama") && reads(L"Nanahira, Camellia"),
+              "Title and Artist name every entry on one line.");
+        const Rect songPlace = fields()[RomanizedTitleField]->Parent()->BoundsInCanvas();
+        const Rect patternPlace = fields()[NameField]->Parent()->BoundsInCanvas();
+        Check(songPlace.x + songPlace.width < patternPlace.x, "The Song column stands left of the Pattern column.");
+        const auto answer = submit(fields()[RomanizedTitleField], L"Mizutama R");
+        Check(answer.handled && !answer.refused, "A song field commits.");
+        Check(state.Document().Music()->romanizedName == "Mizutama R" && state.Document().Dirty(),
+              "A committed song value goes into the YMM as an unsaved edit.");
+        Check(state.SongTitle() == L"\u6c34\u7389", "The top bar shows the first title in the first notation.");
+        state.SetNotation(TextNotation::Romanized);
+        Check(state.SongTitle() == L"Mizutama R", "The top bar follows the romanized title at once.");
+        state.SetNotation(TextNotation::First);
+        const auto refused = submit(fields()[AudioField], L"../elsewhere.mp3");
+        Check(refused.refused && state.Document().Music()->audioFile == L"audio.mp3",
+              "An audio path outside the Music folder is refused and changes nothing.");
+        form.Reset();
+        std::cout << "Editor metadata Song column: fields, lists, commit, top bar and refusal passed." << std::endl;
+    }
+
     // The topmost press area wins; outside every area there is none; Begin drops them.
     void TestStage(const EditorActionContext &context)
     {
@@ -1575,5 +1645,22 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     TestMetadataForm(theme, *editor, texts, context);
     TestCoveredImageFits(editor->view, visuals);
     editor->view.Shutdown();
+    {
+        // A chart opened with its song's YMM (the file need not exist: nothing is saved here).
+        auto chart = MakeEditorPtr(EditorUnderTest::Pattern());
+        MusicDocument music;
+        music.sourcePath = std::filesystem::temp_directory_path() / L"YOUMU-song-column" / L"Music" / L"song.ymm";
+        music.audioFile = L"audio.mp3";
+        music.names = {"\xE6\xB0\xB4\xE7\x8E\x89", "Mizutama"};
+        music.artists = {"Nanahira", "Camellia"};
+        music.artistRoles = {"Vocal", "Composer"};
+        chart->OpenMusic(std::move(music));
+        const auto song = std::make_unique<EditorUnderTest>(assets, visuals, texts, theme, std::move(chart));
+        song->state.Initialize();
+        song->state.InitializePlayback(audio);
+        song->view.Initialize(services);
+        TestMetadataSong(theme, *song, texts, EditorActionContext{song->view, song->state, texts});
+        song->view.Shutdown();
+    }
     TestBuildImageLeases(visuals, services, texts, theme);
 }

@@ -9,6 +9,7 @@
 #include "EditorPlayback.h"
 #include "EditorRevisions.h"
 #include "Modes/IEditorMode.h"
+#include "Model/Submodules/NotationText.h"
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -92,6 +93,12 @@ class EditorWorkspace final : public IEditorContext
     }
     // The song's YMM; empty without a song folder or a single YMM in it.
     [[nodiscard]] std::optional<std::filesystem::path> MusicMetadataPath() const;
+    // The song's name and artist as the top bar shows them: from the YMM being edited (so an edit shows at once) in
+    // the notation the options chose, or the song select's text when the chart has no YMM.
+    [[nodiscard]] std::wstring SongTitle() const;
+    [[nodiscard]] std::wstring SongArtist() const;
+    // The option's notation, which SongTitle and SongArtist follow.
+    void SetNotation(TextNotation notation);
     const GameplayLaunchRequest &Request() const noexcept
     {
         return request_;
@@ -220,6 +227,7 @@ class EditorWorkspace final : public IEditorContext
     }
     void SelectTimingPosition(MusicalPosition) override;
     std::optional<EditorMessage> Replace(PatternDocument, EffectDocument) override;
+    std::optional<EditorMessage> ReplaceMusic(MusicDocument) override;
     std::optional<EditorMessage> AddNote(MusicalPosition, int keyType, std::optional<MusicalPosition> end = {},
                                          std::vector<std::string> extra = {},
                                          std::span<const std::size_t> replaced = {}) override;
@@ -445,6 +453,7 @@ class EditorWorkspace final : public IEditorContext
     bool nextZToZero_{};
     bool nextXToMusicEnd_{};
     std::uint64_t audioSourceRevision_{};
+    TextNotation notation_{TextNotation::First};
     bool creating_{};
 
   public:

@@ -43,6 +43,10 @@ ParseResult<MusicDocument> ChartParser::ParseMusic(const std::string_view utf8,
                  !StartsWithInsensitive(key, "Artist Count"))
         {
             result.document.artists.emplace_back(value);
+            // A number only places the artist; words name its role.
+            const std::string_view role = Trim(key.substr(std::string_view("Artist").size()));
+            const bool numbered = std::ranges::all_of(role, [](const char c) { return c >= '0' && c <= '9'; });
+            result.document.artistRoles.emplace_back(numbered ? std::string_view{} : role);
         }
         else if (key == "Tags")
         {
