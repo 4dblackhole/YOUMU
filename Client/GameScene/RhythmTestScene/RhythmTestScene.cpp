@@ -99,7 +99,7 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
 {
     if (replayLaunch_)
     {
-        controller_.SetMusicLead(replayLaunch_->replay.script.localOffsetChange);
+        controller_.SetMusicLead(ReplayMusicLead(launch_, replayLaunch_->replay.script));
         replay_.emplace(*std::exchange(replayLaunch_, std::nullopt), visuals, theme, texts);
     }
     view_.ConfigureBackground(launch_.backgroundOffsetX, launch_.backgroundOffsetY);
@@ -280,12 +280,15 @@ void RhythmTestScene::PresentPlay(const double deltaSeconds)
 void RhythmTestScene::UpdateReplay(const UpdateContext &context, SceneManager &scenes)
 {
     // The recorded play takes its keys from the replay, and its controls are the replay's own: nothing in the play
-    // reads the keyboard, so no key can restart it, open the menu, skip, freeze it or change the local offset.
+    // reads the keyboard, so no key can restart it, open the menu, skip or freeze it. Only the local offset keys pass, as
+    // in a play; they move the music against the chart and judge nothing.
     const InputState none;
     if (PollPresentation(context.totalSeconds))
     {
+        controller_.ProcessLocalOffsetKeys(context.input);
         controller_.Update({context.deltaSeconds, context.totalSeconds, context.updateIndex, none, context.audio,
                             context.performance, context.cameToFront});
+        PresentLocalOffset(context.deltaSeconds);
         PresentPlay(context.deltaSeconds);
     }
     PresentLoadingScreen();
