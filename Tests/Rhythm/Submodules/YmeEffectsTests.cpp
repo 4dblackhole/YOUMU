@@ -73,7 +73,7 @@ namespace tests
         const auto &line = loaded.session->MeasureLines()[1];
         Require(line.timing == RhythmTime{1'000'000} && line.scrollMultiplier == 3 &&
                     loaded.session->FindNotePresentation(1)->scrollMultiplier == line.scrollMultiplier,
-                "A clipped bar and note at its surviving source start must use identical Separate speed.");
+                "A clipped bar and note at its surviving source start must use identical note speed.");
     }
 
     void BreakNonFiniteMeasureLine()
@@ -125,7 +125,7 @@ Ramp: From+(To-From)*u
                 std::abs(std::get<double>(timeline.TryEffectValueAt(effects, EffectCommandType::BusVolume,
                                                                     {0, {1, 2}})) -
                          (.2 + .6 * u)) < 1e-12,
-            "Separate speed and authored interpolation must evaluate actual elapsed microseconds, not beat ratios.");
+            "Note speed and authored interpolation must evaluate actual elapsed microseconds, not beat ratios.");
         AutomationPlayback automation(*loaded.session);
         const auto &values = automation.Evaluate(RhythmTime{1'475'000});
         const auto volume = std::ranges::find(values, std::string("HitSound"), &AutomationValue::target);
@@ -321,7 +321,7 @@ Singular: 1/(u-0.1)^2
         session.Reset();
         Require(automation.Error().empty() && volume(200'000, "HitSound") == 1,
                 "Reset clears history; first-sample failure uses the validated From anchor.");
-        Require(!session.SetEffects({}), "Effects without a Whole scroll track always compile.");
+        Require(!session.SetEffects({}), "Effects without a scroll speed track always compile.");
         Require(automation.Error().empty() && automation.Evaluate({}).empty(),
                 "Replacing tracks must discard all previous history and errors.");
 
@@ -341,7 +341,7 @@ NarrowDip: (u-0.1)^2-0.000001
 
     namespace
     {
-        // Separate speed curves that fail only at u = 0.3, which no load-time sample (u = k/128) hits: Spike is
+        // Note speed curves that fail only at u = 0.3, which no load-time sample (u = k/128) hits: Spike is
         // infinite there and Dip is negative there. At 120 BPM, u = 0.3 of a one-measure Area is 600 ms into it.
         constexpr std::string_view UnsampledSpeedFailures = R"([Interpolation]
 Spike: 1+1/(u-0.3)^2
@@ -648,7 +648,7 @@ Ramp: From+(To-From)*u
                 "An unsupported version is reported, kept, and does not stop the commands.");
     }
 
-    // ScrollAutomation reports a Whole scroll track it cannot compile as a value; a good track compiles after it.
+    // ScrollAutomation reports a scroll speed track it cannot compile as a value; a good track compiles after it.
     void TestScrollAutomationFailures()
     {
         const auto ramp = [](double from, double to, long long begin) {
@@ -1043,7 +1043,7 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
             "Editor realtime coordinates must share the gameplay Whole-scroll "
             "calculation.");
     std::cout << "YME effects verified: 15 notes; shared +10ms "
-                 "ranges/exclusions; Whole/Separate; all curves; "
+                 "ranges/exclusions; Scroll/Note speeds; all curves; "
                  "sound/volume; Highlight.\n";
 }
 } // namespace tests
