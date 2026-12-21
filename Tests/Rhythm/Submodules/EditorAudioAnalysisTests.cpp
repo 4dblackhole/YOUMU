@@ -261,7 +261,12 @@ namespace tests
     {
         constexpr std::uint32_t rate = 48'000;
         constexpr std::size_t Offsets = 200;
+        // The fastest of a few runs is printed; an unoptimized build only checks the tiles, so it runs once.
+#if defined(NDEBUG)
         constexpr int Repeats = 3;
+#else
+        constexpr int Repeats = 1;
+#endif
         // A quarter-second hit: a click, then a decaying 700 Hz tone over noise.
         AudioPcm clip;
         clip.channels = 1;
