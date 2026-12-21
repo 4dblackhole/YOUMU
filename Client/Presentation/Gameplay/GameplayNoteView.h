@@ -107,4 +107,6 @@ class GameplayNoteView final
     float pixelScale_{1.0F};
     float noteTravelDistance_{1.0F};
     float pixelsPerWholeNote_{1.0F};
+    // #OverallSpeed now, read from the automation at each Update: it scales every distance on the lane at once.
+    double overallSpeed_{1};
 };

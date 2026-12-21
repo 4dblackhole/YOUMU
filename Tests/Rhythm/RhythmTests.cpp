@@ -118,6 +118,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestReplaySchemaMigration", TestReplaySchemaMigration},
         {"TestReplayRecordStore", TestReplayRecordStore},
         {"TestYmeSyntax", TestYmeSyntax},
+        {"TestOverallSpeed", TestOverallSpeed},
         {"TestShortestNumberText", TestShortestNumberText},
         {"TestRuntimeAutomationRecovery", TestRuntimeAutomationRecovery},
         {"TestEditorCompiledSpeedBounds", TestEditorCompiledSpeedBounds},

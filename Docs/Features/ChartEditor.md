@@ -91,7 +91,7 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
   | 효과 행 | 그래프 | 머리의 값 |
   | --- | --- | --- |
   | Timing | BPM·마디 길이·delay 칩 | BPM · 마디 길이 |
-  | Speed | 묶음: Scroll·Note 곡선과 Overall 자리 | 줄마다 Scroll · Note 값, Overall `—` |
+  | Speed | 묶음: Scroll·Note·Overall 곡선 | 줄마다 Scroll · Note · Overall 값 |
   | Volume | 대상별 곡선 | HitSound |
   | Audio FX | Reverb send·Low-pass·High-pass(쓰는 효과만) | 기본값이 아닌 것 |
   | Hit sounds | 동/캇 소리 바뀜 | 동 · 캇 소리 |
@@ -102,7 +102,7 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
     (`EDIT-01.23`). 행 순서를 바꾸면 따라간다. 묶음 행 안의 줄 사이에는 없다.
 
 - 묶음 행(Speed·Zones, `BundleChannel`, [EDIT-01.20](../Design/Decisions.md#edit-01-에디터)): 그래프를 종류마다 한 줄씩 위아래로 나누고
-  줄 이름을 그래프 오른쪽 끝에 적는다. 머리도 종류마다 한 줄이고, 첫 줄에 행 이름, 그 뒤에 줄 이름과 값을 적는다(Overall은 옅게).
+  줄 이름을 그래프 오른쪽 끝에 적는다. 머리도 종류마다 한 줄이고, 첫 줄에 행 이름, 그 뒤에 줄 이름과 값을 적는다.
   줄 하나가 편집 대상이다(금빛 왼쪽 막대, 옅은 금빛 바탕). 처음 대상은 첫 줄이고, 편집 세션에만 남는다(저장하지 않음).
 
   | 누름 | 결과 |
@@ -111,11 +111,10 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
   | 대상 줄의 빈 곳 | 누른 자리에서 가장 가까운 Beat 눈금에 대상 종류의 변경을 더하고 고른다. 값은 그 자리의 지금 값(Zone은 반대 상태) |
   | 목록의 `+` | 현재 시각의 Beat 눈금에 대상 종류를 더한다 |
   | 점·칩, 띠의 눈금, 목록의 행 | 그 변경을 고르고 그 종류의 줄이 대상이 된다 |
-  | 머리의 줄 | 그 행을 고르고 그 줄이 대상이 된다(Overall은 행만 고른다) |
+  | 머리의 줄 | 그 행을 고르고 그 줄이 대상이 된다 |
 
-  - Speed의 Overall 줄은 효과가 아직 없어 자리만 둔다(옅은 바탕, 고를 수 없음, 머리의 값 `—`).
-  - 화면 이름은 Scroll·Note이고 YME의 종류 이름은 `#ScrollSpeed Whole`·`#ScrollSpeed Separate` 그대로다.
-  - Scroll·Note 줄은 0.4×~2× 곡선과 1× 점선이다. Note는 지점형이라 계단 모양이다.
+  - 화면 이름 Scroll·Note·Overall은 YME의 `#ScrollSpeed`·`#NoteSpeed`·`#OverallSpeed`다([YME 속도](../Formats/Yme.md#속도)).
+  - 세 줄 모두 0.4×~2× 곡선과 1× 점선이고, 지점과 구간(Area)을 쓴다.
 
 - 효과 행의 머리를 누르면(뗄 때) 그 행을 고른다(금빛 표지). 고른 행의 그래프와 목록이 보인다. Inspector는 그 행의 변경을
   고를 때 그 칸을 보인다. 고른 행은 편집 세션에만 남고 처음은 Timing이다. Tools 아래 Notes 줄을 누르면 Inspector가 노트로 돌아간다.
@@ -134,7 +133,7 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
   | 종류 | 색 |
   | --- | --- |
   | Timing | BPM `#1F4C99` · Length `#3F6FA8` · Delay `#B7790B` |
-  | Speed | Scroll `#1F4C99` · Note `#B7790B` · Overall 자리 `#7C8DA6`(옅게) |
+  | Speed | Scroll `#1F4C99` · Note `#B7790B` · Overall `#2F8F5B` |
   | Volume | HitSound `#2A93E8` · TickSound `#E39A1E` · Feedback `#7C8DA6` |
   | Audio FX | Reverb `#14A39A` · Low-pass `#E0603A` · High-pass `#7A5AE0` |
   | Hit sounds | 동 `#E0353F` · 캇 `#2380DA` |
@@ -142,7 +141,7 @@ Realtime의 가운데 위는 모드의 노트 수정 영역이고, `Preview` 보
 
   색은 `UiTheme::ComposeLooks`의 `kinds`·`zoneColors` 한 곳이고, 목록·띠·타임라인·그래프가 같은 색을 쓴다(`EditorChangeMarks`).
 - Realtime 시간축: 현재 시각(ms)이 판정선이고 노트의 컴파일 시각 차이(차트 offset·delay 포함)가 간격이다.
-  속도는 Base BPM 고정이며 Scroll·Note 속도 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
+  속도는 Base BPM 고정이며 Scroll·Note·Overall 속도 효과를 적용하지 않는다(Preview만 적용). 같은 시간 차이는 같은 화면 거리다.
   노트·롱노트·마디선·그리드·선택·스냅·그래프가 이 축을 함께 쓴다. Taiko 레인은 같은 현재 시각·Spacing의 축을 노트 크기 배율로 그린다.
 - Spacing(Tools 아래 −/+): 25·35·50·70·100·140·200·280·400%. 처음 50%. 레인·서클 크기는 그대로이고 시간축
   배율만 바뀐다. 100%는 게임과 같은 간격(Base BPM의 16분음표 = 일반 노트 지름의 85%)이다.
@@ -250,7 +249,7 @@ Inspector가 노트를 고치는 동안(`TaikoEditorNotePanel`, 모드가 `IEdit
 - Timing: BPM·Length·Delay. 음수 delay는 잘라 내는 구간을 경고한다. 마디 길이는 마디 단위로 적용한다(이월 규칙).
   마디 밖으로 넘친 노트는 초과분을 다음 마디로 이월한다. 마디 밖 BPM·효과가 생기거나 롱노트 시작·끝이 역전·일치하는
   변경은 전체를 거부하고 원본을 보존한다.
-- Speed(Scroll·Note), Volume, Audio FX: Area 스위치와 끝 위치·To·Curve를 둔다.
+- Speed(Scroll·Note·Overall), Volume, Audio FX: Area 스위치와 끝 위치·To·Curve를 둔다.
   - Volume 대상: HitSound·TickSound·UserInputFeedback. Music·UI 대상은 검증 오류.
   - Audio FX 버스: Music·HitSound·TickSound·UserInputFeedback.
   - Curve: Linear·Exponential·Harmonic과 YME `[Interpolation]`의 사용자 곡선. `Curves…`가 곡선 편집 창을 연다.
@@ -648,7 +647,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - 표시 값은 문서가 아니라 `EditorDisplayValues`(Workspace가 소유, 그리는 코드는 canvas·context로 받음)가 낸다. 예외를 던지지 않는다.
   YME 곡선이 로드 검증 표본(129점) 사이에서 값을 내지 못하면 그 곡선의 마지막 정상값, 없으면 `From`을 돌려주고
   첫 실패를 `Error`(`경로:행 [대상] 오류`)에 남긴다(`AutomationFallback`). 문서 `Revision`이 바뀌면 기억을 비운다.
-  Workspace는 상태 문구에 한 번만 보인다. 노트에 저장하는 Separate 배율은 표시 값이 아니므로 값이 없으면 그 편집을 거부한다.
+  Workspace는 상태 문구에 한 번만 보인다. 노트에 저장하는 Note 속도 배율은 표시 값이 아니므로 값이 없으면 그 편집을 거부한다.
 
 #### 오디오 분석
 
@@ -701,7 +700,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | 대상 | 테스트 |
 | --- | --- |
 | 실제 차트로 숨은 에디터 렌더링 | `--smoke-editor` |
-| 마디 이월, YMP/YME 저장 왕복, 보간, Whole 누적 거리의 플레이 일치, 동·캇 변경 경계 | `Tests/Rhythm`의 `ChartEditorTests` |
+| 마디 이월, YMP/YME 저장 왕복, 보간, Scroll 속도 누적 거리의 플레이 일치, 동·캇 변경 경계 | `Tests/Rhythm`의 `ChartEditorTests` |
 | FFT의 Hz/dBFS(반대 위상 스테레오 1kHz)·무음, 실제 MP3 분석 | `EditorAudioAnalysisTests`, `EditorAudioAnalysisIntegrationTests` |
 | Audio 탭 draw packet, 타임라인 범위·슬라이더, 탭별 숨김, 언어 전환 | `EditorAudioViewTests` |
 | Taiko 도구·배치·스냅, 편집 패널, Score·Preview, 찾기·바꾸기, 테스트 전용 모드·문서 adapter 연결 | `EditorModeTests` |

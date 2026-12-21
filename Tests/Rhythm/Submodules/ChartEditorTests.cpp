@@ -412,7 +412,7 @@ namespace tests
         RequireEdit(editor.Replace(pattern, effects));
         Require(editor.Revision() == revision + 1, "Edits must invalidate dependent editor caches exactly once.");
         Require(std::abs(editor.Notes()[0].scrollMultiplier - (5.0 / 3.0)) < 1e-9,
-                "Separate speed must interpolate by compiled elapsed time across a "
+                "Note speed must interpolate by compiled elapsed time across a "
                 "BPM change.");
         const auto beforeRevision = editor.Revision();
         const auto beforeDirty = editor.Dirty();

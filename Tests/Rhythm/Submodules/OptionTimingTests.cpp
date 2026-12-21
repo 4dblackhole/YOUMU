@@ -75,7 +75,7 @@ namespace tests
                           {{0, {1, 4}}, TimingDirectiveType::DelayMilliseconds, 100},
                           {{1, {}}, TimingDirectiveType::MeasureLength, 0, {3, 4}}};
         auto parsed = ChartParser{}.ParseEffect(
-            "[Speed]\n1,0/1,Area,1,1/2,#ScrollSpeed Whole,From=1,To=2,Curve=Linear\n"
+            "[Speed]\n1,0/1,Area,1,1/2,#ScrollSpeed,From=1,To=2,Curve=Linear\n"
             "[Sounds]\n1,0/1,Area,1,1/2,#Volume HitSound,From=0.2,To=0.8,Curve=Linear\n"
             "[Zone]\n1,1/4,#Highlight ON\n",
             "offset.yme");

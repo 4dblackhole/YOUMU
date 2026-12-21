@@ -66,7 +66,7 @@ class PlaySession final
     // Throws std::invalid_argument for a key outside the Virtual-Key range (PhysicalKeySet).
     void SetInputMapping(std::map<PhysicalKey, NoteAction> mapping);
     void SetFreeInputCue(NoteAction action, AudioCueRequest cue);
-    // Why the effects cannot be played (a Whole scroll curve ScrollAutomation cannot compile); the session keeps its
+    // Why the effects cannot be played (a scroll speed curve ScrollAutomation cannot compile); the session keeps its
     // previous effects then.
     [[nodiscard]] std::optional<EditError> SetEffects(std::vector<CompiledEffectCommand> effects);
     const std::vector<CompiledEffectCommand> &Effects() const noexcept { return effects_; }
@@ -94,6 +94,12 @@ class PlaySession final
     }
     long double ScrollDistance(RhythmTime target, RhythmTime current) const
     { return scroll_.Distance(target, current) * scrollMultiplier_; }
+    // #OverallSpeed scales every distance on screen by its value now. The smallest value it takes (at the points the
+    // effect check samples; 1 without the effect) bounds how far ahead notes can come into view.
+    [[nodiscard]] double MinimumOverallSpeed() const noexcept { return minimumOverallSpeed_; }
+    // The Overall speed at `time`: 1 before its first change; at a point its curve has no value, the Area's From.
+    // The playing view reads it through AutomationPlayback, which keeps the last good value instead.
+    [[nodiscard]] double OverallSpeedAt(RhythmTime time) const;
 
     [[nodiscard]] NoteProcessResult ProcessInput(PhysicalKey physicalKey,
                                                          InputEdge edge,
@@ -203,6 +209,7 @@ class PlaySession final
     std::unique_ptr<IPlayResultCollector> resultCollector_;
     double minimumScrollMultiplier_{1};
     double minimumMeasureScrollMultiplier_{1};
+    double minimumOverallSpeed_{1};
     std::size_t finalizedNoteCount_{};
     std::optional<NoteAccuracy> lastNoteAccuracy_;
     std::uint64_t presentationRevision_{1};

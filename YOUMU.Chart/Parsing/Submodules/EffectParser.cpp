@@ -27,10 +27,6 @@ if (!position)
     return EditError{"Expected a one-based measure and N/D position."};
 return *position;
 }
-[[nodiscard]] bool IsScrollSpeedTarget(std::string_view target)
-{
-return target == "Whole" || target == "Separate";
-}
 // A point takes Value; an area takes From and To.
 [[nodiscard]] bool IsValueOption(std::string_view key, bool area)
 {
@@ -61,8 +57,12 @@ std::string name, target, extra;
 tokens >> name >> target;
 if (tokens >> extra)
     return EditError{"Unexpected effect command argument."};
-if (section == "Speed" && name == "#ScrollSpeed" && IsScrollSpeedTarget(target))
-    c.kind = MakeEffectKind(target == "Whole" ? EffectCommandType::ScrollSpeed : EffectCommandType::NoteSpeed);
+if (section == "Speed" && name == "#ScrollSpeed")
+    c.kind = MakeEffectKind(EffectCommandType::ScrollSpeed);
+else if (section == "Speed" && name == "#NoteSpeed")
+    c.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
+else if (section == "Speed" && name == "#OverallSpeed")
+    c.kind = MakeEffectKind(EffectCommandType::OverallSpeed);
 else if (section == "Sounds" && name == "#Volume")
     c.kind = MakeEffectKind(EffectCommandType::BusVolume);
 else if (section == "Sounds" && name == "#ReverbSend")

@@ -496,7 +496,7 @@ Singular: 1/(u-0.1)^2
 DipNearTenth: (u-0.09766)^2-0.000008
 DipNearThird: (u-0.30078)^2-0.000008
 [Speed]
-5,0/1,Area,7,0/1,#ScrollSpeed Whole,From=1,To=1,Curve=DipNearThird
+5,0/1,Area,7,0/1,#ScrollSpeed,From=1,To=1,Curve=DipNearThird
 [Sounds]
 1,0/1,Area,3,0/1,#Volume HitSound,From=1,To=1,Curve=Singular
 3,0/1,Area,5,0/1,#Volume TickSound,From=1,To=1,Curve=DipNearTenth
@@ -526,13 +526,15 @@ DipNearThird: (u-0.30078)^2-0.000008
                 {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x9e134067718d8724},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
                  0x32ef9847d9c6bac2},
+                // effects and broken-automation: the speed effects lost their Whole/Separate targets (FMT-01.21), so
+                // the traced automation lines read "0:=" and "[]" where they read "0:Whole=" and "[Whole]".
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0x4542d660b0138fb8},
+                 0x5cab4d8bf4af69b8},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
                  0xc68680b86d391a47},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0x48bfa8ade1d530c8},
+                 0xe2d58e3e08958ed5},
             };
         }
 

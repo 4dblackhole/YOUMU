@@ -15,10 +15,12 @@
 #include "Time/RhythmTimer.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <format>
 #include <fstream>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
@@ -693,7 +695,7 @@ namespace
               "A very slow future note must remain behind earlier notes despite its unusual visibility.");
         loaded.session->SetNoteScrollMultiplier(5000, 1);
         presenter.UpdatePresentation({}, automation);
-        Check(!Find(root, "Lane.Note.5000"), "Changing Separate must refresh the visibility projection.");
+        Check(!Find(root, "Lane.Note.5000"), "Changing a note speed must refresh the visibility projection.");
         presenter.UpdatePresentation(loaded.session->Gear().Lanes().front().Notes().back().Timing(), automation);
         Check(NodeCount(Node(root, "ScrollGear.Lane")) < 400 && Find(root, "Lane.Note.5000"), "Forward seek must query the end of the score.");
         presenter.UpdatePresentation({}, automation);
@@ -717,8 +719,8 @@ namespace
         pattern.baseBpm = 120;
         pattern.notes = {{{1, {}}, 1}};
         const auto effects = ChartParser{}.ParseEffect(
-            "[Speed]\n1,0/1,#ScrollSpeed Separate,Value=0.25\n"
-            "1,0/1,Area,3,0/1,#ScrollSpeed Whole,From=1,To=2,Curve=Linear\n",
+            "[Speed]\n1,0/1,#NoteSpeed,Value=0.25\n"
+            "1,0/1,Area,3,0/1,#ScrollSpeed,From=1,To=2,Curve=Linear\n",
             "bar-motion.yme");
         Check(effects.Succeeded(), "Bar motion effects must parse.");
         auto loaded = TaikoMode{}.CreateSession(pattern, effects.document);
@@ -758,7 +760,7 @@ namespace
                                                      Near(position.y, centre.y);
                                           });
                 Check(aligned == 1,
-                      "Coincident note and bar must stay centred together under Whole/Separate and resize.");
+                      "Coincident note and bar must stay centred together under Scroll/Note speeds and resize.");
                 for (const auto &child : lane.Children())
                 {
                     if (child->Name() != "Lane.MeasureLine" || !child->IsVisible())
@@ -769,6 +771,116 @@ namespace
                 }
             }
         }
+        presenter.Shutdown();
+    }
+
+    // #OverallSpeed (FMT-01.20, FMT-01.22): the value now scales every gap on the lane at once. It multiplies the play
+    // option and the note speed; an instant change moves every gap in one frame, an Area moves them by its curve.
+    void TestOverallSpeedSpacing()
+    {
+        // The gap between two notes a sixteenth apart at 120 BPM (3.5 s and 3.75 s), at each time.
+        const auto gaps = [](const std::string &yme, const double option, const std::vector<RhythmTime> &times) {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            pattern.notes = {{{1, {3, 4}}, 1}, {{1, {7, 8}}, 2}};
+            const auto effects = ChartParser{}.ParseEffect(yme, "overall.yme");
+            Check(effects.Succeeded(), "The Overall speed fixture parses.");
+            PlaySessionOptions options;
+            options.play.scrollSpeed = option;
+            auto loaded = TaikoMode(options).CreateSession(pattern, effects.document);
+            Check(loaded.Succeeded(), "The Overall speed session loads.");
+            AssetRenderer renderer;
+            ScreenVisual2DManager visuals;
+            visuals.Initialize(renderer, {1280, 720});
+            MeshRenderSystem meshes;
+            TextRenderSystem textRendering;
+            AudioSystem audio;
+            FixedWindowSize windowSize{{1280, 720}};
+            const BuiltInAssets assets = InstallTestAssets();
+            TextCatalog texts{assets};
+            SkinSetSelection skin{assets};
+            const UiFonts fonts{assets};
+            const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+            GameplayPresenter &presenter = *presenterOwner;
+            presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+            AutomationPlayback automation(*loaded.session);
+            auto &root = visuals.FindCanvas(1)->Root();
+            std::vector<float> found;
+            for (const auto time : times)
+            {
+                presenter.UpdatePresentation(time, automation);
+                found.push_back(Node(root, "Lane.Note.2").Position().y - Node(root, "Lane.Note.1").Position().y);
+            }
+            presenter.Shutdown();
+            return found;
+        };
+        const RhythmTime before{2'999'000}, change{3'000'000}, areaMiddle{2'500'000}, after{3'250'000};
+        const float plain = gaps("", 1, {before}).front();
+        Check(plain > 0, "Two notes have a gap.");
+        const auto close = [plain](const float gap, const double ratio) { return std::abs(gap - plain * ratio) < .05F; };
+        Check(close(gaps("[Speed]\n1,0/1,#OverallSpeed,Value=2\n", 1, {before}).front(), 2),
+              "Overall 2 doubles every gap.");
+        Check(close(gaps("[Speed]\n1,0/1,#OverallSpeed,Value=2\n1,0/1,#NoteSpeed,Value=0.5\n", 1.5, {before}).front(),
+                    1.5),
+              "Overall speed multiplies the play option and the note speed (1.5 x 2 x 0.5).");
+        const auto instant = gaps("[Speed]\n2,1/2,#OverallSpeed,Value=2\n", 1, {before, change});
+        Check(close(instant[0], 1) && close(instant[1], 2), "An instant change moves every gap in one frame.");
+        const auto area = gaps("[Speed]\n2,0/1,Area,2,1/2,#OverallSpeed,From=1,To=2,Curve=Linear\n", 1,
+                               {areaMiddle, after});
+        Check(close(area[0], 1.5) && close(area[1], 2), "An Area moves the gaps by its curve and keeps To.");
+        std::cout << "Overall speed: instant, Area, option and note speed products passed." << std::endl;
+    }
+
+    // Short stress: the slowest Overall speed widens the view twenty times and a change every sixteenth flips the
+    // gaps; the lane keeps a bounded node count and the frames stay cheap.
+    void TestOverallSpeedStress()
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 180;
+        constexpr int notes = 5000;
+        for (std::int64_t i = 0; i < notes; ++i)
+            pattern.notes.push_back({{i / 16, {i % 16, 16}}, 1 + static_cast<int>(i % 2)});
+        std::string yme = "[Speed]\n1,0/1,#OverallSpeed,Value=0.05\n";
+        for (int i = 16; i < 2000; ++i)
+            yme += std::format("{},{}/16,#OverallSpeed,Value={}\n", i / 16 + 1, i % 16, i % 2 == 0 ? 2 : .5);
+        const auto effects = ChartParser{}.ParseEffect(yme, "overall-stress.yme");
+        Check(effects.Succeeded(), "The Overall stress fixture parses.");
+        auto loaded = TaikoMode{}.CreateSession(pattern, effects.document);
+        Check(loaded.Succeeded() && loaded.session->MinimumOverallSpeed() == .05,
+              "The slowest Overall speed bounds the view.");
+        AssetRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
+        auto &root = visuals.FindCanvas(1)->Root();
+        const auto &lane = Node(root, "ScrollGear.Lane");
+        std::size_t largest = 0;
+        const auto start = std::chrono::steady_clock::now();
+        constexpr int frames = 1500;
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            presenter.UpdatePresentation(RhythmTime{frame * 10'000LL}, automation);
+            largest = std::max(largest, NodeCount(lane));
+        }
+        const auto milliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        Check(largest < 6000, "The slowest Overall speed keeps the lane's node count bounded.");
+        std::cout << std::format("Overall speed stress: {} frames in {:.0f} ms, at most {} lane nodes.", frames,
+                                 milliseconds, largest)
+                  << std::endl;
         presenter.Shutdown();
     }
 
@@ -1580,6 +1692,8 @@ int main()
         TestStatisticsHud();
         TestSlowNotesDoNotExpandAllVisuals();
         TestMeasureLinesShareNoteMotion();
+        TestOverallSpeedSpacing();
+        TestOverallSpeedStress();
         TestCountOnlyHeadsAndCounters();
         TestDengDengWrongOrderFeedback();
         TestScreenErrorLine();

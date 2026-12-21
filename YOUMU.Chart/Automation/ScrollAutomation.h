@@ -4,13 +4,13 @@
 #include <optional>
 #include <variant>
 
-// Cumulative Whole-scroll distance, compiled once; queries are binary searches. The default has no Whole scroll
+// Cumulative scroll-speed (#ScrollSpeed) distance, compiled once; queries are binary searches. The default has no scroll
 // commands: the distance is the elapsed time.
 class ScrollAutomation final
 {
 public:
 ScrollAutomation() = default;
-// The compiled Whole scroll track of `commands`, or why it cannot be played: a curve that has no positive, finite
+// The compiled scroll speed track of `commands`, or why it cannot be played: a curve that has no positive, finite
 // value between the samples the effect check takes, or one too detailed to compile.
 [[nodiscard]] static std::variant<ScrollAutomation, EditError> TryCreate(
     const std::vector<CompiledEffectCommand> &commands);

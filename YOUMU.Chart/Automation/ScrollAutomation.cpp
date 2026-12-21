@@ -12,8 +12,8 @@ constexpr long double SubdivisionTolerance = .001L;
 constexpr unsigned MaximumSubdivisionDepth = 20;
 constexpr std::size_t MaximumPieces = 65536;
 
-// The Whole scroll speed `c` plays at `time`, or why it has none there.
-std::variant<double, EditError> WholeScrollValue(const CompiledEffectCommand &c, long double time)
+// The scroll speed `c` plays at `time`, or why it has none there.
+std::variant<double, EditError> ScrollSpeedValue(const CompiledEffectCommand &c, long double time)
 {
 const auto sample = TryEvaluateInterpolation(c.command, static_cast<double>(
     (time - static_cast<long double>(c.timing.count())) / static_cast<long double>(c.duration.count())));
@@ -21,7 +21,7 @@ if (const auto *fault = std::get_if<InterpolationFault>(&sample))
     return EditError{std::string(InterpolationFaultMessage(*fault))};
 const double value = std::get<double>(sample);
 if (!std::isfinite(value) || value <= 0)
-    return EditError{"Whole scroll interpolation must remain positive and finite."};
+    return EditError{"Scroll speed interpolation must remain positive and finite."};
 return value;
 }
 } // namespace
@@ -90,7 +90,7 @@ const std::array<long double, 5> times{begin, mid, end, (begin + mid) / 2, (mid 
 std::array<double, 5> values{};
 for (std::size_t i = 0; i < times.size(); ++i)
 {
-    auto sample = WholeScrollValue(c, times[i]);
+    auto sample = ScrollSpeedValue(c, times[i]);
     if (auto *error = std::get_if<EditError>(&sample))
         return std::move(*error);
     values[i] = std::get<double>(sample);
@@ -106,7 +106,7 @@ if (error > SubdivisionTolerance && depth < MaximumSubdivisionDepth)
     return Subdivide(c, mid, end, depth + 1);
 }
 if (pieces_.size() >= MaximumPieces)
-    return EditError{"Whole scroll curve exceeds the compilation limit."};
+    return EditError{"Scroll speed curve exceeds the compilation limit."};
 pieces_.push_back(p);
 cumulative_ += Integral(p, 1);
 minimum_ = std::min({minimum_, p.first, p.middle, p.last, left.middle, right.middle});

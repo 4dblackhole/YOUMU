@@ -1,7 +1,6 @@
 #pragma once
 #include "EffectChannel.h"
 #include <array>
-#include <optional>
 #include <span>
 #include <string_view>
 
@@ -10,15 +9,14 @@
 // row's caption. One line is the target, marked with a gold bar: + and a press on a line's empty place add a change of
 // its kind (the graph's at the Beat tick nearest the press); a press on another line first makes that line the target
 // and adds nothing. A press on a head line chooses the row and makes that line the target. Choosing a change makes its
-// line the target. A line without a kind (Overall speed, which has no effect yet) is pale and never the target. The
-// target lasts while the editor is open; it is not saved.
+// line the target. The target lasts while the editor is open; it is not saved.
 class BundleChannel : public EffectChannel
 {
   public:
-    // A line: the kind it shows (none for a place kept for a kind to come) and the text key of its name.
+    // A line: the kind it shows and the text key of its name.
     struct Line
     {
-        std::optional<EffectCommandType> type;
+        EffectCommandType type;
         std::string_view nameKey;
     };
 
@@ -44,7 +42,7 @@ class BundleChannel : public EffectChannel
   private:
     void PressLine(const EditorActionContext &context, const ComposeGraph &graph, std::size_t index);
 
-    // Makes line index the target; nothing for a line without a kind.
+    // Makes line index the target.
     void MakeTarget(const EditorActionContext &context, std::size_t index);
 
     std::span<const Line> lines_;

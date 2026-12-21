@@ -86,6 +86,9 @@ namespace tests
         speed.kind = MakeEffectKind(EffectCommandType::NoteSpeed);
         speed.beginValue = speed.endValue = 2;
         effects.commands.push_back(speed);
+        speed.kind = MakeEffectKind(EffectCommandType::OverallSpeed);
+        speed.beginValue = speed.endValue = .25;
+        effects.commands.push_back(speed);
         PlaySessionOptions options;
         options.play.mirror = true;
         options.play.judgeLevel = JudgeLevel{60};
@@ -101,7 +104,9 @@ namespace tests
         for (std::size_t i = 0; i < expected.size(); ++i)
             Require(loaded.session->FindNotePresentation(i + 1)->visualKind == expected[i],
                     "Mirror changes all eligible color groups, preserving purple and long pairing.");
-        Require(loaded.session->Effects().empty(), "Ignore speed removes Whole/Separate automation.");
+        Require(loaded.session->Effects().empty(), "NSV removes the Scroll, Note and Overall speed effects.");
+        Require(loaded.session->MinimumOverallSpeed() == 1 && loaded.session->OverallSpeedAt(RhythmTime{}) == 1,
+                "Without Overall speed effects the lane keeps its spacing.");
         Require(loaded.session->ScrollDistance(RhythmTime{1'000'000}, RhythmTime{}) == 2'000'000,
                 "BPM scroll target scales against base BPM.");
         Require(loaded.session->MinimumScrollMultiplier() == 2, "Visibility expansion uses global scroll multiplier.");

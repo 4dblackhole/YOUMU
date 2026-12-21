@@ -184,15 +184,15 @@ void GameplayNoteView::ApplyFeedback(const GameplayNoteFeedback &feedback)
 
 float GameplayNoteView::TravelPixelsAt(RhythmTime target, RhythmTime current, float multiplier) const
 {
-    return static_cast<float>(session_->ScrollDistance(target, current) *
-        session_->Timeline().BaseBpm() / 240'000'000.0L * pixelsPerWholeNote_ * multiplier);
+    return static_cast<float>(session_->ScrollDistance(target, current) * session_->Timeline().BaseBpm() /
+                              240'000'000.0L * pixelsPerWholeNote_ * multiplier * overallSpeed_);
 }
 
 Point GameplayNoteView::LaneObjectPosition(const RhythmTime target, const RhythmTime current,
                                            const float multiplier) const
 {
     // Notes and measure lines are centred lane objects on the same time axis.
-    // Whole integrates the shared distance; Separate scales that distance per object.
+    // Scroll speed integrates the shared distance; note speed scales it per object; Overall speed scales it all.
     return {laneWidth_ * 0.5F, judgementLocalY_ + TravelPixelsAt(target, current, multiplier)};
 }
 
@@ -281,7 +281,8 @@ void GameplayNoteView::UpdateTickVisuals(NoteVisualLayers &layers, const NotePre
     const float bandOrigin = TravelPixelsAt(anchor, layers.timing, speed);
     const auto first = ticks.begin() + static_cast<std::ptrdiff_t>(std::min(processedTicks, ticks.size()));
     const long double distance = session_->ScrollDistance(time, {});
-    const long double scale = session_->Timeline().BaseBpm() / 240'000'000.0L * pixelsPerWholeNote_ * speed;
+    const long double scale =
+        session_->Timeline().BaseBpm() / 240'000'000.0L * pixelsPerWholeNote_ * speed * overallSpeed_;
     const auto cumulative = [this](auto tick) { return session_->ScrollDistance(tick, {}); };
     const auto last = std::ranges::upper_bound(
         first, ticks.end(),
@@ -379,6 +380,15 @@ void GameplayNoteView::Update(const RhythmTime time, AutomationPlayback &automat
 {
     if (!visibility_.Matches(session_->PresentationRevision()))
         visibility_.Rebuild(*session_, pixelsPerWholeNote_, noteTravelDistance_);
+    bool showMeasureLines = true;
+    overallSpeed_ = 1;
+    for (const auto &value : automation.Evaluate(time))
+    {
+        if (value.type == EffectCommandType::MeasureLineVisible)
+            showMeasureLines = value.value >= 0.5;
+        if (value.type == EffectCommandType::OverallSpeed)
+            overallSpeed_ = value.value;
+    }
     const auto distance = session_->ScrollDistance(time, {});
     const auto visibleNotes = visibility_.VisibleNotes(distance, time, MissedTravelDuration);
     // Later notes draw below earlier ones. No chart holds int-max notes, which would not fit in memory.
@@ -386,10 +396,6 @@ void GameplayNoteView::Update(const RhythmTime time, AutomationPlayback &automat
         std::min(visibleNotes.size(), static_cast<std::size_t>(std::numeric_limits<int>::max())));
     ++presentationGeneration_;
     HideTransientNoteVisuals();
-    bool showMeasureLines = true;
-    for (const auto &value : automation.Evaluate(time))
-        if (value.type == EffectCommandType::MeasureLineVisible)
-            showMeasureLines = value.value >= 0.5;
     UpdateMeasureLines(time, showMeasureLines);
     bool focusClaimed{};
     for (const auto *model : visibleNotes)
@@ -414,7 +420,7 @@ void GameplayNoteView::UpdateNote(const INote &model, const RhythmTime time, con
     }
     NoteVisualLayers &layers = found->second;
     // Reassign after visibility changes or backward seeks: creation order is
-    // not chronological when Separate scroll speeds differ.
+    // not chronological when note speeds differ.
     layers.root->SetZIndex(zIndex);
     presentedNoteIds_.push_back(note.noteId);
     layers.presentedGeneration = presentationGeneration_;
