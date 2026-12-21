@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <limits>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -27,6 +29,46 @@ namespace
         result.hpLevel = source.hpLevel;
         result.systemBreakMeasures = source.systemBreakMeasures;
         return result;
+    }
+
+    // The metadata the play never reads: the names, the makers, the tags and the BG. An edit of these alone keeps the
+    // notes, timing and effects as they are (ChartEditor::Replace).
+    void CopyDisplayHeader(const PatternDocument &from, PatternDocument &to)
+    {
+        to.name = from.name;
+        to.romanizedName = from.romanizedName;
+        to.makers = from.makers;
+        to.tags = from.tags;
+        to.backgroundFile = from.backgroundFile;
+        to.backgroundOffsetX = from.backgroundOffsetX;
+        to.backgroundOffsetY = from.backgroundOffsetY;
+    }
+
+    // Exchanges the display headers of the two documents; nothing allocates.
+    void SwapDisplayHeader(PatternDocument &a, PatternDocument &b) noexcept
+    {
+        a.name.swap(b.name);
+        a.romanizedName.swap(b.romanizedName);
+        a.makers.swap(b.makers);
+        a.tags.swap(b.tags);
+        a.backgroundFile.swap(b.backgroundFile);
+        std::swap(a.backgroundOffsetX, b.backgroundOffsetX);
+        std::swap(a.backgroundOffsetY, b.backgroundOffsetY);
+    }
+
+    // Two documents' metadata (Metadata) the same as their files would hold it.
+    bool SameMetadata(const PatternDocument &a, const PatternDocument &b)
+    {
+        const bool samePlace = a.sourcePath == b.sourcePath && a.systemBreakMeasures == b.systemBreakMeasures;
+        return samePlace && ChartEditor::WritePattern(a) == ChartEditor::WritePattern(b);
+    }
+
+    // `metadata` differs from `current` (both from Metadata) in the display header alone.
+    bool DisplayHeaderAlone(const PatternDocument &current, const PatternDocument &metadata)
+    {
+        auto kept = current;
+        CopyDisplayHeader(metadata, kept);
+        return SameMetadata(kept, metadata);
     }
 
     bool SameNote(const PatternNote &a, const PatternNote &b)
@@ -69,9 +111,7 @@ ChartEditor::HistoryList ChartEditor::ReplacementHistory(const ChartEditor &repl
 {
     HistoryState before, after;
     auto oldMetadata = Metadata(pattern_), newMetadata = Metadata(replacement.pattern_);
-    if (oldMetadata.sourcePath != newMetadata.sourcePath ||
-        oldMetadata.systemBreakMeasures != newMetadata.systemBreakMeasures ||
-        WritePattern(oldMetadata) != WritePattern(newMetadata))
+    if (!SameMetadata(oldMetadata, newMetadata))
     {
         before.metadata = std::move(oldMetadata);
         after.metadata = std::move(newMetadata);
@@ -101,6 +141,30 @@ ChartEditor::HistoryList ChartEditor::ReplacementHistory(const ChartEditor &repl
             after.notes.push_back(note.note);
     }
     return PrepareHistory(std::move(before), std::move(after));
+}
+
+bool ChartEditor::ChangesHeaderAlone(const PatternDocument &header) const
+{
+    return DisplayHeaderAlone(Metadata(pattern_), Metadata(header));
+}
+
+ChartEditor::HistoryList ChartEditor::HeaderHistory(const PatternDocument &header) const
+{
+    HistoryState before, after;
+    before.header = Metadata(pattern_);
+    after.header = *before.header;
+    CopyDisplayHeader(header, *after.header);
+    return PrepareHistory(std::move(before), std::move(after));
+}
+
+void ChartEditor::RestoreHeader(const PatternDocument &pattern)
+{
+    // Copied first, so a copy that fails leaves the header as it was.
+    PatternDocument header;
+    CopyDisplayHeader(pattern, header);
+    SwapDisplayHeader(header, pattern_);
+    dirty_ = true;
+    ++revision_;
 }
 
 void ChartEditor::CommitHistory(HistoryList &prepared) noexcept
@@ -157,6 +221,14 @@ void ChartEditor::RestoreHistory(const HistoryState &target, const HistoryState 
     {
         // A song edit records the YMM alone (ReplaceMusic).
         RestoreMusic(*target.music);
+        historyState_ = id;
+        dirty_ = historyState_ != savedHistoryState_;
+        return;
+    }
+    if (target.header)
+    {
+        // A header edit records the display header alone (ReplaceHeader); it passed its checks when it was made.
+        RestoreHeader(*target.header);
         historyState_ = id;
         dirty_ = historyState_ != savedHistoryState_;
         return;

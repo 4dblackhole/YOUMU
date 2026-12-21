@@ -163,15 +163,31 @@ namespace
         return std::nullopt;
     }
 
-    // Commits typed text into the pattern.
-    [[nodiscard]] IEditorModeForm::Commit PatternCommit(IEditorContext &state, Apply apply)
+    // Puts an edit of the display header (name, makers, tags, the BG) into the document, which keeps its notes, timing
+    // and effects and checks the BG, or returns why it is refused. Values left as they are record nothing.
+    [[nodiscard]] std::optional<EditorMessage> ReplacePatternHeader(IEditorContext &state, PatternDocument pattern)
     {
-        return [&state, apply = std::move(apply)](const std::string &typed) -> std::optional<EditorMessage>
+        if (SameMetadata(pattern, state.Document().Pattern()))
+            return std::nullopt;
+        if (auto refused = state.ReplaceHeader(std::move(pattern)))
+            return refused;
+        state.RequestRebuild();
+        return std::nullopt;
+    }
+
+    // How a field's edit goes into the document: ReplacePatternHeader for a display value, ReplacePattern for one the
+    // notes, timing or judgement depend on.
+    using PatternWrite = std::optional<EditorMessage> (*)(IEditorContext &, PatternDocument);
+
+    // Commits typed text into the pattern.
+    [[nodiscard]] IEditorModeForm::Commit PatternCommit(IEditorContext &state, Apply apply, PatternWrite write)
+    {
+        return [&state, apply = std::move(apply), write](const std::string &typed) -> std::optional<EditorMessage>
         {
             auto p = state.Document().Pattern();
             if (auto rejected = apply(p, typed))
                 return rejected;
-            if (auto refused = ReplacePattern(state, std::move(p)))
+            if (auto refused = write(state, std::move(p)))
                 return refused;
             return std::nullopt;
         };
@@ -434,14 +450,17 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     // display then shows the name as written.
     const float x0 = columns.lefts[PatternColumn], w0 = columns.widths[PatternColumn], half0 = (w0 - FieldGap) * .5F;
     float y = columns.top + HeadingRoom;
-    const auto field = [&](const PhantomCore::Rect rect, std::wstring caption, Apply apply, const bool number) {
-        return form.Field(rect, std::move(caption), number, PatternCommit(state, std::move(apply)));
+    // A field of the pattern: `write` is ReplacePatternHeader for a display value and ReplacePattern for the others.
+    const auto field = [&](const PhantomCore::Rect rect, std::wstring caption, Apply apply, const bool number,
+                           const PatternWrite write) {
+        return form.Field(rect, std::move(caption), number, PatternCommit(state, std::move(apply), write));
     };
     ids.name = field(FieldIn(x0, y, w0), std::wstring(text.patternName),
-                     TextValue([](auto &d, const auto &value) { d.name = value; }), false);
+                     TextValue([](auto &d, const auto &value) { d.name = value; }), false, ReplacePatternHeader);
     y += RowStep;
     ids.romanizedName = field(FieldIn(x0, y, w0), std::wstring(catalog.Get("Editor.romanizedName")),
-                              TextValue([](auto &d, const auto &value) { d.romanizedName = value; }), false);
+                              TextValue([](auto &d, const auto &value) { d.romanizedName = value; }), false,
+                              ReplacePatternHeader);
     y += RowStep;
     // Chart by: the makers on one line and the window that edits them, so any number of them keeps the rows below.
     ids.makers = form.Value(FieldIn(x0, y, w0 - EditListWidth - EditListGap), std::wstring(text.makers),
@@ -452,22 +471,25 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
                                                       [&state](const std::vector<EditableListRow> &rows) {
                                                           auto pattern = state.Document().Pattern();
                                                           SetMakers(pattern, rows);
-                                                          return ReplacePattern(state, std::move(pattern));
+                                                          return ReplacePatternHeader(state, std::move(pattern));
                                                       }});
                                   }));
     y += RowStep;
     ids.tags = field(FieldIn(x0, y, w0), std::wstring(text.tags),
-                     TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }), false);
+                     TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }), false,
+                     ReplacePatternHeader);
     y += RowStep;
     ids.judgement = field(FieldIn(x0, y, half0), std::wstring(catalog.Get("Editor.accuracyDifficulty")),
-                          LevelValue<JudgeLevel>([](auto &d, JudgeLevel level) { d.judgementLevel = level; }), true);
+                          LevelValue<JudgeLevel>([](auto &d, JudgeLevel level) { d.judgementLevel = level; }), true,
+                          ReplacePattern);
     ids.hp = field(FieldIn(x0 + half0 + FieldGap, y, half0), std::wstring(catalog.Get("Editor.hp")),
-                   LevelValue<HpLevel>([](auto &d, HpLevel level) { d.hpLevel = level; }), true);
+                   LevelValue<HpLevel>([](auto &d, HpLevel level) { d.hpLevel = level; }), true, ReplacePattern);
     y += RowStep;
     ids.baseBpm = field(FieldIn(x0, y, half0), std::wstring(text.baseBpm),
-                        NumberValue([](auto &d, double value) { d.baseBpm = value; }), true);
+                        NumberValue([](auto &d, double value) { d.baseBpm = value; }), true, ReplacePattern);
     ids.offset = field(FieldIn(x0 + half0 + FieldGap, y, half0), std::wstring(text.offsetMilliseconds),
-                       NumberValue([](auto &d, double value) { d.patternOffsetMilliseconds = value; }), true);
+                       NumberValue([](auto &d, double value) { d.patternOffsetMilliseconds = value; }), true,
+                       ReplacePattern);
 
     // Files: under the BG box DrawMetadata draws, the BG's path and its x/y offset in 1280x720 logical units.
     const PhantomCore::Rect box = BackgroundBox(columns);
@@ -475,11 +497,13 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
     const float pathWidth = w1 - (OffsetFieldWidth + FieldGap) * 2, offsetX = x1 + pathWidth + FieldGap;
     ids.background = field(FieldIn(x1, bgTop, pathWidth), std::wstring(catalog.Get("Editor.backgroundFile")),
                            TextValue([](auto &d, const auto &value) { d.backgroundFile = utf8::PathFromUtf8Lossy(value); }),
-                           false);
+                           false, ReplacePatternHeader);
     ids.backgroundX = field(FieldIn(offsetX, bgTop, OffsetFieldWidth), L"x",
-                            NumberValue([](auto &d, double value) { d.backgroundOffsetX = value; }), true);
+                            NumberValue([](auto &d, double value) { d.backgroundOffsetX = value; }), true,
+                            ReplacePatternHeader);
     ids.backgroundY = field(FieldIn(offsetX + OffsetFieldWidth + FieldGap, bgTop, OffsetFieldWidth), L"y",
-                            NumberValue([](auto &d, double value) { d.backgroundOffsetY = value; }), true);
+                            NumberValue([](auto &d, double value) { d.backgroundOffsetY = value; }), true,
+                            ReplacePatternHeader);
 
     // Hit sounds: the button under the rows edits the table in the Windows text editor (it has many lines).
     const float x2 = columns.lefts[SoundsColumn], w2 = columns.widths[SoundsColumn];

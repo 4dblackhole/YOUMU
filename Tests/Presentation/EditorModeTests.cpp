@@ -486,6 +486,10 @@ namespace
         {
             return score.ReplaceMusic(std::move(music));
         }
+        std::optional<EditError> ReplaceHeader(PatternDocument header) override
+        {
+            return score.ReplaceHeader(std::move(header));
+        }
         const MusicalTimeline &Timeline() const noexcept override
         {
             return score.Timeline();

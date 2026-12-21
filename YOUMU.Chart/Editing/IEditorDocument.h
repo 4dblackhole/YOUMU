@@ -98,6 +98,11 @@ class IEditorDocument
     virtual bool Dirty() const noexcept = 0;
     virtual std::uint64_t Revision() const noexcept = 0;
     [[nodiscard]] virtual std::optional<EditError> Replace(PatternDocument pattern, EffectDocument effects) = 0;
+    // Takes the display header from `header` as one edit: the name, romanized name, makers, tags and the BG's path and
+    // offsets, which the play does not read. The notes, timing and effects stay as they are, and `header`'s notes and
+    // timing are not read. Refused when another of its metadata (JudgeLevel, HP, Base BPM, the offset, files, mode)
+    // differs from the document's, which only Replace changes, or when the BG leaves the BG folder.
+    [[nodiscard]] virtual std::optional<EditError> ReplaceHeader(PatternDocument header) = 0;
     [[nodiscard]] virtual std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) = 0;
     [[nodiscard]] virtual std::optional<EditError> ReplaceEffects(EffectDocument effects) = 0;
     // Replaces the song's YMM values as one edit; its file stays the one Music() names. Refused without a YMM, with an
