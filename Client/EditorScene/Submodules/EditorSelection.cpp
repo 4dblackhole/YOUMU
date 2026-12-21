@@ -198,11 +198,10 @@ std::optional<EditorWorkspace::BlockRefusal> EditorWorkspace::PasteSelection(boo
 
 std::optional<EditorMessage> EditorWorkspace::DeleteSelection()
 {
-    auto pattern = Document().Pattern();
-    auto effects = Document().Effects();
-    if (!CurrentList().Erase(*this, pattern, effects))
+    const auto &list = CurrentList();
+    if (!list.HasSelection(*this))
         return std::nullopt;
-    if (auto refused = Replace(std::move(pattern), std::move(effects)))
+    if (auto refused = list.Erase(*this))
         return refused;
     ClearEditSelection();
     return std::nullopt;

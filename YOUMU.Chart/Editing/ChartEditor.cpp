@@ -150,22 +150,29 @@ for (const auto &[position, command] : commands)
 return minimum;
 }
 
-// The command of `type` in effect at `position`, or none.
-const EffectCommand *FindIndexedEffect(const auto &index, const MusicalTimeline &timeline, EffectCommandType type,
-                                       MusicalPosition position)
+// The command of `type` in effect at `time`, or none.
+const EffectCommand *FindIndexedEffect(const auto &index, EffectCommandType type, RhythmTime time)
 {
-const auto next = index.upper_bound({type, timeline.Compile(position)});
+const auto next = index.upper_bound({type, time});
 if (next == index.begin() || std::prev(next)->first.first != type)
     return nullptr;
 return std::prev(next)->second;
 }
 
-// The note speed compiled at `position`, 1 without a command. A compiled speed is note data, not a display value: a
-// curve with no value there, or a speed that is not positive and finite, stops the edit.
-std::variant<double, EditError> IndexedNoteSpeed(const auto &index, const MusicalTimeline &timeline,
-                                                 MusicalPosition position)
+// The command of `type` in effect at `position`, or none.
+const EffectCommand *FindIndexedEffect(const auto &index, const MusicalTimeline &timeline, EffectCommandType type,
+                                       MusicalPosition position)
 {
-const auto *command = FindIndexedEffect(index, timeline, EffectCommandType::NoteSpeed, position);
+return FindIndexedEffect(index, type, timeline.Compile(position));
+}
+
+// The note speed compiled at `position`, 1 without a command. `time` is `position` compiled on `timeline` (a note's
+// timing), so the notes of a whole chart are not compiled again. A compiled speed is note data, not a display value:
+// a curve with no value there, or a speed that is not positive and finite, stops the edit.
+std::variant<double, EditError> IndexedNoteSpeed(const auto &index, const MusicalTimeline &timeline,
+                                                 MusicalPosition position, RhythmTime time)
+{
+const auto *command = FindIndexedEffect(index, EffectCommandType::NoteSpeed, time);
 if (command == nullptr)
     return 1.0;
 const auto sample = timeline.TryEffectValueAt(*command, position);
@@ -324,8 +331,8 @@ for (auto &source : pattern_.notes)
     const auto id = note.note.sourceOrder;
     const NoteKey key{note.note.position, id};
     noteKeys_.emplace(id, key);
-    timeIndex_.emplace(TimeKey{note.timing, id}, key);
     auto entry = noteTree_.emplace(key, std::move(note)).first;
+    timeIndex_.emplace(TimeKey{entry->second.timing, id}, &entry->second);
     noteSpeedIndex_.emplace(entry->second.scrollMultiplier, id);
     tailCount_ += entry->second.note.actionType == LongNoteTailAction;
     if (entry->second.note.actionType == 1 || entry->second.note.actionType == 2)
@@ -420,7 +427,7 @@ if (!IsValidPosition(note.position, timeline_))
 if (auto error = timeline_.CheckPosition(note.position))
     return std::move(*error);
 const auto time = timeline_.Compile(note.position);
-const auto speed = IndexedNoteSpeed(effectIndex_, timeline_, note.position);
+const auto speed = IndexedNoteSpeed(effectIndex_, timeline_, note.position, time);
 if (const auto *error = std::get_if<EditError>(&speed))
     return *error;
 const bool active = timeline_.IsPositionActive(note.position);
@@ -481,8 +488,8 @@ if (notesDirty_)
 {
     std::vector<CompiledPatternNote> snapshot;
     snapshot.reserve(timeIndex_.size());
-    for (const auto &[time, key] : timeIndex_)
-        snapshot.push_back(noteTree_.at(key));
+    for (const auto &[time, note] : timeIndex_)
+        snapshot.push_back(*note);
     notes_ = std::move(snapshot);
     notesDirty_ = false;
 }
@@ -538,7 +545,7 @@ notes.clear();
 if (end < begin)
     return;
 for (auto it = timeIndex_.lower_bound({begin, 0}); it != timeIndex_.end() && it->first.first <= end; ++it)
-    notes.push_back(&noteTree_.at(it->second));
+    notes.push_back(it->second);
 EnsureLongIntervalIndices();
 longTimeIntervals_.Visit(begin, end,
                          [&](std::size_t head) { notes.push_back(&noteTree_.at(noteKeys_.at(head))); });
@@ -658,10 +665,10 @@ for (auto &[key, note] : noteTree_)
     if (auto error = timeline.CheckPosition(note.note.position))
         return error;
     const auto time = timeline.Compile(note.note.position);
-    const auto speed = IndexedNoteSpeed(effectsByTime, timeline, note.note.position);
+    const auto speed = IndexedNoteSpeed(effectsByTime, timeline, note.note.position, time);
     if (const auto *error = std::get_if<EditError>(&speed))
         return *error;
-    times.emplace(TimeKey{time, key.second}, key);
+    times.emplace(TimeKey{time, key.second}, &note);
     speedIndex.emplace(std::get<double>(speed), key.second);
     updates.push_back({&note, time, std::get<double>(speed), timeline.IsPositionActive(note.note.position)});
 }
@@ -746,16 +753,29 @@ return std::nullopt;
 
 std::optional<EditError> ChartEditor::ReplaceEffects(EffectDocument effects)
 {
-if (auto error = TryResolveEffectInterpolations(effects))
-    return error;
-if (effects.sourcePath.empty())
-    effects.sourcePath = effects_.sourcePath;
-if (auto error = CheckDocument(Pattern(), effects, timeline_))
+if (auto error = CheckEffects(effects))
     return error;
 HistoryState before, after;
 before.effects = Effects();
 after.effects = effects;
 auto history = PrepareHistory(std::move(before), std::move(after));
+if (auto error = SwapEffects(std::move(effects)))
+    return error;
+CommitHistory(history);
+return std::nullopt;
+}
+
+std::optional<EditError> ChartEditor::CheckEffects(EffectDocument &effects) const
+{
+if (auto error = TryResolveEffectInterpolations(effects))
+    return error;
+if (effects.sourcePath.empty())
+    effects.sourcePath = effects_.sourcePath;
+return CheckDocument(Pattern(), effects, timeline_);
+}
+
+std::optional<EditError> ChartEditor::SwapEffects(EffectDocument effects)
+{
 auto scroll = ScrollAutomation::TryCreate(timeline_.CompileEffects(effects));
 if (auto *error = std::get_if<EditError>(&scroll))
     return std::move(*error);
@@ -770,16 +790,15 @@ for (auto &command : effects.commands)
 }
 for (auto &change : effects.hitSoundChanges)
     changes.emplace(change.position, std::move(change));
+// The notes whose compiled speed changes, with the new speed.
 std::vector<std::pair<CompiledPatternNote *, double>> speeds;
-decltype(noteSpeedIndex_) speedIndex;
-speeds.reserve(noteTree_.size());
 for (auto &[key, note] : noteTree_)
 {
-    const auto speed = IndexedNoteSpeed(index, timeline_, key.first);
+    const auto speed = IndexedNoteSpeed(index, timeline_, key.first, note.timing);
     if (const auto *error = std::get_if<EditError>(&speed))
         return *error;
-    speeds.emplace_back(&note, std::get<double>(speed));
-    speedIndex.emplace(std::get<double>(speed), key.second);
+    if (std::get<double>(speed) != note.scrollMultiplier)
+        speeds.emplace_back(&note, std::get<double>(speed));
 }
 const bool sourcesChanged = effects.sourcePath != effects_.sourcePath || effects.hitSounds != effects_.hitSounds;
 
@@ -787,8 +806,16 @@ const bool sourcesChanged = effects.sourcePath != effects_.sourcePath || effects
 // node addresses survive swap, so no pointers reference the old command tree.
 effectTree_.swap(commands);
 effectIndex_.swap(index);
-noteSpeedIndex_.swap(speedIndex);
 soundChangeTree_.swap(changes);
+// A changed speed moves its node within the speed index: extracting and inserting a node allocates nothing.
+for (const auto &[note, speed] : speeds)
+{
+    auto node = noteSpeedIndex_.extract({note->scrollMultiplier, note->note.sourceOrder});
+    if (node.empty())
+        FailContract("Every note has its speed in the speed index.");
+    node.value().first = speed;
+    noteSpeedIndex_.insert(std::move(node));
+}
 effects_.version = effects.version;
 effects_.sourcePath.swap(effects.sourcePath);
 effects_.hitSounds.swap(effects.hitSounds);
@@ -799,10 +826,10 @@ scroll_ = std::move(std::get<ScrollAutomation>(scroll));
 minimumScrollMultiplier_ = MinimumEndpointSpeed(effectTree_, timeline_);
 for (const auto &[note, speed] : speeds)
     note->scrollMultiplier = speed;
-effectsDirty_ = notesDirty_ = dirty_ = true;
+effectsDirty_ = dirty_ = true;
+notesDirty_ = notesDirty_ || !speeds.empty();
 audioSourceRevision_ += sourcesChanged;
 ++revision_;
-CommitHistory(history);
 return std::nullopt;
 }
 
@@ -902,7 +929,8 @@ for (const auto &note : changed)
     const NoteKey key{note.note.position, id};
     notes.emplace(key, note);
     keys.emplace(id, key);
-    times.emplace(TimeKey{note.timing, id}, key);
+    // The note it borrows is set once the note is in noteTree_ below.
+    times.emplace(TimeKey{note.timing, id}, nullptr);
     speeds.emplace(note.scrollMultiplier, id);
     addedTails += note.note.actionType == LongNoteTailAction;
     if (note.note.actionType != 0)
@@ -919,6 +947,11 @@ for (auto id : removed)
 noteTree_.merge(notes);
 noteKeys_.merge(keys);
 timeIndex_.merge(times);
+for (const auto &note : changed)
+{
+    const auto id = note.note.sourceOrder;
+    timeIndex_.at({note.timing, id}) = &noteTree_.at({note.note.position, id});
+}
 noteSpeedIndex_.merge(speeds);
 longEndpoints_.merge(endpoints);
 if (affectsPairs)

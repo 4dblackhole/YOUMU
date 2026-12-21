@@ -38,6 +38,13 @@ namespace
         return sameContent && a.sourceOrder == b.sourceOrder;
     }
 
+    // A state that holds effects and nothing else of the chart.
+    template <class State> bool EffectsOnly(const State &state)
+    {
+        const bool chart = state.metadata || state.timing || !state.notes.empty();
+        return state.effects && !chart;
+    }
+
     bool SameTiming(const std::vector<TimingDirective> &a, const std::vector<TimingDirective> &b)
     {
         return std::ranges::equal(a, b,
@@ -157,6 +164,16 @@ void ChartEditor::RestoreHistory(const HistoryState &target, const HistoryState 
     if (!target.metadata && !target.timing && !target.effects)
     {
         RestoreNotes(target, removed);
+        historyState_ = id;
+        dirty_ = historyState_ != savedHistoryState_;
+        return;
+    }
+    if (EffectsOnly(target) && EffectsOnly(removed))
+    {
+        // The notes and timing are as the edit found them: only the effects and the notes' speeds change. The
+        // recorded effects passed CheckEffects with these notes and timing, so they are not checked again.
+        if (const auto error = SwapEffects(*target.effects))
+            FailContract("A recorded chart state failed its checks again: " + error->message);
         historyState_ = id;
         dirty_ = historyState_ != savedHistoryState_;
         return;

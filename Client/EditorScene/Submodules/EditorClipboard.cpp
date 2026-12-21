@@ -90,13 +90,16 @@ class EditorWorkspace::NoteList final : public EditorWorkspace::ListKind
     }
     std::optional<BlockRefusal> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
                                       bool includeBlanks) const override;
-    bool Erase(const EditorWorkspace &workspace, PatternDocument &pattern, EffectDocument &) const override
+    bool HasSelection(const EditorWorkspace &workspace) const noexcept override
     {
-        if (workspace.selectedNotes_.empty())
-            return false;
+        return !workspace.selectedNotes_.empty();
+    }
+    std::optional<EditorMessage> Erase(EditorWorkspace &workspace) const override
+    {
+        auto pattern = workspace.Document().Pattern();
         std::erase_if(pattern.notes,
                       [&workspace](const auto &note) { return workspace.selectedNotes_.contains(note.sourceOrder); });
-        return true;
+        return workspace.Replace(std::move(pattern), workspace.Document().Effects());
     }
 };
 
@@ -229,14 +232,17 @@ class EditorWorkspace::TimingList final : public EditorWorkspace::ListKind
         timing.insert(timing.end(), added.begin(), added.end());
         return workspace.ReplaceTiming(std::move(timing));
     }
-    bool Erase(const EditorWorkspace &workspace, PatternDocument &pattern, EffectDocument &) const override
+    bool HasSelection(const EditorWorkspace &workspace) const noexcept override
+    {
+        return !workspace.timingRows_.rows.empty();
+    }
+    std::optional<EditorMessage> Erase(EditorWorkspace &workspace) const override
     {
         const auto &selected = workspace.timingRows_.rows;
-        if (selected.empty())
-            return false;
+        auto timing = workspace.Document().Timing();
         std::size_t row = 0;
-        std::erase_if(pattern.timing, [&selected, &row](const auto &) { return selected.contains(row++); });
-        return true;
+        std::erase_if(timing, [&selected, &row](const auto &) { return selected.contains(row++); });
+        return workspace.ReplaceTiming(std::move(timing));
     }
     ListSelection EditorWorkspace::*Rows() const noexcept override { return &EditorWorkspace::timingRows_; }
     std::size_t RowCount(const IEditorDocument &document) const noexcept override { return document.Timing().size(); }
@@ -294,15 +300,18 @@ class EditorWorkspace::EffectList final : public EditorWorkspace::ListKind
     }
     std::optional<BlockRefusal> Paste(EditorWorkspace &workspace, const Clipboard &clipboard, MusicalPosition anchor,
                                       bool includeBlanks) const override;
-    bool Erase(const EditorWorkspace &workspace, PatternDocument &, EffectDocument &effects) const override
+    bool HasSelection(const EditorWorkspace &workspace) const noexcept override
+    {
+        return !workspace.effectRows_.rows.empty();
+    }
+    std::optional<EditorMessage> Erase(EditorWorkspace &workspace) const override
     {
         const auto &selected = workspace.effectRows_.rows;
-        if (selected.empty())
-            return false;
+        auto effects = workspace.Document().Effects();
         std::size_t row = 0;
         std::erase_if(effects.commands, [&selected, &row](const auto &) { return selected.contains(row++); });
         std::erase_if(effects.hitSoundChanges, [&selected, &row](const auto &) { return selected.contains(row++); });
-        return true;
+        return workspace.ReplaceEffects(std::move(effects));
     }
     ListSelection EditorWorkspace::*Rows() const noexcept override { return &EditorWorkspace::effectRows_; }
     std::size_t RowCount(const IEditorDocument &document) const noexcept override
