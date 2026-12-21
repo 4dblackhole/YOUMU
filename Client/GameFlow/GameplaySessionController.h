@@ -83,8 +83,9 @@ class GameplaySessionController final : private IPlayStepReceiver
     void MoveTo(const PhantomCore::UpdateContext &context, RhythmTime time, bool play);
     // How fast the play runs, beside Accelerate; the music's pitch follows. A running play goes on from its time now.
     void SetSpeed(const PhantomCore::UpdateContext &context, double speed);
-    // How far the music is ahead of chart time, for a play recorded after its local offset changed.
+    // How far the music is ahead of chart time: a replay's (ReplayMusicLead), then each local offset change adds to it.
     void SetMusicLead(const RhythmDuration lead) noexcept { audio_.SetMusicLead(lead); }
+    [[nodiscard]] RhythmDuration MusicLead() const noexcept { return audio_.MusicLead(); }
     bool RewindFromPause(const PhantomCore::UpdateContext &context, std::size_t measures);
     // Closes the menu and fades the screen to black for RetryFadeSeconds before the attempt restarts.
     void RetryFromPause(const PhantomCore::UpdateContext &context);
@@ -193,6 +194,10 @@ class GameplaySessionController final : private IPlayStepReceiver
     // Alt changes nothing. Raw Input reports VK_LCONTROL/VK_RCONTROL and VK_LSHIFT/VK_RSHIFT, never VK_CONTROL or
     // VK_SHIFT.
     [[nodiscard]] static std::int32_t LocalOffsetStepMs(const PhantomCore::InputState &input) noexcept;
+    // Each -/+ press (and the numeric pad's) of input changes the local offset by LocalOffsetStepMs when
+    // CanAdjustLocalOffset; a key bound to the mode plays notes instead. A play reads them itself; a replay's Scene, whose
+    // play reads no keyboard, passes them on.
+    void ProcessLocalOffsetKeys(const PhantomCore::InputState &input);
     // While held (the pointer rests on the loading screen's play settings), a prepared attempt
     // waits before scheduling its start; the music stays prepared.
     void SetStartHeld(bool held) noexcept { startHeld_ = held; }
@@ -229,8 +234,6 @@ class GameplaySessionController final : private IPlayStepReceiver
     bool ContinueAt(const PhantomCore::UpdateContext &context, RhythmTime target);
     void ResetTimeline();
     void ProcessControlKeys(const PhantomCore::UpdateContext &context);
-    // +/- (and the numeric pad) change the local offset by 5 ms; Alt makes it 1 ms, Shift 20 ms.
-    void ProcessLocalOffsetKeys(const PhantomCore::InputState &input);
     // True once the launch request's restart key has been held for half a second.
     bool RestartHoldCompleted(const PhantomCore::UpdateContext &context);
     void ToggleDebugTimeline(const PhantomCore::UpdateContext &context, std::int64_t ticks);

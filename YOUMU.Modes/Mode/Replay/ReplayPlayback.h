@@ -39,13 +39,13 @@ struct ReplayScript
     std::vector<PlayControlEvent> controls;
     RhythmTime start{}, end{};
     PlayEndReason endReason{PlayEndReason::Completed};
-    // How far the music is ahead of chart time (AttemptReplay).
-    RhythmDuration localOffsetChange{};
+    // The offset the chart was compiled with: the record's (PlayResultSummary::globalOffset). The steps run at the times
+    // it gave; the player's offsets of today line the music up instead (ReplayMusicLead).
+    RhythmDuration recordedOffset{};
 };
 
 // The script of a replay that was played to its end: the run's result and the steps it gave.
-[[nodiscard]] ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<AttemptJudgedStep> steps,
-                                            RhythmDuration localOffsetChange);
+[[nodiscard]] ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<AttemptJudgedStep> steps);
 
 // Plays `replay` once from start to end on `session`, a new one of the same chart and options, and makes its script
 // when that gives exactly `recorded` (RunCheckedReplay). The session has ended with it: the script plays on another new

@@ -1,6 +1,7 @@
 #include <Windows.h>
 #include <Psapi.h>
 #include "CanvasQueries.h"
+#include "App/GameDataPaths.h"
 #include "GameFlow/GameplayReplay.h"
 #include "GameFlow/GameplayRetry.h"
 #include "GameFlow/PlaySessionLoader.h"
@@ -106,6 +107,7 @@ namespace
         enum class Step
         {
             ToTheEnd,       // Plays to its end while keys of every kind are pressed.
+            SavedOffset,    // The offset saved during the play, then + once in the replay.
             StopAndJump,    // Space, Left, Right, then Esc.
             BackAtOnce,     // Esc in the replay's first frame, its sounds still loading.
             Repeats,        // Replay and Esc again and again.
@@ -265,7 +267,7 @@ namespace
             std::unique_ptr<GameplayReplay> replay;
             if (hasReplay)
                 replay = std::make_unique<GameplayReplay>(store_, workers_, texts_, std::move(taken.record),
-                                                          launch.effectPath);
+                                                          launch.effectPath, OffsetFile());
             auto retry = std::make_unique<GameplayRetry>(store_, launch, workers_, folder_.Path() / "offsets.ini");
             auto scene = std::make_unique<ResultScene>(std::move(taken.result), visuals_, texts_, skins_, theme_,
                                                        records_, std::move(display), std::move(retry), ResultMusic{},
@@ -274,6 +276,8 @@ namespace
             return scene;
         }
 
+        // The local offset file the play Scene saves to (next to the test program).
+        [[nodiscard]] std::filesystem::path OffsetFile() const { return LocalOffsetFilePath(assets_.ExecutableDirectory()); }
         [[nodiscard]] bool OnResult() const { return scenes_.CurrentSceneId() == ResultSceneId; }
         [[nodiscard]] bool InReplay() const { return scenes_.CurrentSceneId() == RhythmTestSceneId; }
         [[nodiscard]] const Visual2DNode *Shown(const std::string_view name) const
@@ -345,7 +349,8 @@ namespace
             // In Step order, up to Done.
             using Run = void (ReplayClient::*)();
             static constexpr std::array<Run, static_cast<std::size_t>(Step::Done)> steps{
-                &ReplayClient::PlayToTheEnd,   &ReplayClient::StopAndJump,    &ReplayClient::BackAtOnce,
+                &ReplayClient::PlayToTheEnd,   &ReplayClient::SaveOffset,     &ReplayClient::StopAndJump,
+                &ReplayClient::BackAtOnce,
                 &ReplayClient::Repeat,         &ReplayClient::ChangeChart,    &ReplayClient::LoseMusic,
                 &ReplayClient::LeaveAutoPlay,  &ReplayClient::FinishAutoPlay, &ReplayClient::RepeatAutoPlay,
                 &ReplayClient::PlayByHand,     &ReplayClient::StopLoads};
@@ -365,7 +370,8 @@ namespace
             {
                 CheckReturned();
                 Check(frames_ > 10, "The replay played before it ended.");
-                return Next(Step::StopAndJump);
+                Check(offsetNoticeShown_, "The local offset keys reach a replay and show their notice.");
+                return Next(Step::SavedOffset);
             }
             if (frames_ == 1)
             {
@@ -373,10 +379,56 @@ namespace
                 Check(!Shown("Gameplay.Skip"), "A replay has no SKIP.");
                 Check(TextOf("Replay.Tag.Text") == texts_.Get("Replay.tag"), "The plate names the replay.");
             }
-            // The player's keys, the local offset, the Debug freeze and the restart key held: none is a replay's.
+            // The player's keys, the Debug freeze and the restart key held: none is a replay's. The local offset keys
+            // pass as in a play (+ and - in one frame cancel out, so nothing is saved) and show their notice.
             for (const std::uint16_t key : PlayKeys)
                 Press(key);
+            const auto *notice = FindOnCanvases(visuals_, "Gameplay.OffsetNotice.Text");
+            const auto *noticeText = notice != nullptr ? notice->GetComponent<TextVisualComponent>() : nullptr;
+            offsetNoticeShown_ = offsetNoticeShown_ || (noticeText != nullptr && !noticeText->Text().empty());
             InputStateTestAccess::Press(input_, VK_OEM_3, ticks_);
+        }
+
+        // The play the result is of moved its local offset from 0 to +10, saved when it ended; the launch request still
+        // holds the 0 it was entered with. + once in the replay saves +15 and shows +15. The replay judges and saves
+        // nothing else: the very result comes back and no record is added.
+        void SaveOffset()
+        {
+            const LocalOffsetStore offsets(OffsetFile());
+            constexpr std::int32_t Saved = 10, Changed = 15;
+            switch (phase_)
+            {
+            case 0:
+                Check(!offsets.Set(chart_, Saved).has_value(), "The play's offset is saved.");
+                return NextPhase();
+            case 1:
+                if (EnterReplay())
+                    NextPhase();
+                return;
+            case 2:
+            {
+                // One press that takes: a press while the start is being scheduled is refused, so press until it shows.
+                const auto *notice = FindOnCanvases(visuals_, "Gameplay.OffsetNotice.Text");
+                const auto *text = notice != nullptr ? notice->GetComponent<TextVisualComponent>() : nullptr;
+                const std::wstring shown = text != nullptr ? std::wstring(text->Text()) : L"";
+                if (shown.empty())
+                {
+                    Check(frames_ < 600, "+ in the replay moves the local offset.");
+                    return Press(VK_OEM_PLUS);
+                }
+                Check(shown.find(L"+15") != std::wstring::npos, "The notice shows the saved +10 moved to +15.");
+                Press(VK_ESCAPE);
+                return NextPhase();
+            }
+            default:
+                if (frames_ < 3)
+                    return;
+                CheckReturned();
+                Check(offsets.Get(chart_) == Changed, "Leaving the replay saves +15, not the entered 0 moved to +5.");
+                // Back to no offset, so the steps after this and other runs start from 0.
+                Check(!offsets.Set(chart_, 0).has_value() && offsets.Get(chart_) == 0, "The offset is cleared.");
+                return Next(Step::StopAndJump);
+            }
         }
 
         void StopAndJump()
@@ -766,6 +818,7 @@ namespace
         Step step_{Step::ToTheEnd};
         int phase_{}, frames_{}, resultScreens_{};
         bool expectsRecord_{true}; // The next result screen is a play's own.
+        bool offsetNoticeShown_{}; // A local offset key pressed in the replay showed its notice.
         double now_{};
         std::optional<double> shownAt_; // When the controls of the autoplay running now showed.
         std::int64_t ticks_{};
