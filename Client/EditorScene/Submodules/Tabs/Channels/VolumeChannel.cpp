@@ -31,8 +31,7 @@ void VolumeChannel::DrawGraph(const ComposeGraph &graph)
     const auto scale = Scale(graph, 0, 1, false);
     for (std::size_t k = 0; k < Targets.size(); ++k)
     {
-        const auto track =
-            BuildAutomationTrack(state_->Document(), EffectCommandType::BusVolume, Targets[k].target, false);
+        const auto &track = state_->AutomationTrack(EffectCommandType::BusVolume, Targets[k].target, false);
         if (k != 0 && track.commands.empty())
             continue;
         PlotCurve(graph, track, 1, view_.Theme().Compose().kinds.buses[k], scale);

@@ -4161,11 +4161,56 @@ namespace
         Check(marks[4].row == EditorPanel::HitSounds && marks[4].index == 3 && same(marks[4].color, looks.kinds.kat),
               "A hit sound change follows the commands with its key's colour.");
         const auto end = document.Timeline().Compile({8, {}});
-        const auto spans = HighlightSpans(document, end);
+        const auto spans = HighlightSpans(BuildAutomationTrack(document, EffectCommandType::Highlight, {}, true), end);
         const auto at = [&document](const std::int64_t measure) { return document.Timeline().Compile({measure, {}}); };
         Check(spans.size() == 2 && spans[0] == std::pair{at(1), at(3)} && spans[1].second == end,
               "Highlight is on from each On to the next Off, the last one to the end.");
         std::cout << "Change marks: rows, colours and Highlight spans passed." << std::endl;
+    }
+
+    // The workspace lends each automation track built once for an edit (ComposeAutomationTracks): asked for again it is
+    // the same track, another lane leaves it in place, and an edit and its Undo build it again from the changed effects.
+    void TestAutomationTrackCache(const BuiltInAssets &assets)
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        const auto parsed = ChartParser{}.ParseEffect("Version: 1\n[Sounds]\n1, 0/1, #Volume HitSound, Value=0.5\n"
+                                                      "2, 0/1, #Volume TickSound, Value=0.25\n"
+                                                      "3, 0/1, Area, 5, 0/1, #Volume HitSound, From=0.5, To=1, "
+                                                      "Curve=Linear\n",
+                                                      "tracks.yme");
+        Check(parsed.Succeeded(), "The track fixture parses.");
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern, parsed.document));
+        state.Initialize();
+        const auto asBuilt = [&state](const ComposeAutomationTrack &lent, const std::string_view target) {
+            const auto built = BuildAutomationTrack(state.Document(), EffectCommandType::BusVolume, target, false);
+            return lent.commands == built.commands && lent.spans == built.spans;
+        };
+        const auto *hit = &state.AutomationTrack(EffectCommandType::BusVolume, "HitSound", false);
+        Check(hit->commands.size() == 2 && asBuilt(*hit, "HitSound"), "The lent track is the document's.");
+        Check(&state.AutomationTrack(EffectCommandType::BusVolume, "HitSound", false) == hit,
+              "Asked for again before an edit, the same track is lent.");
+        const auto &tick = state.AutomationTrack(EffectCommandType::BusVolume, "TickSound", false);
+        Check(tick.commands.size() == 1 && &state.AutomationTrack(EffectCommandType::BusVolume, "HitSound", false) == hit &&
+                  asBuilt(*hit, "HitSound"),
+              "Another lane leaves the first track in place.");
+        Check(&state.AutomationTrack(EffectCommandType::BusVolume, "TickSound", true) ==
+                  &state.AutomationTrack(EffectCommandType::BusVolume, {}, true),
+              "A track of every target is one track whatever target is named.");
+
+        auto fewer = state.Document().Effects();
+        fewer.commands.pop_back();
+        Accept(state.Replace(state.Document().Pattern(), fewer));
+        hit = &state.AutomationTrack(EffectCommandType::BusVolume, "HitSound", false);
+        Check(hit->commands.size() == 1 && asBuilt(*hit, "HitSound"), "After an edit the track is built again.");
+        state.Undo();
+        hit = &state.AutomationTrack(EffectCommandType::BusVolume, "HitSound", false);
+        Check(hit->commands.size() == 2 && asBuilt(*hit, "HitSound") &&
+                  asBuilt(state.AutomationTrack(EffectCommandType::BusVolume, "TickSound", false), "TickSound"),
+              "After Undo every track is built again from the effects it brought back.");
+        std::cout << "Automation tracks: lent once per edit, built again after an edit and its Undo passed." << std::endl;
     }
 
     // A long body selected in either view resolves its head and keeps the audio cursor.
@@ -4276,6 +4321,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestLongBodySelection(assets, catalogs);
     TestNotePanel(assets, catalogs);
     TestChangeMarks(assets);
+    TestAutomationTrackCache(assets);
     TestBalloonColors(assets, catalogs);
     TestToolIcons(assets, catalogs);
     TestTaikoEditing();

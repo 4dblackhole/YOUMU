@@ -1,4 +1,5 @@
 #pragma once
+#include "ComposeAutomationTrack.h"
 #include "EditorForms.h"
 #include "Editing/IEditorDocument.h"
 #include "Modes/IEditorMode.h"
@@ -27,6 +28,7 @@ struct EditorChangeMark
 [[nodiscard]] PhantomCore::Color EffectColor(const EffectCommand &command, const UiTheme::ComposeLooks &looks);
 [[nodiscard]] PhantomCore::Color HitSoundColor(int keyType, std::span<const EditorSoundChoice> choices,
                                                const UiTheme::ComposeLooks &looks);
-// Where Highlight is on, from each On to the next Off (or end), in the chart's time.
-[[nodiscard]] std::vector<std::pair<RhythmTime, RhythmTime>> HighlightSpans(const IEditorDocument &document,
+// Where Highlight is on, from each On to the next Off (or end), in the chart's time. track: the document's
+// Highlight track (IEditorContext::AutomationTrack).
+[[nodiscard]] std::vector<std::pair<RhythmTime, RhythmTime>> HighlightSpans(const ComposeAutomationTrack &track,
                                                                           RhythmTime end);

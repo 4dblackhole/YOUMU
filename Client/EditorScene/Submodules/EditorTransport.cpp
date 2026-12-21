@@ -138,7 +138,7 @@ void EditorTransport::Resize(const float frameWidth)
     watches_.Forget();
 }
 
-void EditorTransport::Refresh(const EditorWorkspace &state)
+void EditorTransport::Refresh(EditorWorkspace &state)
 {
     if (row_ == nullptr)
         return;
@@ -219,7 +219,7 @@ void EditorTransport::Place(const float viewTabsWidth)
     length_->SetBounds(Line({lengthX, 0, layout::LengthWidth, RowHeight}, theme_->Transport().length.size, RowHeight));
 }
 
-void EditorTransport::ShowRange(const EditorWorkspace &state)
+void EditorTransport::ShowRange(EditorWorkspace &state)
 {
     range_ = state.TimelineRangeMilliseconds();
     editor_nodes::ShowText(theme_->Fonts(), *length_, editor_nodes::TimeText(range_.second), theme_->Transport().length,
@@ -227,7 +227,7 @@ void EditorTransport::ShowRange(const EditorWorkspace &state)
     ShowMarks(state);
 }
 
-void EditorTransport::ShowMarks(const EditorWorkspace &state)
+void EditorTransport::ShowMarks(EditorWorkspace &state)
 {
     // Where the thumb's middle passes: the timeline less half its knob at each end. Ticks above the track, the band
     // under it (the node's own coordinates are Y-up from its bottom-left).
@@ -245,7 +245,7 @@ void EditorTransport::ShowMarks(const EditorWorkspace &state)
         return knob * .5F + static_cast<float>(std::clamp((milliseconds - begin) / length, 0.0, 1.0)) * track;
     };
     const float middle = size.height * .5F;
-    for (const auto &[from, to] : HighlightSpans(state.Document(), Microseconds(end)))
+    for (const auto &[from, to] : HighlightSpans(state.AutomationTrack(EffectCommandType::Highlight, {}, true), Microseconds(end)))
         visual.AddRectangle(
             {x(from), middle - BandDrop - BandHeight, std::max(ShortestBand, x(to) - x(from)), BandHeight},
             HighlightBand, 0);

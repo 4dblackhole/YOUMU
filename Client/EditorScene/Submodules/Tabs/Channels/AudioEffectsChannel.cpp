@@ -52,7 +52,7 @@ void AudioEffectsChannel::DrawGraph(const ComposeGraph &graph)
     const float top = graph.area.y;
     for (const auto &effect : effects)
     {
-        const auto track = BuildAutomationTrack(state_->Document(), effect.type, {}, true);
+        const auto &track = state_->AutomationTrack(effect.type, {}, true);
         if (track.commands.empty())
             continue;
         const bool filter = effect.type != EffectCommandType::ReverbSend;

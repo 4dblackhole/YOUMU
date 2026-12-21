@@ -648,6 +648,9 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
   YME 곡선이 로드 검증 표본(129점) 사이에서 값을 내지 못하면 그 곡선의 마지막 정상값, 없으면 `From`을 돌려주고
   첫 실패를 `Error`(`경로:행 [대상] 오류`)에 남긴다(`AutomationFallback`). 문서 `Revision`이 바뀌면 기억을 비운다.
   Workspace는 상태 문구에 한 번만 보인다. 노트에 저장하는 Note 속도 배율은 표시 값이 아니므로 값이 없으면 그 편집을 거부한다.
+- 효과 그래프·헤드 값·노트 패널·타임라인 띠가 읽는 효과 트랙(종류·대상별 명령과 컴파일한 구간)은 `ComposeAutomationTracks`
+  (Workspace가 소유, `IEditorContext::AutomationTrack`으로 빌려줌)가 낸다. `EditorDocumentKey`가 바뀐 뒤 처음 요청할 때 다시
+  만들고, 그때까지는 같은 트랙을 빌려준다. 빌린 트랙은 다음 편집까지만 쓴다.
 
 #### 오디오 분석
 
@@ -707,7 +710,8 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | 메뉴, 메트로놈, 재생 | `EditorMenuTests`, `EditorMetronomeTests`, `EditorPlaybackTests` |
 | 목록 창: 빈 행, 대표 바꾸기, 닫는 방법마다 버림·적용, 거부, 새 난이도 저장 왕복, 많은 행 | `EditorListTests` |
 | 저장 띠: 시간, 다시 저장, 실패, 띠 아래 누르기, 탭 전환·나가기, 1000번 저장 | `EditorSavedBandTests` |
-| 효과가 많은 긴 차트에서 효과 행 지우기·Undo·Redo 되풀이: 노트를 그대로 두고 효과·속도를 정확히 되돌림, 편집과 그 프레임의 시간 상한. 타이밍 행 지우기·Undo | `EditorEditStressTests`, `ChartEditorTests`(TestEffectHistoryKeepsNotes) |
+| 효과가 많은 긴 차트에서 효과 행 지우기·Undo·Redo 되풀이: 노트를 그대로 두고 효과·속도를 정확히 되돌림, 빌린 효과 트랙이 편집을 따름, 편집과 그 프레임·재생 프레임의 시간 상한. 타이밍 행 지우기·Undo | `EditorEditStressTests`, `ChartEditorTests`(TestEffectHistoryKeepsNotes) |
+| 효과 트랙: 편집마다 한 번 만들어 같은 트랙을 빌려줌, 다른 대상, 편집·Undo 뒤 다시 만듦 | `EditorModeTests`(TestAutomationTrackCache) |
 | 새 난이도의 만들기 전 상태·Create·거부 시 초안 보존 | `NewDifficultyTests` |
 
 러너는 `Tests/Presentation`의 `RunEditorPresentationTests.ps1`·`RunNewDifficultyTests.ps1`이다

@@ -42,6 +42,6 @@ void ScrollSpeedChannel::DrawLine(const ComposeGraph &band, const std::size_t in
     const float one = scale.Y(1);
     for (float x = band.Left(); x < band.Right(); x += DashStep)
         Box({x, one, DashWidth, 1}, ui_colors::Faded(theme::Brand, .35F));
-    const auto track = BuildAutomationTrack(state_->Document(), type, {}, true);
+    const auto &track = state_->AutomationTrack(type, {}, true);
     PlotCurve(band, track, 1, kinds.*LineColors[index], scale);
 }
