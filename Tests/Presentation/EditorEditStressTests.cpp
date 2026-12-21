@@ -62,7 +62,7 @@ namespace
         {
             for (int change = 0; change < SpeedChangesPerMeasure; ++change)
                 speed += std::to_string(measure) + ", " + std::to_string(change) + "/" +
-                         std::to_string(SpeedChangesPerMeasure) + ", #ScrollSpeed Separate, Value=" +
+                         std::to_string(SpeedChangesPerMeasure) + ", #NoteSpeed, Value=" +
                          std::to_string(1 + (measure + change) % 7 * .125) + "\n";
             sounds += std::to_string(measure) + ", 0/1, #Volume HitSound, Value=" +
                       std::to_string(.5 + measure % 4 * .125) + "\n";
