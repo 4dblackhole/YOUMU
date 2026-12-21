@@ -22,5 +22,10 @@ struct HashFailure
 // An audio file's identity, in the same form: the SHA-256 of its bytes, read in chunks. Nothing writes it
 // into song files (FMT-01); the osu! import names the song folders it creates with it.
 [[nodiscard]] std::variant<std::string, HashFailure> AudioFileHash(const std::filesystem::path &path);
+// The chart version a record keeps (DATA-01.15): which pattern and effect bytes a play played. It is the SHA-256 of
+// the pattern file's hash and the effect file's (ChartBytesHash), so any byte of either file gives a new version; a
+// pattern without an effect file has its own. Nothing when the system SHA-256 provider fails.
+[[nodiscard]] std::optional<std::string> ChartVersionOf(std::string_view patternHash,
+                                                       std::optional<std::string_view> effectHash);
 // 64 hex digits, either case.
 [[nodiscard]] bool IsChartHash(std::string_view text) noexcept;

@@ -3,6 +3,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -10,6 +11,12 @@
 // it. Tests of failures read the variant themselves (RecordProblem).
 namespace record_results
 {
+    // A chart version for records a test makes by hand; all of one pattern share it, so all of them are read back.
+    inline const std::string TestChartVersion(64, 'c');
+    // SQL that takes a database back to before schema 8 (no chart versions), for migration fixtures.
+    inline constexpr std::string_view WithoutChartVersions = "DROP VIEW VisiblePlays; DROP TABLE PatternVersions; "
+                                                             "DROP INDEX PlayVersions; ALTER TABLE Plays DROP COLUMN "
+                                                             "ChartVersion;";
     template <class Value> Value Expect(std::variant<Value, std::string> result)
     {
         if (auto *problem = std::get_if<std::string>(&result))

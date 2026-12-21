@@ -132,4 +132,7 @@ class IEditorDocument
     // A missing save path or recovery files left by an interrupted save are an EditError; I/O failures throw.
     // The YMM is written with the chart only when its values differ from the file's (FMT-01.19).
     [[nodiscard]] virtual std::optional<EditError> Save() = 0;
+    // The chart version (ChartVersionOf) of the YMP and YME that Save would write now; none when it has no save path
+    // or the SHA-256 provider fails. The records of the pattern follow it (DATA-01.15).
+    [[nodiscard]] virtual std::optional<std::string> SavedChartVersion() const = 0;
 };

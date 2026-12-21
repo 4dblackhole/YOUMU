@@ -2,6 +2,7 @@
 #include "Automation/AutomationCurves.h"
 #include "Automation/EffectCommandKinds.h"
 #include "Automation/EffectValidation.h"
+#include "Catalog/ChartHash.h"
 #include "Contract/ContractFailure.h"
 #include "Model/Submodules/LongNotePairing.h"
 #include "Parsing/ChartParser.h"
@@ -1403,20 +1404,39 @@ return std::nullopt;
 }
 } // namespace
 
+ChartEditor::SaveTexts ChartEditor::PlanSaveTexts() const
+{
+SaveTexts texts{Pattern(), {}, {}};
+if (texts.pattern.effectFile.empty())
+    texts.pattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
+texts.patternText = WritePattern(texts.pattern);
+texts.effectText = WriteEffects(Effects());
+return texts;
+}
+
+std::optional<std::string> ChartEditor::SavedChartVersion() const
+{
+if (pattern_.sourcePath.empty())
+    return std::nullopt;
+const auto texts = PlanSaveTexts();
+const auto patternHash = ChartBytesHash(texts.patternText), effectHash = ChartBytesHash(texts.effectText);
+if (!patternHash || !effectHash)
+    return std::nullopt;
+return ChartVersionOf(*patternHash, *effectHash);
+}
+
 std::optional<EditError> ChartEditor::Save()
 {
 if (pattern_.sourcePath.empty())
     return EditError{"No YMP save path."};
-auto savedPattern = Pattern();
-if (savedPattern.effectFile.empty())
-    savedPattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
+auto [savedPattern, patternText, effectText] = PlanSaveTexts();
 // The YMM goes with the chart only when its values differ from the file's (FMT-01.19).
 const bool writesMusic = music_.has_value() && music_ != savedMusic_;
 const std::string musicText = writesMusic ? WriteMusic(*music_) : std::string{};
 std::vector<SaveFile> files;
-files.push_back(PlanSaveFile(pattern_.sourcePath, WritePattern(savedPattern)));
+files.push_back(PlanSaveFile(pattern_.sourcePath, std::move(patternText)));
 files.push_back(PlanSaveFile((pattern_.sourcePath.parent_path() / savedPattern.effectFile).lexically_normal(),
-                             WriteEffects(Effects())));
+                             std::move(effectText)));
 if (writesMusic)
     files.push_back(PlanSaveFile(music_->sourcePath, musicText));
 if (auto error = CheckSaveFiles(files))

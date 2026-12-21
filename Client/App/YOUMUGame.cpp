@@ -280,7 +280,8 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                         std::ref(launchStore_), std::ref(editorAnalysis_),
                                                         std::ref(texts_),
                                                         std::cref(skins_), std::cref(theme_),
-                                                        std::ref(optionSettings_), std::ref(chartLoads_)));
+                                                        std::ref(optionSettings_), std::ref(chartLoads_),
+                                                        PlayRecordDatabasePath(assets_.ExecutableDirectory())));
     requireRegistered(scenes.RegisterScene<RhythmTestScene>(std::string(RhythmTestSceneId),
                                                             // Gameplay routes keep only their factory while inactive.
                                                             // The concrete mode Scene is constructed on entry and

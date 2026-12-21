@@ -137,6 +137,17 @@ std::optional<std::string> TryChartFileHash(const std::filesystem::path &path)
     return std::nullopt;
 }
 
+std::optional<std::string> ChartVersionOf(const std::string_view patternHash,
+                                          const std::optional<std::string_view> effectHash)
+{
+    // A line per file; a pattern without an effect file has an empty second line, which no file hash is.
+    std::string identity(patternHash);
+    identity += '\n';
+    if (effectHash)
+        identity += *effectHash;
+    return ChartBytesHash(identity);
+}
+
 std::variant<std::string, HashFailure> AudioFileHash(const std::filesystem::path &path)
 {
     return FileHash(path, "audio");

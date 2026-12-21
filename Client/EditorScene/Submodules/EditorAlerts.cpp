@@ -15,6 +15,13 @@ namespace
         Cancel,
         Save
     };
+    // Buttons of the alert before a save that deletes records, left to right.
+    enum DeleteRecordsButton : std::size_t
+    {
+        KeepRecords,
+        SaveAndDelete
+    };
+
 } // namespace
 
 void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
@@ -62,15 +69,44 @@ bool EditorView::UpdateAlert(const InputState &input)
         return false;
     pointer_.Reset(target);
     state_->RequestRebuild();
+    const bool leavesAfterSave = purpose == AlertPurpose::DeleteRecordsThenLeave;
+    if (chosen && (purpose == AlertPurpose::DeleteRecords || leavesAfterSave))
+    {
+        // The save goes ahead; a failed one opens its own alert and the editor stays.
+        const bool saved = *chosen == SaveAndDelete && WriteDocument();
+        return saved && leavesAfterSave;
+    }
     if (!chosen || purpose != AlertPurpose::Leave)
         return false;
     if (*chosen == Discard)
         return true;
+    if (*chosen != Save || AskBeforeDeletingRecords(AlertPurpose::DeleteRecordsThenLeave))
+        return false;
     // A failed save opens its own alert and the editor stays.
-    return *chosen == Save && SaveDocument();
+    return WriteDocument();
+}
+
+bool EditorView::AskBeforeDeletingRecords(const AlertPurpose purpose)
+{
+    const auto count = state_->RecordsDeletedBySave();
+    if (count == 0)
+        return false;
+    // Cancel keeps the records and the unsaved edits; Enter saves.
+    ShowAlert({AlertKind::Warning, std::wstring(texts_->Get("Editor.recordsDeletedTitle")),
+               texts_->Format("Editor.recordsDeletedFormat", count),
+               {},
+               {{std::wstring(texts_->Get("Editor.cancel")), false, false, true},
+                {std::wstring(Texts().save), true}}},
+              purpose);
+    return true;
 }
 
 bool EditorView::SaveDocument()
+{
+    return !AskBeforeDeletingRecords(AlertPurpose::DeleteRecords) && WriteDocument();
+}
+
+bool EditorView::WriteDocument()
 {
     const bool creating = state_->Creating();
     // A refused or failed write names the document it was writing.
