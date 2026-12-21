@@ -10,7 +10,6 @@
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
 #include "Presentation/UiKit.h"
-#include "Records/RecordJudgements.h"
 #include "Records/RecordOptionText.h"
 #include "SongSelectLayout.h"
 #include "SongSelectionText.h"
@@ -73,7 +72,6 @@ namespace
     // option, each mode option (Taiko: the stroke count) and the time it was played (UTC, like the row's date).
     // Shown large to the right of the row (user decision).
     [[nodiscard]] TooltipContent RecordTooltip(const PlayRecord &record,
-                                            const std::vector<JudgementCount> &judgements,
                                             const TextCatalog &texts,
                                             std::span<const ModeOptionDefinition> modeOptions,
                                             const std::optional<double> baseBpm)
@@ -81,6 +79,7 @@ namespace
         std::wstring text = std::wstring(texts.Get(StatusKey(record))) + L"\n" +
                             std::format(L"{} {} · {} {}", texts.Get("Records.judge"), FormatJudgeLevel(record.judgeLevel.Value()),
                                         texts.Get("Records.combo"), record.maximumCombo);
+        const auto &judgements = record.judgements;
         for (std::size_t i = 0; i < judgements.size(); ++i)
         {
             text += i % 2 == 0 ? L"\n" : L" · ";
@@ -323,26 +322,9 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
                                         page.loadError = std::move(*problem);
                                         return page;
                                     }
-                                    auto &rows = page.rows;
-                                    for (auto &record : std::get<std::vector<PlayRecord>>(queried))
-                                        rows.push_back({std::move(record), {}});
-                                    // The shown rows' details give their tooltips' judgement counts, read through
-                                    // one connection. Details that cannot be read leave the rows without counts;
-                                    // opening one reports why.
-                                    const auto shown = std::min(rows.size(), PageSize);
-                                    std::vector<std::int64_t> ids;
-                                    for (std::size_t i = 0; i < shown; ++i)
-                                        ids.push_back(rows[i].record.id);
-                                    auto details = store.LoadDetails(ids);
-                                    auto *read = std::get_if<std::vector<RecordDetail>>(&details);
-                                    for (std::size_t i = 0; read != nullptr && i < shown; ++i)
-                                    {
-                                        auto &record = rows[i].record;
-                                        record.detail = std::move((*read)[i].text);
-                                        rows[i].judgements = RecordJudgementCounts(record);
-                                        // Opening the record reads the detail again; the list stays light.
-                                        std::string{}.swap(record.detail);
-                                    }
+                                    // The page carries each row's judgement counts (its tooltip's); the detail
+                                    // is read only when a record is opened.
+                                    page.rows = std::get<std::vector<PlayRecord>>(std::move(queried));
                                     return page;
                                 });
     }
@@ -392,7 +374,7 @@ void SongRecordView::DeleteRecord(const std::int64_t id)
     ++revision_;
 }
 
-void SongRecordView::Show(const std::vector<LoadedRecord> &records)
+void SongRecordView::Show(const std::vector<PlayRecord> &records)
 {
     // The last row of a later page was deleted: the page before it is the one to show.
     if (records.empty() && offset_ > 0)
@@ -409,13 +391,13 @@ void SongRecordView::Show(const std::vector<LoadedRecord> &records)
     constexpr float mainLeft = ContentLeft + 58.0F;
     for (std::size_t i = 0; i < std::min(records.size(), PageSize); ++i)
     {
-        const auto &r = records[i].record;
+        const auto &r = records[i];
         // A row is a button: clicking it opens the record's result screen.
         auto &row = CreateButton(*rows_, TopLeft({0.0F, static_cast<float>(i) * RowPitch, RowWidth, RowHeight}, height),
                                  L"", "PlayRecord");
         shownRecords_.emplace_back(row.Id(), r);
         if (tooltip_ != nullptr)
-            tooltip_->Set(row, RecordTooltip(r, records[i].judgements, *texts_, modeOptions_, baseBpm_));
+            tooltip_->Set(row, RecordTooltip(r, *texts_, modeOptions_, baseBpm_));
         ApplySkinPart(row, *visuals_, *skin_, "Records.Row", theme::SurfacePlate, 0.0F);
         static_cast<void>(CreateNumber(theme_->Fonts(), row, {ContentLeft, 7.0F, 48.0F, 38.0F},
                                        RankText(r.accuracy, *texts_), 20.0F,

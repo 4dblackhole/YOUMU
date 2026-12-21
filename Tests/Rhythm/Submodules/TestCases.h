@@ -29,6 +29,7 @@ namespace tests
     void TestRecordModeOptions();
     void TestRecordResultDetail();
     void TestRecordPageReads();
+    void TestRecordJudgementsKept();
     void TestRecordOptionText();
     void TestLocalOffsetStore();
     void TestTimerTimelineShift();

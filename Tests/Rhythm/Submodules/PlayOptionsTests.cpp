@@ -21,6 +21,34 @@
 
 namespace tests
 {
+    namespace
+    {
+        // Runs SQL on a record database fixture outside the store.
+        void RunSql(const std::filesystem::path &file, const std::string &sql)
+        {
+            sqlite3 *raw{};
+            Require(sqlite3_open16(file.c_str(), &raw) == SQLITE_OK, "Record fixture opens.");
+            const int status = sqlite3_exec(raw, sql.c_str(), nullptr, nullptr, nullptr);
+            sqlite3_close_v2(raw);
+            Require(status == SQLITE_OK, "Record fixture SQL runs.");
+        }
+        // The first column of the first row of a query on a record database outside the store; -1 without one.
+        std::int64_t ScalarOf(const std::filesystem::path &file, const char *sql)
+        {
+            sqlite3 *raw{};
+            sqlite3_stmt *statement{};
+            std::int64_t value = -1;
+            const bool opened = sqlite3_open16(file.c_str(), &raw) == SQLITE_OK;
+            if (opened && sqlite3_prepare_v2(raw, sql, -1, &statement, nullptr) == SQLITE_OK)
+            {
+                if (sqlite3_step(statement) == SQLITE_ROW)
+                    value = sqlite3_column_int64(statement, 0);
+            }
+            sqlite3_finalize(statement);
+            sqlite3_close_v2(raw);
+            return value;
+        }
+    } // namespace
     void TestAcceleratedClockAndWindows()
     {
         AccuracyRange range("test", 60);
@@ -429,29 +457,8 @@ namespace tests
         const auto database = directory.Path() / "plays.sqlite3";
         const auto pattern = directory.Path() / "pattern.ymp";
         std::ofstream(pattern) << "fixture";
-        const auto run = [&](const std::filesystem::path &file, const std::string &sql)
-        {
-            sqlite3 *raw{};
-            Require(sqlite3_open16(file.c_str(), &raw) == SQLITE_OK, "Old-schema fixture opens.");
-            const int status = sqlite3_exec(raw, sql.c_str(), nullptr, nullptr, nullptr);
-            sqlite3_close_v2(raw);
-            Require(status == SQLITE_OK, "Old-schema fixture is written.");
-        };
-        const auto scalar = [&](const std::filesystem::path &file, const char *sql)
-        {
-            sqlite3 *raw{};
-            sqlite3_stmt *statement{};
-            std::int64_t value = -1;
-            const bool opened = sqlite3_open16(file.c_str(), &raw) == SQLITE_OK;
-            if (opened && sqlite3_prepare_v2(raw, sql, -1, &statement, nullptr) == SQLITE_OK)
-            {
-                if (sqlite3_step(statement) == SQLITE_ROW)
-                    value = sqlite3_column_int64(statement, 0);
-            }
-            sqlite3_finalize(statement);
-            sqlite3_close_v2(raw);
-            return value;
-        };
+        const auto run = RunSql;
+        const auto scalar = ScalarOf;
         // The store's pattern key: the canonical path in lower case (ASCII here).
         auto key = std::filesystem::weakly_canonical(pattern).lexically_normal().generic_string();
         for (auto &ch : key)
@@ -534,29 +541,8 @@ namespace tests
         TemporaryDirectory directory("youmu-record-mode-options");
         const auto pattern = directory.Path() / "pattern.ymp";
         std::ofstream(pattern) << "fixture";
-        const auto run = [](const std::filesystem::path &file, const std::string &sql)
-        {
-            sqlite3 *raw{};
-            Require(sqlite3_open16(file.c_str(), &raw) == SQLITE_OK, "Record fixture opens.");
-            const int status = sqlite3_exec(raw, sql.c_str(), nullptr, nullptr, nullptr);
-            sqlite3_close_v2(raw);
-            Require(status == SQLITE_OK, "Record fixture SQL runs.");
-        };
-        const auto scalar = [](const std::filesystem::path &file, const char *sql)
-        {
-            sqlite3 *raw{};
-            sqlite3_stmt *statement{};
-            std::int64_t value = -1;
-            const bool opened = sqlite3_open16(file.c_str(), &raw) == SQLITE_OK;
-            if (opened && sqlite3_prepare_v2(raw, sql, -1, &statement, nullptr) == SQLITE_OK)
-            {
-                if (sqlite3_step(statement) == SQLITE_ROW)
-                    value = sqlite3_column_int64(statement, 0);
-            }
-            sqlite3_finalize(statement);
-            sqlite3_close_v2(raw);
-            return value;
-        };
+        const auto run = RunSql;
+        const auto scalar = ScalarOf;
         // The store's pattern key: the canonical path in lower case (ASCII here).
         auto key = std::filesystem::weakly_canonical(pattern).lexically_normal().generic_string();
         for (auto &ch : key)
@@ -594,8 +580,10 @@ namespace tests
                     records[0].options.modeOptions.All().size() == 1,
                 "Each Taiko record's max strokes becomes its maxStrokes mode option.");
         Require(record_results::Detail(PlayRecordStore(migrated).LoadDetail(2)) == "detail", "Migrated records keep their detail.");
-        Require(scalar(migrated, "PRAGMA user_version") == 6 && PlayRecordStore::SchemaVersion == 6,
-                "The migrated database is at schema 6, past 5.");
+        Require(scalar(migrated, "PRAGMA user_version") == 7 && PlayRecordStore::SchemaVersion == 7,
+                "The migrated database is at schema 7, past 5 and 6.");
+        Require(records[0].judgements.empty() && scalar(migrated, "SELECT COUNT(*) FROM PlayJudgements") == 0,
+                "A detail that does not read gives a migrated record no judgement counts, and the record stays.");
         Require(scalar(migrated, "SELECT COUNT(*) FROM Plays") == 3 &&
                     scalar(migrated, "SELECT COUNT(*) FROM PlayModeOptions") == 2,
                 "Records of other modes stay, without Taiko's option.");
@@ -615,7 +603,7 @@ namespace tests
         Require(record_results::Records(PlayRecordStore(migrated).Query(pattern, "Taiko", "", 0, 10)).size() == 2,
                 "Opening a migrated database again changes nothing.");
 
-        // A fresh database starts at schema 6 and round-trips the options; a missing one is saved at its default.
+        // A fresh database starts at schema 7 and round-trips the options; a missing one is saved at its default.
         const auto database = directory.Path() / "fresh" / "plays.sqlite3";
         PlayRecord record;
         record.patternPath = pattern;
@@ -627,9 +615,9 @@ namespace tests
         auto saved = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
         ModeOptionValues four;
         four.Set("maxStrokes", 4);
-        Require(scalar(database, "PRAGMA user_version") == 6 &&
+        Require(scalar(database, "PRAGMA user_version") == 7 &&
                     scalar(database, "SELECT COUNT(*) FROM pragma_table_info('Plays') WHERE name = 'MaxStrokes'") == 0,
-                "A new database starts at schema 6 without the old column.");
+                "A new database starts at schema 7 without the old column.");
         Require(saved.size() == 2 && saved[1].options.modeOptions == four && strokesOf(saved[0]) == 2,
                 "Mode options round-trip; a record without one keeps the default it played with.");
         Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "maxstrokes = 2", 0, 10)).size() == 1,
@@ -806,9 +794,45 @@ namespace tests
         Require(rejects(badGrade), "An out-of-range value is rejected.");
     }
 
-    // Song select reads a page of a chart's records: the page (one row more tells whether a next page exists), then
-    // the six shown rows' details for their judgement counts. Timed and printed on details as long as a 28,000-note
-    // play's.
+    namespace
+    {
+        // A finished Taiko play of `notes` notes, each with a timing sample: its detail is as long as a real play's.
+        TaikoPlayResult LongPlay(const std::filesystem::path &pattern, const std::size_t notes)
+        {
+            TaikoPlayResult result;
+            auto &s = result.summary;
+            s.patternPath = pattern;
+            s.patternName = "Oni";
+            s.accuracy = AccuracyScore::FromUnits(97'000'000);
+            s.score = 97'000'000;
+            s.totalNotes = notes;
+            s.processedNotes = notes;
+            s.maximumCombo = notes;
+            s.endReason = PlayEndReason::Completed;
+            s.endTime = RhythmTime{600'000'000};
+            s.judgementLevel = 70;
+            result.judgements = {notes - 100, 60, 20, 10, 4, 6};
+            result.okCount = 3;
+            result.poorCount = 2;
+            for (std::size_t note = 0; note < notes; ++note)
+                result.timingErrors.push_back({static_cast<NoteId>(note), 0, RhythmTime{static_cast<std::int64_t>(note) * 20'000},
+                                               RhythmDuration{static_cast<std::int64_t>(note % 41) * 1'000 - 20'000},
+                                               JudgementGrade::Perfect, AccuracyScore::FromUnits(100'000'000)});
+            return result;
+        }
+        // The counts a record's detail gives (what the list read before they were kept apart), as the store keeps them.
+        std::vector<RecordJudgement> CountsFromDetail(const PlayRecord &record)
+        {
+            std::vector<RecordJudgement> judgements;
+            for (const auto &count : RecordJudgementCounts(record))
+                judgements.push_back({std::string(count.key), count.count});
+            return judgements;
+        }
+    } // namespace
+
+    // Song select reads a page of a chart's records (one row more tells whether a next page exists) with each row's
+    // judgement counts for its tooltip, without the details. Timed and printed against reading every shown row's
+    // detail for its counts, on details as long as a 28,000-note play's.
     void TestRecordPageReads()
     {
         TemporaryDirectory directory("youmu-record-page");
@@ -816,92 +840,110 @@ namespace tests
         const auto pattern = directory.Path() / "pattern.ymp";
         std::ofstream(pattern) << "fixture";
         constexpr std::size_t Notes = 28'000, Shown = 6;
-        TaikoPlayResult result;
-        auto &s = result.summary;
-        s.patternPath = pattern;
-        s.patternName = "Oni";
-        s.accuracy = AccuracyScore::FromUnits(97'000'000);
-        s.score = 97'000'000;
-        s.totalNotes = Notes;
-        s.processedNotes = Notes;
-        s.maximumCombo = Notes;
-        s.endReason = PlayEndReason::Completed;
-        s.endTime = RhythmTime{600'000'000};
-        s.judgementLevel = 70;
-        result.judgements = {27'000, 900, 80, 20, 0, 0};
-        for (std::size_t note = 0; note < Notes; ++note)
-            result.timingErrors.push_back({static_cast<NoteId>(note), 0, RhythmTime{static_cast<std::int64_t>(note) * 20'000},
-                                           RhythmDuration{static_cast<std::int64_t>(note % 41) * 1'000 - 20'000},
-                                           JudgementGrade::Perfect, AccuracyScore::FromUnits(100'000'000)});
         const PlayRecordStore store(database);
-        const auto record = PlayRecord::From(result);
+        auto record = PlayRecord::From(LongPlay(pattern, Notes));
         for (std::size_t play = 0; play <= Shown; ++play)
             record_results::Saved(store, record);
-        const auto expected = RecordJudgementCounts(record);
-        Require(!expected.empty(), "A saved play names its judgement counts.");
+        const auto expected = CountsFromDetail(record);
+        Require(!expected.empty() && record.judgements == expected, "A saved play keeps the counts its detail gives.");
         constexpr int Pages = 20;
-        const auto begin = std::chrono::steady_clock::now();
+        const auto detailBegin = std::chrono::steady_clock::now();
         for (int page = 0; page < Pages; ++page)
         {
             auto rows = record_results::Records(store.Query(pattern, "Taiko", "", 0, Shown + 1));
-            Require(rows.size() == Shown + 1, "The page reads its rows and one more.");
             for (std::size_t row = 0; row < Shown; ++row)
             {
                 rows[row].detail = record_results::Detail(store.LoadDetail(rows[row].id));
-                const auto counts = RecordJudgementCounts(rows[row]);
-                Require(counts.size() == expected.size() && counts.front().count == expected.front().count,
-                        "Every shown row gives its judgement counts.");
+                Require(CountsFromDetail(rows[row]) == expected, "Every row's detail gives its counts.");
             }
         }
-        const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
-        std::cout << "perf: record page (query + " << Shown << " detail reads + counts): " << spent.count() / Pages
-                  << " ms per page, detail " << record.detail.size() << " bytes\n";
-        // The page as song select reads it: the details of the shown rows through one connection.
+        const std::chrono::duration<double, std::milli> fromDetails = std::chrono::steady_clock::now() - detailBegin;
         const auto pageBegin = std::chrono::steady_clock::now();
         for (int page = 0; page < Pages; ++page)
         {
             const auto rows = record_results::Records(store.Query(pattern, "Taiko", "", 0, Shown + 1));
-            std::vector<std::int64_t> ids;
-            for (std::size_t row = 0; row < Shown; ++row)
-                ids.push_back(rows[row].id);
-            const auto details = record_results::Expect(store.LoadDetails(ids));
-            Require(details.size() == Shown && std::ranges::all_of(details, [&](const RecordDetail &detail) {
-                        return detail.text == record.detail;
+            Require(rows.size() == Shown + 1, "The page reads its rows and one more.");
+            Require(std::ranges::all_of(rows, [&](const PlayRecord &row) {
+                        return row.judgements == expected && row.detail.empty();
                     }),
-                    "One connection reads every shown row's detail, byte for byte.");
-            for (std::size_t row = 0; row < Shown; ++row)
-            {
-                auto shown = rows[row];
-                shown.detail = details[row].text;
-                Require(RecordJudgementCounts(shown).size() == expected.size(), "Every shown row gives its counts.");
-            }
+                    "Every row carries the counts its detail gives, and no detail.");
         }
         const std::chrono::duration<double, std::milli> paged = std::chrono::steady_clock::now() - pageBegin;
-        std::cout << "perf: record page (query + one read of " << Shown << " details + counts): "
-                  << paged.count() / Pages << " ms per page\n";
-        // The ids' order (a short play of another chart first), a record that is gone, no ids, and no database.
-        const auto other = directory.Path() / "other.ymp";
-        std::ofstream(other) << "fixture";
-        auto shortPlay = result;
-        shortPlay.summary.patternPath = other;
-        shortPlay.timingErrors.resize(1);
-        const auto shortRecord = PlayRecord::From(shortPlay);
-        record_results::Saved(store, shortRecord);
-        const auto shortId = record_results::Records(store.Query(other, "Taiko", "", 0, 1)).front().id;
-        const auto longId = record_results::Records(store.Query(pattern, "Taiko", "", 0, 1)).front().id;
-        const std::array<std::int64_t, 3> mixed{shortId, shortId + 1'000, longId};
-        const auto read = record_results::Expect(store.LoadDetails(mixed));
-        Require(read.size() == 3 && read[1].text.empty(), "A record that is gone has no detail.");
-        Require(read[0].text == shortRecord.detail && read[2].text == record.detail, "Details come in the ids' order.");
-        Require(record_results::Expect(store.LoadDetails({})).empty(), "No ids read no details.");
-        const auto none = record_results::Expect(PlayRecordStore(directory.Path() / "absent.sqlite3").LoadDetails(mixed));
-        Require(none.size() == 3 && none[0].text.empty() && !std::filesystem::exists(directory.Path() / "absent.sqlite3"),
-                "Without a database every id has no detail, and no database is made.");
-        const auto parseBegin = std::chrono::steady_clock::now();
-        for (int row = 0; row < Pages; ++row)
-            Require(!RecordJudgementCounts(record).empty(), "The counts read from the detail every time.");
-        const std::chrono::duration<double, std::milli> parsed = std::chrono::steady_clock::now() - parseBegin;
-        std::cout << "perf: judgement counts from one detail: " << parsed.count() / Pages << " ms\n";
+        std::cout << "perf: record page of " << Shown << " rows, counts from each detail (before): "
+                  << fromDetails.count() / Pages << " ms; kept counts (now): " << paged.count() / Pages
+                  << " ms; detail " << record.detail.size() << " bytes\n";
+    }
+
+    // The judgement counts a record keeps beside its detail: saved with the play in the result's order and names, read
+    // with a page, deleted with the record. A schema 6 database moves to 7 by reading each play's counts from its
+    // detail once: a damaged detail, an empty one or a mode this build lacks leaves that play without counts and keeps
+    // it; an empty database moves too; opening it again changes nothing.
+    void TestRecordJudgementsKept()
+    {
+        TemporaryDirectory directory("youmu-record-judgements");
+        const auto pattern = directory.Path() / "pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        const auto database = directory.Path() / "kept" / "plays.sqlite3";
+        const auto result = LongPlay(pattern, 400);
+        const auto record = PlayRecord::From(result);
+        std::vector<RecordJudgement> named;
+        for (const auto &count : result.JudgementCounts())
+            named.push_back({std::string(count.key), count.count});
+        Require(record.judgements == named && named.size() == 8 && named[5].key == "Judgements.OK",
+                "A record takes the counts with the names and order its result gives.");
+        for (int play = 0; play < 4; ++play)
+            record_results::Saved(PlayRecordStore(database), record);
+        auto saved = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        const auto keepsNamed = [&](const PlayRecord &r) { return r.judgements == named; };
+        Require(saved.size() == 4 && std::ranges::all_of(saved, keepsNamed),
+                "The counts round-trip in order.");
+        Require(record_results::Deleted(PlayRecordStore(database).Delete(saved[0].id)) &&
+                    ScalarOf(database, "SELECT COUNT(*) FROM PlayJudgements") == 24,
+                "Deleting a record takes its counts, and only its own.");
+
+        // Back to schema 6: no PlayJudgements. One play keeps a good detail, one a damaged one, one an empty one, and
+        // one is of a mode this build lacks.
+        const auto good = saved[1].id, damaged = saved[2].id, empty = saved[3].id;
+        RunSql(database, "DROP TABLE PlayJudgements; PRAGMA user_version=6;");
+        RunSql(database, "UPDATE Plays SET Detail='taiko-result 3\nbroken' WHERE Id=" + std::to_string(damaged));
+        RunSql(database, "UPDATE Plays SET Detail='' WHERE Id=" + std::to_string(empty));
+        RunSql(database, "INSERT INTO Plays SELECT NULL, PlayedAt, Pattern, 'Drum', Accuracy, TotalNotes, "
+                         "ProcessedNotes, Completed, Cleared, PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, "
+                         "IgnoreScrollEffects, Metronome, Mirror, Random, RandomSeed, RandomProbability, Accelerate, "
+                         "PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, GlobalOffset, Score, MaximumCombo, "
+                         "HpGauge, Detail FROM Plays WHERE Id=" + std::to_string(good));
+        Require(ScalarOf(database, "PRAGMA user_version") == 6, "The fixture is a schema 6 database.");
+        const auto moved = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        Require(ScalarOf(database, "PRAGMA user_version") == 7, "Opening a schema 6 database moves it to 7.");
+        const auto of = [&](const std::int64_t id) {
+            const auto found = std::ranges::find(moved, id, &PlayRecord::id);
+            Require(found != moved.end(), "Every Taiko record stays.");
+            return found->judgements;
+        };
+        auto goodRecord = *std::ranges::find(moved, good, &PlayRecord::id);
+        goodRecord.detail = record_results::Detail(PlayRecordStore(database).LoadDetail(good));
+        Require(moved.size() == 3 && of(good) == named && of(good) == CountsFromDetail(goodRecord),
+                "A good detail gives its record the counts the detail holds.");
+        Require(of(damaged).empty() && of(empty).empty(), "A damaged or empty detail leaves its record without counts.");
+        const auto drum = record_results::Records(PlayRecordStore(database).Query(pattern, "Drum", "", 0, 10));
+        Require(drum.size() == 1 && drum[0].judgements.empty(), "A record of a mode this build lacks stays, without counts.");
+        const auto again = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        Require(ScalarOf(database, "SELECT COUNT(*) FROM PlayJudgements") == 8 && again.size() == 3,
+                "Opening the moved database again changes nothing.");
+        Require(ScalarOf(database, "SELECT COUNT(*) FROM Plays") == 4, "No play row is lost.");
+
+        // An empty schema 6 database moves to 7 as well.
+        const auto blank = directory.Path() / "blank" / "plays.sqlite3";
+        record_results::Saved(PlayRecordStore(blank), record);
+        RunSql(blank, "DELETE FROM Plays; DELETE FROM PlayModeOptions; DROP TABLE PlayJudgements; PRAGMA user_version=6");
+        Require(record_results::Records(PlayRecordStore(blank).Query(pattern, "Taiko", "", 0, 10)).empty() &&
+                    ScalarOf(blank, "PRAGMA user_version") == 7 &&
+                    ScalarOf(blank, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'PlayJudgements'") == 1,
+                "An empty schema 6 database moves to 7 with its counts table.");
+        // A new play in the moved database keeps its counts.
+        record_results::Saved(PlayRecordStore(blank), record);
+        Require(record_results::Records(PlayRecordStore(blank).Query(pattern, "Taiko", "", 0, 1)).front().judgements == named,
+                "A play saved after the move keeps its counts.");
     }
 
     void TestLocalOffsetStore()

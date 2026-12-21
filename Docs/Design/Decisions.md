@@ -622,15 +622,18 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 - **DATA-01.8** 기록 필터: 옵션, 결과 상태(Completed·Cleared·Pause menu used), 범위, 시드, Max strokes(Any/1~4)를 지정한 것만 AND로 결합한다.
   미지정은 제한 없음이다. 끈 줄은 값을 남긴 채 조건에서 빠진다. 적용 전에는 조건이 바뀌지 않고
   닫기·Escape·Scene 숨김은 편집을 취소한다.
-- **DATA-01.9** (구현 선택) 스키마는 6이다. 표는 `Plays`, `PlayModeOptions`, `Replays`다.
+- **DATA-01.9** (구현 선택) 스키마는 7이다. 표는 `Plays`, `PlayModeOptions`, `PlayJudgements`, `Replays`다.
 - **DATA-01.10** 모드에만 있는 옵션은 모드가 `IPlayGameMode::OptionDefinitions`로 선언하고 공통
   `PlayOptions::modeOptions`에 키로 담으며, 기록은 `PlayModeOptions` 줄로 저장한다(기록을 Taiko에서 분리).
   Play options·기록 필터·기록 줄은 현재 모드의 정의로 줄을 만든다.
-- **DATA-01.11** 스키마 4 DB는 5로, 5는 6(`Replays` 표)으로 열 때 각각 한 트랜잭션으로 옮긴다. 스키마 1~3(예전 판정 규칙의 기록)과 옆에 남은
+- **DATA-01.11** 스키마 4 DB는 5로, 5는 6(`Replays` 표)으로, 6은 7(`PlayJudgements` 표, 기록마다 상세에서 판정 개수를 한 번 계산)로
+  열 때 한 버전씩 각각 한 트랜잭션으로 옮긴다. 상세가 깨졌거나 모드가 없는 기록은 개수 없이 줄을 남긴다. 스키마 1~3(예전 판정 규칙의 기록)과 옆에 남은
   `plays.v<숫자>[ (<숫자>)].sqlite3`는 지운다.
 - **DATA-01.12** 그 밖의 손상·미지원 버전 DB는 오류로 알리고 보존한다. 원본 음원·곡·스킨·설정도 사용자 데이터로 보존한다.
 - **DATA-01.13** (구현 선택) 입력·제어 로그와 현재 가지의 최종 통계는 별개다. 취소된 입력도 로그에 남지만, 제어 마커를 무시한
   전체 재판정으로 통계를 다시 만들지 않는다.
+- **DATA-01.14** 기록 목록 툴팁에 보이는 정보는 플레이를 저장할 때 상세와 따로 저장한다. 기록 페이지는 상세를 읽지 않고,
+  상세는 기록을 열 때만 읽는다. 판정 개수의 이름과 순서는 그 플레이의 결과가 정한다(`IPlayResult::JudgementCounts`).
 
 상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md).
 검증: PlayResultTests, PlayPauseTests, ReplayTests, ReplayRecordTests, MusicSelectViewTests, ResultPresentationTests,

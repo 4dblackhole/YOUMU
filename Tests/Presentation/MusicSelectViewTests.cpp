@@ -4001,9 +4001,14 @@ namespace
         // The newest Random play keeps a result detail: its row's tooltip lists the judgement counts.
         TaikoPlayResult judged;judged.judgements={5,4,3,2,1,0};judged.okCount=7;judged.poorCount=8;
         const auto judgedDetail=judged.SaveDetail();
+        // The counts the record keeps for the list, as PlayRecord::From takes them from the result.
+        std::vector<RecordJudgement> judgedCounts;
+        for(const auto &count:judged.JudgementCounts()) judgedCounts.push_back({std::string(count.key),count.count});
         for(int i=0;i<8;++i)
         {
-            record.detail=i==6?judgedDetail:std::string{};record.pauseMenuUsed=i==6;record.maximumCombo=i==6?321:0;
+            record.detail=i==6?judgedDetail:std::string{};
+            record.judgements=i==6?judgedCounts:std::vector<RecordJudgement>{};
+            record.pauseMenuUsed=i==6;record.maximumCombo=i==6?321:0;
             record.options.random.enabled=i%2==0;record.judgeLevel=record.options.random.enabled?JudgeLevel{70}:JudgeLevel{50};
             // One plain play used three strokes; every row shows its count, the default 2 included.
             SetTaikoMaxStrokes(record.options,i==3?3:2);

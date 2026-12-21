@@ -77,6 +77,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestRecordModeOptions", TestRecordModeOptions},
         {"TestRecordResultDetail", TestRecordResultDetail},
         {"TestRecordPageReads", TestRecordPageReads},
+        {"TestRecordJudgementsKept", TestRecordJudgementsKept},
         {"TestRecordOptionText", TestRecordOptionText},
         {"TestLocalOffsetStore", TestLocalOffsetStore},
         {"TestTimerTimelineShift", TestTimerTimelineShift},
