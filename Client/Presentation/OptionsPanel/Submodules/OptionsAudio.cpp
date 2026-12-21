@@ -86,9 +86,14 @@ void OptionsAudio::CreateOffsetControls()
 void OptionsAudio::Refresh()
 {
     RefreshDeviceControls();
+    OnVolumesChanged();
+    RefreshOffsetControls();
+}
+
+void OptionsAudio::OnVolumesChanged()
+{
     for (auto &volume : volumes_)
         volume.Refresh(context_);
-    RefreshOffsetControls();
 }
 
 void OptionsAudio::RefreshDeviceControls()

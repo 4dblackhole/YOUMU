@@ -170,6 +170,8 @@ Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects vo
 
 - 한 칸 5%. 전체는 0–100%, 음악·효과음은 0–200%. 바꿀 때마다 옵션 값에 반영하고, 파일에는 게임을 끝낼 때 쓴다(아래 "저장").
   플레이·에디터는 다음 프레임에 적용한다.
+- 음량만 바뀐 반영은 `OptionSettings::VolumeRevision`만 올린다([UI-01.34](../Design/Decisions.md#ui-01-화면과-키-설정)).
+  옵션 서랍은 그때 음량 줄만 갱신하고(`OptionsCategory::OnVolumesChanged`), 다른 옵션이 바뀌면(`Revision`) 전처럼 서랍 전체를 갱신한다.
   막대 높이는 그 음량의 범위에 대한 비율이다(음악·효과음 100%는 막대의 절반).
 - 바꾸는 동안 오른쪽 아래(F7 띠 위)에 남색 판의 세 막대(Master·Music·Effects)가 보인다. 포인터가 막대 위면 그 음량을,
   아니면 전체 음량을 바꾼다. 바꾸는 막대는 금색이다.

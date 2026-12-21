@@ -12,6 +12,7 @@
 #include <format>
 #include <fstream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -883,14 +884,68 @@ void OptionSettings::KeepUnreadFile() const noexcept
         std::filesystem::copy_file(path_, bad, std::filesystem::copy_options::overwrite_existing, ignored);
 }
 
+namespace
+{
+    // Option.ini's text for values (only values Validate passed: every name and text can be written). WriteFile writes
+    // it; Save compares it to tell a volume-only change from the rest.
+    std::string OptionText(const OptionValues &values)
+    {
+        std::ostringstream text;
+        text << "[General]\r\nLanguage=" << LanguageCode(values.language)
+             << "\r\nSkinSet=" << utf8::ToUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
+             << "\r\nSongsPath=" << utf8::ToUtf8(values.songsPath.native()).value()
+             << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
+             << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
+             << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")
+             << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
+             << "\r\nBackgroundBrightness=" << values.backgroundBrightness
+             << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
+             << "\r\n\r\n[Audio]\r\nMiddleware=" << values.audioMiddleware
+             << "\r\nOutput=" << AudioOutputName(values.audioOutput).value() << "\r\nDriverIndex="
+             << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
+             << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master
+             << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
+             << "\r\nDspBufferLength=" << values.dspBufferLength
+             << "\r\nMusicLoading="
+             << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
+             << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
+             << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
+             << "\r\nRewindMeasures=" << values.pauseRewindMeasures
+             << "\r\n\r\n[Editor]\r\nSplitHeight=" << values.editor.splitHeight
+             << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder)
+             << "\r\nPreviewLive=" << (values.editor.previewLive ? 1 : 0) << DiagnosticsSection(values);
+        for (const auto &[mode, bindings] : values.modeKeys)
+        {
+            text << "\r\n[Keys." << mode << "]\r\n";
+            for (const auto &[id, keys] : bindings)
+            {
+                text << id << '=';
+                for (std::size_t i = 0; i < keys.size(); ++i)
+                    text << (i ? "," : "") << keys[i];
+                text << "\r\n";
+            }
+        }
+        return std::move(text).str();
+    }
+} // namespace
+
 std::optional<std::string> OptionSettings::Save(const OptionValues &values)
 {
     if (auto problem = Validate(values))
         return problem;
+    // A change of the volumes alone counts in VolumeRevision only, so what shows the rest is not made again for
+    // each Alt+wheel notch; any other change, a cleared load warning or a save of the same values counts in Revision.
+    OptionValues sameVolumes = values;
+    sameVolumes.volumes = values_.volumes;
+    const bool volumesChanged = values.volumes != values_.volumes;
+    const bool volumesOnly = volumesChanged && !loadWarning_ && OptionText(sameVolumes) == OptionText(values_);
     values_ = values;
     loadWarning_.reset();
     unwritten_ = true;
-    ++revision_;
+    if (volumesChanged)
+        ++volumeRevision_;
+    if (!volumesOnly)
+        ++revision_;
     return std::nullopt;
 }
 
@@ -906,43 +961,8 @@ std::optional<std::string> OptionSettings::WriteFile()
         std::filesystem::remove(temporary, ignored);
         return message;
     };
-    // Save and Load took only values Validate passed, so every name and text below can be written.
-    const OptionValues &values = values_;
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-    file << "[General]\r\nLanguage=" << LanguageCode(values.language)
-         << "\r\nSkinSet=" << utf8::ToUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
-         << "\r\nSongsPath=" << utf8::ToUtf8(values.songsPath.native()).value()
-         << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
-         << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
-         << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")
-         << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
-         << "\r\nBackgroundBrightness=" << values.backgroundBrightness
-         << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
-         << "\r\n\r\n[Audio]\r\nMiddleware=" << values.audioMiddleware
-         << "\r\nOutput=" << AudioOutputName(values.audioOutput).value() << "\r\nDriverIndex="
-         << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
-         << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master
-         << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
-         << "\r\nDspBufferLength=" << values.dspBufferLength
-         << "\r\nMusicLoading="
-         << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
-         << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
-         << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
-         << "\r\nRewindMeasures=" << values.pauseRewindMeasures
-         << "\r\n\r\n[Editor]\r\nSplitHeight=" << values.editor.splitHeight
-         << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder)
-         << "\r\nPreviewLive=" << (values.editor.previewLive ? 1 : 0) << DiagnosticsSection(values);
-    for (const auto &[mode, bindings] : values.modeKeys)
-    {
-        file << "\r\n[Keys." << mode << "]\r\n";
-        for (const auto &[id, keys] : bindings)
-        {
-            file << id << '=';
-            for (std::size_t i = 0; i < keys.size(); ++i)
-                file << (i ? "," : "") << keys[i];
-            file << "\r\n";
-        }
-    }
+    file << OptionText(values_);
     file.close();
     // The new contents reach the disk before the rename publishes them, so a power cut leaves the old file or
     // the new one, never an empty Option.ini.

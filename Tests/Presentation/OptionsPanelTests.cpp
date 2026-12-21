@@ -794,8 +794,11 @@ namespace
         {
             return size;
         }
+        // How many times the drawer asked for the monitor's sizes.
+        mutable int listings{}; // style-allow(mutable): counter, the queries the const DisplayResolutions answered
         std::variant<std::vector<WindowResolution>, std::string> DisplayResolutions() const override
         {
+            ++listings;
             if (listFailure)
                 return *listFailure;
             return std::vector<WindowResolution>{{1280, 720}, {960, 540}};
@@ -1107,6 +1110,43 @@ namespace
         Check(panel.ProcessAction(Select(canvas, "Options.WindowMode.Combo", 1)) &&
                   Combo(canvas, "Options.Resolution.Combo").Items().size() == 2,
               "The list comes back once Windows describes the monitor.");
+        // Alt+wheel changes the volumes alone (OptionSettings::VolumeRevision): 1,000 notches (timed, printed) refresh only
+        // the volume rows, never the whole drawer or the monitor's list; another option refreshes it all as before.
+        {
+            auto &musicTrack = FindNode(canvas.Root(), "Options.Volume.Music");
+            const auto keptVolumes = settings.Values().volumes;
+            panel.Update(0); // Shows what the steps above saved.
+            const auto refreshes = panel.FullRefreshes();
+            const int listings = window.listings;
+            constexpr int Notches = 1000;
+            bool followed = true;
+            const auto began = std::chrono::steady_clock::now();
+            for (int notch = 0; notch < Notches; ++notch)
+            {
+                // What VolumeOverlay does for one notch over the music meter.
+                auto candidate = settings.Values();
+                candidate.volumes = StepVolume(candidate.volumes, VolumeTarget::Music, notch % 3 == 0 ? 1.0F : -1.0F);
+                if (candidate.volumes != settings.Values().volumes)
+                    static_cast<void>(settings.Save(candidate));
+                panel.Update(0);
+                const auto shown = std::to_wstring(settings.Values().volumes.music) + L"%";
+                followed = followed && SliderText(musicTrack) == shown;
+            }
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - began;
+            std::cout << "perf: " << Notches << " volume notches with the drawer: " << spent.count() << " ms, "
+                      << panel.FullRefreshes() - refreshes << " whole refreshes, " << window.listings - listings
+                      << " monitor queries" << std::endl;
+            Check(followed, "The music volume row follows every notch.");
+            Check(panel.FullRefreshes() == refreshes && window.listings == listings,
+                  "1,000 notches refresh neither the whole drawer nor the monitor's list.");
+            auto other = settings.Values();
+            other.keyBeamOpacity = other.keyBeamOpacity == 100 ? 90 : 100;
+            other.volumes = keptVolumes;
+            Check(!settings.Save(other), "Another option is taken.");
+            panel.Update(0);
+            Check(panel.FullRefreshes() == refreshes + 1 && window.listings > listings,
+                  "Another option refreshes the whole drawer, the monitor's list included, as before.");
+        }
         // Screen position: a Borderless 960x540 picture on the 1920x1080 test monitor.
         auto &positionX = FindNode(canvas.Root(), "Options.Position.X");
         auto &positionY = FindNode(canvas.Root(), "Options.Position.Y");
