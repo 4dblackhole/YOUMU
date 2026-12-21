@@ -4,6 +4,7 @@
 #include "EditorAction.h"
 #include "EditorAnalysisController.h"
 #include "App/MusicLoadMode.h"
+#include "ComposeAutomationTracks.h"
 #include "EditorForms.h"
 #include "EditorMetronome.h"
 #include "EditorPlayback.h"
@@ -123,6 +124,11 @@ class EditorWorkspace final : public IEditorContext
     EditorDocumentKey DocumentKey() const noexcept override
     {
         return {documentGeneration_, editor_->Revision()};
+    }
+    const ComposeAutomationTrack &AutomationTrack(const EffectCommandType type, const std::string_view target,
+                                                  const bool anyTarget) override
+    {
+        return automationTracks_.Track(Document(), DocumentKey(), type, target, anyTarget);
     }
     IEditorMode &Mode() noexcept
     {
@@ -432,6 +438,8 @@ class EditorWorkspace final : public IEditorContext
     std::string reportedAutomationError_;
     // What the views drew of the effects (see IEditorContext::DisplayValues); it follows the document's Revision.
     EditorDisplayValues displayValues_;
+    // The automation tracks the views read (see IEditorContext::AutomationTrack); they follow DocumentKey.
+    ComposeAutomationTracks automationTracks_;
     // The playback's music warning the status line last took; the same one is not shown again.
     std::optional<EditorMessage> shownMusicWarning_;
     std::uint64_t saves_{};

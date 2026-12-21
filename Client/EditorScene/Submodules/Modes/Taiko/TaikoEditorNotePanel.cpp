@@ -305,7 +305,7 @@ void TaikoEditorNotePanel::ShowNote(const Lent &lent)
     const double own = display.EffectValueAt(document, EffectCommandType::NoteSpeed, at.note.position);
     form.SetText(note_.speed, std::format(L"{:.2f} · {:.2f}", scroll, own));
     const std::string_view bus = UsesTickDivision(draft.tool) ? "TickSound" : "HitSound";
-    const auto track = BuildAutomationTrack(document, EffectCommandType::BusVolume, bus, false);
+    const auto &track = lent.state.AutomationTrack(EffectCommandType::BusVolume, bus, false);
     form.SetText(note_.volume, std::format(L"{}%", std::lround(TrackValueAt(track, display, at.timing, 1) * 100)));
     ShowTyped(lent);
 }

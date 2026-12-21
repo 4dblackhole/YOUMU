@@ -1,4 +1,5 @@
 #include "EditorEditStressTests.h"
+#include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "EditorScene/Submodules/Modes/EditorModeFactory.h"
 #include "EditorTestScreen.h"
 #include "Parsing/ChartParser.h"
@@ -28,13 +29,18 @@ namespace
     constexpr int NotesPerMeasure = 8;
     constexpr int SpeedChangesPerMeasure = 4;
     constexpr int BpmChangeMeasure = 200;
+    constexpr int AreaEvery = 10, AreaLength = 4;
     // The rows Shift+click takes: the note speed changes of these measures (YME counts measures from 1).
     constexpr std::int64_t FirstDeleted = 70, LastDeleted = 500;
     constexpr int Rounds = 6;
     // A 60 Hz frame is 16.7 ms, and an edit and the frame that shows it must fit in one on a PC four times as slow as
     // the ones the tests run on. The median of each kind of edit must stay under half a frame here, leaving room for
     // a busy PC.
-    constexpr double MedianBudgetMilliseconds = 1000.0 / 60 / 2;
+    constexpr double FrameMilliseconds = 1000.0 / 60;
+    constexpr double MedianBudgetMilliseconds = FrameMilliseconds / 2;
+    // Playback: the cursor moves one frame's time each frame from this measure on.
+    constexpr std::int64_t PlayedFromMeasure = 100;
+    constexpr int PlayedFrames = 120;
 
     [[nodiscard]] PatternDocument LongPattern()
     {
@@ -67,6 +73,10 @@ namespace
             sounds += std::to_string(measure) + ", 0/1, #Volume HitSound, Value=" +
                       std::to_string(.5 + measure % 4 * .125) + "\n";
         }
+        // Tick sound volume Areas: curves for the graphs between the point changes.
+        for (int measure = 1; measure < Measures; measure += AreaEvery)
+            sounds += std::to_string(measure) + ", 0/1, Area, " + std::to_string(measure + AreaLength) +
+                      ", 0/1, #Volume TickSound, From=0.2, To=0.9, Curve=Linear\n";
         auto parsed = ChartParser{}.ParseEffect("Version: 1\n" + speed + sounds, "stress.yme");
         Check(parsed.Succeeded(), "The many effects parse.");
         return parsed.document;
@@ -97,6 +107,36 @@ namespace
         document.NotesInTimeRange(RhythmTime{-1'000'000'000}, RhythmTime{1'000'000'000'000}, notes);
         return notes;
     }
+    // A track's value at `time` read the long way, every command up to it in turn: TrackValueAt must agree.
+    [[nodiscard]] double LinearTrackValue(const ComposeAutomationTrack &track, EditorDisplayValues &values,
+                                          const RhythmTime time, const double fallback)
+    {
+        double value = fallback;
+        for (std::size_t i = 0; i < track.commands.size() && track.spans[i].first <= time; ++i)
+        {
+            const auto [begin, end] = track.spans[i];
+            const auto &command = *track.commands[i];
+            const bool inArea = command.endPosition.has_value() && time < end;
+            if (inArea && end > begin)
+                value = values.CurveValueAt(track.document, command,
+                                            std::clamp(static_cast<double>((time - begin).count()) /
+                                                           static_cast<double>((end - begin).count()),
+                                                       0.0, 1.0));
+            else
+                value = command.endPosition ? command.endValue : command.beginValue;
+        }
+        return value;
+    }
+
+    // The track the workspace lends (built at the frame that drew it, or now) is the one a build from the document as it
+    // is now makes: the lent tracks follow every edit.
+    [[nodiscard]] bool LentAsBuilt(EditorWorkspace &workspace, const EffectCommandType type, const std::string_view target)
+    {
+        const auto &lent = workspace.AutomationTrack(type, target, target.empty());
+        const auto built = BuildAutomationTrack(workspace.Document(), type, target, target.empty());
+        return lent.commands == built.commands && lent.spans == built.spans;
+    }
+
     [[nodiscard]] std::vector<double> Speeds(const IEditorDocument &document)
     {
         std::vector<double> speeds;
@@ -157,15 +197,18 @@ void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
         Check(document.Effects().commands.size() == expected, "Delete removes the speed changes of the measures.");
         Check(AllNotes(document) == notes && Speeds(document) != speeds,
               "Deleting effects keeps the notes and changes their speeds.");
+        Check(LentAsBuilt(workspace, EffectCommandType::NoteSpeed, {}), "The lent track follows the Delete.");
         if (round == 0)
             deleted = ChartEditor::WriteEffects(document.Effects());
         step(timed[1], [&] { workspace.Undo(); });
         Check(ChartEditor::WriteEffects(document.Effects()) == effects && Speeds(document) == speeds,
               "Undo brings the effects and the notes' speeds back exactly.");
         Check(AllNotes(document) == notes, "Undo of effects keeps the notes.");
+        Check(LentAsBuilt(workspace, EffectCommandType::NoteSpeed, {}), "The lent track follows the Undo.");
         step(timed[2], [&] { workspace.Redo(); });
         Check(ChartEditor::WriteEffects(document.Effects()) == deleted && AllNotes(document) == notes,
               "Redo deletes the same rows again and keeps the notes.");
+        Check(LentAsBuilt(workspace, EffectCommandType::NoteSpeed, {}), "The lent track follows the Redo.");
         step(timed[1], [&] { workspace.Undo(); });
     }
 
@@ -187,10 +230,40 @@ void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
     Check(!workspace.DeleteSelection(), "Delete removes the BPM change.");
     screen->Frame();
     Check(document.Timing().size() == 1 && later() > before, "Without the faster BPM the later notes come later.");
+    Check(LentAsBuilt(workspace, EffectCommandType::BusVolume, "TickSound"), "The lent track's times follow the BPM.");
     workspace.Undo();
     screen->Frame();
     Check(document.Timing().size() == 2 && later() == before && Speeds(document) == speeds,
           "Undo brings the BPM change and the notes' times back.");
+    Check(LentAsBuilt(workspace, EffectCommandType::BusVolume, "TickSound"), "The lent track's times come back.");
+
+    // A track's value, which the graphs read every few pixels, is the same as reading every command up to the time:
+    // before the first, on each change, inside and after each Area, at every sixteenth of the chart.
+    for (const auto &[type, target] : {std::pair{EffectCommandType::NoteSpeed, std::string_view{}},
+                                       std::pair{EffectCommandType::BusVolume, std::string_view{"HitSound"}},
+                                       std::pair{EffectCommandType::BusVolume, std::string_view{"TickSound"}}})
+    {
+        const auto &track = workspace.AutomationTrack(type, target, target.empty());
+        Check(!track.commands.empty(), "The chart has changes of each track.");
+        std::vector<RhythmTime> times{RhythmTime{-1}};
+        for (const auto &[begin, end] : track.spans)
+            times.insert(times.end(), {begin - RhythmTime{1}, begin, end});
+        for (int sixteenth = 0; sixteenth < (Measures + 1) * 16; ++sixteenth)
+            times.push_back(document.Timeline().Compile({sixteenth / 16, {sixteenth % 16, 16}}));
+        auto &values = workspace.DisplayValues();
+        Check(std::ranges::all_of(times, [&](const RhythmTime time) {
+                  return TrackValueAt(track, values, time, -1) == LinearTrackValue(track, values, time, -1);
+              }),
+              "A track's value is the last change's by the time, as read change by change.");
+    }
+
+    // Playback moves the cursor every frame: the heads' values and the graphs are drawn again at each new time.
+    workspace.OpenPanel(EditorPanel::ScrollSpeed);
+    screen->Frame();
+    timed.push_back({"Play", {}});
+    const double start = static_cast<double>(document.Timeline().Compile({PlayedFromMeasure, {}}).count()) / 1000;
+    for (int frame = 0; frame < PlayedFrames; ++frame)
+        step(timed.back(), [&] { Check(!workspace.Seek(start + frame * FrameMilliseconds), "The cursor moves."); });
 
     std::cout << "Editor edit stress (" << count << " effects, " << notes.size() << " notes), edit and frame median:";
     for (const auto &kind : timed)

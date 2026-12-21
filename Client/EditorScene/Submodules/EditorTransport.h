@@ -46,7 +46,7 @@ class EditorTransport final
     void Resize(float frameWidth);
     // The theme's looks into the row's nodes; every part shows again.
     void Restyle();
-    void Refresh(const EditorWorkspace &state);
+    void Refresh(EditorWorkspace &state);
     [[nodiscard]] std::size_t Redraws(const Part part) const noexcept { return watches_.Redraws(part); }
 
     [[nodiscard]] EditorForm::Answer Handle(const PhantomCore::Action &action, const EditorActionContext &context);
@@ -68,8 +68,8 @@ class EditorTransport final
     void ShowViews(const EditorWorkspace &state);
     void ShowControls(const EditorWorkspace &state);
     void ShowTime(const EditorWorkspace &state);
-    void ShowRange(const EditorWorkspace &state);
-    void ShowMarks(const EditorWorkspace &state);
+    void ShowRange(EditorWorkspace &state);
+    void ShowMarks(EditorWorkspace &state);
     // Every control of the row, from its left end; the timeline takes what the others leave.
     void Place(float viewTabsWidth);
     void SeekTimeline(const PhantomCore::Action &action, const EditorActionContext &context) const;

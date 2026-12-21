@@ -238,28 +238,38 @@ std::vector<CompiledPatternNote> MusicalTimeline::CompileNotes(const PatternDocu
 
 std::vector<CompiledEffectCommand> MusicalTimeline::CompileEffects(const EffectDocument &effects) const
 {
+    return CompileEffects(effects, {});
+}
+
+std::vector<CompiledEffectCommand> MusicalTimeline::CompileEffects(const EffectDocument &effects,
+                                                                   const std::span<const RhythmTime> begins) const
+{
+    // No begins: each is compiled here.
+    if (!begins.empty() && begins.size() != effects.commands.size())
+        FailContract("Compiled effect begins must match the commands one to one.");
     std::vector<CompiledEffectCommand> result;
     result.reserve(effects.commands.size());
-    for (const EffectCommand &command : effects.commands)
+    for (std::size_t i = 0; i < effects.commands.size(); ++i)
     {
+        const EffectCommand &command = effects.commands[i];
         if (!IsMeasureInRange(command.position.measure) ||
             (command.endPosition && !IsMeasureInRange(command.endPosition->measure)))
             FailContract("An effect must use a measure in 0..99,999.");
         if (!IsEffectActive(command))
             continue;
+        const RhythmTime begin = begins.empty() ? Compile(command.position) : begins[i];
         result.push_back(CompiledEffectCommand{
-            command, Compile(command.position),
+            command, begin,
             command.endPosition ? CheckedTime(static_cast<long double>(Compile(*command.endPosition).count()) -
-                                              Compile(command.position).count())
+                                              begin.count())
                                 : RhythmDuration{static_cast<RhythmDuration::rep>(
                                       std::llround(command.durationMilliseconds * 1000.0))}});
     }
-    std::ranges::stable_sort(result,
-                             [](const CompiledEffectCommand &left, const CompiledEffectCommand &right)
-                             {
-                                 return std::pair{left.timing, left.command.position} <
-                                        std::pair{right.timing, right.command.position};
-                             });
+    const auto earlier = [](const CompiledEffectCommand &left, const CompiledEffectCommand &right)
+    { return std::pair{left.timing, left.command.position} < std::pair{right.timing, right.command.position}; };
+    // Commands in position order (an editor's tree) are usually in time order already; sorting them moves every one.
+    if (!std::ranges::is_sorted(result, earlier))
+        std::ranges::stable_sort(result, earlier);
     return result;
 }
 

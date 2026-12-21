@@ -55,7 +55,7 @@ void ZonesChannel::DrawLine(const ComposeGraph &band, const std::size_t index)
     const auto type = ZoneLines[index].type;
     const Color color = view_.Theme().Compose().zoneColors[index];
     const bool bars = type == EffectCommandType::MeasureLineVisible;
-    const auto track = BuildAutomationTrack(state_->Document(), type, {}, true);
+    const auto &track = state_->AutomationTrack(type, {}, true);
     for (float x = left; x < right; x += Step)
     {
         const bool on = TrackValueAt(track, state_->DisplayValues(), band.axis.TimeAt(x), bars ? 1 : 0) >= .5;
