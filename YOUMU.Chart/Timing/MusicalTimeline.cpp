@@ -265,12 +265,11 @@ std::vector<CompiledEffectCommand> MusicalTimeline::CompileEffects(const EffectD
                                 : RhythmDuration{static_cast<RhythmDuration::rep>(
                                       std::llround(command.durationMilliseconds * 1000.0))}});
     }
-    std::ranges::stable_sort(result,
-                             [](const CompiledEffectCommand &left, const CompiledEffectCommand &right)
-                             {
-                                 return std::pair{left.timing, left.command.position} <
-                                        std::pair{right.timing, right.command.position};
-                             });
+    const auto earlier = [](const CompiledEffectCommand &left, const CompiledEffectCommand &right)
+    { return std::pair{left.timing, left.command.position} < std::pair{right.timing, right.command.position}; };
+    // Commands in position order (an editor's tree) are usually in time order already; sorting them moves every one.
+    if (!std::ranges::is_sorted(result, earlier))
+        std::ranges::stable_sort(result, earlier);
     return result;
 }
 
