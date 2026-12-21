@@ -88,6 +88,7 @@ NoteView·NoteVisibility·HighlightView·InputView·StatisticsView·GameplaySupp
 | 리플레이 재생·이동·속도, Replay 버튼 | `Modes/Mode/Replay/ReplayPlayback`, `GameFlow`의 GameplayReplay·ReplayLaunch·ReplayInputSource·GameplayPause.cpp(Stop·Continue·MoveTo·SetSpeed), `RhythmTestScene/Submodules/ReplayStage`, ResultScene | ReplayTests, AutoPlayTests, GameplayPauseTests(CheckReplayOnTheClock), RunReplaySceneTests |
 | 리플레이 조작 띠·막대·제어 표시 | `RhythmTestScene/Submodules`의 ReplayControls·ReplayControlValues·ReplayMarks, UiTheme(`Replay`), 문구 `[Replay]` | RunReplayControlsTests |
 | 기록·기록 필터 | `Client/Records`, RecordFilterPanel, SongRecordView, `Taiko/Results` | RecordFilterTests, PlayOptionsTests(TestRecordPageReads), RunMusicSelectViewTests, RunResultPresentationTests |
+| 기록의 채보 버전(숨김·되돌림·지움) | `Catalog/ChartHash`(`ChartVersionOf`), SongCatalog(YME 해시), TaikoMode(세션 버전), `Records/PlayRecordStore`(`PatternVersions`·`VisiblePlays`), SongCatalogLoader(탐색 끝), EditorWorkspace·EditorAlerts(저장·확인), RecordReplayCheck | RecordVersionTests, ReplayRecordTests(TestChartVersionMigration), PlayOptionsTests(스키마 이전), RunMusicSelectViewTests(TestScanRecordVersions), RunEditorPresentationTests(TestEditorSaveRecordVersions, 기록 경고) |
 | 정확도 표시 형식 | `Presentation/AccuracyText.h` | TestAccuracyText, RunGameplayJudgementTests |
 | 결과·그래프·판정 비율 원·Retry | `Modes/Mode/Results`, `Taiko/Results`, `GameScene/ResultScene` | PlayResultTests, ResultPresentationTests |
 

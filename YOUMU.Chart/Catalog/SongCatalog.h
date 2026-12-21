@@ -34,7 +34,13 @@ struct SongCatalogPattern
     std::optional<double> calculatedDifficulty;
     // SHA-256 of the pattern file (ChartHash.h); empty when the file could not be read.
     std::optional<std::string> chartHash;
+    // SHA-256 of the effect file at effectPath; empty without one or when it could not be read.
+    std::optional<std::string> effectHash;
 };
+
+// The pattern's chart version (ChartHash.h ChartVersionOf) as the scan read its files; nothing when a file it has
+// could not be hashed.
+[[nodiscard]] std::optional<std::string> ChartVersionOf(const SongCatalogPattern &pattern);
 
 struct SongCatalogEntry
 {
@@ -117,8 +123,8 @@ public:
         std::optional<std::pair<double, double>> bpmRange;
         std::optional<double> chartLengthSeconds;
         std::optional<double> chartEndSeconds;
-        // Pattern files only: TryChartFileHash of the bytes that were parsed; empty when they could not be hashed.
-        // The disk index keeps an empty one as empty text.
+        // Pattern and effect files: TryChartFileHash of the bytes that were parsed; empty when they could not be
+        // hashed, and for YMM files. The disk index keeps an empty one as empty text.
         std::optional<std::string> contentHash;
     };
     std::map<std::filesystem::path, CachedDocument<MusicDocument>> musicCache_;

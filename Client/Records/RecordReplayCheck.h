@@ -20,9 +20,10 @@ struct OpenedReplay
 [[nodiscard]] std::optional<std::variant<OpenedReplay, ReplayProblem>> OpenRecordReplay(
     const PlayRecord &record, const std::optional<std::filesystem::path> &effectPath, std::stop_token stop);
 
-// Whether a record's replay still plays exactly the recorded result: the chart file is the one that was played, and
-// judging the whole log again gives the record's columns and detail. Nothing when it does. A record of an earlier build
-// has no replay (PlayRecordStore::LoadReplay), so there is nothing to ask here.
+// Whether a record's replay still plays exactly the recorded result: the pattern and effect files are the ones that
+// were played (the record's chart version), and judging the whole log again gives the record's columns and detail.
+// Nothing when it does. A record of an earlier build has no replay (PlayRecordStore::LoadReplay), so there is nothing
+// to ask here.
 // `record` carries its detail (PlayRecordStore::LoadDetail). The effect file only decides scrolling and sounds in most
 // charts, but it can also widen judgement ranges, so the caller names the chart's as it would for a play; none uses
 // the one the chart names. Loads the chart and judges the attempt, so it belongs on a worker thread.

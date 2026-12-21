@@ -89,6 +89,10 @@ namespace tests
     void TestReplayLongChart();
     void TestRecordReplayCheck();
     void TestReplaySchemaMigration();
+    void TestChartVersionMigration();
+    void TestChartVersionTransitions();
+    void TestChartVersionSources();
+    void TestChartVersionStress();
     void TestReplayRecordStore();
     void TestYmeSyntax();
     void TestOverallSpeed();

@@ -1,4 +1,5 @@
 #include "SongLibrary.h"
+#include "App/GameDataPaths.h"
 #include "Catalog/SongLayout.h"
 #include "YOUMUAssets.h"
 #include <algorithm>
@@ -7,7 +8,8 @@ using namespace PhantomCore;
 
 SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &options, const BuiltInAssets &assets,
                          ChartLoadWorkers &workers)
-    : options_(options), player_(playback), catalogLoader_(workers)
+    : options_(options), player_(playback),
+      catalogLoader_(workers, PlayRecordDatabasePath(assets.ExecutableDirectory()))
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.
     selection_.UseFavorites(SongFavorites{assets.UserAssetRoot() / L"Collections", options.Path().parent_path() / L"favorites.json"});

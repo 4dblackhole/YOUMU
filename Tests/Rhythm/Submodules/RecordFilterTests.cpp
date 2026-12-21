@@ -32,7 +32,7 @@ namespace tests
         const auto database = directory.Path() / "plays.sqlite3", pattern = directory.Path() / "fixture.ymp";
         std::ofstream(pattern) << "fixture";
         PlayRecord record;
-        record.patternPath = pattern; record.mode = "Taiko";
+        record.patternPath = pattern; record.mode = "Taiko"; record.chartVersion = record_results::TestChartVersion;
         record.completed = record.cleared = true;
         record.options.random.enabled = true; record.options.accelerate = 1.5;
         record.options.scrollUnit = PlayOptions::ScrollUnit::Bpm; record.options.scrollSpeed = 240;

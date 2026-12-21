@@ -1354,6 +1354,78 @@ namespace
         } while (std::chrono::steady_clock::now() < deadline);
         throw std::runtime_error("Catalog worker timed out.");
     }
+    // A finished scan brings the play records up to the chart versions it read (DATA-01.15) before the list is
+    // published: unchanged files keep their records shown, an edited YME hides them, the same bytes again show them,
+    // and a YME that cannot be read changes nothing.
+    void TestScanRecordVersions()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-scan-versions", L"songs");
+        const auto root = folder.Path() / L"Songs";
+        const auto set = root / L"Song" / L"Chart" / L"Set";
+        const auto chart = set / L"chart.ymp", effect = set / L"chart.yme";
+        const auto database = folder.Path() / L"plays.sqlite3";
+        const auto write = [](const std::filesystem::path &file, const std::string &text)
+        {
+            std::filesystem::create_directories(file.parent_path());
+            const bool existed = std::filesystem::exists(file);
+            const auto before = existed ? std::filesystem::last_write_time(file) : std::filesystem::file_time_type{};
+            std::ofstream(file, std::ios::binary) << text;
+            // The scan reads a file again when its time or size changed.
+            if (existed)
+                std::filesystem::last_write_time(file, before + std::chrono::seconds{2});
+        };
+        write(root / L"Song" / L"Music" / L"song.ymm", "Version: 1\nMusic Name 1: Song\n");
+        write(chart, "Version: 1\nEffect file: chart.yme\nPattern Name: P\nMode: Taiko\nBase BPM: 120\n"
+                     "[Pattern]\n0/1,1,0\n");
+        const std::string speeds = "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=2\n";
+        write(effect, speeds);
+        ChartLoadWorkers workers;
+        SongCatalogLoader loader(workers, database);
+        const auto scan = [&]
+        {
+            Check(loader.Refresh(root), "A scan starts.");
+            return AwaitCatalog(loader);
+        };
+        const auto shown = [&]
+        {
+            return record_results::Records(PlayRecordStore(database).Query(chart, "Taiko", "", 0, 10)).size();
+        };
+        const auto first = scan();
+        Check(first.PatternCount() == 1, "The fixture song is listed.");
+        PlayRecord record;
+        record.patternPath = chart;
+        record.mode = "Taiko";
+        record.totalNotes = record.processedNotes = 1;
+        record.chartVersion = ChartVersionOf(first.songs.front().patterns.front()).value();
+        record_results::Saved(PlayRecordStore(database), record);
+        static_cast<void>(scan());
+        Check(shown() == 1, "A scan of unchanged files keeps the record shown.");
+        write(effect, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=3\n");
+        static_cast<void>(scan());
+        Check(shown() == 0, "A scan that reads an edited YME hides the record of the files before.");
+        write(effect, speeds);
+        static_cast<void>(scan());
+        Check(shown() == 1, "The same bytes again show it again.");
+        write(effect, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=4\n");
+        {
+            // Another program holds the edited YME open without sharing: the scan cannot read it.
+            const HANDLE locked = CreateFileW(effect.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+            Check(locked != INVALID_HANDLE_VALUE, "The test locks the YME.");
+            static_cast<void>(scan());
+            CloseHandle(locked);
+        }
+        Check(shown() == 1, "An edited YME that cannot be read leaves the records as they were.");
+        // The list reads a file again once its time changes, as when the other program finishes writing it.
+        write(effect, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=4\n");
+        static_cast<void>(scan());
+        Check(shown() == 0, "Once it is read, the edit hides them.");
+        write(effect, speeds);
+        static_cast<void>(scan());
+        Check(shown() == 1, "Back to the played bytes, the record shows.");
+        std::filesystem::remove(effect);
+        static_cast<void>(scan());
+        Check(shown() == 1, "A pattern that is no longer listed keeps its records.");
+    }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
     // A map with a tempo below 15 BPM imports, and the user is told that it may differ from the map (12-03).
@@ -2784,6 +2856,7 @@ namespace
         kept.patternPath = folder.Path() / L"chart.ymp";
         std::ofstream(kept.patternPath) << "Mode: Taiko";
         kept.mode = "Taiko";
+        kept.chartVersion = record_results::TestChartVersion;
         kept.completed = kept.cleared = true;
         kept.totalNotes = kept.processedNotes = 1;
         kept.detail = "taiko-result 3 damaged";
@@ -3997,7 +4070,7 @@ namespace
         const auto database=directory/"plays.sqlite3", patternPath=directory/"fixture.ymp";
         std::ofstream(patternPath)<<"Mode: Taiko";
         PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.completed=true;record.cleared=true;
-        record.totalNotes=record.processedNotes=1;
+        record.totalNotes=record.processedNotes=1;record.chartVersion=record_results::TestChartVersion;
         // The newest Random play keeps a result detail: its row's tooltip lists the judgement counts.
         TaikoPlayResult judged;judged.judgements={5,4,3,2,1,0};judged.okCount=7;judged.poorCount=8;
         const auto judgedDetail=judged.SaveDetail();
@@ -4311,6 +4384,7 @@ namespace
         PlayRecord record;
         record.patternPath = patternPath;
         record.mode = "Taiko";
+        record.chartVersion = record_results::TestChartVersion;
         record.completed = record.cleared = true;
         record.totalNotes = record.processedNotes = 1;
         for (int i = 0; i < 8; ++i)
@@ -4662,8 +4736,9 @@ int main()
         TestPerformanceBand();
         TestCornerToasts();
         TestSortListThroughScreen();
+        TestScanRecordVersions();
         ChartLoadWorkers workers;
-        SongCatalogLoader loader(workers);
+        SongCatalogLoader loader(workers, std::nullopt);
         const BuiltInAssets assets = InstallTestAssets();
         loader.Refresh(assets.UserSongsRoot());
         const auto first = AwaitCatalog(loader);

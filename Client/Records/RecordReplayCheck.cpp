@@ -1,5 +1,4 @@
 #include "RecordReplayCheck.h"
-#include "Catalog/ChartHash.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Mode/Replay/ReplayFormat.h"
 
@@ -21,13 +20,20 @@ namespace
         // Every column and the detail are written with the replay, so only a detail its mode left empty can be missing.
         if (record.detail.empty())
             return ReplayProblem::ResultMissing;
-        if (TryChartFileHash(record.patternPath) != replay.chartHash)
+        // A pattern that was moved or deleted is not the one played; an edited one is found once it is loaded.
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(record.patternPath, error))
             return ReplayProblem::ChartChanged;
         // The replay brings its own keys; the session needs none of the player's current ones.
         auto mode = TryCreatePlayGameMode(record.mode, {record.globalOffset, {}, record.options});
         if (!mode)
             return ReplayProblem::ChartNotOpened;
         return ReadRecord{std::get<AttemptReplay>(std::move(decoded)), record.LoadKeptResult().result, std::move(mode)};
+    }
+    // The session was made from other pattern or effect bytes than the record was played on (DATA-01.15).
+    [[nodiscard]] bool ChartChanged(const PlayRecord &record, const PlaySession &session)
+    {
+        return session.ChartVersion() != record.chartVersion;
     }
 } // namespace
 
@@ -41,6 +47,8 @@ std::optional<ReplayProblem> CheckRecordReplay(const PlayRecord &record, const R
     const auto loaded = kept.mode->LoadSession(record.patternPath, effectPath);
     if (!loaded.Succeeded())
         return ReplayProblem::ChartNotOpened;
+    if (ChartChanged(record, *loaded.session))
+        return ReplayProblem::ChartChanged;
     if (!kept.recorded)
         return ReplayProblem::Damaged;
     return CheckReplay(*loaded.session, kept.replay, *kept.recorded);
@@ -64,6 +72,8 @@ std::optional<std::variant<OpenedReplay, ReplayProblem>> OpenRecordReplay(
         return std::nullopt;
     if (!checked.Succeeded() || !playing.Succeeded())
         return ReplayProblem::ChartNotOpened;
+    if (ChartChanged(record, *checked.session) || ChartChanged(record, *playing.session))
+        return ReplayProblem::ChartChanged;
     auto script = OpenReplay(*checked.session, kept.replay, *kept.recorded);
     if (const auto *problem = std::get_if<ReplayProblem>(&script))
         return *problem;
