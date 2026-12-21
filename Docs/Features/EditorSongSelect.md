@@ -94,7 +94,13 @@ native Taiko(`Mode: 1`)만 가져온다. osu! 곡 폴더는 읽기만 한다. �
 
 결과:
 
-- 성공하면 완료 안내 없이 곡 목록에 추가한다. 편집기는 목록에서 난이도를 골라 연다.
+- 성공하면 완료 안내 없이 곡 목록에 추가하고 포커스를 가져온 곡으로 옮긴다(`CONV-01.13`).
+  - 목표는 난이도 목록 창 순서에서 처음 성공한 난이도다. 일부만 실패해도 그 난이도로 간다.
+  - 다시 읽기가 곡을 넣으면 곡에, 그 난이도를 넣으면 난이도에 선다. 미리듣기도 그 곡으로 바뀐다.
+  - 검색어·필터·폴더 탭이 그 곡을 가리면 비우고 All 탭으로 간다.
+  - 다시 읽는 동안 사용자가 곡·난이도·검색·필터·탭을 바꾸면 따라가지 않는다. 다시 읽기가 끝났는데 그 난이도가 없으면
+    (읽을 때 거절됨) 더 기다리지 않는다.
+  - 편집기는 그 난이도를 Enter나 클릭으로 연다.
 - 실패는 공용 [경고 대화상자](TextManagement.md#경고-대화상자)(`Import failed`, 진단 상자에 이유, OK)다.
   폴더를 읽지 못했거나 하나도 들어가지 않았으면 곡 목록은 그대로다. 일부만 실패하면 들어간 난이도는 추가하고 실패한 난이도를
   한 줄씩 보인다.
@@ -108,6 +114,7 @@ native Taiko(`Mode: 1`)만 가져온다. osu! 곡 폴더는 읽기만 한다. �
 | `EditorOsuImport` | 폴더 대화창, 두 백그라운드 작업(자식 프로세스 포함), 임시 폴더의 수명 |
 | `OsuImportPanel` | 난이도 목록 창과 진행 창 |
 | `OsuImportAlert` | 실패·변환 차이 알림 |
-| Scene | 결과에 따라 창을 열고 카탈로그를 갱신. 프레임에서 변환·음원 비교를 기다리지 않음 |
+| Scene | 결과에 따라 창을 열고 카탈로그를 갱신하며 처음 들어간 난이도(`EditorOsuImportResult::firstPlaced`)로 포커스를 청함. 프레임에서 변환·음원 비교를 기다리지 않음 |
+| `SongSelectionState` | 포커스 요청(`FocusWhenListed`)을 갱신마다 적용하고 사용자 조작이나 끝난 탐색에서 버림 |
 
-검증: `MusicSelectViewTests`(`RunMusicSelectViewTests.ps1`).
+검증: `MusicSelectViewTests`(`RunMusicSelectViewTests.ps1`), 포커스는 `TestSongCatalogImportFocus`(로직 테스트).

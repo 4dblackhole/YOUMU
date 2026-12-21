@@ -448,7 +448,11 @@ namespace
                 fail(*problem);
                 continue;
             }
-            result.changed = true;
+            if (!result.firstPlaced)
+            {
+                const auto &placement = std::get<OsuPlacement>(placed);
+                result.firstPlaced = EditorOsuImportResult::PlacedChart{placement.musicFile, placement.patternFile};
+            }
             if (chart.slowTempoPoints != 0)
                 result.differences += label + ": BPM < 15 x " + std::to_string(chart.slowTempoPoints) + "\n";
         }

@@ -137,6 +137,11 @@ class SongSelectionState final
     void ClearCatalog();
     // Forgets the songs when song select shuts down.
     void DropSongs() noexcept;
+    // Focuses this song and chart (by YMM and YMP path) as soon as the catalog lists them, as an osu! import that just
+    // placed them asks: the song first if its chart is not listed yet, then the chart. When the search, the filter or
+    // the collection tab hides them, those are cleared. The request ends once the chart is focused, when a finished
+    // catalog still lacks it, or when the user moves the focus or changes the search, the filter or the tab.
+    void FocusWhenListed(std::filesystem::path song, std::filesystem::path pattern);
     void MoveSongFocus(const int delta);
     void MoveDifficultyFocus(const int delta);
     void SelectVisibleSong(const std::size_t visiblePosition);
@@ -167,6 +172,13 @@ class SongSelectionState final
     // Focuses the same song and chart again; a song that is gone leaves the focus at its place (the song after it, or
     // the last one), and a chart that is gone leaves it at the chart's row.
     void RestoreSelection(const SelectionPaths& paths);
+    // What FocusWhenListed asked for and has not focused yet.
+    struct FocusRequest
+    {
+        std::filesystem::path song, pattern;
+    };
+    // Focuses the request's song and chart if the catalog lists them; done once the chart is focused.
+    void ApplyFocusRequest();
     PlayOptions playOptions_;
     std::string selectedMode_{"Taiko"};
     SongCatalogLoadResult catalog_;
@@ -183,4 +195,5 @@ class SongSelectionState final
     std::optional<LaunchError> launchError_;
     // The charts the filter or the collection keeps, per catalog song; none while charts are not filtered.
     std::optional<std::vector<std::vector<std::size_t>>> filteredPatterns_;
+    std::optional<FocusRequest> focusRequest_;
 };
