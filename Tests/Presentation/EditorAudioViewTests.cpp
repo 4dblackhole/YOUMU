@@ -1,4 +1,5 @@
 #include "../ChartFixtures.h"
+#include "../RecordStoreResults.h"
 #include "../TestFailureReporting.h"
 #include "App/AssetPaths.h"
 #include "AudioResults.h"
@@ -3489,6 +3490,44 @@ int main(int argc, char** argv)
             state.SelectTab(EditorTab::Compose);
             Accept(state.AddNote({7, {1, 8}}, 1));
             Check(state.Document().Dirty(), "The alert fixture needs an unsaved edit.");
+            // A save that would delete the previous version's records asks first (DATA-01.15); Escape keeps the
+            // records and the edit and writes nothing.
+            const ScopedTestFolder recordFolder(std::filesystem::temp_directory_path() / L"youmu-editor-records",
+                                                L"alert");
+            const auto database = recordFolder.Path() / L"plays.sqlite3";
+            {
+                PlayRecord record;
+                record.patternPath = state.Document().SourcePath();
+                record.mode = "Taiko";
+                record.totalNotes = record.processedNotes = 1;
+                for (const char version : {'a', 'b'})
+                {
+                    record.chartVersion = std::string(64, version);
+                    record_results::Saved(PlayRecordStore(database), record);
+                }
+            }
+            state.UseRecords(database);
+            Check(state.RecordsDeletedBySave() == 1, "Saving the edit would delete the previous version's record.");
+            const auto saves = state.Saves();
+            for (int i = 0; i < 3 && !alertOpen(); ++i)
+            {
+                InputStateTestAccess::Chord(input, VK_LCONTROL, 'S');
+                static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+                static_cast<void>(frame(0));
+            }
+            Check(alertOpen() && state.Saves() == saves, "Ctrl+S asks before a save that deletes records.");
+            visuals.Render({});
+            Check(hasText(L"Delete records"), "The records alert names what the save does.");
+            const bool counted = std::ranges::any_of(renderer.packets, [](const auto &packet)
+            {
+                return PacketText(packet) && PacketText(packet)->value.find(L"(1)") != std::wstring::npos;
+            });
+            Check(counted, "The records alert gives the count.");
+            Check(!frame(VK_ESCAPE) && !alertOpen(), "Escape closes the alert.");
+            const auto kept = record_results::Records(
+                PlayRecordStore(database).Query(state.Document().SourcePath(), "Taiko", "", 0, 10));
+            Check(state.Saves() == saves && state.Document().Dirty() && kept.size() == 1,
+                  "Escape on it keeps the records and the edit, and saves nothing.");
             bool left = false;
             for (int i = 0; i < 3 && !alertOpen(); ++i)
                 left = left || frame(VK_ESCAPE);

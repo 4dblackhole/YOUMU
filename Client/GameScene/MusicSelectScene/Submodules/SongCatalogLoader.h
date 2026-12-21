@@ -2,8 +2,10 @@
 #include "Catalog/SongCatalog.h"
 #include "Catalog/SongsFolderStamp.h"
 #include "GameFlow/ChartLoadJob.h"
+#include "GameLog/GameLog.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "PhantomCore.h"
+#include "Records/PlayRecordStore.h"
 #include <atomic>
 #include <cstdlib>
 #include <cwctype>
@@ -11,14 +13,17 @@
 #include <mutex>
 #include <optional>
 #include <utility>
+#include <vector>
 
 // KeepAlive retains copied-data jobs across play/editor transitions. A new root
 // cancels the old generation; only the current generation can publish progress.
 class SongCatalogLoader final
 {
 public:
-    // The workers belong to the game client, which outlives every song library.
-    explicit SongCatalogLoader(ChartLoadWorkers& workers) noexcept : workers_(workers) {}
+    // The workers belong to the game client, which outlives every song library. recordDatabase: the play records that
+    // each finished scan brings up to the chart versions it read (DATA-01.15); none leaves records alone.
+    SongCatalogLoader(ChartLoadWorkers& workers, std::optional<std::filesystem::path> recordDatabase)
+        : workers_(workers), recordDatabase_(std::move(recordDatabase)) {}
     bool Refresh(const std::filesystem::path& root)
     {
         if (job_.Busy() && loadingRoot_ == root) return false;
@@ -34,7 +39,7 @@ public:
         progress_ = std::make_shared<Progress>();
         const auto cache = cache_;
         const auto progress = progress_;
-        job_ = StartChartLoad(workers_, [cache, progress, root](std::stop_token stop)
+        job_ = StartChartLoad(workers_, [cache, progress, root, records = recordDatabase_](std::stop_token stop)
         {
             PhantomCore::BackgroundWork work("read song list");
             // The folder as this scan begins reading it; a later check compares with it.
@@ -56,6 +61,8 @@ public:
             });
             if (result.cancelled)
                 work.Cancelled();
+            else if (records)
+                UpdateRecordVersions(*records, result);
             return result;
         });
         return true;
@@ -108,6 +115,18 @@ public:
     }
 
 private:
+    // The records follow the files as the scan read them, before the list is shown: a changed pattern's old records
+    // are hidden or deleted. A pattern whose files could not be hashed is left as it is.
+    static void UpdateRecordVersions(const std::filesystem::path &database, const SongCatalogLoadResult &result)
+    {
+        std::vector<ChartSighting> sightings;
+        for (const auto &song : result.songs)
+            for (const auto &pattern : song.patterns)
+                if (auto version = ChartVersionOf(pattern))
+                    sightings.push_back({pattern.patternPath, std::move(*version)});
+        if (auto problem = PlayRecordStore(database).UpdateChartVersions(sightings))
+            game_log::Write("record versions: " + *problem);
+    }
     struct Progress
     {
         std::atomic<bool> pending{};
@@ -129,6 +148,7 @@ private:
         return std::filesystem::path{directory} / L"YOUMU" / L"SongCatalog" / (std::to_string(hash) + ".bin");
     }
     ChartLoadWorkers& workers_;
+    std::optional<std::filesystem::path> recordDatabase_;
     // Shared with the job: Cancel does not wait for the worker, so a cancelled generation keeps its own
     // until it finishes there.
     std::shared_ptr<SongCatalog> cache_;

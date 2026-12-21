@@ -6,12 +6,13 @@ using namespace PhantomCore;
 EditorScene::EditorScene(ScreenVisual2DManager &visuals,
                          GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                          TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
-                         OptionSettings &options, ChartLoadWorkers &workers)
+                         OptionSettings &options, ChartLoadWorkers &workers, std::filesystem::path recordDatabase)
     : workspace_(skin, request.Snapshot(), nullptr, request.TakeValidatedDocument()), analysis_(analysis),
       view_(visuals, workspace_, texts, skin, theme, workers), options_(options),
       appliedVolumes_(workspace_.StartVolumes()), layout_(options, texts)
 {
     workspace_.SetNotation(options.Values().notation);
+    workspace_.UseRecords(std::move(recordDatabase));
     layout_.Open(workspace_, view_);
 }
 EditorScene::~EditorScene() = default;

@@ -31,7 +31,7 @@ struct PlayOutcome
     std::vector<HpGaugeState> hpGauges;
     std::optional<std::vector<HpHistoryPoint>> hpHistory;
     std::optional<AttemptReplay> replay;
-    std::optional<std::string> chartHash;
+    std::optional<std::string> chartVersion;
 
     // Moves the outcome into a result's summary.
     void MoveInto(PlayResultSummary &summary) &&
@@ -44,7 +44,7 @@ struct PlayOutcome
         summary.hpGauges = std::move(hpGauges);
         summary.hpHistory = std::move(hpHistory);
         summary.replay = std::move(replay);
-        summary.chartHash = std::move(chartHash);
+        summary.chartVersion = std::move(chartVersion);
     }
 };
 

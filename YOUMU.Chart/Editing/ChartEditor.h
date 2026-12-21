@@ -83,6 +83,7 @@ class ChartEditor final : public IEditorDocument
     void DeleteNote(std::size_t sourceOrder) override;
     [[nodiscard]] std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) override;
     [[nodiscard]] std::optional<EditError> Save() override;
+    [[nodiscard]] std::optional<std::string> SavedChartVersion() const override;
     bool CanUndo() const noexcept override
     {
         return !undo_.empty();
@@ -100,6 +101,13 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] static std::string WriteMusic(const MusicDocument &music);
 
   private:
+    // The YMP as Save writes it (the YME it names gets a default name the first time) and the two files' text.
+    struct SaveTexts
+    {
+        PatternDocument pattern;
+        std::string patternText, effectText;
+    };
+    [[nodiscard]] SaveTexts PlanSaveTexts() const;
     // Members are initialized but the documents are not yet checked; Finish checks them and builds the trees.
     struct Unchecked
     {

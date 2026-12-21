@@ -293,7 +293,8 @@ class EditorView final : public IEditorModeDrawing
     [[nodiscard]] std::optional<EditorAction> ActionAt(PhantomCore::Point point) const;
     void StepPlaybackRate(int direction, bool coarse);
     // Save, or Create for a new difficulty. A failure opens the alert (a rejected name or an existing
-    // folder goes to the status line); returns whether the document was written.
+    // folder goes to the status line); returns whether the document was written (not yet while it asks before
+    // deleting records).
     bool SaveDocument();
     void Paste(bool includeBlanks);
     // What stopped a paste or a pattern replacement, for the alert or the status line.
@@ -303,11 +304,19 @@ class EditorView final : public IEditorModeDrawing
     enum class AlertPurpose
     {
         Notice,
-        Leave
+        Leave,
+        // A save that deletes records waits for this answer; the second one leaves the editor after it.
+        DeleteRecords,
+        DeleteRecordsThenLeave
     };
     void ShowAlert(AlertContent content, AlertPurpose purpose);
     void ShowFailure(AlertKind kind, std::string_view titleKey, std::string_view messageKey, std::wstring detail);
     void ConfirmLeave();
+    // Before a save that deletes records (DATA-01.15) the editor asks; true when it asked and the save waits for the
+    // answer (purpose says what follows it).
+    bool AskBeforeDeletingRecords(AlertPurpose purpose);
+    // Writes the document now; false when it failed (its own alert says why).
+    bool WriteDocument();
     bool UpdateAlert(const PhantomCore::InputState &input);
     // The list window (EditorListWindow.cpp), opened by a mode's request (IEditorContext::EditList). While it is open
     // it takes the pointer and keys like the alert.

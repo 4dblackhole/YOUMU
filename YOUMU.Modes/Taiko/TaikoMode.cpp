@@ -42,17 +42,23 @@ ModeLoadResult TaikoMode::LoadSession(
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
     const ChartParser parser;
-    auto chartHash = TryChartFileHash(patternPath);
+    // Each file is hashed just before it is parsed, so the version names the bytes this session plays.
+    const auto patternHash = TryChartFileHash(patternPath);
     ParseResult<PatternDocument> pattern = parser.ParsePatternFile(patternPath);
     ParseResult<EffectDocument> effect;
     const auto resolvedEffect = effectPath ? *effectPath : pattern.document.effectFile.empty()
         ? std::filesystem::path{} : patternPath.parent_path() / pattern.document.effectFile;
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
+    std::optional<std::string> effectHash;
     if (!resolvedEffect.empty())
     {
+        effectHash = TryChartFileHash(resolvedEffect);
         effect = parser.ParseEffectFile(resolvedEffect);
     }
+    // A file that could not be hashed leaves the session without a version, like one made from a document.
+    const bool hashed = patternHash && (resolvedEffect.empty() || effectHash);
+    auto chartVersion = hashed ? ChartVersionOf(*patternHash, effectHash) : std::nullopt;
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
 
@@ -73,7 +79,7 @@ ModeLoadResult TaikoMode::LoadSession(
         return created;
     result.session = std::move(created.session);
     if (result.session)
-        result.session->SetChartHash(std::move(chartHash));
+        result.session->SetChartVersion(std::move(chartVersion));
     result.diagnostics.insert(result.diagnostics.end(),
                               std::make_move_iterator(created.diagnostics.begin()),
                               std::make_move_iterator(created.diagnostics.end()));

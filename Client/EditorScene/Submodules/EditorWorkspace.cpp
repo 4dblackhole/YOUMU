@@ -1,6 +1,8 @@
 #include "EditorWorkspace.h"
 #include "Contract/ContractFailure.h"
 #include "App/AssetPaths.h"
+#include "GameLog/GameLog.h"
+#include "Records/PlayRecordStore.h"
 #include "Catalog/SongLayout.h"
 #include "EditorFieldEdit.h"
 #include "EditorTime.h"
@@ -596,6 +598,22 @@ void EditorWorkspace::SelectTool(int value)
     mode_->SelectTool(value);
     Changed(EditorChange::Mode);
 }
+std::size_t EditorWorkspace::RecordsDeletedBySave() const
+{
+    if (creating_ || !recordDatabase_ || !editor_)
+        return 0;
+    auto version = editor_->SavedChartVersion();
+    if (!version)
+        return 0;
+    const ChartSighting saving{Document().SourcePath(), std::move(*version)};
+    const auto counted = PlayRecordStore(*recordDatabase_).CountDeletedBy(saving);
+    if (const auto *problem = std::get_if<std::string>(&counted))
+    {
+        game_log::Write("record versions: " + *problem);
+        return 0;
+    }
+    return std::get<std::size_t>(counted);
+}
 std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
 {
     bool write = true;
@@ -643,6 +661,13 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
             return SaveRefusal{EditorMessage::From(*refused)};
     const auto &effectPath = Document().Effects().sourcePath;
     request_.effectPath = effectPath.empty() ? std::nullopt : std::optional{effectPath};
+    // The records follow the files just written; a failure only waits for the next scan to apply it.
+    if (auto version = recordDatabase_ ? editor_->SavedChartVersion() : std::nullopt)
+    {
+        const ChartSighting saved{Document().SourcePath(), std::move(*version)};
+        if (auto problem = PlayRecordStore(*recordDatabase_).UpdateChartVersions({&saved, 1}))
+            game_log::Write("record versions: " + *problem);
+    }
     // The last error goes, and the saved document shows as no longer changed.
     SetStatus({});
     ++saves_;

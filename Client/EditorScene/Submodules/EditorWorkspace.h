@@ -187,6 +187,13 @@ class EditorWorkspace final : public IEditorContext
     }
     // How many times Save wrote the document: the screen says so when it grows.
     [[nodiscard]] std::uint64_t Saves() const noexcept { return saves_; }
+    // The play records each save brings up to the saved chart version (DATA-01.15); without them a save leaves records
+    // alone.
+    void UseRecords(std::filesystem::path database) { recordDatabase_ = std::move(database); }
+    // How many records saving now would delete (the previous version's, when the saved files are a third version); the
+    // editor asks before such a save. 0 while creating, without records, and when the records cannot be read: the save
+    // goes ahead and the next scan of the Songs folder applies the change.
+    [[nodiscard]] std::size_t RecordsDeletedBySave() const;
     void SetStatus(EditorMessage value)
     {
         status_ = std::move(value);
@@ -443,6 +450,7 @@ class EditorWorkspace final : public IEditorContext
     // The playback's music warning the status line last took; the same one is not shown again.
     std::optional<EditorMessage> shownMusicWarning_;
     std::uint64_t saves_{};
+    std::optional<std::filesystem::path> recordDatabase_;
     std::optional<EditorListRequest> listRequest_;
     // The game client's; it outlives the workspace (see the constructor).
     PhantomCore::Borrowed<const SkinSetSelection> skin_;

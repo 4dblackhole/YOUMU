@@ -123,9 +123,10 @@ class PlaySession final
     // Undoes the judgements at or after target without a control: the Debug seek backwards, which judges active HP
     // again and drops the replay (DropReplay).
     void RewindJudgements(RhythmTime target);
-    // The chart file this session was made from (TryChartFileHash); the result keeps it with the replay. None for a
-    // session made from a document.
-    void SetChartHash(std::optional<std::string> hash) { chartHash_ = std::move(hash); }
+    // The chart version (ChartVersionOf) of the files this session was made from; the result and its record keep it.
+    // None for a session made from a document.
+    void SetChartVersion(std::optional<std::string> version) { chartVersion_ = std::move(version); }
+    [[nodiscard]] const std::optional<std::string> &ChartVersion() const noexcept { return chartVersion_; }
     // The result of this attempt keeps no replay (a Debug seek moved the clock without a control); Reset allows it again.
     void DropReplay() noexcept { keepsReplay_ = false; }
     bool CanUseHp() const noexcept
@@ -177,7 +178,7 @@ class PlaySession final
     AttemptLog attempt_;
     // The input and clock steps that still count, in the order they ran: Rewind takes out the ones it undoes.
     std::vector<JudgementStep> judgementHistory_;
-    std::optional<std::string> chartHash_;
+    std::optional<std::string> chartVersion_;
     bool keepsReplay_{true};
     bool hpDisabled_{};
     void AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed = false);

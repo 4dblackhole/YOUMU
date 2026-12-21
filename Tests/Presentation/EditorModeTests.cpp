@@ -51,6 +51,7 @@
 #include <tuple>
 #include <Windows.h>
 #include "../ChartFixtures.h"
+#include "../RecordStoreResults.h"
 #include "Utf8/Utf8.h"
 
 using namespace PhantomCore;
@@ -551,6 +552,11 @@ namespace
         std::optional<EditError> Save() override
         {
             saved = true;
+            return std::nullopt;
+        }
+        // A probe has no files, so no records follow it.
+        std::optional<std::string> SavedChartVersion() const override
+        {
             return std::nullopt;
         }
     };
@@ -2684,6 +2690,55 @@ Dip: 1-3*u*(1-u)
               "The editor takes the document song select opened instead of parsing the chart again.");
     }
 
+    // An editor save moves the pattern's records to the version it wrote (DATA-01.15): new bytes hide the records at
+    // once, the earlier bytes again show them, and the count the editor asks with is what the save deletes.
+    void TestEditorSaveRecordVersions()
+    {
+        namespace fs = std::filesystem;
+        const ScopedTestFolder fixture(fs::temp_directory_path() / L"youmu-editor-records", L"save");
+        const auto chart = fixture.Path() / L"chart.ymp";
+        const auto database = fixture.Path() / L"plays.sqlite3";
+        std::ofstream(chart, std::ios::binary) << "Version: 1\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        auto parsed = ChartParser{}.ParsePatternFile(chart);
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(std::move(parsed.document)));
+        state.UseRecords(database);
+        const auto shown = [&]
+        {
+            return record_results::Records(PlayRecordStore(database).Query(chart, "Taiko", "", 0, 10)).size();
+        };
+        const auto play = [&]
+        {
+            PlayRecord record;
+            record.patternPath = chart;
+            record.mode = "Taiko";
+            record.totalNotes = record.processedNotes = 1;
+            record.chartVersion = state.Document().SavedChartVersion().value();
+            record_results::Saved(PlayRecordStore(database), record);
+        };
+        Check(!state.Save(), "The chart is saved in the editor's form.");
+        play();
+        play();
+        Check(shown() == 2 && state.RecordsDeletedBySave() == 0, "Saving the same bytes again deletes nothing.");
+        Accept(state.SetPatternOffset(10));
+        Check(state.RecordsDeletedBySave() == 0 && !state.Save() && shown() == 0,
+              "A save of other bytes hides the records at once and deletes none.");
+        play();
+        Accept(state.SetPatternOffset(0));
+        Check(state.RecordsDeletedBySave() == 0 && !state.Save() && shown() == 2,
+              "Saving the earlier bytes again shows their records.");
+        Accept(state.SetPatternOffset(20));
+        Check(state.RecordsDeletedBySave() == 1, "A third version would delete the previous version's one record.");
+        Check(!state.Save() && shown() == 0, "Saved, it hides the shown records.");
+        Accept(state.SetPatternOffset(10));
+        Check(state.RecordsDeletedBySave() == 0 && !state.Save() && shown() == 0,
+              "The deleted version's bytes again show nothing.");
+        Accept(state.SetPatternOffset(0));
+        Check(!state.Save() && shown() == 2,
+              "Unplayed versions in between do not replace the kept one: its bytes again show its records.");
+    }
+
     void TestNewDifficultyDraft()
     {
         namespace fs = std::filesystem;
@@ -4424,6 +4479,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestInspectorMusicalTiming();
     TestRealtimeIgnoresScrollEffects();
     TestEditorDocumentLoader();
+    TestEditorSaveRecordVersions();
     TestNewDifficultyDraft();
     TestCurveFailureStatus(visuals, services, texts);
     TestEditorEndEditing(visuals, services, texts);

@@ -18,10 +18,11 @@ class EditorScene final : public PhantomCore::GameScene
     // request is read only here: the launch and its validated document are taken on construction.
     // analysis: the game client's audio analysis worker, skin and theme its skin selection and UI theme, options its
     // settings (the editor arrangement saves into them, EditorLayoutSetting), workers its chart workers (all outlive every Scene).
+    // recordDatabase: the play records each save brings up to the saved chart (EditorWorkspace::UseRecords).
     EditorScene(PhantomCore::ScreenVisual2DManager &visuals,
                 GameplayLaunchStore &request, AudioAnalysisWorker &analysis,
                 TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme,
-                OptionSettings &options, ChartLoadWorkers &workers);
+                OptionSettings &options, ChartLoadWorkers &workers, std::filesystem::path recordDatabase);
     ~EditorScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void Update(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes) override;
