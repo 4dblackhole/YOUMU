@@ -70,6 +70,7 @@ class ChartEditor final : public IEditorDocument
         return revision_;
     }
     [[nodiscard]] std::optional<EditError> Replace(PatternDocument pattern, EffectDocument effects) override;
+    [[nodiscard]] std::optional<EditError> ReplaceHeader(PatternDocument header) override;
     [[nodiscard]] std::optional<EditError> ReplaceTiming(std::vector<TimingDirective> timing) override;
     [[nodiscard]] std::optional<EditError> ReplaceEffects(EffectDocument effects) override;
     [[nodiscard]] std::optional<EditError> ReplaceMusic(MusicDocument music) override;
@@ -122,6 +123,8 @@ class ChartEditor final : public IEditorDocument
         std::optional<std::vector<TimingDirective>> timing;
         std::optional<EffectDocument> effects;
         std::optional<MusicDocument> music; // A song edit holds this alone.
+        // A header edit (ReplaceHeader) holds this alone; only its display header is read back.
+        std::optional<PatternDocument> header;
     };
     struct HistoryEdit
     {
@@ -146,6 +149,11 @@ class ChartEditor final : public IEditorDocument
     void RestoreMusic(MusicDocument);
     void ApplyNotePatch(std::span<const std::size_t>, std::span<const CompiledPatternNote>);
     void ReplaceData(PatternDocument, EffectDocument);
+    // Whether `header` differs from the document in its display header alone (ReplaceHeader).
+    [[nodiscard]] bool ChangesHeaderAlone(const PatternDocument &header) const;
+    HistoryList HeaderHistory(const PatternDocument &) const;
+    // Takes the display header from the document; the trees, the timeline and the effects stay.
+    void RestoreHeader(const PatternDocument &);
     void PublishReplacement(ChartEditor &&);
     HistoryList undo_, redo_;
     std::uint64_t historyState_{}, savedHistoryState_{}, nextHistoryState_{1};

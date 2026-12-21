@@ -241,9 +241,8 @@ if (position.measure < 0 || position.measure >= MaximumMeasureCount)
 return position.fraction == timeline.MeasureLength(position.measure);
 }
 
-// The first rule the documents break, checked before an edit publishes anything.
-std::optional<EditError> CheckDocument(const PatternDocument &pattern, const EffectDocument &effects,
-                                       const MusicalTimeline &timeline)
+// The header's one rule: the BG stays in the song folder's BG folder at a usable offset.
+std::optional<EditError> CheckBackground(const PatternDocument &pattern)
 {
 const auto background = pattern.backgroundFile.lexically_normal();
 const bool escapesBackgroundFolder =
@@ -251,6 +250,15 @@ const bool escapesBackgroundFolder =
 if (escapesBackgroundFolder || !IsUsableBackgroundOffset(pattern.backgroundOffsetX) ||
     !IsUsableBackgroundOffset(pattern.backgroundOffsetY))
     return EditError{"Background requires a path relative to the song folder's BG folder and finite 2D offsets."};
+return std::nullopt;
+}
+
+// The first rule the documents break, checked before an edit publishes anything.
+std::optional<EditError> CheckDocument(const PatternDocument &pattern, const EffectDocument &effects,
+                                       const MusicalTimeline &timeline)
+{
+if (auto error = CheckBackground(pattern))
+    return error;
 const auto validPosition = [&timeline](MusicalPosition p) {
     return IsValidPosition(p, timeline);
 };
@@ -593,6 +601,19 @@ void ChartEditor::InvalidateNoteSnapshots() noexcept
 patternNotesDirty_ = notesDirty_ = true;
 dirty_ = true;
 ++revision_;
+}
+
+std::optional<EditError> ChartEditor::ReplaceHeader(PatternDocument header)
+{
+// The other metadata is timing, judgement or files: Replace builds the chart again for those.
+if (!ChangesHeaderAlone(header))
+    return EditError{"Only the name, makers, tags and BG change the header alone."};
+if (auto error = CheckBackground(header))
+    return error;
+auto history = HeaderHistory(header);
+RestoreHeader(header);
+CommitHistory(history);
+return std::nullopt;
 }
 
 std::optional<EditError> ChartEditor::Replace(PatternDocument pattern, EffectDocument effects)

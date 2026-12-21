@@ -270,6 +270,13 @@ std::optional<EditorMessage> EditorWorkspace::Replace(PatternDocument pattern, E
     DocumentChanged();
     return std::nullopt;
 }
+std::optional<EditorMessage> EditorWorkspace::ReplaceHeader(PatternDocument header)
+{
+    if (auto refused = editor_->ReplaceHeader(std::move(header)))
+        return EditorMessage::From(*refused);
+    DocumentChanged();
+    return std::nullopt;
+}
 std::optional<EditorMessage> EditorWorkspace::ReplaceMusic(MusicDocument music)
 {
     if (auto refused = editor_->ReplaceMusic(std::move(music)))
