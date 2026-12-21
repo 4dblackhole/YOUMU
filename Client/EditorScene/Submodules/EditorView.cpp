@@ -65,9 +65,10 @@ void EditorView::Initialize(const EngineServices &services)
     dialogSurface.SetZIndex(DialogSurfaceZ);
     dialog_.Attach(*visuals, dialogSurface);
     // The beat division slider stands where the Compose tab's tool row places it, above the surface.
-    divisionSliderNode_ = ui_kit::Slider(theme_->Editor().division, *node, {}, {1, MaximumSliderDivision, 1},
-                                          static_cast<float>(std::min(state_->Score().division, MaximumSliderDivision)),
-                                          0, "Beat division");
+    divisionSliderNode_ = ui_kit::Slider(
+        theme_->Editor().division, *node, {},
+        {EditorScoreState::MinimumSliderDivision, EditorScoreState::MaximumSliderDivision, 1},
+        static_cast<float>(EditorScoreState::SliderDivision(state_->Score().division)), 0, "Beat division");
     divisionSliderNode_->SetZIndex(DivisionSliderZ);
     for (auto &tab : tabs_)
         tab->Initialize(*node);

@@ -340,8 +340,7 @@ class EditorView final : public IEditorModeDrawing
     // The nodes and the visual below are owned by `canvas`; Shutdown clears them together with resetting it.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> divisionSliderNode_; // Owned by `canvas` (see above).
-    // The division slider covers 1/1..1/16 (a larger division is typed); it stands above the surface and the fields.
-    static constexpr int MaximumSliderDivision = 16;
+    // The division slider (EditorScoreState's slider range) stands above the surface and the fields.
     // Owned by `canvas` like the nodes above; Shutdown clears them.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> dialogScrim_;
     // The theme revision the division slider was styled with (a skin change restyles it).
