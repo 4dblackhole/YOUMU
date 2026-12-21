@@ -150,6 +150,17 @@ for (const auto &[position, command] : commands)
 return minimum;
 }
 
+// Each active command's position compiled on `timeline` (an inactive one's entry is zero and not read), so the
+// effect index and CompileEffects share one compile of each.
+std::vector<RhythmTime> CompiledBegins(const std::vector<EffectCommand> &commands, const MusicalTimeline &timeline)
+{
+std::vector<RhythmTime> begins;
+begins.reserve(commands.size());
+for (const auto &command : commands)
+    begins.push_back(timeline.IsEffectActive(command) ? timeline.Compile(command.position) : RhythmTime{});
+return begins;
+}
+
 // The command of `type` in effect at `time`, or none.
 const EffectCommand *FindIndexedEffect(const auto &index, EffectCommandType type, RhythmTime time)
 {
@@ -283,22 +294,24 @@ if (auto error = TryResolveEffectInterpolations(effects_))
     return error;
 if (auto error = CheckDocument(pattern_, effects_, timeline_))
     return error;
-auto scroll = ScrollAutomation::TryCreate(timeline_.CompileEffects(effects_));
+const auto begins = CompiledBegins(effects_.commands, timeline_);
+auto scroll = ScrollAutomation::TryCreate(timeline_.CompileEffects(effects_, begins));
 if (auto *error = std::get_if<EditError>(&scroll))
     return std::move(*error);
 scroll_ = std::move(std::get<ScrollAutomation>(scroll));
-return InitializeEventTrees();
+return InitializeEventTrees(begins);
 }
 
-std::optional<EditError> ChartEditor::InitializeEventTrees()
+std::optional<EditError> ChartEditor::InitializeEventTrees(const std::span<const RhythmTime> begins)
 {
 for (auto &directive : pattern_.timing)
     timingTree_.emplace(directive.position, std::move(directive));
-for (auto &command : effects_.commands)
+for (std::size_t i = 0; i < effects_.commands.size(); ++i)
 {
+    auto &command = effects_.commands[i];
     const auto entry = effectTree_.emplace(command.position, std::move(command));
     if (timeline_.IsEffectActive(entry->second))
-        effectIndex_.insert_or_assign({entry->second.Type(), timeline_.Compile(entry->first)}, &entry->second);
+        effectIndex_.insert_or_assign({entry->second.Type(), begins[i]}, &entry->second);
 }
 for (auto &change : effects_.hitSoundChanges)
     soundChangeTree_.emplace(change.position, std::move(change));
@@ -635,16 +648,22 @@ auto &timeline = std::get<MusicalTimeline>(built);
 const auto &effects = Effects();
 if (auto error = CheckDocument(timingPattern, effects, timeline))
     return error;
-auto scroll = ScrollAutomation::TryCreate(timeline.CompileEffects(effects));
+// Effects() lists effectTree_'s commands in its order, so begins[i] belongs to the tree's i-th command.
+const auto begins = CompiledBegins(effects.commands, timeline);
+auto scroll = ScrollAutomation::TryCreate(timeline.CompileEffects(effects, begins));
 if (auto *error = std::get_if<EditError>(&scroll))
     return std::move(*error);
 decltype(timingTree_) timingTree;
 for (const auto &directive : timingPattern.timing)
     timingTree.emplace(directive.position, directive);
 decltype(effectIndex_) effectsByTime;
+std::size_t begin = 0;
 for (const auto &[position, command] : effectTree_)
+{
     if (timeline.IsEffectActive(command))
-        effectsByTime.insert_or_assign({command.Type(), timeline.Compile(position)}, &command);
+        effectsByTime.insert_or_assign({command.Type(), begins[begin]}, &command);
+    ++begin;
+}
 
 struct NoteUpdate
 {
@@ -776,17 +795,18 @@ return CheckDocument(Pattern(), effects, timeline_);
 
 std::optional<EditError> ChartEditor::SwapEffects(EffectDocument effects)
 {
-auto scroll = ScrollAutomation::TryCreate(timeline_.CompileEffects(effects));
+const auto begins = CompiledBegins(effects.commands, timeline_);
+auto scroll = ScrollAutomation::TryCreate(timeline_.CompileEffects(effects, begins));
 if (auto *error = std::get_if<EditError>(&scroll))
     return std::move(*error);
 decltype(effectTree_) commands;
 decltype(effectIndex_) index;
 decltype(soundChangeTree_) changes;
-for (auto &command : effects.commands)
+for (std::size_t i = 0; i < effects.commands.size(); ++i)
 {
-    const auto entry = commands.emplace(command.position, std::move(command));
+    const auto entry = commands.emplace(effects.commands[i].position, std::move(effects.commands[i]));
     if (timeline_.IsEffectActive(entry->second))
-        index.insert_or_assign({entry->second.Type(), timeline_.Compile(entry->first)}, &entry->second);
+        index.insert_or_assign({entry->second.Type(), begins[i]}, &entry->second);
 }
 for (auto &change : effects.hitSoundChanges)
     changes.emplace(change.position, std::move(change));
