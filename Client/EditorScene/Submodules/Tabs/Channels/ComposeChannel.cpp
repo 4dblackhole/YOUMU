@@ -116,7 +116,7 @@ double ComposeChannel::AutomationValueAt(EffectCommandType type, std::string_vie
 double ComposeChannel::AutomationValueAt(const EffectCommandType type, const std::string_view target,
                                          const double fallback, const RhythmTime at) const
 {
-    const auto track = BuildAutomationTrack(state_->Document(), type, target, target.empty());
+    const auto &track = state_->AutomationTrack(type, target, target.empty());
     return TrackValueAt(track, state_->DisplayValues(), at, fallback);
 }
 

@@ -128,6 +128,15 @@ namespace
         return value;
     }
 
+    // The track the workspace lends (built at the frame that drew it, or now) is the one a build from the document as it
+    // is now makes: the lent tracks follow every edit.
+    [[nodiscard]] bool LentAsBuilt(EditorWorkspace &workspace, const EffectCommandType type, const std::string_view target)
+    {
+        const auto &lent = workspace.AutomationTrack(type, target, target.empty());
+        const auto built = BuildAutomationTrack(workspace.Document(), type, target, target.empty());
+        return lent.commands == built.commands && lent.spans == built.spans;
+    }
+
     [[nodiscard]] std::vector<double> Speeds(const IEditorDocument &document)
     {
         std::vector<double> speeds;
@@ -188,15 +197,18 @@ void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
         Check(document.Effects().commands.size() == expected, "Delete removes the speed changes of the measures.");
         Check(AllNotes(document) == notes && Speeds(document) != speeds,
               "Deleting effects keeps the notes and changes their speeds.");
+        Check(LentAsBuilt(workspace, EffectCommandType::NoteSpeed, {}), "The lent track follows the Delete.");
         if (round == 0)
             deleted = ChartEditor::WriteEffects(document.Effects());
         step(timed[1], [&] { workspace.Undo(); });
         Check(ChartEditor::WriteEffects(document.Effects()) == effects && Speeds(document) == speeds,
               "Undo brings the effects and the notes' speeds back exactly.");
         Check(AllNotes(document) == notes, "Undo of effects keeps the notes.");
+        Check(LentAsBuilt(workspace, EffectCommandType::NoteSpeed, {}), "The lent track follows the Undo.");
         step(timed[2], [&] { workspace.Redo(); });
         Check(ChartEditor::WriteEffects(document.Effects()) == deleted && AllNotes(document) == notes,
               "Redo deletes the same rows again and keeps the notes.");
+        Check(LentAsBuilt(workspace, EffectCommandType::NoteSpeed, {}), "The lent track follows the Redo.");
         step(timed[1], [&] { workspace.Undo(); });
     }
 
@@ -218,10 +230,12 @@ void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
     Check(!workspace.DeleteSelection(), "Delete removes the BPM change.");
     screen->Frame();
     Check(document.Timing().size() == 1 && later() > before, "Without the faster BPM the later notes come later.");
+    Check(LentAsBuilt(workspace, EffectCommandType::BusVolume, "TickSound"), "The lent track's times follow the BPM.");
     workspace.Undo();
     screen->Frame();
     Check(document.Timing().size() == 2 && later() == before && Speeds(document) == speeds,
           "Undo brings the BPM change and the notes' times back.");
+    Check(LentAsBuilt(workspace, EffectCommandType::BusVolume, "TickSound"), "The lent track's times come back.");
 
     // A track's value, which the graphs read every few pixels, is the same as reading every command up to the time:
     // before the first, on each change, inside and after each Area, at every sixteenth of the chart.
@@ -229,7 +243,7 @@ void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
                                        std::pair{EffectCommandType::BusVolume, std::string_view{"HitSound"}},
                                        std::pair{EffectCommandType::BusVolume, std::string_view{"TickSound"}}})
     {
-        const auto track = BuildAutomationTrack(document, type, target, target.empty());
+        const auto &track = workspace.AutomationTrack(type, target, target.empty());
         Check(!track.commands.empty(), "The chart has changes of each track.");
         std::vector<RhythmTime> times{RhythmTime{-1}};
         for (const auto &[begin, end] : track.spans)
