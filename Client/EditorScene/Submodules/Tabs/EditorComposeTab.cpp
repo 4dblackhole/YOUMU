@@ -17,7 +17,8 @@ namespace theme = ui_colors::theme;
 namespace
 {
     // The options column beside the tool strips, under the mode's tool name and variants: the Beat row (its caption,
-    // the division, then 1/ and the field for 1/17..1/1024), the slider, Line break and the selection's range.
+    // the division, then 1/ and the field for any division 1..1024, which shows one off the slider), the slider, Line
+    // break and the selection's range.
     constexpr float Pad = layout::SidePadding, Left = layout::ToolOptionsX, Width = layout::ToolOptionsWidth;
     constexpr float BeatTop = layout::BeatTop, BeatHeight = 24;
     constexpr float BeatCaptionWidth = 36, DivisionWidth = 60, PrefixWidth = 16, FieldWidth = 48, FieldHeight = 22;
@@ -423,7 +424,7 @@ void EditorComposeTab::ShowTools()
     EditorForm &form = FormOf();
     form.SetText(tools_.beatCaption, std::wstring(Texts().beatDivider));
     form.SetText(tools_.division, L"1/" + std::to_wstring(state_->Score().division));
-    const bool custom = state_->Score().division > 16;
+    const bool custom = !EditorScoreState::OnSlider(state_->Score().division);
     form.SetText(tools_.customDivision, custom ? std::to_wstring(state_->Score().division) : L"");
     form.SetEnabled(tools_.lineBreak, state_->Score().View() == ComposeView::Score);
     form.SetText(tools_.selection, SelectionText());

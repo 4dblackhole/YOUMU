@@ -693,32 +693,88 @@ namespace
         std::cout << "Editor menu keys: Alt+E, right press, shortcut over an open menu passed." << std::endl;
     }
 
-    // A press at the division slider's end over a typed division above 16 sets 16 when released.
+    // The Beat slider covers 1/4..1/32 (EditorScoreState's slider range). At its ends it stands at 4 and 32; a division
+    // typed past it (3, 48) stays as typed, the slider stands at the nearer end and the field shows the division, and a
+    // press at that end sets the end's division when released. A drag past either end stays within 4..32.
     void TestDivisionEnd(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
                          AudioSystem &audio)
     {
+        constexpr int Low = EditorScoreState::MinimumSliderDivision, High = EditorScoreState::MaximumSliderDivision;
+        static_assert(Low == 4 && High == 32, "The slider covers 1/4..1/32.");
         state.SelectTab(EditorTab::Compose);
-        Accept(state.SetDivision(32));
+        state.ShowView(ComposeView::Realtime);
         view.Build();
         auto *slider = FindNode(canvas.Root(), "Beat division");
-        if (slider == nullptr)
-            throw std::runtime_error("The division slider is missing.");
+        auto *form = FindNode(canvas.Root(), "Compose.Form");
+        if (slider == nullptr || form == nullptr)
+            throw std::runtime_error("The division slider and the Compose form are missing.");
+        Visual2DNode *box = nullptr;
+        for (const auto &child : form->Children())
+            box = box == nullptr && child->Name() == "Field.Box" ? child.get() : box;
+        if (box == nullptr)
+            throw std::runtime_error("The Beat field is missing.");
         Check(slider->IsVisible(), "Compose shows the division slider.");
+        const auto &field = *box->Children().back()->GetComponent<TextFieldComponent>();
+        const auto value = [&] { return static_cast<int>(std::lround(ui_kit::SliderOf(*slider).Value())); };
+        const auto shows = [&](const int division) {
+            Accept(state.SetDivision(division));
+            view.Build();
+            return value();
+        };
+        Check(shows(Low) == Low && field.Text().empty(), "At 1/4 the slider stands at its left end, the field empty.");
+        Check(shows(High) == High && field.Text().empty(), "At 1/32 it stands at its right end.");
+        Check(shows(16) == 16 && field.Text().empty(), "1/16 (the default) is on the slider.");
+        Check(shows(48) == High && state.Score().division == 48 && field.Text() == L"48",
+              "A typed 1/48 stays; the slider stands at its right end and the field shows 48.");
+        Check(shows(3) == Low && state.Score().division == 3 && field.Text() == L"3",
+              "A typed 1/3 stays; the slider stands at its left end and the field shows 3.");
+
         const auto bounds = slider->BoundsInCanvas();
         const auto logical = canvas.LogicalSize();
-        const int x = static_cast<int>((bounds.x + bounds.width - 2 + logical.width * .5F) * 1.5F);
+        const auto windowX = [&](const float canvasX) { return static_cast<int>((canvasX + logical.width * .5F) * 1.5F); };
         const int y = static_cast<int>((logical.height * .5F - bounds.y - bounds.height * .5F) * 1.5F);
-        InputStateTestAccess::Click(input, x, y);
+        const int left = windowX(bounds.x + 2), right = windowX(bounds.x + bounds.width - 2);
+        const auto press = [&](const int x) {
+            InputStateTestAccess::Click(input, x, y);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+            InputStateTestAccess::Release(input, x, y);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+            InputStateTestAccess::Reset(input);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+        };
+        press(left);
+        Check(state.Score().division == Low, "A press at the left end over 1/3 sets 1/4.");
+        Accept(state.SetDivision(48));
+        view.Build();
+        press(right);
+        Check(state.Score().division == High, "A press at the right end over 1/48 sets 1/32.");
+
+        // A drag from the left end far past the right end and back past the left to the window's edge: every division
+        // it sets is on the slider, and it ends at each end.
+        bool inside = true;
+        const auto follow = [&](const int x) {
+            InputStateTestAccess::Hold(input, x, y);
+            static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
+            inside = inside && EditorScoreState::OnSlider(state.Score().division);
+        };
+        InputStateTestAccess::Click(input, left, y);
         static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
-        InputStateTestAccess::Release(input, x, y);
+        for (int x = left; x <= right + 600; x += 12)
+            follow(x);
+        Check(state.Score().division == High, "A drag past the right end stops at 1/32.");
+        for (int x = right + 600; x >= 0; x -= 12)
+            follow(x);
+        Check(state.Score().division == Low, "A drag past the left end stops at 1/4.");
+        InputStateTestAccess::Release(input, 0, y);
         static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
         InputStateTestAccess::Reset(input);
         static_cast<void>(view.Update({0, 0, 1, input, audio, {}}));
-        Check(state.Score().division == 16, "A press at the slider's end over 1/32 sets 1/16.");
-        Accept(state.SetDivision(16));  // Back to the default, sixteenth notes.
+        Check(inside, "Every division a drag sets is on the slider (1/4..1/32).");
+        Accept(state.SetDivision(16)); // Back to the default, sixteenth notes.
         state.SelectTab(EditorTab::Audio);
         view.Build();
-        std::cout << "Editor division slider: end press over a typed division passed." << std::endl;
+        std::cout << "Editor division slider: ends 1/4 and 1/32, typed 1/3 and 1/48 off it, end presses, drag passed."
+                  << std::endl;
     }
 
     // Find puts the dialog scrim over the shell and the tabs' controls: Back and the time field take no press.
