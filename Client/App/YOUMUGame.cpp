@@ -478,6 +478,12 @@ YOUMUGame::~YOUMUGame()
 
 void YOUMUGame::OnClientShuttingDown() noexcept
 {
+    // Every option change of this run reaches Option.ini here, once (OptionSettings::WriteFile), with a window move
+    // the last frames did not take yet. The engine calls this for every way out of the main loop: the window's close
+    // box, Alt+F4 and the menu's Exit. Nobody sees the screen any more, so a failure goes to the log.
+    SaveDraggedWindowPosition();
+    if (const auto error = optionSettings_.WriteFile())
+        game_log::Write("Option.ini was not saved: " + *error);
     // Music a play left playing stops before the engine shuts its audio down.
     results_.StopMusic();
     performanceBand_.Shutdown();

@@ -1059,6 +1059,50 @@ namespace
         return input;
     }
 
+    // Alt+wheel over any screen changes the volume at once and writes no file: 1,000 notches (timed, printed), then the
+    // game's one write at exit keeps the last volume (user decision: every option reaches Option.ini at exit).
+    void TestVolumeWheelWritesNothing()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        TextCatalog texts{assets};
+        const std::filesystem::path file = "build/volume-wheel-options.ini";
+        std::filesystem::remove(file);
+        OptionSettings options(file, assets);
+        Check(!options.Load() && !options.WriteFile() && options.FileWrites() == 1, "The test's Option.ini is written once.");
+        const auto writtenBefore = std::filesystem::last_write_time(file);
+        {
+            VolumeOverlay overlay(fonts, texts, options);
+            overlay.Initialize(visuals, nullptr);
+            InputState input;
+            constexpr int Notches = 1000;
+            const auto begin = std::chrono::steady_clock::now();
+            for (int notch = 0; notch < Notches; ++notch)
+            {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Key(input, VK_LMENU, true);
+                InputStateTestAccess::AddWheel(input, notch % 3 == 0 ? 1.0F : -1.0F);
+                overlay.Update(input, 0.0);
+            }
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+            std::cout << "perf: " << Notches << " Alt+wheel notches: " << spent.count() << " ms, "
+                      << options.FileWrites() - 1 << " file writes" << std::endl;
+            Check(options.FileWrites() == 1 && std::filesystem::last_write_time(file) == writtenBefore,
+                  "1,000 Alt+wheel notches write no file.");
+            Check(options.Values().volumes.master < 100 && options.HasUnwrittenChanges(),
+                  "The notches change the master volume in memory.");
+            overlay.Shutdown();
+        }
+        const auto volumes = options.Values().volumes;
+        Check(!options.WriteFile() && options.FileWrites() == 2, "The exit writes the volume once.");
+        OptionSettings reread(file, assets);
+        Check(!reread.Load() && reread.Values().volumes == volumes, "The next run reads the last volume.");
+        std::filesystem::remove(file);
+    }
+
     // The corner toasts (F12 screenshots): slide in from the right, stack newest at the bottom, rise over the
     // volume meters, pause under the pointer and take it from the screen behind, open the folder on a click, keep
     // at most MaxShown, hide for the captured frame, leave after their time and release Canvas and icons.
@@ -4735,6 +4779,7 @@ int main()
         TestSongListCommonParts(SongSelectPurpose::Editor);
         TestPerformanceBand();
         TestCornerToasts();
+        TestVolumeWheelWritesNothing();
         TestSortListThroughScreen();
         TestScanRecordVersions();
         ChartLoadWorkers workers;

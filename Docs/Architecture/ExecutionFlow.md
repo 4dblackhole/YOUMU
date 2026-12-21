@@ -29,7 +29,7 @@ flowchart TD
 
 1. `wWinMain`(`Client/App/Main.cpp`)이 이번 실행의 로그 파일(`Data/Logs`)을 열고([크래시 진단](../Features/CrashDiagnostics.md))
    EXE의 자산 팩을 `%LOCALAPPDATA%/YOUMU/BuiltInAssets/<pack hash>`에 푼다. 유효한 캐시가 있으면 다시 쓰지 않는다.
-2. `YOUMUGame`이 EXE 옆 `Option.ini`를 읽는다. 없으면 기본 설정을 저장하고, 저장된 스킨 폴더가 없으면 `Default Skin`을 쓴다
+2. `YOUMUGame`이 EXE 옆 `Option.ini`를 읽는다. 없으면 기본 설정으로 시작하고(파일은 종료 때 쓴다), 저장된 스킨 폴더가 없으면 `Default Skin`을 쓴다
    ([TextManagement](../Features/TextManagement.md)).
 3. `Run`이 창·렌더러·Raw Input·오디오를 초기화한다. 창 제목은 `Texts/GameIdentity.h`의 `GameName`이다.
 4. `RegisterScenes`가 Scene 6개를 등록하고 `SceneManager`가 최초 Scene을 `Initialize`한다.
@@ -110,7 +110,7 @@ flowchart TD
 - F7은 `YOUMUGame`이 받아 성능 띠(`Presentation/PerformanceBand`)를 켜고 끈다. 띠는 `YOUMUGame`의 Canvas(모든 Scene
   Canvas 위)에 있어 Scene 전환과 무관하다.
 - 종료는 활성 Scene부터 `Shutdown`해 Canvas observer와 voice를 놓고, 남은 전역 재생을 멈춘 뒤 엔진 장치를 역순으로 닫는다.
-  `YOUMUGame::OnClientShuttingDown`은 그 전에 엔진에서 빌린 창·렌더 속도 서비스를 놓고, 곡 선택 미리듣기는 `Shutdown`에서
+  `YOUMUGame::OnClientShuttingDown`은 그 전에 이번 실행에서 바뀐 옵션을 `Option.ini`에 한 번 쓰고(UI-01.33), 엔진에서 빌린 창·렌더 속도 서비스를 놓고, 곡 선택 미리듣기는 `Shutdown`에서
   `AudioSystem`을 놓는다. 엔진의 `Run`이 그것들을 게임 클라이언트보다 먼저 없앤다([ARC-02.7](../Design/Decisions.md#arc-02-빌린-포인터-검사)).
 - 엔진 루프에서 예외가 나면 GPU 대기를 시도한 뒤 Client를 먼저 `Shutdown`하고 오디오와 renderer를 정리한다.
 
