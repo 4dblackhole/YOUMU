@@ -88,6 +88,11 @@ class EditorTestScreen
         view_->Advance(0);
         PhantomCore::InputStateTestAccess::Reset(input_);
     }
+    // The draw the game makes after an Update: the Canvas's draw list (the renderer draws nothing).
+    void Render()
+    {
+        visuals_.Render({});
+    }
     // Seconds go by: the Canvas's controls and notices move on (Frame alone leaves them as they are).
     void Pass(const double seconds)
     {

@@ -708,6 +708,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | 메뉴, 메트로놈, 재생 | `EditorMenuTests`, `EditorMetronomeTests`, `EditorPlaybackTests` |
 | 목록 창: 빈 행, 대표 바꾸기, 닫는 방법마다 버림·적용, 거부, 새 난이도 저장 왕복, 많은 행 | `EditorListTests` |
 | 저장 띠: 시간, 다시 저장, 실패, 띠 아래 누르기, 탭 전환·나가기, 1000번 저장 | `EditorSavedBandTests` |
+| 효과가 많은 긴 차트에서 효과 행 지우기·Undo·Redo 되풀이: 노트를 그대로 두고 효과·속도를 정확히 되돌림, 편집과 그 프레임의 시간 상한. 타이밍 행 지우기·Undo | `EditorEditStressTests`, `ChartEditorTests`(TestEffectHistoryKeepsNotes) |
 | 새 난이도의 만들기 전 상태·Create·거부 시 초안 보존 | `NewDifficultyTests` |
 
 러너는 `Tests/Presentation`의 `RunEditorPresentationTests.ps1`·`RunNewDifficultyTests.ps1`이다
