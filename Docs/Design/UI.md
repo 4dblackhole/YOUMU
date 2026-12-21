@@ -170,7 +170,7 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 
 ## 플레이
 
-계약과 수치: [Presentation](../Features/Gameplay/Presentation.md#노트-스크롤과-자산). 코드는 `RhythmTestScene/Submodules`다.
+계약과 수치: [Presentation](../Features/Gameplay/Presentation.md#노트-스크롤과-자산). 코드는 `RhythmTestScene/Submodules`와 에디터 Preview와 함께 쓰는 `Presentation/Gameplay`다.
 
 - 기어는 실제 게임 에셋 배치를 유지한다. 입력 패널은 기어 바탕색 색조, 기어 테두리는 코발트다.
 - 타이밍 인디케이터: 화면 가로 중앙의 반투명 판. 타격마다 판정 색 세로 막대가 쌓였다가 사라진다. 양쪽 날개에 EARLY/LATE,

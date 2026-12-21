@@ -14,7 +14,7 @@
 #include "Submodules/GameplayPauseMenu.h"
 #include "Submodules/GameplayPresenter.h"
 #include "Submodules/GameplayOffsetNotice.h"
-#include "Submodules/PlayBackground.h"
+#include "Presentation/Gameplay/PlayBackground.h"
 #include "Submodules/GameplayScreenFade.h"
 #include "Submodules/GameplaySkipButton.h"
 #include "Submodules/LoadingStartWait.h"

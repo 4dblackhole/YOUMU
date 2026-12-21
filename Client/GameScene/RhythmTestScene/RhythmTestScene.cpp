@@ -16,7 +16,7 @@
 #include "GameFlow/Submodules/ReplayInputSource.h"
 #include "Submodules/GameplayPauseMenu.h"
 #include "Submodules/GameplayPresenter.h"
-#include "Submodules/GameplaySupport.h"
+#include "Presentation/Gameplay/GameplaySupport.h"
 #include "Texts/GameScene/RhythmTestScene/GameplayTexts.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Utf8/Utf8.h"

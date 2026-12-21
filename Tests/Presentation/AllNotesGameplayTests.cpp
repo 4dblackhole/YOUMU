@@ -2,7 +2,7 @@
 #include "App/AssetPaths.h"
 #include "Audio/GameplayAudioRouter.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPresenter.h"
-#include "GameScene/RhythmTestScene/Submodules/GameplaySupport.h"
+#include "Presentation/Gameplay/GameplaySupport.h"
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
 #include "Presentation/ModePresentation.h"
 #include "PhantomCore.h"

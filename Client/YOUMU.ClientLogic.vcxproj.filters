@@ -9,6 +9,7 @@
     <Filter Include="GameScene\MusicSelectScene" />
     <Filter Include="GameScene\MusicSelectScene\Submodules" />
     <Filter Include="Presentation" />
+    <Filter Include="Presentation\Gameplay" />
     <Filter Include="Screenshots" />
     <ClInclude Include="App\AudioVolumes.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayLaunchRequest.h"><Filter>GameFlow</Filter></ClInclude>
@@ -47,12 +48,10 @@
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Audio" />
-    <Filter Include="GameScene\RhythmTestScene" />
-    <Filter Include="GameScene\RhythmTestScene\Submodules" />
     <ClInclude Include="Audio\SampleRestartGate.h"><Filter>Audio</Filter></ClInclude>
     <ClCompile Include="Audio\SampleRestartGate.cpp"><Filter>Audio</Filter></ClCompile>
-    <ClInclude Include="GameScene\RhythmTestScene\Submodules\ScreenMarkThinning.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
-    <ClCompile Include="GameScene\RhythmTestScene\Submodules\ScreenMarkThinning.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="Presentation\Gameplay\ScreenMarkThinning.h"><Filter>Presentation\Gameplay</Filter></ClInclude>
+    <ClCompile Include="Presentation\Gameplay\ScreenMarkThinning.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>
     <ClInclude Include="Records\PlayRecordStore.h"><Filter>Records</Filter></ClInclude>
     <ClCompile Include="Records\PlayRecordStore.cpp"><Filter>Records</Filter></ClCompile>
     <ClInclude Include="Records\RecordReplayCheck.h"><Filter>Records</Filter></ClInclude>
