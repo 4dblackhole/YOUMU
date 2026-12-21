@@ -5,11 +5,11 @@
 #include "GameplayJudgementView.h"
 #include "GameplayProgressView.h"
 #include "GameplayHpView.h"
-#include "GameplayStatisticsView.h"
+#include "Presentation/Gameplay/GameplayStatisticsView.h"
 #include "PhantomCore.h"
 #include "Mode/PlayGameMode.h"
 #include "Texts/TextCatalog.h"
-#include "GameplayGearView.h"
+#include "Presentation/Gameplay/GameplayGearView.h"
 #include "Judgement/AccuracyScore.h"
 #include <functional>
 #include <array>

@@ -62,7 +62,9 @@
 
 ## 플레이·결과
 
-`Gameplay…` 화면 부품은 `Client/GameScene/RhythmTestScene/Submodules`, `Taiko…`는 `YOUMU.Modes/Taiko`에 있다.
+`Gameplay…` 화면 부품은 `Client/GameScene/RhythmTestScene/Submodules`, 그중 에디터 Preview도 쓰는 기어 그리기 부품(GameplayGearView·
+NoteView·NoteVisibility·HighlightView·InputView·StatisticsView·GameplaySupport, `NoteLooks/`, PlayBackground, ScreenMarkThinning)은
+`Client/Presentation/Gameplay`, `Taiko…`는 `YOUMU.Modes/Taiko`에 있다.
 
 | 작업 | 소유 코드 | 회귀 |
 | --- | --- | --- |

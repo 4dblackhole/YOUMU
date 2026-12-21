@@ -1,8 +1,8 @@
 #pragma once
 #include "../EditorPreviewPlay.h"
 #include "App/SkinSetSelection.h"
-#include "GameScene/RhythmTestScene/Submodules/GameplayGearView.h"
-#include "GameScene/RhythmTestScene/Submodules/PlayBackground.h"
+#include "Presentation/Gameplay/GameplayGearView.h"
+#include "Presentation/Gameplay/PlayBackground.h"
 #include "PhantomCore.h"
 #include "Presentation/UiFonts.h"
 #include "Texts/TextCatalog.h"

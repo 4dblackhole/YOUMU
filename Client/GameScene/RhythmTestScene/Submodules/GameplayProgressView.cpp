@@ -1,5 +1,5 @@
 #include "GameplayProgressView.h"
-#include "GameplaySupport.h"
+#include "Presentation/Gameplay/GameplaySupport.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "Presentation/DisplayText.h"

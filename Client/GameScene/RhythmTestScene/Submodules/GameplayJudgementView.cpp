@@ -2,7 +2,7 @@
 #include "Contract/ContractFailure.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
-#include "GameplaySupport.h"
+#include "Presentation/Gameplay/GameplaySupport.h"
 #include "Presentation/LaneKeyBeam.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"

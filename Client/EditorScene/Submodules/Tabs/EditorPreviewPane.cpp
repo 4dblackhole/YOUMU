@@ -1,7 +1,7 @@
 #include "EditorPreviewPane.h"
 #include "../EditorTime.h"
 #include "GameLog/GameLog.h"
-#include "GameScene/RhythmTestScene/Submodules/GameplaySupport.h"
+#include "Presentation/Gameplay/GameplaySupport.h"
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
