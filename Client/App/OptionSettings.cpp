@@ -806,8 +806,11 @@ std::optional<std::string> OptionSettings::Load()
         return unusable(FileSystemProblem(unknown, path_));
     if (!exists)
     {
-        if (auto failed = Save(candidate))
-            return unusable(std::move(*failed));
+        // The defaults are written at exit.
+        values_ = std::move(candidate);
+        loadWarning_.reset();
+        unwritten_ = true;
+        ++revision_;
         return std::nullopt;
     }
     std::ifstream file(path_, std::ios::binary);
@@ -862,13 +865,14 @@ std::optional<std::string> OptionSettings::Load()
         return unusable(std::move(*problem));
     values_ = std::move(candidate);
     loadWarning_ = JoinProblems(problems);
+    unwritten_ = false;
     ++revision_;
     if (loadWarning_)
         KeepUnreadFile();
     return loadWarning_;
 }
 
-// The next save rewrites Option.ini from the values in use, so a file with values that could not be used is copied
+// The next write rewrites Option.ini from the values in use, so a file with values that could not be used is copied
 // to Option.ini.bad first: the user can still see or restore what was there. A failed copy only costs that copy.
 void OptionSettings::KeepUnreadFile() const noexcept
 {
@@ -881,19 +885,29 @@ void OptionSettings::KeepUnreadFile() const noexcept
 
 std::optional<std::string> OptionSettings::Save(const OptionValues &values)
 {
+    if (auto problem = Validate(values))
+        return problem;
+    values_ = values;
+    loadWarning_.reset();
+    unwritten_ = true;
+    ++revision_;
+    return std::nullopt;
+}
+
+std::optional<std::string> OptionSettings::WriteFile()
+{
+    if (!unwritten_)
+        return std::nullopt;
     auto temporary = path_;
     temporary += L".tmp";
-    // The values in use stay; a half-written temporary file goes.
+    // The values stay unwritten; a half-written temporary file goes.
     const auto failed = [&temporary](std::string message) -> std::optional<std::string> {
         std::error_code ignored;
         std::filesystem::remove(temporary, ignored);
         return message;
     };
-    if (auto problem = Validate(values))
-        return failed(std::move(*problem));
-    // Validate has checked that every name and text below can be written.
-    // Allocate the publication candidate before replacing the persisted file.
-    OptionValues candidate = values;
+    // Save and Load took only values Validate passed, so every name and text below can be written.
+    const OptionValues &values = values_;
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     file << "[General]\r\nLanguage=" << LanguageCode(values.language)
          << "\r\nSkinSet=" << utf8::ToUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
@@ -935,8 +949,7 @@ std::optional<std::string> OptionSettings::Save(const OptionValues &values)
     if (!file || !FlushToDisk(temporary) ||
         !MoveFileExW(temporary.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         return failed("Unable to save Option.ini beside the executable.");
-    values_ = std::move(candidate);
-    loadWarning_.reset();
-    ++revision_;
+    unwritten_ = false;
+    ++fileWrites_;
     return std::nullopt;
 }
