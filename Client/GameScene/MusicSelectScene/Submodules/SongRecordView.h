@@ -70,20 +70,14 @@ private:
     void Layout();
     // A filter that limits the records shows the query button inverted: cobalt fill, white icon.
     void RefreshQueryButton();
-    // A page row with the judgement counts the worker read from its detail.
-    struct LoadedRecord
-    {
-        PlayRecord record;
-        std::vector<JudgementCount> judgements;
-    };
     // One worker run: a pending delete first, then the page read again.
     struct Page
     {
-        std::vector<LoadedRecord> rows;
+        std::vector<PlayRecord> rows;
         std::optional<std::string> deleteError;
         std::optional<std::string> loadError; // Why the page could not be read; then it has no rows.
     };
-    void Show(const std::vector<LoadedRecord>& records);
+    void Show(const std::vector<PlayRecord>& records);
     // Takes the definitions and icons of the records' mode's options (Taiko: max strokes) when the selected mode
     // changes, and drops filters on options that mode does not declare.
     void UseModeOptions(const std::string &mode);
