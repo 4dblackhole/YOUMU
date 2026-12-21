@@ -318,9 +318,9 @@ void TestEditorEditStress(const EngineServices &services, TextCatalog &texts)
     std::vector<double> previews;
     for (int build = 0; build < PreviewBuilds; ++build)
     {
-        const auto from = Clock::now();
+        const auto began = Clock::now();
         const auto markers = workspace.Mode().AudioMarkers(document);
-        previews.push_back(Milliseconds(from));
+        previews.push_back(Milliseconds(began));
         Check(!markers.error && markers.markers.size() == notes.size(), "Every note has its play sound.");
     }
 
