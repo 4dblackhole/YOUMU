@@ -12,8 +12,19 @@
 #include "Modes/IEditorMode.h"
 #include "Model/Submodules/NotationText.h"
 #include <algorithm>
+#include <filesystem>
 #include <optional>
 #include <utility>
+
+// The chart's files on disk the screens show: its BG picture (with when it was written, so a picture replaced under
+// the same name is read again) and the song's YMM. backgroundName is the chart's BG name they were looked up for.
+struct EditorChartFiles
+{
+    std::filesystem::path backgroundName;
+    std::optional<std::filesystem::path> background;
+    std::optional<std::filesystem::file_time_type> backgroundWritten;
+    std::optional<std::filesystem::path> musicMetadata;
+};
 
 class EditorWorkspace final : public IEditorContext
 {
@@ -92,8 +103,19 @@ class EditorWorkspace final : public IEditorContext
     {
         return creating_;
     }
-    // The song's YMM; empty without a song folder or a single YMM in it.
+    // The song's YMM, looked for on disk now; empty without a song folder or a single YMM in it. The screens read
+    // ChartFiles instead.
     [[nodiscard]] std::optional<std::filesystem::path> MusicMetadataPath() const;
+    // The chart's files on disk (EditorChartFiles), kept between looks: they are looked for when first asked after the
+    // editor opened, after it wrote its files (Save, Create), after Reload, and after the chart's BG name changed. A
+    // frame that draws never looks on disk.
+    [[nodiscard]] const EditorChartFiles &ChartFiles();
+    // How many times ChartFiles looked on disk.
+    [[nodiscard]] std::size_t ChartFileLooks() const noexcept { return chartFiles_.Made(); }
+    // Reads the chart's files again (YMP, YME and the song's YMM) and looks for its BG and YMM again. The edits and
+    // their Undo history go: the caller asks first when there are unsaved ones. A file that cannot be read leaves the
+    // document as it was and returns why. A new difficulty has no files yet; only its BG and YMM are looked for.
+    [[nodiscard]] std::optional<EditorMessage> Reload();
     // The song's name and artist as the top bar shows them: from the YMM being edited (so an edit shows at once) in
     // the notation the options chose, or the song select's text when the chart has no YMM.
     [[nodiscard]] std::wstring SongTitle() const;
@@ -435,6 +457,11 @@ class EditorWorkspace final : public IEditorContext
     ListSelection timingRows_, effectRows_;
     std::optional<Clipboard> clipboard_;
     void DocumentChanged();
+    // Holds a document opened from the files (Create's, Reload's): every cache keyed by the document starts again (a
+    // new generation), the display memory of the old one goes, its audio and its files are looked at again.
+    void HoldDocument(std::unique_ptr<IEditorDocument> document);
+    // The chart's BG and the song's YMM as they are on disk now.
+    [[nodiscard]] EditorChartFiles LookForChartFiles() const;
     EditorTab tab_{EditorTab::Compose};
     std::optional<EditorPanel> panel_;
     EditorPanel row_{EditorPanel::Timing};
@@ -472,6 +499,8 @@ class EditorWorkspace final : public IEditorContext
     std::uint64_t audioSourceRevision_{};
     TextNotation notation_{TextNotation::First};
     bool creating_{};
+    // The chart's files as last looked for (see ChartFiles); stale until the first look.
+    PhantomCore::LazyValue<EditorChartFiles> chartFiles_;
 
   public:
     // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.

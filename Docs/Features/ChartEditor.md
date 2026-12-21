@@ -317,6 +317,9 @@ Metadata 탭:
 - JudgeLevel(Accuracy Difficulty)과 HP는 1.00~100.00, JudgeLevel은 0.01 단위.
 - YMM은 편집 중인 [곡 폴더](Assets.md#곡-폴더-배치)의 것이고 BG는 그 곡 폴더의 `BG` 기준이다. 진입할 때 복사한 Songs 루트를
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.
+- BG 파일과 YMM은 디스크에서 Workspace가 찾아 보관한다(`EditorWorkspace::ChartFiles`). 찾는 때는 진입 뒤 처음 쓸 때, 에디터가
+  파일을 쓴 뒤(Save·Create), 다시 읽기(Ctrl+L) 뒤, 문서의 BG 이름이 바뀐 뒤뿐이다. 그리는 프레임은 디스크를 보지 않으므로
+  에디터 밖에서 넣거나 지운 BG는 Ctrl+L 뒤에 보인다. 같은 이름으로 다시 쓴 BG는 수정 시각이 바뀌면 다시 읽는다.
 - BG 미리보기와 Preview의 BG는 플레이 화면과 같은 규칙이다(`Presentation/BackgroundLayout`): 화면을 덮는 크기(cover)로
   맞춘 뒤 offset만큼 옮기고, 비는 쪽은 검정이다. BG 미리보기는 16:9 상자를 1280×720 화면으로 보고 offset을 상자 배율로 줄이며
   상자 밖은 잘라 그린다(`CoveredThumbnail`, `CropChartBackground`). 밝기는 Preview만 적용한다. BG가 없으면 상자에 `NO IMAGE`다.
@@ -418,6 +421,14 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
   Undo 뒤의 새 편집은 Redo 분기를 버리고, 저장 시점으로 돌아오면 Dirty가 풀린다.
 - 첫 저장이 자동으로 정한 YME 참조도 기록에 넣으므로 메타데이터 Undo/Redo로 사라지지 않는다.
 
+다시 읽기(File → Reload, Ctrl+L):
+
+- 지금 연 패턴의 YMP·YME와 곡의 YMM을 디스크에서 다시 읽고, BG 파일과 YMM을 다시 찾는다. 다시 읽은 문서는 새 문서다:
+  Undo 기록과 선택이 비고, 문서에 묶인 캐시(효과 트랙, 표시 값, 미리듣기)가 새로 만들어진다.
+- 저장하지 않은 편집이 있으면 경고로 묻는다(Discard = 버리고 다시 읽기, Cancel·Esc = 그대로). 없으면 바로 읽는다.
+- 읽지 못하면(파싱 오류, 파일 없음·잠김) 편집 중인 문서를 그대로 두고 이유를 상태 줄에 보인다.
+- 새 난이도(Create 전)는 읽을 파일이 없어 BG와 YMM만 다시 찾는다.
+
 저장(File → Save, 아래 줄 Save, Ctrl+S는 같은 Workspace 명령):
 
 - YMP와 `Effect file`이 가리키는 YME를 쓴다. `Effect file`이 비어 있으면 같은 이름의 YME를 만들고 YMP에 참조를 적는다.
@@ -442,6 +453,7 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 | Ctrl+Z / Ctrl+Y, Ctrl+Shift+Z | Undo / Redo |
 | Ctrl+C / Ctrl+V / Ctrl+Shift+V | 복사 / 붙여넣기 / 공백 포함 붙여넣기 |
 | Ctrl+F | 찾기·바꾸기 |
+| Ctrl+L | 파일 다시 읽기(위) |
 | Delete | 선택 삭제 |
 | Q / W | 선택 쪽 / 노트 쪽. 그 쪽에서 마지막에 쓴 도구로 돌아간다(진입 시 Select). 미완성 롱노트 배치를 취소한다 |
 | 1–5 | 지금 쪽의 도구. 고른 도구의 키를 다시 누르면 변형이 돈다 |
@@ -455,7 +467,7 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 
 메뉴:
 
-- File: Save, 현재 YMM·YMP·YME 각각의 폴더 열기. Edit: Undo·Redo·Copy·Paste·공백 포함 붙여넣기·Find / Replace.
+- File: Save, Reload, 현재 YMM·YMP·YME 각각의 폴더 열기. Edit: Undo·Redo·Copy·Paste·공백 포함 붙여넣기·Find / Replace.
   View: Reset layout(경계 H 360, 기본 행 순서).
 - 에디터 Canvas의 엔진 팝업 메뉴다(Windows 네이티브 메뉴가 아님). 항목 오른쪽 끝에 단축키를 보인다.
 - 메뉴가 열린 동안 뒤쪽 입력(키·누르기·휠)을 막는다. 바깥 누르기(왼쪽·오른쪽)나 Esc는 메뉴만 닫는다.
@@ -722,6 +734,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | 효과가 많은 긴 차트에서 효과 행 지우기·Undo·Redo 되풀이: 노트를 그대로 두고 효과·속도를 정확히 되돌림, 빌린 효과 트랙이 편집을 따름, 편집과 그 프레임·재생 프레임(히트사운드 행 포함)의 시간 상한. 타이밍 행 지우기·Undo. 범위 끌기를 같은 눈금에 둔 프레임은 선택을 다시 만들지 않음. 히트사운드 변경 2080개의 미리듣기 cue | `EditorEditStressTests`, `ChartEditorTests`(TestEffectHistoryKeepsNotes) |
 | 히트사운드 그래프: 시간 범위 안의 변경만, 이동·편집 뒤 따라감. 미리듣기 cue의 시간별 히트사운드(같은 시각은 뒤의 것), 편집 뒤 따라감. 찾기 창 가장자리를 같은 칸에 둘 때 다시 찾지 않음 | `EditorModeTests`(TestHitSoundGraph, TestPreviewMatchesPlay, TestFindReplacePatterns) |
 | 효과 트랙: 편집마다 한 번 만들어 같은 트랙을 빌려줌, 다른 대상, 편집·Undo 뒤 다시 만듦 | `EditorModeTests`(TestAutomationTrackCache) |
+| 파일 찾기·다시 읽기: 진입 1번, 재생 300프레임 0번, Ctrl+L마다 1번. 밖에서 넣은·다시 쓴·지운 BG, 밖에서 고친 YMP·YME, Undo 없음, 효과 트랙·표시 값이 새 문서를 따름, 저장 안 한 편집이 있으면 경고(Esc 유지·Discard 읽기), 읽지 못하면 문서 유지 | `EditorReloadTests`, `EditorMenuTests`, `EditorAudioViewTests`(단축키) |
 | 새 난이도의 만들기 전 상태·Create·거부 시 초안 보존 | `NewDifficultyTests` |
 
 러너는 `Tests/Presentation`의 `RunEditorPresentationTests.ps1`·`RunNewDifficultyTests.ps1`이다

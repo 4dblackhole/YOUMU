@@ -54,6 +54,8 @@ class IconRenderer final : public PhantomCore::Visual2DRenderSystem
                          const PhantomCore::RenderContext &) override
     {
     }
+    // How many image files were read (an image no lease held any more is read again when leased).
+    [[nodiscard]] std::uint64_t Loaded() const noexcept { return loaded_; }
 
   private:
     std::uint64_t loaded_{};
@@ -221,6 +223,8 @@ class EditorTestScreen
     {
         return *state_;
     }
+    // How many image files the screen's renderer read.
+    [[nodiscard]] std::uint64_t ImageLoads() const noexcept { return renderer_.Loaded(); }
     [[nodiscard]] bool Left() const noexcept
     {
         return left_;

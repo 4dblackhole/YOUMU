@@ -9,6 +9,7 @@
 #include "Editing/ChartEditor.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "EditorEditStressTests.h"
+#include "EditorReloadTests.h"
 #include "EditorFoundationTests.h"
 #include "EditorListTests.h"
 #include "EditorMenuTests.h"
@@ -2746,13 +2747,16 @@ static void TestEditorShortcutsWhileTyping()
     InputStateTestAccess::Chord(input, VK_LCONTROL, 'V');
     if (EditorShortcut(input, false) != EditorMenuAction::Paste || EditorShortcut(input, true))
         throw std::runtime_error("Ctrl+V pastes into the chart only while no field has the keys.");
+    InputStateTestAccess::Chord(input, VK_LCONTROL, 'L');
+    if (EditorShortcut(input, false) != EditorMenuAction::Reload || EditorShortcut(input, true))
+        throw std::runtime_error("Ctrl+L reloads the chart only while no field has the keys.");
     InputStateTestAccess::Chord(input, VK_LCONTROL, 'S');
     if (EditorShortcut(input, true) != EditorMenuAction::Save)
         throw std::runtime_error("Ctrl+S saves even while a field has the keys.");
     InputStateTestAccess::Key(input, 'Z');
     if (EditorShortcut(input, false))
         throw std::runtime_error("A key without Ctrl is no shortcut.");
-    std::cout << "Editor shortcuts: Ctrl+C/V/Z wait for a field, Ctrl+S does not." << std::endl;
+    std::cout << "Editor shortcuts: Ctrl+C/V/Z/L wait for a field, Ctrl+S does not." << std::endl;
 }
 
 int main(int argc, char** argv)
@@ -3619,6 +3623,7 @@ int main(int argc, char** argv)
         TestEditorList({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestEditorSavedBand({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestEditorEditStress({meshes, textRendering, renderer, audio, windowSize}, texts);
+        TestEditorReload({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestSavePublishesEffectPath();
         std::cout << "Editor audio view tests passed.\n";
         return 0;
