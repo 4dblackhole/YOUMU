@@ -1,4 +1,4 @@
-#include "GameScene/RhythmTestScene/Submodules/ScreenMarkThinning.h"
+#include "Presentation/Gameplay/ScreenMarkThinning.h"
 #include "TestSupport.h"
 
 #include <cmath>

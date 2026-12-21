@@ -50,8 +50,8 @@
   <ItemGroup>
     <ClInclude Include="Audio\SampleRestartGate.h" />
     <ClCompile Include="Audio\SampleRestartGate.cpp" />
-    <ClInclude Include="GameScene\RhythmTestScene\Submodules\ScreenMarkThinning.h" />
-    <ClCompile Include="GameScene\RhythmTestScene\Submodules\ScreenMarkThinning.cpp" />
+    <ClInclude Include="Presentation\Gameplay\ScreenMarkThinning.h" />
+    <ClCompile Include="Presentation\Gameplay\ScreenMarkThinning.cpp" />
     <ClInclude Include="Records\PlayRecordStore.h" />
     <ClCompile Include="Records\PlayRecordStore.cpp" />
     <ClInclude Include="Records\RecordReplayCheck.h" />
