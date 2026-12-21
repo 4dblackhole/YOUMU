@@ -1,5 +1,6 @@
 #include "GameplayNoteVisibility.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -34,6 +35,14 @@ void GameplayNoteVisibility::Rebuild(const PlaySession &session, float pixelsPer
     notes.reserve(models_.size());
     firstDistance_ = std::numeric_limits<long double>::infinity();
     const long double scale = session.Timeline().BaseBpm() / 240'000'000.0L * pixelsPerWholeNote;
+    // A note comes into view when Overall speed is at its smallest at the latest; the play starts with the Overall
+    // speed of its first object.
+    const long double reach = scale * session.MinimumOverallSpeed();
+    const auto &measures = session.MeasureLines();
+    auto first = measures.empty() ? RhythmTime::max() : measures.front().timing;
+    for (const auto &entry : models_)
+        first = std::min(first, entry.second->Timing());
+    const long double opening = scale * session.OverallSpeedAt(first);
     for (const auto &[id, model] : models_)
     {
         const auto *info = session.FindNotePresentation(id);
@@ -42,18 +51,18 @@ void GameplayNoteVisibility::Rebuild(const PlaySession &session, float pixelsPer
         const auto endTime =
             info && info->endTime ? std::max(*info->endTime, model->ExpireTime()) : model->ExpireTime();
         const auto end = session.ScrollDistance(endTime, {});
-        const auto margin = travelDistance / (scale * speed);
+        const auto margin = travelDistance / (reach * speed);
         notes.push_back({start - margin, end + margin, id});
-        firstDistance_ = std::min(firstDistance_, start - margin);
+        firstDistance_ = std::min(firstDistance_, start - travelDistance / (opening * speed));
     }
-    const auto &measures = session.MeasureLines();
     lines.reserve(measures.size());
     for (std::size_t i = 0; i < measures.size(); ++i)
     {
         const auto distance = session.ScrollDistance(measures[i].timing, {});
-        const auto margin = travelDistance / (scale * measures[i].scrollMultiplier);
+        const auto speed = measures[i].scrollMultiplier;
+        const auto margin = travelDistance / (reach * speed);
         lines.push_back({distance - margin, distance + margin, i});
-        firstDistance_ = std::min(firstDistance_, distance - margin);
+        firstDistance_ = std::min(firstDistance_, distance - travelDistance / (opening * speed));
     }
     notes_.Assign(std::move(notes));
     measures_.Assign(std::move(lines));

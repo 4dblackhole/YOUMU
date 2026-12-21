@@ -92,7 +92,7 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
 
 변환기는 BPM 15 미만인 구간의 BPM 변경을 적지 않고 앞 BPM을 유지하며, 노트 속도와 마디선을 원본에 맞춘다
 (기준은 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#bpm-15-미만-구간)).
-Taiko는 노트마다 고정되는 속도(`#ScrollSpeed Separate`)를 쓴다. 건반 모드(미구현)는 레인 전체 속도(`Whole`)를 쓸 예정이다.
+Taiko는 노트마다 고정되는 속도(`#NoteSpeed`)를 쓴다. 건반 모드(미구현)는 레인 전체 속도(`#ScrollSpeed`)를 쓸 예정이다.
 
 - JSON `slowTempoPoints`가 그런 빨간 포인트의 수다(없으면 0). `OsuImportValidation`이 `ConvertedOsuChart`에 담는다.
 - 그런 난이도를 배치하면 가져오기가 끝난 뒤 공용 알림(`Chart may differ`, Warning)을 띄우고 상세 상자에 난이도와 구간 수를

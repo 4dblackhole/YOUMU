@@ -1,13 +1,13 @@
 #pragma once
 #include "BundleChannel.h"
 
-// Speed: Scroll (YME Whole) and Note (YME Separate) as lines of their own, each a curve around 1x, and Overall, kept for
-// the overall speed to come.
+// Speed: Scroll (#ScrollSpeed), Note (#NoteSpeed) and Overall (#OverallSpeed) as lines of their own, each a curve
+// around 1x.
 class ScrollSpeedChannel final : public BundleChannel
 {
   public:
     ScrollSpeedChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts) noexcept;
-    // Each line's speed at the cursor; — for Overall.
+    // Each line's speed at the cursor.
     [[nodiscard]] std::wstring HeadValue(MusicalPosition cursor, std::size_t line) const override;
 
   protected:

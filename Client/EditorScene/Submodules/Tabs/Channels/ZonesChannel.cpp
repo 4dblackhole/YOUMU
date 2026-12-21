@@ -40,7 +40,7 @@ void ZonesChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
     BundleChannel::ShowHead(heads, cursor);
     for (std::size_t i = 0; i < ZoneLines.size(); ++i)
     {
-        const auto type = *ZoneLines[i].type;
+        const auto type = ZoneLines[i].type;
         const bool bars = type == EffectCommandType::MeasureLineVisible;
         heads.SetVisible(squares_[i], AutomationValueAt(type, {}, bars ? 1 : 0) >= .5);
     }
@@ -52,7 +52,7 @@ void ZonesChannel::DrawLine(const ComposeGraph &band, const std::size_t index)
     constexpr float Step = 3, ChipHeight = 18;
     const float left = band.Left(), right = band.Right();
     const float top = band.area.y, height = band.area.height, middle = top + height * .5F;
-    const auto type = *ZoneLines[index].type;
+    const auto type = ZoneLines[index].type;
     const Color color = view_.Theme().Compose().zoneColors[index];
     const bool bars = type == EffectCommandType::MeasureLineVisible;
     const auto track = BuildAutomationTrack(state_->Document(), type, {}, true);

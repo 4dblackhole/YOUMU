@@ -10,7 +10,6 @@ namespace
 {
     // A line's name at the graph's right end, the target's bar at its left end and the rule between lines.
     constexpr float NameWidth = 100, NameInset = 14, NameSize = 12, NameHeight = 16, TargetBar = 4, Rule = 1;
-    constexpr float PaleName = .5F;
     // The head: the caption's width before the lines' names.
     constexpr float HeadCaption = 48;
 } // namespace
@@ -18,7 +17,7 @@ namespace
 BundleChannel::BundleChannel(EditorView &view, EditorWorkspace &state, TextCatalog &texts,
                              const editor_layout::Channel channel, const std::string_view captionKey,
                              const std::span<const Line> lines) noexcept
-    : EffectChannel(view, state, texts, channel, captionKey), lines_(lines), target_(*lines.front().type)
+    : EffectChannel(view, state, texts, channel, captionKey), lines_(lines), target_(lines.front().type)
 {
 }
 
@@ -30,8 +29,7 @@ void BundleChannel::DeclareHead(EditorForm &heads, const Rect row)
     for (std::size_t index = 0; index < lines_.size(); ++index)
     {
         const Rect line = HeadLine(row, index);
-        names_[index] = heads.Label({nameX, line.y, row.x + row.width - nameX, line.height}, L"",
-                                    lines_[index].type ? looks.headLine : looks.headLineOff);
+        names_[index] = heads.Label({nameX, line.y, row.x + row.width - nameX, line.height}, L"", looks.headLine);
     }
 }
 
@@ -56,9 +54,9 @@ void BundleChannel::PressHeadLine(const EditorActionContext &context, const std:
 void BundleChannel::MakeTarget(const EditorActionContext &context, const std::size_t index)
 {
     const auto type = lines_[index].type;
-    if (!type || *type == target_)
+    if (type == target_)
         return;
-    target_ = *type;
+    target_ = type;
     context.state.RequestRebuild();
 }
 
@@ -72,20 +70,15 @@ void BundleChannel::DrawGraph(const ComposeGraph &graph)
         const Line &line = lines_[index];
         const Rect band{area.x, area.y + height * static_cast<float>(index), area.width, height};
         const bool target = line.type == target_;
-        if (!line.type)
-            Box(band, looks.bundleOff);
         if (target)
             Box(band, looks.bundleTarget);
         if (index != 0)
             Box({band.x, band.y, band.width, Rule}, ui_colors::Faded(theme::Brand, .16F));
         // The name first, under the line's curve and chips; the value is in the head.
-        Color name = theme::Ink;
-        name.alpha *= line.type ? 1.0F : PaleName;
         Label({band.x + band.width - NameInset - NameWidth, band.y + 1, NameWidth, std::min(NameHeight, height - 2)},
-              std::wstring(texts_->Get(line.nameKey)), {NameSize, name, TextAlignment::Trailing, 800});
+              std::wstring(texts_->Get(line.nameKey)), {NameSize, theme::Ink, TextAlignment::Trailing, 800});
         // Under the line's points and chips, which select their changes.
-        if (line.type)
-            Control(band, [this, graph, index](const EditorActionContext &context) { PressLine(context, graph, index); });
+        Control(band, [this, graph, index](const EditorActionContext &context) { PressLine(context, graph, index); });
         DrawLine({graph.axis, band}, index);
         if (target)
             Box({band.x, band.y, TargetBar, band.height}, theme::Sun);
@@ -94,7 +87,7 @@ void BundleChannel::DrawGraph(const ComposeGraph &graph)
 
 void BundleChannel::PressLine(const EditorActionContext &context, const ComposeGraph &graph, const std::size_t index)
 {
-    if (*lines_[index].type != target_)
+    if (lines_[index].type != target_)
         return MakeTarget(context, index);
     const auto &pointer = context.view.LastPointer();
     if (!pointer)
