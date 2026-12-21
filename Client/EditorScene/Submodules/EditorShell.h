@@ -53,7 +53,7 @@ class EditorShell final
     // The frame's width and scale (editor_layout::Frame).
     void Resize(float frameWidth, float scale);
     // Shows the workspace: each part only when its numbers moved, every part when the theme changed (a skin change).
-    void Refresh(const EditorWorkspace &state);
+    void Refresh(EditorWorkspace &state);
     // How many times a part changed its nodes (a test sees that unrelated changes leave it alone).
     [[nodiscard]] std::size_t Redraws(const Part part) const noexcept { return watches_.Redraws(part); }
 

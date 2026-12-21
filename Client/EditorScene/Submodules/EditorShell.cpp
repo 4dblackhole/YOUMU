@@ -105,7 +105,7 @@ void EditorShell::PlaceFooter()
     watches_.Forget();
 }
 
-void EditorShell::Refresh(const EditorWorkspace &state)
+void EditorShell::Refresh(EditorWorkspace &state)
 {
     if (footerNode_ == nullptr)
         return;

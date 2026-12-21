@@ -1,5 +1,6 @@
 #pragma once
 #include "Editing/EditorDisplayValues.h"
+#include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "Editing/IEditorDocument.h"
 #include "EditorScene/Submodules/EditorMessage.h"
 #include "Presentation/EditableList.h"
@@ -105,6 +106,10 @@ class IEditorContext
     // document's Revision. Where a view draws, the canvas lends the same one (IEditorModeDrawing::DisplayValues).
     [[nodiscard]] virtual EditorDisplayValues &DisplayValues() noexcept = 0;
     [[nodiscard]] virtual EditorDocumentKey DocumentKey() const noexcept = 0;
+    // The document's automation track of `type` and `target` (of every target when anyTarget), kept until the document
+    // changes and built again when next asked for (ComposeAutomationTracks). Hold it only while the document is unchanged.
+    [[nodiscard]] virtual const ComposeAutomationTrack &AutomationTrack(EffectCommandType type, std::string_view target,
+                                                                        bool anyTarget) = 0;
     virtual const EditorScoreState &Score() const noexcept = 0;
     [[nodiscard]] virtual std::optional<EditorMessage> SetFirstMeasure(std::int64_t) = 0;
     virtual double TimeMilliseconds() const noexcept = 0;

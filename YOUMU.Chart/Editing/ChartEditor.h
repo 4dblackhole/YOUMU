@@ -141,7 +141,8 @@ class ChartEditor final : public IEditorDocument
     void PublishReplacement(ChartEditor &&);
     HistoryList undo_, redo_;
     std::uint64_t historyState_{}, savedHistoryState_{}, nextHistoryState_{1};
-    [[nodiscard]] std::optional<EditError> InitializeEventTrees();
+    // begins: each effect command's compiled position (CompileEffects' begins).
+    [[nodiscard]] std::optional<EditError> InitializeEventTrees(std::span<const RhythmTime> begins);
     [[nodiscard]] std::variant<CompiledPatternNote, EditError> CompileNote(PatternNote) const;
     void InvalidateNoteSnapshots() noexcept;
     void EraseNote(std::size_t) noexcept;

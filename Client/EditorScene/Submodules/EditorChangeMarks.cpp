@@ -1,5 +1,4 @@
 #include "EditorChangeMarks.h"
-#include "ComposeAutomationTrack.h"
 #include "Presentation/UiColors.h"
 #include <algorithm>
 #include <array>
@@ -74,9 +73,8 @@ std::vector<EditorChangeMark> ChangeMarks(const IEditorDocument &document, const
     return marks;
 }
 
-std::vector<std::pair<RhythmTime, RhythmTime>> HighlightSpans(const IEditorDocument &document, const RhythmTime end)
+std::vector<std::pair<RhythmTime, RhythmTime>> HighlightSpans(const ComposeAutomationTrack &track, const RhythmTime end)
 {
-    const auto track = BuildAutomationTrack(document, EffectCommandType::Highlight, {}, true);
     std::vector<std::pair<RhythmTime, RhythmTime>> spans;
     std::optional<RhythmTime> on;
     for (std::size_t i = 0; i < track.commands.size(); ++i)

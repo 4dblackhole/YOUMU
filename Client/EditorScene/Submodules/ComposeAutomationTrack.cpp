@@ -25,20 +25,18 @@ ComposeAutomationTrack BuildAutomationTrack(const IEditorDocument &document, Eff
 
 double TrackValueAt(const ComposeAutomationTrack &track, EditorDisplayValues &values, RhythmTime time, double fallback)
 {
-    double value = fallback;
-    for (std::size_t i = 0; i < track.commands.size(); ++i)
+    // The spans begin in order: the value is the last command's that began by `time`, found by binary search (a graph
+    // reads the track at every few pixels).
+    const auto next = std::ranges::upper_bound(track.spans, time, {}, &std::pair<RhythmTime, RhythmTime>::first);
+    if (next == track.spans.begin())
+        return fallback;
+    const std::size_t i = static_cast<std::size_t>(next - track.spans.begin()) - 1;
+    const auto [begin, end] = track.spans[i];
+    const auto &command = *track.commands[i];
+    if (command.endPosition && time < end && end > begin)
     {
-        const auto [begin, end] = track.spans[i];
-        if (time < begin)
-            break;
-        const auto &command = *track.commands[i];
-        if (command.endPosition && time < end && end > begin)
-        {
-            const double progress = static_cast<double>((time - begin).count()) / static_cast<double>((end - begin).count());
-            value = values.CurveValueAt(track.document, command, std::clamp(progress, 0.0, 1.0));
-        }
-        else
-            value = command.endPosition ? command.endValue : command.beginValue;
+        const double progress = static_cast<double>((time - begin).count()) / static_cast<double>((end - begin).count());
+        return values.CurveValueAt(track.document, command, std::clamp(progress, 0.0, 1.0));
     }
-    return value;
+    return command.endPosition ? command.endValue : command.beginValue;
 }
