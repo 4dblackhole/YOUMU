@@ -237,6 +237,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestSongsFolderStamp", TestSongsFolderStamp},
         {"TestChartSaveFailureRecovery", TestChartSaveFailureRecovery},
         {"TestChartSavePathCollisions", TestChartSavePathCollisions},
+        {"TestChartSongEdits", TestChartSongEdits},
         {"TestChartParserBoundaries", TestChartParserBoundaries},
         {"TestChartPartialEdits", TestChartPartialEdits},
         {"TestEditorAudioAnalysis", TestEditorAudioAnalysis},

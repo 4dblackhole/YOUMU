@@ -11,6 +11,7 @@ EditorScene::EditorScene(ScreenVisual2DManager &visuals,
       view_(visuals, workspace_, texts, skin, theme, workers), options_(options),
       appliedVolumes_(workspace_.StartVolumes()), layout_(options, texts)
 {
+    workspace_.SetNotation(options.Values().notation);
     layout_.Open(workspace_, view_);
 }
 EditorScene::~EditorScene() = default;
@@ -42,6 +43,7 @@ void EditorScene::SyncOptions()
         workspace_.SetVolumes(appliedVolumes_);
     }
     view_.SetPlayLook({values.backgroundBrightness, values.keyBeamOpacity});
+    workspace_.SetNotation(values.notation);
     layout_.Save(workspace_, view_);
 }
 void EditorScene::OnResize(std::uint32_t, std::uint32_t)

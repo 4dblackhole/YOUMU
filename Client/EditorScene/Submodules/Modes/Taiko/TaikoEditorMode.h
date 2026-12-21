@@ -124,19 +124,27 @@ class TaikoEditorMode final : public IEditorMode
         PhantomCore::Rect body;
         std::size_t hitSounds{};
         std::uint64_t texts{};
+        bool song{}; // The chart has its song's YMM, so the Song column has fields.
         [[nodiscard]] friend bool operator==(const MetadataShape &left, const MetadataShape &right) noexcept
         {
             const bool place = left.body.x == right.body.x && left.body.y == right.body.y;
             const bool size = left.body.width == right.body.width && left.body.height == right.body.height;
             const bool layout = place && size;
-            return layout && left.hitSounds == right.hitSounds && left.texts == right.texts;
+            const bool content = left.hitSounds == right.hitSounds && left.song == right.song;
+            return layout && content && left.texts == right.texts;
         }
+    };
+    // The Song column's fields (the song's YMM, EDIT-01.25).
+    struct SongIds
+    {
+        IEditorModeForm::Id titles, romanizedTitle, artists, romanizedArtist, tags, audio;
     };
     // The Metadata form's fields, set again with the document's values at each ShowMetadata.
     struct MetadataIds
     {
         IEditorModeForm::Id romanizedName, name, makers, tags, judgement, hp, baseBpm, offset;
         IEditorModeForm::Id background, backgroundX, backgroundY;
+        SongIds song; // Declared only for a chart with its YMM.
     };
     struct MetadataForm
     {
@@ -147,6 +155,9 @@ class TaikoEditorMode final : public IEditorMode
     // Declares the whole Metadata form (TaikoEditorMetadata.cpp).
     [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
                                                const MetadataShape &shape);
+    // Declares the Song column's fields in `column` (its left, its first row's top and its width).
+    [[nodiscard]] static SongIds DeclareSong(IEditorModeForm &, IEditorContext &, const TextCatalog &,
+                                             PhantomCore::Rect column);
     // A note's art; alpha fades it (a placement's preview, a note it would replace).
     void Circle(IEditorModeDrawing &, float x, float y, int type, float radius, float alpha = 1);
     // A long note as play draws it, across the lane (TaikoEditorScore.cpp): the body from x `from` to `to` at y, the

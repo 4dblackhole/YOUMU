@@ -196,6 +196,7 @@ namespace tests
     void TestChartEditorIndices();
     void TestChartSaveFailureRecovery();
     void TestChartSavePathCollisions();
+    void TestChartSongEdits();
     void TestChartParserBoundaries();
     void TestChartPartialEdits();
     void TestEditorAudioAnalysis();
