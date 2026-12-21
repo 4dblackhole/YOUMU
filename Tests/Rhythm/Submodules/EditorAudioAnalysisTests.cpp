@@ -1,4 +1,8 @@
 #include "TestSupport.h"
+#include <chrono>
+#include <cmath>
+#include <iostream>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
@@ -249,5 +253,84 @@ namespace tests
         SpectrumTile untouched;
         AccumulateAudioSpectrum(untouched, *analysis.pcm, {.2, 0, 64, 212, 20, 20'000}, 0, {});
         Require(untouched.levels.empty(), "A spectrum viewport with no time must add nothing.");
+    }
+
+    // A sound's spectra in a tile are analysed once for all the places it plays there: the tile is exactly the one a
+    // call per offset makes, in a close view (grid and pooled windows), a medium one and a wide one (pooled only).
+    void TestSpectrumClipOffsets()
+    {
+        constexpr std::uint32_t rate = 48'000;
+        constexpr std::size_t Offsets = 200;
+        // The fastest of a few runs is printed; an unoptimized build only checks the tiles, so it runs once.
+#if defined(NDEBUG)
+        constexpr int Repeats = 3;
+#else
+        constexpr int Repeats = 1;
+#endif
+        // A quarter-second hit: a click, then a decaying 700 Hz tone over noise.
+        AudioPcm clip;
+        clip.channels = 1;
+        clip.sampleRate = rate;
+        clip.samples.resize(rate / 4);
+        std::uint32_t noise = 12345;
+        for (std::size_t i = 0; i < clip.samples.size(); ++i)
+        {
+            noise = noise * 1664525U + 1013904223U;
+            const double t = static_cast<double>(i) / rate;
+            const double hiss = (static_cast<double>(noise >> 8) / (1 << 24) - .5) * .2;
+            clip.samples[i] = static_cast<float>(std::exp(-12 * t) * (std::sin(2 * std::numbers::pi * 700 * t) * .6 + hiss));
+        }
+        clip.samples[0] = 1;
+        using Clock = std::chrono::steady_clock;
+        const auto ms = [](const Clock::time_point from) {
+            return std::chrono::duration<double, std::milli>(Clock::now() - from).count();
+        };
+        for (const SpectrumRegion region : {SpectrumRegion{1, .25, 256, 212, 20, 20'000},
+                                            SpectrumRegion{1, 1, 256, 212, 20, 20'000},
+                                            SpectrumRegion{0, 4, 128, 212, 20, 20'000}})
+        {
+            // From well before the tile (the clip ends before it) to past its end, clipped at both edges, with a repeat
+            // and an offset that is not a number.
+            std::vector<double> offsets;
+            for (std::size_t i = 0; i < Offsets; ++i)
+                offsets.push_back(region.begin - .3 + (region.seconds + .35) * static_cast<double>(i) / Offsets);
+            offsets.push_back(offsets[Offsets / 2]);
+            offsets.push_back(std::numeric_limits<double>::quiet_NaN());
+            double apart = std::numeric_limits<double>::max(), together = apart;
+            SpectrumTile each, all;
+            for (int repeat = 0; repeat < Repeats; ++repeat)
+            {
+                each = {};
+                all = {};
+                auto from = Clock::now();
+                for (const double offset : offsets)
+                    AccumulateAudioSpectrum(each, clip, region, offset, {});
+                apart = std::min(apart, ms(from));
+                from = Clock::now();
+                AccumulateAudioSpectrum(all, clip, region, offsets, {});
+                together = std::min(together, ms(from));
+            }
+            Require(!each.levels.empty() && std::ranges::any_of(each.levels, [](auto level) { return level != 0; }),
+                    "The clip shows in the tile.");
+            Require(all.columns == each.columns && all.bands == each.bands && all.levels == each.levels,
+                    "One call for every offset of a clip makes exactly the tile of one call per offset.");
+            std::cout << "Spectrum of one clip at " << offsets.size() << " offsets, " << region.seconds << " s over "
+                      << region.columns << " columns: per offset " << apart << " ms, together " << together << " ms"
+                      << std::endl;
+        }
+        // Nothing to add: no offset in the tile, or the work cancelled.
+        const SpectrumRegion close{1, .25, 256, 212, 20, 20'000};
+        SpectrumTile outside;
+        const std::vector<double> away{-5, 10};
+        AccumulateAudioSpectrum(outside, clip, close, away, {});
+        Require(outside.levels.size() == 256 * 212 && std::ranges::all_of(outside.levels, [](auto level) { return level == 0; }),
+                "Offsets outside the tile add nothing.");
+        std::stop_source stop;
+        stop.request_stop();
+        SpectrumTile cancelled;
+        const std::vector<double> inside{1, 1.1};
+        AccumulateAudioSpectrum(cancelled, clip, close, inside, stop.get_token());
+        Require(std::ranges::all_of(cancelled.levels, [](auto level) { return level == 0; }),
+                "Cancelled work adds nothing.");
     }
 }

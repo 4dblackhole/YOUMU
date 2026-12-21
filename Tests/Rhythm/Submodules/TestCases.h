@@ -205,4 +205,5 @@ namespace tests
     void TestChartParserBoundaries();
     void TestChartPartialEdits();
     void TestEditorAudioAnalysis();
+    void TestSpectrumClipOffsets();
 } // namespace tests

@@ -77,3 +77,7 @@ std::vector<WaveformPeak> BuildAudioWaveform(const AudioPcm &, double begin, dou
 // max-pooled into the same tile without cancelling opposite stereo phases. An invalid viewport adds nothing.
 void AccumulateAudioSpectrum(SpectrumTile &, const AudioPcm &, const SpectrumRegion &,
                              double offset, std::stop_token);
+// The same for one clip at each of `offsets` (every place a sound plays in the tile): the windows analysed on the
+// clip's own grid are analysed once for all of them, and the tile is the same as from one call per offset.
+void AccumulateAudioSpectrum(SpectrumTile &, const AudioPcm &, const SpectrumRegion &,
+                             std::span<const double> offsets, std::stop_token);
