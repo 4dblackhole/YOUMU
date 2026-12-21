@@ -2,7 +2,9 @@
 #include "Catalog/SongCatalog.h"
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 
 // Song filter rows in panel order. The range rows hold a minimum and a maximum; Tag holds one text value.
 enum class SongFilterRow : std::size_t
@@ -32,6 +34,14 @@ template <class T> struct SongFilterRange
     }
 };
 
+// What the Tag row compares, each folded (song_select::FoldSearchText): the row's own tag, and the chart's song's tags
+// and the chart's own (SongTexts keeps both).
+struct SongFilterTags
+{
+    std::wstring_view wanted;
+    std::span<const std::wstring> song, pattern;
+};
+
 // Every row has a switch. A row with a value filters until its switch is turned off; the values stay so the
 // switch can turn the row back on. Bounds are inclusive and every active row is ANDed for the same pattern.
 struct SongFilter
@@ -44,7 +54,7 @@ struct SongFilter
     std::array<bool, SongFilterRowCount> switchedOff{};
     [[nodiscard]] bool IsActive() const noexcept;
     [[nodiscard]] bool IsRowActive(SongFilterRow row) const noexcept;
-    [[nodiscard]] bool Matches(const SongCatalogEntry &song, const SongCatalogPattern &pattern) const;
+    [[nodiscard]] bool Matches(const SongCatalogPattern &pattern, const SongFilterTags &tags) const;
 };
 
 enum class SongFilterError { None, Notes, Bpm, JudgeLevel, Difficulty, Hp, Length, ReversedRange };

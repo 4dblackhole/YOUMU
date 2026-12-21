@@ -2,6 +2,7 @@
 #include "Catalog/SongCatalog.h"
 #include "Model/Submodules/NotationText.h"
 #include "SongSelectUi.h"
+#include "SongSelectionState.h"
 #include <array>
 #include <cstddef>
 #include <functional>
@@ -19,8 +20,10 @@ class SongInformationPanel final
     // bounds: the column in the board's coordinates.
     void SetBounds(PhantomCore::Rect bounds);
     void RefreshTexts();
-    // song: the picked song, or null when none is; pattern: its picked chart, or null when it has none.
-    void Show(const SongCatalogEntry *song, const SongCatalogPattern *pattern, TextNotation notation);
+    // song and texts: the picked song and its texts (SongSelectionState::Texts), both null when none is picked;
+    // pattern: its picked chart, or null when it has none.
+    void Show(const SongCatalogEntry *song, const SongTexts *texts, const SongCatalogPattern *pattern,
+              TextNotation notation);
     // Call every frame: a changed name is measured after it is drawn, and the column is laid out again to that width.
     void FitMeasuredText();
 
@@ -44,7 +47,7 @@ class SongInformationPanel final
     void LayoutNames(float center, float textWidth, float panelHeight);
     void LayoutDifficulty(float center, float textWidth, float panelHeight);
     void LayoutStats(float center, float panelHeight);
-    void ShowSong(const SongCatalogEntry &song, TextNotation notation);
+    void ShowSong(const SongCatalogEntry &song, const SongTexts &texts);
     void ClearSong();
     void ShowPattern(const SongCatalogPattern &pattern, TextNotation notation);
     void ClearPattern();

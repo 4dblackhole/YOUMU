@@ -326,14 +326,19 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
                                     auto &rows = page.rows;
                                     for (auto &record : std::get<std::vector<PlayRecord>>(queried))
                                         rows.push_back({std::move(record), {}});
-                                    // The shown rows' details give their tooltips' judgement counts. A detail
-                                    // that cannot be read leaves the row without counts; opening it reports why.
-                                    for (std::size_t i = 0; i < std::min(rows.size(), PageSize); ++i)
+                                    // The shown rows' details give their tooltips' judgement counts, read through
+                                    // one connection. Details that cannot be read leave the rows without counts;
+                                    // opening one reports why.
+                                    const auto shown = std::min(rows.size(), PageSize);
+                                    std::vector<std::int64_t> ids;
+                                    for (std::size_t i = 0; i < shown; ++i)
+                                        ids.push_back(rows[i].record.id);
+                                    auto details = store.LoadDetails(ids);
+                                    auto *read = std::get_if<std::vector<RecordDetail>>(&details);
+                                    for (std::size_t i = 0; read != nullptr && i < shown; ++i)
                                     {
                                         auto &record = rows[i].record;
-                                        auto detail = store.LoadDetail(record.id);
-                                        if (auto *read = std::get_if<RecordDetail>(&detail))
-                                            record.detail = std::move(read->text);
+                                        record.detail = std::move((*read)[i].text);
                                         rows[i].judgements = RecordJudgementCounts(record);
                                         // Opening the record reads the detail again; the list stays light.
                                         std::string{}.swap(record.detail);

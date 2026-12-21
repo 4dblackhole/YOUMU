@@ -1,5 +1,4 @@
 #include "SongFilter.h"
-#include "SongSelectionText.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -7,8 +6,6 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
-
-using namespace song_select;
 
 namespace
 {
@@ -84,16 +81,6 @@ namespace
     {
         return value ? std::format(L"{}", *value) : L"";
     }
-    [[nodiscard]] bool SameTag(const std::string &candidate, const std::wstring &folded)
-    {
-        return FoldSearchText(DecodeDisplayText(candidate)) == folded;
-    }
-    [[nodiscard]] bool HasTag(const SongCatalogEntry &song, const SongCatalogPattern &pattern, const std::wstring &tag)
-    {
-        const auto folded = FoldSearchText(tag);
-        const auto matches = [&folded](const std::string &candidate) { return SameTag(candidate, folded); };
-        return std::ranges::any_of(song.music.tags, matches) || std::ranges::any_of(pattern.pattern.tags, matches);
-    }
     SongFilterError ParseRanges(const SongFilterDraft &draft, SongFilter &parsed)
     {
         if (!ReadRange(draft, SongFilterRow::Notes, parsed.notes))
@@ -142,7 +129,7 @@ bool SongFilter::IsActive() const noexcept
     return false;
 }
 
-bool SongFilter::Matches(const SongCatalogEntry &song, const SongCatalogPattern &entry) const
+bool SongFilter::Matches(const SongCatalogPattern &entry, const SongFilterTags &tags) const
 {
     const auto &pattern = entry.pattern;
     if (mode && *mode != pattern.mode)
@@ -159,7 +146,10 @@ bool SongFilter::Matches(const SongCatalogEntry &song, const SongCatalogPattern 
         return false;
     if (IsRowActive(SongFilterRow::Length) && !InOptionalRange(entry.chartLengthSeconds, length))
         return false;
-    return !IsRowActive(SongFilterRow::Tag) || HasTag(song, entry, tag);
+    // A tag must equal one tag of the song or the chart; part of a tag is not enough.
+    const auto equal = [&tags](const std::wstring &candidate) { return candidate == tags.wanted; };
+    return !IsRowActive(SongFilterRow::Tag) || std::ranges::any_of(tags.song, equal) ||
+           std::ranges::any_of(tags.pattern, equal);
 }
 
 bool SongFilterDraft::HasValue(const SongFilterRow row) const noexcept

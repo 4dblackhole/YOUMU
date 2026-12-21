@@ -613,6 +613,40 @@ namespace
         Check(visuals.LiveLeases() == 0, "The cache's end ends its image.");
         visuals.Shutdown();
     }
+    // Skin file paths (Resolve): the chosen skin's own file, the default skin's for a file it lacks, and the other
+    // skin's again after another skin is chosen and back. The editor asks for its tool pictures each frame: timed and
+    // printed.
+    void ResolveChecks(const fs::path &skins, const fs::path &defaults)
+    {
+        Write(skins / "Resolve Skin/Editor/ToolDraw.png", "own picture");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Resolve Skin");
+        const fs::path draw = L"Editor/ToolDraw.png", marquee = L"Editor/ToolMarquee.png";
+        const auto own = skins / "Resolve Skin" / draw;
+        Check(selection.Resolve(draw) == own, "A skin's own file is its path.");
+        Check(fs::equivalent(selection.Resolve(marquee), defaults / marquee), "A file the skin lacks is the default's.");
+        // A file put into the chosen skin's folder later shows once the skin is chosen again.
+        Write(skins / "Resolve Skin" / marquee, "own picture");
+        Check(fs::equivalent(selection.Resolve(marquee), defaults / marquee), "The chosen skin's paths stay as found.");
+        Check(!selection.Select(L"Default Skin") && !selection.Select(L"Resolve Skin"), "Both skins can be chosen.");
+        Check(selection.Resolve(marquee) == skins / "Resolve Skin" / marquee, "Choosing the skin again finds its new file.");
+        std::filesystem::remove(skins / "Resolve Skin" / marquee);
+        Check(!selection.Select(L"Default Skin") && !selection.Select(L"Resolve Skin"), "Both skins can be chosen.");
+        for (int round = 0; round < 50; ++round)
+        {
+            Check(!selection.Select(round % 2 == 0 ? L"Default Skin" : L"Resolve Skin"), "Both skins can be chosen.");
+            const bool chosen = round % 2 != 0;
+            Check(chosen ? selection.Resolve(draw) == own : fs::equivalent(selection.Resolve(draw), defaults / draw),
+                  "Another skin's choice gives that skin's paths.");
+        }
+        constexpr int Reads = 20'000;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int read = 0; read < Reads; ++read)
+            Check(!selection.Resolve(read % 2 == 0 ? draw : marquee).empty(), "Every read gives a path.");
+        const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+        std::cout << "perf: " << Reads << " skin path reads: " << spent.count() << " ms\n";
+    }
 } // namespace
 int wmain(int argc, wchar_t **argv)
 {
@@ -631,6 +665,7 @@ int wmain(int argc, wchar_t **argv)
         ViewChecks(fs::path(argv[1]), root / "Skins/Test Skin", defaults);
         ThemeChecks(root / "Skins/Theme Skin", defaults);
         CacheChecks(root / "Skins/Cache Skin", defaults);
+        ResolveChecks(root / "Skins", defaults);
         std::cout
             << "Skin manifest paths, fallback, cache, skin image cache, logo, button states, theme parts and song-selection integration passed.\n";
         return 0;

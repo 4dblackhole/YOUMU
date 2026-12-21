@@ -223,14 +223,15 @@ bool MusicSelectScene::Run(SongSelectCommand::CreateDifficulty &, SceneManager &
     if (focused == nullptr)
         return false;
     const auto &song = *focused;
+    const auto &texts = *selection_.FocusedTexts();
     library_->ReleaseAudio();
     // No file exists until the editor's Create; leaving before it leaves the song unchanged.
-    GameplayLaunchRequest request{{}, {}, AudioPathOf(song), "Taiko", SongTitle(song, selection_.Notation()), L""};
+    GameplayLaunchRequest request{{}, {}, AudioPathOf(song), "Taiko", texts.title, L""};
     request.globalOffsetMs = options_->Values().globalOffsetMs;
     request.volumes = options_->Values().volumes;
     request.musicLoading = options_->Values().musicLoading;
     request.songsRoot = library_->CatalogRoot();
-    request.songArtist = SongArtist(song, selection_.Notation());
+    request.songArtist = ShownArtist(texts.artist);
     request.editorNewDifficulty = std::make_shared<const SongCatalogEntry>(song);
     selection_.ClearLaunchError();
     launchRequest_.Set(std::move(request));
@@ -321,8 +322,9 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     if (patternName)
         *patternName = pattern.pattern.name;
 
+    const auto &texts = *selection_.FocusedTexts();
     GameplayLaunchRequest request = LaunchRequestOf(song, pattern);
-    request.songTitle = SongTitle(song, selection_.Notation());
+    request.songTitle = texts.title;
     request.patternCreator = MakerName(pattern, selection_.Notation());
     request.globalOffsetMs = options_->Values().globalOffsetMs;
     request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(pattern.patternPath);
@@ -338,7 +340,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.backgroundPath = SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile);
     request.backgroundOffsetX = pattern.pattern.backgroundOffsetX;
     request.backgroundOffsetY = pattern.pattern.backgroundOffsetY;
-    request.songArtist = SongArtist(song, selection_.Notation());
+    request.songArtist = ShownArtist(texts.artist);
     if (const auto keys = options_->Values().modeKeys.find(request.mode); keys != options_->Values().modeKeys.end())
         request.inputKeys = keys->second;
     return request;

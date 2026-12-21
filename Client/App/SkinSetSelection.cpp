@@ -68,6 +68,7 @@ void SkinSetSelection::Initialize(const std::wstring &savedName)
         ? savedName : L"Default Skin";
     ++revision_;
     images_.reset();
+    resolved_.clear();
 }
 
 const std::wstring &SkinSetSelection::CurrentName() const noexcept { return currentName_; }
@@ -83,13 +84,19 @@ std::optional<std::string> SkinSetSelection::Select(const std::wstring &name)
         currentName_ = name;
         ++revision_;
         images_.reset();
+        resolved_.clear();
     }
     return std::nullopt;
 }
 
 std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &relativePath) const
 {
-    return assets_.ResolveSkin(SkinsRoot() / currentName_, relativePath);
+    // The editor asks for its tool pictures every frame; the disk is asked once per path and chosen set.
+    if (const auto found = resolved_.find(relativePath); found != resolved_.end())
+        return found->second;
+    auto path = assets_.ResolveSkin(SkinsRoot() / currentName_, relativePath);
+    resolved_.emplace(relativePath, path);
+    return path;
 }
 
 std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::path &image) const
