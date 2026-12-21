@@ -80,8 +80,11 @@ bool LogoView::ApplyOptionsAction(const Action &action)
 {
     if (!options_->ProcessAction(action))
         return false;
+    // A skin or language choice shows at once; the drawer's other options (a volume drag's every move among them)
+    // change nothing the screen shows.
     RefreshSkinImages();
-    ApplyTexts();
+    if (textRevision_ != texts_->Revision())
+        ApplyTexts();
     return true;
 }
 

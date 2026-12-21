@@ -721,6 +721,77 @@ namespace
         Check(HasCard(content, songs - 1) && Cards(content) <= most, "The end of the list shows the last song.");
         jump(0);
     }
+    // A large list under the keys and the options drawer: arrow keys move the focus down and back (timed, printed) and
+    // leave the cards a list made afresh at that place shows; a music volume drag in the drawer (timed, printed) makes no
+    // card again, as a volume changes nothing the list shows. The volume is put back at the end.
+    void TestSongListAtScale(MusicSelectView &view, Visual2DCanvas &canvas, const SongSelectionState &selection,
+                             OptionSettings &options)
+    {
+        auto &content = Need(Find(canvas.Root(), "SongContent"), "The song list must have its content.");
+        auto *const scroll = Need(Find(canvas.Root(), "SongViewport"), "The song viewport must exist.")
+                                 .GetComponent<ScrollViewComponent>();
+        if (scroll == nullptr)
+            throw std::runtime_error("The song viewport must be a scroll view.");
+        InputState input;
+        const auto press = [&](const std::uint16_t key) {
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Key(input, key, true);
+            static_cast<void>(view.Update(input, 0));
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Key(input, key, false);
+            static_cast<void>(view.Update(input, 0));
+        };
+        const auto matchesFresh = [&] {
+            const float offset = scroll->Offset();
+            const auto shown = CardLooks(content);
+            view.RebuildVisibleSongs();
+            static_cast<void>(scroll->SetOffset(offset));
+            InputStateTestAccess::Begin(input);
+            static_cast<void>(view.Update(input, 0));
+            return !shown.empty() && shown == CardLooks(content);
+        };
+        const auto start = selection.FocusedPosition();
+        constexpr int Moves = 100;
+        auto begin = std::chrono::steady_clock::now();
+        for (int move = 0; move < Moves; ++move)
+            press(VK_DOWN);
+        const std::chrono::duration<double, std::milli> down = std::chrono::steady_clock::now() - begin;
+        Check(selection.FocusedPosition() > start && matchesFresh(), "Moving down leaves the cards a new list shows.");
+        for (int move = 0; move < Moves; ++move)
+            press(VK_UP);
+        Check(selection.FocusedPosition() == start && matchesFresh(), "Moving back leaves the cards a new list shows.");
+        std::cout << "perf: " << Moves << " focus moves over " << selection.VisibleSongs().size()
+                  << " songs: " << down.count() / Moves << " ms each\n";
+
+        ToggleOptions(view);
+        static_cast<void>(view.Update(input, .5));
+        auto &track = Need(Find(canvas.Root(), "Options.Volume.Music"), "The music volume slider must exist.");
+        options_test::Reveal(canvas, Need(Find(canvas.Root(), "Options.Viewport"), "The options body must exist."),
+                             track);
+        const auto frame = [&](const Point at, const std::optional<bool> button) {
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Mouse(input, at, 0);
+            if (button)
+                InputStateTestAccess::Button(input, *button);
+            static_cast<void>(view.Update(input, 0));
+        };
+        const auto cards = CardIds(content);
+        frame(options_test::SliderPoint(track, .5F), std::nullopt);
+        frame(options_test::SliderPoint(track, .5F), true);
+        constexpr int Drags = 100;
+        begin = std::chrono::steady_clock::now();
+        for (int drag = 0; drag < Drags; ++drag)
+            frame(options_test::SliderPoint(track, drag % 2 == 0 ? .3F : .7F), std::nullopt);
+        const std::chrono::duration<double, std::milli> dragged = std::chrono::steady_clock::now() - begin;
+        frame(options_test::SliderPoint(track, .5F), false);
+        Check(!cards.empty() && CardIds(content) == cards, "A volume drag makes no card again.");
+        std::cout << "perf: volume drag over " << selection.VisibleSongs().size()
+                  << " songs: " << dragged.count() / Drags << " ms per frame\n";
+        auto restored = options.Values();
+        restored.volumes.music = 100;
+        Check(!options.Save(restored), "The test puts the music volume back.");
+        ToggleOptions(view);
+    }
     // Common parts in the song list: the shared scrollbar, the now-playing mark and card name hints.
     void TestSongListCommonParts(SongSelectPurpose purpose)
     {
@@ -4646,14 +4717,16 @@ int main()
         OptionSettings options("build/performance-view-test-unused.ini", assets);
         SongSelectionState selection;
         // Synthetic data stays in this test process; no song or settings file is written.
-        for (int i = 0; i < 5000; ++i)
-        {
-            SongCatalogEntry song;
-            song.music.names.push_back("Test song " + std::to_string(i));
-            song.music.artists.push_back("Test artist");
-            song.patterns.resize(2);
-            EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
-        }
+        EditCatalog(selection, [](auto &catalog) {
+            for (int i = 0; i < 5000; ++i)
+            {
+                SongCatalogEntry song;
+                song.music.names.push_back("Test song " + std::to_string(i));
+                song.music.artists.push_back("Test artist");
+                song.patterns.resize(2);
+                catalog.songs.push_back(std::move(song));
+            }
+        });
         SkinSetSelection skinSelection{assets};
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
@@ -4677,6 +4750,7 @@ int main()
                   "Focus changes must preserve the original row index and keep the active tree bounded.");
         }
         TestSongListKeepsCards(view, *canvas, 5000);
+        TestSongListAtScale(view, *canvas, selection, options);
         visuals.OnResize(900, 720);
         windowSize.SetClientSize({900, 720});
         view.OnResize(900, 720);

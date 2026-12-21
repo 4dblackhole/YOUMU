@@ -28,6 +28,7 @@ namespace tests
     void TestRecordOldRulesDeleted();
     void TestRecordModeOptions();
     void TestRecordResultDetail();
+    void TestRecordPageReads();
     void TestRecordOptionText();
     void TestLocalOffsetStore();
     void TestTimerTimelineShift();
@@ -188,6 +189,7 @@ namespace tests
     void TestSongCatalogPreviewTime();
     void TestPreviewStartMicroseconds();
     void TestSongSelectionNotation();
+    void TestSongSelectionScale();
     void TestSongSelectionRelists();
     void TestIndexedHitSoundChanges();
     void TestSpecialNoteSoundOverridePriority();

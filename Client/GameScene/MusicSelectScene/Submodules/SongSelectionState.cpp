@@ -7,12 +7,71 @@
 
 using namespace song_select;
 
+namespace
+{
+    // The song's title and artist in the notation, and their sort keys.
+    void NameTexts(SongTexts &texts, const SongCatalogEntry &song, const TextNotation notation)
+    {
+        texts.title = SongTitle(song, notation);
+        texts.artist = ArtistName(song, notation);
+        texts.titleKey = Lowercase(texts.title);
+        texts.artistKey = Lowercase(ShownArtist(texts.artist));
+    }
+    // Everything a song's texts hold; the names and tags do not depend on the notation.
+    SongTexts MakeTexts(const SongCatalogEntry &song, const TextNotation notation)
+    {
+        SongTexts texts;
+        NameTexts(texts, song, notation);
+        if (song.music.names.empty())
+            texts.names.push_back(FoldSearchText(song.metadataPath.stem().wstring()));
+        for (const auto *values : {&song.music.names, &song.music.artists})
+            for (auto &folded : FoldTexts(*values))
+                texts.names.push_back(std::move(folded));
+        // The romanized lines are searched whichever notation is shown.
+        texts.names.push_back(FoldSearchText(DecodeDisplayText(song.music.romanizedName)));
+        texts.names.push_back(FoldSearchText(DecodeDisplayText(song.music.romanizedArtist)));
+        texts.tags = FoldTexts(song.music.tags);
+        texts.patternTags.reserve(song.patterns.size());
+        for (const auto &pattern : song.patterns)
+            texts.patternTags.push_back(FoldTexts(pattern.pattern.tags));
+        return texts;
+    }
+    // Every word must be part of one field: a name, an artist, a romanized line or a tag. Fields stay apart, so a word
+    // cannot span the end of one field and the start of the next.
+    bool MatchesSearch(const SongTexts &texts, const std::span<const std::wstring> terms)
+    {
+        const auto inField = [](const std::wstring &term) {
+            return [&term](const std::wstring &field) { return field.find(term) != std::wstring::npos; };
+        };
+        return std::ranges::all_of(terms, [&](const std::wstring &term) {
+            const auto found = inField(term);
+            const bool named = std::ranges::any_of(texts.names, found) || std::ranges::any_of(texts.tags, found);
+            return named || std::ranges::any_of(texts.patternTags, [&found](const auto &tags) {
+                return std::ranges::any_of(tags, found);
+            });
+        });
+    }
+} // namespace
+
 const SongCatalogEntry *SongSelectionState::FocusedSong() const noexcept
 {
     if (focusedSongPosition_ >= visibleSongIndices_.size())
         return nullptr;
     const auto index = visibleSongIndices_[focusedSongPosition_];
     return index < catalog_.songs.size() ? &catalog_.songs[index] : nullptr;
+}
+
+const SongTexts &SongSelectionState::Texts(const std::size_t catalogIndex) const noexcept
+{
+    return songTexts_[catalogIndex];
+}
+
+const SongTexts *SongSelectionState::FocusedTexts() const noexcept
+{
+    if (focusedSongPosition_ >= visibleSongIndices_.size())
+        return nullptr;
+    const auto index = visibleSongIndices_[focusedSongPosition_];
+    return index < songTexts_.size() ? &songTexts_[index] : nullptr;
 }
 
 const SongCatalogPattern *SongSelectionState::SelectedPattern() const noexcept
@@ -31,7 +90,12 @@ void SongSelectionState::SetSort(const SortMode sort)
 
 void SongSelectionState::SetNotation(const TextNotation notation)
 {
-    notation_ = notation;
+    if (notation_ != notation)
+    {
+        notation_ = notation;
+        for (std::size_t index = 0; index < catalog_.songs.size(); ++index)
+            NameTexts(songTexts_[index], catalog_.songs[index], notation_);
+    }
     RebuildVisibleSongs();
 }
 
@@ -77,6 +141,7 @@ std::optional<std::string> SongSelectionState::SaveFavorites(SongFavoritesValues
 void SongSelectionState::ClearCatalog()
 {
     catalog_ = {};
+    IndexCatalog();
     RebuildVisibleSongs();
 }
 
@@ -84,8 +149,32 @@ void SongSelectionState::DropSongs() noexcept
 {
     focusRequest_.reset();
     catalog_ = {};
+    songTexts_.clear();
+    songIndices_.clear();
     visibleSongIndices_.clear();
     focusedSongPosition_ = 0;
+}
+
+void SongSelectionState::IndexCatalog()
+{
+    songTexts_.clear();
+    songIndices_.clear();
+    songTexts_.reserve(catalog_.songs.size());
+    for (std::size_t index = 0; index < catalog_.songs.size(); ++index)
+    {
+        songTexts_.push_back(MakeTexts(catalog_.songs[index], notation_));
+        songIndices_.emplace(catalog_.songs[index].metadataPath, index);
+    }
+}
+
+void SongSelectionState::IndexSong(const std::size_t catalogIndex)
+{
+    auto texts = MakeTexts(catalog_.songs[catalogIndex], notation_);
+    if (catalogIndex < songTexts_.size())
+        songTexts_[catalogIndex] = std::move(texts);
+    else
+        songTexts_.push_back(std::move(texts));
+    songIndices_.emplace(catalog_.songs[catalogIndex].metadataPath, catalogIndex);
 }
 
 void SongSelectionState::RebuildVisibleSongs()
@@ -105,6 +194,7 @@ void SongSelectionState::RebuildVisibleSongs()
 void SongSelectionState::FilterVisibleSongs()
 {
     const auto terms = SplitSearchTerms(searchText_);
+    const auto wantedTag = FoldSearchText(filter_.tag);
     const auto *folder = favoriteFolder_ ? favorites_.Values().Find(*favoriteFolder_) : nullptr;
     if (!folder) favoriteFolder_.reset();
     if (filter_.IsActive() || folder)
@@ -118,7 +208,8 @@ void SongSelectionState::FilterVisibleSongs()
     visibleSongIndices_.clear();
     for (std::size_t index = 0; index < catalog_.songs.size(); ++index)
     {
-        if (MatchesSearch(catalog_.songs[index], terms))
+        const auto &texts = songTexts_[index];
+        if (MatchesSearch(texts, terms))
         {
             if (filteredPatterns_)
             {
@@ -127,7 +218,8 @@ void SongSelectionState::FilterVisibleSongs()
                 {
                     const auto &hash = patterns[pattern].chartHash;
                     const bool inFolder = !folder || (hash && folder->charts.contains(*hash));
-                    if (inFolder && filter_.Matches(catalog_.songs[index], patterns[pattern]))
+                    const SongFilterTags tags{wantedTag, texts.tags, texts.patternTags[pattern]};
+                    if (inFolder && filter_.Matches(patterns[pattern], tags))
                         (*filteredPatterns_)[index].push_back(pattern);
                 }
                 if ((*filteredPatterns_)[index].empty()) continue;
@@ -158,12 +250,11 @@ void SongSelectionState::SortVisibleSongs()
     }
     else if (sortMode_ != SortMode::Difficulty)
     {
-        std::vector<std::wstring> keys(catalog_.songs.size());
-        for (const auto index : visibleSongIndices_)
-            keys[index] = Lowercase(sortMode_ == SortMode::Artist ? SongArtist(catalog_.songs[index], notation_)
-                                                                : SongTitle(catalog_.songs[index], notation_));
-        std::stable_sort(visibleSongIndices_.begin(), visibleSongIndices_.end(),
-            [&keys](const auto left, const auto right) { return keys[left] < keys[right]; });
+        const bool byArtist = sortMode_ == SortMode::Artist;
+        const auto key = [this, byArtist](const std::size_t index) -> const std::wstring & {
+            return byArtist ? songTexts_[index].artistKey : songTexts_[index].titleKey;
+        };
+        std::ranges::stable_sort(visibleSongIndices_, {}, key);
     }
 }
 
@@ -403,17 +494,17 @@ void SongSelectionState::RestoreSelection(const SelectionPaths& paths)
 void SongSelectionState::MergeCatalogProgress(std::vector<SongCatalogEntry> entries)
 {
     const auto selection = CurrentSelectionPaths();
-    std::map<std::filesystem::path, std::size_t> songs;
-    for (std::size_t index = 0; index < catalog_.songs.size(); ++index)
-        songs.emplace(catalog_.songs[index].metadataPath, index);
     for (auto& entry : entries)
     {
-        const auto [position, added] = songs.emplace(entry.metadataPath, catalog_.songs.size());
-        if (added)
+        const auto known = songIndices_.find(entry.metadataPath);
+        if (known == songIndices_.end())
+        {
             catalog_.songs.push_back(std::move(entry));
+            IndexSong(catalog_.songs.size() - 1);
+        }
         else
         {
-            auto& song = catalog_.songs[position->second];
+            auto& song = catalog_.songs[known->second];
             for (auto& pattern : entry.patterns)
             {
                 const auto found = std::ranges::find(song.patterns, pattern.patternPath,
@@ -421,6 +512,7 @@ void SongSelectionState::MergeCatalogProgress(std::vector<SongCatalogEntry> entr
                 if (found == song.patterns.end()) song.patterns.push_back(std::move(pattern));
                 else *found = std::move(pattern);
             }
+            IndexSong(known->second);
         }
     }
     RestoreSelection(selection);
@@ -431,6 +523,7 @@ void SongSelectionState::FinishCatalog(SongCatalogLoadResult catalog)
 {
     const auto selection = CurrentSelectionPaths();
     catalog_ = std::move(catalog);
+    IndexCatalog();
     catalogLoading_ = false;
     RestoreSelection(selection);
     // A finished catalog is all there is: a chart it does not list (refused when read) is not waited for.

@@ -6,6 +6,8 @@
 #include "Mode/PlayOptions.h"
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,6 +68,22 @@ class VisiblePatternList final
     std::size_t count_{};
 };
 
+// A catalog song's texts as song select shows, sorts and searches them. SongSelectionState makes them when the song or
+// the notation changes, and lends them; nothing decodes them again per request.
+struct SongTexts
+{
+    // In the chosen notation (song_select::SongTitle and ArtistName): the title, and the artist (empty without one).
+    std::wstring title, artist;
+    // Lowercase title and artist (a dash without one), for the Title and Artist sorts.
+    std::wstring titleKey, artistKey;
+    // Folded for comparison (song_select::FoldSearchText): the names (the file name without any), artists and
+    // romanized lines, which search compares; the song's tags; and each chart's tags in pattern order. Search compares
+    // the tags too, and the filter's Tag row only the tags.
+    std::vector<std::wstring> names;
+    std::vector<std::wstring> tags;
+    std::vector<std::vector<std::wstring>> patternTags;
+};
+
 class SongSelectionState final
 {
   public:
@@ -102,6 +120,10 @@ class SongSelectionState final
     [[nodiscard]] std::size_t PatternIndex() const noexcept { return selectedPatternIndex_; }
     // The focused song and the selected chart; null when nothing is listed or the song has no such chart.
     [[nodiscard]] const SongCatalogEntry *FocusedSong() const noexcept;
+    // A catalog song's texts in the current notation (catalogIndex below Catalog().songs.size()), and the focused
+    // song's (null when nothing is listed). They change with the catalog and the notation.
+    [[nodiscard]] const SongTexts &Texts(std::size_t catalogIndex) const noexcept;
+    [[nodiscard]] const SongTexts *FocusedTexts() const noexcept;
     [[nodiscard]] const SongCatalogPattern *SelectedPattern() const noexcept;
     [[nodiscard]] SortMode Sort() const noexcept { return sortMode_; }
     [[nodiscard]] TextNotation Notation() const noexcept { return notation_; }
@@ -179,9 +201,17 @@ class SongSelectionState final
     };
     // Focuses the request's song and chart if the catalog lists them; done once the chart is focused.
     void ApplyFocusRequest();
+    // Makes songTexts_ and songIndices_ for the whole catalog (a new one), or one song's texts again (a song a scan
+    // batch added or changed). Every change to catalog_ calls one of them.
+    void IndexCatalog();
+    void IndexSong(std::size_t catalogIndex);
     PlayOptions playOptions_;
     std::string selectedMode_{"Taiko"};
     SongCatalogLoadResult catalog_;
+    // Made from catalog_ and notation_ when they change: each song's texts in catalog order, and each song's catalog
+    // index by its YMM path (for scan batches that update songs already listed).
+    std::vector<SongTexts> songTexts_;
+    std::map<std::filesystem::path, std::size_t> songIndices_;
     bool catalogLoading_{};
     std::vector<std::size_t> visibleSongIndices_;
     std::size_t focusedSongPosition_{};
