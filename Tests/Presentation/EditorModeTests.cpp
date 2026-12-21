@@ -3229,7 +3229,8 @@ namespace
             if (metadata.covered.empty())
                 return;
             const auto &[box, offset] = metadata.covered.front();
-            const float columnWidth = (width - 48 * 3) * 1.15F / 3.05F;
+            // Four columns (Song, Pattern, Files, Hit sounds) share the body after two 24 insets and three 48 gaps.
+            const float columnWidth = (width - 24 * 2 - 48 * 3) * 1.05F / 3.85F;
             Check(Near(box.width, columnWidth) && Near(box.height, columnWidth * 9 / 16),
                   "The BG box is its column's width at 16:9.");
             Check(Near(offset.x, 30 * box.height / 720) && Near(offset.y, -20 * box.height / 720),

@@ -1163,6 +1163,9 @@ const auto notations = [&out](const std::string_view key, const std::vector<std:
 };
 notations("Music Name", music.names, {}, music.romanizedName);
 notations("Artist", music.artists, music.artistRoles, music.romanizedArtist);
+// An empty Tags line reads back as one empty tag, so a song without tags keeps no Tags line.
+if (music.tags.empty())
+    return out.str();
 out << "Tags: ";
 for (std::size_t index = 0; index < music.tags.size(); ++index)
     out << (index == 0 ? "" : ",") << music.tags[index];

@@ -50,9 +50,13 @@ namespace
         {
         }
 
+        // Chart by's Edit list: the Pattern column's, right of the Song column's Title and Artist lists.
         void PressEditList()
         {
-            Press(Button(texts_.Get("Editor.editList")));
+            const auto buttons = Buttons(texts_.Get("Editor.editList"));
+            Check(!buttons.empty(), "The Metadata tab has an Edit list button.");
+            const auto left = [](const Visual2DNode *node) { return node->BoundsInCanvas().x; };
+            Press(*std::ranges::max(buttons, {}, left));
             Check(IsOpen(), "Edit list opens the window.");
         }
         [[nodiscard]] bool IsOpen() const { return Node("Editor.List.Overlay").IsVisible(); }

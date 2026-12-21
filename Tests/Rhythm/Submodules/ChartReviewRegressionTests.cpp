@@ -185,6 +185,17 @@ namespace tests
         RequireSaved(editor.Save());
         Require(ReadFile(musicPath) == written, "Undoing a song edit leaves the YMM as saved.");
 
+        // A song without tags keeps no Tags line: an empty one would read back as one empty tag.
+        music = *editor.Music();
+        music.tags.clear();
+        RequireEdit(editor.ReplaceMusic(music));
+        Require(editor.Music()->tags.empty(), "A song without tags reads back without tags.");
+        RequireSaved(editor.Save());
+        Require(ReadFile(musicPath).find("Tags") == std::string::npos, "A song without tags has no Tags line.");
+        editor.Undo();
+        RequireSaved(editor.Save());
+        Require(ReadFile(musicPath) == written, "Undo brings the tags back into the YMM.");
+
         // Saving one song edit after another (stress).
         for (int index = 0; index < 100; ++index)
         {

@@ -1579,7 +1579,8 @@ namespace
                 const auto batches = canvas.BuildDrawList();
                 ForEachDrawPrimitive(batches, [&](const DrawPacket &packet) {
                     const auto *const picture = std::get_if<ImagePacket>(&packet.content);
-                    const bool wide = packet.bounds.width > 300 && packet.bounds.height > 0;
+                    // The box is the Files column's width, about 297 at 1280 with four columns.
+                    const bool wide = packet.bounds.width > 200 && packet.bounds.height > 0;
                     if (picture == nullptr || !wide)
                         return;
                     if (std::abs(packet.bounds.width / packet.bounds.height - 16.0F / 9) > .01F)

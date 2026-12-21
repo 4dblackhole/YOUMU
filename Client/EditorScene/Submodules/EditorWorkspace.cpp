@@ -629,8 +629,8 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
                 return SaveRefusal{EditorMessage::From(*refused)};
         }
         // Song values changed before Create are saved into the song's YMM with the new pair.
-        const auto &opened = Document().Music();
-        if (music && opened && *music != *opened)
+        const auto &openedMusic = Document().Music();
+        if (music && openedMusic && *music != *openedMusic)
         {
             if (auto refused = editor_->ReplaceMusic(std::move(*music)))
                 return SaveRefusal{EditorMessage::From(*refused)};
