@@ -400,6 +400,37 @@ namespace
             AnalyzeGrid(spectra, audio, firstSample, lastSample, scratch, stop);
         }
     }
+
+    // Max-pools the clip at `offset` into every column of the tile, from the window spectra prepared for the tile.
+    void AccumulateColumns(SpectrumTile &output, const SpectrumRegion &region, const std::vector<DetailBand> &bands,
+                           WindowSpectraSet &set, const PcmView &pcm, const std::uint32_t sampleRate,
+                           const double offset, DetailScratch &scratch, const std::stop_token &stop)
+    {
+        const double duration = static_cast<double>(pcm.frames) / sampleRate;
+        for (std::size_t column = 0; column < region.columns && !stop.stop_requested(); ++column)
+        {
+            const double left = region.begin + region.seconds * static_cast<double>(column) / region.columns - offset;
+            const double right = region.begin + region.seconds * static_cast<double>(column + 1) / region.columns - offset;
+            if (left >= duration || right <= 0) continue;
+            const double firstSample = std::max(0.0, left) * sampleRate;
+            const double lastSample = std::min(duration, right) * sampleRate;
+            const auto center = static_cast<std::int64_t>(std::llround((firstSample + lastSample) * .5));
+            for (auto &slot : set)
+            {
+                if (!slot) continue;
+                if (slot->gridStep != 0) InterpolateGrid(*slot, center);
+                else PoolColumn(*slot, pcm, firstSample, lastSample, scratch, stop);
+            }
+            for (std::size_t band = 0; band < bands.size(); ++band)
+            {
+                const auto &mapping = bands[band];
+                if (!mapping.visible) continue;
+                const WindowSpectra &spectra = *set[WindowIndex(mapping.window)];
+                auto &level = output.levels[column * region.bands + band];
+                level = std::max(level, BandLevel(mapping, spectra.column.data(), spectra.normalization));
+            }
+        }
+    }
 } // namespace
 
 std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::path &path, const std::stop_token stop,
@@ -554,7 +585,14 @@ std::vector<WaveformPeak> BuildAudioWaveform(const AudioPcm &audio, const double
 void AccumulateAudioSpectrum(SpectrumTile &output, const AudioPcm &audio, const SpectrumRegion &region,
                              const double offset, const std::stop_token stop)
 {
-    if (!HasPcmFormat(audio) || !IsValidSpectrumRegion(region) || !std::isfinite(offset))
+    if (std::isfinite(offset))
+        AccumulateAudioSpectrum(output, audio, region, std::span<const double>{&offset, 1}, stop);
+}
+
+void AccumulateAudioSpectrum(SpectrumTile &output, const AudioPcm &audio, const SpectrumRegion &region,
+                             const std::span<const double> offsets, const std::stop_token stop)
+{
+    if (!HasPcmFormat(audio) || !IsValidSpectrumRegion(region))
         return;
     // A tile made for another viewport takes this viewport's shape; what it held belonged to the other one.
     const bool shaped = output.columns == region.columns && output.bands == region.bands;
@@ -566,41 +604,31 @@ void AccumulateAudioSpectrum(SpectrumTile &output, const AudioPcm &audio, const 
     }
     const PcmView pcm{audio.samples, audio.samples.size() / audio.channels, audio.channels};
     const double duration = static_cast<double>(pcm.frames) / audio.sampleRate;
-    if (offset >= region.begin + region.seconds || offset + duration <= region.begin) return;
+    const double regionEnd = region.begin + region.seconds;
+    // The offsets at which some of the clip shows in the tile, and the part of the clip all of them show together.
+    std::vector<double> shown;
+    double clipFirst = duration, clipLast = 0;
+    for (const double offset : offsets)
+    {
+        if (!std::isfinite(offset) || offset >= regionEnd || offset + duration <= region.begin)
+            continue;
+        shown.push_back(offset);
+        clipFirst = std::min(clipFirst, std::max(0.0, region.begin - offset));
+        clipLast = std::max(clipLast, std::min(duration, regionEnd - offset));
+    }
+    if (shown.empty())
+        return;
 
-    // Choose each band's window from the column duration, then analyse the long windows once per tile.
+    // Choose each band's window from the column duration, then analyse the long windows once per tile: their grid
+    // stands on the clip's own samples, so every offset of the clip reads the same spectra.
     const double columnSamples = region.seconds * audio.sampleRate / static_cast<double>(region.columns);
     const auto bands = MapDetailBands(region, audio.sampleRate, WindowAtLeast(columnSamples * ZoomWindowColumns));
-    const double tileFirst = std::max(0.0, region.begin - offset) * audio.sampleRate;
-    const double tileLast = std::min(duration, region.begin + region.seconds - offset) * audio.sampleRate;
-    // The worker calls this once per expected hit in a tile; the FFT buffers are reused per thread instead.
+    // The worker calls this once per sound in a tile; the FFT buffers are reused per thread instead.
     // Every user overwrites them before reading (FillSpectrumWindow, AnalyzeWindow), so old values never show.
     thread_local DetailScratch scratch;
     WindowSpectraSet set{};
-    PrepareWindowSpectra(set, bands, pcm, columnSamples, static_cast<std::int64_t>(tileFirst),
-                         static_cast<std::int64_t>(std::ceil(tileLast)), scratch, stop);
-
-    for (std::size_t column = 0; column < region.columns && !stop.stop_requested(); ++column)
-    {
-        const double left = region.begin + region.seconds * static_cast<double>(column) / region.columns - offset;
-        const double right = region.begin + region.seconds * static_cast<double>(column + 1) / region.columns - offset;
-        if (left >= duration || right <= 0) continue;
-        const double firstSample = std::max(0.0, left) * audio.sampleRate;
-        const double lastSample = std::min(duration, right) * audio.sampleRate;
-        const auto center = static_cast<std::int64_t>(std::llround((firstSample + lastSample) * .5));
-        for (auto &slot : set)
-        {
-            if (!slot) continue;
-            if (slot->gridStep != 0) InterpolateGrid(*slot, center);
-            else PoolColumn(*slot, pcm, firstSample, lastSample, scratch, stop);
-        }
-        for (std::size_t band = 0; band < bands.size(); ++band)
-        {
-            const auto &mapping = bands[band];
-            if (!mapping.visible) continue;
-            const WindowSpectra &spectra = *set[WindowIndex(mapping.window)];
-            auto &level = output.levels[column * region.bands + band];
-            level = std::max(level, BandLevel(mapping, spectra.column.data(), spectra.normalization));
-        }
-    }
+    PrepareWindowSpectra(set, bands, pcm, columnSamples, static_cast<std::int64_t>(clipFirst * audio.sampleRate),
+                         static_cast<std::int64_t>(std::ceil(clipLast * audio.sampleRate)), scratch, stop);
+    for (const double offset : shown)
+        AccumulateColumns(output, region, bands, set, pcm, audio.sampleRate, offset, scratch, stop);
 }

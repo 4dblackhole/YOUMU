@@ -5,8 +5,10 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -167,23 +169,31 @@ namespace
         result->columns = request.region.columns;
         result->bands = request.region.bands;
         result->levels.resize(result->columns * result->bands);
-        const auto accumulate = [&](const AudioAnalysis &sound, double offset) {
-            if (sound.pcm) AccumulateAudioSpectrum(*result, *sound.pcm, request.region, offset, stop);
+        const auto accumulate = [&](const AudioAnalysis &sound, const std::span<const double> offsets) {
+            if (sound.pcm) AccumulateAudioSpectrum(*result, *sound.pcm, request.region, offsets, stop);
         };
         if (request.track == MusicTrack)
         {
+            constexpr double MusicOffset = 0;
             if (const auto music = data.sounds.find("Music"); music != data.sounds.end())
-                accumulate(music->second, 0);
+                accumulate(music->second, {&MusicOffset, 1});
             return result;
         }
         double longest = 0;
         for (const auto &[id, sound] : data.sounds)
             if (id != "Music") longest = std::max(longest, sound.durationSeconds);
+        // Each sound's offsets in the tile, so that one sound's spectra are analysed once for all its markers.
+        std::map<std::string_view, std::vector<double>> offsets;
         for (auto marker = std::ranges::lower_bound(*markers, request.region.begin - longest, {}, &AudioMarker::seconds);
-             marker != markers->end() && marker->seconds < request.region.begin + request.region.seconds &&
-             !stop.stop_requested(); ++marker)
-            if (const auto sound = data.sounds.find(marker->sound); sound != data.sounds.end())
-                accumulate(sound->second, marker->seconds);
+             marker != markers->end() && marker->seconds < request.region.begin + request.region.seconds; ++marker)
+            offsets[marker->sound].push_back(marker->seconds);
+        for (const auto &[id, at] : offsets)
+        {
+            if (stop.stop_requested())
+                break;
+            if (const auto sound = data.sounds.find(std::string(id)); sound != data.sounds.end())
+                accumulate(sound->second, at);
+        }
         return result;
     }
 
