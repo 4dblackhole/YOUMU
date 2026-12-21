@@ -216,4 +216,99 @@ namespace tests
         state.FinishCatalog(catalog({a, b}));
         Require(focused(state).first == "A", "From an empty list the first song is focused.");
     }
+
+    // After an osu! import the list moves to the first placed chart once a scan lists it (CONV-01.13).
+    void TestSongCatalogImportFocus()
+    {
+        const auto chart = [](const char *path) {
+            SongCatalogPattern pattern;
+            pattern.patternPath = path;
+            pattern.pattern.mode = "Taiko";
+            return pattern;
+        };
+        const auto song = [&](const char *metadata, const char *name, std::vector<SongCatalogPattern> patterns) {
+            SongCatalogEntry entry;
+            entry.metadataPath = metadata;
+            entry.music.names = {name};
+            entry.patterns = std::move(patterns);
+            return entry;
+        };
+        const auto catalog = [](std::vector<SongCatalogEntry> songs) {
+            SongCatalogLoadResult result;
+            result.songs = std::move(songs);
+            return result;
+        };
+        const auto focused = [](const SongSelectionState &state) {
+            const auto *const song = state.FocusedSong();
+            const auto *const pattern = state.SelectedPattern();
+            return std::pair{song ? song->music.names.front() : std::string{},
+                             pattern ? pattern->patternPath.string() : std::string{}};
+        };
+        const auto a = song("Songs/a/Music/a.ymm", "A", {chart("Songs/a/Chart/x/a1.ymp")});
+        const auto c = song("Songs/c/Music/c.ymm", "C", {chart("Songs/c/Chart/x/c1.ymp")});
+        // A new song: its metadata comes first, then its charts one by one; the request names it lexically differently.
+        SongSelectionState state;
+        state.FinishCatalog(catalog({a, c}));
+        state.SetCatalogLoading(true);
+        state.FocusWhenListed("Songs/./n/Music/n.ymm", "Songs/n/Chart/y/../x/n2.ymp");
+        Require(focused(state).first == "A", "Nothing moves before the scan lists the imported song.");
+        state.MergeCatalogProgress({song("Songs/n/Music/n.ymm", "N", {})});
+        Require(focused(state).first == "N", "The imported song is focused as soon as it is listed.");
+        state.MergeCatalogProgress({song("Songs/n/Music/n.ymm", "N", {chart("Songs/n/Chart/x/n1.ymp")})});
+        state.MergeCatalogProgress({song("Songs/n/Music/n.ymm", "N", {chart("Songs/n/Chart/x/n2.ymp")})});
+        Require(focused(state) == std::pair{std::string{"N"}, std::string{"Songs/n/Chart/x/n2.ymp"}},
+                "The imported chart is selected when its chart arrives.");
+        state.MergeCatalogProgress({c});
+        state.FinishCatalog(catalog({a, c, song("Songs/n/Music/n.ymm", "N",
+                                                {chart("Songs/n/Chart/x/n1.ymp"), chart("Songs/n/Chart/x/n2.ymp")})}));
+        Require(focused(state).second == "Songs/n/Chart/x/n2.ymp", "The finished scan keeps the imported chart.");
+
+        // The user moves first: the request is dropped and the scan does not pull the focus away.
+        state.FinishCatalog(catalog({a, c}));
+        state.FocusWhenListed("Songs/n/Music/n.ymm", "Songs/n/Chart/x/n1.ymp");
+        state.SelectVisibleSong(1);
+        state.MergeCatalogProgress({song("Songs/n/Music/n.ymm", "N", {chart("Songs/n/Chart/x/n1.ymp")})});
+        Require(focused(state).first == "C", "A focus the user chose during the scan stays.");
+
+        // A chart joining a song already listed: the song is focused at once, then the chart when the scan lists it.
+        // The search hid every song; it is cleared so the song shows.
+        state.FinishCatalog(catalog({a, c}));
+        state.SetSearchText(L"zzz");
+        Require(state.VisibleSongs().empty(), "The search hides every song.");
+        state.FocusWhenListed("Songs/c/Music/c.ymm", "Songs/c/Chart/y/c2.ymp");
+        const auto listedChart = std::pair{std::string{"C"}, std::string{"Songs/c/Chart/x/c1.ymp"}};
+        Require(state.SearchText().empty() && focused(state) == listedChart,
+                "A hidden song clears the search and is focused on its listed chart.");
+        state.MergeCatalogProgress({song("Songs/c/Music/c.ymm", "C", {chart("Songs/c/Chart/y/c2.ymp")})});
+        Require(focused(state).second == "Songs/c/Chart/y/c2.ymp", "The joined chart is selected when it arrives.");
+
+        // A finished scan without the chart (refused when read) ends the request: a later scan does not jump.
+        state.FinishCatalog(catalog({a, c}));
+        state.SelectVisibleSong(0);
+        state.FocusWhenListed("Songs/m/Music/m.ymm", "Songs/m/Chart/x/m1.ymp");
+        state.FinishCatalog(catalog({a, c}));
+        state.FinishCatalog(catalog({a, c, song("Songs/m/Music/m.ymm", "M", {chart("Songs/m/Chart/x/m1.ymp")})}));
+        Require(focused(state).first == "A", "A request the finished scan could not answer is dropped.");
+
+        // Imports one after another (stress): each lands on its own chart while the list grows to 300 songs.
+        constexpr int Imports = 300;
+        state.FinishCatalog(catalog({a, c}));
+        bool everyImportFocused = true;
+        for (int index = 0; index < Imports; ++index)
+        {
+            const auto folder = "Songs/s" + std::to_string(index);
+            SongCatalogEntry entry;
+            entry.metadataPath = folder + "/Music/s.ymm";
+            entry.music.names = {"S" + std::to_string(index)};
+            SongCatalogPattern pattern;
+            pattern.patternPath = folder + "/Chart/x/s.ymp";
+            pattern.pattern.mode = "Taiko";
+            entry.patterns = {pattern};
+            state.FocusWhenListed(entry.metadataPath, pattern.patternPath);
+            state.MergeCatalogProgress({entry});
+            everyImportFocused = everyImportFocused && focused(state).second == pattern.patternPath.string();
+        }
+        Require(everyImportFocused && state.VisibleSongs().size() == Imports + 2,
+                "Every import in a row is focused and every song stays listed.");
+    }
 }

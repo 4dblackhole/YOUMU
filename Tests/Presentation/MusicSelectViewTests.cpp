@@ -1310,13 +1310,18 @@ namespace
         importer.StartPlacement({0, 1});
         const auto placed = await([&] { return importer.PollPlacement(); });
         Check(placed.failures.empty() && placed.differences == "Slow: BPM < 15 x 1\n", "Only the difficulty that may differ is named.");
+        // Song select focuses the first chosen difficulty that reached Songs.
+        const auto firstName = placed.firstPlaced ? placed.firstPlaced->pattern.filename().wstring() : std::wstring{};
+        Check(firstName.find(L"[Normal]") != std::wstring::npos && placed.firstPlaced->music.extension() == L".ymm",
+              "The placement names the first placed chart and its song's YMM.");
         const auto alert = OsuImportAlert(placed, texts);
         Check(alert && alert->kind == AlertKind::Warning && alert->title == texts.Get("MusicSelect.importDiffersTitle"),
               "A chart that may differ shows a warning.");
         Check(alert->message == texts.Get("MusicSelect.importDiffersMessage") && alert->detail.find(L"Slow:") == 0,
               "The warning says why and names the difficulty.");
         // With a failure in the same import one alert carries both; a cancel alone shows nothing.
-        EditorOsuImportResult both{.changed = true, .failures = "Hard: broken\n", .differences = placed.differences};
+        EditorOsuImportResult both{
+            .firstPlaced = placed.firstPlaced, .failures = "Hard: broken\n", .differences = placed.differences};
         const auto mixed = OsuImportAlert(both, texts);
         Check(mixed && mixed->kind == AlertKind::Error && mixed->detail.find(L"Hard: broken") == 0, "A failure comes first.");
         Check(mixed->detail.find(L"Slow:") != std::wstring::npos &&
