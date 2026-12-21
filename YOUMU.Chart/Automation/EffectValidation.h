@@ -8,6 +8,8 @@ class MusicalTimeline;
 // document breaks; a broken rule in a file or an edit is expected, so it is a value, never an exception.
 [[nodiscard]] std::optional<EditError> CheckEffectValue(EffectCommandType type, double value);
 [[nodiscard]] std::optional<EditError> CheckEffectCommand(const EffectCommand &command);
+// The smallest value of a command at the points CheckEffectCommand samples: its ends, and an Area's samples.
+[[nodiscard]] double SmallestCheckedValue(const EffectCommand &command);
 [[nodiscard]] std::optional<EditError> CheckEffectDocument(const EffectDocument &document);
 [[nodiscard]] std::optional<EditError> CheckEffectPositions(const EffectDocument &document,
                                                             const MusicalTimeline &timeline);

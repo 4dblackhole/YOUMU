@@ -3,8 +3,15 @@
 #include "Automation/EffectCommandKinds.h"
 #include "Automation/InterpolationExpression.h"
 #include "Timing/MusicalTimeline.h"
+#include <algorithm>
 #include <cmath>
 #include <limits>
+
+namespace
+{
+    // An Area is checked at u = k/128, k = 0..128.
+    constexpr int CurveSampleSteps = 128;
+} // namespace
 
 std::optional<EditError> CheckEffectValue(EffectCommandType type, double value)
 {
@@ -35,9 +42,9 @@ std::optional<EditError> CheckEffectCommand(const EffectCommand &command)
     {
         // Sampling catches common authoring errors; runtime evaluation must
         // still guard unsampled singularities in user expressions.
-        for (int i = 0; i <= 128; ++i)
+        for (int i = 0; i <= CurveSampleSteps; ++i)
         {
-            const auto sample = TryEvaluateInterpolation(command, i / 128.0);
+            const auto sample = TryEvaluateInterpolation(command, static_cast<double>(i) / CurveSampleSteps);
             if (const auto *fault = std::get_if<InterpolationFault>(&sample))
                 return EditError{std::string(InterpolationFaultMessage(*fault))};
             if (auto error = CheckEffectValue(command.Type(), std::get<double>(sample)))
@@ -45,6 +52,20 @@ std::optional<EditError> CheckEffectCommand(const EffectCommand &command)
         }
     }
     return std::nullopt;
+}
+
+double SmallestCheckedValue(const EffectCommand &command)
+{
+    double smallest = std::min(command.beginValue, command.endValue);
+    if (!command.endPosition)
+        return smallest;
+    for (int i = 0; i <= CurveSampleSteps; ++i)
+    {
+        const auto sample = TryEvaluateInterpolation(command, static_cast<double>(i) / CurveSampleSteps);
+        if (const auto *value = std::get_if<double>(&sample))
+            smallest = std::min(smallest, *value);
+    }
+    return smallest;
 }
 
 std::optional<EditError> TryResolveEffectInterpolations(EffectDocument &document)

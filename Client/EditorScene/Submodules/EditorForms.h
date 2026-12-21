@@ -40,9 +40,10 @@ enum class EditorFocus
     return EditorFocus::Effects;
 }
 // The Compose channel that draws and edits each automation type. Custom commands have none.
-inline constexpr std::array<std::pair<EffectCommandType, EditorPanel>, 9> EffectChannels{{
+inline constexpr std::array<std::pair<EffectCommandType, EditorPanel>, 10> EffectChannels{{
     {EffectCommandType::ScrollSpeed, EditorPanel::ScrollSpeed},
     {EffectCommandType::NoteSpeed, EditorPanel::ScrollSpeed},
+    {EffectCommandType::OverallSpeed, EditorPanel::ScrollSpeed},
     {EffectCommandType::BusVolume, EditorPanel::Volume},
     {EffectCommandType::ReverbSend, EditorPanel::AudioEffects},
     {EffectCommandType::LowPassCutoff, EditorPanel::AudioEffects},
@@ -91,7 +92,8 @@ struct EditorEffectDefinition
 // Order within a channel is the order of its type buttons.
 inline constexpr std::array EditorEffectDefinitions{
     EditorEffectDefinition{EffectCommandType::ScrollSpeed, 3, false, true, EditorEffectValue::Number, 1},
-    EditorEffectDefinition{EffectCommandType::NoteSpeed, 2, false, false, EditorEffectValue::Number, 1},
+    EditorEffectDefinition{EffectCommandType::NoteSpeed, 2, false, true, EditorEffectValue::Number, 1},
+    EditorEffectDefinition{EffectCommandType::OverallSpeed, 9, false, true, EditorEffectValue::Number, 1},
     EditorEffectDefinition{EffectCommandType::BusVolume, 0, true, true, EditorEffectValue::Number, 1},
     EditorEffectDefinition{EffectCommandType::ReverbSend, 5, true, true, EditorEffectValue::Number, 0},
     EditorEffectDefinition{EffectCommandType::LowPassCutoff, 6, true, true, EditorEffectValue::Number, 20000},

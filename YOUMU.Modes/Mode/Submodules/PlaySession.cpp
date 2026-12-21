@@ -1,3 +1,4 @@
+#include "Automation/EffectValidation.h"
 #include "Contract/ContractFailure.h"
 #include "Mode/PlayGameMode.h"
 
@@ -90,16 +91,41 @@ std::optional<EditError> PlaySession::SetEffects(std::vector<CompiledEffectComma
     if (auto *error = std::get_if<EditError>(&scroll))
         return std::move(*error);
     decltype(effectTracks_) tracks;
+    double minimumOverall = 1;
     for (std::size_t i = 0; i < effects.size(); ++i)
+    {
         tracks[{effects[i].command.Type(), std::string(EffectTarget(effects[i].command))}].push_back(i);
+        if (effects[i].command.Type() == EffectCommandType::OverallSpeed)
+            minimumOverall = std::min(minimumOverall, SmallestCheckedValue(effects[i].command));
+    }
     for (auto &[key, indices] : tracks)
         std::ranges::stable_sort(indices, {}, [&effects](std::size_t i) { return effects[i].timing; });
     effects_ = std::move(effects);
+    minimumOverallSpeed_ = minimumOverall;
     scroll_ = std::move(std::get<ScrollAutomation>(scroll));
     effectTracks_ = std::move(tracks);
     ++automationRevision_;
     ++presentationRevision_;
     return std::nullopt;
+}
+
+double PlaySession::OverallSpeedAt(const RhythmTime time) const
+{
+    const auto track = effectTracks_.find({EffectCommandType::OverallSpeed, std::string{}});
+    if (track == effectTracks_.end())
+        return 1;
+    const auto &indices = track->second;
+    const auto next = std::ranges::upper_bound(indices, time, {}, [this](std::size_t i) { return effects_[i].timing; });
+    if (next == indices.begin())
+        return 1;
+    const auto &effect = effects_[*std::prev(next)];
+    if (effect.duration <= RhythmDuration::zero())
+        return effect.command.endValue;
+    const auto progress =
+        static_cast<double>((time - effect.timing).count()) / static_cast<double>(effect.duration.count());
+    const auto sample = TryEvaluateInterpolation(effect.command, std::min(progress, 1.0));
+    const auto *value = std::get_if<double>(&sample);
+    return value != nullptr ? *value : effect.command.beginValue;
 }
 
 void PlaySession::SetMeasureLines(std::vector<MeasureLinePresentationInfo> measureLines)

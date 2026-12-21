@@ -76,7 +76,9 @@
   저장값은 음정 유지(`PreserveMusicPitch`·`PreserveHitSoundPitch`)이므로 스위치는 저장값의 반대를 보인다. 기본은 BGM 켬, Hitsound 끔이다.
 
 - **Overall Speed**: BPM은 채보 Base BPM에 대한 비율로 전체 스크롤 거리를 조절한다.
-- **NSV**(ignore scroll effects): YME의 Whole/Separate 스크롤 자동화만 무시한다. BPM·음악·판정 시각은 그대로다.
+- **NSV**(ignore scroll effects): YME의 속도 효과 셋(`#ScrollSpeed`·`#NoteSpeed`·`#OverallSpeed`)만 무시한다.
+  BPM·음악·판정 시각은 그대로다.
+- YME `#OverallSpeed`는 이 옵션의 Overall Speed(x든 BPM이든)에 곱한다([YME 속도](../../Formats/Yme.md#속도)).
 - **Metronome**: 살아 있는 마디의 4분음표 박을 내고 마디 첫 박을 강조한다. 일시정지 때 예약한 클릭을 버리고
   복귀·되감기·재시작 때 다시 맞춘다.
 - **Auto**: 모드가 채보를 스스로 친다([오토플레이](AutoPlay.md#시작과-끝)). 끌 때까지 켜져 있다. 저장하지 않으므로 기록·필터·기록 줄에는 없다.

@@ -12,7 +12,7 @@
 | --- | --- |
 | `[Interpolation]` | 사용자 보간식 `이름: 식` |
 | `[HitSounds]` | 히트사운드 표 `인덱스: 경로` |
-| `[Speed]` | `#ScrollSpeed Whole`, `#ScrollSpeed Separate` |
+| `[Speed]` | `#ScrollSpeed`, `#NoteSpeed`, `#OverallSpeed` |
 | `[Sounds]` | `#HitSound`, `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` |
 | `[Zone]` | `#Syncopation`, `#Highlight`, `#MeasureLineVisible` |
 
@@ -27,8 +27,8 @@
 
 ```text
 [Speed]
-2, 0/4, #ScrollSpeed Whole, Value=2
-3, 0/4, Area, 5, 0/4, #ScrollSpeed Whole, From=2, To=1, Curve=Linear
+2, 0/4, #ScrollSpeed, Value=2
+3, 0/4, Area, 5, 0/4, #ScrollSpeed, From=2, To=1, Curve=Linear
 ```
 
 - 마디는 1부터 센다. `N/D`는 그 마디 안의 **온음표 기준 위치**다(에디터 디바이더의 4분음표 기준 분수와 다름).
@@ -37,15 +37,28 @@
 - `u`는 구간의 실제 경과 시간 비율(0~1)이다. 끝에 닿으면 `To`를 유지한다.
 - 같은 종류·대상의 다음 지시가 앞 구간을 덮어쓴다. 같은 위치에서는 파일의 마지막 지시가 이긴다.
 
-## 스크롤
+## 속도
 
-| 대상 | 동작 |
-| --- | --- |
-| `Whole` | 현재 시각의 공통 속도 배율. 속도를 적분한 누적 거리로 그리므로 효과가 바뀌어도 노트가 튀지 않는다 |
-| `Separate` | 노트의 판정 시각의 배율을 노트마다 고정한다. 롱노트는 head의 배율을 전체에 쓴다. 마디선도 자기 시각의 배율을 쓴다 |
+세 속도 명령은 대상이 없고 모두 지점(`Value`)과 구간(`From`·`To`·`Curve`)을 쓴다.
 
-두 배율은 곱하며 값은 0보다 커야 한다. 기본 속도는 Base BPM이다. BPM·delay 변경은 노트의 실제 시간 간격에 반영되고
-delay에서 스크롤이 멈추지 않는다. 플레이와 에디터 실시간 뷰는 같은 계산을 쓴다.
+| 명령 | 방식 | 동작 |
+| --- | --- | --- |
+| `#ScrollSpeed` | BMS식 | 현재 시각의 레인 공통 속도 배율. 속도를 적분한 누적 거리로 그리므로 효과가 바뀌어도 노트가 튀지 않는다 |
+| `#NoteSpeed` | 태고식 | 노트의 판정 시각의 배율을 노트마다 고정한다. 롱노트는 head의 배율을 전체에 쓴다. 마디선도 자기 시각의 배율을 쓴다 |
+| `#OverallSpeed` | 펌프잇업(PIU)식 | 현재 시각의 배율로 화면의 모든 거리(노트·롱노트·마디선 간격)를 함께 늘이고 줄인다. 순간 변경이면 한 번에 바뀐다 |
+
+```text
+판정선에서의 거리 = ScrollSpeed 누적 거리(노트 시각 − 지금) × NoteSpeed(노트) × 플레이 옵션 Overall Speed × OverallSpeed(지금)
+```
+
+- 세 배율과 플레이 옵션 Overall Speed(x든 BPM이든)를 곱하며 값은 0보다 커야 한다. 기본은 1, 기본 속도는 Base BPM이다.
+- BPM·delay 변경은 노트의 실제 시간 간격에 반영되고 delay에서 스크롤이 멈추지 않는다.
+- 판정에는 영향이 없다. 노트 시각과 판정 폭은 그대로이고 그리는 거리만 바뀐다.
+- 플레이 옵션 NSV는 세 명령을 모두 무시한다.
+- 위치는 로드 때 정수 µs로 컴파일한다. `#OverallSpeed`는 프레임마다 지금 시각의 값을 읽기만 하고 적분하지 않는다.
+- 노트를 미리 준비하는 범위는 채보의 가장 작은 `#OverallSpeed`(검사가 표본으로 보는 지점에서)로 잡는다.
+- 옛 이름 `#ScrollSpeed Whole`·`#ScrollSpeed Separate`는 읽지 않는다. 대상을 붙인 속도 명령은 그 줄이 오류다.
+- 플레이와 에디터 Preview는 같은 계산을 쓴다.
 
 ## 보간
 
@@ -68,7 +81,7 @@ Soft: From + (To - From) * Bezier(u, 0.25, 0.10, 0.25, 1.00)
 - 잘못된 식, 정의하지 않은 이름, 유한하지 않은 값, 음수 볼륨, 0 이하 속도는 오류다(구간은 표본 지점에서 검증).
 - 표본이 놓친 값이 플레이 중에 나오면 그 종류·대상의 트랙만 마지막 정상값(없으면 `From`)을 유지하고 HUD에 YME 경로·행과
   오류를 보인다. 다른 트랙과 판정은 계속된다. 에디터도 같은 값을 그리고 첫 오류를 상태 줄에 보인다.
-- Whole 거리 표나 Separate 배율을 로드 때 만들지 못하면 세션 로드·편집 변경을 거부한다.
+- `#ScrollSpeed` 거리 표나 `#NoteSpeed` 배율을 로드 때 만들지 못하면 세션 로드·편집 변경을 거부한다.
 
 ## 히트사운드와 볼륨
 

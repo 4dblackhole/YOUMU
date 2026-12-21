@@ -28,6 +28,8 @@ Color EffectColor(const EffectCommand &command, const UiTheme::ComposeLooks &loo
         return looks.kinds.scroll;
     if (type == EffectCommandType::NoteSpeed)
         return looks.kinds.note;
+    if (type == EffectCommandType::OverallSpeed)
+        return looks.kinds.overall;
     if (type == EffectCommandType::BusVolume)
     {
         const auto bus = std::ranges::find(Buses, EffectTarget(command));

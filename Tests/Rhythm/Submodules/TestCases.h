@@ -89,6 +89,7 @@ namespace tests
     void TestReplaySchemaMigration();
     void TestReplayRecordStore();
     void TestYmeSyntax();
+    void TestOverallSpeed();
     void TestShortestNumberText();
     void TestRuntimeAutomationRecovery();
     void TestEditorCompiledSpeedBounds();

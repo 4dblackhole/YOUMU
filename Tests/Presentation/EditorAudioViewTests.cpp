@@ -2357,8 +2357,8 @@ namespace
 
     // Bundle rows (L5), Speed and Zones: a line per kind, one of them the target. A press on another line's empty place
     // only makes it the target; a press on the target's adds a change of its kind at that Beat tick and selects it; +
-    // adds the target's kind; choosing a change (its tick on the strip) makes its line the target; Overall is never the
-    // target. The kinds read Scroll and Note on screen and stay Whole and Separate in the YME.
+    // adds the target's kind; choosing a change (its tick on the strip) makes its line the target. The kinds read
+    // Scroll, Note and Overall on screen and #ScrollSpeed, #NoteSpeed and #OverallSpeed in the YME.
     void TestBundleRows(Visual2DCanvas &canvas, EditorView &view, EditorWorkspace &state, InputState &input,
                         AudioSystem &audio, const TextCatalog &texts)
     {
@@ -2404,9 +2404,15 @@ namespace
               "A press on the target line adds a change of its kind at that Beat tick.");
         Check(state.ListAnchor().has_value() && commands[*state.ListAnchor()].Type() == EffectCommandType::NoteSpeed,
               "The added change is selected.");
-        // Overall is a place only: a press there changes nothing and + still adds Note.
-        pressAt(xOf({2, {}}), lineY(2));
-        Check(commands.size() == total + 1, "A press on Overall adds nothing.");
+        // Overall: the first press makes it the target, the second adds an Overall change; then Note again.
+        const MusicalPosition overallAt{2, {}};
+        pressAt(xOf(overallAt), lineY(2));
+        Check(commands.size() == total + 1, "The first press on Overall only makes it the target.");
+        pressAt(xOf(overallAt), lineY(2));
+        Check(count(EffectCommandType::OverallSpeed) == 1 && added(EffectCommandType::OverallSpeed, overallAt),
+              "The second adds an Overall change there.");
+        pressAt(xOf({1, {1, 8}}), lineY(1));
+        Check(commands.size() == total + 2, "A press on Note makes it the target again and adds nothing.");
         Accept(state.Seek(state.Document().Timeline().Compile({2, {1, 4}}).count() / 1000.0));
         view.Build();
         const Rect &list = places.list;
@@ -2454,12 +2460,13 @@ namespace
         Check(commands.size() == zoneTotal && NodeCount(canvas.Root()) == nodes,
               "Moving the target adds no change and no node.");
 
-        // On screen Scroll and Note; in the YME Whole and Separate, read back as the same kinds.
+        // On screen Scroll, Note and Overall; in the YME #ScrollSpeed, #NoteSpeed and #OverallSpeed.
         const auto &kinds = Editor(texts).effectTypes;
-        Check(kinds[3] == L"Scroll" && kinds[2] == L"Note", "The speed kinds read Scroll and Note.");
+        Check(kinds[3] == L"Scroll" && kinds[2] == L"Note" && kinds[9] == L"Overall",
+              "The speed kinds read Scroll, Note and Overall.");
         const std::string yme = ChartEditor::WriteEffects(state.Document().Effects());
-        Check(yme.find("#ScrollSpeed Whole") != std::string::npos && yme.find("#ScrollSpeed Separate") != std::string::npos,
-              "The YME keeps the kind names Whole and Separate.");
+        Check(yme.find("#ScrollSpeed,") != std::string::npos && yme.find("#NoteSpeed,") != std::string::npos,
+              "The YME names the speeds #ScrollSpeed and #NoteSpeed.");
         const auto parsed = ChartParser{}.ParseEffect(yme);
         Check(parsed.Succeeded() && parsed.document.commands.size() == commands.size(), "The YME reads back.");
         // The YME groups changes by section: compare the kinds and places as sets.
@@ -2473,14 +2480,13 @@ namespace
         };
         Check(kindsAndPlaces(parsed.document.commands) == kindsAndPlaces(commands),
               "Each change keeps its kind and place over the YME.");
-        // The five changes this test added go again.
-        for (int edit = 0; edit < 5; ++edit)
+        // The six changes this test added go again.
+        for (int edit = 0; edit < 6; ++edit)
             state.Undo();
         Check(commands.size() == total, "Undo takes the added changes back.");
 
         // The heads: Speed and Zones take a line per kind, each named after the caption with its value. A press on a
-        // head line chooses the row and makes that kind the target (a press on its graph line then adds at once);
-        // Overall keeps the target it had.
+        // head line chooses the row and makes that kind the target (a press on its graph line then adds at once).
         state.ClosePanel();
         Accept(state.Seek(0));
         view.Build();
@@ -2515,7 +2521,7 @@ namespace
         const std::array<std::pair<EditorPanel, std::string_view>, 6> names{{
             {EditorPanel::ScrollSpeed, "Editor.effectTypes.3"},
             {EditorPanel::ScrollSpeed, "Editor.effectTypes.2"},
-            {EditorPanel::ScrollSpeed, "Editor.speedOverall"},
+            {EditorPanel::ScrollSpeed, "Editor.effectTypes.9"},
             {EditorPanel::Zones, "Editor.zoneSyncopation"},
             {EditorPanel::Zones, "Editor.zoneHighlight"},
             {EditorPanel::Zones, "Editor.zoneBarLines"},
@@ -2533,8 +2539,8 @@ namespace
         };
         Check(labelIn(headLine(EditorPanel::ScrollSpeed, 0), speedAt(EffectCommandType::ScrollSpeed)) &&
                   labelIn(headLine(EditorPanel::ScrollSpeed, 1), speedAt(EffectCommandType::NoteSpeed)) &&
-                  labelIn(headLine(EditorPanel::ScrollSpeed, 2), display_text::NoValue),
-              "Each speed line shows its value at the cursor; Overall shows none.");
+                  labelIn(headLine(EditorPanel::ScrollSpeed, 2), speedAt(EffectCommandType::OverallSpeed)),
+              "Each speed line shows its value at the cursor.");
         const auto pressLine = [&](const EditorPanel row, const std::size_t index) {
             const Rect at = headLine(row, index);
             pressAt(at.x + 40, at.y + at.height * .5F);
@@ -2552,8 +2558,8 @@ namespace
               "A press on the Note head line chooses Speed and adds nothing.");
         Check(addsAtOnce(1, EffectCommandType::NoteSpeed, {1, {1, 8}}), "It makes Note the target.");
         pressLine(EditorPanel::ScrollSpeed, 2);
-        Check(state.Row() == EditorPanel::ScrollSpeed && addsAtOnce(1, EffectCommandType::NoteSpeed, {1, {3, 8}}),
-              "A press on the Overall head line keeps the target.");
+        Check(state.Row() == EditorPanel::ScrollSpeed && addsAtOnce(2, EffectCommandType::OverallSpeed, {1, {3, 8}}),
+              "The Overall head line makes Overall the target.");
         pressLine(EditorPanel::ScrollSpeed, 0);
         Check(addsAtOnce(0, EffectCommandType::ScrollSpeed, {1, {5, 8}}), "The Scroll head line makes Scroll the target.");
         pressLine(EditorPanel::Zones, 2);

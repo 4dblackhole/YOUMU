@@ -95,9 +95,7 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
         return failed(*error);
     auto compiledEffects = timeline.CompileEffects(effects);
     if (options.play.ignoreScrollEffects)
-        std::erase_if(compiledEffects, [](const auto &effect) {
-            return effect.command.Type() == EffectCommandType::NoteSpeed || effect.command.Type() == EffectCommandType::ScrollSpeed;
-        });
+        std::erase_if(compiledEffects, [](const auto &effect) { return IsSpeedEffect(effect.command.Type()); });
     const EffectLookup effectLookup(compiledEffects);
     auto chart = ResolveTaikoNotes(timeline.CompileNotes(pattern), timeline);
     if (ChartLoadStopped(stop))

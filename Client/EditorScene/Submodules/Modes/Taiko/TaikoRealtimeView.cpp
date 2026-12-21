@@ -95,7 +95,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
     const float pixelScale = std::max(.001F, canvas.PixelScale());
     // Bar lines are 5 and grid ticks 2 device pixels wide at any window size.
     const float tickWidth = 2.0F / pixelScale, measureWidth = 5.0F / pixelScale;
-    // The editor's time axis stays uniform across Whole and Separate speed effects.
+    // The editor's time axis stays uniform across the speed effects (Scroll, Note, Overall).
     const auto axis = LaneAxis(state, lane);
     const float normalRadius = RealtimeNoteDiameter * .5F, bigRadius = normalRadius * 1.5F;
     canvas.Box(area, AreaFill);
