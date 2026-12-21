@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <limits>
 #include <string>
@@ -802,6 +804,104 @@ namespace tests
         first.replace(first.find("taiko-result 3"), 14, "taiko-result 1");
         Require(rejects(first), "A version 1 detail is no longer read.");
         Require(rejects(badGrade), "An out-of-range value is rejected.");
+    }
+
+    // Song select reads a page of a chart's records: the page (one row more tells whether a next page exists), then
+    // the six shown rows' details for their judgement counts. Timed and printed on details as long as a 28,000-note
+    // play's.
+    void TestRecordPageReads()
+    {
+        TemporaryDirectory directory("youmu-record-page");
+        const auto database = directory.Path() / "plays.sqlite3";
+        const auto pattern = directory.Path() / "pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        constexpr std::size_t Notes = 28'000, Shown = 6;
+        TaikoPlayResult result;
+        auto &s = result.summary;
+        s.patternPath = pattern;
+        s.patternName = "Oni";
+        s.accuracy = AccuracyScore::FromUnits(97'000'000);
+        s.score = 97'000'000;
+        s.totalNotes = Notes;
+        s.processedNotes = Notes;
+        s.maximumCombo = Notes;
+        s.endReason = PlayEndReason::Completed;
+        s.endTime = RhythmTime{600'000'000};
+        s.judgementLevel = 70;
+        result.judgements = {27'000, 900, 80, 20, 0, 0};
+        for (std::size_t note = 0; note < Notes; ++note)
+            result.timingErrors.push_back({static_cast<NoteId>(note), 0, RhythmTime{static_cast<std::int64_t>(note) * 20'000},
+                                           RhythmDuration{static_cast<std::int64_t>(note % 41) * 1'000 - 20'000},
+                                           JudgementGrade::Perfect, AccuracyScore::FromUnits(100'000'000)});
+        const PlayRecordStore store(database);
+        const auto record = PlayRecord::From(result);
+        for (std::size_t play = 0; play <= Shown; ++play)
+            record_results::Saved(store, record);
+        const auto expected = RecordJudgementCounts(record);
+        Require(!expected.empty(), "A saved play names its judgement counts.");
+        constexpr int Pages = 20;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int page = 0; page < Pages; ++page)
+        {
+            auto rows = record_results::Records(store.Query(pattern, "Taiko", "", 0, Shown + 1));
+            Require(rows.size() == Shown + 1, "The page reads its rows and one more.");
+            for (std::size_t row = 0; row < Shown; ++row)
+            {
+                rows[row].detail = record_results::Detail(store.LoadDetail(rows[row].id));
+                const auto counts = RecordJudgementCounts(rows[row]);
+                Require(counts.size() == expected.size() && counts.front().count == expected.front().count,
+                        "Every shown row gives its judgement counts.");
+            }
+        }
+        const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+        std::cout << "perf: record page (query + " << Shown << " detail reads + counts): " << spent.count() / Pages
+                  << " ms per page, detail " << record.detail.size() << " bytes\n";
+        // The page as song select reads it: the details of the shown rows through one connection.
+        const auto pageBegin = std::chrono::steady_clock::now();
+        for (int page = 0; page < Pages; ++page)
+        {
+            const auto rows = record_results::Records(store.Query(pattern, "Taiko", "", 0, Shown + 1));
+            std::vector<std::int64_t> ids;
+            for (std::size_t row = 0; row < Shown; ++row)
+                ids.push_back(rows[row].id);
+            const auto details = record_results::Expect(store.LoadDetails(ids));
+            Require(details.size() == Shown && std::ranges::all_of(details, [&](const RecordDetail &detail) {
+                        return detail.text == record.detail;
+                    }),
+                    "One connection reads every shown row's detail, byte for byte.");
+            for (std::size_t row = 0; row < Shown; ++row)
+            {
+                auto shown = rows[row];
+                shown.detail = details[row].text;
+                Require(RecordJudgementCounts(shown).size() == expected.size(), "Every shown row gives its counts.");
+            }
+        }
+        const std::chrono::duration<double, std::milli> paged = std::chrono::steady_clock::now() - pageBegin;
+        std::cout << "perf: record page (query + one read of " << Shown << " details + counts): "
+                  << paged.count() / Pages << " ms per page\n";
+        // The ids' order (a short play of another chart first), a record that is gone, no ids, and no database.
+        const auto other = directory.Path() / "other.ymp";
+        std::ofstream(other) << "fixture";
+        auto shortPlay = result;
+        shortPlay.summary.patternPath = other;
+        shortPlay.timingErrors.resize(1);
+        const auto shortRecord = PlayRecord::From(shortPlay);
+        record_results::Saved(store, shortRecord);
+        const auto shortId = record_results::Records(store.Query(other, "Taiko", "", 0, 1)).front().id;
+        const auto longId = record_results::Records(store.Query(pattern, "Taiko", "", 0, 1)).front().id;
+        const std::array<std::int64_t, 3> mixed{shortId, shortId + 1'000, longId};
+        const auto read = record_results::Expect(store.LoadDetails(mixed));
+        Require(read.size() == 3 && read[1].text.empty(), "A record that is gone has no detail.");
+        Require(read[0].text == shortRecord.detail && read[2].text == record.detail, "Details come in the ids' order.");
+        Require(record_results::Expect(store.LoadDetails({})).empty(), "No ids read no details.");
+        const auto none = record_results::Expect(PlayRecordStore(directory.Path() / "absent.sqlite3").LoadDetails(mixed));
+        Require(none.size() == 3 && none[0].text.empty() && !std::filesystem::exists(directory.Path() / "absent.sqlite3"),
+                "Without a database every id has no detail, and no database is made.");
+        const auto parseBegin = std::chrono::steady_clock::now();
+        for (int row = 0; row < Pages; ++row)
+            Require(!RecordJudgementCounts(record).empty(), "The counts read from the detail every time.");
+        const std::chrono::duration<double, std::milli> parsed = std::chrono::steady_clock::now() - parseBegin;
+        std::cout << "perf: judgement counts from one detail: " << parsed.count() / Pages << " ms\n";
     }
 
     void TestLocalOffsetStore()

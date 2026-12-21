@@ -24,12 +24,14 @@
 #include <thread>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -1030,6 +1032,25 @@ namespace
             const auto bounds = root->BoundsInCanvas();
             Check(bounds.width <= canvas->LogicalSize().width && bounds.height <= canvas->LogicalSize().height,
                   "The authored result panel must fit narrow and wide screens.");
+        }
+        {
+            // A window dragged to another size lays the screen out again each step: timed and printed, with the part
+            // the graph data takes, for the 10,003 timing samples.
+            constexpr int Steps = 20;
+            auto begin = std::chrono::steady_clock::now();
+            for (int step = 0; step < Steps; ++step)
+            {
+                const auto width = static_cast<std::uint32_t>(1024 + step * 16);
+                windowSize.SetClientSize({width, 768});
+                view->OnResize(width, 768);
+            }
+            const std::chrono::duration<double, std::milli> resized = std::chrono::steady_clock::now() - begin;
+            begin = std::chrono::steady_clock::now();
+            for (int step = 0; step < Steps; ++step)
+                Check(!taiko_result_ui::BuildGraphs(*taiko, scatter, histogram).rectangles.empty(), "The graphs have data.");
+            const std::chrono::duration<double, std::milli> graphs = std::chrono::steady_clock::now() - begin;
+            std::cout << "perf: result resize step " << resized.count() / Steps << " ms, of which graph data about "
+                      << graphs.count() / Steps << " ms\n";
         }
         const auto *back = FindNode(canvas->Root(), "Result.Back");
         if (!back)

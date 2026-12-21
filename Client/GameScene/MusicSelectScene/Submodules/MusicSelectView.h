@@ -96,6 +96,8 @@ class MusicSelectView final
     bool ProcessRecordFilterPanel(const PhantomCore::InputState &input);
     bool ProcessPlayOptionsPanel(const PhantomCore::InputState &input);
     void ApplyTexts();
+    // Shows a new notation or language (TextCatalog::Revision) once it is chosen; nothing while both stay.
+    void FollowTextsAndNotation();
     void RefreshPlayOptionsBadge();
     void UpdateResponsiveLayout();
     // The screen pixels of the Canvas, which follows the window even while another Scene is shown (BeginScene
@@ -112,7 +114,8 @@ class MusicSelectView final
     [[nodiscard]] std::optional<bool> ProcessAction(const PhantomCore::Action &action);
     // The footer's options and play options buttons (the drawer's own actions go to ApplyOptionsAction first).
     [[nodiscard]] std::optional<bool> ProcessOptionsAction(const PhantomCore::Action &action);
-    // An action of the options drawer's controls, applied with the texts and list it changes; false for another.
+    // An action of the options drawer's controls, applied with the texts and list it changes (FollowTextsAndNotation);
+    // false for another.
     bool ApplyOptionsAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessBrowserAction(const PhantomCore::Action &action);
     [[nodiscard]] std::optional<bool> ProcessFooterAction(const PhantomCore::Action &action);
