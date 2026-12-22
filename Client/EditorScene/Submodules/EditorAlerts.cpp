@@ -21,7 +21,12 @@ namespace
         KeepRecords,
         SaveAndDelete
     };
-
+    // Buttons of the alert before Reload drops unsaved edits, left to right.
+    enum ReloadButton : std::size_t
+    {
+        DiscardAndReload,
+        KeepEdits
+    };
 } // namespace
 
 void EditorView::ShowAlert(AlertContent content, AlertPurpose purpose)
@@ -57,6 +62,29 @@ void EditorView::ConfirmLeave()
               AlertPurpose::Leave);
 }
 
+void EditorView::Reload()
+{
+    // A new difficulty has no files to read again; it only looks for its BG and YMM.
+    if (!state_->Document().Dirty() || state_->Creating())
+    {
+        ReloadNow();
+        return;
+    }
+    // Esc keeps the edits.
+    ShowAlert({AlertKind::Warning, std::wstring(texts_->Get("Editor.unsavedTitle")),
+               std::wstring(texts_->Get("Editor.reloadDiscards")),
+               {},
+               {{std::wstring(texts_->Get("Editor.discard")), false, true},
+                {std::wstring(texts_->Get("Editor.cancel")), true, false, true}}},
+              AlertPurpose::Reload);
+}
+
+void EditorView::ReloadNow()
+{
+    EndEditing();
+    state_->ReportRefusal(state_->Reload());
+}
+
 bool EditorView::UpdateAlert(const InputState &input)
 {
     auto &target = *canvas.Get();
@@ -69,6 +97,12 @@ bool EditorView::UpdateAlert(const InputState &input)
         return false;
     pointer_.Reset(target);
     state_->RequestRebuild();
+    if (chosen && purpose == AlertPurpose::Reload)
+    {
+        if (*chosen == DiscardAndReload)
+            ReloadNow();
+        return false;
+    }
     const bool leavesAfterSave = purpose == AlertPurpose::DeleteRecordsThenLeave;
     if (chosen && (purpose == AlertPurpose::DeleteRecords || leavesAfterSave))
     {

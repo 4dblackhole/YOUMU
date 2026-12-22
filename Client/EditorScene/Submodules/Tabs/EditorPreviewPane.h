@@ -16,6 +16,8 @@
 struct EditorPreviewLook
 {
     std::optional<std::filesystem::path> background; // The chart's BG file; none without one.
+    // When the BG file was written: a picture written again under the same name is read again.
+    std::optional<std::filesystem::file_time_type> backgroundWritten;
     PhantomCore::Point backgroundOffset{};             // In play screen units (YMP).
     int backgroundBrightness{100};                     // Percent (Option.ini).
     int keyBeamOpacity{100};                           // Percent (Option.ini).
@@ -76,9 +78,10 @@ class EditorPreviewPane final
     std::vector<PhantomCore::ImageLease> gearImages_;
     GameplayGearView gear_;
     EditorPreviewPlay play_;
-    // The BG read for the file the look names; it is read again when the file changes.
+    // The BG read for the file the look names; it is read again when the file or its write time changes.
     std::optional<PlayBackground> backgroundRead_;
     std::optional<std::filesystem::path> backgroundFile_;
+    std::optional<std::filesystem::file_time_type> backgroundWritten_;
     PhantomCore::Point backgroundOffset_{};
     float brightness_{1};
     float pixelScale_{1};

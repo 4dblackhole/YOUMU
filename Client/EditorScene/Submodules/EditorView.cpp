@@ -1,6 +1,5 @@
 #include "EditorView.h"
 #include "App/AssetPaths.h"
-#include "Catalog/SongLayout.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiTheme.h"
@@ -367,20 +366,21 @@ void EditorView::EndBuild()
     state_->FinishBuild();
 }
 
-void EditorView::FindChartFiles()
+void EditorView::TakeChartFiles()
 {
-    // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
-    std::error_code error;
-    auto path =
-        SongLayout::BackgroundPath(state_->Request().SongFolder(), state_->Document().Header().BackgroundFile());
-    const bool found = path && std::filesystem::is_regular_file(*path, error);
-    buildBackground_ = found ? std::move(path) : std::nullopt;
-    buildMusicMetadata_ = state_->MusicMetadataPath();
+    const auto &files = state_->ChartFiles();
+    // A picture written again under the same name is read again: the leases the shown build drew it with end first.
+    const bool rewritten = buildBackground_ == files.background && buildBackgroundWritten_ != files.backgroundWritten;
+    if (buildBackground_ && rewritten)
+        base_.ForgetImage(*buildBackground_);
+    buildBackground_ = files.background;
+    buildBackgroundWritten_ = files.backgroundWritten;
+    buildMusicMetadata_ = files.musicMetadata;
 }
 
 void EditorView::BuildContent()
 {
-    FindChartFiles();
+    TakeChartFiles();
     PlaceCompose();
     const auto current = static_cast<std::size_t>(state_->Tab());
     for (std::size_t index = 0; index < tabs_.size(); ++index)
