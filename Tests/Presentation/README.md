@@ -53,6 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | SongSelectOptionsTests | 실제 SceneManager·곡 목록·채보 로더로 돌리는 곡 선택 Scene(GPU 없음): 채보를 여는 동안 옵션을 열면 진입 취소, 옵션 패널이 열린 동안의 클릭·끌기·키·목록·숫자 입력·키 설정 창, 어둡게 하기와 밀기(4:3~32:9), 300번 반복. 계약: [열린 동안의 뒤 화면](../../Docs/Features/TextManagement.md#열린-동안의-뒤-화면) | |
 | TitlePlayerTests | `LogoView`·`TitlePlayerView`의 키(Space·Left·Right·Enter), 버튼·진행 막대 클릭과 끌기 탐색, 빈 재생 목록, 앨범 아트 자르기. 계약: [타이틀](../../Docs/Features/Title.md) | |
 | Utf8Tests | `YOUMU.Text/Utf8/Utf8.h`를 Win32 `CP_UTF8` 변환과 견줌: 짧은 바이트 조합·무작위·긴 글(UTF-8↔UTF-16, 엄격·치환), 경로 변환 | |
+| VideoExportTests | 실제 결과 화면과 곡 선택의 MP4 내보내기(숨긴 D3D12, NoSound): 만든 파일을 다시 읽어 프레임·겹침·히트사운드 시각 확인, 나갈 때 질문, 24번 취소 뒤 남는 것 없음, Play options의 오토플레이 영상. `--sample <ymp> <음악> <out.mp4> [<BG>]`는 그 채보의 오토플레이 영상을 만든다. 계약: [MP4 내보내기](../../Docs/Features/Gameplay/VideoExport.md) | FMOD |
 | [GameplayTimingProbe](#gameplaytimingprobe) | 측정 하네스(통과/실패 없음, `-AllRunners`·`VerifyAll`에서 제외) | FMOD, `-BuildOnly`, probe 인자. 기본 구성 Release |
 
 러너가 보지 않고 로직 테스트(`Tests/Rhythm`)나 다른 곳이 보는 것:

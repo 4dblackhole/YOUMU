@@ -16,6 +16,7 @@
 #include "Submodules/RecordLaunch.h"
 #include "Submodules/SongSelectCommand.h"
 #include "GameFlow/PlaySessionLoader.h"
+#include "VideoExport/ScreenExport.h"
 #include <memory>
 #include <optional>
 #include <string>
@@ -46,7 +47,10 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
                               // Where an opened record's result goes for the result screen (shown again, never saved
                               // again), and where the music a completed play left playing waits to be played on: the
                               // game client's, which outlives every Scene. Null for editor song select.
-                              PlayResultSlot *recordedResults = nullptr);
+                              PlayResultSlot *recordedResults = nullptr,
+                              // The game client's corner toasts, which tell how the MP4 of an auto play ended. Null for
+                              // editor song select, which makes none.
+                              ToastStack *toasts = nullptr);
 
     ~MusicSelectScene() override;
 
@@ -57,6 +61,9 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     void Render(const PhantomCore::RenderContext &context) override;
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
+    // Whether an MP4 is being made and whether the screen asks before it is left, for regression tests.
+    [[nodiscard]] bool Exporting() const noexcept { return export_.Running(); }
+    [[nodiscard]] bool AsksToLeave() const noexcept { return export_.Asking(); }
 
   private:
     // The launch request for the selected pattern (and its chart name), or none when nothing
@@ -71,6 +78,10 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     void CancelLaunches() noexcept;
     // Whether song select still shows the pattern a finished load was started for.
     [[nodiscard]] bool SelectionStillIs(const GameplayLaunchRequest &request) const;
+    // What the view asked for. Leaving the screen while an MP4 is made asks first. True as for Run.
+    [[nodiscard]] bool Perform(SongSelectCommand::Any command, PhantomCore::SceneManager &scenes);
+    // The question before the screen is left takes this frame's input; true as for Run.
+    [[nodiscard]] bool UpdateQuestion(const PhantomCore::InputState &input, PhantomCore::SceneManager &scenes);
     // What each command of the view does. True when it requested a Scene change, which ends this Update.
     [[nodiscard]] bool Run(SongSelectCommand::Back &, PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool Run(SongSelectCommand::Launch &, PhantomCore::SceneManager &);
@@ -85,6 +96,9 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     [[nodiscard]] bool Run(SongSelectCommand::EditPattern &, PhantomCore::SceneManager &);
     [[nodiscard]] bool Run(SongSelectCommand::DeleteFiles &command, PhantomCore::SceneManager &);
     [[nodiscard]] bool Run(SongSelectCommand::OpenFolder &command, PhantomCore::SceneManager &);
+    // Play options: an MP4 of the selected chart's auto play with these options, made while the screen goes on.
+    [[nodiscard]] bool Run(SongSelectCommand::ExportAuto &command, PhantomCore::SceneManager &);
+    [[nodiscard]] bool Run(SongSelectCommand::CancelExport &, PhantomCore::SceneManager &);
     [[nodiscard]] bool PollRecordOpen(PhantomCore::SceneManager &scenes);
     void PollOsuImport();
     void FinishOsuScan(OsuImportScan scan);
@@ -124,4 +138,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     PendingLaunch<EditorDocumentLoader> editor_;
     PhantomCore::Borrowed<PlayResultSlot> recordedResults_; // See the constructor.
     RecordLaunch record_;
+    const OffscreenReplay::Parts exportParts_; // The game client's (see the constructor).
+    ScreenExport export_;
+    SongSelectCommand::Any leaving_; // What was asked for; read only while the question is open.
 };

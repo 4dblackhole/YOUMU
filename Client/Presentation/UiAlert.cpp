@@ -1,4 +1,5 @@
 #include "UiAlert.h"
+#include "Presentation/SceneWheel.h"
 #include "Presentation/NodeParts.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/SkinSetSelection.h"
@@ -334,4 +335,26 @@ std::optional<std::size_t> UiAlert::Update(const InputState &input)
             Choose(static_cast<std::size_t>(button - buttons_.begin()));
     }
     return std::exchange(chosen_, std::nullopt);
+}
+
+std::optional<std::size_t> AnswerAlert(UiAlert &alert, Visual2DCanvas &canvas, Visual2DInputRouter &router,
+                                       const Size windowPixels, const InputState &input)
+{
+    const auto point = input.IsMouseInsideWindow()
+        ? MapScreenPointer({static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
+                           windowPixels, canvas)
+        : std::nullopt;
+    PointerInput pointer{};
+    pointer.available = point.has_value();
+    pointer.position = point.value_or(Point{});
+    pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
+    pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
+    pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
+    pointer.wheelDelta = SceneWheelDelta(input);
+    router.Process(canvas, pointer);
+    alert.ProcessActions(canvas.TakeActions());
+    const auto answer = alert.Update(input);
+    if (!alert.IsOpen())
+        router.Reset(canvas);
+    return answer;
 }

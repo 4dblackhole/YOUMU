@@ -267,7 +267,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `Result/Panels/{Left,Right}.png` | 690×1080, 768×1080 | 양옆 열 뒤 흰 막 |
 | `Result/Banner.png`, `Result/BottomBar.png` | 1920×108, 1920×96 | 위 머리 띠와 아래 띠(가로로 늘림) |
 | `Result/ModeBadge.png`, `Result/Mode/Taiko.png` | 139×45, 48×48 | 모드 배지 바탕과 흰색 드럼 아이콘 |
-| `Result/{BackButton,ReplayButton,RetryButton}[.Hovered/.Pressed].png` | 203×96, 188×96, 360×126 | Back, Replay, Retry |
+| `Result/{BackButton,ExportButton,ReplayButton,RetryButton}[.Hovered/.Pressed].png` | 203×96, 245×96, 188×96, 360×126 | Back, Export MP4, Replay, Retry |
 | `Result/Rank/Ring.png` | 516×516 | 랭크 원 틀 |
 | `Result/Rank/{Y,X,SS,S,AA,A,B,C,D,E,F}.png` | 각 708×354 | 랭크 글자(투명 배경, 원본 비율 유지) |
 | `Result/Options/Tile.png` | 69×75 | 모드·옵션 타일(흰 판, 게임이 칠함) |

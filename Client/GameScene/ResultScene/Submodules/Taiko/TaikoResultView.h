@@ -1,5 +1,6 @@
 #pragma once
 #include "GameScene/ResultScene/Submodules/IResultView.h"
+#include "Presentation/ExportProgressView.h"
 #include "Presentation/LiveWindow.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "TaikoResultLayout.h"
@@ -24,6 +25,7 @@ class TaikoResultView final : public IResultView
     void Initialize(const PhantomCore::EngineServices &services) override;
     void SetVisible(bool visible) noexcept override;
     std::optional<ResultCommand::Any> Update(const PhantomCore::InputState &input, double deltaSeconds) override;
+    void ShowExport(std::optional<double> progress) override;
     void OnResize(std::uint32_t width, std::uint32_t height) override;
     void Shutdown() noexcept override;
 
@@ -49,6 +51,8 @@ class TaikoResultView final : public IResultView
     void BuildTimingStatistics(PhantomCore::Visual2DNode &root);
     void BuildGraphLabels(PhantomCore::Visual2DNode &root, const taiko_result_ui::GraphData &data);
     void BuildActions(PhantomCore::Visual2DNode &root);
+    // The export button and, in its place while a video is made, how far it is and the cancel button.
+    void BuildExport(PhantomCore::Visual2DNode &root, PhantomCore::Rect bounds);
     void UpdateRingTooltip(std::optional<PhantomCore::Point> pointer);
     // Puts the percent sign right after the accuracy number once the renderer has measured it.
     void PlaceAccuracyPercent();
@@ -92,7 +96,7 @@ class TaikoResultView final : public IResultView
         PhantomCore::ImageLease sky, leftScrim, rightScrim, banner, bottomBar, modeBadge, modeIcon;
         PhantomCore::ImageLease rankRing, rankImage;
         OptionImages options;
-        PhantomCore::ImageLease backIcon, replayIcon, retryIcon, creatorIcon;
+        PhantomCore::ImageLease backIcon, exportIcon, cancelIcon, replayIcon, retryIcon, creatorIcon;
         PhantomCore::ImageLease chartBackground; // The chart's own background; empty when it does not load.
     };
     Images images_;
@@ -102,8 +106,11 @@ class TaikoResultView final : public IResultView
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Visual2DInputRouter router_;
     std::optional<PhantomCore::Tooltip> tooltip_; // On canvasHandle_'s Canvas, from Initialize until Shutdown.
-    PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, replayId_{};
+    PhantomCore::NodeId contentId_{}, backId_{}, retryId_{}, replayId_{}, exportId_{};
     PhantomCore::NodeId backdropId_{}, backgroundId_{}, frameId_{}, tooltipId_{};
+    // The progress shown in place of the export button; Build makes the nodes again.
+    std::optional<double> exportProgress_;
+    ExportProgressView exportView_;
     taiko_result_ui::layout::Columns columns_{};
     taiko_result_ui::JudgementRing ring_;
     // Content root placement: Canvas position of its bottom-left corner and its scale.

@@ -11,6 +11,7 @@
     <Filter Include="Presentation" />
     <Filter Include="Presentation\Gameplay" />
     <Filter Include="Screenshots" />
+    <Filter Include="VideoExport" />
     <ClInclude Include="App\AudioVolumes.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayLaunchRequest.h"><Filter>GameFlow</Filter></ClInclude>
     <ClInclude Include="GameFlow\ChartLoadJob.h"><Filter>GameFlow</Filter></ClInclude>
@@ -21,6 +22,9 @@
     <ClCompile Include="Presentation\ToastMotion.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Screenshots\ScreenshotNaming.h"><Filter>Screenshots</Filter></ClInclude>
     <ClCompile Include="Screenshots\ScreenshotNaming.cpp"><Filter>Screenshots</Filter></ClCompile>
+    <ClInclude Include="VideoExport\ExportPlan.h"><Filter>VideoExport</Filter></ClInclude>
+    <ClCompile Include="VideoExport\VideoNaming.cpp"><Filter>VideoExport</Filter></ClCompile>
+    <ClInclude Include="VideoExport\VideoNaming.h"><Filter>VideoExport</Filter></ClInclude>
     <ClInclude Include="Screenshots\ScreenshotNotice.h"><Filter>Screenshots</Filter></ClInclude>
     <ClCompile Include="Screenshots\ScreenshotNotice.cpp"><Filter>Screenshots</Filter></ClCompile>
     <ClInclude Include="GameFlow\GameplayLaunchStore.h"><Filter>GameFlow</Filter></ClInclude>

@@ -24,6 +24,11 @@ namespace
     };
 } // namespace
 
+std::wstring_view ReplayProblemText(const TextCatalog &texts, const ReplayProblem problem)
+{
+    return texts.Get(std::ranges::find(ProblemKeys, problem, &std::pair<ReplayProblem, const char *>::first)->second);
+}
+
 GameplayReplay::GameplayReplay(GameplayLaunchStore &store, ChartLoadWorkers &workers, const TextCatalog &texts,
                                std::optional<PlayRecord> record, std::optional<std::filesystem::path> effectPath,
                                std::filesystem::path localOffsets)
@@ -67,8 +72,7 @@ IResultLaunch::Progress GameplayReplay::Advance(SceneManager &scenes, std::uniqu
     if (const auto *problem = std::get_if<ReplayProblem>(&*finished->replay))
     {
         record_ = std::move(finished->record);
-        const auto key = std::ranges::find(ProblemKeys, *problem, &std::pair<ReplayProblem, const char *>::first);
-        return {Progress::State::Failed, utf8::ToUtf8Lossy(texts_->Get(key->second))};
+        return {Progress::State::Failed, utf8::ToUtf8Lossy(ReplayProblemText(*texts_, *problem))};
     }
     // A replay lines its music up with the offsets of now (ReplayMusicLead), and its -/+ keys add to the saved local
     // offset. That may have changed during the attempt, so it is read again, as for a retry.
