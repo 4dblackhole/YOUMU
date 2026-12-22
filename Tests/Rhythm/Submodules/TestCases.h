@@ -38,6 +38,8 @@ namespace tests
     void TestSampleRestartGateDenseTicks();
     void TestScreenMarkThinning();
     void TestScreenshotNames();
+    void TestVideoNames();
+    void TestExportPlan();
     void TestScreenshotNotices();
     void TestScreenshotSteps();
     void TestToastMotion();

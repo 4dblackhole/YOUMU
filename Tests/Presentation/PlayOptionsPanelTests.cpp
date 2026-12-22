@@ -367,6 +367,76 @@ namespace
         std::cout << "Play options Auto: place, badge, reset, a mode without it passed." << std::endl;
     }
 
+    // The Auto card's export: beside the switch and above its row, with the options as they stand in the open panel.
+    void TestAutoExport()
+    {
+        Fixture f;
+        auto &canvas = *f.canvas;
+        auto &panel = *f.panel;
+        auto chosen = Taiko();
+        chosen.canExportAuto = true;
+        panel.Open({}, chosen);
+        canvas.Update(0.0);
+        const auto &button = Find(canvas.Root(), "PlayOptions.ExportAuto");
+        const auto bounds = button.BoundsInCanvas(), card = Find(canvas.Root(), "PlayOptions.autoPlay.Card").BoundsInCanvas(),
+                   knob = Find(Find(canvas.Root(), "PlayOptions.autoPlay"), "Switch").BoundsInCanvas();
+        const auto name = Find(Find(canvas.Root(), "PlayOptions.autoPlay"), "Label").BoundsInCanvas();
+        Check(bounds.y > card.y && bounds.y + bounds.height < card.y + card.height, "The button stands in the Auto card.");
+        Check(bounds.x >= name.x + name.width && bounds.x + bounds.width <= knob.x, "It lies between the name and the switch.");
+        const auto press = [&](const Visual2DNode &target) {
+            const auto at = target.BoundsInCanvas();
+            Visual2DInputRouter router;
+            PointerInput pointer;
+            pointer.available = true;
+            pointer.position = {at.x + at.width * .5F, at.y + at.height * .5F};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router.Process(canvas, pointer);
+            pointer.leftButtonDown = pointer.leftButtonPressed = false;
+            pointer.leftButtonReleased = true;
+            router.Process(canvas, pointer);
+            for (const Action &action : canvas.TakeActions())
+                static_cast<void>(panel.ProcessAction(action));
+            canvas.Update(0.0);
+        };
+        Check(!panel.TakeExport(), "Nothing is asked before a press.");
+        f.Click("PlayOptions.ignoreScroll");
+        Commit(panel, canvas, 0, 1.5);
+        press(button);
+        const auto asked = panel.TakeExport();
+        Check(asked && asked->ignoreScrollEffects && asked->scrollSpeed == 1.5, "It takes the options as edited now.");
+        Check(!asked->autoPlay && !SwitchOn(canvas, "PlayOptions.autoPlay"), "It does not turn Auto.");
+        Check(panel.IsVisible() && !panel.TakeApplied() && !panel.TakeExport(), "The panel stays open and asks once.");
+
+        // The progress takes the button's place.
+        panel.ShowExport(0.5);
+        canvas.Update(0.0);
+        Check(!Shown(button) && Shown(canvas, "PlayOptions.ExportProgress") &&
+                  TextOf(canvas, "PlayOptions.ExportProgress.Percent") == L"50%",
+              "The progress shows the percent in the button's place.");
+        press(Find(canvas.Root(), "PlayOptions.ExportProgress.Percent"));
+        Check(!panel.TakeExportCancel() && !SwitchOn(canvas, "PlayOptions.autoPlay"), "A press beside its x does nothing.");
+        press(Find(canvas.Root(), "PlayOptions.ExportProgress.Cancel"));
+        Check(panel.TakeExportCancel() && !panel.TakeExportCancel(), "Its x cancels once.");
+        f.Click("PlayOptions.Tab.Mode");
+        Check(!Shown(canvas, "PlayOptions.ExportProgress") && !Shown(button), "The mode's tab hides both.");
+        f.Click("PlayOptions.Tab.General");
+        panel.ShowExport(std::nullopt);
+        Check(Shown(button) && !Shown(canvas, "PlayOptions.ExportProgress"), "The button is back without an export.");
+
+        // A seed Done would refuse is refused here too.
+        Seed(canvas).SetText(L"x");
+        press(button);
+        Check(!panel.TakeExport() && panel.ShownPane() == PlayOptionsPanel::Pane::Mode && panel.TakeFocusRequest(),
+              "A seed that is no number is shown instead.");
+        // Without a chart that can be played by itself.
+        panel.Open({}, Taiko());
+        canvas.Update(0.0);
+        press(button);
+        Check(!button.IsEnabled() && !panel.TakeExport() && !SwitchOn(canvas, "PlayOptions.autoPlay"),
+              "Without such a chart the button takes no press, nor does the row under it.");
+        std::cout << "Play options Auto export: place, options, progress, refusals passed." << std::endl;
+    }
+
     // BPM and x turn into each other through the selected chart's base BPM (130 BPM at x1.20 is 156), and the value in
     // the other unit stands beside each box. Without a chart the number stays and nothing stands beside it.
     void TestUnits()
@@ -701,7 +771,8 @@ namespace
                       Find(Find(canvas_->Root(), "PlayOptions.Badge"), "Count").GetComponent<TextVisualComponent>()->Text() == L"1",
                   "A changed scroll speed shows a badge of one.");
             // Taiko can play itself, so song select's panel offers Auto; the badge counts it with the speed.
-            Click("PlayOptions.autoPlay"); Click("PlayOptions.Apply");
+            // The middle of the Auto card is its export button's, so the switch itself is pressed.
+            Click(Find(Find(canvas_->Root(), "PlayOptions.autoPlay"), "Switch")); Click("PlayOptions.Apply");
             Check(selection_.CurrentPlayOptions().autoPlay &&
                       Find(Find(canvas_->Root(), "PlayOptions.Badge"), "Count").GetComponent<TextVisualComponent>()->Text() == L"2",
                   "Auto is chosen in song select and counted on the badge.");
@@ -733,17 +804,17 @@ namespace
             // cards' icon leases go with them, so the live leases stay where one opening left them.
             const std::size_t leasesBefore = visuals_.LiveLeases();
             {
-                PlayOptionsPanel extra(*canvas_, texts_, skin_, theme_, &visuals_);
-                extra.SetViewport(720);
-                extra.Open({}, {"Taiko", TaikoOptionDefinitions(), 130.0});
+                const auto extra = std::make_unique<PlayOptionsPanel>(*canvas_, texts_, skin_, theme_, &visuals_);
+                extra->SetViewport(720);
+                extra->Open({}, {"Taiko", TaikoOptionDefinitions(), 130.0});
                 const std::size_t opened = visuals_.LiveLeases();
                 for (int round = 0; round < 300; ++round)
                 {
-                    extra.Open({}, {"Taiko", {}, std::nullopt});
-                    extra.Open({}, {"Taiko", TaikoOptionDefinitions(), 130.0});
+                    extra->Open({}, {"Taiko", {}, std::nullopt});
+                    extra->Open({}, {"Taiko", TaikoOptionDefinitions(), 130.0});
                 }
                 Check(visuals_.LiveLeases() == opened, "Replacing the mode option cards 600 times keeps one set of icon leases.");
-                extra.Dismiss();
+                extra->Dismiss();
             }
             Check(visuals_.LiveLeases() == leasesBefore, "A panel that goes releases every icon lease it took.");
             report_.tested = true;
@@ -764,9 +835,10 @@ namespace
             visuals_.Shutdown();
         }
       private:
-        void Click(std::string_view name)
+        void Click(std::string_view name) { Click(Find(canvas_->Root(), name)); }
+        void Click(const Visual2DNode &node)
         {
-            const auto b = Find(canvas_->Root(), name).BoundsInCanvas();
+            const auto b = node.BoundsInCanvas();
             Visual2DInputRouter router; PointerInput p;
             p.available = true; p.position = {b.x + b.width / 2, b.y + b.height / 2};
             p.leftButtonDown = p.leftButtonPressed = true; router.Process(*canvas_, p);
@@ -800,6 +872,7 @@ void TestPlayOptionsPanel()
     TestSwitchRowPress();
     TestPanes();
     TestAutoPlaySwitch();
+    TestAutoExport();
     TestEachSwitchKeepsItsOwnOption();
     TestUnits();
     TestUntouchedValuesKept();

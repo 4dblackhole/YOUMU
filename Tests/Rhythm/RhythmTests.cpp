@@ -86,6 +86,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestSampleRestartGateDenseTicks", TestSampleRestartGateDenseTicks},
         {"TestScreenMarkThinning", TestScreenMarkThinning},
         {"TestScreenshotNames", TestScreenshotNames},
+        {"TestVideoNames", TestVideoNames},
+        {"TestExportPlan", TestExportPlan},
         {"TestScreenshotNotices", TestScreenshotNotices},
         {"TestScreenshotSteps", TestScreenshotSteps},
         {"TestToastMotion", TestToastMotion},

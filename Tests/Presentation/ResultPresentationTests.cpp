@@ -1180,7 +1180,9 @@ namespace
         const UiFonts fonts{assets};
         const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         ResultScene scene(std::move(result),visuals,texts,skin,*theme,writer,display);
-        scene.Initialize({meshes,textRendering,renderer,audio, windowSize});scene.BeginScene();
+        // The scene borrows the services until its Shutdown, as in the game.
+        const EngineServices services{meshes, textRendering, renderer, audio, windowSize};
+        scene.Initialize(services);scene.BeginScene();
         InputState input;SceneManager manager;
         const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
         bool saved{};
@@ -1263,7 +1265,9 @@ namespace
             const UiFonts fonts{assets};
             const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
             ResultScene scene(loaded.session->TakeResult(PlayEndReason::Interrupted,RhythmTime{}),visuals,texts,skin,*theme,writer,display);
-            scene.Initialize({meshes,textRendering,renderer,audio, windowSize});scene.BeginScene();
+            // The scene borrows the services until its Shutdown, as in the game.
+            const EngineServices services{meshes, textRendering, renderer, audio, windowSize};
+            scene.Initialize(services);scene.BeginScene();
             SceneManager manager;
             const auto &alert=scene.RecordAlert();
             // Back or Retry reaching the view would throw here: this manager has no song select and no retry.

@@ -12,6 +12,8 @@
 #include "Records/RecordWriter.h"
 #include "Submodules/IResultView.h"
 #include "Texts/TextCatalog.h"
+#include "Records/PlayRecordStore.h"
+#include "VideoExport/ScreenExport.h"
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -27,6 +29,15 @@ struct ResultMusic
     PhantomCore::Borrowed<PlayResultSlot> slot;
     PhantomCore::Borrowed<const OptionSettings> options;
 };
+// What the result screen's MP4 export needs: what it plays with (none for a result without a replay), the record the
+// result was opened from (none for a play that just ended, whose result has its replay itself) and the game client's
+// corner toasts, which tell how it ended and outlive every Scene; null in tests.
+struct ResultVideo
+{
+    std::optional<ReplayExport::Source> source;
+    std::optional<PlayRecord> record;
+    PhantomCore::Borrowed<ToastStack> toasts;
+};
 class ResultScene final : public PhantomCore::GameScene
 {
   public:
@@ -35,7 +46,7 @@ class ResultScene final : public PhantomCore::GameScene
     ResultScene(std::unique_ptr<IPlayResult> result, PhantomCore::ScreenVisual2DManager &visuals,
                 const TextCatalog &texts, const SkinSetSelection &skin, const UiTheme &theme, RecordWriter &records,
                 ResultViewContext context = {}, std::unique_ptr<IResultLaunch> retry = {}, ResultMusic music = {},
-                std::unique_ptr<IResultLaunch> replay = {});
+                std::unique_ptr<IResultLaunch> replay = {}, ResultVideo video = {});
     ~ResultScene() override;
     void Initialize(const PhantomCore::EngineServices &services) override;
     void BeginScene() override;
@@ -54,6 +65,9 @@ class ResultScene final : public PhantomCore::GameScene
     {
         return *recordAlert_;
     }
+    // Whether an MP4 is being made and whether the screen asks before it is left, for regression tests.
+    [[nodiscard]] bool Exporting() const noexcept { return export_.Running(); }
+    [[nodiscard]] bool AsksToLeave() const noexcept { return export_.Asking(); }
     // The line that says why a Retry or a Replay did not start, for regression tests.
     [[nodiscard]] const UiErrorLine &LaunchError() const noexcept
     {
@@ -65,6 +79,11 @@ class ResultScene final : public PhantomCore::GameScene
     void PollRecordWrite();
     void UpdateRecordStatus();
     void UpdateRecordAlert(const PhantomCore::InputState &input);
+    // What a press on the screen asks for. Leaving while an MP4 is made asks first.
+    void Perform(const ResultCommand::Any &command, PhantomCore::SceneManager &scenes);
+    void UpdateQuestion(const PhantomCore::InputState &input, PhantomCore::SceneManager &scenes);
+    void Run(ResultCommand::Export, PhantomCore::SceneManager &);
+    void Run(ResultCommand::CancelExport, PhantomCore::SceneManager &);
     void Run(ResultCommand::Retry, PhantomCore::SceneManager &scenes);
     void Run(ResultCommand::Replay, PhantomCore::SceneManager &scenes);
     void Run(ResultCommand::Back, PhantomCore::SceneManager &scenes);
@@ -106,4 +125,8 @@ class ResultScene final : public PhantomCore::GameScene
     PhantomCore::Visual2DInputRouter recordAlertInput_;
     UiErrorLine launchError_;
     LiveWindow window_;
+    ResultVideo video_; // See the constructor.
+    // The MP4 being made and the question before the screen is left; it reads result_, so it is declared after it.
+    ScreenExport export_;
+    ResultCommand::Any leaving_; // What was asked for; read only while the question is open.
 };

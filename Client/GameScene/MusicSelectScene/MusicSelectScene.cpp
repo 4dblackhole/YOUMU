@@ -18,18 +18,33 @@ using namespace PhantomCore;
 
 using namespace song_select;
 
+namespace
+{
+    // Whether a command leads to another screen, at once or once its chart is open.
+    struct LeavesScreen
+    {
+        bool operator()(const SongSelectCommand::Back &) const noexcept { return true; }
+        bool operator()(const SongSelectCommand::Launch &) const noexcept { return true; }
+        bool operator()(const SongSelectCommand::CreateDifficulty &) const noexcept { return true; }
+        bool operator()(const SongSelectCommand::OpenRecord &) const noexcept { return true; }
+        bool operator()(const SongSelectCommand::EditPattern &) const noexcept { return true; }
+        bool operator()(const auto &) const noexcept { return false; }
+    };
+} // namespace
+
 MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    SongLibrary &library, GameplayLaunchStore &request, ChartLoadWorkers &workers,
                                    SongSelectPurpose purpose,
                                    TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
                                    const UiTheme &theme, const BuiltInAssets &assets,
-                                   PlayResultSlot *recordedResults)
+                                   PlayResultSlot *recordedResults, ToastStack *toasts)
     : launchRequest_(request), role_(CreateSongSelectRole(purpose)), options_(options), texts_(texts), assets_(assets), library_(library),
       selection_(library_->Selection()),
       view_(visuals, selection_, role_->Features(), texts, options, skin, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory())),
       osuImport_(assets), play_(workers), editor_(workers),
-      recordedResults_(recordedResults)
+      recordedResults_(recordedResults), exportParts_{workers, texts, skin, theme, visuals},
+      export_(visuals, texts, skin, theme, Borrowed<ToastStack>(toasts))
 {
 }
 MusicSelectScene::~MusicSelectScene() = default;
@@ -39,6 +54,7 @@ void MusicSelectScene::Initialize(const EngineServices &services)
     // The title normally started the scan already; a direct entry (smoke routes) starts it here.
     library_->Initialize(services.audio);
     view_.Initialize(services);
+    export_.Initialize(services);
 }
 void MusicSelectScene::BeginScene()
 {
@@ -68,6 +84,7 @@ void MusicSelectScene::EndScene() noexcept
 {
     active_ = false;
     CancelLaunches();
+    export_.Stop();
     if (!keepPlaybackOnExit_)
         library_->ReleaseAudio();
     keepPlaybackOnExit_ = false;
@@ -86,7 +103,12 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
     PollOsuImport();
     if (library_->PollCatalog())
         view_.RefreshCatalogPresentation();
-    auto command = view_.Update(context.input, context.deltaSeconds);
+    export_.Update();
+    view_.ShowExport(export_.Progress());
+    // Under the question the screen goes on but takes no input.
+    const bool asking = export_.Asking();
+    auto command = asking ? view_.Update(InputState{}, context.deltaSeconds)
+                          : view_.Update(context.input, context.deltaSeconds);
     // A start copies the options when it is asked for. Opening what changes them while its chart still opens drops it,
     // so a play never begins with the options from before the change.
     if (view_.OptionsOpen())
@@ -96,11 +118,47 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
     const bool focusedHeard = focused != nullptr && focused->audioPath == library_->Player().CurrentTrack();
     view_.SetNowPlaying(focusedHeard && library_->Player().State().IsPlaying());
     // A command or a load that requested a Scene change ends this Update, so a second one cannot follow it.
-    if (command && std::visit([&](auto &kind) { return Run(kind, scenes); }, *command))
+    if (asking && UpdateQuestion(context.input, scenes))
+        return;
+    if (command && Perform(std::move(*command), scenes))
         return;
     if (PollPatternLoad(scenes) || PollEditorLoad(scenes))
         return;
     static_cast<void>(PollRecordOpen(scenes));
+}
+bool MusicSelectScene::Perform(SongSelectCommand::Any command, SceneManager &scenes)
+{
+    if (export_.Running() && std::visit(LeavesScreen{}, command))
+    {
+        leaving_ = std::move(command);
+        export_.Ask();
+        return false;
+    }
+    return std::visit([&](auto &kind) { return Run(kind, scenes); }, command);
+}
+bool MusicSelectScene::UpdateQuestion(const InputState &input, SceneManager &scenes)
+{
+    if (!export_.Answer(input).value_or(false))
+        return false;
+    export_.Stop();
+    return Perform(std::move(leaving_), scenes);
+}
+bool MusicSelectScene::Run(SongSelectCommand::ExportAuto &command, SceneManager &)
+{
+    auto launch = SelectedLaunchRequest();
+    if (!launch)
+        return false;
+    launch->playOptions = std::move(command.options);
+    launch->playOptions.autoPlay = true;
+    const auto &home = assets_.ExecutableDirectory();
+    auto play = std::make_unique<AutoPlayed>(exportParts_.workers, *launch);
+    export_.Start({exportParts_, std::move(*launch), LocalOffsetFilePath(home), GameVideoDirectory(home)}, std::move(play));
+    return false;
+}
+bool MusicSelectScene::Run(SongSelectCommand::CancelExport &, SceneManager &)
+{
+    export_.Stop();
+    return false;
 }
 bool MusicSelectScene::Run(SongSelectCommand::Back &, SceneManager &scenes)
 {
@@ -292,10 +350,12 @@ void MusicSelectScene::Render(const RenderContext &)
 void MusicSelectScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
     view_.OnResize(width, height);
+    export_.OnResize();
 }
 void MusicSelectScene::Shutdown() noexcept
 {
     CancelLaunches();
+    export_.Shutdown();
     library_->Shutdown();
     view_.Shutdown();
 }

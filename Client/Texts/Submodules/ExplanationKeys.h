@@ -33,6 +33,9 @@ inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "SongMenu.deleteDifficultyMessage", "SongMenu.deleteSongMessage", "SongMenu.deleteFailedMessage",
     "SongMenu.openFolderFailedMessage",
     "PlayOptions.invalidValue",
+    "VideoExport.leaveMessage", "VideoExport.savedMessage", "VideoExport.diskFullMessage",
+    "VideoExport.accessDeniedMessage", "VideoExport.noEncoderMessage", "VideoExport.sizeMessage",
+    "VideoExport.failedMessage",
     "Screenshot.savedMessage", "Screenshot.busyMessage", "Screenshot.diskFullMessage", "Screenshot.accessDeniedMessage",
     "Screenshot.unreadableMessage", "Screenshot.failedMessage"
 });
