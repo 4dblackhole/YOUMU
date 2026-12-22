@@ -45,11 +45,14 @@ INI 문법:
 
 정확도(`99.99%`)는 언어 파일 서식이 아니라 `Presentation/AccuracyText.h`가 모든 화면에 같은 형식으로 만든다.
 
-## 게임 이름 변경
+## 게임 이름과 버전 변경
 
 - `Client/Texts/GameIdentity.props`의 `GameDisplayName`이 유일한 원본이다(지금 `Y's Orchestral Unison: Melodic Ultimatum`).
-- 빌드가 `Scripts/GenerateGameIdentity.ps1`로 `GameIdentity.h`의 전역 UTF-16 `GameName`을 생성한다(직접 고치지 않음).
-  게임 창 제목, 시작 오류 창, 치명적 오류 창이 이 값을 쓴다.
+- 빌드가 `Scripts/GenerateGameIdentity.ps1`로 `GameIdentity.h`의 전역 UTF-16 `GameName`과 `GameVersion`을 생성한다(직접 고치지 않음).
+  시작 오류 창과 치명적 오류 창의 제목은 `GameName`이다.
+- 버전의 원본은 같은 파일의 `GameVersion`이다(지금 `v0.1`, ID-01.6). 로그 첫 줄에도 적는다.
+- 게임 창 제목은 `GameWindowTitle`(`Texts/WindowTitle.h`)이 만든다: `Y's Orchestral Unison: Melodic Ultimatum v0.1`.
+  감시 모드의 `[감시 모드]`는 그 뒤에 붙는다.
 - EXE 이름도 같은 속성에서 나온다. 콜론은 ` -`로 바뀐다: `Y's Orchestral Unison - Melodic Ultimatum.exe`.
 - 코드·프로젝트·Scene ID·자산 캐시의 제품 식별자는 `YOUMU`이며 표시 이름과 따로 관리한다.
 

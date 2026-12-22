@@ -266,19 +266,60 @@ namespace tests
         }
     }
 
+    // Files without a Version line, saved from the editor, name the version the game reads and open again.
+    void TestSavedChartFormatVersions()
+    {
+        TemporaryDirectory folder("saved-format-versions");
+        const auto musicPath = folder.Path() / "Music" / "song.ymm";
+        const auto patternPath = folder.Path() / "Chart" / "x" / "song.ymp";
+        const auto effectPath = folder.Path() / "Chart" / "x" / "song.yme";
+        WriteTextFile(musicPath, "File: audio.mp3\nMusic Name 1: Before\n");
+        WriteTextFile(patternPath, "Effect file: song.yme\nPattern Name: Before\nMode: Taiko\nBase BPM: 120\n"
+                                   "[Pattern]\n0/1,1,0\n");
+        WriteTextFile(effectPath, "[Zone]\n1, 0/4, #Highlight ON\n");
+        const ChartParser parser;
+        const auto music = parser.ParseMusicFile(musicPath);
+        const auto pattern = parser.ParsePatternFile(patternPath);
+        const auto effects = parser.ParseEffectFile(effectPath);
+        Require(music.Succeeded() && pattern.Succeeded() && effects.Succeeded(), "Files without a Version line are read.");
+        auto editor = MakeEditor(pattern.document, effects.document);
+        editor.OpenMusic(music.document);
+        // Twice: what the first save wrote is itself read, edited and written again.
+        for (const std::string name : {"After", "Again"})
+        {
+            auto song = *editor.Music();
+            song.names = {name};
+            RequireEdit(editor.ReplaceMusic(song));
+            auto header = editor.Pattern();
+            header.name = name;
+            RequireEdit(editor.Replace(header, editor.Effects()));
+            RequireSaved(editor.Save());
+            for (const auto &path : {musicPath, patternPath, effectPath})
+                Require(ReadFile(path).starts_with("Version: 1\n"), "A saved chart file starts with its format version.");
+            const auto savedMusic = parser.ParseMusicFile(musicPath);
+            const auto savedPattern = parser.ParsePatternFile(patternPath);
+            const auto savedEffects = parser.ParseEffectFile(effectPath);
+            Require(savedMusic.Succeeded() && savedMusic.document.names == std::vector{name}, "A saved YMM opens again.");
+            Require(savedPattern.Succeeded() && savedPattern.document.name == name &&
+                        savedPattern.document.notes.size() == 1,
+                    "A saved YMP opens again.");
+            Require(savedEffects.Succeeded() && savedEffects.document.commands.size() == 1, "A saved YME opens again.");
+        }
+    }
+
     void TestChartParserBoundaries()
     {
         ChartParser parser;
-        const auto music = parser.ParseMusic("\xEF\xBB\xBFVersion: 7\nFile: music.wav\nTypo: value\n");
-        Require(music.Succeeded() && music.document.version == 7 && music.diagnostics.size() == 1,
+        const auto music = parser.ParseMusic("\xEF\xBB\xBFVersion: 1\nFile: music.wav\nTypo: value\n");
+        Require(music.Succeeded() && music.diagnostics.size() == 1,
                 "BOM must preserve the first field and unknown fields must carry line-numbered warnings.");
         Require(music.diagnostics.front().severity == DiagnosticSeverity::Warning &&
                 music.diagnostics.front().location.line == 3,
                 "BOM must preserve the first field and unknown fields must carry line-numbered warnings.");
-        const auto pattern = parser.ParsePattern("\xEF\xBB\xBFVersion: 7\nBase BPM: 120\nTypo: value\n");
-        Require(pattern.Succeeded() && pattern.document.version == 7 && pattern.diagnostics.size() == 1,
+        const auto pattern = parser.ParsePattern("\xEF\xBB\xBFVersion: 1\nBase BPM: 120\nTypo: value\n");
+        Require(pattern.Succeeded() && pattern.diagnostics.size() == 1,
                 "YMP must share BOM handling and unknown-field diagnostics.");
-        Require(parser.ParseEffect("\xEF\xBB\xBFVersion: 7\n").document.version == 7, "YME must share BOM handling.");
+        Require(parser.ParseEffect("\xEF\xBB\xBFVersion: 1\n").Succeeded(), "YME must share BOM handling.");
         TemporaryDirectory folder("unicode-chart");
         const auto missing = folder.Path() / L"없는 채보.ymp";
         const auto missingPattern = parser.ParsePatternFile(missing);

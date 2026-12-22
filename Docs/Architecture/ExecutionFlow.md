@@ -31,7 +31,7 @@ flowchart TD
    EXE의 자산 팩을 `%LOCALAPPDATA%/YOUMU/BuiltInAssets/<pack hash>`에 푼다. 유효한 캐시가 있으면 다시 쓰지 않는다.
 2. `YOUMUGame`이 EXE 옆 `Option.ini`를 읽는다. 없으면 기본 설정으로 시작하고(파일은 종료 때 쓴다), 저장된 스킨 폴더가 없으면 `Default Skin`을 쓴다
    ([TextManagement](../Features/TextManagement.md)).
-3. `Run`이 창·렌더러·Raw Input·오디오를 초기화한다. 창 제목은 `Texts/GameIdentity.h`의 `GameName`이다.
+3. `Run`이 창·렌더러·Raw Input·오디오를 초기화한다. 창 제목은 `GameWindowTitle`(게임 이름과 버전)이다.
 4. `RegisterScenes`가 Scene 6개를 등록하고 `SceneManager`가 최초 Scene을 `Initialize`한다.
 5. 첫 update 전에 저장된 오디오 드라이버를 현재 장치 목록에서 찾아 적용한다. 출력 방식이 fallback됐으면 다른 API의 장치
    번호를 쓰지 않는다.

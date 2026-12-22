@@ -116,6 +116,7 @@ NoteView·NoteVisibility·HighlightView·InputView·StatisticsView·GameplaySupp
 | 메타데이터 편집(표시 머리만 / 전체 다시 만들기) | TaikoEditorMetadata(칸마다 경로), `Chart/Editing/ChartEditor`(ReplaceHeader·Replace), ChartEditorHistory(머리 기록·`RestoreHeader`), IEditorContext·EditorWorkspace(ReplaceHeader) | ChartEditorTests(TestMetadataHeaderEdits·TestMetadataHeaderEditCost), EditorFoundationTests(TestMetadataForm) |
 | 파형·FFT·배속·offset·메트로놈 | EditorAnalysisController, EditorSpectrumCache, `Tabs/EditorAudioTab`(도구 줄 `Tabs/EditorAudioControls`, `Tabs/EditorFormTab`), EditorPlayback, EditorMetronome, `YOUMU.Editor/Audio` | EditorAudioAnalysisTests, EditorAudioAnalysisIntegrationTests, EditorAudioViewTests, EditorMetronomeTests, EditorPlaybackTests |
 | YMM/YMP/YME 문법·효과·타이밍 | `Chart/Parsing`, `Chart/Model`, `Chart/Timing`, `Chart/Automation` | ChartParserTests, YmeEffectsTests, ChartEditorTests |
+| 형식 버전 | `Chart/Model/Submodules`의 세 문서 헤더(버전 상수), `CheckFormatVersion`(ParserSupport.h), 세 파서, `Chart/Editing/ChartEditor`(저장) | TestChartFormatVersions, TestSavedChartFormatVersions, TestSongCatalogFormatVersions |
 | 속도 효과(Scroll·Note·Overall) | `Chart/Automation`(EffectCommandKinds·ScrollAutomation), `PlaySession`(MinimumOverallSpeed·OverallSpeedAt), GameplayNoteView·GameplayNoteVisibility, 에디터 ScrollSpeedChannel | TestOverallSpeed, YmeEffectsTests, PlayOptionsTests, RunGameplayJudgementTests(TestOverallSpeedSpacing·Stress), RunEditorPresentationTests(TestBundleRows), 변환기 테스트 |
 
 ## 소유권 경계
