@@ -1346,8 +1346,25 @@ namespace
         Check(all.size() == 10, "The pattern and the BG make ten fields.");
         const std::wstring bpm = editor_nodes::NumberText(state.Document().Pattern().baseBpm);
         Check(valueOf(all[BaseBpmField]) == bpm, "The Base BPM field shows the document's value.");
+        // Where the document keeps its first note: the name field takes the header alone (ReplaceHeader) and keeps it,
+        // the Base BPM field builds the chart again.
+        const auto firstNote = [&state] {
+            std::vector<const CompiledPatternNote *> notes;
+            state.Document().NotesInTimeRange(RhythmTime::min(), RhythmTime::max(), notes);
+            return notes.empty() ? nullptr : notes.front();
+        };
+        const auto *beforeName = firstNote();
+        Check(beforeName != nullptr, "The form's chart has notes.");
         commit(all[NameField], L"Song A");
         Check(state.Document().Pattern().name == "Song A", "A committed name goes into the pattern.");
+        Check(firstNote() == beforeName, "The name field changes the header alone.");
+        state.Undo();
+        Check(firstNote() == beforeName && state.Document().Pattern().name != "Song A",
+              "Undo of the name changes the header alone.");
+        state.Redo();
+        Check(firstNote() == beforeName && state.Document().Pattern().name == "Song A",
+              "Redo of the name changes the header alone.");
+        show();
         commit(fields()[RomanizedNameField], L"Song R");
         const Rect namePlace = fields()[NameField]->Parent()->BoundsInCanvas();
         const Rect romanizedPlace = fields()[RomanizedNameField]->Parent()->BoundsInCanvas();
@@ -1395,6 +1412,11 @@ namespace
         // 60.000 is the Base BPM already there: the text changed, the value did not.
         commit(fields()[BaseBpmField], editor_nodes::NumberText(state.Document().Pattern().baseBpm) + L".000");
         Check(state.Document().Revision() == revision, "A commit that leaves the values as they are records nothing.");
+        const auto *beforeBpm = firstNote();
+        commit(fields()[BaseBpmField], editor_nodes::NumberText(state.Document().Pattern().baseBpm + 1));
+        Check(firstNote() != beforeBpm, "The Base BPM field builds the chart again.");
+        state.Undo();
+        show();
         // A form made again (a new editor screen) is declared again: its fields show the document.
         {
             auto &again = frame.CreateChild("Editor.Metadata.Again");

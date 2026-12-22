@@ -1,5 +1,7 @@
 #include "TestSupport.h"
 #include "../../ChartFixtures.h"
+#include <format>
+#include <functional>
 
 namespace tests
 {
@@ -636,6 +638,179 @@ namespace tests
         Require(TimeOrderHolds(editor) && AllNotes(editor).size() == 66, "A timing edit keeps the time order.");
         editor.Undo();
         Require(TimeOrderHolds(editor) && editor.Timing().empty(), "Undo of a timing edit keeps the time order.");
+    }
+
+    namespace
+    {
+        // A chart of `noteCount` taps with speed effects, as big charts have them.
+        [[nodiscard]] ChartEditor MakeBigEditor(const int noteCount)
+        {
+            PatternDocument pattern;
+            pattern.baseBpm = 120;
+            pattern.name = "Oni";
+            for (int i = 0; i < noteCount; ++i)
+            {
+                PatternNote note{{i / 4, {i % 4, 4}}, 1 + i % 2};
+                note.sourceOrder = static_cast<std::size_t>(i);
+                pattern.notes.push_back(std::move(note));
+            }
+            EffectDocument effects;
+            for (int measure = 0; measure < noteCount / 4; measure += 16)
+            {
+                EffectCommand speed;
+                speed.position = {measure, {}};
+                speed.kind = MakeEffectKind(EffectCommandType::ScrollSpeed);
+                speed.beginValue = speed.endValue = 1.5;
+                effects.commands.push_back(speed);
+            }
+            return MakeEditor(std::move(pattern), std::move(effects));
+        }
+        // Where the editor keeps its first note: a header edit keeps the note trees, a whole replacement makes new
+        // ones.
+        [[nodiscard]] const CompiledPatternNote *FirstNote(const ChartEditor &editor)
+        {
+            std::vector<const CompiledPatternNote *> notes;
+            editor.NotesInMeasures(0, 1, notes);
+            Require(!notes.empty(), "The chart has a first note.");
+            return notes.front();
+        }
+        // One metadata field: how the form changes it, and whether that edit may leave the notes as they are.
+        struct HeaderField
+        {
+            const char *name;
+            std::function<void(PatternDocument &)> change;
+            bool headerOnly;
+        };
+        [[nodiscard]] std::vector<HeaderField> HeaderFields()
+        {
+            return {
+                {"name", [](auto &p) { p.name = "Edited"; }, true},
+                {"romanized name", [](auto &p) { p.romanizedName = "Edited"; }, true},
+                {"makers", [](auto &p) { p.makers = {{"A", "a"}, {"B", ""}}; }, true},
+                {"tags", [](auto &p) { p.tags = {"one", "two"}; }, true},
+                {"BG file", [](auto &p) { p.backgroundFile = "bg/back.png"; }, true},
+                {"BG x", [](auto &p) { p.backgroundOffsetX = 12.5; }, true},
+                {"BG y", [](auto &p) { p.backgroundOffsetY = -3; }, true},
+                {"JudgeLevel", [](auto &p) { p.judgementLevel = JudgeLevel{65}; }, false},
+                {"HP", [](auto &p) { p.hpLevel = *HpLevel::From(12); }, false},
+                {"Base BPM", [](auto &p) { p.baseBpm = 150; }, false},
+                {"pattern offset", [](auto &p) { p.patternOffsetMilliseconds = 25; }, false},
+            };
+        }
+        // What a chart editor shows: its files' text and every compiled note's time and speed.
+        [[nodiscard]] std::string Shown(const ChartEditor &editor)
+        {
+            auto shown = ChartEditor::WritePattern(editor.Pattern()) + ChartEditor::WriteEffects(editor.Effects());
+            for (const auto &note : editor.Notes())
+                shown += std::format("{}:{}:{} ", note.note.sourceOrder, note.timing.count(), note.scrollMultiplier);
+            return shown;
+        }
+    } // namespace
+
+    // Metadata the play never reads (names, makers, tags, the BG) goes in through ReplaceHeader, which keeps the note
+    // trees; JudgeLevel, HP, Base BPM and the offset only through Replace, which builds the whole chart, and
+    // ReplaceHeader refuses them. Either way the editor ends as one built from the edited chart, and Undo/Redo, the
+    // unsaved mark and the revision follow each edit; Undo and Redo of a header edit change the header alone.
+    void TestMetadataHeaderEdits()
+    {
+        auto editor = MakeBigEditor(400);
+        std::vector<std::string> states{Shown(editor)};
+        std::vector<bool> headerSteps;
+        for (const auto &field : HeaderFields())
+        {
+            const std::string name = field.name;
+            const auto *first = FirstNote(editor);
+            const auto revision = editor.Revision();
+            auto pattern = editor.Pattern();
+            field.change(pattern);
+            const auto built = MakeEditor(pattern, editor.Effects());
+            if (field.headerOnly)
+                RequireEdit(editor.ReplaceHeader(pattern));
+            else
+            {
+                const auto before = Shown(editor);
+                const auto refused = editor.ReplaceHeader(pattern);
+                Require(refused && Shown(editor) == before, "ReplaceHeader refuses the " + name + " edit.");
+                Require(editor.Revision() == revision, "A refused " + name + " edit changes nothing.");
+                RequireEdit(editor.Replace(pattern, editor.Effects()));
+            }
+            Require((FirstNote(editor) == first) == field.headerOnly, "The " + name + " edit takes the expected path.");
+            Require(Shown(editor) == Shown(built),
+                    "The " + name + " edit leaves the editor as one built from the edited chart.");
+            Require(editor.Revision() == revision + 1 && editor.Dirty() && editor.CanUndo(),
+                    "The " + name + " edit is one revision and one Undo step.");
+            states.push_back(Shown(editor));
+            headerSteps.push_back(field.headerOnly);
+        }
+        for (std::size_t step = headerSteps.size(); step-- > 0;)
+        {
+            const auto *first = FirstNote(editor);
+            editor.Undo();
+            Require(Shown(editor) == states[step], "Undo goes back one metadata edit at a time.");
+            Require((FirstNote(editor) == first) == headerSteps[step],
+                    "Undo of a header edit changes the header alone.");
+        }
+        Require(!editor.Dirty() && !editor.CanUndo(), "Undo of every edit is the opened chart, unchanged.");
+        for (std::size_t step = 0; step < headerSteps.size(); ++step)
+        {
+            const auto *first = FirstNote(editor);
+            editor.Redo();
+            Require(Shown(editor) == states[step + 1], "Redo goes forward one metadata edit at a time.");
+            Require((FirstNote(editor) == first) == headerSteps[step],
+                    "Redo of a header edit changes the header alone.");
+        }
+
+        // The header checks what the whole chart checks of those fields, and a refused edit changes nothing.
+        auto escaping = editor.Pattern();
+        escaping.backgroundFile = "../outside.png";
+        const auto before = Shown(editor);
+        const auto revision = editor.Revision();
+        const auto refused = editor.ReplaceHeader(escaping);
+        Require(refused && refused->message.starts_with("Background requires"),
+                "A BG outside the BG folder is refused.");
+        Require(Shown(editor) == before && editor.Revision() == revision, "A refused edit changes nothing.");
+        // ReplaceHeader reads no note: a note in its document stays as the editor has it.
+        auto both = editor.Pattern();
+        both.name = "Both";
+        both.notes.front().keyType = 2;
+        const auto keyType = editor.Pattern().notes.front().keyType;
+        RequireEdit(editor.ReplaceHeader(both));
+        Require(editor.Pattern().name == "Both" && editor.Pattern().notes.front().keyType == keyType,
+                "ReplaceHeader takes the name and leaves the notes.");
+    }
+
+    // A name typed into a 20,000-note chart: timed against the whole replacement, and 1,000 names in a row keep the
+    // history bounded and the last name.
+    void TestMetadataHeaderEditCost()
+    {
+        constexpr int Notes = 20'000, Names = 1'000;
+        auto editor = MakeBigEditor(Notes);
+        using Clock = std::chrono::steady_clock;
+        const auto timed = [&](const std::function<std::optional<EditError>(PatternDocument)> &write, const int edits)
+        {
+            const auto begin = Clock::now();
+            for (int i = 0; i < edits; ++i)
+            {
+                auto pattern = editor.Pattern();
+                pattern.name += std::to_string(i);
+                RequireEdit(write(std::move(pattern)));
+            }
+            const std::chrono::duration<double, std::milli> spent = Clock::now() - begin;
+            return spent.count() / edits;
+        };
+        const double whole = timed([&](PatternDocument p) {
+            p.patternOffsetMilliseconds += 1;
+            return editor.Replace(std::move(p), editor.Effects());
+        }, 20);
+        const double header = timed([&](PatternDocument p) { return editor.ReplaceHeader(std::move(p)); }, Names);
+        std::cout << "Metadata edit at " << Notes << " notes: name " << header << " ms, offset (whole chart) " << whole
+                  << " ms per edit.\n";
+        Require(editor.Pattern().name.ends_with(std::to_string(Names - 1)) && editor.Notes().size() == Notes,
+                "After 1,000 names the chart keeps the last one and every note.");
+        int undone = 0;
+        for (; editor.CanUndo(); ++undone)
+            editor.Undo();
+        Require(undone == 32, "The history keeps its last 32 edits.");
     }
 
     void TestChartEditCost()
