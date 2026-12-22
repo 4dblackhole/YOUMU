@@ -54,6 +54,7 @@ void EditorPreviewPane::Shutdown() noexcept
         backgroundRead_->ReleasePrepared(*rendering_);
     backgroundRead_.reset();
     backgroundFile_.reset();
+    backgroundWritten_.reset();
     background_.Reset();
     backdrop_.Reset();
     screen_.Reset();
@@ -118,14 +119,16 @@ void EditorPreviewPane::UpdateBackground(const EditorPreviewLook &look)
     const bool dimmed = brightness != brightness_;
     backgroundOffset_ = look.backgroundOffset;
     brightness_ = brightness;
-    if (look.background != backgroundFile_)
+    if (look.background != backgroundFile_ || look.backgroundWritten != backgroundWritten_)
     {
-        // Another file: the node lets go of the shown image before the old read ends its lease.
+        // Another file, or the same one written again: the node lets go of the shown image before the old read ends
+        // its lease, so the file is read again.
         RequireComponent<SpriteVisualComponent>(*background_).SetImage({});
         if (backgroundRead_ && rendering_)
             backgroundRead_->ReleasePrepared(*rendering_);
         backgroundRead_.reset();
         backgroundFile_ = look.background;
+        backgroundWritten_ = look.backgroundWritten;
         if (backgroundFile_ && rendering_)
         {
             backgroundRead_.emplace(*visuals_, *backgroundFile_);

@@ -212,9 +212,10 @@ void TestEditorMenu()
           "A long title starts after the tabs and stays before the mode badge.");
     menu.Show(document, false);
 
-    const std::array fileActions{EditorMenuAction::Save, EditorMenuAction::OpenYmmFolder,
+    const std::array fileActions{EditorMenuAction::Save, EditorMenuAction::Reload, EditorMenuAction::OpenYmmFolder,
                                  EditorMenuAction::OpenYmpFolder, EditorMenuAction::OpenYmeFolder};
-    const std::array fileKeys{"Editor.menuSave", "Editor.openYmmFolder", "Editor.openYmpFolder", "Editor.openYmeFolder"};
+    const std::array fileKeys{"Editor.menuSave", "Editor.menuReload", "Editor.openYmmFolder", "Editor.openYmpFolder",
+                              "Editor.openYmeFolder"};
     const std::array editKeys{"Editor.menuUndo", "Editor.menuRedo", "Editor.menuCopy", "Editor.menuPaste",
                               "Editor.menuPasteWithBlanks", "Editor.menuFindReplace"};
     const std::array editActions{EditorMenuAction::Undo, EditorMenuAction::Redo, EditorMenuAction::Copy,
@@ -298,7 +299,7 @@ void TestEditorMenu()
     screen.Idle();
     screen.Key(VK_DOWN);
     screen.Key(VK_RETURN);
-    Check(screen.chosen == std::vector{EditorMenuAction::OpenYmmFolder}, "Down moves to the next item.");
+    Check(screen.chosen == std::vector{EditorMenuAction::Reload}, "Down moves to the next item.");
     screen.chosen.clear();
     menu.Toggle(EditorMenu::File, true);
     screen.Idle();

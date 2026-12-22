@@ -637,13 +637,10 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
         if (auto failed = Take(mode_->OpenDocument(opened), document))
             return SaveRefusal{std::move(*failed)};
         request_ = std::move(opened);
-        editor_ = std::move(document);
-        ++documentGeneration_;
+        HoldDocument(std::move(document));
         creating_ = false;
         // The locked tabs and the menu's Create open up.
         Changed(EditorChange::Layout);
-        audioSourceRevision_ = editor_->AudioSourceRevision();
-        analysis_.Invalidate();
         // Create takes only the metadata; a hit sound table typed before it is saved into the new YME.
         write = !hitSounds.empty();
         if (write)
@@ -678,8 +675,57 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
     // The last error goes, and the saved document shows as no longer changed.
     SetStatus({});
     ++saves_;
+    // The files just written may be the song's YMM or name another BG.
+    chartFiles_.Invalidate();
     Changed(EditorChange::Document);
     return std::nullopt;
+}
+void EditorWorkspace::HoldDocument(std::unique_ptr<IEditorDocument> document)
+{
+    editor_ = std::move(document);
+    ++documentGeneration_;
+    // The memory follows the Revision number alone, which a new document may share with the old one.
+    displayValues_ = EditorDisplayValues{};
+    reportedAutomationError_.clear();
+    audioSourceRevision_ = editor_->AudioSourceRevision();
+    analysis_.Invalidate();
+    chartFiles_.Invalidate();
+}
+std::optional<EditorMessage> EditorWorkspace::Reload()
+{
+    chartFiles_.Invalidate();
+    RequestRebuild();
+    if (creating_)
+        return std::nullopt;
+    std::unique_ptr<IEditorDocument> document;
+    if (auto failed = Take(mode_->OpenDocument(request_), document))
+        return failed;
+    HoldDocument(std::move(document));
+    // The notes and rows the selection named belong to the document that went.
+    selectedNotes_.clear();
+    noteSelectionRange_.reset();
+    DocumentChanged();
+    return std::nullopt;
+}
+const EditorChartFiles &EditorWorkspace::ChartFiles()
+{
+    const auto look = [this](EditorChartFiles &files) { files = LookForChartFiles(); };
+    if (chartFiles_.Get(look).backgroundName != Document().Header().BackgroundFile())
+        chartFiles_.Invalidate();
+    return chartFiles_.Get(look);
+}
+EditorChartFiles EditorWorkspace::LookForChartFiles() const
+{
+    // The chart's BG for Preview and the Metadata thumbnail, from the song folder's BG folder.
+    EditorChartFiles files{Document().Header().BackgroundFile(), {}, {}, MusicMetadataPath()};
+    std::error_code error;
+    auto path = SongLayout::BackgroundPath(request_.SongFolder(), files.backgroundName);
+    if (!path || !std::filesystem::is_regular_file(*path, error))
+        return files;
+    const auto written = std::filesystem::last_write_time(*path, error);
+    files.backgroundWritten = error ? std::nullopt : std::optional{written};
+    files.background = std::move(path);
+    return files;
 }
 std::optional<EditorMessage> EditorWorkspace::PlaceNote(MusicalPosition position)
 {

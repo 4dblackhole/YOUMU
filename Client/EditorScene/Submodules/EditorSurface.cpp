@@ -43,6 +43,11 @@ void EditorSurface::Begin()
     stage_.Begin();
 }
 
+void EditorSurface::ForgetImage(const std::filesystem::path &path)
+{
+    std::erase_if(shown_, [&path](const DrawnImage &drawn) { return drawn.path == path; });
+}
+
 void EditorSurface::End()
 {
     // The new packets replace the shown ones, so the images only the shown redraw drew are released now. A swap keeps

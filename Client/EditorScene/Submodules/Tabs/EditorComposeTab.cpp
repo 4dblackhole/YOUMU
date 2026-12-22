@@ -536,6 +536,7 @@ void EditorComposeTab::Advance(const double deltaSeconds)
     const auto header = state_->Document().Header();
     const auto &look = view_.GetPlayLook();
     const EditorPreviewLook previewLook{view_.Areas().background,
+                                        view_.BackgroundWritten(),
                                         {static_cast<float>(header.BackgroundOffsetX()),
                                          static_cast<float>(header.BackgroundOffsetY())},
                                         look.backgroundBrightness,
