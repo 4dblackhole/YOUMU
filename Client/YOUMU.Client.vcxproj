@@ -217,6 +217,7 @@
     <ClCompile Include="App\YOUMUGame.cpp" />
     <ClInclude Include="App\YOUMUGame.h" />
     <ClInclude Include="Texts\GameIdentity.h" />
+    <ClInclude Include="Texts\WindowTitle.h" />
     <None Include="Texts\GameIdentity.props" />
     <ClCompile Include="App\Main.cpp" />
     <ClCompile Include="Audio\GameplayAudioRouter.cpp" />

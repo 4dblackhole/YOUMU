@@ -13,7 +13,7 @@
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Presentation/UiColors.h"
-#include "Texts/GameIdentity.h"
+#include "Texts/WindowTitle.h"
 #include "App/GameDataPaths.h"
 #include "Diagnostics/GameDiagnostics.h"
 #include "GameLog/GameLog.h"
@@ -183,10 +183,8 @@ EngineConfig YOUMUGame::GetEngineConfig() const
         return smokeTest_ ? std::optional<std::uint64_t>(frames) : std::nullopt;
     };
     EngineConfig config;
-    config.windowTitle = GameName;
     // A watch mode run says so in its title, so the player sees which way the game was started.
-    if (launch_.watch)
-        config.windowTitle += L" [" + std::wstring(texts_.Get("Startup.watchTitle")) + L"]";
+    config.windowTitle = GameWindowTitle(launch_.watch ? texts_.Get("Startup.watchTitle") : std::wstring_view{});
     config.windowWidth = optionSettings_.Values().windowWidth;
     config.windowHeight = optionSettings_.Values().windowHeight;
     config.windowMode = optionSettings_.Values().windowMode;
