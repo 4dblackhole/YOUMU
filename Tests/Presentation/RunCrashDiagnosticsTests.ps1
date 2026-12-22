@@ -52,9 +52,13 @@ try {
     # 게임 exe는 Client 프로젝트의 출력 경로로 찾습니다(Test.ps1의 smoke와 같은 방법).
     $exe = "$(& msbuild Client/YOUMU.Client.vcxproj -nologo -getProperty:TargetPath "-p:Configuration=$Configuration" -p:Platform=x64)".Trim()
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "The game executable was not found: $exe" }
+    # The log's first line names the version the window title shows; both read GameIdentity.props.
+    [xml]$identity = Get-Content -LiteralPath Client/Texts/GameIdentity.props -Raw -Encoding UTF8
+    $gameVersion = $identity.Project.PropertyGroup.GameVersion
+    if (-not $gameVersion) { throw 'GameIdentity.props has no GameVersion.' }
     $runs = @(
         @{ Name = 'normal'; Arguments = @('--smoke-lobby'); ExitCode = 0
-           Expected = @('YOUMU, built', 'windows ', 'start: scene ', 'engine: graphics adapter: ', 'engine: window: ', 'options: audio ',
+           Expected = @("YOUMU $gameVersion, built", 'windows ', 'start: scene ', 'engine: graphics adapter: ', 'engine: window: ', 'options: audio ',
                'scene: ', 'mode: normal', 'exit code 0')
            # 메인 루프 밖 작업의 시작·끝 줄은 감시 모드에서만 씁니다.
            Absent = @('work started: ', 'work ended: ') },
@@ -88,7 +92,7 @@ try {
     # and the log and the dump's comment name the object and where it was borrowed. Release refuses the test.
     # The QA build always watches: its run without --diagnostics=watch is a watch mode run that names the build.
     if ($Configuration -eq 'QA') {
-        $runs[0].Expected = @('YOUMU, built', '(QA)', 'start: scene ', 'mode: watch (QA build)', 'device removed data on',
+        $runs[0].Expected = @("YOUMU $gameVersion, built", '(QA)', 'start: scene ', 'mode: watch (QA build)', 'device removed data on',
             'work started: read song list (thread ', 'exit code 0')
         $runs[0].Absent = @('mode: normal')
         # The watch mode records the last frames and the process memory when the device is lost (GPU crash dumps).

@@ -4,7 +4,7 @@
 설계: [UI-02](../Design/Decisions.md#ui-02-ui-리디자인)([UI 리디자인](../Design/UI.md#타이틀)).
 
 - 제품 표시 이름은 [GameIdentity.h](../../Client/Texts/GameIdentity.h)의 `GameName`이다
-  ([바꾸는 법](TextManagement.md#게임-이름-변경)).
+  ([바꾸는 법](TextManagement.md#게임-이름과-버전-변경)).
 - 주파수 시각화와 음량 조절은 없다. 옵션 패널의 Music volume이 플레이어에도 적용된다.
 
 ## 화면과 배치

@@ -31,7 +31,7 @@
   켠다(`LaunchDiagnostics`). QA에서는 `--diagnostics=watch`를 줘도 같다.
 
 - 로그의 `mode: normal`, `mode: watch (--diagnostics=watch): …` 또는 `mode: watch (QA build): …` 줄이 모드와 그 까닭을 말한다.
-  감시 모드의 창 제목에는 `[감시 모드]`가 붙는다(언어 파일 `Startup.watchTitle`).
+  감시 모드의 창 제목 끝(버전 뒤)에는 `[감시 모드]`가 붙는다(언어 파일 `Startup.watchTitle`).
 - 감시 모드는 켜는 쪽으로만 합친다. [그래픽 장치 시험 설정](#그래픽-장치-시험-설정)은 건드리지 않는다
   (화면 동작이 달라지면 일반 실행과 비교할 수 없다).
 - 멈춤 한도: 일반 10초(`GameDiagnostics::MainLoopStallSeconds`), 감시 3초(`WatchedMainLoopStallSeconds`).
@@ -46,7 +46,7 @@
 
 | 줄 | 언제 | 뜻 |
 | --- | --- | --- |
-| `YOUMU, built <날짜> <시각> (Release)` | 시작 | 빌드 날짜·시각·구성(`Debug`, `Release`, `QA`). 보관한 PDB와 짝을 찾는 열쇠 |
+| `YOUMU <버전>, built <날짜> <시각> (Release)` | 시작 | [게임 버전](TextManagement.md#게임-이름과-버전-변경), 빌드 날짜·시각·구성(`Debug`, `Release`, `QA`). 보관한 PDB와 짝을 찾는 열쇠 |
 | `windows …` | 시작 | Windows 빌드, 논리 프로세서 수, 메모리 |
 | `start: scene YOUMU.Lobby, smoke test no, crash test none` | 시작 | 첫 Scene, smoke 여부, 크래시 시험 이름 |
 | `mode: …` | 시작 | 일반/감시 |
