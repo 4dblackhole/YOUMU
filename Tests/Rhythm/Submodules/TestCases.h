@@ -202,6 +202,8 @@ namespace tests
     void TestEveryPressIsHeard();
     void TestChartEditingAndSave();
     void TestChartEditCost();
+    void TestMetadataHeaderEdits();
+    void TestMetadataHeaderEditCost();
     void TestEffectHistoryKeepsNotes();
     void TestChartEditorIndices();
     void TestChartSaveFailureRecovery();

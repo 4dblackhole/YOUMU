@@ -129,6 +129,9 @@ class IEditorContext
     // For a mode's button actions, which return nothing to the view.
     virtual bool ReportRefusal(std::optional<EditorMessage> refused) = 0;
     [[nodiscard]] virtual std::optional<EditorMessage> Replace(PatternDocument, EffectDocument) = 0;
+    // The display header (name, makers, tags, the BG) as one edit, without building the chart again
+    // (IEditorDocument::ReplaceHeader). A form whose field only those values hold uses it.
+    [[nodiscard]] virtual std::optional<EditorMessage> ReplaceHeader(PatternDocument) = 0;
     // The song's YMM values as one edit (IEditorDocument::ReplaceMusic), saved with the chart.
     [[nodiscard]] virtual std::optional<EditorMessage> ReplaceMusic(MusicDocument) = 0;
     [[nodiscard]] virtual std::optional<EditorMessage> AddNote(MusicalPosition, int keyType,

@@ -241,6 +241,7 @@ class EditorWorkspace final : public IEditorContext
     void SelectTimingPosition(MusicalPosition) override;
     std::optional<EditorMessage> Replace(PatternDocument, EffectDocument) override;
     std::optional<EditorMessage> ReplaceMusic(MusicDocument) override;
+    std::optional<EditorMessage> ReplaceHeader(PatternDocument) override;
     std::optional<EditorMessage> AddNote(MusicalPosition, int keyType, std::optional<MusicalPosition> end = {},
                                          std::vector<std::string> extra = {},
                                          std::span<const std::size_t> replaced = {}) override;

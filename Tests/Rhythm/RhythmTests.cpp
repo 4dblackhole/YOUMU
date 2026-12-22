@@ -209,6 +209,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestEveryPressIsHeard", TestEveryPressIsHeard},
         {"TestChartEditingAndSave", TestChartEditingAndSave},
         {"TestChartEditCost", TestChartEditCost},
+        {"TestMetadataHeaderEdits", TestMetadataHeaderEdits},
+        {"TestMetadataHeaderEditCost", TestMetadataHeaderEditCost},
         {"TestEffectHistoryKeepsNotes", TestEffectHistoryKeepsNotes},
         {"TestChartEditorIndices", TestChartEditorIndices},
         {"TestRationalNumberUsesExactOrderingAndArithmetic", TestRationalNumberUsesExactOrderingAndArithmetic},

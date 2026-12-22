@@ -649,6 +649,10 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - 롱노트는 플레이와 같은 짝 규칙(`ResolveLongNotes`, GAME-06)을 쓴다. 플레이가 지우는 겹친 롱노트도 자기 끝과 짝지어 두어
   선택·삭제·구간 조회가 통째로 다룬다.
 - 모든 변경은 후보 문서를 검증한 뒤 성공한 것만 교체한다. 실패하면 문서·revision·dirty·캐시를 보존한다.
+- 표시 머리(이름·로마자 이름·제작자·태그·BG 경로·BG x/y)는 `ReplaceHeader`가 바꾼다. 노트·타이밍·효과는 그대로이고
+  BG 검사만 다시 한다. 그 밖의 메타데이터가 다르면 거부한다. 바뀐 칸을 아는 Metadata 양식이 이 칸들에만 이 경로를 쓴다.
+- 그 밖의 칸(JudgeLevel·HP·Base BPM·Offset)과 노트·타이밍·효과는 `Replace`가 문서를 다시 만들고 전부 검사한다.
+- 어느 쪽이든 revision이 하나 오르고 Undo 한 칸이다. 머리만 바꾼 편집은 기록에 그렇게 남아 Undo/Redo도 머리만 바꾼다.
 - 조회가 준 노트 포인터는 다음 편집(revision)까지만 빌린다.
 - `NotesInTimeRange`는 (시간, ID) 순으로 채우며 양 끝이 화면 밖이어도 몸통이 보이는 롱노트를 포함한다.
 - 표시 값은 문서가 아니라 `EditorDisplayValues`(Workspace가 소유, 그리는 코드는 canvas·context로 받음)가 낸다. 예외를 던지지 않는다.
