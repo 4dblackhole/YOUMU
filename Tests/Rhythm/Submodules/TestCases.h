@@ -186,6 +186,9 @@ namespace tests
     void TestSongCatalogImportFocus();
     void TestSongsFolderStamp();
     void TestInvalidNumericFieldsReportDiagnostics();
+    void TestChartFormatVersions();
+    void TestSavedChartFormatVersions();
+    void TestSongCatalogFormatVersions();
     void TestNumericFieldsRejectEmbeddedNulls();
     void TestTimingMicrosecondsAndEffects();
     void TestRomanizedNotation();

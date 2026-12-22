@@ -16,15 +16,8 @@ ParseResult<MusicDocument> ChartParser::ParseMusic(const std::string_view utf8,
         const auto [key, value] = SplitKeyValue(line);
         if (key == "Version")
         {
-            if (const std::optional<int> version = ParseInteger<int>(value))
-            {
-                result.document.version = *version;
-            }
-            else
-            {
-                AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
-                              "Version must be an integer.");
-            }
+            if (auto problem = CheckFormatVersion("YMM", value, YmmFormatVersion))
+                AddDiagnostic(result.diagnostics, sourcePath, lineNumber, std::move(problem->message));
         }
         else if (key == "File")
         {

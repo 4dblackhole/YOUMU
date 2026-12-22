@@ -131,9 +131,11 @@ struct HitSoundChange
     SourceLocation source;
 };
 
+// The YME format version the game reads and writes (FMT-01.23).
+inline constexpr int YmeFormatVersion = 1;
+
 struct EffectDocument
 {
-    int version{1};
     std::filesystem::path sourcePath;
     std::map<std::string, std::filesystem::path, std::less<>> hitSounds;
     std::map<std::string, std::string, std::less<>> interpolations;

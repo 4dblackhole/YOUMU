@@ -2,7 +2,7 @@
 
 비공개 리듬게임 **Y's Orchestral Unison: Melodic Ultimatum**의 Client와 게임 자산이다. 엔진은
 `Dependencies/PhantomCore` 서브모듈이다. 표시 이름과 EXE 이름은
-[GameIdentity.props](Client/Texts/GameIdentity.props)의 `GameDisplayName`에서 만든다.
+[GameIdentity.props](Client/Texts/GameIdentity.props)의 `GameDisplayName`, 버전은 `GameVersion`에서 만든다.
 
 ## 문서 지도
 

@@ -174,19 +174,19 @@ namespace
     };
     void Write(Writer &out, const MusicDocument &doc)
     {
-        out.Number(doc.version); out.Path(doc.audioFile);
+        out.Path(doc.audioFile);
         out.Strings(doc.names); out.Strings(doc.artists); out.Strings(doc.tags);
         out.Text(doc.romanizedName); out.Text(doc.romanizedArtist);
     }
     void Read(Reader &in, MusicDocument &doc)
     {
-        doc.version = in.Number<int>(); doc.audioFile = in.Path();
+        doc.audioFile = in.Path();
         doc.names = in.Strings(); doc.artists = in.Strings(); doc.tags = in.Strings();
         doc.romanizedName = in.Text(); doc.romanizedArtist = in.Text();
     }
     void Write(Writer &out, const PatternDocument &doc)
     {
-        out.Number(doc.version); out.Path(doc.effectFile);
+        out.Path(doc.effectFile);
         out.Path(doc.backgroundFile); out.Number(doc.backgroundOffsetX); out.Number(doc.backgroundOffsetY);
         out.Count(doc.makers.size());
         for (const auto &maker : doc.makers) { out.Text(maker.name); out.Text(maker.romanized); }
@@ -199,7 +199,7 @@ namespace
     }
     void Read(Reader &in, PatternDocument &doc)
     {
-        doc.version = in.Number<int>(); doc.effectFile = in.Path();
+        doc.effectFile = in.Path();
         doc.backgroundFile = in.Path(); doc.backgroundOffsetX = in.Number<double>(); doc.backgroundOffsetY = in.Number<double>();
         const auto makers = in.Count();
         for (std::uint32_t i = 0; i < makers; ++i)

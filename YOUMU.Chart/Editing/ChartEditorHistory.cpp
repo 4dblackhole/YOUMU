@@ -11,7 +11,6 @@ namespace
     PatternDocument Metadata(const PatternDocument &source)
     {
         PatternDocument result;
-        result.version = source.version;
         result.sourcePath = source.sourcePath;
         result.effectFile = source.effectFile;
         result.backgroundFile = source.backgroundFile;
