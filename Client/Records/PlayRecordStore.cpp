@@ -246,8 +246,6 @@ namespace
     constexpr const char *CreatePlayJudgementsTable =
         "CREATE TABLE IF NOT EXISTS PlayJudgements (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
         "Position INTEGER NOT NULL, Key TEXT NOT NULL, Count INTEGER NOT NULL, PRIMARY KEY(PlayId, Position))";
-    constexpr const char *CreatePatternHistoryIndex =
-        "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)";
     // DATA-01.15: a pattern's row names its current version and the one previous version whose records are kept hidden
     // (none when there is none). Every read of records goes through VisiblePlays, the plays of their pattern's current
     // version.
@@ -279,7 +277,6 @@ namespace
         Execute(db, CreatePlayModeOptionsTable, failure);
         Execute(db, CreateReplaysTable, failure);
         Execute(db, CreatePlayJudgementsTable, failure);
-        Execute(db, CreatePatternHistoryIndex, failure);
         CreateChartVersions(db, failure);
         SetSchema(db, PlayRecordStore::SchemaVersion, failure);
         transaction.Commit();
@@ -752,6 +749,10 @@ namespace
         o.hpGauge = static_cast<HpGaugeKind>(std::min<std::int64_t>(integer(26), 255));
         return r;
     }
+    // The one comparison of two records (GAME-02.15): the higher record first. It binds the key of the judgement that
+    // ranks equal scores (TieBreakJudgement); a play without that count comes after those with one.
+    constexpr const char *HighestFirst =
+        "Score DESC, (SELECT Count FROM PlayJudgements WHERE PlayId=VisiblePlays.Id AND Key=?) DESC, Id DESC";
     // Whether the database file is there; a store call on a database that was never written reads nothing.
     std::optional<bool> DatabaseExists(const std::filesystem::path &path, Failure &failure)
     {
@@ -792,13 +793,14 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
                      "RandomSeed, RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, "
                      "GlobalOffset, Score, MaximumCombo, HpGauge, ChartVersion FROM VisiblePlays WHERE Pattern=? AND "
                      "Mode=? AND (" +
-                         expression.sql + ") ORDER BY Id DESC LIMIT ? OFFSET ?",
+                         expression.sql + ") ORDER BY " + HighestFirst + " LIMIT ? OFFSET ?",
                      failure);
     Text(d, s.get(), 1, key, failure);
     Text(d, s.get(), 2, mode, failure);
     int index = 3;
     for (const auto &v : expression.values)
         Text(d, s.get(), index++, v, failure);
+    Text(d, s.get(), index++, TieBreakJudgement(mode), failure);
     Integer(d, s.get(), index++, static_cast<std::int64_t>(limit), failure);
     Integer(d, s.get(), index, static_cast<std::int64_t>(offset), failure);
     auto options = Prepare(d, "SELECT Key, Value FROM PlayModeOptions WHERE PlayId=?", failure);
