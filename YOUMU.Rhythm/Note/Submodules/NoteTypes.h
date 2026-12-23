@@ -178,8 +178,8 @@ struct NoteAccuracy
     bool finalized{};
     // The timing target (all hits, or a Buzz head) took a BAD, an early BAD or a POOR; its hit scores are zero.
     bool rejectedTiming{};
-    // A settled timing note that took every hit with no BAD or POOR: the grade its average hit score reaches on
-    // the note's profile. A big note counts this one grade (user decision). Unjudged otherwise.
+    // A settled timing note that took every hit with no BAD or POOR: the one grade of its hits on the note's profile
+    // (AccuracyRange::GradeForHits). A big note counts this one grade (user decision). Unjudged otherwise.
     JudgementGrade averageGrade{JudgementGrade::Unjudged};
 
     [[nodiscard]] AccuracyScore Score() const noexcept;
@@ -187,7 +187,7 @@ struct NoteAccuracy
     // True once any hit or tick of the note was accepted.
     [[nodiscard]] bool HasProgress() const noexcept { return acceptedHits > 0 || acceptedTicks > 0; }
     // The grade a finished long note shows: Miss without any progress, otherwise its score
-    // rate placed on the timing grades' score boundaries (Max 100%, Perfect 99%, Great 90%).
+    // rate placed on its own boundaries, apart from the timing scores (Max 100%, Perfect 99%, Great 90%).
     [[nodiscard]] JudgementGrade CompletionGrade() const noexcept;
     // The note judges the timing of its next hit: every hit of a timing note, only the head of a Buzz. Rolls,
     // balloons and tick rolls never do, so a press before them is neither an early BAD nor a POOR.
