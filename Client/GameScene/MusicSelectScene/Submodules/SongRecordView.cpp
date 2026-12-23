@@ -199,6 +199,7 @@ void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputSt
         filter_ = std::move(*applied);
         query_ = std::move(query);
         offset_ = 0;
+        KeepPage();
         ++revision_;
         RefreshQueryButton();
     }
@@ -211,12 +212,14 @@ std::optional<SongRecordView::Click> SongRecordView::ProcessAction(const Action&
     if (previousButton_ && action.source == previousButton_->Id())
     {
         offset_ = offset_ >= PageSize ? offset_ - PageSize : 0;
+        KeepPage();
         ++revision_;
         return PageTurned{};
     }
     if (nextButton_ && action.source == nextButton_->Id() && next_)
     {
         offset_ += PageSize;
+        KeepPage();
         ++revision_;
         return PageTurned{};
     }
@@ -255,7 +258,15 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         pattern_ = selected ? std::optional{selected->patternPath} : std::nullopt;
         mode_ = mode;
         offset_ = 0;
+        KeepPage();
         ++revision_;
+    }
+    if (awaited_ && awaited_->Finished())
+    {
+        target_ = awaited_->RecordId();
+        awaited_.reset();
+        if (target_)
+            ++revision_;
     }
     if (displayRevision_ != revision_)
     {
@@ -284,6 +295,11 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         if (page.deleteError)
             deleteError_ = std::move(page.deleteError);
         const bool current = jobRevision_ == revision_;
+        if (current)
+        {
+            offset_ = page.offset;
+            target_.reset();
+        }
         if (current && page.loadError)
         {
             ShowMessage(true);
@@ -299,35 +315,44 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         const auto deleteId = std::exchange(pendingDelete_, std::nullopt);
         if (!pattern_ && !deleteId)
             return;
-        const auto database = database_;
-        job_ = std::async(std::launch::async,
-                                [database, pattern = pattern_, mode = mode_, condition = query_, offset = offset_, deleteId]
-                                {
-                                    const PhantomCore::BackgroundWork work("read records");
-                                    const PlayRecordStore store(database);
-                                    Page page;
-                                    // The delete runs before the page is read again, on this worker, so the page
-                                    // never shows it. A failure keeps the record and is reported.
-                                    if (deleteId)
-                                    {
-                                        auto deleted = store.Delete(*deleteId);
-                                        if (auto *problem = std::get_if<std::string>(&deleted))
-                                            page.deleteError = std::move(*problem);
-                                    }
-                                    if (!pattern)
-                                        return page;
-                                    auto queried = store.Query(*pattern, mode, condition, offset, PageSize + 1);
-                                    if (auto *problem = std::get_if<std::string>(&queried))
-                                    {
-                                        page.loadError = std::move(*problem);
-                                        return page;
-                                    }
-                                    // The page carries each row's judgement counts (its tooltip's); the detail
-                                    // is read only when a record is opened.
-                                    page.rows = std::get<std::vector<PlayRecord>>(std::move(queried));
-                                    return page;
-                                });
+        job_ = std::async(std::launch::async, Read,
+                          PageRequest{database_, pattern_, mode_, query_, offset_, deleteId, target_});
     }
+}
+
+SongRecordView::Page SongRecordView::Read(const PageRequest &request)
+{
+    const PhantomCore::BackgroundWork work("read records");
+    const PlayRecordStore store(request.database);
+    Page page{.offset = request.offset};
+    // The delete runs before the page is read again, on this worker, so the page never shows it. A failure keeps the
+    // record and is reported.
+    if (request.deleteId)
+    {
+        auto deleted = store.Delete(*request.deleteId);
+        if (auto *problem = std::get_if<std::string>(&deleted))
+            page.deleteError = std::move(*problem);
+    }
+    if (!request.pattern)
+        return page;
+    if (request.target)
+    {
+        auto position = store.PositionOf(*request.pattern, request.mode, request.condition, *request.target);
+        if (auto *problem = std::get_if<std::string>(&position))
+        {
+            page.loadError = std::move(*problem);
+            return page;
+        }
+        if (const auto &found = std::get<std::optional<std::size_t>>(position))
+            page.offset = *found - *found % PageSize;
+    }
+    auto queried = store.Query(*request.pattern, request.mode, request.condition, page.offset, PageSize + 1);
+    // The page carries each row's judgement counts (its tooltip's); the detail is read only when a record is opened.
+    if (auto *problem = std::get_if<std::string>(&queried))
+        page.loadError = std::move(*problem);
+    else
+        page.rows = std::get<std::vector<PlayRecord>>(std::move(queried));
+    return page;
 }
 
 void SongRecordView::ShowMessage(const bool visible)
@@ -371,6 +396,7 @@ std::wstring SongRecordView::DescribeRecord(const PlayRecord &record) const
 void SongRecordView::DeleteRecord(const std::int64_t id)
 {
     pendingDelete_ = id;
+    KeepPage();
     ++revision_;
 }
 
@@ -527,6 +553,7 @@ void SongRecordView::RefreshTexts()
 void SongRecordView::Shutdown() noexcept
 {
     filterPanel_.Shutdown();
+    KeepPage();
     panel_.Reset();
     selector_.Reset();
     messagePlate_.Reset();

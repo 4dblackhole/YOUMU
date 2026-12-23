@@ -19,10 +19,10 @@ namespace record_results
             throw std::runtime_error("Record store failed: " + *problem);
         return std::get<Value>(std::move(result));
     }
-    inline void Saved(const PlayRecordStore &store, const PlayRecord &record)
+    // The id the record is stored under.
+    inline std::int64_t Saved(const PlayRecordStore &store, const PlayRecord &record)
     {
-        if (auto problem = store.Save(record))
-            throw std::runtime_error("Record store failed: " + *problem);
+        return Expect(store.Save(record));
     }
     inline std::vector<PlayRecord> Records(std::variant<std::vector<PlayRecord>, std::string> result)
     {

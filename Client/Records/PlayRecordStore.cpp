@@ -589,30 +589,31 @@ PlayResultLoad PlayRecord::LoadKeptResult(std::string patternName) const
     s.pauseMenuUsed = pauseMenuUsed;
     return reader->LoadResult(std::move(s), detail);
 }
-std::optional<std::string> PlayRecordStore::Save(const PlayRecord &r) const
+std::variant<std::int64_t, std::string> PlayRecordStore::Save(const PlayRecord &r) const
 {
     if (auto problem = r.options.Problem())
-        return problem;
+        return std::move(*problem);
     // Without the version nothing could tell later whether the record still fits the chart.
     if (r.patternPath.empty() || r.mode.empty() || r.chartVersion.empty())
-        return "A record requires a real pattern, its chart version and mode.";
+        return std::string("A record requires a real pattern, its chart version and mode.");
     const bool judgeOverrideMismatch = r.options.judgeLevel && *r.options.judgeLevel != r.judgeLevel;
     constexpr auto largest = static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max());
     const bool judgementsFit = std::ranges::all_of(r.judgements, [](const auto &j) { return j.count <= largest; });
     const bool countsFit = r.totalNotes <= largest && r.maximumCombo <= largest && judgementsFit;
     if (r.processedNotes > r.totalNotes || !countsFit || judgeOverrideMismatch)
-        return "Inconsistent play record summary.";
+        return std::string("Inconsistent play record summary.");
     // The record's mode's options, a missing one at its default, so that every record of a mode answers queries on
     // each of its options.
     auto modeOptions = r.options.modeOptions;
     const auto definitions = ModeOptionDefinitions(r.mode);
     FillModeOptionDefaults(modeOptions, definitions);
     if (auto problem = ModeOptionProblem(modeOptions, definitions))
-        return problem;
+        return std::move(*problem);
     Failure failure;
     auto db = Open(path_, failure);
     const auto pattern = PathKey(r.patternPath, failure);
     const auto d = db.get();
+    std::int64_t playId{};
     {
         // The pattern's versions, the play, its option rows and its replay are written together or not at all.
         Transaction transaction(d, failure);
@@ -662,7 +663,7 @@ std::optional<std::string> PlayRecordStore::Save(const PlayRecord &r) const
         Text(d, s.get(), 27, r.detail, failure);
         Text(d, s.get(), 28, r.chartVersion, failure);
         Step(d, s.get(), failure);
-        const auto playId = failure.Failed() ? std::int64_t{} : sqlite3_last_insert_rowid(d);
+        playId = failure.Failed() ? std::int64_t{} : sqlite3_last_insert_rowid(d);
         auto option = Prepare(d, "INSERT INTO PlayModeOptions (PlayId, Key, Value) VALUES (?, ?, ?)", failure);
         for (const auto &[key, value] : modeOptions.All())
         {
@@ -681,7 +682,9 @@ std::optional<std::string> PlayRecordStore::Save(const PlayRecord &r) const
         s.reset();
         transaction.Commit();
     }
-    return failure.Take();
+    if (auto problem = failure.Take())
+        return std::move(*problem);
+    return playId;
 }
 std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condition, std::string_view mode)
 {
@@ -749,10 +752,27 @@ namespace
         o.hpGauge = static_cast<HpGaugeKind>(std::min<std::int64_t>(integer(26), 255));
         return r;
     }
-    // The one comparison of two records (GAME-02.15): the higher record first. It binds the key of the judgement that
+    // The one comparison of two records (GAME-02.15): the higher record first. ?1 is the key of the judgement that
     // ranks equal scores (TieBreakJudgement); a play without that count comes after those with one.
     constexpr const char *HighestFirst =
-        "Score DESC, (SELECT Count FROM PlayJudgements WHERE PlayId=VisiblePlays.Id AND Key=?) DESC, Id DESC";
+        "Score DESC, (SELECT Count FROM PlayJudgements WHERE PlayId=VisiblePlays.Id AND Key=?1) DESC, Id DESC";
+    // The records a list shows: a pattern's (?2) of a mode (?3) that the condition lets through.
+    std::string ListedRecords(const RecordCondition &condition)
+    {
+        return " FROM VisiblePlays WHERE Pattern=?2 AND Mode=?3 AND (" + condition.sql + ")";
+    }
+    // Binds what HighestFirst and ListedRecords name; returns the index of the statement's next value.
+    int BindList(sqlite3 *db, sqlite3_stmt *statement, const std::string &pattern, const std::string_view mode,
+                 const RecordCondition &condition, Failure &failure)
+    {
+        Text(db, statement, 1, TieBreakJudgement(mode), failure);
+        Text(db, statement, 2, pattern, failure);
+        Text(db, statement, 3, mode, failure);
+        int index = 4;
+        for (const auto &value : condition.values)
+            Text(db, statement, index++, value, failure);
+        return index;
+    }
     // Whether the database file is there; a store call on a database that was never written reads nothing.
     std::optional<bool> DatabaseExists(const std::filesystem::path &path, Failure &failure)
     {
@@ -791,18 +811,12 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
                      "SELECT Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, "
                      "PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, "
                      "RandomSeed, RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, "
-                     "GlobalOffset, Score, MaximumCombo, HpGauge, ChartVersion FROM VisiblePlays WHERE Pattern=? AND "
-                     "Mode=? AND (" +
-                         expression.sql + ") ORDER BY " + HighestFirst + " LIMIT ? OFFSET ?",
+                     "GlobalOffset, Score, MaximumCombo, HpGauge, ChartVersion" +
+                         ListedRecords(expression) + " ORDER BY " + HighestFirst + " LIMIT ? OFFSET ?",
                      failure);
-    Text(d, s.get(), 1, key, failure);
-    Text(d, s.get(), 2, mode, failure);
-    int index = 3;
-    for (const auto &v : expression.values)
-        Text(d, s.get(), index++, v, failure);
-    Text(d, s.get(), index++, TieBreakJudgement(mode), failure);
-    Integer(d, s.get(), index++, static_cast<std::int64_t>(limit), failure);
-    Integer(d, s.get(), index, static_cast<std::int64_t>(offset), failure);
+    const int next = BindList(d, s.get(), key, mode, expression, failure);
+    Integer(d, s.get(), next, static_cast<std::int64_t>(limit), failure);
+    Integer(d, s.get(), next + 1, static_cast<std::int64_t>(offset), failure);
     auto options = Prepare(d, "SELECT Key, Value FROM PlayModeOptions WHERE PlayId=?", failure);
     auto judgements = Prepare(d, "SELECT Key, Count FROM PlayJudgements WHERE PlayId=? ORDER BY Position", failure);
     std::vector<PlayRecord> records;
@@ -833,6 +847,35 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
     if (auto problem = failure.Take())
         return std::move(*problem);
     return records;
+}
+std::variant<std::optional<std::size_t>, std::string> PlayRecordStore::PositionOf(const std::filesystem::path &pattern,
+                                                                                  const std::string_view mode,
+                                                                                  const std::string_view conditionText,
+                                                                                  const std::int64_t id) const
+{
+    auto condition = RecordCondition::Parse(conditionText, ModeOptionDefinitions(mode));
+    if (auto *problem = std::get_if<std::string>(&condition))
+        return std::move(*problem);
+    const auto &expression = std::get<RecordCondition>(condition);
+    Failure failure;
+    std::optional<std::size_t> position;
+    if (DatabaseExists(path_, failure) == false)
+        return position;
+    auto db = Open(path_, failure);
+    const auto key = PathKey(pattern, failure);
+    const auto d = db.get();
+    auto s = Prepare(d,
+                     std::string("SELECT Position FROM (SELECT Id, ROW_NUMBER() OVER (ORDER BY ") + HighestFirst +
+                         ") - 1 AS Position" + ListedRecords(expression) + ") WHERE Id=?",
+                     failure);
+    Integer(d, s.get(), BindList(d, s.get(), key, mode, expression, failure), id, failure);
+    const int status = failure.Failed() ? SQLITE_DONE : sqlite3_step(s.get());
+    if (status == SQLITE_ROW)
+        position = static_cast<std::size_t>(sqlite3_column_int64(s.get(), 0));
+    failure.Check(d, status);
+    if (auto problem = failure.Take())
+        return std::move(*problem);
+    return position;
 }
 namespace
 {
