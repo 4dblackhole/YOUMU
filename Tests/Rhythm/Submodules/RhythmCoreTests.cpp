@@ -30,6 +30,17 @@ namespace tests
         Require(result.grade == JudgementGrade::Perfect &&
                     std::abs(result.scoreRate - 0.95) < 1e-9,
                 "A 7 ms hit between 5/9 ms anchors must score 95 percent.");
+        // The place in the grade's window, which PERFECT's flat default score does not tell.
+        const AccuracyRange flat;
+        const auto positionAt = [&flat](const RhythmTime::rep error) { return flat.Evaluate({}, RhythmTime{error}).windowPosition; };
+        for (const RhythmTime::rep side : {1, -1})
+        {
+            Require(positionAt(0) == 0.0 && positionAt(side * 4'500) == 0.0, "MAX has no place between two grades.");
+            Require(std::abs(positionAt(side * 7'000) - .5) < 1e-9 && positionAt(side * 9'500) == 1.0,
+                    "PERFECT's place runs from MAX's window to its own.");
+            Require(flat.Evaluate({}, RhythmTime{side * 7'000}).scoreRate == 1.0, "The place changes no score.");
+            Require(positionAt(side * 90'001) == 0.0, "Outside every window there is no place.");
+        }
     }
 
     void TestRhythmTimerClockMapping()
