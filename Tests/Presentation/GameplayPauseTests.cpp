@@ -95,7 +95,8 @@ namespace
                          Size, const Float4x4 &) override
         {
         }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
         {
             return {};
         }
@@ -779,7 +780,8 @@ namespace
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
                              Size size, const Float4x4 &view) override
             { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                          std::uint32_t h) override
             { return inner_.CreateCanvasRenderTarget(w, h); }
             void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                                  const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
@@ -1012,7 +1014,8 @@ namespace
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
                              Size size, const Float4x4 &view) override
             { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                          std::uint32_t h) override
             { return inner_.CreateCanvasRenderTarget(w, h); }
             void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                                  const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
@@ -3526,7 +3529,8 @@ namespace
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
                              Size size, const Float4x4 &view) override
             { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                          std::uint32_t h) override
             { return inner_.CreateCanvasRenderTarget(w, h); }
             void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                                  const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
@@ -3855,7 +3859,8 @@ namespace
         void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world, Size size,
                          const Float4x4 &view) override
         { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                      std::uint32_t h) override
         { return inner_.CreateCanvasRenderTarget(w, h); }
         void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                              const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
