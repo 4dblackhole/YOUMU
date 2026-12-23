@@ -130,17 +130,14 @@ ImageLease LeaseSkinImage(ScreenVisual2DManager &visuals, const SkinSetSelection
 {
     if (path.empty())
         return {};
-    auto leased = visuals.TryLeaseImage(path);
+    // Most leases are of an image some node already holds (a list's rows, a play's notes): those ask the skin nothing.
+    if (ImageLease held = visuals.LeaseRegistered(path))
+        return held;
+    // The renderer reads the file on its worker, so the Default Skin's image goes with the request: a file that turns
+    // out broken there shows it under the same lease.
+    auto leased = visuals.TryLeaseImage(path, {}, skin.DefaultImageFor(path));
     if (auto *const image = std::get_if<ImageLease>(&leased))
         return std::move(*image);
-    // The Default Skin is looked up only for a file that failed: most images decode, and some callers lease per note.
-    const std::filesystem::path fallback = skin.DefaultImageFor(path);
-    if (!fallback.empty())
-    {
-        auto defaulted = visuals.TryLeaseImage(fallback);
-        if (auto *const image = std::get_if<ImageLease>(&defaulted))
-            return std::move(*image);
-    }
     game_log::Write("skin image not loaded: " + utf8::PathToUtf8Lossy(path) + ": " +
                     std::get<std::string>(leased));
     return {};

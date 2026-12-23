@@ -1494,43 +1494,52 @@ namespace
         view.Shutdown();
     }
 
-    // Decodes a chart BG per size step on a pretend worker, like the D3D12 renderer: a live read at a step serves
-    // smaller steps without a decode, and decoded pixels wait for their registration until released.
+    // Reads a chart BG per size step on a pretend worker, like the D3D12 renderer: the handle is there at once, a live
+    // image at a step serves smaller steps without a read of its own, and a handle draws once its read finished.
     class SteppedRenderer final : public Visual2DRenderSystem
     {
       public:
-        int pendingPolls{}; // Polls answered Pending after a decode starts.
-        bool failNextDecode{};
-        std::vector<std::uint32_t> decodes; // Steps decoded.
-        std::vector<std::uint32_t> loads;   // Steps registered (one handle each).
+        bool holdReads{};    // New reads stay pending until FinishReads.
+        bool failNextRead{}; // The next new read fails on the worker.
+        bool failNextOpen{}; // The next file does not open.
+        std::vector<std::uint32_t> reads; // Steps read from the file.
+        std::vector<std::uint32_t> loads; // Steps asked for (one handle each).
         std::vector<std::uint64_t> released;
-        std::set<std::uint32_t> waiting; // Decoded steps not registered yet.
-        ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
-        {
-            for (const ImageRequest &request : requests)
-            {
-                const std::uint32_t step = ImageFitStep(request.fit);
-                if (Covered(request.path, step))
-                    continue;
-                if (std::exchange(failNextDecode, false))
-                    return std::string("Broken picture.");
-                if (waiting.insert(step).second)
-                    decodes.push_back(step);
-                if (pendingPolls > 0)
-                {
-                    --pendingPolls;
-                    return ImagePreparation::Pending;
-                }
-            }
-            return ImagePreparation::Ready;
-        }
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
         {
+            if (std::exchange(failNextOpen, false))
+                return std::string("Missing picture.");
             const std::uint32_t step = ImageFitStep(fit);
-            waiting.erase(step);
+            Read read{path, step, ImagePreparation::Ready};
+            if (!Covered(path, step))
+            {
+                reads.push_back(step);
+                if (std::exchange(failNextRead, false))
+                    read.status = std::string("Broken picture.");
+                else if (holdReads)
+                    read.status = ImagePreparation::Pending;
+            }
             loads.push_back(step);
-            live_.emplace(++id_, Read{path, step});
+            live_.emplace(++id_, std::move(read));
             return ImageHandle{id_};
+        }
+        ImagePreparationStatus ImageStatus(const ImageHandle image) const override
+        {
+            const auto found = live_.find(image.value);
+            return found == live_.end() ? ImagePreparationStatus{std::string("Unknown image.")} : found->second.status;
+        }
+        // The worker finishes every read under way.
+        void FinishReads()
+        {
+            for (auto &[id, read] : live_)
+                if (IsPending(read))
+                    read.status = ImagePreparation::Ready;
+        }
+        // Handles whose read is still under way.
+        [[nodiscard]] std::size_t Reading() const
+        {
+            return static_cast<std::size_t>(
+                std::ranges::count_if(live_, [](const auto &entry) { return IsPending(entry.second); }));
         }
         std::optional<Size> GetImageSize(const ImageHandle image) const noexcept override
         {
@@ -1541,12 +1550,6 @@ namespace
             if (live_.erase(image.value) != 0)
                 released.push_back(image.value);
         }
-        void ReleasePreparedImages(std::span<const ImageRequest> requests) override
-        {
-            for (const ImageRequest &request : requests)
-                waiting.erase(ImageFitStep(request.fit));
-        }
-        void ReleasePreparedFiles(std::span<const std::filesystem::path>) override { waiting.clear(); }
         [[nodiscard]] std::size_t LiveHandles() const noexcept { return live_.size(); }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
         void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
@@ -1558,19 +1561,26 @@ namespace
         {
             std::filesystem::path path;
             std::uint32_t step{};
+            ImagePreparationStatus status;
         };
+        [[nodiscard]] static bool IsPending(const Read &read)
+        {
+            return read.status == ImagePreparationStatus{ImagePreparation::Pending};
+        }
         [[nodiscard]] bool Covered(const std::filesystem::path &path, const std::uint32_t step) const
         {
-            return std::ranges::any_of(live_, [&](const auto &entry)
-                                       { return entry.second.path == path && entry.second.step >= step; });
+            return std::ranges::any_of(live_, [&](const auto &entry) {
+                const Read &read = entry.second;
+                return read.path == path && read.step >= step && read.status == ImagePreparationStatus{ImagePreparation::Ready};
+            });
         }
         std::uint64_t id_{};
         std::map<std::uint64_t, Read> live_;
     };
 
     // The play Scene's BG is read at song select's fit for the window (one handle, no new read), read again only when
-    // the window needs a larger step (the old image stays until the new one is registered), and leaves no decoded
-    // pixels behind. Each holder leases the picture it shows: the Scene's leases end with it, song select's stay.
+    // the window needs a larger step (the old image stays until the new one is read), and a read under way ends with
+    // the Scene. Each holder leases the picture it shows: the Scene's leases end with it, song select's stay.
     void TestPlayBackgroundScreenSteps()
     {
         SteppedRenderer renderer;
@@ -1582,25 +1592,27 @@ namespace
         ImageLease selected = RequireImageLease(visuals, path, ScreenImageFit(small));
         const auto registrations = visuals.ImageCount();
         PlayBackground background(visuals, path);
-        background.Initialize(renderer, small);
+        background.Initialize(small);
         Check(background.Image().value == 0 && !background.Settled(), "Nothing is shown before the first Update.");
         Check(background.Update() && background.Image().value == selected.Get().value && background.Settled(),
-              "The first Update shows the handle song select registered.");
-        Check(renderer.loads == std::vector<std::uint32_t>{1024} && renderer.decodes.empty() &&
+              "The first Update shows the handle song select holds.");
+        Check(renderer.loads == std::vector<std::uint32_t>{1024} && renderer.reads == std::vector<std::uint32_t>{1024} &&
                   visuals.ImageCount() == registrations,
               "The play BG adds no read and no registration to song select's.");
         Check(visuals.LeaseCount(selected.Get()) == 2, "The Scene leases song select's picture once more.");
-        // The window grows during play: one read at the larger step, the old image shown until it is registered.
-        renderer.pendingPolls = 2;
+        // The window grows during play: one read at the larger step, the old image shown until it is read.
+        renderer.holdReads = true;
         background.SetWindow({1280, 720});
-        Check(!background.Update() && !background.Update(), "The larger read is still being decoded.");
-        Check(background.Image().value == selected.Get().value && renderer.LiveHandles() == 1,
-              "The image on screen stays while the larger one decodes.");
-        Check(background.Update(), "The larger read replaces the image once ready.");
+        Check(!background.Update() && !background.Update(), "The larger read is still under way.");
+        Check(background.Image().value == selected.Get().value && renderer.Reading() == 1 && renderer.LiveHandles() == 2,
+              "The image on screen stays while the larger one is read.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
+        Check(background.Update(), "The larger read replaces the image once it is there.");
         const auto grown = background.Image();
         Check(grown.value != selected.Get().value && renderer.released.empty() && visuals.GetImageSize(selected.Get()),
               "Song select still leases its picture: the Scene's lease ending does not release it.");
-        Check(renderer.decodes == std::vector<std::uint32_t>{2048} && renderer.loads.size() == 2 &&
+        Check(renderer.reads == std::vector<std::uint32_t>{1024, 2048} && renderer.loads.size() == 2 &&
                   visuals.ImageCount() == registrations + 1,
               "One read and one registration of the Scene's own for the larger step.");
         // A smaller window keeps the read.
@@ -1608,36 +1620,41 @@ namespace
         for (int frame = 0; frame < 10; ++frame)
             Check(!background.Update(), "A smaller window does not read again.");
         Check(renderer.loads.size() == 2 && background.Image().value == grown.value, "A smaller window keeps the image.");
-        // Resizing back and forth: each larger step once, the Scene's older reads released, no decoded pixels left.
+        // Resizing back and forth: each larger step once, the Scene's older reads released, no read left under way.
         const std::array<Size, 4> windows{Size{2560, 1440}, small, Size{7680, 4320}, Size{1280, 720}};
         for (int round = 0; round < 200; ++round)
         {
             background.SetWindow(windows[static_cast<std::size_t>(round) % windows.size()]);
             static_cast<void>(background.Update());
         }
-        Check(renderer.decodes == std::vector<std::uint32_t>{2048, 4096, 8192} && renderer.loads.size() == 4,
+        Check(renderer.reads == std::vector<std::uint32_t>{1024, 2048, 4096, 8192} && renderer.loads.size() == 4,
               "Repeated resizes read each larger step once.");
-        Check(renderer.LiveHandles() == 2 && visuals.ImageCount() == registrations + 1 && renderer.waiting.empty(),
-              "Repeated resizes keep song select's handle and one of the Scene's, and no decoded pixels.");
-        // A larger read that fails keeps the image and warns nothing.
+        Check(renderer.LiveHandles() == 2 && visuals.ImageCount() == registrations + 1 && renderer.Reading() == 0,
+              "Repeated resizes keep song select's handle and one of the Scene's, and no read under way.");
+        // A larger read that fails on the worker keeps the image and warns nothing; its handle is released.
         const auto current = background.Image();
-        renderer.failNextDecode = true;
+        renderer.failNextRead = true;
         background.SetWindow({15360, 8640});
         Check(!background.Update() && background.Image().value == current.value && !background.Warning(),
               "A failed larger read keeps the image shown, without a warning.");
-        // The Scene ends while a larger read decodes: its pixels are dropped and its own handle released.
-        renderer.pendingPolls = 1;
+        Check(renderer.LiveHandles() == 2 && visuals.ImageCount() == registrations + 1,
+              "A failed larger read leaves no handle of its own.");
+        // The Scene ends while a larger read is under way: the read ends with it and its own handle is released.
+        renderer.holdReads = true;
         background.SetWindow({30720, 17280});
-        Check(!background.Update() && !renderer.waiting.empty(), "A larger read is decoding as the Scene ends.");
-        background.ReleasePrepared(renderer);
+        Check(!background.Update() && renderer.Reading() == 1, "A larger read is under way as the Scene ends.");
         background.Reset();
-        Check(renderer.waiting.empty() && renderer.LiveHandles() == 1, "The Scene's end drops its pixels and own handle.");
+        renderer.holdReads = false;
+        Check(renderer.Reading() == 0 && renderer.LiveHandles() == 1,
+              "The Scene's end ends its read and releases its own handle.");
         Check(visuals.GetImageSize(selected.Get()) && visuals.ImageCount() == registrations,
               "The Scene's end keeps song select's handle.");
         // Re-entry (and Retry, which keeps the Scene) for song select's window borrow its handle again.
+        const auto loadsBefore = renderer.loads.size();
         PlayBackground reentered(visuals, path);
-        reentered.Initialize(renderer, small);
-        Check(reentered.Update() && reentered.Image().value == selected.Get().value && renderer.loads.size() == 4,
+        reentered.Initialize(small);
+        Check(reentered.Update() && reentered.Image().value == selected.Get().value &&
+                  renderer.loads.size() == loadsBefore,
               "A re-entered play Scene shows song select's handle without a read.");
         reentered.Reset();
         Check(visuals.GetImageSize(selected.Get()) && renderer.LiveHandles() == 1,
@@ -1646,9 +1663,11 @@ namespace
         // that shares song select's picture, and releases it at its end.
         selected.Reset(); // Song select's recent list lets it go.
         ImageLease large = RequireImageLease(visuals, path, ScreenImageFit({2560, 1440}));
+        const auto readsBefore = renderer.reads.size();
         PlayBackground afterShrink(visuals, path);
-        afterShrink.Initialize(renderer, small);
+        afterShrink.Initialize(small);
         Check(afterShrink.Update() && afterShrink.Image().value != large.Get().value, "The Scene leases the smaller step.");
+        Check(renderer.reads.size() == readsBefore, "The smaller step is served by song select's larger picture.");
         afterShrink.Reset();
         large.Reset();
         Check(renderer.LiveHandles() == 0, "After the Scene and song select release theirs, no handle is left (b).");
@@ -1656,7 +1675,7 @@ namespace
         // smaller step again: the Scene's larger handle left with the Scene.
         ImageLease first = RequireImageLease(visuals, path, ScreenImageFit(small));
         PlayBackground grownPlay(visuals, path);
-        grownPlay.Initialize(renderer, small);
+        grownPlay.Initialize(small);
         Check(grownPlay.Update() && grownPlay.Image().value == first.Get().value, "The Scene shares song select's picture.");
         grownPlay.SetWindow({2560, 1440});
         Check(grownPlay.Update() && grownPlay.Image().value != first.Get().value, "A grow reads the larger step.");
@@ -1668,16 +1687,34 @@ namespace
               "Song select comes back to its own picture.");
         first.Reset();
         back.Reset();
-        Check(renderer.LiveHandles() == 0 && renderer.waiting.empty(),
+        Check(renderer.LiveHandles() == 0 && renderer.Reading() == 0,
               "After the Scene and song select release theirs, no handle is left (c).");
-        // A BG that never decodes warns once its read settles; the loading bar counts it either way.
-        renderer.failNextDecode = true;
-        PlayBackground broken(visuals, L"broken-bg.png");
-        broken.Initialize(renderer, small);
-        Check(broken.Progress().ready == 0 && broken.Progress().total == 1, "A BG still reading counts as not ready.");
-        Check(!broken.Update() && broken.Settled(), "A BG that does not decode settles.");
-        Check(broken.Warning() && broken.Image().value == 0, "A BG that does not decode warns and shows nothing.");
-        Check(broken.Progress().ready == 1, "A settled BG counts as ready on the loading bar.");
+        // A BG that cannot be read warns once its read settles; the loading bar counts it either way. The file may
+        // fail to open, or open and then fail on the worker.
+        for (const bool opens : {false, true})
+        {
+            (opens ? renderer.failNextRead : renderer.failNextOpen) = true;
+            PlayBackground broken(visuals, L"broken-bg.png");
+            broken.Initialize(small);
+            Check(broken.Progress().ready == 0 && broken.Progress().total == 1, "A BG still reading counts as not ready.");
+            Check(!broken.Update() && broken.Settled(), "A BG that cannot be read settles.");
+            Check(broken.Warning() && broken.Image().value == 0, "A BG that cannot be read warns and shows nothing.");
+            Check(broken.Progress().ready == 1, "A settled BG counts as ready on the loading bar.");
+            Check(renderer.LiveHandles() == 0 && !broken.Update(), "A BG that cannot be read holds no handle and is not read again.");
+        }
+        // A cold BG (nobody holds it) shows only once its read finished, and counts on the loading bar from then.
+        renderer.holdReads = true;
+        PlayBackground cold(visuals, path);
+        cold.Initialize(small);
+        Check(!cold.Update() && !cold.Settled() && cold.Image().value == 0 && cold.Progress().ready == 0,
+              "A BG being read is not shown and not counted.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
+        Check(cold.Update() && cold.Settled() && cold.Image().value != 0 && cold.Progress().ready == 1,
+              "A BG shows and counts once it is read.");
+        Check(!cold.Update(), "A shown BG does not change again.");
+        cold.Reset();
+        Check(renderer.LiveHandles() == 0, "The cold BG's handle leaves with it.");
     }
 } // namespace
 

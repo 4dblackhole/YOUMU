@@ -436,7 +436,8 @@ namespace
         }
         bool Update(const UpdateContext &context) override
         {
-            Check(context.totalSeconds < 10, "Native search test completes promptly.");
+            Check(context.totalSeconds < 10,
+                  "Native search test completes promptly: the selected chart's preview is shown in the real renderer.");
             visuals_.Update(context.deltaSeconds);
             if (report_.rendered)
             {
@@ -449,13 +450,16 @@ namespace
                       "The real renderer shows the representative title on one line.");
                 auto *card = Find(canvas->Root(), "Song.0");
                 Check(card && !Find(*card, "Thumbnail"), "The real renderer must not create song-list artwork.");
+                // The renderer reads the picture on its worker and the jacket takes it once it is read: the view goes
+                // on for the frames that takes (the time limit above ends a run in which it never comes).
+                const InputState idle;
+                static_cast<void>(view_->Update(idle, context.deltaSeconds));
                 auto *preview = Find(canvas->Root(), "PreviewImage");
                 const auto *sprite = preview ? preview->GetComponent<SpriteVisualComponent>() : nullptr;
-                Check(sprite && sprite->Style().normalImage && visuals_.GetImageSize(sprite->Style().normalImage).has_value(),
-                      "Removing list artwork retains the selected chart preview in the real renderer.");
-                report_.measured = true;
+                report_.measured =
+                    sprite && sprite->Style().normalImage && visuals_.GetImageSize(sprite->Style().normalImage).has_value();
             }
-            return !report_.rendered;
+            return !report_.measured;
         }
         void Render(const RenderContext &context) override
         {

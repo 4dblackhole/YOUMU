@@ -15,7 +15,7 @@ void GameplayPresenter::Initialize(const EngineServices &,
     gear_.Bind(session);
 }
 
-bool GameplayPresenter::PrepareAssets(const EngineServices &services)
+bool GameplayPresenter::PrepareAssets()
 {
     if (preparingImages_.empty())
     {
@@ -45,41 +45,58 @@ bool GameplayPresenter::PrepareAssets(const EngineServices &services)
                                 L"Judgements.Recovery.GREAT",
                                 L"Judgements.Recovery.GOOD"})
             paths.push_back(InGameSkinAssetPath(*skin_, file));
+        preparingImages_.reserve(paths.size());
+        // Every read is asked for now; the renderer's worker reads them in this order.
         for (auto &path : paths)
-            preparingImages_.push_back({std::move(path), {}});
+            ReadSkinImage(preparingImages_.emplace_back(SkinImage{std::move(path), {}, {}}));
     }
-    // The engine decodes one request at a time, so one image per request lets the loading bar count them.
     while (preparedImages_ < preparingImages_.size())
     {
         auto &image = preparingImages_[preparedImages_];
-        const auto &path = image.fallback ? *image.fallback : image.skin;
-        const std::span next{&path, 1};
-        const auto status = services.visual2DRendering.PrepareImages(next);
+        if (!image.image) // The placeholder took the path.
+        {
+            ++preparedImages_;
+            continue;
+        }
+        const auto status = screenVisuals_->GetImageStatus(image.image.Get());
         if (const auto *const reason = std::get_if<std::string>(&status))
         {
-            ReplaceSkinImage(image, *reason);
+            // The file opened and then did not read. Its lease ends first, so the path registers nothing and can take
+            // what replaces it.
+            image.image.Reset();
+            if (ReplaceSkinImage(image, *reason))
+                ReadSkinImage(image);
             continue;
         }
         if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
             return false;
         // The skin path now shows the Default Skin image it fell back to, while this play screen lives.
         if (image.fallback)
-        {
-            // PrepareImages just read the Default Skin image, so leasing it cannot fail.
-            auto leased = screenVisuals_->TryLeaseImage(*image.fallback);
-            if (!std::holds_alternative<ImageLease>(leased))
-                FailContract("A prepared Default Skin image must lease.");
-            Alias(image.skin, std::get<ImageLease>(std::move(leased)));
-        }
+            Alias(image.skin, image.image);
         ++preparedImages_;
     }
     return true;
 }
 
-// A skin image that does not decode (a broken file in a user skin, a built-in file a virus scanner took away) does
+void GameplayPresenter::ReadSkinImage(SkinImage &image)
+{
+    bool replaced = true;
+    while (replaced)
+    {
+        auto leased = screenVisuals_->TryLeaseImage(image.fallback ? *image.fallback : image.skin);
+        if (auto *const lease = std::get_if<ImageLease>(&leased))
+        {
+            image.image = std::move(*lease);
+            return;
+        }
+        replaced = ReplaceSkinImage(image, std::get<std::string>(leased));
+    }
+}
+
+// A skin image that cannot be read (a broken file in a user skin, a built-in file a virus scanner took away) does
 // not stop the play: the Default Skin image of the same name is tried, then a transparent placeholder takes the
 // path, and the error line names the image. The views register skin paths, so they draw the replacement.
-void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &error)
+bool GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &error)
 {
     const auto &failed = image.fallback ? *image.fallback : image.skin;
     if (!skinWarning_)
@@ -91,7 +108,7 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
         if (!fallback.empty())
         {
             image.fallback = std::move(fallback);
-            return;
+            return true;
         }
     }
     if (!placeholder_)
@@ -106,26 +123,14 @@ void GameplayPresenter::ReplaceSkinImage(SkinImage &image, const std::string &er
     // keeps failing: the views lease skin images through LeaseSkinImage, which then gives them none (and logs it).
     if (auto alias = screenVisuals_->LeaseAlias(image.skin, placeholder_))
         aliases_.push_back(std::move(alias));
-    ++preparedImages_;
+    return false;
 }
 
-void GameplayPresenter::Alias(const std::filesystem::path &skin, ImageLease fallback)
+void GameplayPresenter::Alias(const std::filesystem::path &skin, const ImageLease &fallback)
 {
-    // A path registered already keeps its own image; the fallback lease then ends here.
+    // A path registered already keeps its own image.
     if (auto alias = screenVisuals_->LeaseAlias(skin, fallback))
         aliases_.push_back(std::move(alias));
-}
-
-void GameplayPresenter::ReleasePreparedImages(Visual2DRenderSystem &rendering) const
-{
-    std::vector<std::filesystem::path> paths;
-    for (const auto &image : preparingImages_)
-    {
-        paths.push_back(image.skin);
-        if (image.fallback)
-            paths.push_back(*image.fallback);
-    }
-    rendering.ReleasePreparedFiles(paths);
 }
 
 void GameplayPresenter::OnResize()
@@ -149,15 +154,15 @@ void GameplayPresenter::Shutdown() noexcept
     hpView_.Shutdown();
     statisticsView_.Shutdown();
     gear_.Shutdown();
-    preparingImages_.clear();
     preparedImages_ = 0;
     shownAccuracy_.reset();
     nodes_.reset();
     canvasHandle_.Reset();
     // With the Canvas gone, ending the aliases forgets the skin paths they answered, so the next play tries them
-    // again, and releases the fallbacks and the placeholder.
+    // again, and releases the fallbacks and the placeholder. A read still under way is cancelled with its lease.
     aliases_.clear();
     placeholder_.Reset();
+    preparingImages_.clear();
     session_ = nullptr;
 }
 
