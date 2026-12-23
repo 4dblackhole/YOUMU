@@ -51,6 +51,8 @@ void MusicSelectScene::BeginScene()
     active_ = true;
     keepPlaybackOnExit_ = false;
     view_.SetVisible(true);
+    if (recordedResults_ != nullptr)
+        view_.ShowSavedRecord(recordedResults_->TakeSave());
     // Back from a completed play's result: its music goes on here, still at its rate, and repeats from the preview.
     if (recordedResults_ != nullptr)
         if (std::optional<ContinuingMusic> music = recordedResults_->TakeMusic())

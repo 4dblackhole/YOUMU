@@ -367,16 +367,17 @@ namespace tests
         Require(record_results::Records(store.Query(pattern, "Taiko", "", 0, 100)).size() == 2, "A page of 100 reads.");
         auto inconsistent = r;
         inconsistent.processedNotes = inconsistent.totalNotes + 1;
-        Require(store.Save(inconsistent) == std::string("Inconsistent play record summary."),
+        Require(record_results::RecordProblem(store.Save(inconsistent)) == "Inconsistent play record summary.",
                 "An inconsistent record is refused.");
         inconsistent.mode.clear();
         const std::string unrecorded = "A record requires a real pattern, its chart version and mode.";
-        Require(store.Save(inconsistent) == unrecorded, "A record without a mode is refused.");
+        Require(record_results::RecordProblem(store.Save(inconsistent)) == unrecorded, "A record without a mode is refused.");
         auto unversioned = r;
         unversioned.chartVersion.clear();
-        Require(store.Save(unversioned) == unrecorded, "A record without a chart version is refused.");
-        Require(!store.Save(r) && record_results::Records(store.Query(pattern, "Taiko", "", 0, 10)).size() == 3,
-                "A good record saves after refused ones.");
+        Require(record_results::RecordProblem(store.Save(unversioned)) == unrecorded, "A record without a chart version is refused.");
+        const auto good = record_results::Saved(store, r);
+        const auto kept = record_results::Records(store.Query(pattern, "Taiko", "", 0, 10));
+        Require(kept.size() == 3 && good == kept.front().id, "A good record saves after refused ones and says its id.");
     }
 
     // The English option letters (Client/Texts/Languages/en.ini [PlayOptions]); the views read them from the texts.
@@ -623,7 +624,8 @@ namespace tests
         {
             auto invalid = record;
             SetTaikoMaxStrokes(invalid.options, outside);
-            Require(PlayRecordStore(database).Save(invalid) == std::string("Invalid play options: max strokes 1..4 required."),
+            Require(record_results::RecordProblem(PlayRecordStore(database).Save(invalid)) ==
+                        "Invalid play options: max strokes 1..4 required.",
                     "A record with max strokes outside 1..4 is not saved.");
         }
         Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 2,
@@ -910,6 +912,11 @@ namespace tests
                 ids.push_back(record.id);
             return ids;
         }
+        std::optional<std::size_t> PositionIn(const PlayRecordStore &store, const std::filesystem::path &pattern,
+                                              const std::string &condition, const std::int64_t id)
+        {
+            return record_results::Expect(store.PositionOf(pattern, "Taiko", condition, id));
+        }
         // Every record the condition lets through, read `size` at a time as the record list turns its pages.
         std::vector<PlayRecord> AllPages(const PlayRecordStore &store, const std::filesystem::path &pattern,
                                          const std::string &condition, const std::size_t size)
@@ -993,7 +1000,24 @@ namespace tests
             for (const std::size_t size : {1, 6, 7})
                 Require(IdsOf(AllPages(store, pattern, condition, size)) == IdsOf(whole),
                         "Pages neither skip nor repeat a record among equal scores.");
+            for (std::size_t place = 0; place < whole.size(); ++place)
+                Require(PositionIn(store, pattern, condition, whole[place].id) == place,
+                        "A record's position is its place in the same list, among equal scores too.");
         }
+        Require(PositionIn(store, pattern, "", 1).has_value() && !PositionIn(store, pattern, "Random = true", 1),
+                "A record the condition leaves out has no position.");
+        const auto other = directory.Path() / "other.ymp";
+        std::ofstream(other) << "fixture";
+        Require(!PositionIn(store, pattern, "", 999) && !PositionIn(store, other, "", 1),
+                "A record that is gone, or another chart's, has no position.");
+        Require(!PositionIn(PlayRecordStore(directory.Path() / "missing.sqlite3"), pattern, "", 1),
+                "A database that was never written has no positions.");
+        Require(!record_results::RecordProblem(store.PositionOf(pattern, "Taiko", "FakeOption = 1", 1)).empty(),
+                "A condition Query refuses is refused here too.");
+        // The chart changed: its earlier records are hidden and have no position.
+        Require(!store.UpdateChartVersions(std::array{ChartSighting{pattern, std::string(64, 'd')}}) &&
+                    !PositionIn(store, pattern, "", 1),
+                "A hidden record has no position.");
     }
 
     // A chart played 10,000 times: the first, a middle and the last page, plain and filtered. Timed and printed.
@@ -1031,6 +1055,19 @@ namespace tests
                 // The worker reads it while the list says it is loading; far below what a player would notice.
                 Require(elapsed.count() / Rounds < 500, "A page of many records reads quickly.");
             }
+        for (const std::string condition : {"", "Random = true"})
+        {
+            constexpr int Rounds = 10;
+            const auto last = record_results::Records(store.Query(pattern, "Taiko", condition, Records / 2 - 2 * Page, 1));
+            const auto begin = std::chrono::steady_clock::now();
+            for (int round = 0; round < Rounds; ++round)
+                Require(PositionIn(store, pattern, condition, last.front().id) == Records / 2 - 2 * Page,
+                        "The position among many records is the record's place.");
+            const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
+            std::cout << "perf: position among " << Records << " records" << (condition.empty() ? "" : ", filtered") << ": "
+                      << elapsed.count() / Rounds << " ms\n";
+            Require(elapsed.count() / Rounds < 500, "The position among many records is found quickly.");
+        }
     }
 
     void TestLocalOffsetStore()
