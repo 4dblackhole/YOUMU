@@ -310,7 +310,7 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 
 - **GAME-02.1** JudgeLevel은 1.00~100.00, 0.01 단위, 기본 50. 범위는 50/L 배율이다.
   레벨 50의 반폭: MAX 4.5, PERFECT 9.5, GREAT 23.5, GOOD 54.5, BAD 90 ms.
-- **GAME-02.2** 타이밍 점수는 판정 경계 사이를 보간한다. 정확도는 0.000001%p 정수 단위이고 그 아래는 버린다.
+- **GAME-02.2** (사용자 결정) MAX와 PERFECT는 100점이다. 그 뒤 타이밍 점수는 판정 경계 사이를 보간해 GREAT 끝 90점, GOOD 끝 0점이다. 정확도는 0.000001%p 정수 단위이고 그 아래는 버린다.
 - **GAME-02.3** 유효 논리 노트는 모두 가중치 1이다.
 
 | ID | 노트 | 정확도 |
@@ -324,11 +324,17 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **GAME-02.9** (구현 선택) 정확도 없는 연타 입력에 타이밍 등급이나 오차 표본을 만들지 않는다.
 - **GAME-02.10** 보라 노트는 큰 노트의 한 종류다.
 - **GAME-02.11** 큰 노트의 판정 개수는 노트당 하나다. 두 타격의 **정확도 점수** 평균이 닿는 등급을 센다
-  (`AccuracyRange::GradeForScore`). 부호 있는 시간 오차의 평균이 아니다(-20 ms와 +20 ms가 MAX가 되면 안 됨).
+  (`AccuracyRange::GradeForHits`). MAX와 PERFECT는 점수가 같으므로 MAX는 두 타격이 모두 MAX일 때만이고, 평균이 100점인데
+  하나라도 PERFECT면 PERFECT다. 부호 있는 시간 오차의 평균이 아니다(-20 ms와 +20 ms가 MAX가 되면 안 됨).
 - **GAME-02.12** BAD나 POOR가 있으면 그 하나만 세고, 둘 다 있으면 먼저 판정된 쪽이다([GAME-03](#game-03-poor)).
 - **GAME-02.13** 한쪽만 치고 다른 쪽을 놓친 큰 노트는 MISS 하나, 정확도 0, HP는 MISS 감소다. Retire로 끝나도 MISS 하나다.
   early BAD만 있고 그 뒤가 없는 큰 노트도 MISS다.
 - **GAME-02.14** 점수·HP·콤보는 노트가 끝날 때 한 번 반영한다. 판정 글자와 타이밍 표본은 타격마다 남는다.
+- **GAME-02.15** (사용자 결정) 두 기록은 점수가 높은 쪽이 더 높은 기록이다. 점수가 같으면 MAX 개수가 많은 쪽이다.
+  SCORE 값에는 MAX 개수를 더하지 않는다. 이유: 정확도가 낮은 기록이 MAX 개수로 앞서지 않게 한다.
+  - (구현 선택) MAX 개수까지 같으면 늦게 한 플레이를 위에 놓는다.
+  - (구현 선택) 같은 점수를 가르는 판정은 모드가 정한다(Taiko는 MAX). 개수는 기록과 함께 저장한 판정 개수(`PlayJudgements`)를 쓴다.
+  - 이 비교를 쓰는 화면은 아직 없다.
 
 상세: [Rules](../Features/Gameplay/Rules.md), [Results](../Features/Gameplay/Results.md).
 검증: RhythmCoreTests, AccuracyTests, PlayResultTests.
@@ -618,6 +624,7 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
   Retire는 종료 사유나 HP 곡선을 바꾸지 않는다.
 - **DATA-01.3** 롱노트 계열(롤·풍선·뎅뎅·틱롤·Buzz)은 타격·틱을 하나라도 처리하면 OK로 세고 콤보를 잇는다. 하나도 못 하면 MISS다.
   정확도·점수·HP와는 무관하다. 판정 글자는 처리 비율로 정한다(100% MAX, 99% PERFECT, 90% GREAT, 그 밖 GOOD).
+  이 기준은 타이밍 점수(GAME-02.2)와 별개다.
 - **DATA-01.4** 기록은 SQLite이며 게임 폴더의 `Data/Result/plays.sqlite3`다. `%LOCALAPPDATA%`의 옛 기록은 읽지 않는다.
 - **DATA-01.5** (구현 선택) 조회 조건은 제한된 내부 조건 텍스트로 만들어 SQL 매개변수로 바인딩한다. 임의 SQL 실행으로 넓히지 않는다.
 - **DATA-01.6** 리플레이는 입력·제어 로그만 저장하고 같은 채보로 다시 판정해 재현한다. 판정 코드가 하나로 남고, 저장한 것이 맞는지
@@ -631,15 +638,13 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 - **DATA-01.8** 기록 필터: 옵션, 결과 상태(Completed·Cleared·Pause menu used), 범위, 시드, Max strokes(Any/1~4)를 지정한 것만 AND로 결합한다.
   미지정은 제한 없음이다. 끈 줄은 값을 남긴 채 조건에서 빠진다. 적용 전에는 조건이 바뀌지 않고
   닫기·Escape·Scene 숨김은 편집을 취소한다.
-- **DATA-01.9** (구현 선택) 스키마는 8이다. 표는 `Plays`, `PlayModeOptions`, `PlayJudgements`, `Replays`, `PatternVersions`이고,
+- **DATA-01.9** (구현 선택) 스키마는 9다. 표는 `Plays`, `PlayModeOptions`, `PlayJudgements`, `Replays`, `PatternVersions`이고,
   기록은 view `VisiblePlays`로만 읽는다.
 - **DATA-01.10** 모드에만 있는 옵션은 모드가 `IPlayGameMode::OptionDefinitions`로 선언하고 공통
   `PlayOptions::modeOptions`에 키로 담으며, 기록은 `PlayModeOptions` 줄로 저장한다(기록을 Taiko에서 분리).
   Play options·기록 필터·기록 줄은 현재 모드의 정의로 줄을 만든다.
-- **DATA-01.11** 스키마 4 DB는 5로, 5는 6(`Replays` 표)으로, 6은 7(`PlayJudgements` 표, 기록마다 상세에서 판정 개수를 한 번 계산)로,
-  7은 8(채보 버전)로 열 때 한 버전씩 각각 한 트랜잭션으로 옮긴다. 상세가 깨졌거나 모드가 없는 기록은 개수 없이 줄을 남긴다.
-  스키마 1~3(예전 판정 규칙의 기록)과 옆에 남은
-  `plays.v<숫자>[ (<숫자>)].sqlite3`는 지운다.
+- **DATA-01.11** 지금보다 낮은 스키마의 DB는 예전 점수·판정 규칙의 기록이어서 새 기록과 비교할 수 없다. 열 때 리플레이와 함께 지운다.
+  옆에 남은 `plays.v<숫자>[ (<숫자>)].sqlite3`도 지운다.
 - **DATA-01.12** 그 밖의 손상·미지원 버전 DB는 오류로 알리고 보존한다. 원본 음원·곡·스킨·설정도 사용자 데이터로 보존한다.
 - **DATA-01.13** (구현 선택) 입력·제어 로그와 현재 가지의 최종 통계는 별개다. 취소된 입력도 로그에 남지만, 제어 마커를 무시한
   전체 재판정으로 통계를 다시 만들지 않는다.
@@ -655,7 +660,7 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
   - 채보 버전은 YMP·YME 파일 바이트의 해시다. 메타데이터나 공백만 바뀌어도 새 버전이고 YMM은 보지 않는다. 이유: 랭크시키기
     전에는 수정이 자주 일어나고 랭크시킨 뒤에는 수정이 일어나선 안 되므로 바이트 해시로 충분하다.
   - 판단할 수 없으면(파일 없음·잠김·파싱 실패) 바꾸지 않는다. 에디터 저장은 기록이 지워질 때만 먼저 묻는다.
-- **DATA-01.16** v0.1부터 기록 형식을 바꾸면 옛 기록을 옮기지 않고 지운다. v0.1 전의 스키마를 옮기는 것(`DATA-01.11`)은 그대로 둔다.
+- **DATA-01.16** v0.1부터 기록 형식이나 점수 규칙을 바꾸면 스키마를 올리고, 옛 기록을 옮기지 않고 지운다.
 - **DATA-01.17** (사용자 결정) 결과 화면에서 리플레이를 MP4로 만든다.
   - 녹화하지 않고 60fps의 틱마다 그 시각의 화면을 창 밖에 그린다. PC 속도나 창 상태가 영상을 바꾸지 않고, 만드는 동안 결과 화면을 쓸 수 있다.
   - 결과 화면(버튼 제외) 0.8초, 겹침 0.1초, 실제 플레이. 크기는 누른 순간의 창 크기다. 되감아 취소한 연주와 멈춘 시간은 넣지 않는다.
