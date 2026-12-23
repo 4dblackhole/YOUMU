@@ -36,6 +36,11 @@ std::vector<ModeOptionDefinition> IPlayGameMode::OptionDefinitions() const
     return {};
 }
 
+std::string_view IPlayGameMode::TieBreakJudgement() const noexcept
+{
+    return {};
+}
+
 std::optional<std::string> IPlayGameMode::PrepareOptions(ModeOptionValues &values) const
 {
     const auto definitions = OptionDefinitions();

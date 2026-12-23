@@ -79,7 +79,8 @@ namespace tests
                     attempt.Session().DropReplay();
                 return attempt.End(PlayEndReason::Completed, RhythmTime{6'000'000});
             }
-            // The latest record as the game reads it back: the query's columns, then its detail.
+            // The latest record as the game reads it back: the query's columns, then its detail. Every play here has
+            // the same result, so the latest is the first of the page.
             [[nodiscard]] PlayRecord LatestRecord() const
             {
                 const PlayRecordStore store(Database());

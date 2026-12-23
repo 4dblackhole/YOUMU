@@ -4209,13 +4209,14 @@ namespace
         std::ofstream(patternPath)<<"Mode: Taiko";
         PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.completed=true;record.cleared=true;
         record.totalNotes=record.processedNotes=1;record.chartVersion=record_results::TestChartVersion;
-        // The newest Random play keeps a result detail: its row's tooltip lists the judgement counts.
+        // The highest Random play keeps a result detail: its row's tooltip lists the judgement counts.
         TaikoPlayResult judged;judged.judgements={5,4,3,2,1,0};judged.okCount=7;judged.poorCount=8;
         const auto judgedDetail=judged.SaveDetail();
         // The counts the record keeps for the list, as PlayRecord::From takes them from the result.
         std::vector<RecordJudgement> judgedCounts;
         for(const auto &count:judged.JudgementCounts()) judgedCounts.push_back({std::string(count.key),count.count});
-        for(int i=0;i<8;++i)
+        // Played in an order that is neither the scores' nor its reverse: the list goes by score (GAME-02.15).
+        for(const int i:{3,0,7,5,1,6,2,4})
         {
             record.detail=i==6?judgedDetail:std::string{};
             record.judgements=i==6?judgedCounts:std::vector<RecordJudgement>{};
@@ -4223,7 +4224,7 @@ namespace
             record.options.random.enabled=i%2==0;record.judgeLevel=record.options.random.enabled?JudgeLevel{70}:JudgeLevel{50};
             // One plain play used three strokes; every row shows its count, the default 2 included.
             SetTaikoMaxStrokes(record.options,i==3?3:2);
-            // The newest play was left early.
+            // The highest play was left early.
             record.completed=record.cleared=i!=7;
             record.accuracy=AccuracyScore::FromRate(.90+i*.001);record.score=static_cast<std::uint32_t>(90'000'000+i*1'000);
             record_results::Saved(PlayRecordStore(database), record);
@@ -4305,7 +4306,7 @@ namespace
             Check(plate.x<=previous.x && following.x+following.width<=plate.x+plate.width,"The page plate lies under both page buttons.");
         }
         {
-            // Newest first: the fifth row is the three-stroke play. Its count sits between the details and the date.
+            // Highest first: the fifth row is the three-stroke play. Its count sits between the details and the date.
             const auto &shown=Find(canvas->Root(),"RecordRows")->Children();
             auto &three=*shown[4];
             const auto *strokes=Find(three,"MaxStrokes"), *icon=Find(three,"MaxStrokes.Icon"), *two=Find(*shown[0],"MaxStrokes");
@@ -4404,13 +4405,13 @@ namespace
         }
         {
             // A row shows the score on its large line and the accuracy where the judge level was.
-            auto &newest=*Find(canvas->Root(),"RecordRows")->Children().front();
-            const auto textOf=[&](const char *name){return std::wstring(Find(newest,name)->GetComponent<TextVisualComponent>()->Text());};
-            Check(textOf("Score")==L"90,006,000","The newest Random play shows its score on the large line.");
+            auto &highest=*Find(canvas->Root(),"RecordRows")->Children().front();
+            const auto textOf=[&](const char *name){return std::wstring(Find(highest,name)->GetComponent<TextVisualComponent>()->Text());};
+            Check(textOf("Score")==L"90,006,000","The highest Random play shows its score on the large line.");
             Check(textOf("Accuracy")==AccuracyText(AccuracyScore::FromRate(.90+6*.001)),"The bottom line gives the accuracy.");
             Check(textOf("Options")==L"RD","The top line ends with the play's options in two capitals.");
             // Resting on the row hints what it does not show.
-            Rest(view,input,Centre(newest));
+            Rest(view,input,Centre(highest));
             const auto *tip=ShownTooltip(canvas->Root());
             const std::wstring hint=tip?std::wstring(tip->Text()):L"";
             Check(hint.starts_with(L"Cleared\nJudge 70.00 · Combo 321\nMAX 5 · PERFECT 4\nGREAT 3 · GOOD 2\nBAD 1 · OK 7\nMISS 0 · POOR 8\nRD\nStroke 2\n"),
@@ -4421,11 +4422,11 @@ namespace
                 auto *tooltip=Find(canvas->Root(),"Tooltip");
                 const auto *plate=tooltip?Find(*tooltip,"Tooltip.Plate"):nullptr;
                 if(!tip||!plate) throw std::runtime_error("The record tooltip is large, to the right of the row.");
-                const auto row=newest.BoundsInCanvas(), shown=plate->BoundsInCanvas();
+                const auto row=highest.BoundsInCanvas(), shown=plate->BoundsInCanvas();
                 Check(shown.x>=row.x+row.width && tip->FontSize()==15.0F,"The record tooltip is large, to the right of the row.");
             }
             input={};
-            Click(*canvas,newest);
+            Click(*canvas,highest);
             const auto opened=view.Update(input,0);
             Check(Asks<SongSelectCommand::OpenRecord>(opened),"Clicking a record row asks to open its result.");
             Check(std::get<SongSelectCommand::OpenRecord>(*opened).record.score==90'006'000,"The clicked row hands over its record.");
@@ -4525,10 +4526,12 @@ namespace
         record.chartVersion = record_results::TestChartVersion;
         record.completed = record.cleared = true;
         record.totalNotes = record.processedNotes = 1;
-        for (int i = 0; i < 8; ++i)
+        record.playedAtMilliseconds = 1'795'000'000'000;
+        // Not played in the order of the scores: the list goes by score (GAME-02.15).
+        for (const int i : {4, 7, 0, 2, 6, 1, 5, 3})
         {
             record.options.random.enabled = i % 2 == 0;
-            record.playedAtMilliseconds = 1'795'000'000'000 + i * 60'000;
+            record.playedAtMilliseconds += 60'000;
             record.accuracy = AccuracyScore::FromRate(.90 + i * .001);
             record.score = static_cast<std::uint32_t>(90'000'000 + i * 1'000);
             record_results::Saved(PlayRecordStore(database), record);
@@ -4622,18 +4625,18 @@ namespace
         };
         waitFor([&] { return rows().size() == 6; }, "The first record page did not show.");
 
-        // Newest first: the top row is the eighth play. The confirmation names the chart and the play.
+        // Highest first: the top row is the play with the best score, not the last one. The confirmation names the chart and the play.
         rightClick(*rows().front());
         Check(alert().IsVisible() && textOf(canvas->Root(), "Alert.Title") == L"Delete record?",
               "A right-click on a record row asks at once whether to delete that record.");
         Check(textOf(canvas->Root(), "Alert.Message").find(L"cannot be undone") != std::wstring::npos,
               "The confirmation says a deleted record cannot come back.");
         {
-            const auto newest = stored().front();
+            const auto highest = stored().front();
             auto *box = Find(canvas->Root(), "Alert.Detail");
             const auto detail = box ? textOf(*box, "Text") : std::wstring{};
-            const auto line = RankText(newest.accuracy, texts) + L" · " + ScoreText(newest.score) + L" · " +
-                              AccuracyText(newest.accuracy);
+            const auto line = RankText(highest.accuracy, texts) + L" · " + ScoreText(highest.score) + L" · " +
+                              AccuracyText(highest.accuracy);
             const bool named = detail.starts_with(L"Delete fixture [Recorded]\n" + line + L"\nCleared\n");
             Check(named && detail.ends_with(L" UTC"),
                   "The confirmation lists the chart, the rank, score and accuracy, the status and the play time.");
@@ -4668,6 +4671,26 @@ namespace
                 "Deleting the last row of the last page did not step back a page.");
         Check(stored().size() == 6 && !Need(Find(canvas->Root(), "RecordNext"), "Next exists.").IsVisible(),
               "With six records left there is one page.");
+
+        // Back from a play, its record is at its place by score, not on top; deleting it closes the gap.
+        const auto shows = [&](const std::vector<std::uint32_t> &scores)
+        {
+            const auto shown = rows();
+            return std::ranges::equal(shown, scores, [&](Visual2DNode *row, const std::uint32_t score)
+                                      { return textOf(*row, "Score") == ScoreText(score); });
+        };
+        view.SetVisible(false);
+        record.options.random.enabled = false;
+        record.score = 90'003'500;
+        record_results::Saved(PlayRecordStore(database), record);
+        view.SetVisible(true);
+        waitFor([&] { return shows({90'006'000, 90'005'000, 90'004'000, 90'003'500, 90'003'000, 90'002'000}); },
+                "A new record did not show at its place by score.");
+        rightClick(*rows()[3]);
+        static_cast<void>(view.Update(input, 0));
+        answer("Alert.Button0");
+        waitFor([&] { return shows({90'006'000, 90'005'000, 90'004'000, 90'003'000, 90'002'000, 90'001'000}); },
+                "Deleting a record in the middle did not keep the others in order.");
 
         // A filter stays on: the deleted record goes and the rest of the filtered page stays.
         Click(*canvas, Need(Find(canvas->Root(), "RecordQuery"), "The query button exists."));

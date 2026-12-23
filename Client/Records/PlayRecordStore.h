@@ -95,8 +95,10 @@ class PlayRecordStore final
     // message.
     [[nodiscard]] static std::optional<std::string> ValidateQuery(std::string_view condition,
                                                                   std::string_view mode = {});
-    // One page (limit 1..100) of the pattern's records of `mode` on its current version, newest first, with their mode
-    // options and judgement counts but no detail or replay, or why it cannot be read.
+    // One page (limit 1..100) of the pattern's records of `mode` on its current version, the highest first, with their
+    // mode options and judgement counts but no detail or replay, or why it cannot be read. The order (GAME-02.15) is
+    // the score, then the count of the mode's TieBreakJudgement, then the later play; no two records are equal in it,
+    // so pages neither skip nor repeat one.
     [[nodiscard]] std::variant<std::vector<PlayRecord>, std::string> Query(const std::filesystem::path &pattern,
                                                                            std::string_view mode,
                                                                            std::string_view condition,

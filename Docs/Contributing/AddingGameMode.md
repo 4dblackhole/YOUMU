@@ -31,6 +31,8 @@
 6. 오토플레이를 하려면 `IPlayGameMode::CreateAutoPlay`와 `CanAutoPlay`를 함께 재정의한다([오토플레이](../Features/Gameplay/AutoPlay.md), 본보기
    `TaikoAutoPlay`). 새 노트 규칙은 `PlanPerfectPlay`에 100%가 되는 action과 시각을 함께 적는다. 재정의하지 않은 모드는 오토플레이가
    없고 Play options의 Auto가 눌리지 않는다.
+7. 점수가 같은 기록을 가를 판정이 있으면 `IPlayGameMode::TieBreakJudgement`로 그 판정의 `JudgementCounts()` 키를 돌려준다
+   (`GAME-02.15`, Taiko는 MAX). 재정의하지 않으면 점수가 같은 기록은 늦게 한 것이 위다.
 
 ## 등록과 표현
 
