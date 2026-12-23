@@ -43,8 +43,10 @@
 키빔(`LaneKeyBeam`):
 
 - 등록된 게임 키의 Pressed 입력을 판정한 뒤 Scene이 `OnKeyPressed(result)`를 넘긴다. 플레이어·[리플레이](Replay.md#재생)·[오토플레이](AutoPlay.md)의 누름만 빔을 켠다(자동 MISS·키 해제는 없음).
-- 색: 빈 입력·범위 밖 입력·정확도 없는 Roll tick은 흰색, 판정 결과는 앞 등급의 색에서 자기 등급의 색까지 점수로 보간
-  (범위 안의 점수가 모두 같은 PERFECT는 자기 색, BAD도 자기 색), POOR(`IsPoor`)는 적색(`WrongInputColor`).
+- 색: 빈 입력·범위 밖 입력·정확도 없는 Roll tick은 흰색, 판정 결과는 앞 등급의 색에서 자기 등급의 색까지 시간 오차로
+  보간(MAX는 흰색, BAD는 자기 색), POOR(`IsPoor`)는 적색(`WrongInputColor`).
+  - 보간 위치는 그 노트의 판정 범위 안의 위치다(`JudgementResult::windowPosition`: 앞 등급 범위의 끝에서 0, 자기 범위의 끝에서 1).
+    판정이 넘기므로 JudgeLevel과 싱코페이션의 추가 범위를 따른다. PERFECT는 범위 안의 점수가 모두 같아 점수로는 알 수 없다.
 - 200 ms 선형 알파 페이드. 재입력은 색·알파를 초기화한다. 표시용 `deltaSeconds`로 진행하며 판정 타이머와 무관하다.
 - 불투명도 옵션(Display, 0~100%, 기본 100%, 모든 모드 공통)을 시작 알파와 페이드 전체에 곱한다. 시작 요청에 복사된 값을
   `GameplayPresenter::ConfigureKeyBeamOpacity`가 넘기며 모드 클래스는 다루지 않는다.
