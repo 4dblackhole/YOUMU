@@ -493,7 +493,7 @@ namespace tests
                 std::to_string(schema));
         };
         const auto exists = [&](const char *name) { return std::filesystem::exists(directory.Path() / name); };
-        // User decision: records made by the rules before BAD recovery are all dropped and their files deleted.
+        // User decision: records made by earlier rules are all dropped and their files deleted.
         for (const int schema : {2, 3})
         {
             std::filesystem::remove(database);
@@ -527,6 +527,36 @@ namespace tests
         Require(std::ranges::all_of(unrelated, exists), "Files of any other name are left alone.");
         Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 1,
                 "The current database keeps its record.");
+        // A database of the schema before this one, with a record judged by its rules (a PERFECT under 100%), goes the
+        // same way with everything beside the record.
+        for (int schema = 4; schema < PlayRecordStore::SchemaVersion; ++schema)
+        {
+            run(database, "PRAGMA user_version=" + std::to_string(schema));
+            std::ofstream(directory.Path() / "plays.sqlite3-journal") << "";
+            Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).empty() &&
+                        scalar(database, "PRAGMA user_version") == PlayRecordStore::SchemaVersion,
+                    "A database of any earlier schema starts the records over.");
+            for (const auto *table : {"Plays", "PlayModeOptions", "PlayJudgements", "Replays", "PatternVersions"})
+                Require(scalar(database, ("SELECT COUNT(*) FROM " + std::string(table)).c_str()) == 0,
+                        "Nothing of an earlier database is left.");
+            record_results::Saved(PlayRecordStore(database), record);
+            Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 1,
+                    "The new database takes new records, and opening it again keeps them.");
+        }
+        // Another program holds an earlier database open: it cannot be deleted, which is reported, and stays.
+        run(database, "PRAGMA user_version=" + std::to_string(PlayRecordStore::SchemaVersion - 1));
+        {
+            sqlite3 *held{};
+            Require(sqlite3_open16(database.c_str(), &held) == SQLITE_OK &&
+                        sqlite3_exec(held, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK,
+                    "Another connection holds the database.");
+            const auto refused = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
+            Require(!record_results::RecordProblem(refused).empty(), "A database that cannot be deleted is reported.");
+            sqlite3_close_v2(held);
+        }
+        Require(scalar(database, "SELECT COUNT(*) FROM Plays") == 1, "It stays as it was.");
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).empty(),
+                "The next open deletes it.");
         // A newer schema than this build knows is reported and left alone, with the files beside it.
         std::filesystem::remove(database);
         writeFiles(setAside);
@@ -540,9 +570,8 @@ namespace tests
         Require(std::ranges::all_of(setAside, exists), "A newer database leaves the files beside it too.");
     }
 
-    // Mode options live in their own table (schema 5). A schema 4 database (Max strokes as a Plays column) is
-    // migrated in place with every record; a fresh one round-trips the options; deleting a record removes its
-    // option rows; values outside the mode's range are refused when saved and reported when read.
+    // Mode options live in their own table: they round-trip and can be queried; deleting a record removes its option
+    // rows; values outside the mode's range are refused when saved and reported when read.
     void TestRecordModeOptions()
     {
         TemporaryDirectory directory("youmu-record-mode-options");
@@ -550,73 +579,9 @@ namespace tests
         std::ofstream(pattern) << "fixture";
         const auto run = RunSql;
         const auto scalar = ScalarOf;
-        // The store's pattern key: the canonical path in lower case (ASCII here).
-        auto key = std::filesystem::weakly_canonical(pattern).lexically_normal().generic_string();
-        for (auto &ch : key)
-            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
         const auto strokesOf = [](const PlayRecord &record) { return TaikoMaxStrokes(record.options); };
 
-        // Schema 4 as #189 left it: two Taiko plays with 1 and 3 strokes, and a play of a mode this build lacks.
-        const auto migrated = directory.Path() / "four" / "plays.sqlite3";
-        std::filesystem::create_directories(migrated.parent_path());
-        const auto play = [&](int id, const char *mode, int score, int strokes)
-        {
-            return "INSERT INTO Plays VALUES (" + std::to_string(id) + ", " + std::to_string(id) + ", '" + key +
-                   "', '" + mode + "', 98000000, 10, 10, 1, 1, 0, 70, 1, 0, 0, 0, 0, 0, '0', 100, 1, 0, 1, 0, 0, " +
-                   std::to_string(score) + ", 10, 0, 'detail', " + std::to_string(strokes) + ");";
-        };
-        run(migrated,
-            "CREATE TABLE Plays (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT NOT NULL, Mode TEXT "
-            "NOT NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, ProcessedNotes INTEGER NOT NULL, "
-            "Completed INTEGER NOT NULL, Cleared INTEGER NOT NULL, PauseMenuUsed INTEGER NOT NULL, JudgeLevel REAL "
-            "NOT NULL, ScrollSpeed REAL NOT NULL, ScrollUnit INTEGER NOT NULL, IgnoreScrollEffects INTEGER NOT NULL, "
-            "Metronome INTEGER NOT NULL, Mirror INTEGER NOT NULL, Random INTEGER NOT NULL, RandomSeed TEXT NOT NULL, "
-            "RandomProbability REAL NOT NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, "
-            "PreserveHitSoundPitch INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, "
-            "Score INTEGER NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL, "
-            "MaxStrokes INTEGER NOT NULL DEFAULT 2);"
-            "CREATE INDEX PatternHistory ON Plays(Pattern, Mode, Id DESC);" +
-                play(1, "Taiko", 900000, 1) + play(2, "Taiko", 950000, 3) + play(3, "Drum", 10, 2) +
-                "PRAGMA user_version=4");
-        // Plays from before schema 8 are read once their pattern is seen; without replays they take its version.
-        const ChartSighting seen{pattern, record_results::TestChartVersion};
-        Require(!PlayRecordStore(migrated).UpdateChartVersions({&seen, 1}), "The migrated pattern is seen.");
-        const auto records = record_results::Records(PlayRecordStore(migrated).Query(pattern, "Taiko", "", 0, 10));
-        Require(records.size() == 2 && records[0].id == 2 && records[1].id == 1,
-                "Migrating schema 4 keeps every Taiko record with its id.");
-        Require(records[0].score == 950000 && records[1].score == 900000 && records[0].maximumCombo == 10,
-                "Migrated records keep their columns.");
-        Require(strokesOf(records[0]) == 3 && strokesOf(records[1]) == 1 &&
-                    records[0].options.modeOptions.All().size() == 1,
-                "Each Taiko record's max strokes becomes its maxStrokes mode option.");
-        Require(record_results::Detail(PlayRecordStore(migrated).LoadDetail(2)) == "detail", "Migrated records keep their detail.");
-        Require(scalar(migrated, "PRAGMA user_version") == 8 && PlayRecordStore::SchemaVersion == 8,
-                "The migrated database is at schema 8, past 5, 6 and 7.");
-        Require(records[0].judgements.empty() && scalar(migrated, "SELECT COUNT(*) FROM PlayJudgements") == 0,
-                "A detail that does not read gives a migrated record no judgement counts, and the record stays.");
-        Require(scalar(migrated, ("SELECT COUNT(*) FROM Plays WHERE ChartVersion = '" +
-                                  record_results::TestChartVersion + "'").c_str()) == 3,
-                "Every play of the seen pattern takes its version, of every mode.");
-        Require(scalar(migrated, "SELECT COUNT(*) FROM Plays") == 3 &&
-                    scalar(migrated, "SELECT COUNT(*) FROM PlayModeOptions") == 2,
-                "Records of other modes stay, without Taiko's option.");
-        Require(scalar(migrated, "SELECT COUNT(*) FROM pragma_table_info('Plays') WHERE name = 'MaxStrokes'") == 0 &&
-                    scalar(migrated, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'PatternHistory'") == 1,
-                "Plays loses the MaxStrokes column and keeps its history index.");
-        const auto three = record_results::Records(PlayRecordStore(migrated).Query(pattern, "Taiko", "maxstrokes = 3", 0, 10));
-        Require(three.size() == 1 && three[0].id == 2, "maxstrokes = 3 finds the three-stroke record.");
-        Require(record_results::Records(PlayRecordStore(migrated).Query(pattern, "Taiko", "MaxStrokes >= 1 AND maxStrokes != 3", 0, 10)).size() ==
-                    1,
-                "Mode option fields compare like numbers, in any case.");
-        Require(record_results::Records(PlayRecordStore(migrated).Query(pattern, "Taiko", "NOT (maxstrokes < 2) OR Mirror = true", 0, 10)).size() ==
-                    1,
-                "Mode option fields combine with NOT, OR and the fixed fields.");
-        Require(record_results::Records(PlayRecordStore(migrated).Query(pattern, "Drum", "", 0, 10)).size() == 1,
-                "A record of a mode this build lacks is still read.");
-        Require(record_results::Records(PlayRecordStore(migrated).Query(pattern, "Taiko", "", 0, 10)).size() == 2,
-                "Opening a migrated database again changes nothing.");
-
-        // A fresh database starts at schema 8 and round-trips the options; a missing one is saved at its default.
+        // The options round-trip; a missing one is saved at its default.
         const auto database = directory.Path() / "fresh" / "plays.sqlite3";
         PlayRecord record;
         record.patternPath = pattern;
@@ -629,13 +594,18 @@ namespace tests
         auto saved = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
         ModeOptionValues four;
         four.Set("maxStrokes", 4);
-        Require(scalar(database, "PRAGMA user_version") == 8 &&
-                    scalar(database, "SELECT COUNT(*) FROM pragma_table_info('Plays') WHERE name = 'MaxStrokes'") == 0,
-                "A new database starts at schema 8 without the old column.");
+        Require(scalar(database, "PRAGMA user_version") == PlayRecordStore::SchemaVersion,
+                "A new database starts at the current schema.");
         Require(saved.size() == 2 && saved[1].options.modeOptions == four && strokesOf(saved[0]) == 2,
                 "Mode options round-trip; a record without one keeps the default it played with.");
         Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "maxstrokes = 2", 0, 10)).size() == 1,
                 "The default is stored, so it can be queried.");
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "MaxStrokes >= 1 AND maxStrokes != 4", 0, 10)).size() ==
+                    1,
+                "Mode option fields compare like numbers, in any case.");
+        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "NOT (maxstrokes < 3) OR Mirror = true", 0, 10)).size() ==
+                    1,
+                "Mode option fields combine with NOT, OR and the fixed fields.");
 
         // Deleting a record takes its option rows with it, and only its own.
         Require(record_results::Deleted(PlayRecordStore(database).Delete(saved[1].id)), "The four-stroke record is deleted.");
@@ -891,9 +861,7 @@ namespace tests
     }
 
     // The judgement counts a record keeps beside its detail: saved with the play in the result's order and names, read
-    // with a page, deleted with the record. A schema 6 database moves to 7 by reading each play's counts from its
-    // detail once: a damaged detail, an empty one or a mode this build lacks leaves that play without counts and keeps
-    // it; an empty database moves too; opening it again changes nothing.
+    // with a page, deleted with the record.
     void TestRecordJudgementsKept()
     {
         TemporaryDirectory directory("youmu-record-judgements");
@@ -916,56 +884,6 @@ namespace tests
         Require(record_results::Deleted(PlayRecordStore(database).Delete(saved[0].id)) &&
                     ScalarOf(database, "SELECT COUNT(*) FROM PlayJudgements") == 24,
                 "Deleting a record takes its counts, and only its own.");
-
-        // Back to schema 6: no PlayJudgements. One play keeps a good detail, one a damaged one, one an empty one, and
-        // one is of a mode this build lacks.
-        const auto good = saved[1].id, damaged = saved[2].id, empty = saved[3].id;
-        RunSql(database, std::string(record_results::WithoutChartVersions) +
-                             "DROP TABLE PlayJudgements; PRAGMA user_version=6;");
-        RunSql(database, "UPDATE Plays SET Detail='taiko-result 3\nbroken' WHERE Id=" + std::to_string(damaged));
-        RunSql(database, "UPDATE Plays SET Detail='' WHERE Id=" + std::to_string(empty));
-        RunSql(database, "INSERT INTO Plays SELECT NULL, PlayedAt, Pattern, 'Drum', Accuracy, TotalNotes, "
-                         "ProcessedNotes, Completed, Cleared, PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, "
-                         "IgnoreScrollEffects, Metronome, Mirror, Random, RandomSeed, RandomProbability, Accelerate, "
-                         "PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, GlobalOffset, Score, MaximumCombo, "
-                         "HpGauge, Detail FROM Plays WHERE Id=" + std::to_string(good));
-        Require(ScalarOf(database, "PRAGMA user_version") == 6, "The fixture is a schema 6 database.");
-        // Plays from before schema 8 are read once their pattern is seen.
-        const ChartSighting seen{pattern, record_results::TestChartVersion};
-        Require(!PlayRecordStore(database).UpdateChartVersions({&seen, 1}), "The moved pattern is seen.");
-        const auto moved = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
-        Require(ScalarOf(database, "PRAGMA user_version") == 8, "Opening a schema 6 database moves it to 8.");
-        const auto of = [&](const std::int64_t id) {
-            const auto found = std::ranges::find(moved, id, &PlayRecord::id);
-            Require(found != moved.end(), "Every Taiko record stays.");
-            return found->judgements;
-        };
-        auto goodRecord = *std::ranges::find(moved, good, &PlayRecord::id);
-        goodRecord.detail = record_results::Detail(PlayRecordStore(database).LoadDetail(good));
-        Require(moved.size() == 3 && of(good) == named && of(good) == CountsFromDetail(goodRecord),
-                "A good detail gives its record the counts the detail holds.");
-        Require(of(damaged).empty() && of(empty).empty(), "A damaged or empty detail leaves its record without counts.");
-        const auto drum = record_results::Records(PlayRecordStore(database).Query(pattern, "Drum", "", 0, 10));
-        Require(drum.size() == 1 && drum[0].judgements.empty(), "A record of a mode this build lacks stays, without counts.");
-        const auto again = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
-        Require(ScalarOf(database, "SELECT COUNT(*) FROM PlayJudgements") == 8 && again.size() == 3,
-                "Opening the moved database again changes nothing.");
-        Require(ScalarOf(database, "SELECT COUNT(*) FROM Plays") == 4, "No play row is lost.");
-
-        // An empty schema 6 database moves to 8 as well.
-        const auto blank = directory.Path() / "blank" / "plays.sqlite3";
-        record_results::Saved(PlayRecordStore(blank), record);
-        RunSql(blank, std::string(record_results::WithoutChartVersions) + "DELETE FROM Plays; DELETE FROM "
-                                                                          "PlayModeOptions; DROP TABLE PlayJudgements; "
-                                                                          "PRAGMA user_version=6");
-        Require(record_results::Records(PlayRecordStore(blank).Query(pattern, "Taiko", "", 0, 10)).empty() &&
-                    ScalarOf(blank, "PRAGMA user_version") == 8 &&
-                    ScalarOf(blank, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'PlayJudgements'") == 1,
-                "An empty schema 6 database moves to 8 with its counts table.");
-        // A new play in the moved database keeps its counts.
-        record_results::Saved(PlayRecordStore(blank), record);
-        Require(record_results::Records(PlayRecordStore(blank).Query(pattern, "Taiko", "", 0, 1)).front().judgements == named,
-                "A play saved after the move keeps its counts.");
     }
 
     void TestLocalOffsetStore()
