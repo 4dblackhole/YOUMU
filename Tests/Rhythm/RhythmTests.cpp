@@ -242,6 +242,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestSongCatalogIndex", TestSongCatalogIndex},
         {"TestChartFileHashFailures", TestChartFileHashFailures},
         {"TestSongCatalogIndexDamage", TestSongCatalogIndexDamage},
+        {"TestSongCatalogReadsEffectOnce", TestSongCatalogReadsEffectOnce},
+        {"TestSongCatalogScale", TestSongCatalogScale},
         {"TestSongCatalogWithoutAudio", TestSongCatalogWithoutAudio},
         {"TestSongCatalogChartLength", TestSongCatalogChartLength},
         {"TestChartLoadCancellation", TestChartLoadCancellation},
