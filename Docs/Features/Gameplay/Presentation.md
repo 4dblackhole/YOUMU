@@ -81,14 +81,14 @@
 - 창의 픽셀 크기(`ScreenImageFit`)로 읽는다. 창 크기는 곡 선택처럼 Canvas의 화면 크기(로딩 Canvas의 `ViewportSize`)에서 얻는다.
   이유: 엔진 서비스의 창 크기는 시작할 때 값이라 옵션에서 해상도를 바꾸면 달라진다.
   곡 선택과 같은 크기 단계라서 선곡에서 등록한 handle이 첫 프레임부터 보이고, 등록된 사본은 하나다.
-  미등록 BG는 작업 스레드에서 디코드해 준비되는 대로 연결한다.
-- 로딩·플레이 중 창이 커져 더 큰 단계가 필요하면 다음 Update에서 다시 읽는다. 새 그림을 등록할 때까지 보이던 그림을 그대로 두고,
-  등록한 뒤 두 화면에 함께 붙인다. 창이 작아지면 다시 읽지 않는다.
+  미등록 BG는 엔진의 worker 스레드가 읽고, 다 읽힌 뒤에 두 화면에 붙인다(`ScreenImageRead`가 그때까지 `ImageLease`를 쥐고 상태를 물음).
+- 로딩·플레이 중 창이 커져 더 큰 단계가 필요하면 다음 Update에서 다시 읽는다. 새 그림이 읽힐 때까지 보이던 그림을 그대로 두고,
+  읽힌 뒤 두 화면에 함께 붙인다. 창이 작아지면 다시 읽지 않는다.
 - `PlayBackground`는 보이는 그림의 `ImageLease` 하나를 갖는다. 곡 선택의 그림이면 그 그림의 참조 카운트가 하나 늘 뿐이다.
   더 큰 단계로 바꿀 때와 Scene이 끝날 때 자기 `ImageLease`를 끝낸다. 곡 선택이 아직 참조하는 그림은 남는다.
   그래서 플레이 중 창을 키우면 곡 선택의 작은 그림과 Scene의 큰 그림이 함께 있고, 곡 선택은 돌아와서 큰 단계를 다시 읽는다.
   Scene은 두 화면(로딩·플레이 Canvas)을 놓은 뒤에 `ImageLease`를 끝낸다.
-- Scene이 끝나면 등록하지 않은 디코드 결과를 경로로 놓는다(`ReleasePreparedFiles`). Retry는 같은 Scene이라 같은 BG를 그대로 쓴다.
+- Scene이 끝나면 읽는 중이던 `ImageLease`도 함께 끝나고, 엔진이 그 읽기를 취소한다. Retry는 같은 Scene이라 같은 BG를 그대로 쓴다.
 - BG가 없거나 실패하면 기본 바탕을 유지하고, 플레이 화면이 준비되면 오류 줄에 이유를 보인다.
   더 큰 단계 읽기만 실패하면 보이던 그림을 그대로 쓰고 경고하지 않는다.
 
@@ -98,11 +98,14 @@
 - 채보를 읽기 전에는 비어 있다.
 - 파일 하나 안의 진행(음악 디코드, Accelerate의 BGM 음정 유지 변환)은 세지 않는다.
 - 준비가 끝나면 가득 찬 채 시작 대기가 끝날 때까지 남는다. 남은 시간 표시는 없다.
-- `GameplayPresenter::PrepareAssets`가 스킨 그림을 한 장씩 요청하고 준비된 그림만 센다. 곡 배경은 첫 읽기가 끝나면(성공·실패) 센다.
-  스킨 그림은 곡 배경의 첫 읽기가 끝난 뒤(또는 배경이 없을 때)에만 요청한다. 이유: 엔진은 준비를 한 번에 하나씩 하고, 곡 배경이 맨 앞이다.
+- `GameplayPresenter::PrepareAssets`가 첫 호출에서 플레이 화면의 스킨 그림을 모두 빌리고(`ImageLease`, `Shutdown`까지 가짐),
+  요청한 순서대로 다 읽힌 그림(`GetImageStatus`)만 센다. 곡 배경은 첫 읽기가 끝나면(성공·실패) 센다.
+  스킨 그림은 곡 배경의 첫 읽기가 끝난 뒤(또는 배경이 없을 때)에만 요청한다. 이유: 엔진의 worker는 요청한 순서로 읽고, 곡 배경이 맨 앞이다.
+- 플레이 화면의 view는 그 뒤에 만들어져 같은 그림을 다시 빌리므로(읽기 없음), 플레이의 첫 프레임에는 읽는 중인 그림이 없다.
 - 검증: GameplayPauseTests의 cold-start 경로(기다리는 동안 일부만 차고, 줄지 않고, 끝나면 가득 참).
-- BG 크기 단계 검증: GameplayJudgementTests `TestPlayBackgroundScreenSteps`(handle 공유, 키움 재읽기, 크기 왕복 200회의 읽기·handle·디코드
-  결과 수, 재진입, 실패, 소유: 곡 선택이 큰 창에서 읽은 뒤 줄인 경우와 플레이 중 키웠다 줄인 경우에 모두 놓으면 handle 0),
+- BG 크기 단계 검증: GameplayJudgementTests `TestPlayBackgroundScreenSteps`(handle 공유, 키움 재읽기, 크기 왕복 200회의 읽기·handle 수,
+  읽는 중에 끝난 Scene, 재진입, 열리지 않는 파일과 읽다 실패한 파일, 처음 읽는 BG는 다 읽힌 뒤에 보임,
+  소유: 곡 선택이 큰 창에서 읽은 뒤 줄인 경우와 플레이 중 키웠다 줄인 경우에 모두 놓으면 handle 0),
   GameplayPauseTests `--play-background`(실제 렌더러: 엔진 서비스가 다른 크기여도 곡 선택의 줄인 읽기가 첫 프레임에 보임, 플레이 중 키움,
   크기 바꾸기 스트레스 중 음악·프레임, Retry, 재진입, 끝에 BG handle 0).
 
@@ -249,16 +252,18 @@ Highlight(YME `#Highlight`, `AutomationPlayback::IsHighlightActive`):
 | `Background image` | BG 경로와 원인. 경고만 하고 로딩 배경은 단색으로 남음 |
 | `Skin image` | 첫 그림의 파일 이름과 원인 |
 
-- 스킨 그림 하나가 디코드되지 않으면(사용자 스킨의 깨진 파일, 백신이 가져간 내장 파일) 플레이를 멈추지 않는다.
+- 스킨 그림 하나를 읽을 수 없으면(사용자 스킨의 깨진 파일, 백신이 가져간 내장 파일) 플레이를 멈추지 않는다.
+  파일이 열리지 않는 경우와 열린 뒤 worker의 읽기에서 실패하는 경우 모두 같다.
   같은 이름의 `Default Skin` 그림을 쓰고, 그것도 안 되면 투명한 1×1 자리 그림을 쓴다.
   대체는 그 플레이 Scene 동안만이다(`ImageAliasLease`). 다음 플레이는 스킨 파일을 다시 시도한다. 자리 그림조차 만들 수 없으면
   (픽셀 칸이 다 참) 별칭을 두지 않고, 화면은 `LeaseSkinImage`에서 빈 그림을 받는다(게임 로그 한 줄).
-- 플레이 Scene이 끝나면 준비만 하고 쓰지 않은 그림을 버린다.
+- 플레이 Scene이 끝나면 빌린 그림을 모두 놓는다. 읽는 중이던 그림의 읽기는 취소된다.
 - 채보를 열 수 없으면(파일 없음·깨짐, 없는 모드, 칠 노트 없음) 예외 없이 로딩 화면에 `Chart` 오류를 보이고 Esc가 곡 선택으로 돌아간다.
   곡 선택에서 시작한 플레이는 들어가기 전에 검사하므로, 이 화면은 검사 없이 들어오는 경로(`--rhythm-debug` 등)와
   검사 뒤 파일이 바뀐 때에만 나온다.
 - 사용자 보간식의 트랙별 정상값 유지·복구는 [YME](../../Formats/Yme.md)의 보간 절이다.
-- 검증: GameplayPauseTests `--broken-chart`·`--broken-skin-image`·`--broken-chart-background`, `TestEmptyGameplayEntry`.
+- 검증: GameplayPauseTests `--broken-chart`·`--broken-skin-image`(파일이 열리지 않음)·`--broken-skin-read`(읽다 실패)·
+  `--broken-chart-background`, `TestEmptyGameplayEntry`. cold-start 경로는 플레이의 첫 프레임이 읽는 중인 그림을 그리지 않는지도 본다.
 
 ## 콤보·점수·판정 누적 HUD
 

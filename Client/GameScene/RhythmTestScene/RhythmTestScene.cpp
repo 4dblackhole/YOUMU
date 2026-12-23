@@ -118,7 +118,7 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
     // start a cold BG's read before the larger gameplay/audio preparation batch. The size is the Canvas's viewport (the
     // registry follows the window), as song select takes it.
-    background_.Initialize(services.visual2DRendering, canvas.ViewportSize());
+    background_.Initialize(canvas.ViewportSize());
     UpdateBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.
@@ -204,7 +204,6 @@ void RhythmTestScene::BeginScene()
 }
 void RhythmTestScene::EndScene() noexcept
 {
-    ReleasePreparedImages();
     SaveLocalOffset();
     SavePauseChoice();
     // A slider still held when the screen is left (Esc while dragging) keeps the value shown.
@@ -216,15 +215,6 @@ void RhythmTestScene::EndScene() noexcept
     errorLine_.Hide();
     screenFade_.Present(0.0, 0, 0);
     static_cast<void>(loadingCanvas_.SetVisible(false));
-}
-// Decoded images this attempt asked for and never registered are dropped with it (risk report item 6).
-void RhythmTestScene::ReleasePreparedImages() noexcept
-{
-    if (!services_)
-        return;
-    // No memory here ends the process (noexcept: std::terminate, then the crash dump).
-    view_.ReleasePreparedImages(services_->visual2DRendering);
-    background_.ReleasePrepared(services_->visual2DRendering);
 }
 void RhythmTestScene::FollowSavedVolumes()
 {

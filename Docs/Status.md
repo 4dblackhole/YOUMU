@@ -55,8 +55,7 @@ gh pr list -R 4dblackhole/PhantomCore
 - UI의 작은 남은 항목: [UI 리디자인](Design/UI.md)과 [SongSelect](Features/SongSelect.md)의 "미구현" 표시.
 - 에디터의 Curves·Find 창은 아직 빌드마다 다시 그리는 방식이다.
 - 사용자가 뒤로 미룬 것:
-  - 작은 멈칫 줄이기: 결과 화면을 나갈 때의 기록 쓰기 대기(최대 2초), Ctrl+O 옵션 창 여닫기(약 110 ms),
-    결과 화면 배경 디코드를 뒤 스레드로.
+  - 작은 멈칫 줄이기: 결과 화면을 나갈 때의 기록 쓰기 대기(최대 2초), Ctrl+O 옵션 창 여닫기(약 110 ms).
 
 ## 알려진 문제
 

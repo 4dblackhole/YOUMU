@@ -19,9 +19,10 @@ bool PrepareResources(GameplaySessionController &controller, const PlayBackgroun
                       const EngineServices &services)
 {
     const auto audio = controller.PrepareAudioResources(services.audio);
-    // The engine prepares one image request at a time, so the play screen's images start only after the chart BG's
-    // first read has settled: the BG is first in line. A broken chart BG only warns; a broken skin image is replaced.
-    const bool images = background.Settled() && view.PrepareAssets(services);
+    // The renderer's worker reads in the order asked, so the play screen's images are asked for only after the chart
+    // BG's first read has settled: the BG is first in line. A broken chart BG only warns; a broken skin image is
+    // replaced.
+    const bool images = background.Settled() && view.PrepareAssets();
     return images && audio != AudioResourceState::Loading;
 }
 

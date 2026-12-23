@@ -227,6 +227,10 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   지난 탐색과 다를 때만 다시 탐색한다. 폴더 감시(`ReadDirectoryChangesW`)는 두지 않는다. 이유: 사용자의 흐름
   (탐색기로 가서 지우고 돌아옴)을 handle·스레드 없이 잡고, 다시 읽기는 기존 탐색을 그대로 쓴다.
 - **LOAD-01.11** (구현 선택) 로딩은 단계 사이에서 협력 취소한다(예외 없이, 취소된 결과는 버림). UI에서 join하지 않는다.
+- **LOAD-01.12** 그림 파일은 엔진의 worker 스레드가 읽고, 다 읽히기 전의 그림은 그리지 않는다. 화면은 쓸 그림을 미리 골라
+  준비하지 않는다. 쓰이고 있거나 엔진이 보관한 그림은 첫 프레임부터 보인다. 다 읽힐 때까지 기다리는 곳은 플레이 로딩
+  (`LOAD-01.4`)과 곡 BG 교체(`LOAD-01.5`, `UI-01.5`)뿐이다. 이유: 화면마다 미리 읽을 그림을 고르고 그 소유를 따로 관리하면
+  복잡해지고, 새 화면마다 같은 처리를 다시 해야 한다.
 
 상세: [ResourceLoading](../Features/ResourceLoading.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SongCatalogTests, MusicSelectViewTests, GameplayPauseTests.

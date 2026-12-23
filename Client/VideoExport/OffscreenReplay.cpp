@@ -62,15 +62,12 @@ OffscreenReplay::OffscreenReplay(const Parts &parts, const GameplayLaunchRequest
     if (failure_)
         return;
     play_presentation::Configure(view_, launch);
-    background_.Initialize(services.visual2DRendering, PixelsOf(size));
+    background_.Initialize(PixelsOf(size));
     CreateResult(result, launch, parts);
 }
 
 OffscreenReplay::~OffscreenReplay()
 {
-    // Decoded images nobody registered go with a cancelled export.
-    view_.ReleasePreparedImages(services_.visual2DRendering);
-    background_.ReleasePrepared(services_.visual2DRendering);
     if (result_)
         result_->Shutdown();
     result_.reset();
@@ -113,6 +110,9 @@ bool OffscreenReplay::Prepare()
             return false;
         }
         play_presentation::CreateScreen(controller_, view_, hpGauges_, services_);
+        // Every picture of the video is whole: the result screen (made with this replay) and whatever the play
+        // screen's views leased just now are read here, before the first frame is drawn.
+        services_.visual2DRendering.FinishImageLoads();
         // As the replay on screen: earlier when this picture's shape would already show the first note.
         start_ = std::min(start_, view_.InitialTimelineTime());
         controller_.Start(services_, start_);

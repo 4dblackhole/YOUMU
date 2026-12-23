@@ -1150,7 +1150,7 @@ namespace
         const UiFonts fonts{assets};
         ChartLoadWorkers workers;
         EditorPreviewPane pane{skin, fonts, workers};
-        pane.Initialize(visuals, {}, texts, canvas, parent, 1);
+        pane.Initialize(visuals, texts, canvas, parent, 1);
         const auto places = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight);
         const auto toNode = [](const Rect &r) { return Rect{r.x - 640, 360 - r.y - r.height, r.width, r.height}; };
         pane.Place(toNode(places.centre), toNode(places.preview), 1.5F);

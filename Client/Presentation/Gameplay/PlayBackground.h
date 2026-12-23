@@ -10,7 +10,7 @@
 // The chart BG of one play Scene, shown by its loading screen and its play screen. It is read for the window at
 // ScreenImageFit, the fit song select reads it at, so the handle song select registered shows from the first loading
 // frame and the registry holds one copy. A window that grows past the read's size step reads it again on the
-// renderer's worker; the image on screen stays until the new one is registered. A smaller window keeps the read.
+// renderer's worker; the image on screen stays until the new one is read. A smaller window keeps the read.
 // The BG holds a lease of the image it shows (song select's picture counts once more): replacing it or the Scene's end
 // ends that lease, and the picture stays while song select still leases it.
 class PlayBackground final
@@ -18,12 +18,11 @@ class PlayBackground final
   public:
     // visuals: the game client's shared registry, which outlives every Scene. path: the launch's chart BG, if any.
     PlayBackground(PhantomCore::ScreenVisual2DManager &visuals, std::optional<std::filesystem::path> path)
-        : visuals_(visuals), path_(std::move(path))
+        : visuals_(visuals), path_(std::move(path)), read_(visuals)
     {
     }
-    // Starts the read for the window; the next Update shows a BG song select already registered at this fit.
-    // rendering: the engine's, which outlives every Scene.
-    void Initialize(PhantomCore::Visual2DRenderSystem &rendering, PhantomCore::Size window);
+    // Starts the read for the window; the next Update shows a BG song select already holds at this fit.
+    void Initialize(PhantomCore::Size window);
     void SetWindow(PhantomCore::Size window);
     // Polls the read. True when Image() changed: the first image shown, or a larger read that replaced it.
     [[nodiscard]] bool Update();
@@ -46,14 +45,13 @@ class PlayBackground final
     }
     // Why the BG could not be shown (the screens keep their plain colour), or nothing.
     [[nodiscard]] const std::optional<std::string> &Warning() const noexcept { return warning_; }
-    // Drops every decoded picture of the BG this Scene asked for and never registered.
-    void ReleasePrepared(PhantomCore::Visual2DRenderSystem &rendering) const;
-    // Forgets the read and ends the shown image's lease. The screens that drew it are gone or let go of it first.
+    // Forgets the read (a read under way is cancelled) and ends the shown image's lease. The screens that drew it are
+    // gone or let go of it first.
     void Reset() noexcept;
 
   private:
-    // Registers the finished read and puts it on screen in place of the one shown; false when it cannot be shown.
-    bool Show();
+    // Puts the image just read on screen in place of the one shown; false when it cannot be shown.
+    bool Show(PhantomCore::ImageLease image);
 
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_; // The game client's (see the constructor).
     std::optional<std::filesystem::path> path_;

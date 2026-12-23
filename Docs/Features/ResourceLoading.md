@@ -22,11 +22,14 @@
 | `MusicSelectScene` | 오래된 진입 결과를 버리고 성공한 세션을 launch store로 넘김 |
 | `GameplaySessionController` | 검증된 세션 재사용, 직접 진입·Retry의 비동기 로딩, 자원 준비 뒤 clock 시작 |
 | `RhythmTestScene` | 오디오·이미지 준비를 병행, 실제 Gameplay 전에는 플레이 Canvas를 보이지 않음 |
+| 엔진 렌더러 | 그림 파일 읽기 worker 하나와 읽는 중인 요청·픽셀. 화면은 `ImageLease`만 가짐 |
 
 `BuiltInAssets`와 `UiFonts`는 [Assets](Assets.md#소유권)가 원본이다.
 
 - worker는 복사한 경로와 데이터만 갖고 Scene·노드·엔진 observer를 참조하지 않는다.
 - GPU 등록과 Canvas 조립은 Scene 스레드에서 한다. 메인 Update는 파일 읽기를 기다리지 않는다.
+- 그림 파일은 `ImageLease`를 받을 때 헤더만 읽는다(크기). 픽셀은 엔진의 worker가 읽고 엔진이 프레임마다 나눠 올린다.
+  그때까지 그 그림은 그려지지 않는다. 플레이 로딩만 모든 그림이 읽힐 때까지 기다린다([로딩 화면](Gameplay/Presentation.md#로딩-화면)).
 - 프로세스 종료는 worker에 취소를 전달하고 join한다. 실행 중인 OS 파일 I/O를 강제로 끊지는 않는다.
 - 플레이 화면은 샘플·음악·이미지가 준비되고 공통 QPC/DSP 시작 시점에 도달한 뒤에 보인다(첫 입력음이 버려지지 않게).
   오디오 준비 실패는 오류/Pause/Retry 경로로 간다([오디오 계약](Gameplay/Audio.md)).
