@@ -82,7 +82,8 @@ namespace
 #else
         constexpr const char *configuration = "Release";
 #endif
-        game_log::Write(std::format("YOUMU, built {} {} ({})", __DATE__, __TIME__, configuration));
+        game_log::Write(std::format("YOUMU {}, built {} {} ({})", utf8::ToUtf8Lossy(GameVersion), __DATE__, __TIME__,
+                                    configuration));
 
         // GetVersionEx reports the compatibility version; the kernel's own answer is the real build.
         OSVERSIONINFOW version{};

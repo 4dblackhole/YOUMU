@@ -362,6 +362,40 @@ Base BPM: 120
                 "Invalid YME numeric fields must be diagnosed and excluded.");
     }
 
+    // Each format reads its own version (FMT-01.23) and a file without the field; any other value is one error that
+    // names the format and the version.
+    void TestChartFormatVersions()
+    {
+        const ChartParser parser;
+        const auto check = [](const std::string &format, const auto &parse) {
+            const auto refused = [&](const std::string &value, const std::string &message) {
+                const auto parsed = parse("Version:" + value + "\n");
+                const auto &diagnostics = parsed.diagnostics;
+                Require(!parsed.Succeeded() && diagnostics.size() == 1, format + " must refuse Version:" + value);
+                Require(diagnostics.front().message == message && diagnostics.front().location.line == 1,
+                        format + " must say why it refuses Version:" + value);
+            };
+            const auto read = [&](const std::string &head) {
+                const auto parsed = parse(head);
+                Require(parsed.Succeeded() && parsed.diagnostics.empty(), format + " must read: " + head);
+            };
+            read("Version: 1\n");
+            read("Version:1\r\n");
+            read("");
+            for (const std::string number : {"0", "2", "-1", "10"})
+                refused(" " + number, format + " format version " + number + " is not supported; this game reads version 1.");
+            for (const std::string text : {"", " nope", " 1.0", " v1", " 1 2", " 99999999999"})
+                refused(text, format + " Version must be an integer.");
+        };
+        check("YMM", [&](const std::string &head) { return parser.ParseMusic(head + "Music Name 1: A\n", "a.ymm"); });
+        check("YMP", [&](const std::string &head) {
+            return parser.ParsePattern(head + "Mode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n", "a.ymp");
+        });
+        check("YME", [&](const std::string &head) {
+            return parser.ParseEffect(head + "[Zone]\n1,0/4,#Highlight ON\n", "a.yme");
+        });
+    }
+
     void TestNumericFieldsRejectEmbeddedNulls()
     {
         const ChartParser parser;

@@ -4,6 +4,7 @@
 #include "Diagnostics/LaunchDiagnostics.h"
 #include "Diagnostics/RecentStatistics.h"
 #include "ScopedTestFolder.h"
+#include "Texts/WindowTitle.h"
 #include "YOUMUAssets.h"
 
 #include <array>
@@ -148,6 +149,17 @@ namespace
         static_assert(GameDiagnostics::StallSeconds(false) == GameDiagnostics::MainLoopStallSeconds);
         static_assert(GameDiagnostics::StallSeconds(true) == GameDiagnostics::WatchedMainLoopStallSeconds);
         static_assert(GameDiagnostics::WatchedMainLoopStallSeconds < GameDiagnostics::MainLoopStallSeconds);
+    }
+
+    // The version stands right after the game's name; the watch mode's words come last (ID-01.6).
+    void TestWindowTitle()
+    {
+        const std::wstring_view version = GameVersion;
+        const bool numbered = version.size() > 1 && version[1] >= L'0' && version[1] <= L'9';
+        Check(version.starts_with(L'v') && numbered, "The version is written as v and its number.");
+        const std::wstring normal = L"Y's Orchestral Unison: Melodic Ultimatum " + std::wstring(version);
+        Check(GameWindowTitle({}) == normal, "A normal run's title is the name and the version.");
+        Check(GameWindowTitle(L"Watch mode") == normal + L" [Watch mode]", "The watch mode follows the version.");
     }
 
     void TestRecentStatistics()
@@ -453,6 +465,7 @@ int wmain(int argc, wchar_t *argv[])
         if (argc != 2)
             throw std::runtime_error("Expected the folder for test fixtures.");
         TestLaunchOptions();
+        TestWindowTitle();
         TestRecentStatistics();
         {
             const ScopedTestFolder kept(argv[1], L"kept");

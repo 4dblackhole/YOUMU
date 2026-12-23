@@ -1,9 +1,11 @@
 #pragma once
 #include "Model/Submodules/ChartTypes.h"
 
+// The YMM format version the game reads and writes (FMT-01.23).
+inline constexpr int YmmFormatVersion = 1;
+
 struct MusicDocument
 {
-    int version{1};
     std::filesystem::path sourcePath;
     std::filesystem::path audioFile; // The background sound; empty for a song without one.
     // The romanized line of each block of notations. Empty when nobody filled it in; see
