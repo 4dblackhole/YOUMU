@@ -1,8 +1,6 @@
 #include "PlayRecordStore.h"
 #include "App/FileAccess.h"
-#include "Catalog/ChartHash.h"
 #include "RecordCondition.h"
-#include "RecordJudgements.h"
 #include "Mode/Replay/ReplayFormat.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Utf8/Utf8.h"
@@ -214,40 +212,30 @@ namespace
         for (const auto &file : found)
             RemoveFile(file, failure);
     }
-    // Schemas 1..3 hold records judged by earlier rules; the user dropped them all (schema 1: no score,
-    // schema 2/3: before BAD recovery). The file is deleted and a fresh one starts. Schema 4 is migrated instead.
-    constexpr int MaxStrokesColumnSchema = 4, ModeOptionsSchema = 5, ReplaysSchema = 6, JudgementsSchema = 7;
+    // Every earlier schema holds records judged by earlier rules, whose accuracy and score cannot be compared with
+    // today's (user decision: drop them all). The file is deleted and a fresh one starts.
     [[nodiscard]] bool IsOldSchema(int schema) noexcept
     {
-        return schema > 0 && schema < MaxStrokesColumnSchema;
+        return schema > 0 && schema < PlayRecordStore::SchemaVersion;
     }
-    // The Plays columns since schema 5, in table order. Schema 4 had the same ones plus MaxStrokes at the end.
-    constexpr const char *PlaysColumns =
-        "Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, PauseMenuUsed, "
-        "JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, RandomSeed, "
-        "RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, GlobalOffset, "
-        "Score, MaximumCombo, HpGauge, Detail";
-    // CREATE TABLE <name> with the Plays columns since schema 5; `name` may start with IF NOT EXISTS.
-    [[nodiscard]] std::string CreatePlaysTable(std::string_view name)
-    {
-        return std::format(
-            "CREATE TABLE {} (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT NOT NULL, Mode TEXT NOT "
-            "NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, ProcessedNotes INTEGER NOT NULL, Completed "
-            "INTEGER NOT NULL, Cleared INTEGER NOT NULL, PauseMenuUsed INTEGER NOT NULL, JudgeLevel REAL NOT NULL, "
-            "ScrollSpeed REAL NOT NULL, ScrollUnit INTEGER NOT NULL, IgnoreScrollEffects INTEGER NOT NULL, Metronome "
-            "INTEGER NOT NULL, Mirror INTEGER NOT NULL, Random INTEGER NOT NULL, RandomSeed TEXT NOT NULL, "
-            "RandomProbability REAL NOT NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, "
-            "PreserveHitSoundPitch INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, "
-            "Score INTEGER NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL)",
-            name);
-    }
+    // ChartVersion is the version a play was played on (DATA-01.15).
+    constexpr const char *CreatePlaysTable =
+        "CREATE TABLE IF NOT EXISTS Plays (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT NOT NULL, "
+        "Mode TEXT NOT NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, ProcessedNotes INTEGER NOT NULL, "
+        "Completed INTEGER NOT NULL, Cleared INTEGER NOT NULL, PauseMenuUsed INTEGER NOT NULL, JudgeLevel REAL NOT "
+        "NULL, ScrollSpeed REAL NOT NULL, ScrollUnit INTEGER NOT NULL, IgnoreScrollEffects INTEGER NOT NULL, Metronome "
+        "INTEGER NOT NULL, Mirror INTEGER NOT NULL, Random INTEGER NOT NULL, RandomSeed TEXT NOT NULL, "
+        "RandomProbability REAL NOT NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, "
+        "PreserveHitSoundPitch INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, "
+        "Score INTEGER NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL, "
+        "ChartVersion TEXT NOT NULL)";
     // One row per option a play's mode declares. The store never turns foreign keys on, so the cascade is not
     // relied on: Delete removes a play's rows itself.
     constexpr const char *CreatePlayModeOptionsTable =
         "CREATE TABLE IF NOT EXISTS PlayModeOptions (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
         "Key TEXT NOT NULL, Value INTEGER NOT NULL, PRIMARY KEY(PlayId, Key))";
-    // At most one replay per play, with the hash of the chart it was played on and EncodeReplay's bytes. As with the
-    // option rows, Delete removes it itself.
+    // At most one replay per play, with the chart version it was played on (ChartHash) and EncodeReplay's bytes. As with
+    // the option rows, Delete removes it itself.
     constexpr const char *CreateReplaysTable =
         "CREATE TABLE IF NOT EXISTS Replays (PlayId INTEGER PRIMARY KEY REFERENCES Plays(Id) ON DELETE CASCADE, "
         "ChartHash TEXT NOT NULL, Data BLOB NOT NULL)";
@@ -260,11 +248,9 @@ namespace
         "Position INTEGER NOT NULL, Key TEXT NOT NULL, Count INTEGER NOT NULL, PRIMARY KEY(PlayId, Position))";
     constexpr const char *CreatePatternHistoryIndex =
         "CREATE INDEX IF NOT EXISTS PatternHistory ON Plays(Pattern, Mode, Id DESC)";
-    // Since schema 8 (DATA-01.15). Plays.ChartVersion is the version a play was played on; it is empty only for plays
-    // from before schema 8 whose pattern has not been seen since. A pattern's row names its current version and the
-    // one previous version whose records are kept hidden (none when there is none). Every read of records goes through
-    // VisiblePlays, the plays of their pattern's current version.
-    constexpr const char *AddChartVersionColumn = "ALTER TABLE Plays ADD COLUMN ChartVersion TEXT";
+    // DATA-01.15: a pattern's row names its current version and the one previous version whose records are kept hidden
+    // (none when there is none). Every read of records goes through VisiblePlays, the plays of their pattern's current
+    // version.
     constexpr const char *CreatePatternVersionsTable =
         "CREATE TABLE IF NOT EXISTS PatternVersions (Pattern TEXT PRIMARY KEY, CurrentVersion TEXT NOT NULL, "
         "PreviousVersion TEXT)";
@@ -275,7 +261,6 @@ namespace
         "PatternVersions.Pattern = Plays.Pattern AND PatternVersions.CurrentVersion = Plays.ChartVersion";
     void CreateChartVersions(sqlite3 *db, Failure &failure)
     {
-        Execute(db, AddChartVersionColumn, failure);
         Execute(db, CreatePatternVersionsTable, failure);
         Execute(db, CreatePlayVersionsIndex, failure);
         Execute(db, CreateVisiblePlaysView, failure);
@@ -284,68 +269,17 @@ namespace
     {
         Execute(db, std::format("PRAGMA user_version={}", version).c_str(), failure);
     }
-    // Schema 4 -> 5 in one transaction, keeping every record: Plays is rebuilt without MaxStrokes (copy into a new
-    // table, drop the old one, rename; no ALTER TABLE DROP COLUMN, which older SQLite lacks), and each Taiko play's
-    // stroke count becomes its maxStrokes option row. Another connection may have migrated first while this one
-    // waited for the write lock; the version is read again inside the transaction.
-    void MigrateMaxStrokesColumn(sqlite3 *db, Failure &failure)
-    {
-        // Foreign keys stay off (SQLite's default, set again here in case a build turns them on): dropping the old
-        // Plays must not cascade into the option rows just copied. The pragma has no effect inside a transaction.
-        Execute(db, "PRAGMA foreign_keys=OFF", failure);
-        Transaction transaction(db, failure);
-        if (SchemaOf(db, failure) != MaxStrokesColumnSchema)
-            return;
-        Execute(db, CreatePlaysTable("PlaysNew").c_str(), failure);
-        Execute(db, std::format("INSERT INTO PlaysNew ({0}) SELECT {0} FROM Plays", PlaysColumns).c_str(), failure);
-        Execute(db, CreatePlayModeOptionsTable, failure);
-        Execute(db,
-                "INSERT INTO PlayModeOptions (PlayId, Key, Value) SELECT Id, 'maxStrokes', MaxStrokes FROM Plays "
-                "WHERE Mode = 'Taiko'",
-                failure);
-        Execute(db, "DROP TABLE Plays", failure); // Drops PatternHistory with it.
-        Execute(db, "ALTER TABLE PlaysNew RENAME TO Plays", failure);
-        Execute(db, CreatePatternHistoryIndex, failure);
-        SetSchema(db, ModeOptionsSchema, failure);
-        transaction.Commit();
-    }
-    // Schema 5 -> 6 in one transaction: the empty Replays table is added and nothing else changes.
-    void AddReplaysTable(sqlite3 *db, Failure &failure)
-    {
-        Transaction transaction(db, failure);
-        // Another connection may have added it while this one waited for the write lock.
-        if (SchemaOf(db, failure) != ModeOptionsSchema)
-            return;
-        Execute(db, CreateReplaysTable, failure);
-        SetSchema(db, ReplaysSchema, failure);
-        transaction.Commit();
-    }
-    // Schema 6 -> 7 (below, after the row helpers it uses).
-    void AddJudgementsTable(sqlite3 *db, Failure &failure);
-    // Schema 7 -> 8 in one transaction: the chart versions are added; every play keeps an empty version until its
-    // pattern is seen (UpdateChartVersions).
-    void AddChartVersions(sqlite3 *db, Failure &failure)
-    {
-        Transaction transaction(db, failure);
-        // Another connection may have added them while this one waited for the write lock.
-        if (SchemaOf(db, failure) != JudgementsSchema)
-            return;
-        CreateChartVersions(db, failure);
-        SetSchema(db, PlayRecordStore::SchemaVersion, failure);
-        transaction.Commit();
-    }
     void CreateSchema(sqlite3 *db, Failure &failure)
     {
         Transaction transaction(db, failure);
         // Another connection may have created it while this one waited for the write lock.
         if (SchemaOf(db, failure) != 0 || failure.Failed())
             return;
-        Execute(db, CreatePlaysTable("IF NOT EXISTS Plays").c_str(), failure);
+        Execute(db, CreatePlaysTable, failure);
         Execute(db, CreatePlayModeOptionsTable, failure);
         Execute(db, CreateReplaysTable, failure);
         Execute(db, CreatePlayJudgementsTable, failure);
         Execute(db, CreatePatternHistoryIndex, failure);
-        // The same steps as a migration, so a new and a migrated database have the same Plays columns in one order.
         CreateChartVersions(db, failure);
         SetSchema(db, PlayRecordStore::SchemaVersion, failure);
         transaction.Commit();
@@ -362,26 +296,6 @@ namespace
             db.reset();
             DeleteOldDatabase(path, failure);
             db = Connect(path, failure);
-            schema = SchemaOf(db.get(), failure);
-        }
-        if (schema == MaxStrokesColumnSchema)
-        {
-            MigrateMaxStrokesColumn(db.get(), failure);
-            schema = SchemaOf(db.get(), failure);
-        }
-        if (schema == ModeOptionsSchema)
-        {
-            AddReplaysTable(db.get(), failure);
-            schema = SchemaOf(db.get(), failure);
-        }
-        if (schema == ReplaysSchema)
-        {
-            AddJudgementsTable(db.get(), failure);
-            schema = SchemaOf(db.get(), failure);
-        }
-        if (schema == JudgementsSchema)
-        {
-            AddChartVersions(db.get(), failure);
             schema = SchemaOf(db.get(), failure);
         }
         if (schema != 0 && schema != PlayRecordStore::SchemaVersion)
@@ -433,8 +347,6 @@ namespace
         Step(db, statement.get(), failure);
         return !failure.Failed() && sqlite3_changes(db) > 0;
     }
-    // Replays.ChartHash keeps the play's chart version; before schema 8 it was the pattern file's hash
-    // (TryChartFileHash), which UpdateChartVersions compares once.
     void SaveReplay(sqlite3 *db, const std::int64_t playId, const std::string &chartVersion,
                     const RecordedReplay &replay, Failure &failure)
     {
@@ -521,45 +433,12 @@ namespace
             failure.Check(db, status);
         return judgements;
     }
-    // The record of the current row of a query over the Plays columns (defined with Query).
-    std::optional<PlayRecord> ReadRecord(sqlite3_stmt *s, Failure &failure);
-    // Schema 6 -> 7 in one transaction: PlayJudgements is added and each play's counts are read from its detail once
-    // (RecordJudgementCounts). A play whose detail is damaged, whose columns do not read or whose mode this build lacks
-    // keeps its row without counts.
-    void AddJudgementsTable(sqlite3 *db, Failure &failure)
-    {
-        Transaction transaction(db, failure);
-        // Another connection may have added it while this one waited for the write lock.
-        if (SchemaOf(db, failure) != ReplaysSchema)
-            return;
-        Execute(db, CreatePlayJudgementsTable, failure);
-        auto plays = Prepare(db, std::format("SELECT {} FROM Plays", PlaysColumns), failure);
-        int status{};
-        while (!failure.Failed() && (status = sqlite3_step(plays.get())) == SQLITE_ROW)
-        {
-            Failure row;
-            auto record = ReadRecord(plays.get(), row);
-            if (!record)
-                continue;
-            record->mode = ReadText(plays.get(), 3);
-            record->detail = ReadText(plays.get(), 27);
-            SaveJudgements(db, record->id, ToRecordJudgements(RecordJudgementCounts(*record)), failure);
-        }
-        if (!failure.Failed())
-            failure.Check(db, status);
-        plays.reset();
-        SetSchema(db, JudgementsSchema, failure);
-        transaction.Commit();
-    }
     // A pattern's row in PatternVersions.
     struct PatternVersions
     {
         std::string current;
         std::optional<std::string> previous;
     };
-    // The version kept hidden for plays from before schema 8 that were played on other pattern bytes than the ones
-    // seen first. No chart version (64 hex digits) is this text, so no file can bring their records back.
-    constexpr std::string_view EarlierVersion = "earlier";
     // The binding of an optional text: NULL when there is none.
     void OptionalText(sqlite3 *db, sqlite3_stmt *statement, int column, const std::optional<std::string> &value,
                       Failure &failure)
@@ -569,7 +448,7 @@ namespace
         else if (!failure.Failed())
             failure.Check(db, sqlite3_bind_null(statement, column));
     }
-    // The pattern's row, none without one (the pattern has had no record since schema 8).
+    // The pattern's row, none without one (the pattern has had no record).
     std::optional<PatternVersions> ReadVersions(sqlite3 *db, const std::string &pattern, Failure &failure)
     {
         auto s = Prepare(db, "SELECT CurrentVersion, PreviousVersion FROM PatternVersions WHERE Pattern=?", failure);
@@ -597,12 +476,6 @@ namespace
         return Exists(db, "SELECT EXISTS(SELECT 1 FROM Plays WHERE Pattern=? AND ChartVersion=?)", {pattern, version},
                       failure);
     }
-    // Plays from before schema 8 whose pattern has not been seen since.
-    bool HasUnversionedPlays(sqlite3 *db, const std::string &pattern, Failure &failure)
-    {
-        return Exists(db, "SELECT EXISTS(SELECT 1 FROM Plays WHERE Pattern=? AND ChartVersion IS NULL)", {pattern},
-                      failure);
-    }
     // What the pattern keeps once `version` is seen: it becomes current; the version it replaces becomes the previous
     // one when it has records; going back to the previous version leaves none unless the replaced one has records;
     // otherwise the previous version stays (DATA-01.15).
@@ -617,7 +490,7 @@ namespace
     // The plays of the pattern that `kept` does not keep: a version of their own, neither the current nor the previous
     // one. Bound: the pattern, the current version, the previous one (NULL for none).
     constexpr std::string_view DroppedPlays =
-        "Pattern=?1 AND ChartVersion IS NOT NULL AND ChartVersion<>?2 AND ChartVersion IS NOT ?3";
+        "Pattern=?1 AND ChartVersion<>?2 AND ChartVersion IS NOT ?3";
     Statement PrepareDropped(sqlite3 *db, const std::string &sql, const std::string &pattern,
                              const PatternVersions &kept, Failure &failure)
     {
@@ -656,40 +529,12 @@ namespace
         OptionalText(db, s.get(), 3, versions.previous, failure);
         Step(db, s.get(), failure);
     }
-    // The first sighting of a pattern whose plays are from before schema 8: each gets `version`, unless its replay was
-    // played on other pattern bytes than the file has now; those get EarlierVersion, which stays the hidden previous
-    // version. The pattern file is hashed here once (TryChartFileHash, as replays kept it); when it cannot be, a play
-    // with a replay cannot be shown to fit and is hidden the same way. Plays without a replay cannot be checked at all
-    // and take the version (their YME was never known either).
-    void AdoptEarlierPlays(sqlite3 *db, const ChartSighting &sighting, const std::string &pattern, Failure &failure)
-    {
-        const auto bytes = TryChartFileHash(sighting.pattern);
-        auto s = Prepare(db,
-                         "UPDATE Plays SET ChartVersion = CASE WHEN Id IN (SELECT PlayId FROM Replays WHERE ?2 IS NULL "
-                         "OR ChartHash<>?2) THEN ?3 ELSE ?4 END WHERE Pattern=?1 AND ChartVersion IS NULL",
-                         failure);
-        Text(db, s.get(), 1, pattern, failure);
-        OptionalText(db, s.get(), 2, bytes, failure);
-        Text(db, s.get(), 3, EarlierVersion, failure);
-        Text(db, s.get(), 4, sighting.version, failure);
-        Step(db, s.get(), failure);
-        PatternVersions versions{sighting.version, std::nullopt};
-        if (HasRecords(db, pattern, EarlierVersion, failure))
-            versions.previous = std::string(EarlierVersion);
-        WriteVersions(db, pattern, versions, failure);
-    }
     // One sighting inside the caller's transaction (UpdateChartVersions). `known` is the pattern's row; a pattern
-    // without one and without plays from before schema 8 has nothing to keep.
+    // without one has nothing to keep.
     void SeeVersion(sqlite3 *db, const ChartSighting &sighting, const std::string &pattern,
                     const std::optional<PatternVersions> &known, Failure &failure)
     {
-        if (!known)
-        {
-            if (HasUnversionedPlays(db, pattern, failure))
-                AdoptEarlierPlays(db, sighting, pattern, failure);
-            return;
-        }
-        if (known->current == sighting.version)
+        if (!known || known->current == sighting.version)
             return;
         const auto kept = NextVersions(*known, sighting.version, HasRecords(db, pattern, known->current, failure));
         DeleteDropped(db, pattern, kept, failure);
@@ -775,7 +620,7 @@ std::optional<std::string> PlayRecordStore::Save(const PlayRecord &r) const
         // The pattern's versions, the play, its option rows and its replay are written together or not at all.
         Transaction transaction(d, failure);
         SeeVersion(d, {r.patternPath, r.chartVersion}, pattern, ReadVersions(d, pattern, failure), failure);
-        // The pattern's first record since schema 8 makes its row.
+        // The pattern's first record makes its row.
         {
             auto first = Prepare(d, "INSERT OR IGNORE INTO PatternVersions (Pattern, CurrentVersion) VALUES (?, ?)",
                                  failure);
@@ -989,20 +834,14 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
 }
 namespace
 {
-    // The patterns that have something to keep, with their current version: a row in PatternVersions, or (none) only
-    // plays from before schema 8.
-    std::map<std::string, std::optional<std::string>> KeptPatterns(sqlite3 *db, Failure &failure)
+    // The patterns with records, each with its current version.
+    std::map<std::string, std::string> KeptPatterns(sqlite3 *db, Failure &failure)
     {
-        std::map<std::string, std::optional<std::string>> patterns;
-        auto s = Prepare(db, "SELECT Pattern, CurrentVersion FROM PatternVersions UNION ALL SELECT DISTINCT Pattern, "
-                             "NULL FROM Plays WHERE ChartVersion IS NULL", failure);
+        std::map<std::string, std::string> patterns;
+        auto s = Prepare(db, "SELECT Pattern, CurrentVersion FROM PatternVersions", failure);
         int status{};
         while (!failure.Failed() && (status = sqlite3_step(s.get())) == SQLITE_ROW)
-        {
-            // A row comes first and names the current version.
-            const bool listed = sqlite3_column_type(s.get(), 1) != SQLITE_NULL;
-            patterns.try_emplace(ReadText(s.get(), 0), listed ? std::optional{ReadText(s.get(), 1)} : std::nullopt);
-        }
+            patterns.try_emplace(ReadText(s.get(), 0), ReadText(s.get(), 1));
         if (!failure.Failed())
             failure.Check(db, status);
         return patterns;
@@ -1049,7 +888,6 @@ std::variant<std::size_t, std::string> PlayRecordStore::CountDeletedBy(const Cha
     const auto key = PathKey(sighting.pattern, failure);
     const auto known = ReadVersions(d, key, failure);
     std::size_t count{};
-    // Without a row nothing is deleted: plays from before schema 8 only get a version.
     if (known && known->current != sighting.version)
     {
         const bool currentHasRecords = HasRecords(d, key, known->current, failure);

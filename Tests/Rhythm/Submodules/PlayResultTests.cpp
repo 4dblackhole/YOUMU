@@ -1,3 +1,4 @@
+#include "Gauge/BasicHpGauge.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/Results/TaikoResultCollector.h"
 #include "TestSupport.h"
@@ -140,7 +141,7 @@ namespace tests
     void TestBigNoteCountsOnce()
     {
         constexpr int BigDon = 3, Purple = 5;
-        constexpr std::size_t Max = 0, Perfect = 1, Good = 3, Bad = 4, Miss = 5;
+        constexpr std::size_t Max = 0, Great = 2, Good = 3, Bad = 4, Miss = 5;
         const auto load = [](int keyType)
         {
             PatternDocument pattern;
@@ -170,7 +171,7 @@ namespace tests
         Require(statistics.judgements[Max] == 1 && counted(statistics) == 1 && statistics.combo == 1,
                 "Two MAX hits count one MAX.");
         statistics = play(BigDon, {{'C', 0}, {'M', 10'000}})->Statistics();
-        Require(statistics.judgements[Perfect] == 1 && counted(statistics) == 1 && statistics.timingErrorCount == 2,
+        Require(statistics.judgements[Great] == 1 && counted(statistics) == 1 && statistics.timingErrorCount == 2,
                 "A MAX and a GREAT count the one grade of their average score; both hits stay timing samples.");
         statistics = play(BigDon, {{'C', -30'000}, {'M', 30'000}})->Statistics();
         Require(statistics.judgements[Good] == 1 && counted(statistics) == 1 &&
@@ -202,7 +203,7 @@ namespace tests
                 "A big note missed on one side scores zero, not half (user decision).");
 
         statistics = play(Purple, {{'C', 0}, {'D', 10'000}})->Statistics();
-        Require(statistics.judgements[Perfect] == 1 && counted(statistics) == 1,
+        Require(statistics.judgements[Great] == 1 && counted(statistics) == 1,
                 "A purple note counts one grade for its two hits, like a big note.");
         statistics = play(Purple, {{'C', 0}, {'C', 5'000}})->Statistics();
         Require(statistics.poorCount == 1 && counted(statistics) == 1,
@@ -235,6 +236,134 @@ namespace tests
         statistics = retire({{'D', -80'000}, {'C', -65'000}});
         Require(statistics.poorCount == 1 && counted(statistics) == 1,
                 "A big note retired after a POOR and then an early BAD counts only the POOR.");
+    }
+
+    // GAME-02: PERFECT scores as much as MAX, so only the counts tell them apart. A big or purple note counts MAX only
+    // when both hits are MAX, PERFECT when both score 100%, and otherwise the grade their average score reaches.
+    void TestPerfectScoresFull()
+    {
+        constexpr std::size_t Max = 0, Perfect = 1, Great = 2, Good = 3, Notes = 4;
+        constexpr std::int64_t NoteStep = 1'000'000;
+        constexpr double HpUnit = 120.0 / Notes;
+        constexpr std::uint32_t Full = AccuracyScore::MaximumUnits;
+        struct Play
+        {
+            std::unique_ptr<PlaySession> session;
+            std::unique_ptr<BasicHpGauge> gauge;
+            char secondKey{};
+        };
+        const auto load = [](const TaikoNoteType type) {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120.0;
+            pattern.judgementLevel = 50;
+            pattern.hpLevel = 1;
+            for (std::size_t i = 0; i < Notes; ++i)
+                pattern.notes.push_back({.position = {static_cast<int>(i / 2), Rational{static_cast<int>(i % 2), 2}},
+                                         .keyType = static_cast<int>(type), .sourceOrder = i});
+            auto loaded = TaikoMode{}.CreateSession(pattern);
+            Require(loaded.Succeeded(), "The PERFECT fixture must load.");
+            Play play{std::move(loaded.session), nullptr, type == TaikoNoteType::Purple ? 'D' : 'M'};
+            std::vector<HpNoteDefinition> notes;
+            for (const auto &lane : play.session->Gear().Lanes())
+                for (const auto &note : lane.Notes())
+                    notes.push_back({note.Id(), note.Accuracy().target, note.Profile().HalfWindow(JudgementGrade::Great),
+                                     note.Profile().HalfWindow(JudgementGrade::Good)});
+            play.gauge = std::make_unique<BasicHpGauge>(play.session->HealthLevel(), notes);
+            const std::array<std::reference_wrapper<IHpGauge>, 1> gauges{*play.gauge};
+            play.session->SetHpGauges(gauges);
+            return play;
+        };
+        const auto hit = [](Play &play, const std::size_t note, const std::span<const std::int64_t> errors) {
+            const auto at = static_cast<std::int64_t>(note) * NoteStep;
+            for (std::size_t i = 0; i < errors.size(); ++i)
+            {
+                const char key = i == 0 ? 'C' : play.secondKey;
+                static_cast<void>(play.session->ProcessInput(key, InputEdge::Pressed, RhythmTime{at + errors[i]}));
+                static_cast<void>(play.session->ProcessInput(key, InputEdge::Released, RhythmTime{at + errors[i]}));
+            }
+        };
+        const auto counted = [](const PlayStatistics &statistics) {
+            std::size_t total = statistics.poorCount;
+            for (const auto count : statistics.judgements)
+                total += count;
+            return total;
+        };
+
+        // The score falls from 100% at PERFECT's end (9.5 ms) to 90% at GREAT's (23.5 ms) and 0 at GOOD's (54.5 ms).
+        constexpr std::uint32_t GreatStart = 99'999'285, GreatEnd = 90'000'000, GoodStart = 89'997'096;
+        struct Case
+        {
+            std::vector<std::int64_t> errors;
+            std::size_t grade{};
+            std::uint32_t units{};
+        };
+        const std::vector<Case> single{{{4'500}, Max, Full},          {{-4'500}, Max, Full},
+                                       {{4'501}, Perfect, Full},      {{-4'501}, Perfect, Full},
+                                       {{9'500}, Perfect, Full},      {{9'501}, Great, GreatStart},
+                                       {{23'500}, Great, GreatEnd},   {{23'501}, Good, GoodStart}};
+        const std::vector<Case> two{{{0, 0}, Max, Full},
+                                    {{-4'500, 4'500}, Max, Full},
+                                    {{0, 4'501}, Perfect, Full}, // MAX + PERFECT
+                                    {{-4'501, 0}, Perfect, Full}, // PERFECT + MAX
+                                    {{4'501, 9'500}, Perfect, Full}, // PERFECT + PERFECT
+                                    {{-9'500, 9'500}, Perfect, Full},
+                                    {{0, 9'501}, Great, (Full + GreatStart) / 2}, // MAX + GREAT
+                                    {{9'500, 9'501}, Great, (Full + GreatStart) / 2}, // PERFECT + GREAT
+                                    {{9'500, 23'500}, Great, (Full + GreatEnd) / 2},
+                                    {{23'500, 23'500}, Great, GreatEnd},
+                                    {{0, 23'501}, Great, (Full + GoodStart) / 2}, // MAX + GOOD, still 90% or more
+                                    {{23'500, 23'501}, Good, (GreatEnd + GoodStart) / 2}};
+        const auto check = [&](const TaikoNoteType type, const std::vector<Case> &cases) {
+            for (const auto &item : cases)
+            {
+                auto play = load(type);
+                hit(play, 0, item.errors);
+                static_cast<void>(play.session->Update(RhythmTime{200'000}));
+                const auto statistics = play.session->Statistics();
+                const auto name = std::format("type {} hit at {}..{} us: ", static_cast<int>(type), item.errors.front(),
+                                              item.errors.back());
+                Require(statistics.judgements[item.grade] == 1 && counted(statistics) == 1,
+                        name + "one count of its grade.");
+                const auto units = play.session->Accuracy().value().Units();
+                Require(units == item.units, std::format("{}accuracy {} instead of {}.", name, units, item.units));
+                Require(play.session->Score() == item.units / Notes, name + "the score is a quarter of its accuracy.");
+                Require(statistics.combo == 1 && statistics.timingErrorCount == item.errors.size(),
+                        name + "one combo, and every hit is a timing sample.");
+                const bool fullRecovery = std::ranges::all_of(item.errors, [](const auto e) { return std::abs(e) <= 23'500; });
+                const double hp = play.gauge->State().percent;
+                Require(fullRecovery ? std::abs(hp - HpUnit) < 1e-9 : hp < HpUnit,
+                        name + "HP goes by the grade, not by the accuracy: MAX, PERFECT and GREAT recover the same.");
+            }
+        };
+        check(TaikoNoteType::Don, single);
+        check(TaikoNoteType::BigDon, two);
+        check(TaikoNoteType::Purple, two);
+
+        // A whole play: all PERFECT is exactly 100% (rank Y) and a full score without one MAX; one GREAT is less.
+        for (const auto type : {TaikoNoteType::Don, TaikoNoteType::BigDon, TaikoNoteType::Purple})
+            for (const bool great : {false, true})
+            {
+                auto play = load(type);
+                const std::size_t hits = type == TaikoNoteType::Don ? 1 : 2;
+                const std::vector<std::int64_t> perfect(hits, 9'000), late(hits, 9'501);
+                for (std::size_t note = 0; note < Notes; ++note)
+                    hit(play, note, great && note == 2 ? late : perfect);
+                const RhythmTime end{static_cast<std::int64_t>(Notes) * NoteStep};
+                static_cast<void>(play.session->Update(end));
+                const auto result = play.session->TakeResult(PlayEndReason::Completed, end);
+                const auto &summary = result->Summary();
+                const auto &taiko = dynamic_cast<const TaikoPlayResult &>(*result);
+                const std::size_t greats = great ? 1 : 0;
+                Require(taiko.judgements[Max] == 0 && taiko.judgements[Perfect] == Notes - greats &&
+                            taiko.judgements[Great] == greats,
+                        "Every PERFECT stays a PERFECT in the counts.");
+                Require(summary.accuracy.Units() == (great ? (Full * std::uint64_t{3} + GreatStart) / Notes : Full) &&
+                            summary.score == summary.accuracy.Units(),
+                        "All PERFECT is a full accuracy and score; a GREAT is not.");
+                Require(summary.maximumCombo == Notes && play.gauge->State().percent == 100.0,
+                        "The combo and HP are those of a clean play.");
+            }
     }
 
     void TestAccuracySixDecimalPrecision()
@@ -295,8 +424,8 @@ namespace tests
                 "A long tail is not another logical note; interrupted accuracy uses the whole chart.");
         Require(taiko->summary.accuracy.Units() == expectedSum / 4,
                 "A long tail is not another logical note; interrupted accuracy uses the whole chart.");
-        Require(taiko->judgements[0] == 0 && taiko->judgements[1] == 1 && taiko->judgements[2] == 0,
-                "The big note's MAX and GREAT count one PERFECT, their average.");
+        Require(taiko->judgements[0] == 0 && taiko->judgements[1] == 0 && taiko->judgements[2] == 1,
+                "The big note's MAX and GREAT count one GREAT, their average.");
         Require(taiko->judgements[5] == 0, "Releases and blanks are never POOR or MISS.");
         Require(taiko->judgements[static_cast<std::size_t>(JudgementGrade::Bad)] == 0,
                 "The GREAT that answers the first note's POOR adds no count: that note is its one POOR.");
@@ -417,10 +546,19 @@ namespace tests
                 "A third of the hits shows GOOD.");
         Require(grade(NoteAccuracyKind::HitCount, 3, 0, 5, 0) == JudgementGrade::Max,
                 "Extra hits never exceed MAX.");
-        Require(grade(NoteAccuracyKind::Ticks, 0, 100, 0, 99) == JudgementGrade::Perfect &&
-                    grade(NoteAccuracyKind::Ticks, 0, 100, 0, 90) == JudgementGrade::Great &&
-                    grade(NoteAccuracyKind::Ticks, 0, 100, 0, 89) == JudgementGrade::Good,
-                "Tick ratios use the timing grades' score boundaries: 99% PERFECT, 90% GREAT.");
+        for (const auto kind : {NoteAccuracyKind::Ticks, NoteAccuracyKind::HitCount})
+        {
+            const auto shown = [&](const std::size_t accepted) {
+                const bool ticks = kind == NoteAccuracyKind::Ticks;
+                return ticks ? grade(kind, 0, 1000, 0, accepted) : grade(kind, 1000, 0, accepted, 0);
+            };
+            Require(shown(1000) == JudgementGrade::Max && shown(999) == JudgementGrade::Perfect &&
+                        shown(990) == JudgementGrade::Perfect,
+                    "A processed share has its own boundaries, not the timing scores: 100% MAX, 99% PERFECT.");
+            Require(shown(989) == JudgementGrade::Great && shown(900) == JudgementGrade::Great &&
+                        shown(899) == JudgementGrade::Good,
+                    "A processed share has its own boundaries: 90% GREAT, anything below GOOD.");
+        }
         Require(grade(NoteAccuracyKind::Hold, 1, 10, 1, 10, {1.0}) == JudgementGrade::Max &&
                     grade(NoteAccuracyKind::Hold, 1, 10, 1, 1, {1.0}) == JudgementGrade::Good,
                 "A Buzz averages its head score and body ticks before choosing the grade.");

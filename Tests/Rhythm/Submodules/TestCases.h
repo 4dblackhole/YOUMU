@@ -50,6 +50,7 @@ namespace tests
     void TestLivePlayStatistics();
     void TestComboEventOrder();
     void TestBigNoteCountsOnce();
+    void TestPerfectScoresFull();
     void TestLongResultCompletionAndReset();
     void TestPartialLongNotesCountAsOk();
     void TestLongNoteCompletionGrade();
@@ -88,8 +89,6 @@ namespace tests
     void TestReplayChangedBytes();
     void TestReplayLongChart();
     void TestRecordReplayCheck();
-    void TestReplaySchemaMigration();
-    void TestChartVersionMigration();
     void TestChartVersionTransitions();
     void TestChartVersionSources();
     void TestChartVersionStress();
