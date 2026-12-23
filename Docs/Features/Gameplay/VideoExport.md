@@ -1,7 +1,7 @@
 # MP4 내보내기
 
 결과 화면의 `Export MP4`는 그 플레이의 리플레이를, Play options의 `Export Auto MP4`는 고른 채보의 오토플레이를 MP4로 만든다. 화면을 녹화하지 않고, 1/60초마다 그 시각의 화면을 새로 그리고
-소리를 따로 섞는다. 결정: [DATA-01.16](../../Design/Decisions.md#data-01-결과와-기록).
+소리를 따로 섞는다. 결정: [DATA-01.17](../../Design/Decisions.md#data-01-결과와-기록).
 
 ## 쓰는 법
 

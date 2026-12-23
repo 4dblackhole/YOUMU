@@ -6,6 +6,7 @@
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
+#include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "ScopedTestFolder.h"
 #include "Catalog/ChartHash.h"
@@ -1264,6 +1265,89 @@ namespace
         }
         Check(visuals.CanvasCount() == 0 && visuals.LiveLeases() == 0,
               "A stack destroyed while it shows a toast releases its Canvas and its icons.");
+    }
+
+    // A toast's icon stays the skin's picture through the toast's whole life: every Update recolours the plate, the band
+    // and the icon together (the fade in and out) and leaves the icon's image as it was made.
+    void TestCornerToastIcons()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        SkinSetSelection skin{assets};
+        FolderRecorder folders;
+        FixedWindowSize window{{1280, 720}};
+        const InputState away = PointerAt(std::nullopt);
+        const auto styleOf = [](const ToastStack &toasts, const std::string_view name) -> const VisualStyle & {
+            const auto *const toast = toasts.ToastNode(0);
+            const auto *const node = toast != nullptr ? FindNamedNode(*toast, name) : nullptr;
+            const auto *const sprite = node != nullptr ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+            if (sprite == nullptr)
+                throw std::runtime_error("The toast must have its " + std::string(name) + " sprite.");
+            return sprite->Style();
+        };
+        const auto sameColour = [](const VisualStyle &style) {
+            const auto same = [&style](const Color &other) {
+                const auto &normal = style.normal;
+                const bool hue = normal.red == other.red && normal.green == other.green;
+                return hue && normal.blue == other.blue && normal.alpha == other.alpha;
+            };
+            return same(style.hovered) && same(style.pressed) && same(style.disabled);
+        };
+
+        struct Case
+        {
+            ToastTone tone;
+            const char *key;
+        };
+        for (const Case &item : {Case{ToastTone::Success, "Icons.check"}, Case{ToastTone::Warning, "Icons.alert"},
+                                 Case{ToastTone::Error, "Icons.alert"}})
+        {
+            // The same file leased again is the same image.
+            const ImageLease expected = LeaseSkinImage(visuals, skin, skin.Image("Common", item.key));
+            Check(static_cast<bool>(expected), "The skin has the toast's icon.");
+            ToastStack toasts{fonts, skin, folders};
+            toasts.Initialize(visuals, window);
+            toasts.Show({item.tone, L"Screenshot saved", L"file.png", std::nullopt});
+            const auto checkFrame = [&] {
+                const VisualStyle &icon = styleOf(toasts, "Icon"), &band = styleOf(toasts, "Band");
+                const VisualStyle &plate = styleOf(toasts, "Plate");
+                const auto image = expected.Get().value;
+                Check(icon.normalImage.value == image && icon.hoveredImage.value == image,
+                      "The toast's icon keeps the skin's image.");
+                Check(icon.pressedImage.value == image && icon.disabledImage.value == image,
+                      "The toast's icon keeps the skin's image in every state.");
+                Check(!band.normalImage && !plate.normalImage, "The plate and the band are plain colours.");
+                Check(sameColour(icon) && sameColour(band) && sameColour(plate), "A toast part has one colour.");
+                Check(icon.normal.alpha == band.normal.alpha, "The icon fades with the band.");
+                return icon.normal.alpha;
+            };
+            // Drawn frame by frame: in, held, out.
+            constexpr double Frame = 1.0 / 60;
+            const auto play = [&](const double seconds, const bool rising) {
+                float alpha = checkFrame();
+                for (double time = 0; time < seconds; time += Frame)
+                {
+                    toasts.Update(away, Frame, false);
+                    if (toasts.Count() == 0)
+                        return 0.0F;
+                    const float next = checkFrame();
+                    Check(rising ? next >= alpha : next <= alpha, "The toast fades one way at a time.");
+                    alpha = next;
+                }
+                return alpha;
+            };
+            Check(checkFrame() < 0.01F, "A new toast starts clear.");
+            const float half = play(ToastTiming::Enter / 4, true);
+            Check(half > 0 && half < 1, "The icon fades in.");
+            Check(play(ToastTiming::Enter, true) == 1.0F, "An entered toast is opaque.");
+            Check(play(ToastTiming::Hold / 2, true) == 1.0F, "A held toast stays opaque.");
+            Check(play(ToastTiming::Hold / 2 + ToastTiming::Exit + 0.1, false) == 0.0F && toasts.Count() == 0,
+                  "The icon fades out with the toast.");
+        }
+        Check(visuals.LiveLeases() == 0, "The toasts release their icons.");
     }
 
     void TestSongPanelTransparency(SongSelectPurpose purpose)
@@ -4789,6 +4873,7 @@ int main()
         TestSongListCommonParts(SongSelectPurpose::Editor);
         TestPerformanceBand();
         TestCornerToasts();
+        TestCornerToastIcons();
         TestVolumeWheelWritesNothing();
         TestSortListThroughScreen();
         TestScanRecordVersions();
