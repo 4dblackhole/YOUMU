@@ -29,8 +29,11 @@
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/ToastStack.h"
+#include "Presentation/UiAlert.h"
+#include "Presentation/UiColors.h"
 #include "Presentation/VolumeOverlay.h"
 #include "Presentation/UiFonts.h"
 #include "../SongSelectionEdits.h"
@@ -1348,6 +1351,60 @@ namespace
                   "The icon fades out with the toast.");
         }
         Check(visuals.LiveLeases() == 0, "The toasts release their icons.");
+    }
+
+    // The alert, the volume meters and the F7 band recolour their parts with one function: it changes the colour of
+    // every state and leaves the image, so an alert shown again with another severity keeps the skin's icon.
+    void TestAlertIcons()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        SkinSetSelection skin{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        struct Case
+        {
+            AlertKind kind;
+            const char *key;
+            Color colour;
+        };
+        {
+            Visual2DCanvas canvas;
+            const auto alertOwner = std::make_unique<UiAlert>(canvas, skin, *themeOwner, &visuals);
+            const auto checkIcon = [&canvas](const ImageHandle image, const Color colour) {
+                const auto *const node = FindNamedNode(canvas.Root(), "Alert.Icon");
+                const auto *const sprite = node != nullptr ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+                if (sprite == nullptr)
+                    throw std::runtime_error("The alert must have its icon sprite.");
+                const VisualStyle &style = sprite->Style();
+                for (const ImageHandle shown : {style.normalImage, style.hoveredImage, style.pressedImage,
+                                                style.disabledImage})
+                    Check(shown.value == image.value, "The alert's icon is the skin's in every state.");
+                for (const Color shown : {style.normal, style.hovered, style.pressed, style.disabled})
+                    Check(shown.red == colour.red && shown.green == colour.green && shown.blue == colour.blue,
+                          "The alert's icon has its severity's colour in every state.");
+            };
+            for (const Case &item : {Case{AlertKind::Warning, "Icons.alert", ui_colors::theme::SunOnPlate},
+                                     Case{AlertKind::Info, "Icons.info", ui_colors::theme::Brand},
+                                     Case{AlertKind::Error, "Icons.alert", ui_colors::theme::Danger}})
+            {
+                alertOwner->Show({item.kind, L"Title", L"Message", L"", {{L"OK", true}}});
+                const ImageLease expected = LeaseSkinImage(visuals, skin, skin.Image("Common", item.key));
+                Check(static_cast<bool>(expected), "The skin has the alert's icon.");
+                checkIcon(expected.Get(), item.colour);
+                // Recoloured while it shows, as a toast's icon is in every frame of its fade.
+                auto &icon = CreateSprite(canvas.Root(), {}, {}, "Recoloured");
+                ui_node::Require<SpriteVisualComponent>(icon).SetImage(expected.Get());
+                ui_node::PaintSprite(icon, item.colour);
+                const VisualStyle &style = ui_node::Require<SpriteVisualComponent>(icon).Style();
+                Check(style.normalImage.value == expected.Get().value && style.normal.red == item.colour.red,
+                      "Recolouring a sprite keeps its image.");
+                static_cast<void>(canvas.Root().RemoveChild(icon.Id()));
+            }
+        }
+        Check(visuals.LiveLeases() == 0, "The alert releases its icon.");
     }
 
     void TestSongPanelTransparency(SongSelectPurpose purpose)
@@ -4874,6 +4931,7 @@ int main()
         TestPerformanceBand();
         TestCornerToasts();
         TestCornerToastIcons();
+        TestAlertIcons();
         TestVolumeWheelWritesNothing();
         TestSortListThroughScreen();
         TestScanRecordVersions();
