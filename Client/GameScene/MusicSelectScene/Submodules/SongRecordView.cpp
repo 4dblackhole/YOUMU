@@ -149,7 +149,7 @@ void SongRecordView::InitializeContent(Visual2DNode& board)
 void SongRecordView::RefreshQueryButton()
 {
     if (!queryButton_ || !queryIcon_) return;
-    const bool active = !query_.empty();
+    const bool active = filter_.Limits();
     if (active) ApplySpriteStyle(*queryButton_, theme::Brand, theme::BrandDeep);
     else ApplySpriteStyle(*queryButton_, theme::Surface, PureWhite);
     RequireComponent<SpriteVisualComponent>(*queryIcon_).SetTint(active ? PureWhite : theme::BrandText);
@@ -195,9 +195,8 @@ void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputSt
     filterPanel_.ProcessInput(input, keys);
     if (auto applied = filterPanel_.TakeApplied())
     {
-        auto query = applied->Query(modeOptions_);
         filter_ = std::move(*applied);
-        query_ = std::move(query);
+        conditionStale_ = true;
         offset_ = 0;
         KeepPage();
         ++revision_;
@@ -242,7 +241,18 @@ void SongRecordView::ShowPager(const bool visible)
     RequireComponent<TextVisualComponent>(*pageLabel_).SetText(std::to_wstring(offset_ / PageSize + 1));
 }
 
-void SongRecordView::Update(const SongCatalogPattern* selected)
+void SongRecordView::RefreshCondition(const SongCatalogPattern &selected, const PlayOptions &options)
+{
+    auto condition = filter_.Condition(options, selected.pattern.baseBpm, modeOptions_);
+    if (condition == query_)
+        return;
+    query_ = std::move(condition);
+    offset_ = 0;
+    KeepPage();
+    ++revision_;
+}
+
+void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOptions &options)
 {
     if (!rows_)
         return;
@@ -260,7 +270,10 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         offset_ = 0;
         KeepPage();
         ++revision_;
+        conditionStale_ = true;
     }
+    if (selected != nullptr && std::exchange(conditionStale_, false))
+        RefreshCondition(*selected, options);
     if (awaited_ && awaited_->Finished())
     {
         target_ = awaited_->RecordId();
@@ -512,7 +525,7 @@ void SongRecordView::UseModeOptions(const std::string &mode)
         if (FindModeOption(modeOptions_, key) != nullptr)
             kept.modeOptions.Set(key, value);
     filter_ = std::move(kept);
-    query_ = filter_.Query(modeOptions_);
+    conditionStale_ = true;
     RefreshQueryButton();
 }
 

@@ -39,7 +39,12 @@ public:
     void SetBounds(PhantomCore::Rect bounds);
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
-    void Update(const SongCatalogPattern* selected);
+    // selected: the selected chart, or null. options: the play options chosen now, read only when the list's condition
+    // is made (the filter's Current options).
+    void Update(const SongCatalogPattern* selected, const PlayOptions& options);
+    // The play options changed: the next Update makes the condition again, and reads the list from its first page when
+    // that is another one.
+    void PlayOptionsChanged() noexcept { conditionStale_ = true; }
     void Invalidate() noexcept { ++revision_; }
     // Once `save` has stored its record, shows the page that has it, one time; null asks for nothing. The page stays
     // when the save fails, when the filter or the selected chart leaves the record out, and when the player turned the
@@ -84,6 +89,8 @@ public:
 
 private:
     void Layout();
+    // Makes query_ from the filter, the chosen options and the selected chart; another one starts the list again.
+    void RefreshCondition(const SongCatalogPattern &selected, const PlayOptions &options);
     // A filter that limits the records shows the query button inverted: cobalt fill, white icon.
     void RefreshQueryButton();
     // One worker run: a pending delete first, then the page read again.
@@ -136,6 +143,8 @@ private:
     // The selected chart's base BPM, which turns a record's Overall Speed multiplier into the BPM it played at.
     std::optional<double> baseBpm_;
     std::string mode_, query_;
+    // query_ no longer matches the filter, the chosen options or the selected chart (RefreshCondition).
+    bool conditionStale_{true};
     // The selected mode's options and, in the same order, their icons (UseModeOptions).
     std::vector<ModeOptionDefinition> modeOptions_;
     std::vector<PhantomCore::ImageHandle> modeOptionIcons_;

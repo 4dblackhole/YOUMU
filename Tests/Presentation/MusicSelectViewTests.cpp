@@ -4836,6 +4836,57 @@ namespace
             Frame();
             Press("RecordFilter.Apply");
         }
+        void OpenFilter()
+        {
+            Press("RecordQuery");
+            Canvas().Update(0.0); // The tab groups lay out at their placed size.
+        }
+        // Turns a switch of Play options over and closes the panel with Done.
+        void TurnPlayOption(const char *tab, const char *name)
+        {
+            Press("PlayOptions");
+            Canvas().Update(0.0);
+            Press(tab);
+            Canvas().Update(0.0);
+            Press(name);
+            Press("PlayOptions.Apply");
+        }
+        [[nodiscard]] bool CurrentOptionsOn()
+        {
+            return ui_kit::SwitchOf(Need(Find(Canvas().Root(), "RecordFilter.CurrentOptions"), "The switch exists.")).IsOn();
+        }
+        [[nodiscard]] std::optional<std::size_t> RandomTab()
+        {
+            return ui_kit::TabsOf(Need(Find(Canvas().Root(), "RecordFilter.Choice.1.Tabs"), "The tabs exist.")).Chosen();
+        }
+        void PressRandomTab(const std::size_t tab)
+        {
+            Click(Canvas(), Need(FindTab(Canvas(), "RecordFilter.Choice.1.Tabs", tab), "The tab exists."));
+            Frame();
+        }
+        [[nodiscard]] bool FilterFieldUsable() { return Need(Find(Canvas().Root(), "RecordFilter.Field.0"), "The field exists.").IsEnabled(); }
+        // The query button is inverted while the filter limits the records.
+        [[nodiscard]] bool FilterShownActive()
+        {
+            const auto &button = Need(Find(Canvas().Root(), "RecordQuery"), "The query button exists.");
+            return button.GetComponent<SpriteVisualComponent>()->Style().normal.blue < .7F;
+        }
+        // Waits until the list shows no record and says so.
+        void AwaitEmpty()
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            const auto empty = [&] {
+                const auto &notice = Need(Find(Canvas().Root(), "NoRecord"), "The notice exists.");
+                return Scores().empty() && notice.GetComponent<TextVisualComponent>()->Text() == texts_.Get("MusicSelect.noRecord");
+            };
+            Frame();
+            while (!empty())
+            {
+                Check(std::chrono::steady_clock::now() < deadline, "The list did not become empty.");
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+        }
         void Choose(const std::size_t pattern)
         {
             selection_.SelectPattern(pattern);
@@ -4881,6 +4932,86 @@ namespace
         RecordWriter writer_;
         std::optional<MusicSelectView> view_; // Last: it borrows the rest.
     };
+    // The record filter's Current options switch: on, only the records played with the scoring options chosen in Play
+    // options show, and the rows wait with their values.
+    void TestCurrentOptionsFilter()
+    {
+        const auto pagesOwner = std::make_unique<RecordPages>(); // On the heap: tests keep their stack small.
+        auto &pages = *pagesOwner;
+        const char *const Switch = "RecordFilter.CurrentOptions";
+        pages.FilterRandom();
+        pages.AwaitPage(L"1", 90'018'000);
+        pages.OpenFilter();
+        Check(!pages.CurrentOptionsOn() && pages.FilterFieldUsable(), "The switch starts off and the rows are usable.");
+        pages.Press(Switch);
+        Check(pages.CurrentOptionsOn() && !pages.FilterFieldUsable(), "On, the rows are not usable.");
+        pages.PressRandomTab(2);
+        Check(pages.RandomTab() == std::size_t{1}, "On, a row takes no press and keeps its value.");
+        pages.Press("RecordFilter.Cancel");
+        pages.AwaitPage(L"1", 90'018'000);
+        pages.OpenFilter();
+        Check(!pages.CurrentOptionsOn(), "Cancel drops the switch.");
+        pages.Press(Switch);
+        pages.Press("RecordFilter.Apply");
+        // The default options: the ten plays without Random, whatever the Random row says.
+        pages.AwaitPage(L"1", 90'019'000);
+        Check(pages.Scores().back() == ScoreText(90'009'000) && pages.FilterShownActive(),
+              "On, only the records of the chosen options show, and the query button is inverted.");
+        pages.Press("RecordNext");
+        pages.AwaitPage(L"2", 90'007'000);
+        Check(pages.Scores().size() == 4, "The ten plays fill a page and four rows.");
+
+        // An option that is not compared keeps the page; a compared one starts the list again.
+        pages.TurnPlayOption("PlayOptions.Tab.General", "PlayOptions.metronome");
+        pages.AwaitPage(L"2", 90'007'000);
+        Check(pages.Scores().size() == 4, "The metronome changes nothing in the list.");
+        pages.TurnPlayOption("PlayOptions.Tab.Mode", "PlayOptions.mirror");
+        pages.AwaitEmpty();
+        pages.TurnPlayOption("PlayOptions.Tab.Mode", "PlayOptions.mirror");
+        pages.AwaitPage(L"1", 90'019'000);
+
+        // Another chart and back, still on.
+        pages.Choose(1);
+        pages.AwaitEmpty();
+        pages.Choose(0);
+        pages.AwaitPage(L"1", 90'019'000);
+
+        // Back from a play: its place among the records of the same options; one of other options keeps the page.
+        pages.Play(pages.Record(1));
+        pages.AwaitPage(L"2", 1);
+        pages.Play(pages.Record(90'050'000, true));
+        pages.AwaitSave();
+        pages.AwaitPage(L"2", 1);
+
+        // Off again, the rows limit as before.
+        pages.OpenFilter();
+        Check(pages.CurrentOptionsOn() && pages.RandomTab() == std::size_t{1}, "Reopened, the switch and the rows are as applied.");
+        pages.Press(Switch);
+        Check(pages.FilterFieldUsable(), "Off, the rows are usable again.");
+        pages.Press("RecordFilter.Apply");
+        pages.AwaitPage(L"1", 90'050'000);
+        Check(pages.Scores()[1] == ScoreText(90'018'000), "The Random row limits the list again.");
+
+        // Reset turns the switch off with everything else.
+        pages.OpenFilter();
+        pages.Press(Switch);
+        pages.Press("RecordFilter.Reset");
+        Check(!pages.CurrentOptionsOn() && pages.FilterFieldUsable() && pages.RandomTab() == std::size_t{0}, "Reset turns it off.");
+        pages.Press("RecordFilter.Apply");
+        pages.AwaitPage(L"1", 90'019'000);
+        Check(!pages.FilterShownActive(), "Without a limit the query button is plain.");
+        // Turned over and over and applied, the list follows and the rows keep their values.
+        pages.FilterRandom();
+        for (int round = 0; round < 20; ++round)
+        {
+            pages.OpenFilter();
+            pages.Press(Switch);
+            pages.Press("RecordFilter.Apply");
+            pages.AwaitPage(L"1", round % 2 == 0 ? 90'019'000 : 90'018'000);
+        }
+        pages.OpenFilter();
+        Check(!pages.CurrentOptionsOn() && pages.RandomTab() == std::size_t{1}, "After twenty turns the rows are as they were.");
+    }
     // Another writer in the middle of its transaction: saves wait for it (up to the store's busy timeout), reads do
     // not.
     class HeldDatabase final
@@ -5142,6 +5273,7 @@ int main()
         TestRecordLaunch();
         TestRecordDeletion();
         TestSavedRecordPage();
+        TestCurrentOptionsFilter();
         TestLateSavedRecordPage();
         TestAlertHoldsKeys();
         TestNotationOption();

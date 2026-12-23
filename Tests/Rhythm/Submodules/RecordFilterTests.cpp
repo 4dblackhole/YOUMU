@@ -1,9 +1,11 @@
 #include "Records/RecordFilter.h"
 #include "Records/PlayRecordStore.h"
+#include "Taiko/TaikoMode.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
 #include "../../RecordStoreResults.h"
 #include <algorithm>
+#include <array>
 #include <limits>
 
 namespace tests
@@ -124,5 +126,184 @@ namespace tests
         const auto missing = directory.Path() / "missing.sqlite3";
         Require(!record_results::Deleted(PlayRecordStore(missing).Delete(1)) && !std::filesystem::exists(missing),
                 "Deleting from a missing database creates nothing.");
+    }
+
+    namespace
+    {
+        // The record a real play of `options` on a chart of `baseBpm` leaves.
+        PlayRecord PlayedRecord(const std::filesystem::path &path, const PlayOptions &options, const double baseBpm)
+        {
+            PatternDocument pattern;
+            pattern.sourcePath = path;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = baseBpm;
+            PlaySessionOptions session;
+            session.play = options;
+            auto loaded = TaikoMode(session).CreateSession(pattern);
+            Require(loaded.Succeeded(), "The fixture chart loads with its options.");
+            loaded.session->SetChartVersion(record_results::TestChartVersion);
+            return PlayRecord::From(*loaded.session->TakeResult(PlayEndReason::Completed, RhythmTime{}));
+        }
+        // A chart's records and which of them the Current options filter shows.
+        struct CurrentOptionsList
+        {
+            explicit CurrentOptionsList(const std::string_view name) : folder(name)
+            {
+                std::ofstream(pattern) << "fixture";
+            }
+            std::int64_t Play(const PlayOptions &options, const double baseBpm) const
+            {
+                return record_results::Saved(store, PlayedRecord(pattern, options, baseBpm));
+            }
+            [[nodiscard]] std::vector<std::int64_t> Shown(const PlayOptions &options, const double baseBpm) const
+            {
+                RecordFilter filter;
+                filter.currentOptions = true;
+                std::vector<std::int64_t> ids;
+                for (const auto &record : record_results::Records(store.Query(
+                         pattern, "Taiko", filter.Condition(options, baseBpm, definitions), 0, 100)))
+                    ids.push_back(record.id);
+                return ids;
+            }
+
+            TemporaryDirectory folder;
+            std::filesystem::path pattern = folder.Path() / "fixture.ymp";
+            PlayRecordStore store{folder.Path() / "plays.sqlite3"};
+            std::vector<ModeOptionDefinition> definitions = TaikoOptionDefinitions();
+        };
+        struct OptionChange
+        {
+            const char *name;
+            void (*apply)(PlayOptions &);
+        };
+        using Ids = std::vector<std::int64_t>;
+    } // namespace
+
+    // Current options (DATA-01.18): only the records played with the scoring options chosen now.
+    void TestCurrentOptionsCompared()
+    {
+        constexpr double BaseBpm = 130;
+        PlayOptions chosen;
+        chosen.accelerate = 1.25;
+        chosen.judgeLevel = JudgeLevel{62.35};
+        chosen.mirror = true;
+        chosen.random = {true, 18446744073709551615ULL, .07};
+        SetTaikoMaxStrokes(chosen, 3);
+        // One of these different, and the record does not show; the other way round too.
+        const std::array compared{
+            OptionChange{"Accelerate", [](PlayOptions &o) { o.accelerate = 1.26; }},
+            OptionChange{"JudgeLevel", [](PlayOptions &o) { o.judgeLevel = JudgeLevel{62.36}; }},
+            OptionChange{"JudgeLevel off", [](PlayOptions &o) { o.judgeLevel.reset(); }},
+            OptionChange{"Mirror", [](PlayOptions &o) { o.mirror = false; }},
+            OptionChange{"NSV", [](PlayOptions &o) { o.ignoreScrollEffects = true; }},
+            OptionChange{"Random off", [](PlayOptions &o) { o.random.enabled = false; }},
+            OptionChange{"Random probability", [](PlayOptions &o) { o.random.attemptProbability = .08; }},
+            OptionChange{"Random seed", [](PlayOptions &o) { --o.random.seed; }},
+            OptionChange{"Max strokes", [](PlayOptions &o) { SetTaikoMaxStrokes(o, 2); }}};
+        // Different in these alone, it still shows.
+        const std::array ignored{
+            OptionChange{"Overall Speed", [](PlayOptions &o) { o.scrollSpeed = 2.5; }},
+            OptionChange{"Overall Speed unit", [](PlayOptions &o) { o.scrollUnit = PlayOptions::ScrollUnit::Bpm; o.scrollSpeed = 400; }},
+            OptionChange{"Metronome", [](PlayOptions &o) { o.metronome = true; }},
+            OptionChange{"BGM pitch", [](PlayOptions &o) { o.preserveMusicPitch = true; }},
+            OptionChange{"Hitsound pitch", [](PlayOptions &o) { o.preserveHitSoundPitch = false; }},
+            OptionChange{"Auto", [](PlayOptions &o) { o.autoPlay = true; }}};
+        const CurrentOptionsList list("youmu-current-options");
+        const auto same = list.Play(chosen, BaseBpm);
+        Require(list.Shown(chosen, BaseBpm) == Ids{same}, "A record of the chosen options shows.");
+        for (const auto &change : compared)
+        {
+            auto other = chosen;
+            change.apply(other);
+            Require(list.Shown(other, BaseBpm).empty(), std::string("Another option hides the record: ") + change.name);
+            const auto id = list.Play(other, BaseBpm);
+            Require(list.Shown(other, BaseBpm) == Ids{id}, std::string("Its own record shows alone: ") + change.name);
+            Require(list.Shown(chosen, BaseBpm) == Ids{same}, std::string("The first shows alone: ") + change.name);
+        }
+        for (const auto &change : ignored)
+        {
+            auto other = chosen;
+            change.apply(other);
+            Require(list.Shown(other, BaseBpm) == Ids{same}, std::string("Not compared: ") + change.name);
+        }
+        // Random off: the seed and the probability it keeps do not count.
+        auto plain = chosen;
+        plain.random = {false, 1, .5};
+        const auto off = list.Shown(plain, BaseBpm);
+        plain.random = {false, 2, .9};
+        Require(off.size() == 1 && list.Shown(plain, BaseBpm) == off, "Without Random its seed and probability do not count.");
+        // There is one HP gauge today, so another one is only written as a condition.
+        const auto gauge = [&](const char *condition)
+        { return record_results::Records(list.store.Query(list.pattern, "Taiko", condition, 0, 100)).size(); };
+        Require(gauge("HpGauge = 0") == compared.size() + 1 && gauge("HpGauge = 1") == 0, "The HP gauge is compared.");
+        RecordFilter filter;
+        filter.currentOptions = true;
+        Require(filter.Condition(chosen, BaseBpm, list.definitions).find("(HpGauge = 0)") != std::string::npos, "The HP gauge is compared.");
+        Require(filter.Limits() && !RecordFilter{}.Limits(), "The switch alone limits the records.");
+    }
+
+    // Accelerate as a target BPM is compared as the multiplier the chart gives it, the one the record keeps.
+    void TestCurrentOptionsAccelerateBpm()
+    {
+        PlayOptions bpm;
+        bpm.accelerateUnit = PlayOptions::ScrollUnit::Bpm;
+        bpm.accelerate = 200;
+        for (const double baseBpm : {173.3, 130.0, 97.123})
+        {
+            const CurrentOptionsList list("youmu-current-options-bpm");
+            const auto id = list.Play(bpm, baseBpm);
+            Require(list.Shown(bpm, baseBpm) == Ids{id}, "The same target BPM on the chart shows its record.");
+            PlayOptions multiplier;
+            multiplier.accelerate = bpm.AccelerateMultiplier(baseBpm);
+            Require(list.Shown(multiplier, baseBpm) == Ids{id}, "The same speed given as a multiplier shows it too.");
+            Require(list.Shown(bpm, baseBpm + 20).empty(), "On a chart of another base BPM the target is another speed.");
+        }
+        const CurrentOptionsList list("youmu-current-options-bpm");
+        static_cast<void>(list.Play(bpm, 130));
+        for (const double unplayable : {0.0, 1e-320})
+            Require(list.Shown(bpm, unplayable).empty(), "A base BPM that gives no speed lists nothing.");
+    }
+
+    // Fractions survive the condition text: every record is found by exactly its own options.
+    void TestCurrentOptionsExactNumbers()
+    {
+        const CurrentOptionsList list("youmu-current-options-exact");
+        constexpr int Steps = 150;
+        std::vector<std::pair<std::int64_t, PlayOptions>> plays;
+        for (int step = 0; step <= Steps; ++step)
+        {
+            PlayOptions options;
+            options.accelerate = std::min(.5 + step * .01, PlayOptions::MaximumAccelerate);
+            options.random = {true, static_cast<std::uint64_t>(step), step / static_cast<double>(Steps)};
+            options.judgeLevel = JudgeLevel::From((100 + step * 61) / 100.0);
+            plays.emplace_back(list.Play(options, 120), options);
+        }
+        for (const auto &[id, options] : plays)
+            Require(list.Shown(options, 120) == Ids{id}, "Options find exactly the record they made.");
+    }
+
+    // The switch and the rows are one filter: the rows keep their values while it is on and limit again when it is off.
+    void TestCurrentOptionsDraft()
+    {
+        const auto definitions = TaikoOptionDefinitions();
+        RecordFilterDraft draft;
+        draft.choices[0] = 1;
+        draft.modeOptions["maxStrokes"] = 3;
+        draft.values[0] = L"60.25";
+        const auto rows = std::get<RecordFilter>(ParseRecordFilter(draft, definitions)).Query(definitions);
+        PlayOptions options;
+        for (int round = 0; round < 3; ++round)
+        {
+            draft.currentOptions = true;
+            const auto on = std::get<RecordFilter>(ParseRecordFilter(draft, definitions));
+            Require(on.currentOptions && on.Condition(options, 120, definitions).find("60.25") == std::string::npos, "On, the rows limit nothing.");
+            draft = FormatRecordFilter(on, definitions);
+            Require(draft.currentOptions && draft.values[0] == L"60.25" && draft.modeOptions.at("maxStrokes") == 3,
+                    "Reopened, the switch is on and the rows keep their values.");
+            draft.currentOptions = false;
+            const auto off = std::get<RecordFilter>(ParseRecordFilter(draft, definitions));
+            Require(off.Condition(options, 120, definitions) == rows, "Off, the rows limit as before.");
+            draft = FormatRecordFilter(off, definitions);
+        }
     }
 }

@@ -666,6 +666,11 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
     전에는 수정이 자주 일어나고 랭크시킨 뒤에는 수정이 일어나선 안 되므로 바이트 해시로 충분하다.
   - 판단할 수 없으면(파일 없음·잠김·파싱 실패) 바꾸지 않는다. 에디터 저장은 기록이 지워질 때만 먼저 묻는다.
 - **DATA-01.16** v0.1부터 기록 형식이나 점수 규칙을 바꾸면 스키마를 올리고, 옛 기록을 옮기지 않고 지운다.
+- **DATA-01.18** (사용자 결정) 기록 필터의 `Current options` 스위치를 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 끄면 창의
+  다른 줄대로다. 비교하는 것은 점수와 관련된 옵션뿐이다.
+  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률과 시드도), 그 모드의 모드 옵션
+    모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
+  - 비교하지 않음: Overall Speed(단위와 값), Metronome, BGM·Hitsound 음정.
 
 상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md).
 검증: PlayResultTests, PlayPauseTests, ReplayTests, ReplayRecordTests, RecordVersionTests, MusicSelectViewTests,
