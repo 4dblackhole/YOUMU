@@ -38,9 +38,11 @@ struct PatternMaker
     [[nodiscard]] bool operator==(const PatternMaker &) const = default;
 };
 
+// The YMP format version the game reads and writes (FMT-01.23).
+inline constexpr int YmpFormatVersion = 1;
+
 struct PatternDocument
 {
-    int version{1};
     std::filesystem::path sourcePath;
     // The song is not named here: a YMP belongs to the song folder it is stored in (SongLayout).
     std::filesystem::path effectFile;

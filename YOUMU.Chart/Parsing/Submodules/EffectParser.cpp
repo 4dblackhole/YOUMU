@@ -9,8 +9,6 @@ namespace
 {
 // YME counts measures from one; MusicalPosition counts them from zero.
 constexpr std::int64_t FirstYmeMeasure = 1;
-// The only YME format version this parser reads.
-constexpr int SupportedYmeVersion = 1;
 // Exclude takes beat divisors 1..1024 (the range its error message names).
 constexpr std::size_t SmallestExcludedDivision = 1;
 constexpr std::size_t LargestExcludedDivision = 1024;
@@ -207,14 +205,8 @@ return ReadEntry(key, value);
 std::optional<EditError> EffectFileReader::ReadEntry(std::string_view key, std::string_view value)
 {
 if (section.empty() && key == "Version")
-{
-    const std::optional<int> version = ParseInteger<int>(value);
-    if (version)
-        document.version = *version;
-    if (!version || *version != SupportedYmeVersion)
-        return EditError{"YME Version must be 1."};
-}
-else if (section == "HitSounds")
+    return CheckFormatVersion("YME", value, YmeFormatVersion);
+if (section == "HitSounds")
 {
     const bool named = !key.empty() && !value.empty();
     if (!named || !document.hitSounds.emplace(std::string(key), utf8::PathFromUtf8Lossy(value)).second)

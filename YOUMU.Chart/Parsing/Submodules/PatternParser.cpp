@@ -138,15 +138,8 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     const auto [key, value] = SplitKeyValue(line);
     if (key == "Version")
     {
-        if (const std::optional<int> version = ParseInteger<int>(value))
-        {
-            result.document.version = *version;
-        }
-        else
-        {
-            AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
-                          "Version must be an integer.");
-        }
+        if (auto problem = CheckFormatVersion("YMP", value, YmpFormatVersion))
+            AddDiagnostic(result.diagnostics, sourcePath, lineNumber, std::move(problem->message));
     }
     else if (key == "Effect file")
         result.document.effectFile = utf8::PathFromUtf8Lossy(value);

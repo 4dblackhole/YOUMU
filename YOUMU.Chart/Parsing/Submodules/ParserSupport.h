@@ -1,4 +1,5 @@
 #pragma once
+#include "Model/Submodules/EditError.h"
 #include "Parsing/ChartWhitespace.h"
 #include "Parsing/ChartParser.h"
 #include "Utf8/Utf8.h"
@@ -97,6 +98,20 @@ template <typename IntegerType>
         return std::nullopt;
     }
     return number;
+}
+
+// Why a file's Version value is refused, naming the format ("YMM") and the versions; nothing when it is `supported`,
+// the only version the game reads (FMT-01.23). A file without the field is that version.
+[[nodiscard]] inline std::optional<EditError> CheckFormatVersion(const std::string_view format,
+                                                                 const std::string_view value, const int supported)
+{
+    const std::optional<int> version = ParseInteger<int>(value);
+    if (!version)
+        return EditError{std::string(format) + " Version must be an integer."};
+    if (*version != supported)
+        return EditError{std::string(format) + " format version " + std::to_string(*version) +
+                         " is not supported; this game reads version " + std::to_string(supported) + "."};
+    return std::nullopt;
 }
 
 // The number strtod reads at the start of a trimmed field, and whether that number is the whole field.
