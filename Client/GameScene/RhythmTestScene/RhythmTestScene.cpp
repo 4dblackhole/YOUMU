@@ -371,8 +371,12 @@ void RhythmTestScene::UpdateSkipButton(const UpdateContext &context)
 {
     const auto window = Window();
     const bool available = controller_.SkipTarget().has_value();
-    if (skipButton_.Update(context.input, available, window.width, window.height) && controller_.Skip(context))
+    const auto pointer = skipButton_.Update(context.input, available, window.width, window.height);
+    if (pointer.pressed && controller_.Skip(context))
         skipButton_.Hide();
+    if (!pointer.held)
+        controller_.ReleaseSkipButton();
+    skipButton_.ShowHold(controller_.SkipHoldProgress());
 }
 void RhythmTestScene::PresentLocalOffset(const double deltaSeconds)
 {
