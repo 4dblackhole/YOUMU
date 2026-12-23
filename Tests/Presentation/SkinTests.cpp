@@ -4,12 +4,14 @@
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
+#include "ColorContrast.h"
 #include "App/SkinManifest.h"
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "Presentation/ModePresentation.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/SkinVisualComponent.h"
+#include "Presentation/UiColors.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -472,6 +474,22 @@ namespace
         UiTheme &theme = *themeOwner;
         Check(!theme.PrimaryButton().frame.states.normalImage && theme.Revision() == 0,
               "Without a skin the primary button is a coloured box.");
+        // Off, a brand button is a pale brand plate whose white caption still reads: not grey on grey. With the skin's
+        // shape the same colours tint the picture.
+        const auto checkOffButtons = [&theme] {
+            const Color panel = ColorOver(ui_colors::theme::NoticePlate, ui_colors::White);
+            for (const ButtonStyle *style : {&theme.PrimaryButton(), &theme.Editor().save})
+            {
+                const Color plate = ColorOver(style->frame.states.ColorFor(ControlState::Disabled), panel);
+                Check(ColorContrast(plate, ColorOver(style->disabledText, plate)) >= 2,
+                      "The caption of a brand button that is off stands out from its plate.");
+                Check(plate.blue > plate.red && ColorContrast(plate, panel) > 1.5F,
+                      "A brand button that is off is still a brand plate on its panel.");
+                Check(ColorContrast(plate, ColorOver(style->frame.states.normal, panel)) > 2,
+                      "A brand button that is off does not look like one that is on.");
+            }
+        };
+        checkOffButtons();
         // On the menu's dark plate a key and a disabled item are light; a disabled tab is the faint caption.
         const auto &menu = theme.ContextMenu().list;
         Check(menu.detail.color.red == 1.0F && menu.detail.color.alpha < 1.0F && menu.disabledItem.red == 1.0F,
@@ -491,6 +509,9 @@ namespace
               "The white shape is tinted by the button's own colours in each state.");
         Check(!theme.PercentSlider().rail.states.normalImage, "The default skin leaves the drawer's sliders coloured.");
         const ImageHandle defaultShape = frame.states.normalImage;
+        Check(frame.ImageFor(ControlState::Disabled).value == defaultShape.value,
+              "The off button keeps the slanted shape.");
+        checkOffButtons();
 
         // A drawer made before the skin change.
         Visual2DCanvas canvas;

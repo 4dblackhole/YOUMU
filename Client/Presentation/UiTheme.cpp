@@ -272,8 +272,9 @@ namespace
 
     [[nodiscard]] ButtonStyle MakePrimary(const UiFonts &fonts)
     {
-        ButtonStyle style = MakeButton(fonts, States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::Caption),
+        ButtonStyle style = MakeButton(fonts, States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::BrandOff),
                                        ui_colors::White);
+        style.disabledText = ui_colors::White;
         // Square until the skin gives it its slanted shape.
         style.frame.cornerRadius = 0;
         return style;
@@ -396,11 +397,8 @@ namespace
         looks.toggle.text = Text(fonts, ToggleTextSize, ToggleWeight, theme::BrandText);
         looks.toggle.padding = 0;
         looks.toggleOn = looks.toggle;
-        // Off (Apply with nothing to apply), the whole button shows at 40%: a pale brand plate whose white caption
-        // still reads. White over the plate is what the button at 40% over the panel comes to.
-        constexpr float OffOpacity = .4F;
-        looks.toggleOn.frame.states =
-            States(theme::Brand, PrimaryHover, theme::BrandDeep, ui_colors::Faded(theme::Brand, OffOpacity));
+        // Off: Apply with nothing to apply.
+        looks.toggleOn.frame.states = States(theme::Brand, PrimaryHover, theme::BrandDeep, theme::BrandOff);
         looks.toggleOn.text.color = ui_colors::White;
         looks.toggleOn.disabledText = ui_colors::White;
 
