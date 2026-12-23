@@ -60,6 +60,8 @@ class RuleBasedNote final : public INote
     bool poorOnTimingTarget_{};
     // A late BAD or an early BAD on the timing target: the note settles as a BAD (accuracy zero).
     bool badOnTimingTarget_{};
+    // The worst grade among the hits taken so far (AccuracyRange::GradeForHits).
+    JudgementGrade leastAccurateHit_{JudgementGrade::Max};
     // The last rejection waiting for a retry of the same hit.
     enum class RetryReason : std::uint8_t
     {
