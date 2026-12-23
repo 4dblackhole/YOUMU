@@ -858,7 +858,6 @@ for (const auto &[note, speed] : speeds)
     node.value().first = speed;
     noteSpeedIndex_.insert(std::move(node));
 }
-effects_.version = effects.version;
 effects_.sourcePath.swap(effects.sourcePath);
 effects_.hitSounds.swap(effects.hitSounds);
 effects_.interpolations.swap(effects.interpolations);
@@ -1127,7 +1126,7 @@ std::string ChartEditor::WritePattern(const PatternDocument &pattern)
 {
 std::ostringstream out;
 out.imbue(std::locale::classic());
-out << "Version: " << pattern.version << "\n[Metadata]\n"
+out << "Version: " << YmpFormatVersion << "\n[Metadata]\n"
     << "Effect file: " << utf8::GenericPathToUtf8Lossy(pattern.effectFile) << '\n'
     << "BG: " << utf8::GenericPathToUtf8Lossy(pattern.backgroundFile) << '\n'
     << "offset: " << Shortest{pattern.backgroundOffsetX} << ", " << Shortest{pattern.backgroundOffsetY} << '\n'
@@ -1187,7 +1186,7 @@ std::string ChartEditor::WriteEffects(const EffectDocument &effects)
 {
 std::ostringstream out;
 out.imbue(std::locale::classic());
-out << "Version: " << effects.version << "\n[Interpolation]\n";
+out << "Version: " << YmeFormatVersion << "\n[Interpolation]\n";
 for (const auto &[name, expression] : effects.interpolations) out << name << ": " << expression << '\n';
 out << "[HitSounds]\n";
 for (const auto &[index, path] : effects.hitSounds) out << index << ": " << utf8::GenericPathToUtf8Lossy(path) << '\n';
@@ -1215,7 +1214,7 @@ std::string ChartEditor::WriteMusic(const MusicDocument &music)
 {
 std::ostringstream out;
 out.imbue(std::locale::classic());
-out << "Version: " << music.version << '\n' << "File: " << utf8::GenericPathToUtf8Lossy(music.audioFile) << '\n';
+out << "Version: " << YmmFormatVersion << '\n' << "File: " << utf8::GenericPathToUtf8Lossy(music.audioFile) << '\n';
 // Each notation on its own key line; the romanized line right below the first one, written even when empty so it can
 // be filled in, as the converter writes it.
 const auto notations = [&out](const std::string_view key, const std::vector<std::string> &values,

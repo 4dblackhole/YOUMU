@@ -94,6 +94,7 @@
     <ClCompile Include="App\YOUMUGame.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\YOUMUGame.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="Texts\GameIdentity.h"><Filter>Texts</Filter></ClInclude>
+    <ClInclude Include="Texts\WindowTitle.h"><Filter>Texts</Filter></ClInclude>
     <None Include="Texts\GameIdentity.props"><Filter>Texts</Filter></None>
     <ClCompile Include="Texts\Submodules\LanguageFile.cpp"><Filter>Texts\Submodules</Filter></ClCompile>
     <ClInclude Include="Texts\Submodules\LanguageFile.h"><Filter>Texts\Submodules</Filter></ClInclude>

@@ -95,7 +95,7 @@
 | `SongCatalogCacheSchema` | 캐시 필드나 바이너리 배치가 바뀔 때 |
 
 포맷을 고치는 변경에는 parser revision 증가와 캐시 재구축 회귀를 함께 넣는다.
-로컬 기록 DB는 재생성 캐시가 아니므로 지우거나 다시 만들지 않는다([PlayOptions](Gameplay/PlayOptions.md#로컬-기록)).
+로컬 기록 DB는 재생성 캐시가 아니므로 캐시 버전과 함께 지우거나 다시 만들지 않는다([PlayOptions](Gameplay/PlayOptions.md#로컬-기록)).
 
 ## 참고와 검사
 

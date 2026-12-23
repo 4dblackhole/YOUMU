@@ -262,6 +262,55 @@ namespace tests
                 "Files outside the song folder layout are skipped with a warning, never joined by reference.");
     }
 
+    // A file of another format version leaves the list with an error that names the version: a YMM takes its song, a YMP
+    // or its YME takes the pattern. The disk index keeps the error, and the version put right brings the file back.
+    void TestSongCatalogFormatVersions()
+    {
+        TemporaryDirectory fixture("YOUMUCatalogVersions");
+        const auto root = fixture.Path() / "Songs";
+        const auto set = root / "Song/Chart/Set";
+        const auto newerMusic = root / "Newer/Music/song.ymm";
+        const auto newerPattern = set / "newer.ymp", newerEffect = set / "newer.yme";
+        const std::string chart = "Mode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        WriteTextFile(root / "Song/Music/song.ymm", "Version: 1\nMusic Name 1: Song\n");
+        WriteTextFile(set / "good.ymp", chart);
+        WriteTextFile(newerPattern, "Version: 2\n" + chart);
+        WriteTextFile(set / "effect.ymp", "Version: 1\nEffect file: newer.yme\n" + chart);
+        WriteTextFile(newerEffect, "Version: 2\n");
+        WriteTextFile(newerMusic, "Version: 2\nMusic Name 1: Newer\n");
+        WriteTextFile(root / "Newer/Chart/Set/chart.ymp", "Version: 1\n" + chart);
+
+        const auto load = [&] {
+            return SongCatalog::MetadataIndex(fixture.Path() / "index.bin", CountPlayableNotes).Load(root);
+        };
+        for (const char *pass : {"the first scan", "the disk index"})
+        {
+            const auto catalog = load();
+            Require(catalog.songs.size() == 1 && catalog.PatternCount() == 1 &&
+                        catalog.songs.front().patterns.front().patternPath == set / "good.ymp",
+                    std::string("Only the files of this version are listed by ") + pass);
+            const auto reported = [&](const std::filesystem::path &file, const std::string &format) {
+                return std::ranges::any_of(catalog.diagnostics, [&](const Diagnostic &diagnostic) {
+                    return diagnostic.severity == DiagnosticSeverity::Error && diagnostic.location.file == file &&
+                           diagnostic.message == format + " format version 2 is not supported; this game reads version 1.";
+                });
+            };
+            Require(reported(newerMusic, "YMM") && reported(newerPattern, "YMP") && reported(newerEffect, "YME"),
+                    std::string("Each refused file names its version in ") + pass);
+        }
+        const auto rewrite = [](const std::filesystem::path &file, const std::string &text) {
+            const auto before = std::filesystem::last_write_time(file);
+            WriteTextFile(file, text);
+            std::filesystem::last_write_time(file, before + std::chrono::seconds{2});
+        };
+        rewrite(newerMusic, "Version: 1\nMusic Name 1: Newer\n");
+        rewrite(newerPattern, "Version: 1\n" + chart);
+        rewrite(newerEffect, "Version: 1\n");
+        const auto fixed = load();
+        Require(fixed.Succeeded() && fixed.songs.size() == 2 && fixed.PatternCount() == 4,
+                "Files of this version come back to the list.");
+    }
+
     void TestSongLayout()
     {
         const std::filesystem::path song = std::filesystem::path("Songs") / "Artist - Title";

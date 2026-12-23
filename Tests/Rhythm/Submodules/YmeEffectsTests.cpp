@@ -642,10 +642,10 @@ Ramp: From+(To-From)*u
                     "The valid line after a rejected one must still read: " + std::string(c.text));
         }
         const auto version = parser.ParseEffect("Version: 2\n[Zone]\n1,0/4,#Highlight ON", "version.yme");
-        const bool reported =
-            version.diagnostics.size() == 1 && version.diagnostics.front().message == "YME Version must be 1.";
-        Require(reported && version.document.version == 2 && version.document.commands.size() == 1,
-                "An unsupported version is reported, kept, and does not stop the commands.");
+        const bool reported = version.diagnostics.size() == 1 && version.diagnostics.front().message ==
+                                  "YME format version 2 is not supported; this game reads version 1.";
+        Require(reported && version.document.commands.size() == 1,
+                "An unsupported version is reported and does not stop the commands.");
     }
 
     // ScrollAutomation reports a scroll speed track it cannot compile as a value; a good track compiles after it.
