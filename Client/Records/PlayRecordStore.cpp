@@ -756,6 +756,16 @@ namespace
     // ranks equal scores (TieBreakJudgement); a play without that count comes after those with one.
     constexpr const char *HighestFirst =
         "Score DESC, (SELECT Count FROM PlayJudgements WHERE PlayId=VisiblePlays.Id AND Key=?1) DESC, Id DESC";
+    // One value of a condition (RecordCondition::Value).
+    void Bind(sqlite3 *db, sqlite3_stmt *statement, const int column, const std::string &value, Failure &failure)
+    {
+        Text(db, statement, column, value, failure);
+    }
+    void Bind(sqlite3 *db, sqlite3_stmt *statement, const int column, const double value, Failure &failure)
+    {
+        if (!failure.Failed())
+            failure.Check(db, sqlite3_bind_double(statement, column, value));
+    }
     // The records a list shows: a pattern's (?2) of a mode (?3) that the condition lets through.
     std::string ListedRecords(const RecordCondition &condition)
     {
@@ -770,7 +780,7 @@ namespace
         Text(db, statement, 3, mode, failure);
         int index = 4;
         for (const auto &value : condition.values)
-            Text(db, statement, index++, value, failure);
+            std::visit([&](const auto &bound) { Bind(db, statement, index++, bound, failure); }, value);
         return index;
     }
     // Whether the database file is there; a store call on a database that was never written reads nothing.

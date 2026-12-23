@@ -2,6 +2,8 @@
 #include "Texts/PlayOptionMarks.h"
 #include "Presentation/DisplayText.h"
 #include "SongSelectionText.h"
+#include "Presentation/NodeParts.h"
+#include "Presentation/UiColors.h"
 #include "Presentation/UiKit.h"
 #include <algorithm>
 #include <utility>
@@ -11,19 +13,13 @@ using namespace ui_modal;
 
 namespace
 {
-    // Body geometry (popups.css Record filters): options on the left, ranges, seed and results on the right.
+    // Body geometry (popups.css Record filters): the Current options switch, then options on the left, ranges, seed and
+    // results on the right.
     constexpr float Width = 760, ColumnWidth = 344, RightLeft = 368, HeadingHeight = 20;
-    constexpr float ChoiceTop = 30, ChoicePitch = 42, ChoiceHeight = 36, TabHeight = 34, TabGap = 10;
+    constexpr float CurrentHeight = 28, HeadingTop = CurrentHeight + 8, HeadingPitch = 30;
+    constexpr float ChoiceTop = HeadingTop + HeadingPitch, ChoicePitch = 42, ChoiceHeight = 36, TabHeight = 34, TabGap = 10;
     // A tab is its 12px text and 4 more; a mode option tab is at least this wide.
     constexpr float CompactTabText = 12, TabRoom = 4, ModeTabMinimum = 18;
-
-    [[nodiscard]] std::vector<Tab> SizedTabs(const std::vector<std::wstring> &labels, const float minimum)
-    {
-        std::vector<Tab> tabs;
-        for (const auto &label : labels)
-            tabs.push_back({label, std::max(EstimateWidth(label, CompactTabText) + TabRoom, minimum)});
-        return tabs;
-    }
 
     // The tabs side by side with their gaps.
     [[nodiscard]] float TabsWidth(Visual2DNode &group)
@@ -33,14 +29,14 @@ namespace
             width += tab.width + TabGap;
         return std::max(width - TabGap, 0.0F);
     }
-    constexpr float RangeHeadTop = 30, RangeTop = 54, RangePitch = 48, RowHeight = 40;
+    constexpr float RangeHeadTop = HeadingTop + HeadingPitch, RangeTop = RangeHeadTop + 24, RangePitch = 48, RowHeight = 40;
     constexpr float MinimumLeft = RightLeft + 160, FieldWidth = 88, RowGap = 4;
     constexpr float MaximumLeft = MinimumLeft + FieldWidth + 8;
     constexpr float ResultsTop = RangeTop + RangePitch * static_cast<float>(RecordFilterValueRowCount) + 12;
     constexpr std::size_t ResultFlagBegin = 7; // Completed, Cleared, PauseMenuUsed sit under the ranges.
     // The body's height with the results' last row; more mode option rows than fit beside it make it taller.
     constexpr float FixedBodyHeight =
-        ResultsTop + ChoiceTop + ChoicePitch * static_cast<float>(RecordFilterFlagCount - ResultFlagBegin - 1) + ChoiceHeight;
+        ResultsTop + HeadingPitch + ChoicePitch * static_cast<float>(RecordFilterFlagCount - ResultFlagBegin - 1) + ChoiceHeight;
     constexpr std::array ChoiceKeys{"PlayOptions.mirror", "PlayOptions.random", "PlayOptions.metronome",
                                     "PlayOptions.ignoreScroll", "PlayOptions.musicPitch", "PlayOptions.hitPitch",
                                     "RecordFilter.judgeOverride", "RecordFilter.completed", "RecordFilter.cleared",
@@ -61,7 +57,7 @@ namespace
     [[nodiscard]] ChoicePlace ChoiceAt(const std::size_t index) noexcept
     {
         if (index >= ResultFlagBegin && index < RecordFilterFlagCount)
-            return {RightLeft, ResultsTop + ChoiceTop + ChoicePitch * static_cast<float>(index - ResultFlagBegin)};
+            return {RightLeft, ResultsTop + HeadingPitch + ChoicePitch * static_cast<float>(index - ResultFlagBegin)};
         const std::size_t slot = index == RecordFilterFlagCount ? ResultFlagBegin : index;
         return {0, ChoiceTop + ChoicePitch * static_cast<float>(slot)};
     }
@@ -86,6 +82,7 @@ void RecordFilterPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &te
     modal_.emplace(canvas, skin, *theme_,
                    UiModal::Setup{"RecordFilter", Width, true, true, Borrowed<ScreenVisual2DManager>(visuals)});
     auto &body = modal_->Body();
+    currentOptions_ = ui_kit::Switch(theme_->RowSwitch(), body, {}, "RecordFilter.CurrentOptions");
     optionsHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Options", 14, 900, Ink);
     rangesHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Ranges", 14, 900, Ink);
     resultsHeading_ = CreateText(theme_->Fonts(), body, "RecordFilter.Results", 14, 900, Ink);
@@ -189,6 +186,7 @@ void RecordFilterPanel::Shutdown() noexcept
     modeOptionRows_.clear();
     modeOptions_.clear();
     // The node borrows end before the dialog destroys the nodes.
+    currentOptions_.Reset();
     optionsHeading_.Reset();
     rangesHeading_.Reset();
     resultsHeading_.Reset();
@@ -222,8 +220,9 @@ void RecordFilterPanel::Layout()
         return;
     const float h = BodyHeight();
     modal_->Layout(h);
-    Place(*optionsHeading_, {0, 0, ColumnWidth, HeadingHeight}, h);
-    Place(*rangesHeading_, {RightLeft, 0, ColumnWidth, HeadingHeight}, h);
+    Place(*currentOptions_, {0, 0, ColumnWidth, CurrentHeight}, h);
+    Place(*optionsHeading_, {0, HeadingTop, ColumnWidth, HeadingHeight}, h);
+    Place(*rangesHeading_, {RightLeft, HeadingTop, ColumnWidth, HeadingHeight}, h);
     Place(*resultsHeading_, {RightLeft, ResultsTop, ColumnWidth, HeadingHeight}, h);
     Place(*minimum_, {MinimumLeft, RangeHeadTop, FieldWidth, 16}, h);
     Place(*maximum_, {MaximumLeft, RangeHeadTop, FieldWidth, 16}, h);
@@ -273,6 +272,7 @@ void RecordFilterPanel::RefreshTexts()
         return;
     modal_->SetTexts(texts_->Get("RecordFilter.title"), texts_->Get("RecordFilter.reset"),
                     texts_->Get("RecordFilter.cancel"), texts_->Get("RecordFilter.apply"));
+    ui_kit::SwitchOf(*currentOptions_).SetCaption(std::wstring(texts_->Get("RecordFilter.currentOptions")));
     SetText(theme_->Fonts(), *optionsHeading_, texts_->Get("RecordFilter.options"));
     SetText(theme_->Fonts(), *rangesHeading_, texts_->Get("RecordFilter.ranges"));
     SetText(theme_->Fonts(), *resultsHeading_, texts_->Get("RecordFilter.results"));
@@ -288,7 +288,7 @@ void RecordFilterPanel::RefreshTexts()
     {
         SetText(theme_->Fonts(), *choiceLabels_[i], texts_->Get(ChoiceKeys[i]));
         const auto &items = i == RecordFilterFlagCount ? unitItems : flagItems;
-        ui_kit::TabsOf(*choices_[i]).SetTabs(SizedTabs({items.begin(), items.end()}, 0.0F));
+        ui_kit::TabsOf(*choices_[i]).SetTabs(RowTabs({items.begin(), items.end()}, 0.0F));
     }
     for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
     {
@@ -300,15 +300,47 @@ void RecordFilterPanel::RefreshTexts()
         std::vector<std::wstring> labels{flagItems[0]};
         for (int value = definition.minimum; value <= definition.maximum; ++value)
             labels.push_back(std::to_wstring(value));
-        ui_kit::TabsOf(*row.tabs).SetTabs(SizedTabs(labels, ModeTabMinimum));
+        ui_kit::TabsOf(*row.tabs).SetTabs(RowTabs(labels, ModeTabMinimum));
     }
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         ui_kit::SwitchOf(*switches_[row]).SetCaption(std::wstring(texts_->Get(RowKeys[row])));
     modal_->SetStatus(!error_ ? std::wstring{}
                              : std::wstring{texts_->Get("RecordFilter.error")} +
                                    song_select::DecodeDisplayText(*error_));
+    ShowRowsUsable();
     if (IsVisible())
         Layout();
+}
+
+std::vector<Tab> RecordFilterPanel::RowTabs(const std::vector<std::wstring> &labels, const float minimum) const
+{
+    std::vector<Tab> tabs;
+    for (const auto &label : labels)
+        tabs.push_back({.label = label,
+                        .width = std::max(EstimateWidth(label, CompactTabText) + TabRoom, minimum),
+                        .enabled = !draft_.currentOptions});
+    return tabs;
+}
+
+void RecordFilterPanel::ShowRowsUsable()
+{
+    // A switch turned off by the draft keeps its name in ink; here every name fades like the control beside it.
+    SwitchStyle look = theme_->RowSwitch();
+    const float alpha = draft_.currentOptions ? look.disabledAlpha : 1.0F;
+    if (draft_.currentOptions)
+        look.disabledCaption.reset();
+    for (const auto &row : switches_)
+        ui_kit::SwitchOf(*row).SetStyle(look);
+    const auto tint = [alpha](Visual2DNode &text, const Color colour)
+    { ui_node::Require<TextVisualComponent>(text).SetTextColor(ui_colors::Faded(colour, alpha)); };
+    for (const auto *heading : {&optionsHeading_, &rangesHeading_, &resultsHeading_})
+        tint(**heading, Ink);
+    for (const auto *bound : {&minimum_, &maximum_})
+        tint(**bound, Caption);
+    for (const auto &label : choiceLabels_)
+        tint(*label, Ink);
+    for (const auto &row : modeOptionRows_)
+        tint(*row.label, Ink);
 }
 
 void RecordFilterPanel::RefreshValues()
@@ -320,14 +352,16 @@ void RecordFilterPanel::RefreshValues()
 
 void RecordFilterPanel::RefreshRows()
 {
+    const bool usable = !draft_.currentOptions;
+    ui_kit::ShowSwitch(*currentOptions_, draft_.currentOptions, true);
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
-        ui_kit::ShowSwitch(*switches_[row], draft_.IsRowOn(row), draft_.HasValue(row));
+        ui_kit::ShowSwitch(*switches_[row], draft_.IsRowOn(row), usable && draft_.HasValue(row));
     for (std::size_t i = 0; i < ChoiceCount; ++i)
         ui_kit::TabsOf(*choices_[i]).SetChosen(draft_.choices[i]);
     for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
         ui_kit::TabsOf(*modeOptionRows_[index].tabs).SetChosen(ModeOptionTab(modeOptions_[index]));
     for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], true);
+        StyleField(*fields_[i], usable);
 }
 
 void RecordFilterPanel::SynchronizeText()
@@ -403,6 +437,14 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
 
 bool RecordFilterPanel::ProcessChoice(const Action &action)
 {
+    if (action.source == currentOptions_->Id())
+    {
+        SynchronizeText();
+        draft_.currentOptions = !draft_.currentOptions;
+        RefreshRows();
+        RefreshTexts();
+        return true;
+    }
     const std::optional<std::size_t> tab = action.SelectedIndex();
     for (std::size_t i = 0; i < ChoiceCount; ++i)
         if (tab && action.source == choices_[i]->Id())

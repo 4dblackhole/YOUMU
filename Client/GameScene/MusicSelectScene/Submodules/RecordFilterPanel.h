@@ -9,7 +9,8 @@
 
 // Record filters (UI-02): Any/On/Off rows for the play options and the play results, an Any/value row for each of
 // the records' mode's options (Taiko: max strokes Any/1-4), and value rows with a switch for the ranges and the
-// seed. Apply commits a validated copy; Cancel, ✕, Escape and hiding the Scene discard the edit.
+// seed. Above them the Current options switch: on, only records played with the options chosen now show, and every row
+// below is off with its values kept. Apply commits a validated copy; Cancel, ✕, Escape and hiding the Scene discard the edit.
 class RecordFilterPanel final
 {
   public:
@@ -53,6 +54,10 @@ class RecordFilterPanel final
     void Layout();
     void RefreshValues();
     void RefreshRows();
+    // Shows the rows under Current options as usable, or not while it is on.
+    void ShowRowsUsable();
+    // The mode option tabs and the choice tabs, which take no press while Current options is on.
+    [[nodiscard]] std::vector<PhantomCore::Tab> RowTabs(const std::vector<std::wstring> &labels, float minimum) const;
     void SynchronizeText();
     void TryApply();
     // A tab group or a switch reports its own change (SelectionChanged, ValueCommitted); true when one of ours did.
@@ -64,6 +69,7 @@ class RecordFilterPanel final
     PhantomCore::Borrowed<const TextCatalog> texts_;
     PhantomCore::Borrowed<const UiTheme> theme_;
     std::optional<UiModal> modal_; // Made by Initialize; Shutdown releases it before the host's Canvas.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> currentOptions_; // The switch above the rows.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> optionsHeading_, rangesHeading_, resultsHeading_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> minimum_, maximum_;
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, ChoiceCount> choiceLabels_{};

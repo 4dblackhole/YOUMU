@@ -37,6 +37,10 @@ namespace tests
     void TestLocalOffsetStore();
     void TestTimerTimelineShift();
     void TestRecordFilters();
+    void TestCurrentOptionsCompared();
+    void TestCurrentOptionsAccelerateBpm();
+    void TestCurrentOptionsExactNumbers();
+    void TestCurrentOptionsDraft();
     void TestSampleRestartGateMixerPeriods();
     void TestSampleRestartGateDenseTicks();
     void TestScreenMarkThinning();
