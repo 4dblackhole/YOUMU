@@ -35,6 +35,7 @@ void GameplaySessionController::StopClockAt(const std::int64_t ticks)
     playbackStart_.reset();
     // Release edges are not tracked while the pause menu owns the keyboard.
     restartHold_.reset();
+    skipHold_.reset();
     // Transient samples are discarded, never resumed as background music.
     audio_.PauseMusicAndStopSamples();
 }
@@ -122,34 +123,60 @@ bool GameplaySessionController::RewindFromPause(const UpdateContext &context, st
     session_->Rewind(time_, target);
     return ContinueAt(context, target);
 }
+const SkipSpan *GameplaySessionController::SkipSpanAt(const RhythmTime time) const noexcept
+{
+    if (state_ != PlayState::Gameplay || timer_.CurrentState() != RhythmTimer::State::Running)
+        return nullptr;
+    const SkipSpan *const span = skipSpans_.At(time);
+    if (span == nullptr || !span->held)
+        return span;
+    // A hold that could not end before the target is not started, and the button does not ask for one.
+    return time + skipSpans_.Hold() < span->target ? span : nullptr;
+}
+const SkipSpan *GameplaySessionController::SkipSpanAtTicks(const std::int64_t ticks) const noexcept
+{
+    // The clock is read only while it runs; SkipSpanAt answers for the other states.
+    if (timer_.CurrentState() != RhythmTimer::State::Running)
+        return nullptr;
+    return SkipSpanAt(timer_.Now(ticks));
+}
 std::optional<RhythmTime> GameplaySessionController::SkipTarget() const noexcept
 {
-    if (!firstNoteTime_ || *firstNoteTime_ < SkipMinimumFirstNote)
-        return std::nullopt;
-    if (state_ != PlayState::Gameplay || timer_.CurrentState() != RhythmTimer::State::Running)
-        return std::nullopt;
-    const auto target = *firstNoteTime_ - SkipLeadIn;
-    if (time_ >= target)
-        return std::nullopt;
-    return target;
+    if (skipHold_)
+        return skipHold_->target;
+    const SkipSpan *const span = SkipSpanAt(time_);
+    return span != nullptr ? std::optional{span->target} : std::nullopt;
 }
 bool GameplaySessionController::Skip(const UpdateContext &context)
 {
-    return SkipAt(context, context.audio.CaptureClockSnapshot().performanceCounterTicks);
-}
-bool GameplaySessionController::CanSkipAt(const std::int64_t ticks) const
-{
-    // SkipTarget looks at the last frame's clock; the press itself must also come before the target.
-    const auto target = SkipTarget();
-    return target && timer_.Now(ticks) < *target;
-}
-bool GameplaySessionController::SkipAt(const UpdateContext &context, const std::int64_t ticks)
-{
-    if (!CanSkipAt(ticks))
+    const auto ticks = context.audio.CaptureClockSnapshot().performanceCounterTicks;
+    const SkipSpan *const span = SkipSpanAtTicks(ticks);
+    if (span == nullptr)
         return false;
-    const auto target = *SkipTarget();
+    if (!span->held)
+        return SkipTo(context, ticks, span->target);
+    BeginSkipHold(ticks, *span, true);
+    return false;
+}
+void GameplaySessionController::ReleaseSkipButton() noexcept
+{
+    if (skipHold_ && skipHold_->byButton)
+        skipHold_.reset();
+}
+void GameplaySessionController::BeginSkipHold(const std::int64_t ticks, const SkipSpan &span,
+                                              const bool byButton) noexcept
+{
+    if (!skipHold_)
+        skipHold_ = SkipHold{{ticks, 0.0}, span.target, byButton};
+}
+bool GameplaySessionController::SkipTo(const UpdateContext &context, const std::int64_t ticks, const RhythmTime target)
+{
+    // Never backwards and never nowhere: the clock at the press or at the end of the hold may have reached the target.
+    if (timer_.Now(ticks) >= target)
+        return false;
     StopClockAt(ticks);
-    // Nothing is judged between here and the target: every note is at least SkipLeadIn later.
+    // Nothing is judged between here and the target: every note before here has been judged and the next one is
+    // SkipSpans::LeadIn after the target.
     session_->RecordSkip(time_, target);
     return ContinueAt(context, target);
 }
