@@ -243,6 +243,7 @@ void RuleBasedNote::Reset() noexcept
     accuracy_.finalized = false;
     accuracy_.rejectedTiming = false;
     accuracy_.averageGrade = JudgementGrade::Unjudged;
+    leastAccurateHit_ = JudgementGrade::Max;
     poorOnTimingTarget_ = badOnTimingTarget_ = false;
     retry_.reset();
 }
@@ -262,6 +263,7 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
             {
                 accuracy_.hitScoreRates[event.hitIndex] = rejected ? 0.0 : event.judgement.scoreRate;
             }
+            leastAccurateHit_ = std::max(leastAccurateHit_, event.judgement.grade); // The enum runs from the best.
             ++accuracy_.acceptedHits;
         }
         else if (event.type == NoteEventType::TickAccepted)
@@ -277,7 +279,7 @@ void RuleBasedNote::AccumulateAccuracy(NoteProcessResult &result)
             if (rejected || missedTimingNote)
                 std::ranges::fill(accuracy_.hitScoreRates, 0.0);
             accuracy_.rejectedTiming = rejected;
-            accuracy_.averageGrade = TookEveryHit(rejected) ? profile_.GradeForScore(accuracy_.Score())
+            accuracy_.averageGrade = TookEveryHit(rejected) ? profile_.GradeForHits(accuracy_.Score(), leastAccurateHit_)
                                                             : JudgementGrade::Unjudged;
             event.leftAtEarlyBad = event.type == NoteEventType::Missed && retry_ == RetryReason::EarlyBad;
             event.leftAtPoor = event.type == NoteEventType::Missed && poorOnTimingTarget_;
