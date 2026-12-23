@@ -51,9 +51,10 @@ void SetLevel(JudgeLevel level);
 [[nodiscard]] RhythmDuration HalfWindow(JudgementGrade grade) const noexcept;
 [[nodiscard]] JudgementResult Evaluate(RhythmTime noteTime, RhythmTime inputTime) const noexcept;
 [[nodiscard]] bool IsWithin(JudgementGrade outerGrade, RhythmTime noteTime, RhythmTime inputTime) const noexcept;
-// The timing grade a score on this profile reaches: the most accurate of MAX, PERFECT and GREAT whose boundary
-// score it reaches, otherwise GOOD. A big note's two hits use it for their average (user decision).
-[[nodiscard]] JudgementGrade GradeForScore(AccuracyScore score) const noexcept;
+// The one grade of a note's hits (a big note's two): the most accurate of MAX, PERFECT and GREAT whose boundary
+// score their average reaches, otherwise GOOD. MAX and PERFECT may score the same, so MAX also takes every hit at
+// MAX: leastAccurateHit is the worst grade among them (user decision).
+[[nodiscard]] JudgementGrade GradeForHits(AccuracyScore average, JudgementGrade leastAccurateHit) const noexcept;
 
 [[nodiscard]] static std::array<JudgementBand, BandCount> DefaultLevel50Bands() noexcept;
 
