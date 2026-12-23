@@ -52,16 +52,17 @@ Taiko는 한 레인에서 롱노트가 겹치지 않는다([GAME-06](../../Desig
 
 `AccuracyRange`가 등급별 범위와 점수 보간을 소유한다. 세션이 값으로 갖고(`PlaySession::AddAccuracyRange`) 노트는 `const` 참조로 빌린다.
 
-| 등급 | 판정 레벨 50의 ± 범위 |
-| --- | ---: |
-| MAX | 4.5 ms |
-| Perfect | 9.5 ms |
-| Great | 23.5 ms |
-| Good | 54.5 ms |
-| Bad | 90 ms |
+| 등급 | 판정 레벨 50의 ± 범위 | 범위 안의 점수 |
+| --- | ---: | ---: |
+| MAX | 4.5 ms | 100 |
+| Perfect | 9.5 ms | 100 |
+| Great | 23.5 ms | 100 → 90 |
+| Good | 54.5 ms | 90 → 0 |
+| Bad | 90 ms | 0 |
 
 - 레벨 `L`의 범위는 `50 / L`배다.
-- 점수는 판정 경계 사이를 선형보간한다. 예: MAX 5 ms=100점, Perfect 9 ms=90점이면 7 ms는 95점.
+- 점수는 판정 경계 사이를 선형보간한다. 예: 레벨 50에서 16.5 ms는 Great 범위의 가운데라 95점이다.
+- MAX와 Perfect는 점수가 같고 판정 개수로만 갈린다.
 
 싱코페이션(문법·경계는 [YME](../../Formats/Yme.md)):
 
@@ -188,7 +189,7 @@ BAD 처리다([GAME-05.1](../../Design/Decisions.md#game-05-bad-복귀-판정)).
 - BAD·POOR 처리된 논리 노트는 최종 정확도 0이고 콤보를 더하지 않는다. 큰 노트는 한 타격만 BAD·POOR여도 노트 전체가 0이다.
 - 콤보·HP는 노트 처리가 완전히 끝났을 때 한 번 반영한다.
 - 판정 개수는 타격마다 세되, 큰 노트(Purple 포함)만 노트가 끝날 때 하나를 센다: POOR와 BAD 중 먼저 판정된 쪽, 둘 다 없으면
-  두 타격 평균 점수의 등급(`NoteAccuracy::averageGrade`). 일반 노트도 POOR와 BAD 중 먼저 판정된 쪽이다.
+  두 타격 평균 점수의 등급(`NoteAccuracy::averageGrade`, [GAME-02.11](../../Design/Decisions.md#game-02-판정과-정확도)). 일반 노트도 POOR와 BAD 중 먼저 판정된 쪽이다.
 - 큰 노트를 한쪽만 치고 다른 쪽을 놓치면 MISS 하나, 정확도 0, HP는 MISS 감소다. Retire로 끝나도 MISS다.
 - 키 해제(`InputEdge::Released`)와 판정 범위 밖 입력은 BAD·POOR를 만들지 않는다.
 - Reset·되감기는 입력 이력에 맞춰 이 상태를 초기화하거나 재구성한다.

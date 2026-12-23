@@ -107,13 +107,15 @@ const JudgementResult result = Evaluate(noteTime, inputTime);
 return IsAtLeastAsAccurateAs(result.grade, outerGrade);
 }
 
-JudgementGrade AccuracyRange::GradeForScore(const AccuracyScore score) const noexcept
+JudgementGrade AccuracyRange::GradeForHits(const AccuracyScore average, const JudgementGrade leastAccurateHit) const noexcept
 {
 for (const JudgementBand &band : scaledBands_)
 {
     if (band.grade == JudgementGrade::Good)
         break;
-    if (score.Units() >= AccuracyScore::FromRate(band.boundaryScoreRate).Units())
+    if (band.grade == JudgementGrade::Max && leastAccurateHit != JudgementGrade::Max)
+        continue;
+    if (average.Units() >= AccuracyScore::FromRate(band.boundaryScoreRate).Units())
         return band.grade;
 }
 return JudgementGrade::Good;
@@ -123,7 +125,7 @@ std::array<JudgementBand, AccuracyRange::BandCount> AccuracyRange::DefaultLevel5
 {
 return {{
     {JudgementGrade::Max, Milliseconds(4.5), 1.0},
-    {JudgementGrade::Perfect, Milliseconds(9.5), 0.99},
+    {JudgementGrade::Perfect, Milliseconds(9.5), 1.0},
     {JudgementGrade::Great, Milliseconds(23.5), 0.90},
     {JudgementGrade::Good, Milliseconds(54.5), 0.0},
     {JudgementGrade::Bad, Milliseconds(90.0), 0.0},

@@ -1127,13 +1127,13 @@ namespace tests
         RuleBasedNote hold(
             1, {}, *profile,
             std::make_unique<HoldInputRule>(1, RhythmTime{10'100'000}, ticks));
-        // Default interpolation: 14,166 us is approximately 96 percent.
+        // Default interpolation: 15,100 us is 96 percent.
         static_cast<void>(
-            hold.ProcessInput({RhythmTime{14'166}, 1, 'C', InputEdge::Pressed}));
+            hold.ProcessInput({RhythmTime{15'100}, 1, 'C', InputEdge::Pressed}));
         static_cast<void>(hold.ProcessInput(
             {RhythmTime{9'850'000}, 1, 'C', InputEdge::Released}));
         const auto done = hold.Update({RhythmTime{10'100'000}, {}});
-        const double head = profile->Evaluate({}, RhythmTime{14'166}).scoreRate;
+        const double head = profile->Evaluate({}, RhythmTime{15'100}).scoreRate;
         Require(done.finalizedAccuracies.size() == 1 && hold.Accuracy().acceptedTicks == 98 &&
                 std::abs(hold.Accuracy().ScoreRate() - AccuracyScore::FromRate((head + 0.98) * 0.5).Rate()) < 1e-9,
                 "Buzz must combine interpolated head and 98/100 held ticks equally.");
