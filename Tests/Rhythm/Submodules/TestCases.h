@@ -177,6 +177,8 @@ namespace tests
     void TestSongCatalogIndex();
     void TestChartFileHashFailures();
     void TestSongCatalogIndexDamage();
+    void TestSongCatalogReadsEffectOnce();
+    void TestSongCatalogScale();
     void TestSongCatalogWithoutAudio();
     void TestSongCatalogChartLength();
     void TestChartLoadCancellation();
