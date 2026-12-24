@@ -1,6 +1,5 @@
 #include "ResultScene.h"
 #include "Presentation/NodeParts.h"
-#include "Presentation/SceneWheel.h"
 #include "Presentation/UiCanvas.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Submodules/ResultViewFactory.h"
@@ -31,12 +30,13 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
                          ScreenVisual2DManager &visuals, const TextCatalog &texts, const SkinSetSelection &skin,
                          const UiTheme &theme, RecordWriter &records, ResultViewContext context,
                          std::unique_ptr<IResultLaunch> retry, const ResultMusic music,
-                         std::unique_ptr<IResultLaunch> replay)
+                         std::unique_ptr<IResultLaunch> replay, ResultVideo video)
     : result_(std::move(result)), retry_{std::move(retry), "Result.retryFailed"},
       replay_{std::move(replay), "Result.replayFailed"}, records_(records), music_(music), visuals_(visuals),
       texts_(texts),
       skin_(skin), theme_(theme), fonts_(theme.Fonts()),
-      launchError_(visuals, skin, theme.Fonts())
+      launchError_(visuals, skin, theme.Fonts()), video_(std::move(video)),
+      export_(visuals, texts, skin, theme, video_.toasts), leaving_(ResultCommand::Back{})
 {
     if (!result_)
         FailContract("Result Scene requires a play result.");
@@ -45,6 +45,7 @@ ResultScene::ResultScene(std::unique_ptr<IPlayResult> result,
         StartRecordWrite();
     context.canRetry = context.canRetry && retry_.run != nullptr;
     context.canReplay = replay_.run != nullptr;
+    context.canExport = video_.source.has_value();
     view_ = CreateResultView(*result_, visuals, texts, skin, theme, std::move(context));
 }
 ResultScene::~ResultScene() = default;
@@ -59,6 +60,7 @@ void ResultScene::Initialize(const EngineServices &services)
 {
     view_->Initialize(services);
     window_.Borrow(services.window);
+    export_.Initialize(services);
     if (!recordPath_)
         return;
     recordStatusCanvas_ = visuals_->CreateOwnedCanvas({ui_canvas::ReferenceSize, CanvasScaleMode::FixedHeight});
@@ -82,6 +84,7 @@ void ResultScene::EndScene() noexcept
     launchError_.Hide();
     view_->SetVisible(false);
     static_cast<void>(recordStatusCanvas_.SetVisible(false));
+    export_.CloseQuestion();
 }
 void ResultScene::PollRecordWrite()
 {
@@ -119,24 +122,42 @@ void ResultScene::UpdateRecordStatus()
 }
 void ResultScene::UpdateRecordAlert(const InputState &input)
 {
-    auto &canvas = *recordStatusCanvas_.Get();
-    const auto point = input.IsMouseInsideWindow()
-        ? MapScreenPointer({static_cast<float>(input.MousePositionX()), static_cast<float>(input.MousePositionY())},
-                           window_.Pixels(), canvas)
-        : std::nullopt;
-    PointerInput pointer{};
-    pointer.available = point.has_value();
-    pointer.position = point.value_or(Point{});
-    pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
-    pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
-    pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
-    pointer.wheelDelta = SceneWheelDelta(input);
-    recordAlertInput_.Process(canvas, pointer);
-    recordAlert_->ProcessActions(canvas.TakeActions());
-    if (recordAlert_->Update(input) == RetryButton)
+    if (AnswerAlert(*recordAlert_, *recordStatusCanvas_.Get(), recordAlertInput_, window_.Pixels(), input) == RetryButton)
         StartRecordWrite();
-    if (!recordAlert_->IsOpen())
-        recordAlertInput_.Reset(canvas);
+}
+void ResultScene::Perform(const ResultCommand::Any &command, SceneManager &scenes)
+{
+    const bool aboutExport = std::holds_alternative<ResultCommand::Export>(command) ||
+                             std::holds_alternative<ResultCommand::CancelExport>(command);
+    if (!export_.Running() || aboutExport)
+    {
+        std::visit([&](const auto kind) { Run(kind, scenes); }, command);
+        return;
+    }
+    leaving_ = command;
+    export_.Ask();
+}
+void ResultScene::UpdateQuestion(const InputState &input, SceneManager &scenes)
+{
+    if (!export_.Answer(input).value_or(false))
+        return;
+    export_.Stop();
+    view_->ShowExport(std::nullopt);
+    Perform(leaving_, scenes);
+}
+void ResultScene::Run(ResultCommand::Export, SceneManager &)
+{
+    if (!video_.source)
+        return;
+    const auto &source = *video_.source;
+    export_.Start(source, std::make_unique<RecordedPlay>(source.parts.workers, *result_, video_.record,
+                                                         source.launch.effectPath));
+    view_->ShowExport(export_.Progress());
+}
+void ResultScene::Run(ResultCommand::CancelExport, SceneManager &)
+{
+    export_.Stop();
+    view_->ShowExport(std::nullopt);
 }
 void ResultScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
@@ -144,6 +165,8 @@ void ResultScene::Update(const UpdateContext &context, SceneManager &scenes)
     if (music_.slot != nullptr && music_.options != nullptr)
         music_.slot->UpdateMusic(context.deltaSeconds, music_.options->Values().volumes.Music());
     PollRecordWrite();
+    export_.Update();
+    view_->ShowExport(export_.Progress());
     if (recordAlert_ && recordAlert_->IsOpen())
     {
         UpdateRecordAlert(context.input);
@@ -153,10 +176,16 @@ void ResultScene::Update(const UpdateContext &context, SceneManager &scenes)
         return;
     }
     UpdateRecordStatus();
+    if (export_.Asking())
+    {
+        static_cast<void>(view_->Update(InputState{}, context.deltaSeconds));
+        UpdateQuestion(context.input, scenes);
+        return;
+    }
     if (AdvanceLaunches(scenes, context.deltaSeconds))
         return;
     if (const auto command = view_->Update(context.input, context.deltaSeconds))
-        std::visit([&](const auto kind) { Run(kind, scenes); }, *command);
+        Perform(*command, scenes);
 }
 void ResultScene::Run(ResultCommand::Retry, SceneManager &scenes)
 {
@@ -219,11 +248,14 @@ void ResultScene::Render(const RenderContext &)
 void ResultScene::OnResize(std::uint32_t width, std::uint32_t height)
 {
     recordAlertInput_.InvalidateHitTest();
+    export_.OnResize();
     launchError_.OnResize(width, height);
     view_->OnResize(width, height);
 }
 void ResultScene::Shutdown() noexcept
 {
+    // Before the view and the result it reads.
+    export_.Shutdown();
     window_.Release();
     if (auto *canvas = recordStatusCanvas_.Get())
         recordAlertInput_.Reset(*canvas);

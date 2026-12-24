@@ -59,8 +59,19 @@
 
   자리에 안 들어가면 뒤부터 빼고 `…`를 붙인다(`1.5x,J30.00,MR,…`).
 - [모드 옵션](Gameplay/PlayOptions.md#모드-옵션)은 아이콘과 숫자다. Taiko는 Max strokes이고 기본값 2도 늘 보인다.
-- 상태(Cleared·Practice·Failed, 중간에 그만두면 Failed)는 판의 오른쪽 끝을 따르는 색 띠(초록·남색·빨강, `Records.Band`를 칠함)다.
-  색만으로 구분하지 않도록 툴팁 첫 줄에 상태 이름을 적는다.
+- 상태는 그 플레이 하나의 램프이고, 판의 오른쪽 끝을 따르는 색 띠(`Records.Band`를 칠함)다([UI-02.30](../Design/Decisions.md)).
+  곡 카드·난이도 줄에는 램프가 없다. 위에서부터 먼저 맞는 것이다.
+
+  | 조건 | 상태 | 색 |
+  | --- | --- | --- |
+  | 끝까지 치지 않음(`Completed` 아님) | Failed | 빨강 `theme::Danger` |
+  | 일시정지 메뉴를 씀 | Practice | 남색 `theme::InkSoft` |
+  | 끝까지 쳤지만 HP 부족(`Cleared` 아님) | Failed | 빨강 |
+  | 정확도 100% | 100% | 금색 `theme::PerfectPlay` |
+  | 최대 콤보 = 노트 수 | Full combo | 하늘색 `theme::FullCombo` |
+  | 그 밖의 `Cleared` | Cleared | 초록 `theme::Ok` |
+
+  색만으로 구분하지 않도록 툴팁 첫 줄에 상태 이름을 적는다. 이름은 텍스트 표 `[Records]`가 소유한다.
 - 클릭: worker가 결과 상세를 읽어 결과 화면을 연다. 다시 저장하지 않고(기록 저장 줄 없음),
   Back은 곡 선택, Retry는 선택 패턴을 그 기록의 플레이 옵션(Random 시드 포함)으로 플레이.
   못 읽으면 공용 경고 `Record not opened`가 원인을 보이고 기록은 그대로다.

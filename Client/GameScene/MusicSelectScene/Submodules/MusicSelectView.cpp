@@ -304,9 +304,19 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
         selection_.SetPlayOptions(std::move(*applied));
         RefreshPlayOptionsBadge();
     }
+    if (auto options = playOptionsPanel_->TakeExport())
+        command_ = SongSelectCommand::ExportAuto{std::move(*options)};
+    if (playOptionsPanel_->TakeExportCancel())
+        command_ = SongSelectCommand::CancelExport{};
     if (!playOptionsPanel_->IsVisible()) inputRouter_.Reset(*canvas_);
     else inputRouter_.InvalidateHitTest(); // Expansion/scrolling may have moved controls.
     return true; // Closing input and queued background actions never reach song selection.
+}
+
+void MusicSelectView::ShowExport(const std::optional<double> progress)
+{
+    if (playOptionsPanel_)
+        playOptionsPanel_->ShowExport(progress);
 }
 
 void MusicSelectView::RefreshSelection()
