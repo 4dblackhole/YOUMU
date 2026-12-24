@@ -16,12 +16,10 @@ namespace
     constexpr float PercentScale = 100.0F;
 } // namespace
 
-void EditorPreviewPane::Initialize(ScreenVisual2DManager &visuals, const Borrowed<Visual2DRenderSystem> rendering,
-                                   const TextCatalog &texts, Visual2DCanvas &canvas, Visual2DNode &parent,
-                                   const std::int32_t z)
+void EditorPreviewPane::Initialize(ScreenVisual2DManager &visuals, const TextCatalog &texts, Visual2DCanvas &canvas,
+                                   Visual2DNode &parent, const std::int32_t z)
 {
     visuals_ = visuals;
-    rendering_ = rendering;
     column_ = CreatePanel(parent, {}, "Compose.Preview");
     column_->SetZIndex(z);
     column_->GetComponent<SpriteVisualComponent>()->SetTint(SideFill);
@@ -50,8 +48,6 @@ void EditorPreviewPane::Shutdown() noexcept
     // The BG node lets go of the image before its read ends the lease.
     if (background_)
         RequireComponent<SpriteVisualComponent>(*background_).SetImage({});
-    if (backgroundRead_ && rendering_)
-        backgroundRead_->ReleasePrepared(*rendering_);
     backgroundRead_.reset();
     backgroundFile_.reset();
     backgroundWritten_.reset();
@@ -60,7 +56,6 @@ void EditorPreviewPane::Shutdown() noexcept
     screen_.Reset();
     picture_.Reset();
     column_.Reset();
-    rendering_.Reset();
     visuals_.Reset();
 }
 
@@ -124,15 +119,13 @@ void EditorPreviewPane::UpdateBackground(const EditorPreviewLook &look)
         // Another file, or the same one written again: the node lets go of the shown image before the old read ends
         // its lease, so the file is read again.
         RequireComponent<SpriteVisualComponent>(*background_).SetImage({});
-        if (backgroundRead_ && rendering_)
-            backgroundRead_->ReleasePrepared(*rendering_);
         backgroundRead_.reset();
         backgroundFile_ = look.background;
         backgroundWritten_ = look.backgroundWritten;
-        if (backgroundFile_ && rendering_)
+        if (backgroundFile_)
         {
             backgroundRead_.emplace(*visuals_, *backgroundFile_);
-            backgroundRead_->Initialize(*rendering_, picturePixels_);
+            backgroundRead_->Initialize(picturePixels_);
         }
         LayoutBackground();
     }

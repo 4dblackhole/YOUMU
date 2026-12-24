@@ -37,8 +37,8 @@ void SongBackgroundPreview::SetImage(const std::optional<std::filesystem::path> 
         Apply();
         return;
     }
-    // A picture still being decoded, or waiting to fade in, for the previous selection is dropped as the path
-    // changes. The shown BG stays until the new one is decoded.
+    // A picture still being read, or waiting to fade in, for the previous selection is dropped as the path
+    // changes. The shown BG stays until the new one is read.
     if (path)
         read_.Start(*path);
     else
@@ -54,15 +54,15 @@ void SongBackgroundPreview::SetImage(const std::optional<std::filesystem::path> 
         Fail();
         return;
     }
-    // The picture is decoded on the engine's worker (a large PNG no longer stops song select); Update shows it.
+    // The picture is read on the engine's worker (a large PNG does not stop song select); Update shows it.
     Update(0);
 }
 
 void SongBackgroundPreview::Update(const double deltaSeconds)
 {
-    const auto outcome = read_.Update();
-    if (outcome.ready)
-        Show();
+    auto outcome = read_.Update();
+    if (outcome.image)
+        Show(std::move(outcome.image));
     else if (outcome.failure)
         Fail();
     const bool covers = chartBackground_ != nullptr && ChartBackgroundCovers(*chartBackdrop_, *chartBackground_);
@@ -70,29 +70,20 @@ void SongBackgroundPreview::Update(const double deltaSeconds)
         Apply();
 }
 
-void SongBackgroundPreview::Show()
+void SongBackgroundPreview::Show(ImageLease found)
 {
-    const ImageRequest &request = read_.Request().value(); // Update reported it ready.
-    auto leased = visuals_->TryLeaseImage(request.path, request.fit);
-    auto *const found = std::get_if<ImageLease>(&leased);
-    // Artwork that is missing or does not decode keeps the empty jacket until the selected path changes.
-    if (found == nullptr)
-    {
-        Fail();
-        return;
-    }
-    const ImageHandle image = found->Get();
+    const ImageRequest &request = read_.Request().value(); // Update handed its image over.
+    const ImageHandle image = found.Get();
     const auto size = DrawableImageSize(*visuals_, image);
-    // The full-screen layer's own lease: the picture is registered now, so this only counts it once more.
-    auto layerLeased = visuals_->TryLeaseImage(request.path, request.fit);
-    auto *const layerLease = std::get_if<ImageLease>(&layerLeased);
-    if (!size || layerLease == nullptr)
+    // The full-screen layer's own lease: the picture is registered, so this only counts it once more.
+    ImageLease layerLease = visuals_->LeaseRegistered(request.path, request.fit);
+    if (!size || !layerLease)
     {
         Fail();
         return;
     }
     const std::filesystem::path path = request.path;
-    Remember(path, std::move(*found));
+    Remember(path, std::move(found));
     // The jacket borrows recent_'s lease, whose older read of the path Remember may have just ended: it changes
     // right away. The layers hold their own leases.
     previewHandle_ = image;
@@ -100,7 +91,7 @@ void SongBackgroundPreview::Show()
     auto &sprite = RequireComponent<SpriteVisualComponent>(*previewImage_);
     sprite.SetImage(image);
     sprite.SetTint(PureWhite);
-    fade_.Show({path, std::move(*layerLease), *size});
+    fade_.Show({path, std::move(layerLease), *size});
     Apply();
     LayoutImage();
     previewImage_->SetVisible(true);
@@ -190,8 +181,7 @@ void SongBackgroundPreview::LayoutPreview(const Rect bounds)
 
 void SongBackgroundPreview::Reset() noexcept
 {
-    // Song select's Shutdown is the one caller; its Initialize lends the renderer again.
-    read_.Release();
+    read_.Clear();
     // The sprites let go of the shown pictures before the leases end.
     for (auto *const node : {previewImage_.Get(), chartBackground_.Get(), previousBackground_.Get()})
         if (auto *const sprite = node ? node->GetComponent<SpriteVisualComponent>() : nullptr)

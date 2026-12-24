@@ -1,22 +1,5 @@
 #include "Parsing/Submodules/ParserSupport.h"
 
-namespace
-{
-    template <typename Document, typename Parse>
-    ParseResult<Document> ParseFile(const std::filesystem::path &path, Parse parse)
-    {
-        auto text = ReadUtf8File(path);
-        if (auto *error = std::get_if<FileReadError>(&text))
-        {
-            ParseResult<Document> result;
-            result.document.sourcePath = path;
-            AddDiagnostic(result.diagnostics, path, 0, std::move(error->message));
-            return result;
-        }
-        return parse(std::get<std::string>(text), path);
-    }
-}
-
 ParseResult<MusicDocument> ChartParser::ParseMusicFile(const std::filesystem::path &path) const
 {
     return ParseFile<MusicDocument>(path, [this](const auto &text, const auto &source) { return ParseMusic(text, source); });

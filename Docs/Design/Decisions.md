@@ -236,6 +236,14 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   지난 탐색과 다를 때만 다시 탐색한다. 폴더 감시(`ReadDirectoryChangesW`)는 두지 않는다. 이유: 사용자의 흐름
   (탐색기로 가서 지우고 돌아옴)을 handle·스레드 없이 잡고, 다시 읽기는 기존 탐색을 그대로 쓴다.
 - **LOAD-01.11** (구현 선택) 로딩은 단계 사이에서 협력 취소한다(예외 없이, 취소된 결과는 버림). UI에서 join하지 않는다.
+- **LOAD-01.12** 곡 목록의 바뀐 파일은 탐색이 만든 스레드 여러 개가 곡을 하나씩 꺼내 읽는다. 이유: 미리 나누면 큰 채보가 몰린
+  스레드 하나를 나머지가 기다린다.
+- **LOAD-01.13** (구현 선택) 읽기 스레드는 많아야 4개이고 논리 프로세서의 절반을 넘지 않는다. 이유: 메인 스레드·플레이 로딩·오디오가
+  쓸 프로세서를 남긴다. 탐색 스레드 하나가 곡 순서대로 결과를 합쳐, 목록은 스레드 수와 상관없이 같다.
+- **LOAD-01.14** 그림 파일은 엔진의 worker 스레드가 읽고, 다 읽히기 전의 그림은 그리지 않는다. 화면은 쓸 그림을 미리 골라
+  준비하지 않는다. 쓰이고 있거나 엔진이 보관한 그림은 첫 프레임부터 보인다. 다 읽힐 때까지 기다리는 곳은 플레이 로딩
+  (`LOAD-01.4`)과 곡 BG 교체(`LOAD-01.5`, `UI-01.5`)뿐이다. 이유: 화면마다 미리 읽을 그림을 고르고 그 소유를 따로 관리하면
+  복잡해지고, 새 화면마다 같은 처리를 다시 해야 한다.
 
 상세: [ResourceLoading](../Features/ResourceLoading.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SongCatalogTests, MusicSelectViewTests, GameplayPauseTests.
@@ -333,11 +341,16 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **GAME-02.15** (사용자 결정) 두 기록은 점수가 높은 쪽이 더 높은 기록이다. 점수가 같으면 MAX 개수가 많은 쪽이다.
   SCORE 값에는 MAX 개수를 더하지 않는다. 이유: 정확도가 낮은 기록이 MAX 개수로 앞서지 않게 한다.
   - (구현 선택) MAX 개수까지 같으면 늦게 한 플레이를 위에 놓는다.
-  - (구현 선택) 같은 점수를 가르는 판정은 모드가 정한다(Taiko는 MAX). 개수는 기록과 함께 저장한 판정 개수(`PlayJudgements`)를 쓴다.
-  - 이 비교를 쓰는 화면은 아직 없다.
+  - (구현 선택) 같은 점수를 가르는 판정은 모드가 정한다(`IPlayGameMode::TieBreakJudgement`, Taiko는 MAX). 개수는 기록과 함께
+    저장한 판정 개수(`PlayJudgements`)를 쓴다.
+  - (사용자 결정) 곡 선택의 기록 목록은 항상 이 순서다. 정렬을 고르는 버튼이나 옵션은 두지 않는다.
+  - (사용자 결정) 플레이하고 곡 선택으로 돌아오면 기록 목록은 방금 저장한 기록이 있는 쪽을 한 번 연다.
+    (구현 선택) 위치는 저장이 끝난 뒤 목록을 읽는 worker가 지금 필터의 목록에서 센다. 이유: 필터가 켜져 있으면 전체 순위와
+    목록 안의 위치가 다르다.
 
-상세: [Rules](../Features/Gameplay/Rules.md), [Results](../Features/Gameplay/Results.md).
-검증: RhythmCoreTests, AccuracyTests, PlayResultTests.
+상세: [Rules](../Features/Gameplay/Rules.md), [Results](../Features/Gameplay/Results.md), [SongSelect](../Features/SongSelect.md#기록-열).
+검증: RhythmCoreTests, AccuracyTests, PlayResultTests, PlayOptionsTests(TestRecordOrder·TestRecordOrderPages),
+MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecordPage).
 
 ### GAME-03 POOR
 
@@ -617,7 +630,7 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 
 ### DATA-01 결과와 기록
 
-구현: 구현(리플레이 파일 내보내기 제외).
+구현: 구현(리플레이 데이터 파일 내보내기 제외).
 
 - **DATA-01.1** 실제 시도의 정확도·판정·오차·그룹 통계·옵션을 결과로 넘긴다. 논리 노트 평균과 개별 입력 판정 개수의 분모를 섞지 않는다.
 - **DATA-01.2** 결과 화면은 HP 판정이 가능한 정상 종료 실패만 HP 그래프 안에 표시한다. HP가 꺼진 완주는 실패도 클리어도 아니다.
@@ -661,10 +674,23 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
     전에는 수정이 자주 일어나고 랭크시킨 뒤에는 수정이 일어나선 안 되므로 바이트 해시로 충분하다.
   - 판단할 수 없으면(파일 없음·잠김·파싱 실패) 바꾸지 않는다. 에디터 저장은 기록이 지워질 때만 먼저 묻는다.
 - **DATA-01.16** v0.1부터 기록 형식이나 점수 규칙을 바꾸면 스키마를 올리고, 옛 기록을 옮기지 않고 지운다.
+- **DATA-01.17** (사용자 결정) 결과 화면에서 리플레이를 MP4로 만든다.
+  - 녹화하지 않고 60fps의 틱마다 그 시각의 화면을 창 밖에 그린다. PC 속도나 창 상태가 영상을 바꾸지 않고, 만드는 동안 결과 화면을 쓸 수 있다.
+  - 결과 화면(버튼 제외) 0.8초, 겹침 0.1초, 실제 플레이. 크기는 누른 순간의 창 크기다. 되감아 취소한 연주와 멈춘 시간은 넣지 않는다.
+  - Windows에 들어 있는 H.264·AAC 인코더를 쓴다. 배포에 더할 것이 없고, 인코더를 직접 넣어 배포하면 AAC 특허료가 첫 개부터 든다.
+  - 버튼은 Replay 왼쪽, 진행은 그 자리에 보인다. 만드는 중에 나가려 하면 묻는다. 파일은 `Data/Videos`에 자동 이름으로 저장한다.
+  - 음악·효과음은 설정한 비율로, Master는 100%로 넣는다.
+  - 오토플레이는 결과 화면이 아니라 Play options의 Auto 카드에 있는 `Export Auto MP4`로 만든다. 영상의 차례와 형식, 나갈 때의 질문은 같다.
+- **DATA-01.18** (사용자 결정) 기록 필터의 `Current options` 스위치를 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 끄면 창의
+  다른 줄대로다. 비교하는 것은 점수와 관련된 옵션뿐이다.
+  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률과 시드도), 그 모드의 모드 옵션
+    모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
+  - 비교하지 않음: Overall Speed(단위와 값), Metronome, BGM·Hitsound 음정.
 
-상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md).
+상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md),
+[VideoExport](../Features/Gameplay/VideoExport.md).
 검증: PlayResultTests, PlayPauseTests, ReplayTests, ReplayRecordTests, RecordVersionTests, MusicSelectViewTests,
-ResultPresentationTests, ReplaySceneTests, EditorModeTests(TestEditorSaveRecordVersions).
+ResultPresentationTests, ReplaySceneTests, VideoExportTests, EditorModeTests(TestEditorSaveRecordVersions).
 
 ## 6. 에디터
 
@@ -902,6 +928,12 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
   플레이·미리듣기·에디터가 같은 코드를 쓴다.
 - **UI-02.28** 한글·일본어 조합 글자의 전용 표시는 범위 밖이다(입력은 Windows 편집기).
 - **UI-02.29** 움직임 줄이기 설정은 두지 않는다.
+- **UI-02.30** 곡 선택 기록 줄의 색 띠는 그 플레이 하나의 램프다. 곡 카드·난이도 줄에는 램프를 두지 않고 패턴별 램프 표와 일괄
+  조회도 없다. 상태는 저장된 값(`Completed`·`Cleared`·Pause menu used·정확도·최대 콤보·노트 수)에서 정하고, 위에서부터 먼저 맞는 것이다:
+  끝까지 치지 않음 → Failed(빨강), 일시정지 메뉴 사용 → Practice(남색), `Cleared` 아님 → Failed(빨강), 정확도 100% → 100%(금색),
+  최대 콤보가 노트 수와 같음 → Full combo(하늘색), 그 밖 → Cleared(초록). 이유: 메뉴를 쓴 플레이는 HP 자격이 없어(PAUSE-01.10)
+  HP 부족으로 볼 수 없고, HP 부족으로 끝난 플레이는 클리어하지 못한 것이다. Accelerate·JudgeLevel은 상태에 영향을 주지 않는다
+  (줄마다 옵션이 보인다). 모두 MAX는 따로 나누지 않는다. 기록 DB의 값·스키마·기록 필터는 바뀌지 않는다.
 
 **미정**: 난이도 계산식·척도, 추가 HP 게이지, 영어·일본어 문구 길이, 새 부품의 skin.ini 키 이름.
 
@@ -917,7 +949,7 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 | 항목 | 상태 |
 | --- | --- |
 | 추가 HP 게이지(플로팅 등) | 미정 |
-| 리플레이 파일 내보내기 | 미구현 |
+| 리플레이 데이터 파일 내보내기(다른 PC에서 재생) | 미구현 |
 | 계산 난이도 | 미정(표시는 `—`) |
 | 랭크 콘텐츠, 서버·라이선스 인증, 공용 미디어 ID, BGA | [검토 제안](Proposals/RankedContent.md), 미구현. 공용 미디어 저장소는 채택하지 않음(곡 폴더가 확정) |
 | 예전 배치 Songs의 이전 도구 | 미구현. 예전 배치 곡은 목록에 나오지 않음 |

@@ -459,6 +459,8 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplaySkipButton.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayControls.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayStage.cpp" />
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\PlayPresentation.cpp" />
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\PlayPresentation.h" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\ReplayMarks.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayLoadingSettings.cpp" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\LoadingStartWait.cpp" />
@@ -505,6 +507,8 @@
     <ClInclude Include="Presentation\UiFonts.h" />
     <ClCompile Include="Presentation\UiAlert.cpp" />
     <ClInclude Include="Presentation\UiAlert.h" />
+    <ClCompile Include="Presentation\ExportProgressView.cpp" />
+    <ClInclude Include="Presentation\ExportProgressView.h" />
     <ClCompile Include="Presentation\UiErrorLine.cpp" />
     <ClInclude Include="Presentation\UiErrorLine.h" />
     <ClCompile Include="Presentation\PerformanceBand.cpp" />
@@ -516,6 +520,16 @@
     <ClCompile Include="Presentation\ToastStack.cpp" />
     <ClInclude Include="Presentation\ToastStack.h" />
     <ClCompile Include="Screenshots\ScreenshotCapture.cpp" />
+    <ClCompile Include="VideoExport\ExportNotice.cpp" />
+    <ClInclude Include="VideoExport\ExportNotice.h" />
+    <ClCompile Include="VideoExport\ExportedPlay.cpp" />
+    <ClInclude Include="VideoExport\ExportedPlay.h" />
+    <ClCompile Include="VideoExport\OffscreenReplay.cpp" />
+    <ClInclude Include="VideoExport\OffscreenReplay.h" />
+    <ClCompile Include="VideoExport\ReplayExport.cpp" />
+    <ClInclude Include="VideoExport\ReplayExport.h" />
+    <ClCompile Include="VideoExport\ScreenExport.cpp" />
+    <ClInclude Include="VideoExport\ScreenExport.h" />
     <ClInclude Include="Screenshots\ScreenshotCapture.h" />
     <ClCompile Include="Presentation\UiModal.cpp" />
     <ClInclude Include="Presentation\UiModal.h" />

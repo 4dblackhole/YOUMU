@@ -34,11 +34,14 @@ struct RecordWriter::State
         try
         {
             // The store returns its own failures (an inconsistent record, a database error).
-            if (auto error = PlayRecordStore(job.database).Save(job.record))
+            auto saved = PlayRecordStore(job.database).Save(job.record);
+            if (auto *error = std::get_if<std::string>(&saved))
             {
                 work.Failed();
                 job.status->error_ = std::move(*error);
             }
+            else
+                job.status->recordId_ = std::get<std::int64_t>(saved);
         }
         catch (const std::exception &error) // style-allow(catch): the writer thread's boundary; running out of memory must not end the thread and its queued saves.
         {

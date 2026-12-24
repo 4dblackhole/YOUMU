@@ -79,7 +79,8 @@ namespace tests
                     attempt.Session().DropReplay();
                 return attempt.End(PlayEndReason::Completed, RhythmTime{6'000'000});
             }
-            // The latest record as the game reads it back: the query's columns, then its detail.
+            // The latest record as the game reads it back: the query's columns, then its detail. Every play here has
+            // the same result, so the latest is the first of the page.
             [[nodiscard]] PlayRecord LatestRecord() const
             {
                 const PlayRecordStore store(Database());
@@ -193,8 +194,8 @@ namespace tests
                                         "END"));
         const std::string counts = "SELECT COUNT(*) FROM Plays; SELECT COUNT(*) FROM PlayModeOptions";
         const auto before = Sql(database, counts);
-        const auto refused = store.Save(record);
-        Require(refused == std::string("no") && Sql(database, counts) == before,
+        const auto refused = record_results::RecordProblem(store.Save(record));
+        Require(refused == "no" && Sql(database, counts) == before,
                 "A play and its replay are saved together or not at all.");
 
         // Saved and deleted over and over, the table keeps no row behind.

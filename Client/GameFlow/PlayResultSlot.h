@@ -4,14 +4,15 @@
 #include "Audio/ContinuingMusic.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Records/PlayRecordStore.h"
+#include "Records/RecordWriter.h"
 #include <memory>
 #include <optional>
 #include <utility>
 
 // What a play leaves for the next Scenes, used on the Scene thread: the one result waiting for the next result Scene,
-// and the music a completed play left playing. The game client owns it and lends it to the Scenes that hand a result
+// the save of its record, and the music a completed play left playing. The game client owns it and lends it to the Scenes that hand a result
 // over (the play Scene after a play, game song select for an opened record); the result Scene factory takes the
-// result out, the result Scene keeps the music going, and game song select takes the music. The Scenes put their
+// result out, the result Scene keeps the music going and leaves its save, and game song select takes the save and the music. The Scenes put their
 // result here instead of calling back into the game client, so no callback that holds the game client is stored in the
 // Scenes it owns.
 class PlayResultSlot final
@@ -46,6 +47,11 @@ class PlayResultSlot final
     }
     [[nodiscard]] bool Empty() const noexcept { return result_ == nullptr; }
 
+    // The save of the last played result, ended or not; a later one replaces it.
+    void PutSave(std::shared_ptr<const RecordSave> save) noexcept { save_ = std::move(save); }
+    // Song select takes it once, to show the record among the chart's; null when nothing was saved since.
+    [[nodiscard]] std::shared_ptr<const RecordSave> TakeSave() noexcept { return std::exchange(save_, nullptr); }
+
     // A completed play's music, still playing; it replaces (stops) any music kept before.
     void PutMusic(std::optional<ContinuingMusic> music) noexcept { music_ = std::move(music); }
     // Song select takes the music to play it on; empty when none is kept or it played out.
@@ -68,6 +74,8 @@ class PlayResultSlot final
 
   private:
     std::unique_ptr<IPlayResult> result_;
+    // Shared with the record writer, which fills it, and the result Scene, which reports a failure.
+    std::shared_ptr<const RecordSave> save_;
     // Owns the voice: dropping it stops the music.
     std::optional<ContinuingMusic> music_;
     bool recorded_{};
