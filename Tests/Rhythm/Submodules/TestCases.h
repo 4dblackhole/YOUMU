@@ -52,6 +52,7 @@ namespace tests
     void TestLivePlayStatistics();
     void TestComboEventOrder();
     void TestBigNoteCountsOnce();
+    void TestPerfectScoresFull();
     void TestLongResultCompletionAndReset();
     void TestPartialLongNotesCountAsOk();
     void TestLongNoteCompletionGrade();
@@ -90,8 +91,6 @@ namespace tests
     void TestReplayChangedBytes();
     void TestReplayLongChart();
     void TestRecordReplayCheck();
-    void TestReplaySchemaMigration();
-    void TestChartVersionMigration();
     void TestChartVersionTransitions();
     void TestChartVersionSources();
     void TestChartVersionStress();
@@ -179,6 +178,15 @@ namespace tests
     void TestSongCatalogIndex();
     void TestChartFileHashFailures();
     void TestSongCatalogIndexDamage();
+    void TestSongCatalogReadsEffectOnce();
+    void TestSongCatalogScale();
+    void TestOrderedReads();
+    void TestCatalogReadThreads();
+    void TestSongCatalogThreadsAgree();
+    void TestSongCatalogSharedEffect();
+    void TestSongCatalogThreadStop();
+    void TestSongCatalogScanLeavesWorker();
+    void TestSongCatalogHeldFiles();
     void TestSongCatalogWithoutAudio();
     void TestSongCatalogChartLength();
     void TestChartLoadCancellation();

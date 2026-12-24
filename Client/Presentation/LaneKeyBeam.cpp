@@ -12,21 +12,24 @@ namespace
     constexpr double FadeSeconds = 0.2;
     constexpr Color White{1, 1, 1, 1};
     constexpr Color WrongInput{1, 56.0F / 255, 40.0F / 255, 1};
-    // RPG/MusicalObject/AccuracyRange.h DefaultAccInfo, including its
-    // continuous score/color interpolation and non-interpolated Bad.
+    // RPG/MusicalObject/AccuracyRange.h DefaultAccInfo: a colour runs from the
+    // grade before it to its own as the score falls; Bad is not interpolated.
     constexpr std::array<Color, 5> Colors{{
         White, {0.175F, 0.875F, 1, 1}, {0.15625F, 1, 0.15625F, 1},
         {1, 0.75F, 0.125F, 1}, {0.25F, 0.09375F, 1, 1}}};
-    constexpr std::array<double, 4> Scores{1, 0.99, 0.9, 0};
 
     Color JudgementColor(const JudgementResult& result)
     {
         const auto index = static_cast<std::size_t>(result.grade);
         if (index >= Colors.size()) return White;
         if (index == 0 || index == 4) return Colors[index];
+        const auto bands = AccuracyRange::DefaultLevel50Bands();
+        const double best = bands[index - 1].boundaryScoreRate;
+        const double range = best - bands[index].boundaryScoreRate;
+        // A grade that scores the same throughout (PERFECT, as much as MAX) shows its own colour.
+        if (range <= 0.0) return Colors[index];
         const float amount = static_cast<float>(std::clamp(
-            (Scores[index - 1] - result.scoreRate) /
-                (Scores[index - 1] - Scores[index]), 0.0, 1.0));
+            (best - result.scoreRate) / range, 0.0, 1.0));
         const auto& from = Colors[index - 1];
         const auto& to = Colors[index];
         return {std::lerp(from.red, to.red, amount),
