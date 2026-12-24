@@ -18,6 +18,7 @@ namespace
     constexpr float CardPadX = 14, CardPadY = 12, CardLineGap = 10, CardGap = 12;
     constexpr float TitleHeight = 24, ControlHeight = 28, IconSize = 18, IconGap = 8;
     constexpr float SwitchWidth = 40, SwitchHeight = 24, InlineGap = 10, ToggleGap = 16;
+    constexpr float ExportWidth = 124; // The button's text and the progress that takes its place.
     // A card of one line (its name and its control), and of a title line over one or two lines of controls.
     constexpr float LineCard = CardPadY * 2 + ControlHeight;
     constexpr float TitleCard = CardPadY * 2 + TitleHeight + CardLineGap + ControlHeight;
@@ -185,6 +186,13 @@ void PlayOptionsPanel::LayoutGeneral(const bool shown)
                        LabelWidth(*flags_[flag].label, 14), shown);
         top += LineCard + CardGap;
     }
+    // The MP4 of the auto play beside its switch, in the last card.
+    exportArea_->SetVisible(shown);
+    const Rect button{right + ColumnWidth - CardPadX - SwitchWidth - InlineGap - ExportWidth,
+                      top - CardGap - LineCard + CardPadY, ExportWidth, ControlHeight};
+    Place(*exportArea_, button, BodyHeight);
+    export_->SetBounds({0, 0, button.width, button.height});
+    exportView_.SetBounds({0, 0, button.width, button.height});
 }
 
 void PlayOptionsPanel::LayoutMode(const bool shown)

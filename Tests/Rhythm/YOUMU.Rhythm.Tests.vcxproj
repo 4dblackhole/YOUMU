@@ -68,7 +68,7 @@
   <ItemGroup><ClCompile Include="Submodules\OptionTimingTests.cpp" /></ItemGroup>
   <ItemGroup>
     <ClCompile Include="Submodules\PlayOptionsTests.cpp" />
-    <ClCompile Include="Submodules\RecordFilterTests.cpp" /><ClCompile Include="Submodules\SampleRestartGateTests.cpp" /><ClCompile Include="Submodules\ScreenMarkThinningTests.cpp" /><ClCompile Include="Submodules\ScreenshotTests.cpp" />
+    <ClCompile Include="Submodules\RecordFilterTests.cpp" /><ClCompile Include="Submodules\SampleRestartGateTests.cpp" /><ClCompile Include="Submodules\ScreenMarkThinningTests.cpp" /><ClCompile Include="Submodules\ScreenshotTests.cpp" /><ClCompile Include="Submodules\VideoExportTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Submodules\HpGaugeTests.cpp" />

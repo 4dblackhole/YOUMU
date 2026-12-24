@@ -26,6 +26,8 @@ namespace
         return L"Rank." + std::wstring(id.begin(), id.end());
     }
     constexpr Color White{1, 1, 1, 1};
+    // The export progress inside its button's bounds.
+    constexpr ExportProgressView::Layout ExportLayout{18, 15, 62, 58, 40};
 } // namespace
 
 TaikoResultView::TaikoResultView(const TaikoPlayResult &result, ScreenVisual2DManager &visuals,
@@ -59,6 +61,8 @@ void TaikoResultView::LoadAssets()
                        skin(L"Options.JudgeLevel"), skin(L"Options.ScrollSpeed"),
                        skin(L"Options.IgnoreScrollEffects"), skin(L"Options.MaxStrokes")};
     images_.backIcon = icon(L"Icons.arrow-left");
+    images_.exportIcon = icon(L"Icons.download");
+    images_.cancelIcon = icon(L"Icons.x");
     images_.replayIcon = icon(L"Icons.film");
     images_.retryIcon = icon(L"Icons.retry");
     images_.creatorIcon = icon(L"Icons.pencil");
@@ -198,6 +202,7 @@ void TaikoResultView::BuildBackground()
 void TaikoResultView::Build()
 {
     router_.Reset(*canvas_);
+    exportView_.Release();
     // Rebuilt controls get new nodes, so their hints are registered again below.
     tooltip_->Clear();
     for (const auto id : {contentId_, backdropId_, backgroundId_, frameId_})
@@ -225,7 +230,8 @@ void TaikoResultView::Build()
     BuildSummary(root);
     BuildHero(root);
     BuildGraphs(root);
-    BuildActions(root);
+    if (context_.showsActions)
+        BuildActions(root);
     textRevision_ = texts_->Revision();
     router_.InvalidateHitTest();
 }
@@ -251,12 +257,41 @@ void TaikoResultView::BuildActions(Visual2DNode &root)
     for (const auto &child : replay.Children())
         child->SetEnabled(context_.canReplay);
     replayId_ = replay.Id();
+    constexpr float exportWidth = 164;
+    BuildExport(root, {width - retryWidth - replayWidth - exportWidth, Height - BottomBarHeight, exportWidth, BottomBarHeight});
     auto &retry = Button(root, {width - retryWidth, Height - retryHeight, retryWidth, retryHeight}, "Result.Retry",
                          std::wstring(text.retry), 22, White, images_.retryIcon.Get(), 82);
     retry.SetEnabled(context_.canRetry);
     for (const auto &child : retry.Children())
         child->SetEnabled(context_.canRetry);
     retryId_ = retry.Id();
+}
+void TaikoResultView::BuildExport(Visual2DNode &root, const Rect bounds)
+{
+    constexpr Color On = BrandText, Off{BrandText.red, BrandText.green, BrandText.blue, .4F};
+    auto &button = Button(root, bounds, "Result.Export", std::wstring(texts_->Get("Result.exportMp4")), 16,
+                          context_.canExport ? On : Off, images_.exportIcon.Get(), 23);
+    // A result without a replay keeps the button, disabled.
+    button.SetEnabled(context_.canExport);
+    for (const auto &child : button.Children())
+        child->SetEnabled(context_.canExport);
+    exportId_ = button.Id();
+
+    exportView_.Create(root, theme_->Fonts(), ExportLayout, images_.cancelIcon.Get(), "Result.ExportProgress");
+    exportView_.SetBounds(Bounds(bounds));
+    ShowExport(exportProgress_);
+}
+void TaikoResultView::ShowExport(const std::optional<double> progress)
+{
+    const bool swapped = exportProgress_.has_value() != progress.has_value();
+    exportProgress_ = progress;
+    auto *const button = canvas_.Get() ? canvas_->FindNode(exportId_) : nullptr;
+    if (button == nullptr)
+        return;
+    button->SetVisible(!progress);
+    exportView_.Show(progress, *texts_);
+    if (swapped)
+        router_.InvalidateHitTest();
 }
 void TaikoResultView::Hint(Visual2DNode &node, TooltipContent text)
 {
@@ -307,6 +342,10 @@ std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &inpu
             return ResultCommand::Retry{};
         if (action.source == replayId_ && context_.canReplay)
             return ResultCommand::Replay{};
+        if (action.source == exportId_ && context_.canExport)
+            return ResultCommand::Export{};
+        if (exportView_.IsCancel(action.source))
+            return ResultCommand::CancelExport{};
     }
     if (input.WasKeyPressed(VK_ESCAPE) || input.WasKeyPressed(VK_RETURN))
         return ResultCommand::Back{};
@@ -325,10 +364,11 @@ void TaikoResultView::OnResize(std::uint32_t width, std::uint32_t height)
 void TaikoResultView::Shutdown() noexcept
 {
     window_.Release();
+    exportView_.Release();
     if (canvas_.Get())
         router_.Reset(*canvas_);
     tooltip_.reset();
-    contentId_ = backId_ = retryId_ = replayId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
+    contentId_ = backId_ = retryId_ = replayId_ = exportId_ = backdropId_ = backgroundId_ = frameId_ = tooltipId_ = 0;
     accuracyNumberId_ = accuracyPercentId_ = 0;
     percentPlacedFor_.reset();
     canvas_.Reset();
