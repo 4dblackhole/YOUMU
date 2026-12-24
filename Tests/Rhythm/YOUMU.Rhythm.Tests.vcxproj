@@ -57,6 +57,7 @@
   <ItemGroup>
     <ClCompile Include="Submodules\PlayResultTests.cpp" />
     <ClCompile Include="Submodules\PlayPauseTests.cpp" />
+    <ClCompile Include="Submodules\LastHitLookTests.cpp" />
     <ClInclude Include="Submodules\ReplaySupport.h" />
     <ClCompile Include="Submodules\ReplayTests.cpp" />
     <ClCompile Include="Submodules\RollFocusTests.cpp" />

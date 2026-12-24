@@ -60,6 +60,11 @@ std::optional<NoteProgress> RuleBasedNote::Progress() const noexcept
     return rule_->Progress();
 }
 
+std::optional<NoteAction> RuleBasedNote::LastHitAction() const noexcept
+{
+    return rule_->LastHitAction();
+}
+
 std::size_t RuleBasedNote::ProcessedTickCount() const noexcept
 {
     return rule_->ProcessedTickCount();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Common/RhythmTypes.h"
+#include "Mode/Submodules/NoteVisualKind.h"
 #include "PhantomCore.h"
 #include "Presentation/UiFonts.h"
 
@@ -79,6 +80,7 @@ struct NoteVisualLayers
     // style-allow(raw-pointer-member): static table
     const IFocusNoteLook *focus{};
     PhantomCore::Size processingSize{};
+    NoteVisualKind visualKind{NoteVisualKind::Unknown}; // The look the head shows now.
     float diameter{};
     float bodyWidth{};
     float tailWidth{};
@@ -91,6 +93,8 @@ void CreateLongNoteParts(NoteVisualLayers &layers, const LongPartArt &parts, con
                          PhantomCore::Color ambientColor);
 // The head tinted with ambientColor and its untinted overlay.
 void CreateTintedHead(NoteVisualLayers &layers, const TintedHeadArt &art, PhantomCore::Color ambientColor);
+// Gives the head CreateTintedHead made this art and colour, and the note its size, around the same centre.
+void ShowTintedHead(NoteVisualLayers &layers, const TintedHeadArt &art, PhantomCore::Color ambientColor);
 // Balloon/DengDeng art without an overlay, kept upright inside the rotated lane.
 void CreateUprightHead(NoteVisualLayers &layers, const NoteSprite &head);
 // HUD-level processing art a balloon or DengDeng shows while it is hit.

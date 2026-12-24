@@ -192,6 +192,15 @@ void PlaySession::SetNotePresentation(const NoteId noteId, NotePresentationInfo 
     ++presentationRevision_;
 }
 
+NoteVisualKind NotePresentationInfo::VisualNow(const INote &note) const noexcept
+{
+    const auto action = note.LastHitAction();
+    if (!action)
+        return visualKind;
+    const auto found = std::ranges::find(lastHitVisuals, *action, &LastHitVisual::action);
+    return found == lastHitVisuals.end() ? visualKind : found->visualKind;
+}
+
 const NotePresentationInfo *PlaySession::FindNotePresentation(const NoteId noteId) const noexcept
 {
     const auto found = notePresentation_.find(noteId);

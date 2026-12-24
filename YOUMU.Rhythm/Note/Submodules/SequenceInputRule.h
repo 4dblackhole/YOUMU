@@ -26,6 +26,7 @@ class SequenceInputRule final : public INoteRule
     void MarkMissed(const NoteRuleContext &context, RhythmTime time,
                     NoteProcessResult &output) override;
     [[nodiscard]] RhythmTime ExpireTime(const NoteRuleContext &context) const noexcept override;
+    [[nodiscard]] std::optional<NoteAction> LastHitAction() const noexcept override;
 
   private:
     std::vector<NoteAction> sequence_;

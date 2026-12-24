@@ -40,6 +40,7 @@
   <ItemGroup>
     <ClCompile Include="Submodules\PlayResultTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\PlayPauseTests.cpp"><Filter>Submodules</Filter></ClCompile>
+    <ClCompile Include="Submodules\LastHitLookTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClInclude Include="Submodules\ReplaySupport.h"><Filter>Submodules</Filter></ClInclude>
     <ClCompile Include="Submodules\ReplayTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\RollFocusTests.cpp"><Filter>Submodules</Filter></ClCompile>

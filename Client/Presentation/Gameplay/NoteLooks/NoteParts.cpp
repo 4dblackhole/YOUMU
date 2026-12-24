@@ -65,15 +65,26 @@ void CreateLongNoteParts(NoteVisualLayers &layers, const LongPartArt &parts, con
 
 void CreateTintedHead(NoteVisualLayers &layers, const TintedHeadArt &art, const Color ambientColor)
 {
-    const auto &head = art.head;
-    layers.ambient = CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, head.image,
-                                   "AmbientHead");
-    RequireComponent<SpriteVisualComponent>(*layers.ambient).SetTint(ambientColor);
+    layers.ambient = CreateSprite(*layers.root, {}, art.head.image, "AmbientHead");
     layers.ambient->SetZIndex(HeadZ);
-    layers.overlay = CreateSprite(*layers.root, {0.0F, 0.0F, head.size.width, head.size.height}, art.overlay,
-                                   "UntintedOverlay");
+    layers.overlay = CreateSprite(*layers.root, {}, art.overlay, "UntintedOverlay");
     RequireComponent<SpriteVisualComponent>(*layers.overlay).SetTint(ui_colors::White);
     layers.overlay->SetZIndex(HeadOverlayZ);
+    ShowTintedHead(layers, art, ambientColor);
+}
+
+void ShowTintedHead(NoteVisualLayers &layers, const TintedHeadArt &art, const Color ambientColor)
+{
+    const Size size = art.head.size;
+    layers.diameter = size.width;
+    // The root's pivot is its centre, so the note keeps its place on the lane.
+    layers.root->SetSize({size.width, size.width});
+    layers.ambient->SetBounds({0.0F, 0.0F, size.width, size.height});
+    auto &head = RequireComponent<SpriteVisualComponent>(*layers.ambient);
+    head.SetImage(art.head.image);
+    head.SetTint(ambientColor);
+    layers.overlay->SetBounds({0.0F, 0.0F, size.width, size.height});
+    RequireComponent<SpriteVisualComponent>(*layers.overlay).SetImage(art.overlay);
 }
 
 void CreateUprightHead(NoteVisualLayers &layers, const NoteSprite &head)
