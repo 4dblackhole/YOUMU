@@ -46,6 +46,7 @@ void GameplaySessionController::UseSession(GameplaySessionFactory::Result opened
     session_ = std::move(session);
     automation_.emplace(*session_);
     playbackRate_ = session_->Options().accelerate;
+    skipSpans_ = SkipSpans(*session_, playbackRate_);
     firstNoteTime_.reset();
     for (const Lane &lane : session_->Gear().Lanes())
     {
@@ -156,6 +157,9 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
             PauseAt(*exitTicks, true);
         return;
     }
+    UpdateSkipHold(context, clock);
+    if (state_ != PlayState::Gameplay)
+        return;
     UpdateCompletion(context.deltaSeconds);
 }
 std::optional<std::int64_t> GameplaySessionController::ExitTicks(const InputState &input) const

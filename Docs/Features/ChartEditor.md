@@ -294,7 +294,7 @@ Metadata 탭:
 | --- | --- |
 | Song | Title(곡명 요약 한 줄과 목록 창 버튼), Title (romanized), Artist(요약과 목록 창 버튼), Artist (romanized), Tags, Audio |
 | Pattern | Name·Name (romanized), Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
-| Files | Music YMM과 Effect file(표시만), BG 미리보기(열 폭의 16:9), 그 아래 BG 경로·x·y |
+| Files | Music YMM과 Effect file(표시만), BG 미리보기(16:9, 열 폭. 아주 넓은 화면에서는 아래 줄이 본문에 남는 폭까지), 그 아래 BG 경로 줄과 X·Y·Center 줄 |
 | Hit sounds | 히트사운드 표(소유 파일은 YME, 사운드 상대 경로도 YME 폴더 기준) |
 
 - 로마자 이름 칸은 파일과 같이 이름 바로 아래이고 비워 둘 수 있다.
@@ -323,6 +323,12 @@ Metadata 탭:
 - BG 미리보기와 Preview의 BG는 플레이 화면과 같은 규칙이다(`Presentation/BackgroundLayout`): 화면을 덮는 크기(cover)로
   맞춘 뒤 offset만큼 옮기고, 비는 쪽은 검정이다. BG 미리보기는 16:9 상자를 1280×720 화면으로 보고 offset을 상자 배율로 줄이며
   상자 밖은 잘라 그린다(`CoveredThumbnail`, `CropChartBackground`). 밝기는 Preview만 적용한다. BG가 없으면 상자에 `NO IMAGE`다.
+- BG 위치는 미리보기 안을 끌거나 X·Y 칸에 쓰고, `Center`가 (0, 0)으로 되돌린다. 셋 다 편집 한 번이다(Undo 한 번).
+  - 끄는 동안 미리보기와 X·Y 칸만 따라가고 문서는 뗄 때 바뀐다. 상자 밖으로 나가도 이어지고, 창 밖에서 떼면 마지막 자리로 정한다. 제자리에서 떼면 편집이 아니다.
+  - 누르는 곳은 상자 전체다. 상자 밖으로 나가 보이지 않는 그림도 끌어 올 수 있다. BG 파일이 없으면 끌 수 없다.
+  - 움직인 축은 정수가 되고(1280×720 단위), 움직이지 않은 축은 소수까지 그대로다. X·Y 칸은 소수도 받는다.
+  - 끄는 중 Escape, 탭 전환, 창 크기 변경, 문서 변경(Undo·다시 읽기), 떼는 것을 놓친 경우(창이 포커스를 잃음)는 원래 자리로 돌린다.
+  - 끌기 계산(누른 자리·배율·정수 단위·범위)은 옵션의 화면 위치와 같은 `Presentation/PositionDrag`다. 숫자 칸은 각 화면의 것이다.
 - BG 미리보기는 그릴 상자가 덮는 화면 픽셀만큼, Preview의 BG는 Preview 그림의 화면 픽셀만큼 읽는다
   ([그림을 읽는 크기](Assets.md#그림을-읽는-크기)). 창이 커져 더 큰 단계가 필요하면
   다시 읽고, 앞 단계 그림은 놓지 않는다(경로마다 단계 수만큼).
@@ -591,7 +597,7 @@ EditorScene                     조립 흐름만
           IComposeChannel       효과 행마다 머리·그래프·목록·Inspector 양식(Tabs/Channels)
             BundleChannel       종류마다 줄을 나눈 묶음 행(Speed·Zones)과 편집 대상
         EditorAudioTab          파형·스펙트럼(EditorAudioSelection)과 도구 줄 양식(EditorAudioControls, 자기 번호일 때만)
-        EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만)
+        EditorMetadataTab       모드의 Metadata 그림(빌드마다)과 양식(EditorForm + EditorModeForm, 자기 번호일 때만), 모드의 그림 끌기(BG)
     EditorTextFields            키별 엔진 입력칸 노드(빌드마다 선언)
     EditorForm                  엔진 컨트롤 묶음(글·칸·버튼·스위치·선택)과 명령. 다시 쓰는 패널이 씀
     EditorFieldEdit             두 입력칸 소유자가 함께 쓰는 칸 규칙(확정·거부·Esc·포커스 중 문서 값 대기·숨김도 떠남)
@@ -739,6 +745,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | 히트사운드 그래프: 시간 범위 안의 변경만, 이동·편집 뒤 따라감. 미리듣기 cue의 시간별 히트사운드(같은 시각은 뒤의 것), 편집 뒤 따라감. 찾기 창 가장자리를 같은 칸에 둘 때 다시 찾지 않음 | `EditorModeTests`(TestHitSoundGraph, TestPreviewMatchesPlay, TestFindReplacePatterns) |
 | 효과 트랙: 편집마다 한 번 만들어 같은 트랙을 빌려줌, 다른 대상, 편집·Undo 뒤 다시 만듦 | `EditorModeTests`(TestAutomationTrackCache) |
 | 파일 찾기·다시 읽기: 진입 1번, 재생 300프레임 0번, Ctrl+L마다 1번. 밖에서 넣은·다시 쓴·지운 BG, 밖에서 고친 YMP·YME, Undo 없음, 효과 트랙·표시 값이 새 문서를 따름, 저장 안 한 편집이 있으면 경고(Esc 유지·Discard 읽기), 읽지 못하면 문서 유지 | `EditorReloadTests`, `EditorMenuTests`, `EditorAudioViewTests`(단축키) |
+| BG 위치: 끌기(따라가는 미리보기·칸, 뗄 때 편집 하나, Undo·Redo), 상자 밖, Escape와 끊기는 경우들, Center, 치던 숫자 뒤 끌기, 창 크기 넷, 소수 좌표를 건드리지 않은 저장, BG 없음, 빠른 끌기 1000번 | `EditorBackgroundDragTests` |
 | 새 난이도의 만들기 전 상태·Create·거부 시 초안 보존 | `NewDifficultyTests` |
 
 러너는 `Tests/Presentation`의 `RunEditorPresentationTests.ps1`·`RunNewDifficultyTests.ps1`이다

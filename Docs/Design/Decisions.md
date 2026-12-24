@@ -580,6 +580,11 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 - **PAUSE-01.10** ESC 메뉴 사용은 그 시도의 연습·클리어·HP 자격에 남고 Resume·Rewind로 복구되지 않는다.
   `CanUseHp`는 자격이며, 종료 HP 합격 여부와 함께 클리어를 정한다.
 - **PAUSE-01.11** 일시정지 메뉴나 Rewind를 쓰면 HP 처리를 끈다. 이전 값·이력은 보존하고, Retry만 0%로 다시 켠다.
+- **PAUSE-01.12** 간주 SKIP(간주점프): 노트 없는 구간이 `누르는 시간 + 도착 뒤 대기 + 2초`보다 길면 그 구간에서 SKIP 키나 버튼을
+  누르는 시간만큼 누르고 있어 다음 노트 2초 전으로 옮길 수 있다. 누르는 시간은 실제 0.5초, 도착 뒤 대기는 PAUSE-01.6과 같은 2초다
+  (Accelerate 1.0에서 4.5초 초과). 구간에서 새로 누른 것만 세고, 도중에 떼면 처음으로 돌아간다. 누르는 동안 버튼이 조금 커지고
+  그림 모양대로 왼쪽부터 노란색으로 찬다. 이동 경로·`Skip` 제어 마커·판정 무변경은 PAUSE-01.6과 같다.
+  이유: 긴 간주를 기다리지 않게 하되, 한 번 스친 입력으로는 넘어가지 않게 한다.
 
 상세: [Pause](../Features/Gameplay/Pause.md), [SKIP](../Features/Gameplay/Presentation.md#skip),
 [Audio](../Features/Gameplay/Audio.md).
@@ -751,6 +756,9 @@ ResultPresentationTests, ReplaySceneTests, VideoExportTests, EditorModeTests(Tes
 - **EDIT-01.26** (구현 선택) 곡명·아티스트는 Chart by처럼 한 줄 요약과 목록 창이다. 아티스트 목록은 Role·Name 열이고 Role은
   YMM 키의 낱말이다(`Artist Vocal:`의 `Vocal`, 숫자 키는 Role 없음). 음원은 곡 폴더 `Music` 안의 경로만 받는다.
   Save는 YMM 값이 파일과 다를 때만 YMM을 쓰고, 그때 읽을 때 무시하던 줄(`Artist Count`, 모르는 항목)은 남지 않는다.
+- **EDIT-01.27** Metadata의 BG 위치는 옵션의 화면 위치와 같은 방식으로 고친다: BG 미리보기의 그림을 직접 끌기, X·Y 숫자 칸, Center(0, 0).
+  끌기는 뗄 때 편집 한 번(Undo 한 번)이고 끄는 중 Escape는 원래 자리다. 끌기 계산은 두 화면이 한 부품(`PositionDrag`)을 쓴다.
+  좌표 규칙과 파일 형식은 그대로다.
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests,
 TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
