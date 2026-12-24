@@ -64,6 +64,58 @@ namespace
             name.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
         return std::format("{} must be within {}-{}.", name, definition.minimum, definition.maximum);
     }
+    // Terms of the condition text that all have to hold.
+    class AllOf final
+    {
+      public:
+        void Add(const std::string &term)
+        {
+            if (!text_.empty()) text_ += " AND ";
+            text_ += '(' + term + ')';
+        }
+        void Add(const std::string_view flag, const bool on) { Add(std::format("{} = {}", flag, on)); }
+        // The shortest text that reads back as the same double.
+        void Add(const std::string_view field, const double value) { Add(std::format("{} = {}", field, value)); }
+        [[nodiscard]] std::string Take() { return std::move(text_); }
+
+      private:
+        std::string text_;
+    };
+    // The multiplier a play at these options has on a chart, as its record keeps it; none for a target BPM on a chart
+    // whose base BPM gives no multiplier (it cannot be played, so it has no records).
+    std::optional<double> PlayedAccelerate(const PlayOptions &options, const double baseBpm)
+    {
+        const double ratio = options.accelerate / baseBpm;
+        const bool representable = std::isfinite(ratio) && ratio > 0;
+        if (options.accelerateUnit == PlayOptions::ScrollUnit::Bpm && !representable) return std::nullopt;
+        return options.AccelerateMultiplier(baseBpm);
+    }
+    // The records played with the same scoring options (DATA-01.18). This is the one list of the options compared:
+    // Overall Speed, the metronome and the pitch options are left out, because they do not change how a play is scored
+    // or read.
+    std::string SameScoringOptions(const PlayOptions &options, const double baseBpm,
+                                   const std::span<const ModeOptionDefinition> definitions)
+    {
+        AllOf same;
+        // No record has the multiplier 0, so without one nothing is listed.
+        same.Add("Accelerate", PlayedAccelerate(options, baseBpm).value_or(0.0));
+        // Without an override a play has its chart's level.
+        same.Add("JudgeOverride", options.judgeLevel.has_value());
+        if (options.judgeLevel) same.Add("JudgeLevel", options.judgeLevel->Value());
+        same.Add("HpGauge", static_cast<double>(options.hpGauge));
+        same.Add("Mirror", options.mirror);
+        same.Add("IgnoreScrollEffects", options.ignoreScrollEffects);
+        same.Add("Random", options.random.enabled);
+        if (options.random.enabled)
+        {
+            // Stored in percent (PlayRecordStore).
+            same.Add("RandomProbability", options.random.attemptProbability * 100);
+            same.Add("RandomSeed = " + std::to_string(options.random.seed));
+        }
+        for (const auto &definition : definitions)
+            same.Add(std::format("{} = {}", definition.key, ModeOptionValue(options.modeOptions, definition)));
+        return same.Take();
+    }
 }
 std::optional<std::string> RecordFilter::Problem(const std::span<const ModeOptionDefinition> definitions) const
 {
@@ -91,36 +143,36 @@ std::string RecordFilter::Query(const std::span<const ModeOptionDefinition> defi
     if (auto problem = Problem(definitions)) FailContract(*problem); // Callers check Problem first.
     return ConditionText();
 }
+std::string RecordFilter::Condition(const PlayOptions &options, const double baseBpm,
+                                    const std::span<const ModeOptionDefinition> definitions) const
+{
+    return currentOptions ? SameScoringOptions(options, baseBpm, definitions) : Query(definitions);
+}
 std::string RecordFilter::ConditionText() const
 {
-    std::string result;
-    const auto add = [&result](const std::string &term)
-    {
-        if (!result.empty()) result += " AND ";
-        result += '(' + term + ')';
-    };
+    AllOf result;
     constexpr std::array names{"Mirror", "Random", "Metronome", "IgnoreScrollEffects", "PreserveMusicPitch",
         "PreserveHitSoundPitch", "JudgeOverride", "Completed", "Cleared", "PauseMenuUsed"};
     static_assert(names.size() == RecordFilterFlagCount);
     for (std::size_t i = 0; i < flags.size(); ++i)
-        if (flags[i]) add(std::string{names[i]} + (*flags[i] ? " = true" : " = false"));
+        if (flags[i]) result.Add(names[i], *flags[i]);
     // The stored column holds 0 for x and 1 for BPM (PlayRecordStore).
-    if (scrollUnit) add(*scrollUnit == PlayOptions::ScrollUnit::Bpm ? "ScrollUnit = 1" : "ScrollUnit = 0");
+    if (scrollUnit) result.Add(*scrollUnit == PlayOptions::ScrollUnit::Bpm ? "ScrollUnit = 1" : "ScrollUnit = 0");
     // Mode option keys are fields of the condition language too (RecordCondition).
-    for (const auto &[key, value] : modeOptions.All()) add(key + " = " + std::to_string(value));
+    for (const auto &[key, value] : modeOptions.All()) result.Add(key + " = " + std::to_string(value));
     const auto range = [&](std::size_t row, const char *name, const std::optional<double> &minimum,
                            const std::optional<double> &maximum)
     {
         if (switchedOff[row]) return;
-        if (minimum) add(std::format("{} >= {}", name, *minimum));
-        if (maximum) add(std::format("{} <= {}", name, *maximum));
+        if (minimum) result.Add(std::format("{} >= {}", name, *minimum));
+        if (maximum) result.Add(std::format("{} <= {}", name, *maximum));
     };
     range(0, "JudgeLevel", minimumJudgeLevel, maximumJudgeLevel);
     range(1, "Accelerate", minimumAccelerate, maximumAccelerate);
     range(2, "ScrollSpeed", minimumScrollSpeed, maximumScrollSpeed);
     range(3, "RandomProbability", minimumRandomProbability, maximumRandomProbability);
-    if (randomSeed && !switchedOff[4]) add("RandomSeed = " + std::to_string(*randomSeed));
-    return result;
+    if (randomSeed && !switchedOff[4]) result.Add("RandomSeed = " + std::to_string(*randomSeed));
+    return result.Take();
 }
 bool RecordFilterDraft::HasValue(const std::size_t row) const noexcept
 {
@@ -145,6 +197,7 @@ bool RecordFilterDraft::ToggleRow(const std::size_t row) noexcept
 RecordFilterDraft FormatRecordFilter(const RecordFilter &filter, const std::span<const ModeOptionDefinition> definitions)
 {
     RecordFilterDraft draft;
+    draft.currentOptions = filter.currentOptions;
     for (std::size_t i = 0; i < filter.flags.size(); ++i)
         draft.choices[i] = !filter.flags[i] ? 0 : *filter.flags[i] ? 1 : 2;
     // The scroll unit choices are Any, x and BPM.
@@ -167,6 +220,7 @@ std::variant<RecordFilter, std::string> ParseRecordFilter(const RecordFilterDraf
                                                           const std::span<const ModeOptionDefinition> definitions)
 {
     RecordFilter filter;
+    filter.currentOptions = draft.currentOptions;
     for (std::size_t i = 0; i < filter.flags.size(); ++i)
     {
         if (draft.choices[i] > 2) return "Invalid filter choice.";

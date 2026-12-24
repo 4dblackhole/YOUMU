@@ -1,5 +1,6 @@
 #include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
+#include "Records/RecordFilter.h"
 #include "Records/RecordJudgements.h"
 #include "Records/RecordOptionText.h"
 #include "Taiko/Results/TaikoPlayResult.h"
@@ -1039,9 +1040,15 @@ namespace tests
                "ALTER TABLE Copies DROP COLUMN Copy;"
                "INSERT INTO PlayJudgements SELECT Copies.Id, Position, Key, (Count + Copies.Id * 31) % 500 FROM "
                "PlayJudgements, Copies WHERE PlayId = 1;"
+               "INSERT INTO PlayModeOptions SELECT Copies.Id, Key, Value FROM PlayModeOptions, Copies WHERE PlayId = 1;"
                "INSERT INTO Plays SELECT * FROM Copies");
         Require(ScalarOf(database, "SELECT COUNT(*) FROM Plays") == Records, "The fixture has its records.");
-        for (const std::string condition : {"", "Random = true"})
+        // The Current options filter with the default options, which half of the records (Random off) were played with.
+        RecordFilter current;
+        current.currentOptions = true;
+        const std::array conditions{std::pair{std::string{}, ""}, std::pair{std::string("Random = true"), ", filtered"},
+                                    std::pair{current.Condition({}, 120, TaikoOptionDefinitions()), ", current options"}};
+        for (const auto &[condition, label] : conditions)
             for (const std::size_t offset : {std::size_t{0}, Records / 4, Records / 2 - 2 * Page})
             {
                 constexpr int Rounds = 10;
@@ -1051,11 +1058,11 @@ namespace tests
                             "A page of many records is full.");
                 const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
                 std::cout << "perf: page at " << offset << " of " << Records << " records"
-                          << (condition.empty() ? "" : ", filtered") << ": " << elapsed.count() / Rounds << " ms\n";
+                          << label << ": " << elapsed.count() / Rounds << " ms\n";
                 // The worker reads it while the list says it is loading; far below what a player would notice.
                 Require(elapsed.count() / Rounds < 500, "A page of many records reads quickly.");
             }
-        for (const std::string condition : {"", "Random = true"})
+        for (const auto &[condition, label] : conditions)
         {
             constexpr int Rounds = 10;
             const auto last = record_results::Records(store.Query(pattern, "Taiko", condition, Records / 2 - 2 * Page, 1));
@@ -1064,7 +1071,7 @@ namespace tests
                 Require(PositionIn(store, pattern, condition, last.front().id) == Records / 2 - 2 * Page,
                         "The position among many records is the record's place.");
             const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
-            std::cout << "perf: position among " << Records << " records" << (condition.empty() ? "" : ", filtered") << ": "
+            std::cout << "perf: position among " << Records << " records" << label << ": "
                       << elapsed.count() / Rounds << " ms\n";
             Require(elapsed.count() / Rounds < 500, "The position among many records is found quickly.");
         }
