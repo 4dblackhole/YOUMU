@@ -10,6 +10,7 @@ void GameplaySessionController::ResetTimeline()
 {
     feedback_.push_back(GameplayVisualReset{});
     restartHold_.reset();
+    skipHold_.reset();
     session_->Reset();
     audio_.PauseMusicAndStopSamples();
     audio_.ResetAutomation();
@@ -30,13 +31,22 @@ namespace
 {
 // The restart key (the options' choice, frozen in the launch request) restarts the attempt, but only
 // after it has been held for half a second.
-constexpr std::int64_t RestartHoldDivisor = 2;
+constexpr std::chrono::milliseconds RestartHoldTime{500};
 // The local offset keys step by 5 ms, finely (Ctrl) by 1 and coarsely (Shift) by 20.
 constexpr std::int32_t LocalOffsetStepMilliseconds = 5, LocalOffsetFineStepMilliseconds = 1,
                        LocalOffsetCoarseStepMilliseconds = 20;
 // The paused timeline moves while 1 or 2 is held and by one tap of 3 or 4.
 constexpr double MicrosecondsPerSecond = 1'000'000.0;
 constexpr std::int64_t TimelineTapMicroseconds = 1000;
+
+// How much of holdTime a control that went down at QPC `start` has been held at `now`, 0..1.
+[[nodiscard]] double HeldFraction(const std::int64_t start, const AudioClockSnapshot &now,
+                                  const std::chrono::milliseconds holdTime) noexcept
+{
+    const auto heldTicks = now.performanceCounterTicks - start;
+    const auto holdTicks = std::max<std::int64_t>(now.performanceCounterFrequency * holdTime.count() / 1000, 1);
+    return std::clamp(static_cast<double>(heldTicks) / static_cast<double>(holdTicks), 0.0, 1.0);
+}
 } // namespace
 
 bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &context)
@@ -60,7 +70,7 @@ bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &contex
             continue;
         if (state_ == PlayState::Gameplay && event.performanceCounterTicks < gameplayStartTicks_)
             continue;
-        restartHold_ = RestartHold{event.performanceCounterTicks};
+        restartHold_ = ControlHold{event.performanceCounterTicks};
     }
     if (!restartHold_ || !input.IsKeyDown(restartKey))
     {
@@ -68,10 +78,8 @@ bool GameplaySessionController::RestartHoldCompleted(const UpdateContext &contex
         return false;
     }
     const auto now = context.audio.CaptureClockSnapshot();
-    const auto heldTicks = now.performanceCounterTicks - restartHold_->start;
-    const auto holdTicks = std::max<std::int64_t>(now.performanceCounterFrequency / RestartHoldDivisor, 1);
-    restartHold_->progress = std::clamp(static_cast<double>(heldTicks) / static_cast<double>(holdTicks), 0.0, 1.0);
-    if (heldTicks < holdTicks)
+    restartHold_->progress = HeldFraction(restartHold_->start, now, RestartHoldTime);
+    if (restartHold_->progress < 1.0)
         return false;
     // Holding the key on after the restart must not restart again until it is released and pressed anew.
     restartHoldIgnoreTicks_ = now.performanceCounterTicks;
@@ -233,16 +241,29 @@ std::size_t GameplaySessionController::ProcessTransportKeys(const UpdateContext 
     {
         const auto &event = events[index];
         const auto ticks = event.performanceCounterTicks;
-        if (ticks < gameplayStartTicks_ || event.Type() != InputEventType::KeyPressed)
+        if (ticks < gameplayStartTicks_)
             continue;
         const auto key = event.Key();
-        if (key == launchRequest_.skipKey && CanSkipAt(ticks))
+        if (event.Type() == InputEventType::KeyReleased)
+        {
+            // The skip key went up before its hold was full.
+            if (key == launchRequest_.skipKey && skipHold_ && !skipHold_->byButton)
+                skipHold_.reset();
+            continue;
+        }
+        if (event.Type() != InputEventType::KeyPressed)
+            continue;
+        const SkipSpan *const span = key == launchRequest_.skipKey ? SkipSpanAtTicks(ticks) : nullptr;
+        if (span != nullptr && !span->held)
         {
             // Later edges wait for the seek, as after Resume.
             judgeUntil(index);
-            static_cast<void>(SkipAt(context, ticks));
+            static_cast<void>(SkipTo(context, ticks, span->target));
             break;
         }
+        // Only a press inside the rest counts; a key that was already down does not.
+        if (span != nullptr)
+            BeginSkipHold(ticks, *span, false);
         if constexpr (ReferenceTimeDebug)
         {
             if (key == DebugFreezeKey && !session_->InputMapping().contains(DebugFreezeKey))
@@ -256,4 +277,24 @@ std::size_t GameplaySessionController::ProcessTransportKeys(const UpdateContext 
         }
     }
     return judged;
+}
+
+void GameplaySessionController::UpdateSkipHold(const UpdateContext &context, const AudioClockSnapshot &clock)
+{
+    if (!skipHold_)
+        return;
+    const bool down = skipHold_->byButton || context.input.IsKeyDown(launchRequest_.skipKey);
+    const bool running = timer_.CurrentState() == RhythmTimer::State::Running; // Not in the Debug freeze.
+    // time_ is this frame's clock, and every note before it has been judged.
+    if (!down || !running || time_ >= skipHold_->target)
+    {
+        skipHold_.reset();
+        return;
+    }
+    skipHold_->hold.progress = HeldFraction(skipHold_->hold.start, clock, SkipSpans::HoldTime);
+    if (skipHold_->hold.progress < 1.0)
+        return;
+    const RhythmTime target = skipHold_->target;
+    skipHold_.reset();
+    static_cast<void>(SkipTo(context, clock.performanceCounterTicks, target));
 }
