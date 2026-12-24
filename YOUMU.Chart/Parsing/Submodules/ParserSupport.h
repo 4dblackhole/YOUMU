@@ -171,6 +171,22 @@ inline void AddDiagnostic(std::vector<Diagnostic> &diagnostics,
         Diagnostic{severity, SourceLocation{source, line, 1}, std::move(message)});
 }
 
+// Opens and reads a chart file once and gives its text to `parse` (text, path); a file that cannot be read is a result
+// with that one Error.
+template <typename Document, typename Parse>
+[[nodiscard]] ParseResult<Document> ParseFile(const std::filesystem::path &path, Parse parse)
+{
+    auto text = ReadUtf8File(path);
+    if (auto *error = std::get_if<FileReadError>(&text))
+    {
+        ParseResult<Document> result;
+        result.document.sourcePath = path;
+        AddDiagnostic(result.diagnostics, path, 0, std::move(error->message));
+        return result;
+    }
+    return parse(std::get<std::string>(text), path);
+}
+
 [[nodiscard]] inline std::string NormalizeCommand(std::string_view command)
 {
     command = Trim(command);

@@ -41,12 +41,8 @@ namespace
         return tone == ToastTone::Success ? "Icons.check" : "Icons.alert";
     }
     using ui_colors::Faded;
+    using ui_node::PaintSprite;
     using ui_node::Require;
-    // Recolours a part and keeps its image: the icon is the skin's picture, tinted.
-    void Tint(Visual2DNode &node, const Color colour)
-    {
-        Require<SpriteVisualComponent>(node).SetTint(colour);
-    }
     // Wrapped to the text width, at most MessageLines lines.
     [[nodiscard]] std::wstring Shorten(const std::wstring &message)
     {
@@ -156,10 +152,10 @@ void ToastStack::Paint(const Toast &toast) const
     const float slide = toast.timeline.SlideOut() * (Width + VolumeOverlay::CornerMargin);
     toast.root->SetBounds({-VolumeOverlay::CornerMargin - Width + slide, VolumeOverlay::CornerBottom + lift_ + toast.rise,
                            Width, Height});
-    Tint(*toast.plate, Faded(ui_colors::theme::NoticePlate, opacity));
-    Tint(*toast.band, Faded(ToneColour(toast.content.tone), opacity));
+    PaintSprite(*toast.plate, Faded(ui_colors::theme::NoticePlate, opacity));
+    PaintSprite(*toast.band, Faded(ToneColour(toast.content.tone), opacity));
     if (toast.iconNode != nullptr)
-        Tint(*toast.iconNode, Faded(IconColour(toast.content.tone), opacity));
+        PaintSprite(*toast.iconNode, Faded(IconColour(toast.content.tone), opacity));
     Require<TextVisualComponent>(*toast.title).SetTextColor(Faded(ui_colors::theme::Ink, opacity));
     Require<TextVisualComponent>(*toast.message).SetTextColor(Faded(ui_colors::theme::InkSoft, opacity));
 }
