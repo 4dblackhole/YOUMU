@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <tuple>
 #include "../TestFailureReporting.h"
 
 using namespace PhantomCore;
@@ -55,12 +56,48 @@ int main()
         };
         beam.OnKeyPressed(makeResult(4.5, true));
         Check(Near(tint().red, 1) && Near(tint().green, 1), "Max white");
-        // PERFECT scores as much as MAX all through its window, so its beam is PERFECT's own colour from the start.
-        for (const double perfect : {4.6, 7.0, 9.5})
+        // PERFECT runs from MAX's white to its own cyan with the timing error, early and late alike, though it scores
+        // the same all through its window.
+        const auto shows = [&](const Color expected) {
+            const Color shown = tint();
+            return Near(shown.red, expected.red) && Near(shown.green, expected.green) && Near(shown.blue, expected.blue);
+        };
+        const auto between = [](const Color from, const Color to, const float amount) {
+            return Color{std::lerp(from.red, to.red, amount), std::lerp(from.green, to.green, amount),
+                         std::lerp(from.blue, to.blue, amount), 1};
+        };
+        const Color max{1, 1, 1, 1}, perfect{0.175F, 0.875F, 1, 1}, great{0.15625F, 1, 0.15625F, 1}, good{1, 0.75F, 0.125F, 1},
+            bad{0.25F, 0.09375F, 1, 1};
+        struct Beam
         {
-            beam.OnKeyPressed(makeResult(perfect, true));
-            Check(Near(tint().red, 0.175F) && Near(tint().blue, 1), "Perfect cyan");
+            double milliseconds;
+            Color color;
+        };
+        for (const double side : {1.0, -1.0})
+        {
+            for (const auto &[milliseconds, color] :
+                 {Beam{0, max}, Beam{4.5, max}, Beam{5.75, between(max, perfect, .25F)}, Beam{7, between(max, perfect, .5F)},
+                  Beam{9.5, perfect}, Beam{13, between(perfect, great, .25F)}, Beam{23.5, great},
+                  Beam{39, between(great, good, .5F)}, Beam{54.5, good}, Beam{54.6, bad}, Beam{90, bad}})
+            {
+                beam.OnKeyPressed(makeResult(milliseconds * side, true));
+                Check(shows(color), "The colour runs with the timing error, the same early and late.");
+            }
         }
+        // JudgeLevel 25 doubles the windows, and a syncopated note's extra time widens them: the same place in the
+        // window has the same colour.
+        for (const auto &[range, start, end] :
+             {std::tuple{AccuracyRange("wide", JudgeLevel{25}), 9.0, 19.0},
+              std::tuple{AccuracyRange("sync", {}, AccuracyRange::DefaultLevel50Bands(), RhythmDuration{10'000}), 14.5, 19.5}})
+        {
+            profile = range;
+            const auto at = [&](const float amount) {
+                beam.OnKeyPressed(makeResult(std::lerp(start, end, static_cast<double>(amount)), true));
+                return shows(between(max, perfect, amount));
+            };
+            Check(at(0) && at(.5F) && at(1), "The colour follows the window the note was judged with.");
+        }
+        profile = AccuracyRange{};
         beam.OnKeyPressed(makeResult(23.5, true));
         Check(Near(tint().green, 1) && Near(tint().red, 0.15625F), "Great green");
         beam.OnKeyPressed(makeResult(54.5, true));

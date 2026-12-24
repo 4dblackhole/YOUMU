@@ -96,7 +96,8 @@ namespace
                          Size, const Float4x4 &) override
         {
         }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
         {
             return {};
         }
@@ -116,6 +117,16 @@ namespace
             if (const auto *found = Find(*child, name))
                 return found;
         return nullptr;
+    }
+    // Whether the renderer has read every image the sprites under node draw (a leased image draws nothing before).
+    [[nodiscard]] bool EveryImageRead(const Visual2DNode &node, const Visual2DRenderSystem &rendering)
+    {
+        const auto *const sprite = node.GetComponent<SpriteVisualComponent>();
+        const ImageHandle image = sprite != nullptr ? sprite->Style().normalImage : ImageHandle{};
+        if (image.value != 0 && rendering.ImageStatus(image) != ImagePreparationStatus{ImagePreparation::Ready})
+            return false;
+        return std::ranges::all_of(node.Children(),
+                                   [&rendering](const auto &child) { return EveryImageRead(*child, rendering); });
     }
     // A PNG's pixel size from its header.
     [[nodiscard]] Size PngSize(const std::filesystem::path &path)
@@ -858,25 +869,20 @@ namespace
                 : inner_(inner), shown_(shown), intro_(intro), introImage_(introImage), resumesBefore_(musicResumes) {}
             std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
             {
-                return inner_.LoadImageFile(path, fit);
+                auto loaded = inner_.LoadImageFile(path, fit);
+                if (const auto *const image = std::get_if<ImageHandle>(&loaded))
+                    loaded_.push_back(*image);
+                return loaded;
             }
-            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
-            {
-                if (firstPreparation_)
-                {
-                    firstPreparation_ = false;
-                    Check(requests.size() == 1 && requests.front().path.filename() == L"Sky.png",
-                          "The loading BG must be prepared before the bulk gameplay images.");
-                }
-                lastPreparationCount_ = requests.size();
-                auto status = inner_.PrepareImages(requests);
-                lastPreparationReady_ = status != ImagePreparationStatus{ImagePreparation::Pending};
-                return status;
-            }
+            ImagePreparationStatus ImageStatus(const ImageHandle image) const override { return inner_.ImageStatus(image); }
+            void FinishImageLoads() override { inner_.FinishImageLoads(); }
             void PrintPreparationDiagnostic() const
             {
-                std::fprintf(stderr, "Image preparation: paths=%zu ready=%d\n",
-                    lastPreparationCount_, lastPreparationReady_);
+                const auto reading = std::ranges::count_if(loaded_, [this](const ImageHandle image) {
+                    return inner_.ImageStatus(image) == ImagePreparationStatus{ImagePreparation::Pending};
+                });
+                std::fprintf(stderr, "Image reads: files=%zu still reading=%zu\n", loaded_.size(),
+                             static_cast<std::size_t>(reading));
             }
             std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
             void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
@@ -916,6 +922,8 @@ namespace
                 {
                     Check(std::chrono::steady_clock::now() >= samplesReadyAt && musicResumes > resumesBefore_,
                           "The first playable screen must wait for cold samples and the scheduled music start.");
+                    Check(EveryImageRead(canvas.Root(), inner_),
+                          "The first playable screen must wait for every image it draws (none is still being read).");
                     shown_ = true;
                 }
                 inner_.SubmitScreen(canvas, ctx, origin, z);
@@ -923,7 +931,8 @@ namespace
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
                              Size size, const Float4x4 &view) override
             { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                          std::uint32_t h) override
             { return inner_.CreateCanvasRenderTarget(w, h); }
             void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                                  const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
@@ -933,9 +942,7 @@ namespace
             bool &intro_;
             bool &introImage_;
             std::size_t resumesBefore_{};
-            bool firstPreparation_{true};
-            std::size_t lastPreparationCount_{};
-            bool lastPreparationReady_{};
+            std::vector<ImageHandle> loaded_; // Every file image asked for, for the timeout's diagnostic.
         };
       public:
         explicit ColdStartClient(bool &verified, bool accelerated=false) : verified_(verified), accelerated_(accelerated) {}
@@ -967,6 +974,8 @@ namespace
                 *request.backgroundPath,
                 ScreenImageFit({static_cast<float>(services.window.ClientSize().width),
                                 static_cast<float>(services.window.ClientSize().height)}));
+            // Song select has shown it for a while: its read is done.
+            rendering_->FinishImageLoads();
             store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
             sampleDelayMs = 400;
@@ -1091,60 +1100,89 @@ namespace
         std::unique_ptr<Rendering> rendering_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
-    // A broken image during the real scene's loading, through the engine's one shared preparation slot (the
-    // loading BG and the play screen take turns on it, and an error goes to whoever polls next):
-    // - a broken skin image stops the scene with that image's error, before any play screen;
+    // A broken image during the real scene's loading, on the real renderer (the loading BG and the play screen's
+    // images are read by its one worker, the BG first):
+    // - a broken skin image is replaced and the play goes on with a warning, whether its file does not open or opens
+    //   and then fails on the worker;
     // - a broken chart BG only warns: the play screen opens and the error line names the BG.
     class BrokenImageClient final : public IGameClient
     {
-        // Swaps the first play screen image for the broken file, so the real decoder fails on it.
+      public:
+        // What is broken: the chart BG's file, a skin image's file (it does not open), a skin image's read (the file
+        // opens and the worker's read fails), or the music.
+        enum class Broken { ChartBackground, SkinImageFile, SkinImageRead, Music };
+
+      private:
+        // Breaks the play screen's first skin image: its file is swapped for one that does not open, or its read
+        // is reported failed.
         class Rendering final : public Visual2DRenderSystem
         {
           public:
-            Rendering(Visual2DRenderSystem &inner, std::filesystem::path loadingBackground, std::filesystem::path broken,
-                      bool skin)
-                : inner_(inner), loadingBackground_(std::move(loadingBackground)), broken_(std::move(broken)), skin_(skin) {}
+            Rendering(Visual2DRenderSystem &inner, std::filesystem::path loadingBackground, std::filesystem::path target,
+                      std::filesystem::path broken, const Broken kind)
+                : inner_(inner), loadingBackground_(std::move(loadingBackground)), target_(std::move(target)),
+                  broken_(std::move(broken)), kind_(kind) {}
             std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
             {
-                return inner_.LoadImageFile(path, fit);
+                const bool skin = kind_ == Broken::SkinImageFile || kind_ == Broken::SkinImageRead;
+                if (!skin || path != target_)
+                {
+                    auto loaded = inner_.LoadImageFile(path, fit);
+                    if (const auto *const image = std::get_if<ImageHandle>(&loaded); image != nullptr && path == loadingBackground_)
+                        background_ = *image;
+                    return loaded;
+                }
+                // The worker reads in the order asked, and the chart BG is asked first (LOAD-01.5): its read has
+                // settled when the play screen's first image is asked for.
+                Check(background_.value != 0 &&
+                          inner_.ImageStatus(background_) != ImagePreparationStatus{ImagePreparation::Pending},
+                      "The chart BG's read settles before the play screen's images are asked for.");
+                if (kind_ == Broken::SkinImageFile)
+                    return inner_.LoadImageFile(broken_, fit);
+                auto loaded = inner_.LoadImageFile(path, fit);
+                if (const auto *const image = std::get_if<ImageHandle>(&loaded))
+                    failed_ = *image;
+                return loaded;
             }
-            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
+            ImagePreparationStatus ImageStatus(const ImageHandle image) const override
             {
-                if (skin_ && !target_ && requests.front().path != loadingBackground_)
-                    target_ = requests.front().path;
-                std::vector<ImageRequest> asked(requests.begin(), requests.end());
-                for (ImageRequest &request : asked)
-                    if (request.path == target_.value_or(std::filesystem::path{}))
-                        request.path = broken_;
-                return inner_.PrepareImages(std::span<const ImageRequest>(asked));
+                if (failed_.value != 0 && image.value == failed_.value)
+                    return std::string{"Injected image read failure."};
+                return inner_.ImageStatus(image);
             }
             std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
             // The play screen's placeholder for a skin image that did not decode is a pixel image.
             std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
             { return inner_.CreatePixelImage(w, h, rgba8); }
-            void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
-            void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override
-            { inner_.ReleasePreparedFiles(paths); }
+            void ReleaseImage(ImageHandle image) noexcept override
+            {
+                if (image.value == failed_.value)
+                    failed_ = {};
+                inner_.ReleaseImage(image);
+            }
             void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
             { inner_.SubmitScreen(canvas, ctx, origin, z); }
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
                              Size size, const Float4x4 &view) override
             { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                          std::uint32_t h) override
             { return inner_.CreateCanvasRenderTarget(w, h); }
             void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                                  const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
 
           private:
             Visual2DRenderSystem &inner_;
-            std::filesystem::path loadingBackground_, broken_;
-            bool skin_{};
-            std::optional<std::filesystem::path> target_;
+            std::filesystem::path loadingBackground_, target_, broken_;
+            Broken kind_;
+            // The chart BG's handle, and the handle of the skin image whose read is reported failed while it lives.
+            ImageHandle background_{}, failed_{};
         };
 
       public:
-        // music: the chart BG and the skin are good and the music file does not decode instead.
-        BrokenImageClient(bool &verified, bool skin, bool music = false) : verified_(verified), skin_(skin), music_(music)
+        BrokenImageClient(bool &verified, const Broken kind)
+            : verified_(verified), kind_(kind),
+              skin_(kind == Broken::SkinImageFile || kind == Broken::SkinImageRead), music_(kind == Broken::Music)
         {
             broken_ = std::filesystem::temp_directory_path() /
                       ("YOUMU-broken-image-" + std::to_string(GetCurrentProcessId()) + ".png");
@@ -1166,15 +1204,18 @@ namespace
         void Initialize(const EngineServices &services) override
         {
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
-            // With a broken skin image the chart BG is a good, not yet prepared image, so the loading BG still
-            // polls the shared slot while the play screen's images start.
+            // With a broken skin image the chart BG is a good image nobody holds yet, so the worker reads it while
+            // the loading screen shows.
             request.backgroundPath = skin_ || music_ ? assets_.ResolveDefaultSkin(L"Result/Background/Sky.png") : broken_;
             // An authored offset that a BG that fails to load must not apply.
             request.backgroundOffsetX = 80;
             request.backgroundOffsetY = -20;
             failMusicLoads = music_;
-            rendering_ = std::make_unique<Rendering>(services.visual2DRendering, *request.backgroundPath, broken_,
-                                                     skin_);
+            // The play screen's first image, which only it asks for.
+            std::vector<std::filesystem::path> playImages;
+            GameplayGearView::AppendImagePaths(skins_, playImages);
+            rendering_ = std::make_unique<Rendering>(services.visual2DRendering, *request.backgroundPath,
+                                                     playImages.front(), broken_, kind_);
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Broken image fixture must load.");
@@ -1323,6 +1364,7 @@ namespace
             return std::nullopt;
         }
         bool &verified_;
+        Broken kind_;
         bool skin_{}, music_{}, entered_{};
         std::filesystem::path broken_;
         InputState input_;
@@ -3997,14 +4039,12 @@ namespace
                 }
                 return loaded;
             }
-            ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
-            { return inner_.PrepareImages(requests); }
+            ImagePreparationStatus ImageStatus(const ImageHandle image) const override { return inner_.ImageStatus(image); }
+            void FinishImageLoads() override { inner_.FinishImageLoads(); }
             std::optional<Size> GetImageSize(ImageHandle image) const noexcept override { return inner_.GetImageSize(image); }
             std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h, std::span<const std::uint8_t> rgba8) override
             { return inner_.CreatePixelImage(w, h, rgba8); }
             void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
-            void ReleasePreparedImages(std::span<const ImageRequest> requests) override { inner_.ReleasePreparedImages(requests); }
-            void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override { inner_.ReleasePreparedFiles(paths); }
             std::uint64_t UnknownImageDraws() const noexcept override { return inner_.UnknownImageDraws(); }
             void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin, std::uint32_t z) override
             {
@@ -4022,7 +4062,8 @@ namespace
             void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world,
                              Size size, const Float4x4 &view) override
             { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-            RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+            std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                          std::uint32_t h) override
             { return inner_.CreateCanvasRenderTarget(w, h); }
             void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                                  const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
@@ -4105,6 +4146,8 @@ namespace
             window_.SetClientSize({static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height)});
             visuals_.OnResize(static_cast<std::uint32_t>(window.width), static_cast<std::uint32_t>(window.height));
             ImageLease songSelect = RequireImageLease(visuals_, background_, ScreenImageFit(window));
+            // Song select has shown it for a while: its read is done.
+            rendering_->FinishImageLoads();
             const auto loads = rendering_->backgroundLoads;
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Play BG fixture must load.");
@@ -4175,7 +4218,7 @@ namespace
             {
                 if (drawn.playImage == selected_.Get().value)
                 {
-                    Check(Live(selected_.Get().value), "The image on screen stays while the larger read decodes.");
+                    Check(Live(selected_.Get().value), "The image on screen stays while the larger one is read.");
                     return;
                 }
                 Check(drawn.playImage != 0 && drawn.backgroundLoads == 2, "A larger window reads the BG once more.");
@@ -4310,28 +4353,34 @@ namespace
         explicit DrawnPanels(Visual2DRenderSystem &inner) : inner_(inner) {}
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path,
                                                              const ImageFit fit) override
-        { return inner_.LoadImageFile(path, fit); }
-        // A request for slowImage stays Pending until slowUntil (its read still running), and says so in slowPending.
-        ImagePreparationStatus PrepareImages(std::span<const ImageRequest> requests) override
         {
-            auto status = inner_.PrepareImages(requests);
-            const auto slow = [this](const ImageRequest &request) { return request.path.filename() == slowImage; };
-            const bool reading = std::chrono::steady_clock::now() < slowUntil;
-            if (reading && std::ranges::any_of(requests, slow))
-            {
-                slowPending = true;
+            auto loaded = inner_.LoadImageFile(path, fit);
+            if (const auto *const image = std::get_if<ImageHandle>(&loaded); image != nullptr && path.filename() == slowImage)
+                slowHandles_.insert(image->value);
+            return loaded;
+        }
+        // A read of slowImage stays Pending until slowUntil (its read still running).
+        ImagePreparationStatus ImageStatus(const ImageHandle image) const override
+        {
+            if (slowHandles_.contains(image.value) && std::chrono::steady_clock::now() < slowUntil)
                 return ImagePreparation::Pending;
-            }
-            return status;
+            return inner_.ImageStatus(image);
+        }
+        // Whether a read of slowImage is live and still running.
+        [[nodiscard]] bool SlowReading() const
+        {
+            return !slowHandles_.empty() && std::chrono::steady_clock::now() < slowUntil;
         }
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         { return inner_.GetImageSize(image); }
         std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h,
                                                                 std::span<const std::uint8_t> rgba8) override
         { return inner_.CreatePixelImage(w, h, rgba8); }
-        void ReleaseImage(ImageHandle image) noexcept override { inner_.ReleaseImage(image); }
-        void ReleasePreparedFiles(std::span<const std::filesystem::path> paths) override
-        { inner_.ReleasePreparedFiles(paths); }
+        void ReleaseImage(ImageHandle image) noexcept override
+        {
+            slowHandles_.erase(image.value);
+            inner_.ReleaseImage(image);
+        }
         void SubmitScreen(const Visual2DCanvas &canvas, const RenderContext &ctx, Point origin,
                           std::uint32_t z) override
         {
@@ -4343,7 +4392,8 @@ namespace
         void SubmitPlane(const Visual2DCanvas &canvas, const RenderContext &ctx, const Float4x4 &world, Size size,
                          const Float4x4 &view) override
         { inner_.SubmitPlane(canvas, ctx, world, size, view); }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t w, std::uint32_t h) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t w,
+                                                                                      std::uint32_t h) override
         { return inner_.CreateCanvasRenderTarget(w, h); }
         void RenderToTexture(const Visual2DCanvas &canvas, const RenderTargetTextureHandle &target,
                              const RenderContext &ctx) override { inner_.RenderToTexture(canvas, target, ctx); }
@@ -4362,10 +4412,10 @@ namespace
         bool skipDrawn{}, menuDrawn{}, loadingDrawn{};
         std::filesystem::path slowImage;
         std::chrono::steady_clock::time_point slowUntil{};
-        bool slowPending{};
 
       private:
         Visual2DRenderSystem &inner_;
+        std::set<std::uint64_t> slowHandles_; // Live handles of slowImage.
     };
     // The play Scene of a Taiko pattern on a hidden window with the real renderer. Each frame takes one Step, which
     // sees what the last frames drew and writes this frame's input.
@@ -4798,6 +4848,8 @@ namespace
             Check(window == Changed, "The services report the window's size now.");
             songSelect_ = RequireImageLease(visuals_,
                 background, ScreenImageFit({static_cast<float>(window.width), static_cast<float>(window.height)}));
+            // Song select has shown it for a while: its read is done.
+            services_->visual2DRendering.FinishImageLoads();
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Window size fixture must load.");
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
@@ -4978,7 +5030,6 @@ namespace
             musicDecodeMs = kind == 3 ? SlowReadMs : 0;
             rendering_->slowImage = kind == 3 ? background_.filename() : std::filesystem::path{};
             rendering_->slowUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds{SlowReadMs};
-            rendering_->slowPending = false;
             // Every other first-frame round opens its chart on a worker, which is still running when Esc comes.
             if (round_ % (Kinds * 2) == Kinds)
                 store_.Set({"youmu loading escape no such chart.ymp", {}, "probe-music.mp3", "Taiko"});
@@ -4995,7 +5046,7 @@ namespace
         void Leave()
         {
             leftAt_ = lastNow_;
-            readingAtLeave_ = rendering_->slowPending;
+            readingAtLeave_ = rendering_->SlowReading();
             cancelsAtLeave_ = musicDecodeCancels;
             Press(VK_ESCAPE);
             phase_ = Phase::Leaving;
@@ -5304,11 +5355,17 @@ int main(int argc, char **argv)
             return 0;
         }
         // One engine Run per process: a finished Run leaves its quit message on this thread.
-        const bool brokenSkin = argc > 1 && std::string_view{argv[1]} == "--broken-skin-image";
-        if (brokenSkin || (argc > 1 && std::string_view{argv[1]} == "--broken-chart-background"))
+        using Broken = BrokenImageClient::Broken;
+        const std::string_view option = argc > 1 ? std::string_view{argv[1]} : std::string_view{};
+        // --broken-skin-image: the file does not open. --broken-skin-read: it opens and its read fails on the worker.
+        const bool brokenSkinRead = option == "--broken-skin-read";
+        const bool brokenSkin = option == "--broken-skin-image" || brokenSkinRead;
+        if (brokenSkin || option == "--broken-chart-background")
         {
             bool verified{};
-            Check(Run(std::make_unique<BrokenImageClient>(verified, brokenSkin)) == 0 && verified,
+            const Broken broken = brokenSkinRead ? Broken::SkinImageRead : Broken::SkinImageFile;
+            Check(Run(std::make_unique<BrokenImageClient>(verified, brokenSkin ? broken : Broken::ChartBackground)) == 0 &&
+                      verified,
                   "A broken image must settle the loading screen as before.");
             std::puts(brokenSkin ? "A broken skin image is replaced, the play goes on and the loading BG keeps its image."
                                  : "A broken chart BG only warns on the error line.");
@@ -5317,7 +5374,7 @@ int main(int argc, char **argv)
         if (argc > 1 && std::string_view{argv[1]} == "--broken-music")
         {
             bool verified{};
-            Check(Run(std::make_unique<BrokenImageClient>(verified, false, true)) == 0 && verified,
+            Check(Run(std::make_unique<BrokenImageClient>(verified, Broken::Music)) == 0 && verified,
                   "Music that does not decode must warn on the error line while the play goes on.");
             std::puts("Music that does not decode plays the attempt without sound and warns on the error line.");
             return 0;

@@ -1,6 +1,7 @@
 #pragma once
 #include "PhantomCore.h"
 #include "Mode/PlayOptions.h"
+#include "Presentation/ExportProgressView.h"
 #include "Presentation/UiModal.h"
 #include "Texts/TextCatalog.h"
 #include <algorithm>
@@ -8,6 +9,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Options that differ from a plain play, counted by group as the Play options badge shows them: scroll speed or
@@ -39,6 +41,8 @@ struct PlayOptionsSubject
     std::optional<double> baseBpm;
     // Whether the mode can play itself; without it the Auto switch stays off and takes no input.
     bool canAutoPlay{};
+    // Whether a chart is selected whose auto play can be made an MP4.
+    bool canExportAuto{};
 };
 
 // Play options (UI-02 flat modal, Docs/Features/Gameplay/PlayOptions.md): a General tab with the options of every
@@ -74,6 +78,13 @@ class PlayOptionsPanel final
     // even while one has the focus.
     void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
     [[nodiscard]] std::optional<PlayOptions> TakeApplied();
+    // The options as they are edited now, once after the Auto card's export button was pressed; the panel stays open. A
+    // seed Done would refuse is refused here too.
+    [[nodiscard]] std::optional<PlayOptions> TakeExport();
+    // Whether the export's cancel button was pressed, once.
+    [[nodiscard]] bool TakeExportCancel() noexcept { return std::exchange(exportCancelled_, false); }
+    // How far the MP4 is (0..1), in the export button's place; the button without one.
+    void ShowExport(std::optional<double> progress);
     // The seed field a failed Done asks the Scene to focus (with its text selected), once.
     [[nodiscard]] std::optional<PhantomCore::NodeId> TakeFocusRequest();
 
@@ -140,8 +151,11 @@ class PlayOptionsPanel final
     void ChangeUnit(Box box, PlayOptions::ScrollUnit unit);
     void RefreshValues();
     void RefreshAlternates();
+    // The options the controls hold; none while the seed is no number, which it then shows and asks to repair.
+    [[nodiscard]] std::optional<PlayOptions> Edited();
     void Reset();
     void ShowPane(Pane pane);
+    void CreateExport();
     // A tab group, a switch or a number box reports its own change; true when one of ours did.
     bool ProcessChoice(const PhantomCore::Action &action);
     // Flips a flag and shows it: a click on its row or a turn of its switch.
@@ -178,11 +192,16 @@ class PlayOptionsPanel final
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 2> alternates_{};
     std::array<CardNodes, CardCount> cards_{};
     std::array<SwitchRow, FlagCount> flags_{};
+    // The Auto card's export button and, in its place, how far the MP4 is; both under exportArea_, above the card's row.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> exportArea_, export_;
+    ExportProgressView exportView_;
+    std::optional<double> exportProgress_;
     // The current mode's options (ShowModeOptions); their nodes are borrowed like the ones above.
     std::vector<ModeOptionCard> modeOptionCards_;
     PlayOptionsSubject subject_;
     PlayOptions draft_;
-    std::optional<PlayOptions> applied_;
+    std::optional<PlayOptions> applied_, exported_;
+    bool exportCancelled_{};
     std::optional<PhantomCore::NodeId> focusRequest_;
     // Whether Done refused the seed, until the next open or reset.
     bool invalidSeed_{};

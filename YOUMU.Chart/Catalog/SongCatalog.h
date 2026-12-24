@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 #include <map>
-#include <memory>
 #include <functional>
+#include <span>
 #include <utility>
 
 class ChartParser;
@@ -69,16 +69,26 @@ struct SongCatalogLoadResult
     [[nodiscard]] bool Succeeded() const noexcept;
 };
 
+// The most threads a scan reads changed files with. Four read 5000 new songs in about 40% of one thread's time; more would
+// only take processors from the game while the first scan runs.
+inline constexpr std::size_t MaximumReadThreads = 4;
+// One reading thread per this many logical processors, so half of them stay free for the main thread, a play's loading and
+// the audio mixer. A PC with two or three reads with one thread, on the scan's own worker.
+inline constexpr std::size_t ProcessorsPerReadThread = 2;
+// The reading threads for a PC with `processors` logical processors (0: unknown): 1 to MaximumReadThreads.
+[[nodiscard]] std::size_t CatalogReadThreads(std::size_t processors) noexcept;
+
 // Scans the song folders of the runtime Songs root (SongLayout) and attaches each
 // YMP to the YMM of the song folder it is stored in. The catalog owns the parsed
 // documents, so Scenes can safely retain selections after scanning ends.
 class SongCatalog final
 {
 public:
+    // Called on the scan's reading threads, on several at once: it must not change what it shares.
     using PatternNoteCounter = std::function<
         std::optional<std::size_t>(const PatternDocument&, const EffectDocument&, std::stop_token)>;
     // Metadata first (no patterns), then one validated pattern per delta.
-    // Consumers merge by metadataPath/patternPath; Load still returns the full catalog.
+    // Consumers merge by metadataPath/patternPath; Load still returns the full catalog. Called on Load's thread.
     using ProgressHandler = std::function<void(SongCatalogEntry)>;
 
     SongCatalog() = default;
@@ -87,9 +97,13 @@ public:
     // List-only projection: validates changed source files in full, then drops
     // note/timing/effect bodies. Gameplay must still load the selected pattern.
     // cacheFile: the disk index read before and written after a scan; none keeps the index in memory only.
+    // readThreads: how many threads read the changed files; none takes CatalogReadThreads of this PC. The songs, their
+    // order, the diagnostics and the disk index do not depend on it.
     [[nodiscard]] static SongCatalog MetadataIndex(
-        std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes);
-    // Updates the parse caches and the disk index, so one catalog runs one Load at a time.
+        std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes,
+        std::optional<std::size_t> readThreads = std::nullopt);
+    // Updates the parse caches and the disk index, so one catalog runs one Load at a time. The reading threads live only
+    // during the call.
     [[nodiscard]] SongCatalogLoadResult Load(
         const std::filesystem::path& songsRoot, std::stop_token stop = {},
         ProgressHandler progress = {});
@@ -99,35 +113,89 @@ public:
     void ReadIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root);
     void WriteIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root);
     void PruneDeletedCache(const DiscoveredFiles &discovered);
-    [[nodiscard]] std::optional<SongCatalogEntry> LoadMusicEntry(
-        const std::filesystem::directory_entry &file, const ChartParser &parser, SongCatalogLoadResult &result);
-    [[nodiscard]] std::optional<SongCatalogPattern> LoadPatternEntry(
-        const std::filesystem::directory_entry &file, const DiscoveredFiles &discovered, const ChartParser &parser,
-        SongCatalogLoadResult &result);
-    [[nodiscard]] bool AttachPatternEffect(SongCatalogPattern &pattern, const PatternDocument &document,
-        const DiscoveredFiles &discovered, const ChartParser &parser, SongCatalogLoadResult &result);
-    PatternNoteCounter countNotes_;
-    bool metadataOnly_{};
-    std::optional<std::filesystem::path> cacheFile_;
-    std::filesystem::path cachedRoot_;
-    bool cacheDirty_{};
+    // The YMM and the pattern files of one song folder; borrowed from the scan's folder listing.
+    struct SongFiles
+    {
+        std::reference_wrapper<const std::filesystem::directory_entry> music;
+        std::reference_wrapper<const std::vector<std::filesystem::directory_entry>> patterns;
+    };
+    // The pattern files of the listed song at index `song`; borrowed the same way.
+    struct SongPatterns
+    {
+        std::size_t song{};
+        std::reference_wrapper<const std::vector<std::filesystem::directory_entry>> files;
+    };
     template <class Document> struct CachedDocument
     {
-        using Parsed = ParseResult<Document>;
         std::filesystem::file_time_type modified;
         std::uintmax_t size{};
-        // Shared by the cache and the copy ParseChangedFile returns to Load: a hit hands out the document without
-        // copying it, and the cache may replace or erase the entry while Load still reads the document.
-        std::shared_ptr<const ParseResult<Document>> parsed;
+        ParseResult<Document> parsed;
         std::optional<std::size_t> noteCount;
         std::optional<std::pair<double, double>> bpmRange;
         std::optional<double> chartLengthSeconds;
         std::optional<double> chartEndSeconds;
-        // Pattern and effect files: TryChartFileHash of the bytes that were parsed; empty when they could not be
+        // Pattern and effect files: ChartBytesHash of the bytes that were parsed; empty when they could not be
         // hashed, and for YMM files. The disk index keeps an empty one as empty text.
         std::optional<std::string> contentHash;
     };
-    std::map<std::filesystem::path, CachedDocument<MusicDocument>> musicCache_;
-    std::map<std::filesystem::path, CachedDocument<PatternDocument>> patternCache_;
-    std::map<std::filesystem::path, CachedDocument<EffectDocument>> effectCache_;
+    template <class Document> using DocumentCache = std::map<std::filesystem::path, CachedDocument<Document>>;
+    // One file as a reading thread leaves it for the scan's thread.
+    template <class Document> struct FileRead
+    {
+        std::filesystem::path path;
+        CachedDocument<Document> entry;
+        // The file could be read and its times are known. Otherwise (a file another program holds) the entry serves this
+        // scan only and the next one reads the file again.
+        bool cacheable{};
+    };
+    struct PatternRead
+    {
+        FileRead<PatternDocument> pattern;
+        std::optional<FileRead<EffectDocument>> effect; // The YME it names.
+    };
+    // What a scan lists a pattern from, borrowed from the caches or from a read; `effect` is the YME it names.
+    struct PatternEntries
+    {
+        std::reference_wrapper<const CachedDocument<PatternDocument>> pattern;
+        std::optional<std::reference_wrapper<const CachedDocument<EffectDocument>>> effect;
+    };
+
+    [[nodiscard]] bool LoadSongs(std::span<const SongFiles> songs, const ChartParser &parser, std::stop_token stop,
+        const ProgressHandler &progress, SongCatalogLoadResult &result, std::vector<SongPatterns> &patterns);
+    [[nodiscard]] bool LoadPatterns(std::span<const SongPatterns> songs, const DiscoveredFiles &discovered,
+        const ChartParser &parser, std::stop_token stop, const ProgressHandler &progress, SongCatalogLoadResult &result);
+    static void AddPattern(SongCatalogEntry &song, SongCatalogPattern pattern, const ProgressHandler &progress);
+    [[nodiscard]] static std::optional<SongCatalogEntry> MakeSong(const std::filesystem::path &path,
+        const CachedDocument<MusicDocument> &entry, SongCatalogLoadResult &result);
+    [[nodiscard]] static std::optional<SongCatalogPattern> MakePattern(const std::filesystem::path &path,
+        const PatternEntries &entries, const DiscoveredFiles &discovered, SongCatalogLoadResult &result);
+    [[nodiscard]] static bool AttachPatternEffect(SongCatalogPattern &pattern, const PatternDocument &document,
+        const PatternEntries &entries, const DiscoveredFiles &discovered, SongCatalogLoadResult &result);
+
+    // SongCatalogReading.cpp. The entries of files that are as the caches hold them; none for one to read.
+    [[nodiscard]] const CachedDocument<MusicDocument> *CurrentMusic(const std::filesystem::directory_entry &file) const;
+    [[nodiscard]] std::optional<PatternEntries> CurrentPattern(const std::filesystem::directory_entry &file,
+                                                               const DiscoveredFiles &discovered) const;
+    // On the reading threads: they open files and touch no cache.
+    [[nodiscard]] static FileRead<MusicDocument> ReadMusic(const std::filesystem::directory_entry &file,
+                                                           const ChartParser &parser);
+    [[nodiscard]] PatternRead ReadPattern(const std::filesystem::directory_entry &file,
+                                          const DiscoveredFiles &discovered, const ChartParser &parser) const;
+    template <class Document>
+    [[nodiscard]] static FileRead<Document> MakeRead(const std::filesystem::directory_entry &file,
+                                                     ParseResult<Document> parsed, bool readable);
+    // Moves a read entry into the cache when it may be kept and lends it from where it is then.
+    template <class Document>
+    [[nodiscard]] const CachedDocument<Document> &Keep(DocumentCache<Document> &cache, FileRead<Document> &read);
+    [[nodiscard]] PatternEntries KeepPattern(PatternRead &read);
+
+    PatternNoteCounter countNotes_;
+    std::size_t readThreads_{1};
+    bool metadataOnly_{};
+    std::optional<std::filesystem::path> cacheFile_;
+    std::filesystem::path cachedRoot_;
+    bool cacheDirty_{};
+    DocumentCache<MusicDocument> musicCache_;
+    DocumentCache<PatternDocument> patternCache_;
+    DocumentCache<EffectDocument> effectCache_;
 };

@@ -15,7 +15,7 @@
 
 | 탭 | 왼쪽 열 | 오른쪽 열 |
 | --- | --- | --- |
-| General(모든 모드) | Overall Speed(BPM/x 탭, 값, NSV), Accelerate(BPM/x 탭, 값, Pitch: BGM·Hitsound) | JudgeLevel(스위치, 값), HP, Metronome, Auto |
+| General(모든 모드) | Overall Speed(BPM/x 탭, 값, NSV), Accelerate(BPM/x 탭, 값, Pitch: BGM·Hitsound) | JudgeLevel(스위치, 값), HP, Metronome, Auto(`Export Auto MP4`, 스위치) |
 | 선곡 화면 Game mode의 이름(지금 Taiko) | 그 모드의 [모드 옵션](#모드-옵션), 하나에 카드 하나(Taiko: Max Stroke 1–4) | Mirror, Random(스위치, 시도 확률 %, Seed) |
 
 - 열 때마다 General 탭이다. 본문 스크롤 없음. 화면에 들어가지 않을 때만 창 전체를 줄인다.
@@ -38,6 +38,8 @@
 - 모드 탭의 이름은 텍스트 표 `[Modes]`의 모드 ID 키다(`Modes.Taiko`). 표에 없는 모드는 모드 ID를 보인다.
 - 고른 모드가 스스로 칠 수 없으면([오토플레이](AutoPlay.md)) Auto 스위치는 꺼진 모습이고 눌리지 않는다. 고른 값은 남아, 칠 수 있는
   모드로 돌아오면 다시 켜져 있다.
+- Auto 카드의 `Export Auto MP4`는 패널에 지금 보이는 옵션으로 고른 채보의 오토플레이를 MP4로 만든다([MP4 내보내기](VideoExport.md)). 패널은
+  열려 있고 옵션은 적용되지 않는다. Seed가 잘못됐으면 Done처럼 그 칸을 가리킨다.
 - 꺼진 JudgeLevel·Random의 값은 그 자리에 흐리게 남고(비활성) 켜면 쓸 수 있다. 펼치고 접는 줄은 없다.
 - HP는 `HpGauges`(`Gauge/HpGaugeKind.h`) 드롭다운이고 항목은 이름과 클리어 기준(`Default · 60%`)이다.
   지금 Default 하나, 추가 게이지는 미정([HP-02](../../Design/Decisions.md#hp-02-hp-구조와-미정점)).
@@ -205,8 +207,8 @@
 
 **비동기 처리**
 
-- 저장·조회는 worker에서 한다. 화면에는 최신순 여섯 개씩 페이지로 보인다. 다른 패턴으로 옮긴 사이에 끝난 이전 조회는
-  게시하지 않는다.
+- 저장·조회는 worker에서 한다. 화면에는 [높은 기록부터](../SongSelect.md#기록-열) 여섯 개씩 페이지로 보인다.
+  다른 패턴으로 옮긴 사이에 끝난 이전 조회는 게시하지 않는다.
 - 저장은 `RecordWriter`(스레드 하나와 큐)가 한다. `YOUMUGame`이 소유하고 결과 Scene이 빌린다. 저장 전에 결과 화면을 나가도
   기다리지 않으며, 나간 뒤 실패한 저장은 실패한 `save record` 작업으로 게임 로그에 남는다.
 - 게임을 닫을 때 큐에 남은 저장을 모두 끝낸다(기록을 버리지 않음, 저장마다 SQLite busy timeout 2초가 상한).
@@ -214,6 +216,16 @@
 ## 기록 필터
 
 기록칸의 Filter records가 여는 모달. 기록은 왼쪽 기록 영역에 그대로 보인다.
+
+맨 위의 `Current options` 스위치(기본 꺼짐):
+
+- 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 비교하는 옵션은 `DATA-01.18`이고 코드에서는 `RecordFilter.cpp`의
+  `SameScoringOptions` 한 곳이다.
+- 켠 동안 아래 줄은 모두 비활성이고 조건에 쓰지 않는다. 값은 남아서 끄면 그대로 다시 쓰인다. 적용할 때 값의 검사는 켜져 있어도 한다.
+- Accelerate가 목표 BPM이면 고른 채보의 Base BPM으로 바꾼 배수로 비교한다. 채보가 바뀌면 조건도 다시 만든다.
+- Play options에서 비교하는 옵션을 바꾸면 목록을 첫 쪽부터 다시 읽는다. 비교하지 않는 옵션만 바꾸면 보던 쪽 그대로다.
+
+아래 줄:
 
 | 열 | 항목 | 선택 |
 | --- | --- | --- |
@@ -232,7 +244,7 @@
   - 끈 줄은 값을 남긴 채 조건에서 빠진다. 꺼진 줄의 값을 고쳐도 다시 켜지지 않지만 적용할 때 검사는 한다.
   - 값을 모두 지우면 처음 상태로 돌아가 다음 값에 다시 저절로 켜진다.
 - 빈 경계·Any는 제한 없음. 조건은 경계를 포함해 AND로 묶는다. 조건식을 직접 쓰는 입력(AND/OR/NOT)은 두지 않는다.
-- Apply는 기록 페이지를 처음으로 돌려 다시 조회한다. Cancel·✕·Escape·Scene 숨김은 편집을 취소한다.
+- Apply는 기록 페이지를 처음으로 돌려 다시 조회한다. Reset은 `Current options`도 끈다. Cancel·✕·Escape·Scene 숨김은 편집을 취소한다.
 - 잘못된 값·역전 범위는 적용하지 않고 오류 줄에 표시한다. 검색어·선택 곡/패턴·곡 목록 스크롤은 보존한다.
 - 필터는 그 선곡 View 수명 동안만 유지한다(파일·DB에 저장하지 않음). 온라인 기록 연결은 미구현이다.
 
@@ -243,7 +255,7 @@
 
 - 필드 이름과 AND/OR/NOT/true/false는 대소문자 무시. 괄호와 `=`, `==`, `!=`, `<>`, `<`, `<=`, `>`, `>=`.
 - 불리언과 시드는 동등·부등 비교만 된다.
-- 값은 SQL parameter로 바인딩한다. 임의 SQL, 함수 호출, SELECT, 세미콜론, 알려지지 않은 필드는 거절한다.
+- 값은 SQL parameter로 바인딩한다. 숫자는 double로 바인딩해 저장된 값과 정확히 같게 비교한다. 임의 SQL, 함수 호출, SELECT, 세미콜론, 알려지지 않은 필드는 거절한다.
 - 그 모드의 모드 옵션 키(대소문자 무시, Taiko `maxstrokes`)도 숫자 필드다. `PlayModeOptions`에 대한 `EXISTS` 부분 질의로
   비교하고 키와 값 모두 parameter다. 모드 없이 검사하면(`PlayRecordStore::ValidateQuery`의 모드 생략) 알려지지 않은 필드다.
 
@@ -254,11 +266,12 @@
 | JudgeLevel | 채보 기본값 또는 실제 덮어쓴 값 |
 | Accelerate | 0.5..2.0 배속(목표 BPM이면 그 채보에 맞춰 바꾼 배수) |
 | ScrollSpeed, ScrollUnit, ScrollBPM | 입력한 값 / 0=x, 1=BPM / BPM 입력 때만 값, x 입력은 NULL |
+| HpGauge | HP gauge 종류의 번호(`HpGaugeKind`) |
 | RandomProbability | 재배치 시도 확률, 0..100 |
 | RandomSeed | 0..18446744073709551615 정수, 정확한 동등 비교 |
 | 모드 옵션 키(Taiko `maxStrokes`) | 그 기록의 `PlayModeOptions` 값 |
 
-`Score`·`MaximumCombo`·`HpGauge`·`Detail` 열은 조건식 필드가 아니다.
+`Score`·`MaximumCombo`·`Detail` 열은 조건식 필드가 아니다.
 
 ## 책임 경계
 

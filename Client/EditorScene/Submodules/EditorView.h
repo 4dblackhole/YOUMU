@@ -58,11 +58,6 @@ class EditorView final : public IEditorModeDrawing
     [[nodiscard]] PhantomCore::Visual2DCanvas &Canvas() noexcept { return *canvas.Get(); }
     // The chart workers, which compile Preview's play off the frame.
     [[nodiscard]] ChartLoadWorkers &Workers() const noexcept { return workers_; }
-    // The engine's renderer, which reads Preview's BG; none before Initialize.
-    [[nodiscard]] PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> Rendering() const noexcept
-    {
-        return rendering_;
-    }
     // The play screen settings Preview shows the chart with (Option.ini): BG brightness and key beam opacity in
     // percent.
     struct PlayLook
@@ -339,7 +334,6 @@ class EditorView final : public IEditorModeDrawing
     // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals;
     ChartLoadWorkers &workers_; // The game client's (see the constructor).
-    PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> rendering_; // The engine's, from Initialize.
     PlayLook playLook_;
     bool previewLive_{true};
     int splitHeight_{DefaultEditorSplitHeight};

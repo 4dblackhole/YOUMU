@@ -775,7 +775,7 @@ namespace
                     return Check(frames_ < 6'000, "Its record is saved.");
                 const auto records = Records();
                 Check(records.size() == 2, "One play is one record.");
-                PlayRecord record = records.front(); // The newest.
+                PlayRecord record = *std::ranges::max_element(records, {}, &PlayRecord::id); // The newest.
                 const PlayRecordStore store(database_);
                 record.detail = record_results::Detail(store.LoadDetail(record.id));
                 record.replay = record_results::Replay(store.LoadReplay(record.id));

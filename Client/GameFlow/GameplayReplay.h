@@ -8,7 +8,11 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <variant>
+
+// Why a replay does not play, in the player's language.
+[[nodiscard]] std::wstring_view ReplayProblemText(const TextCatalog &texts, ReplayProblem problem);
 
 // Replay from the result screen, of the play that just ended or of an opened record. A worker opens the chart and plays
 // the log once against the result; the play Scene is entered only when they agree. The result goes along and comes back

@@ -54,9 +54,11 @@ void BindSkinPart(PhantomCore::Visual2DNode &node, PhantomCore::ScreenVisual2DMa
                   const SkinSetSelection &skin, std::string scene, std::string key);
 // Dynamic selection styles update the saved procedural default as well.
 void SetSkinBaseStyle(PhantomCore::Visual2DNode &node, const PhantomCore::VisualStyle &style);
-// A lease of a skin path's image, or of the Default Skin's image of the same name when the file does not decode (a
-// broken file in a user skin). Empty when neither decodes (the game log gets a line) or the path is empty; it never
-// throws for a file, so a screen shows what it can.
+// A lease of a skin path's image, or of the Default Skin's image of the same name when the file cannot be read (a
+// broken file in a user skin). The lease and its size are there at once; the image draws once the renderer has read
+// it. Empty when neither file opens (the game log gets a line) or the path is empty; it never throws for a file, so a
+// screen shows what it can. A file that opens and then reads in neither skin keeps its lease and draws nothing (the
+// engine's log line names it).
 [[nodiscard]] PhantomCore::ImageLease LeaseSkinImage(PhantomCore::ScreenVisual2DManager &visuals,
                                                      const SkinSetSelection &skin, const std::filesystem::path &path);
 

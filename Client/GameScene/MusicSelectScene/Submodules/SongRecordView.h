@@ -3,11 +3,13 @@
 #include "App/SkinSetSelection.h"
 #include "RecordFilterPanel.h"
 #include "Records/PlayRecordStore.h"
+#include "Records/RecordWriter.h"
 #include "Texts/TextCatalog.h"
 #include "Presentation/UiKit.h"
 #include <filesystem>
 #include <future>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <utility>
@@ -37,8 +39,27 @@ public:
     void SetBounds(PhantomCore::Rect bounds);
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
-    void Update(const SongCatalogPattern* selected);
+    // selected: the selected chart, or null. options: the play options chosen now, read only when the list's condition
+    // is made (the filter's Current options).
+    void Update(const SongCatalogPattern* selected, const PlayOptions& options);
+    // The play options changed: the next Update makes the condition again, and reads the list from its first page when
+    // that is another one.
+    void PlayOptionsChanged() noexcept { conditionStale_ = true; }
     void Invalidate() noexcept { ++revision_; }
+    // Once `save` has stored its record, shows the page that has it, one time; null asks for nothing. The page stays
+    // when the save fails, when the filter or the selected chart leaves the record out, and when the player turned the
+    // page, applied a filter, chose another chart or deleted a record before (KeepPage).
+    void OpenPageOf(std::shared_ptr<const RecordSave> save) noexcept
+    {
+        awaited_ = std::move(save);
+        target_.reset();
+    }
+    // Forgets a page still to be opened by OpenPageOf.
+    void KeepPage() noexcept
+    {
+        awaited_.reset();
+        target_.reset();
+    }
     // Rows hint what they do not show (judgement counts, mode, time) on this tooltip.
     void SetTooltip(PhantomCore::Tooltip &tooltip) noexcept
     {
@@ -68,15 +89,29 @@ public:
 
 private:
     void Layout();
+    // Makes query_ from the filter, the chosen options and the selected chart; another one starts the list again.
+    void RefreshCondition(const SongCatalogPattern &selected, const PlayOptions &options);
     // A filter that limits the records shows the query button inverted: cobalt fill, white icon.
     void RefreshQueryButton();
     // One worker run: a pending delete first, then the page read again.
     struct Page
     {
+        std::size_t offset{}; // Of its first row in the list: the asked one, or that of the page OpenPageOf opens.
         std::vector<PlayRecord> rows;
         std::optional<std::string> deleteError;
         std::optional<std::string> loadError; // Why the page could not be read; then it has no rows.
     };
+    // Reads a page on the worker thread (see Page), of the list `condition` leaves, from `offset` on or from the start
+    // of the page that has `target`.
+    struct PageRequest
+    {
+        std::filesystem::path database;
+        std::optional<std::filesystem::path> pattern;
+        std::string mode, condition;
+        std::size_t offset{};
+        std::optional<std::int64_t> deleteId, target;
+    };
+    [[nodiscard]] static Page Read(const PageRequest &request);
     void Show(const std::vector<PlayRecord>& records);
     // Takes the definitions and icons of the records' mode's options (Taiko: max strokes) when the selected mode
     // changes, and drops filters on options that mode does not declare.
@@ -98,6 +133,9 @@ private:
     RecordFilter filter_;
     std::future<Page> job_;
     std::optional<std::int64_t> pendingDelete_;
+    // OpenPageOf's save until it ends, then the record whose page the next shown read opens.
+    std::shared_ptr<const RecordSave> awaited_;
+    std::optional<std::int64_t> target_;
     std::optional<std::string> deleteError_;
     // MusicSelectView's (SetTooltip); it outlives this view's use of it.
     PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
@@ -105,6 +143,8 @@ private:
     // The selected chart's base BPM, which turns a record's Overall Speed multiplier into the BPM it played at.
     std::optional<double> baseBpm_;
     std::string mode_, query_;
+    // query_ no longer matches the filter, the chosen options or the selected chart (RefreshCondition).
+    bool conditionStale_{true};
     // The selected mode's options and, in the same order, their icons (UseModeOptions).
     std::vector<ModeOptionDefinition> modeOptions_;
     std::vector<PhantomCore::ImageHandle> modeOptionIcons_;

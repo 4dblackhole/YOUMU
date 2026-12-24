@@ -56,6 +56,9 @@ class IPlayGameMode
     // The integer play options this mode declares for itself (ModeOptionDefinition). The option panels, record
     // filters and records show and store exactly these; a mode without any keeps the empty default.
     [[nodiscard]] virtual std::vector<ModeOptionDefinition> OptionDefinitions() const;
+    // The judgement (a key of its results' JudgementCounts) that ranks two plays of the same score: the play with more
+    // of them is the higher record (GAME-02.15). Empty, the default, when the mode has none.
+    [[nodiscard]] virtual std::string_view TieBreakJudgement() const noexcept;
     // Turns the chosen mode options into the ones a session of this mode plays with: only this mode's keys, a
     // missing one at its default. Says why a value is outside its range instead, leaving `values` as it was.
     [[nodiscard]] std::optional<std::string> PrepareOptions(ModeOptionValues &values) const;

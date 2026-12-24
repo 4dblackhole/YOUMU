@@ -55,7 +55,11 @@ namespace
         std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
         void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
+        {
+            return {};
+        }
         void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
 
       private:
@@ -258,6 +262,16 @@ namespace
             return *node;
         }
         [[nodiscard]] bool OnSongSelect() const { return scenes.CurrentSceneId() == LobbySceneId; }
+        // A result screen that queued a save, and Back: whether song select took the save.
+        [[nodiscard]] bool TakesSaveOnReturn()
+        {
+            Check(scenes.ChangeScene(ResultSceneId), "The result screen shows.");
+            Frame();
+            results_.PutSave(std::make_shared<const RecordSave>());
+            Check(scenes.ChangeScene(LobbySceneId), "Back returns to song select.");
+            Frame();
+            return OnSongSelect() && results_.TakeSave() == nullptr;
+        }
 
       private:
         // Canvas coordinates (from the centre, Y up, 720 high) to the window's pixels.
@@ -334,6 +348,13 @@ namespace
             Check(game->OnSongSelect() && game->Node("Options.Panel").IsVisible(),
                   "Opening the options panel while the chart opens drops the start.");
         }
+    }
+
+    // The save a play's result left goes to the record list, which opens that record's page (TestSavedRecordPage).
+    void TestSaveIsTakenOnReturn()
+    {
+        const auto game = std::make_unique<Game>();
+        Check(game->TakesSaveOnReturn() && game->TakesSaveOnReturn(), "Song select takes the save each time it returns.");
     }
 
     // osu!lazer's settings panel: what is behind the open drawer takes no click; a press and release out there only
@@ -604,6 +625,7 @@ int main()
     try
     {
         TestOpeningOptionsDropsTheStart();
+        TestSaveIsTakenOnReturn();
         TestClicksOutsideClose();
         TestDragsAcrossTheEdge();
         TestKeysStayWithTheDrawer();

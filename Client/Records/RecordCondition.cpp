@@ -49,18 +49,16 @@ namespace
     }
 
     // A flag is 0/1 or false/true and binds as 0 or 1.
-    [[nodiscard]] std::optional<std::string> FlagValue(const std::string &value)
+    [[nodiscard]] std::optional<RecordCondition::Value> FlagValue(const std::string &value)
     {
-        if (value == "true")
-            return "1";
-        if (value == "false")
-            return "0";
-        if (value != "0" && value != "1")
-            return std::nullopt;
-        return value;
+        if (value == "true" || value == "1")
+            return 1.0;
+        if (value == "false" || value == "0")
+            return 0.0;
+        return std::nullopt;
     }
     // A seed is an unsigned 64-bit number and binds as its decimal text.
-    [[nodiscard]] std::optional<std::string> SeedValue(const std::string &value)
+    [[nodiscard]] std::optional<RecordCondition::Value> SeedValue(const std::string &value)
     {
         std::uint64_t seed{};
         const auto parsed = std::from_chars(value.data(), value.data() + value.size(), seed);
@@ -68,28 +66,28 @@ namespace
             return std::nullopt;
         return std::to_string(seed);
     }
-    // A number is any finite decimal and binds as written.
-    [[nodiscard]] std::optional<std::string> NumberValue(const std::string &value)
+    // A number is any finite decimal and binds as the double nearest to it (std::from_chars; SQLite's own conversion of
+    // the text may miss that by the last digit).
+    [[nodiscard]] std::optional<RecordCondition::Value> NumberValue(const std::string &value)
     {
         double number{};
         const auto parsed = std::from_chars(value.data(), value.data() + value.size(), number);
         const bool whole = parsed.ec == std::errc{} && parsed.ptr == value.data() + value.size();
         if (!whole || !std::isfinite(number))
             return std::nullopt;
-        return value;
+        return number;
     }
 
-    // How one kind of record field is compared: whether it also takes <, <=, > and >=, its value as bound
-    // (nothing for a value it does not take), and the placeholder the value binds to.
+    // How one kind of record field is compared: whether it also takes <, <=, > and >=, and its value as bound
+    // (nothing for a value it does not take).
     struct FieldKind
     {
         bool ordered{};
-        std::optional<std::string> (*value)(const std::string &){};
-        std::string_view placeholder;
+        std::optional<RecordCondition::Value> (*value)(const std::string &){};
     };
-    constexpr FieldKind Number{true, NumberValue, " CAST(? AS REAL)"};
-    constexpr FieldKind Flag{false, FlagValue, " CAST(? AS REAL)"};
-    constexpr FieldKind Seed{false, SeedValue, " ?"};
+    constexpr FieldKind Number{true, NumberValue};
+    constexpr FieldKind Flag{false, FlagValue};
+    constexpr FieldKind Seed{false, SeedValue};
 
     constexpr const char *InvalidQuery =
         "Invalid record query. Use option comparisons with AND, OR, NOT and parentheses.";
@@ -220,6 +218,7 @@ namespace
                 {"preservemusicpitch", {"PreserveMusicPitch", &Flag}},
                 {"preservehitsoundpitch", {"PreserveHitSoundPitch", &Flag}},
                 {"judgeoverride", {"JudgeOverride", &Flag}},
+                {"hpgauge", {"HpGauge", &Number}},
                 {"completed", {"Completed", &Flag}},
                 {"cleared", {"Cleared", &Flag}},
                 {"pausemenuused", {"PauseMenuUsed", &Flag}}};
@@ -240,7 +239,7 @@ namespace
                               "o.Key = ? AND o.Value",
                               Number, ")");
         }
-        // `<operator> <value>` after a field: the SQL comparison with the value bound to the kind's placeholder.
+        // `<operator> <value>` after a field: the SQL comparison with the value bound.
         // `close` ends the field's own SQL (the mode option subquery's parenthesis).
         std::string Comparison(const std::string &name, const FieldKind &kind, const char *close = "")
         {
@@ -255,7 +254,7 @@ namespace
                 return Fail();
             output_.values.push_back(std::move(*value));
             Next();
-            return ("(" + name + " " + op).append(kind.placeholder) + close + ")";
+            return "(" + name + " " + op + " ?" + close + ")";
         }
         // The records' mode's option whose key is `word` in any case, or null.
         [[nodiscard]] const ModeOptionDefinition *FindModeOptionField(const std::string &word) const

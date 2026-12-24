@@ -3871,7 +3871,7 @@ namespace
             auto &parent = canvas.CreateNode(Anchor::Center, "Editor");
             ChartLoadWorkers workers;
             EditorPreviewPane pane{skin, fonts, workers};
-            pane.Initialize(visuals, {}, texts, canvas, parent, 1);
+            pane.Initialize(visuals, texts, canvas, parent, 1);
             pane.Place({-352, -180, 704, 360}, {-320, -180, 640, 360}, 1);
             Check(FindNamedNode(pane.Screen(), "ScrollGear") != nullptr, "Preview shows the play screen's gear.");
             const EditorPreviewLook look{};
