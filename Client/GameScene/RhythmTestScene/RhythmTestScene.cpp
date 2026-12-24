@@ -16,9 +16,9 @@
 #include "GameFlow/Submodules/ReplayInputSource.h"
 #include "Submodules/GameplayPauseMenu.h"
 #include "Submodules/GameplayPresenter.h"
+#include "Submodules/PlayPresentation.h"
 #include "Presentation/Gameplay/GameplaySupport.h"
 #include "Texts/GameScene/RhythmTestScene/GameplayTexts.h"
-#include "Mode/Submodules/SessionHpGauge.h"
 #include "Utf8/Utf8.h"
 #include <algorithm>
 #include <array>
@@ -39,12 +39,6 @@ namespace
         if (request.songsRoot.empty())
             request.songsRoot = assets.UserSongsRoot();
         return request;
-    }
-
-    [[nodiscard]] std::unique_ptr<IPlayInputSource> InputOf(ReplayScript &script)
-    {
-        return std::make_unique<ReplayInputSource>(ReplayPlayback(std::move(script.steps)),
-                                                   PlayEnd{script.end, script.endReason});
     }
 
     constexpr float LoadingBarWidth = 420.0F;
@@ -90,7 +84,7 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
       background_(visuals, launch_.backgroundPath),
       controller_(WithSongsRoot(launch_, assets), playback, skin, workers, debug,
                   replayLaunch_ ? std::move(replayLaunch_->replay.session) : request.TakeValidatedSession(),
-                  replayLaunch_ ? InputOf(replayLaunch_->replay.script) : nullptr),
+                  replayLaunch_ ? MakeReplayInput(replayLaunch_->replay.script) : nullptr),
       view_(visuals, texts, skin, theme.Fonts()), pauseMenu_(visuals, texts, skin, theme.Fonts()),
       visuals_(visuals), texts_(texts), skin_(skin), fonts_(theme.Fonts()), assets_(assets),
       appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, theme.Fonts()), screenFade_(visuals),
@@ -102,9 +96,7 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
         controller_.SetMusicLead(ReplayMusicLead(launch_, replayLaunch_->replay.script));
         replay_.emplace(*std::exchange(replayLaunch_, std::nullopt), visuals, theme, texts);
     }
-    view_.ConfigureBackground(launch_.backgroundOffsetX, launch_.backgroundOffsetY);
-    view_.ConfigureKeyBeamOpacity(launch_.keyBeamOpacity);
-    view_.ConfigureBackgroundBrightness(launch_.backgroundBrightness);
+    play_presentation::Configure(view_, launch_);
     if (options_ != nullptr)
     {
         GameplayPauseChoice saved;
@@ -126,7 +118,7 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     // Attach song select's BG (the same window step, so the same handle) before the first loading frame, and
     // start a cold BG's read before the larger gameplay/audio preparation batch. The size is the Canvas's viewport (the
     // registry follows the window), as song select takes it.
-    background_.Initialize(services.visual2DRendering, canvas.ViewportSize());
+    background_.Initialize(canvas.ViewportSize());
     UpdateBackground();
     // Redesigned loading screen (UI-02): one band across the screen introduces the song
     // and chart. The band is wider than any supported aspect so it always reaches both edges.
@@ -193,19 +185,9 @@ bool RhythmTestScene::PreparePresentation()
         return true;
     if (!controller_.PrepareSession())
         return false;
-    // Start both preparations before polling either. The playable screen must
-    // never appear while cold hit samples are still being decoded.
-    const auto audio = controller_.PrepareAudioResources(services_->audio);
-    // The engine prepares one image request at a time, so the play screen's images start only after the chart BG's
-    // first read has settled: the BG is first in line. A broken chart BG only warns; a broken skin image is replaced.
-    const bool images = background_.Settled() && view_.PrepareAssets(*services_);
-    if (!images || audio == AudioResourceState::Loading)
+    if (!play_presentation::PrepareResources(controller_, background_, view_, *services_))
         return false;
-    view_.Initialize(*services_, controller_.Session());
-    hpGauges_.push_back(CreateSessionHpGauge(controller_.Session()));
-    std::vector<std::reference_wrapper<IHpGauge>> borrowedGauges;
-    for (const auto &gauge : hpGauges_) borrowedGauges.push_back(*gauge);
-    controller_.SetHpGauges(borrowedGauges);
+    play_presentation::CreateScreen(controller_, view_, hpGauges_, *services_);
     const auto start = view_.InitialTimelineTime();
     controller_.Start(*services_, replay_ ? replay_->StartBy(start) : start);
     view_.SetProgressVisible(!replay_); // The replay's own bar stands in its place.
@@ -222,7 +204,6 @@ void RhythmTestScene::BeginScene()
 }
 void RhythmTestScene::EndScene() noexcept
 {
-    ReleasePreparedImages();
     SaveLocalOffset();
     SavePauseChoice();
     // A slider still held when the screen is left (Esc while dragging) keeps the value shown.
@@ -234,15 +215,6 @@ void RhythmTestScene::EndScene() noexcept
     errorLine_.Hide();
     screenFade_.Present(0.0, 0, 0);
     static_cast<void>(loadingCanvas_.SetVisible(false));
-}
-// Decoded images this attempt asked for and never registered are dropped with it (risk report item 6).
-void RhythmTestScene::ReleasePreparedImages() noexcept
-{
-    if (!services_)
-        return;
-    // No memory here ends the process (noexcept: std::terminate, then the crash dump).
-    view_.ReleasePreparedImages(services_->visual2DRendering);
-    background_.ReleasePrepared(services_->visual2DRendering);
 }
 void RhythmTestScene::FollowSavedVolumes()
 {
@@ -266,15 +238,7 @@ bool RhythmTestScene::PollPresentation(const double totalSeconds)
 
 void RhythmTestScene::PresentPlay(const double deltaSeconds)
 {
-    const bool playing = controller_.CurrentState() == PlayState::Gameplay;
-    if (playing)
-        view_.AdvanceEffects(deltaSeconds);
-    for (const auto &feedback : controller_.Feedback())
-        view_.ApplyFeedback(feedback);
-    if (playing)
-        view_.UpdateInputPresentation(controller_.Keys(), deltaSeconds);
-    else if (replay_) // Stopped, perhaps at a place the bar went to: the keys held there, none of them new.
-        view_.UpdateInputPresentation({controller_.Keys().held, {}}, deltaSeconds);
+    play_presentation::PresentStep(controller_, view_, deltaSeconds, replay_.has_value());
 }
 
 void RhythmTestScene::UpdateReplay(const UpdateContext &context, SceneManager &scenes)
@@ -646,7 +610,7 @@ void RhythmTestScene::Render(const RenderContext &)
     {
         const auto time = controller_.Time();
         if (replay_)
-            view_.UpdateHp({replay_->Hp().PercentAt(time), replay_->Hp().ClearPercent(), replay_->Hp().OffAt(time)});
+            view_.UpdateHp(play_presentation::RecordedHpState(replay_->Hp(), time));
         else
         {
             const auto hp = hpGauges_.front()->State();

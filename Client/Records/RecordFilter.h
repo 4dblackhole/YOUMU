@@ -17,6 +17,9 @@ inline constexpr std::size_t RecordFilterFlagCount = 10;
 inline constexpr std::size_t RecordFilterValueRowCount = 5;
 struct RecordFilter
 {
+    // On: only records played with the options chosen now, as far as they bear on the score (Condition). The rows below
+    // keep their values and limit nothing.
+    bool currentOptions{};
     std::array<std::optional<bool>, RecordFilterFlagCount> flags;
     std::optional<PlayOptions::ScrollUnit> scrollUnit; // Empty: all units.
     // The records' mode's options (ModeOptionDefinition) the filter limits, by key: only records played with that
@@ -36,12 +39,19 @@ struct RecordFilter
     // The restricted condition text (RecordCondition) that PlayRecordStore binds as SQL parameters. Only for a
     // filter without a Problem; otherwise it ends the process with that problem (FailContract).
     [[nodiscard]] std::string Query(std::span<const ModeOptionDefinition> definitions = {}) const;
+    // The condition the record list reads with: Query, or with currentOptions the records whose play had the same
+    // scoring options (DATA-01.18) as `options` have on a chart of this base BPM. Same rule about a Problem.
+    [[nodiscard]] std::string Condition(const PlayOptions &options, double baseBpm,
+                                        std::span<const ModeOptionDefinition> definitions = {}) const;
+    // Whether Condition limits the records at all.
+    [[nodiscard]] bool Limits() const { return currentOptions || !ConditionText().empty(); }
 
   private:
     [[nodiscard]] std::string ConditionText() const;
 };
 struct RecordFilterDraft
 {
+    bool currentOptions{};
     // The drop-downs' indices: each flag is Any, On or Off; the last entry is the scroll unit, Any, x or BPM.
     std::array<std::size_t, RecordFilterFlagCount + 1> choices{};
     // Each mode option's tab by key: 0 (or a key left out) is Any, i the value minimum + i - 1 of its definition.

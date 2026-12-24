@@ -21,7 +21,7 @@ bool MusicSelectView::ProcessRecordFilterPanel(const InputState& input)
 
 void MusicSelectView::UpdateRecords()
 {
-    records_.Update(selection_.SelectedPattern());
+    records_.Update(selection_.SelectedPattern(), selection_.CurrentPlayOptions());
     if (auto error = records_.TakeDeleteError())
     {
         const auto text = [this](const char *key) { return std::wstring(texts_->Get(key)); };

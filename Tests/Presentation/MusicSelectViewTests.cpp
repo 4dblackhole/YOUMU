@@ -19,6 +19,7 @@
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/PendingLaunch.h"
 #include "GameScene/MusicSelectScene/Submodules/RecordLaunch.h"
+#include "GameFlow/PlayResultSlot.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "GameFlow/SongLibrary.h"
 #include "Judgement/AccuracyRange.h"
@@ -29,8 +30,11 @@
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/ToastStack.h"
+#include "Presentation/UiAlert.h"
+#include "Presentation/UiColors.h"
 #include "Presentation/VolumeOverlay.h"
 #include "Presentation/UiFonts.h"
 #include "../SongSelectionEdits.h"
@@ -50,6 +54,8 @@
 #include <atomic>
 #include <string>
 #include <variant>
+#include <winsqlite/winsqlite3.h>
+#pragma comment(lib, "winsqlite3.lib")
 #include "../TestFailureReporting.h"
 #include "../RecordStoreResults.h"
 using namespace PhantomCore;
@@ -96,7 +102,8 @@ namespace
                          Size, const Float4x4 &) override
         {
         }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
         {
             return {};
         }
@@ -1348,6 +1355,60 @@ namespace
                   "The icon fades out with the toast.");
         }
         Check(visuals.LiveLeases() == 0, "The toasts release their icons.");
+    }
+
+    // The alert, the volume meters and the F7 band recolour their parts with one function: it changes the colour of
+    // every state and leaves the image, so an alert shown again with another severity keeps the skin's icon.
+    void TestAlertIcons()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        SkinSetSelection skin{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        struct Case
+        {
+            AlertKind kind;
+            const char *key;
+            Color colour;
+        };
+        {
+            Visual2DCanvas canvas;
+            const auto alertOwner = std::make_unique<UiAlert>(canvas, skin, *themeOwner, &visuals);
+            const auto checkIcon = [&canvas](const ImageHandle image, const Color colour) {
+                const auto *const node = FindNamedNode(canvas.Root(), "Alert.Icon");
+                const auto *const sprite = node != nullptr ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+                if (sprite == nullptr)
+                    throw std::runtime_error("The alert must have its icon sprite.");
+                const VisualStyle &style = sprite->Style();
+                for (const ImageHandle shown : {style.normalImage, style.hoveredImage, style.pressedImage,
+                                                style.disabledImage})
+                    Check(shown.value == image.value, "The alert's icon is the skin's in every state.");
+                for (const Color shown : {style.normal, style.hovered, style.pressed, style.disabled})
+                    Check(shown.red == colour.red && shown.green == colour.green && shown.blue == colour.blue,
+                          "The alert's icon has its severity's colour in every state.");
+            };
+            for (const Case &item : {Case{AlertKind::Warning, "Icons.alert", ui_colors::theme::SunOnPlate},
+                                     Case{AlertKind::Info, "Icons.info", ui_colors::theme::Brand},
+                                     Case{AlertKind::Error, "Icons.alert", ui_colors::theme::Danger}})
+            {
+                alertOwner->Show({item.kind, L"Title", L"Message", L"", {{L"OK", true}}});
+                const ImageLease expected = LeaseSkinImage(visuals, skin, skin.Image("Common", item.key));
+                Check(static_cast<bool>(expected), "The skin has the alert's icon.");
+                checkIcon(expected.Get(), item.colour);
+                // Recoloured while it shows, as a toast's icon is in every frame of its fade.
+                auto &icon = CreateSprite(canvas.Root(), {}, {}, "Recoloured");
+                ui_node::Require<SpriteVisualComponent>(icon).SetImage(expected.Get());
+                ui_node::PaintSprite(icon, item.colour);
+                const VisualStyle &style = ui_node::Require<SpriteVisualComponent>(icon).Style();
+                Check(style.normalImage.value == expected.Get().value && style.normal.red == item.colour.red,
+                      "Recolouring a sprite keeps its image.");
+                static_cast<void>(canvas.Root().RemoveChild(icon.Id()));
+            }
+        }
+        Check(visuals.LiveLeases() == 0, "The alert releases its icon.");
     }
 
     void TestSongPanelTransparency(SongSelectPurpose purpose)
@@ -3241,21 +3302,15 @@ namespace
         // Like the D3D12 renderer, a live picture of the path read at the file's size or a larger step serves the
         // request instead of a new read (ImageStepCovers; a stepped read of these files is always reduced): the
         // request gets its own handle on that picture, which stays while any handle uses it.
-        // Polls answered Pending before preparation reports Ready (a decode on the engine's worker).
-        int pendingPolls{};
-        // Files whose read fails, like a corrupt picture.
-        std::set<std::filesystem::path> unreadable;
-        ImagePreparationStatus PrepareImages(std::span<const ImageRequest>) override
-        {
-            if (pendingPolls <= 0)
-                return ImagePreparation::Ready;
-            --pendingPolls;
-            return ImagePreparation::Pending;
-        }
+        // While set, a new read stays under way (on the engine's worker) until FinishReads; its handle is there at
+        // once and draws nothing yet.
+        bool holdReads{};
+        // Files that open and whose read then fails, like a corrupt picture; and files that do not open.
+        std::set<std::filesystem::path> unreadable, unopenable;
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
         {
-            if (unreadable.contains(path))
-                return std::string{"The test picture cannot be read."};
+            if (unopenable.contains(path))
+                return std::string{"The test picture cannot be opened."};
             const std::uint32_t step = ImageFitStep(fit);
             auto &ids = loads[path];
             auto &idSteps = steps[path];
@@ -3266,8 +3321,27 @@ namespace
             const ImageHandle read = Use(id_ + 1);
             ids.push_back(read.value);
             idSteps.push_back(step);
+            if (holdReads)
+                reading_.insert(read.value);
+            if (unreadable.contains(path))
+                failed_.insert(read.value);
             return read;
         }
+        ImagePreparationStatus ImageStatus(const ImageHandle image) const override
+        {
+            const auto found = pictureOf_.find(image.value);
+            if (found == pictureOf_.end())
+                return std::string{"Unknown image."};
+            if (reading_.contains(found->second))
+                return ImagePreparation::Pending;
+            if (failed_.contains(found->second))
+                return std::string{"The test picture cannot be read."};
+            return ImagePreparation::Ready;
+        }
+        // The worker finishes every read under way.
+        void FinishReads() noexcept { reading_.clear(); }
+        // Reads still under way.
+        [[nodiscard]] std::size_t Reading() const noexcept { return reading_.size(); }
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
             return pictureOf_.contains(image.value) ? std::optional{Size{16, 9}} : std::nullopt;
@@ -3280,14 +3354,23 @@ namespace
             released.push_back(image.value);
             const auto users = users_.find(found->second);
             if (--users->second == 0)
+            {
+                // The last handle of a picture ends its read too.
+                reading_.erase(found->second);
+                failed_.erase(found->second);
                 users_.erase(users);
+            }
             pictureOf_.erase(found);
         }
         // Whether the picture a read made (its first handle) is still used by any handle.
         [[nodiscard]] bool Live(std::uint64_t id) const { return users_.contains(id); }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
         void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
+        {
+            return {};
+        }
         void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
 
       private:
@@ -3303,6 +3386,8 @@ namespace
         std::uint64_t id_{};
         std::map<std::uint64_t, std::uint64_t> pictureOf_;
         std::map<std::uint64_t, int> users_;
+        // Pictures whose read is under way, and pictures whose read failed.
+        std::set<std::uint64_t> reading_, failed_;
     };
 
     // Song select keeps the last RecentBackgrounds chart backgrounds and releases older ones, so a long browse
@@ -3420,7 +3505,7 @@ namespace
     // Coming back to song select shows its background again when another screen released it meanwhile (the
     // title player moving past the song, or the other song select dropping it from its recent backgrounds).
     // MusicSelectScene::BeginScene calls RebuildVisibleSongs on every entry, which sets the selected artwork.
-    // A picture read again for a larger screen is laid out for the board's size when its decode finishes, not the
+    // A picture read again for a larger screen is laid out for the board's size when its read finishes, not the
     // size the board had when the read began (MusicSelectView lays the board out after SetScreen).
     void TestBackgroundLatestViewport()
     {
@@ -3432,7 +3517,6 @@ namespace
         // After the skin: the background's skin parts on it borrow the skin.
         Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
-        preview.Initialize(renderer);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
         auto &image = CreateSprite(frame, {}, {}, "Image");
@@ -3440,14 +3524,16 @@ namespace
         preview.SetScreen({1280, 720});
         preview.SetImage(L"bg-latest.jpg", {1280, 720});
         auto &page = Need(Find(canvas.Root(), "SongBackground"), "The page background exists.");
-        Check(page.IsVisible(), "The first picture is shown once prepared.");
+        Check(page.IsVisible(), "The first picture is shown once read.");
         // MusicSelectView's order: SetScreen and LayoutBackground back to back, then the frames' Updates.
-        renderer.pendingPolls = 1;
+        renderer.holdReads = true;
         preview.SetScreen({3440, 1440});
         const Size wider{2400, 1000};
         preview.LayoutBackground(wider);
         preview.Update(0);
-        Check(renderer.pendingPolls == 0, "The read for the larger screen is still being decoded.");
+        Check(renderer.Reading() == 1, "The read for the larger screen is still under way.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
         preview.Update(0);
         const Rect bounds = page.Bounds();
         Check(renderer.steps[L"bg-latest.jpg"] == std::vector<std::uint32_t>{2048, 4096},
@@ -3570,7 +3656,7 @@ namespace
         }
     }
 
-    // Song select changes its chart BG as osu! does: the shown one stays while the next is decoded, then the next fades
+    // Song select changes its chart BG as osu! does: the shown one stays while the next is read, then the next fades
     // in over it. Where a picture leaves the board uncovered, the one under it (or the black backdrop) follows in an
     // order that never shows the board through two half-faded parts. Browsing fast keeps one waiting picture, and
     // every picture a layer draws stays leased.
@@ -3584,7 +3670,6 @@ namespace
         // After the skin: the background's skin parts on it borrow the skin.
         Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
-        preview.Initialize(renderer);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
         auto &jacket = CreateSprite(frame, {}, {}, "Image");
@@ -3632,7 +3717,7 @@ namespace
 
         // No BG -> A (no offset; it covers the board).
         preview.SetImage(L"bg-a.jpg", viewport);
-        Check(image(top) == handle(L"bg-a.jpg") && shown(top) == 0, "A decoded BG starts faded out on the top layer...");
+        Check(image(top) == handle(L"bg-a.jpg") && shown(top) == 0, "A BG just read starts faded out on the top layer...");
         Check(shown(backdrop) == 0 && !under.IsVisible(), "...over the skin background alone.");
         Check(quarters(top, backdrop) == std::pair{fadingIn, true},
               "A BG fades in over the skin background in equal steps over FadeSeconds; the backdrop waits.");
@@ -3640,20 +3725,22 @@ namespace
         Check(shown(backdrop) == 1 && HasTint(backdrop, ChartBackgroundEdge),
               "Under a BG that covers the board the backdrop comes in at once (nothing shows through).");
 
-        // A -> B (no offset), decoded over several frames.
-        renderer.pendingPolls = 3;
+        // A -> B (no offset), read over several frames: its handle is there at once and is not shown yet.
+        renderer.holdReads = true;
         preview.SetImage(L"bg-b.jpg", viewport);
-        int waited = 0;
-        for (; handle(L"bg-b.jpg") == 0 && waited < 10; ++waited)
+        Check(handle(L"bg-b.jpg") != 0 && renderer.Reading() == 1, "The next BG's read starts with the selection.");
+        for (int waited = 0; waited < 3; ++waited)
         {
             Check(image(top) == handle(L"bg-a.jpg") && shown(top) == 1 && !under.IsVisible(),
-                  "The shown BG stays, whole, while the next one is decoded.");
+                  "The shown BG stays, whole, while the next one is read.");
             Check(!jacket.IsVisible(), "The jacket empties as soon as the selection changes, as before.");
             preview.Update(Quarter);
         }
-        Check(waited >= 2, "The next BG is decoded over several frames.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
+        preview.Update(Quarter);
         Check(image(top) == handle(L"bg-b.jpg") && image(under) == handle(L"bg-a.jpg") && shown(under) == 1,
-              "A decoded BG goes on top of the shown one, which stays whole under it.");
+              "A BG just read goes on top of the shown one, which stays whole under it.");
         Check(shown(top) == .25F && shown(backdrop) == 1, "The frame a BG is ready in is its first fade step.");
         for (const float expected : {.5F, .75F, 1.0F})
         {
@@ -3680,17 +3767,32 @@ namespace
         Check(shown(backdrop) == 1 && ChartBackgroundCovers(backdrop, top),
               "Then the backdrop it covers comes in at once.");
 
-        // D -> an unreadable BG: D stays while the read runs, then fades to the skin background.
+        // D -> an unreadable BG: D stays while the read runs, then fades to the skin background. The failed read
+        // leaves no handle.
         renderer.unreadable.insert(L"bg-e.jpg");
-        renderer.pendingPolls = 2;
+        renderer.holdReads = true;
         preview.SetImage(L"bg-e.jpg", viewport);
+        preview.Update(Quarter);
         preview.Update(Quarter);
         Check(image(top) == handle(L"bg-d.jpg") && shown(top) == 1 && shown(backdrop) == 1,
               "The shown BG stays while a BG that will fail is read.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
         for (int step = 0; step < 16; ++step)
             preview.Update(Quarter);
         Check(!top.IsVisible() && !backdrop.IsVisible() && !jacket.IsVisible(),
               "A BG that cannot be read fades the shown one to the skin background.");
+        Check(!renderer.Live(handle(L"bg-e.jpg")), "A read that failed leaves no handle.");
+
+        // No BG -> D -> a BG whose file does not open: the shown one starts fading at once.
+        preview.SetImage(L"bg-d.jpg", viewport);
+        settle();
+        renderer.unopenable.insert(L"bg-f.jpg");
+        preview.SetImage(L"bg-f.jpg", viewport);
+        Check(image(top) == handle(L"bg-d.jpg") && handle(L"bg-f.jpg") == 0, "A file that does not open makes no handle.");
+        settle();
+        Check(!top.IsVisible() && !backdrop.IsVisible() && !jacket.IsVisible(),
+              "A BG that does not open fades the shown one to the skin background.");
 
         // A BG that has not begun to fade in, then a chart without one: its layer lets go of it on the next frame, even
         // a frame that advances no fade.
@@ -3727,7 +3829,7 @@ namespace
         Check(!under.IsVisible(), "On the wider board the covered BG under leaves at once.");
         preview.LayoutBackground(viewport);
 
-        // A larger window while a decoded BG waits: the waiting one is read again at the larger step, its smaller read
+        // A larger window while a BG just read waits: the waiting one is read again at the larger step, its smaller read
         // is released, and the larger one is what fades in.
         preview.SetImage(L"bg-h.jpg", viewport);
         preview.Update(Quarter);
@@ -3753,14 +3855,19 @@ namespace
         preview.Update(Quarter);
         Check(image(top) == handle(L"bg-l.jpg") && shown(top) == .25F && image(under) == smallK,
               "L fades in over K.");
-        renderer.pendingPolls = 2;
+        renderer.holdReads = true;
         preview.SetScreen({2560, 1440});
         preview.SetImage(L"bg-k.jpg", viewport);
         preview.SetImage(L"bg-k.jpg", viewport);
         Check(image(under) == smallK && same(under.Bounds().x + under.Bounds().width / 2, 640),
               "Selecting the BG under again leaves it centred where it is.");
-        for (int poll = 0; poll < 5 && handle(L"bg-k.jpg") == smallK; ++poll)
-            preview.Update(0);
+        preview.Update(0);
+        preview.Update(0);
+        Check(image(under) == smallK && image(top) == handle(L"bg-l.jpg") && renderer.Reading() == 1,
+              "K's smaller read stays under L while the larger one is read.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
+        preview.Update(0);
         const auto largeK = handle(L"bg-k.jpg");
         Check(largeK != smallK && image(top) == largeK && shown(top) == .75F,
               "Back to K: K, read for the larger window, goes on top at 1 - x...");
@@ -3783,7 +3890,7 @@ namespace
         Check(!top.IsVisible() && !under.IsVisible() && !backdrop.IsVisible(),
               "A failed read during a fade leaves the skin background.");
 
-        // Fast browsing while a fade runs: only the newest decoded BG waits, and the waiting one is already the
+        // Fast browsing while a fade runs: only the newest BG read waits, and the waiting one is already the
         // registered picture the loading screen leases for the same window.
         preview.SetImage(L"bg-a.jpg", viewport);
         settle();
@@ -3791,7 +3898,7 @@ namespace
         preview.Update(Quarter);
         preview.SetImage(L"bg-c.jpg", viewport);
         Check(image(top) == handle(L"bg-b.jpg") && image(under) == handle(L"bg-a.jpg") && image(jacket) == handle(L"bg-c.jpg"),
-              "A BG decoded during a fade waits; the jacket shows it at once.");
+              "A BG read during a fade waits; the jacket shows it at once.");
         {
             auto leased = visuals.TryLeaseImage(L"bg-c.jpg", ScreenImageFit(viewport));
             const auto *const lease = std::get_if<ImageLease>(&leased);
@@ -4199,6 +4306,115 @@ namespace
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Background shutdown must release the Canvas.");
     }
+    // One play of the record column's status band: what the record stores and the colour its band must have.
+    struct StatusBandCase
+    {
+        const char *what;
+        bool completed, cleared, pauseMenuUsed;
+        std::uint32_t accuracyUnits;
+        std::size_t maximumCombo;
+        Color expected;
+        const wchar_t *name; // The first line of the row's tooltip.
+    };
+    struct StatusBandShown
+    {
+        Color band;
+        std::wstring name;
+    };
+    constexpr std::size_t StatusBandNotes = 10;
+    constexpr std::uint32_t Almost = AccuracyScore::MaximumUnits - 1, Perfect = AccuracyScore::MaximumUnits;
+    // The first page of the column for these plays, newest first as listed: each row's band colour and the first line
+    // of its tooltip, top row first.
+    std::vector<StatusBandShown> RecordBandShown(const std::vector<StatusBandCase> &cases)
+    {
+        const auto directory=std::filesystem::temp_directory_path()/
+            ("YOUMU-record-band-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(directory);
+        struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove_all(path,e);} } cleanup{directory};
+        const auto database=directory/"plays.sqlite3", patternPath=directory/"fixture.ymp";
+        std::ofstream(patternPath)<<"Mode: Taiko";
+        PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.chartVersion=record_results::TestChartVersion;
+        record.totalNotes=record.processedNotes=StatusBandNotes;
+        // The list shows the newest first, so the last listed case is saved first.
+        for(auto it=cases.rbegin();it!=cases.rend();++it)
+        {
+            record.completed=it->completed;record.cleared=it->cleared;record.pauseMenuUsed=it->pauseMenuUsed;
+            record.accuracy=AccuracyScore::FromUnits(it->accuracyUnits);record.maximumCombo=it->maximumCombo;
+            record_results::Saved(PlayRecordStore(database), record);
+        }
+        Renderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
+        MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(directory / "Option.ini", assets);
+        SongSelectionState selection;SongCatalogEntry song;song.music.names.push_back("Record fixture");
+        SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
+        song.patterns.push_back(pattern);
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(),texts,options,skinSelection,*themeOwner,database);
+        auto &view = *viewOwner;
+        view.Initialize({meshes,textRendering,renderer,audio, windowSize});auto *canvas=visuals.FindCanvas(1);
+        if(!canvas) throw std::runtime_error("The record band fixture owns its selection canvas.");
+        InputState input;
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
+        while(Find(canvas->Root(),"RecordRows")->Children().size()!=cases.size())
+        {
+            static_cast<void>(view.Update(input,0));
+            if(std::chrono::steady_clock::now()>deadline) throw std::runtime_error("The record band page did not publish its rows.");
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        std::vector<StatusBandShown> shown;
+        for(const auto &row:Find(canvas->Root(),"RecordRows")->Children())
+        {
+            const auto *sprite=Need(Find(*row,"Status"),"A record row has its status band.").GetComponent<SpriteVisualComponent>();
+            std::vector<DrawPacket> packets;sprite->AppendDrawPackets(packets);
+            if(packets.empty()) throw std::runtime_error("The status band draws.");
+            Rest(view,input,{4,4}); // Off the rows, so the last row's tooltip is gone before the next rests.
+            Rest(view,input,Centre(*row));
+            const auto *tip=ShownTooltip(canvas->Root());
+            const std::wstring text=tip?std::wstring(tip->Text()):L"";
+            shown.push_back({packets.front().color,text.substr(0,text.find(L'\n'))});
+        }
+        view.Shutdown();
+        return shown;
+    }
+    // The band is the play's lamp: the first that fits of left early, pause menu used, below the clear line, 100%,
+    // full combo, clear. The six states, then the pairs where two conditions meet.
+    void TestRecordStatusBand()
+    {
+        namespace theme = ui_colors::theme;
+        const auto same=[](const Color a,const Color b)
+        {
+            return std::abs(a.red-b.red)<.01F && std::abs(a.green-b.green)<.01F && std::abs(a.blue-b.blue)<.01F;
+        };
+        const auto run=[&](const std::vector<StatusBandCase> &cases)
+        {
+            const auto shown=RecordBandShown(cases);
+            Check(shown.size()==cases.size(),"Every play of the fixture is listed.");
+            for(std::size_t i=0;i<cases.size()&&i<shown.size();++i)
+            {
+                Check(same(shown[i].band,cases[i].expected),(std::string("The band of this play is wrong: ")+cases[i].what).c_str());
+                Check(shown[i].name==cases[i].name,(std::string("The tooltip of this play names the wrong status: ")+cases[i].what).c_str());
+            }
+        };
+        const auto N=StatusBandNotes;
+        run({{"left early",false,false,false,Almost,3,theme::Danger,L"Failed"},
+             {"pause menu used",true,false,true,Almost,N,theme::InkSoft,L"Practice"},
+             {"below the clear line",true,false,false,Almost,N-1,theme::Danger,L"Failed"},
+             {"100%",true,true,false,Perfect,N,theme::PerfectPlay,L"100%"},
+             {"full combo",true,true,false,Almost,N,theme::FullCombo,L"Full combo"},
+             {"clear",true,true,false,Almost,N-1,theme::Ok,L"Cleared"}});
+        run({{"full combo below the clear line",true,false,false,Almost,N,theme::Danger,L"Failed"},
+             {"100% below the clear line",true,false,false,Perfect,N,theme::Danger,L"Failed"},
+             {"100% with the pause menu used",true,false,true,Perfect,N,theme::InkSoft,L"Practice"},
+             {"left early after the pause menu",false,false,true,Almost,2,theme::Danger,L"Failed"},
+             {"left early at 100% of what was played",false,false,false,Perfect,N,theme::Danger,L"Failed"},
+             {"100% with a broken combo",true,true,false,Perfect,N-1,theme::PerfectPlay,L"100%"}});
+    }
     void TestRecordHistoryView()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -4209,13 +4425,14 @@ namespace
         std::ofstream(patternPath)<<"Mode: Taiko";
         PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.completed=true;record.cleared=true;
         record.totalNotes=record.processedNotes=1;record.chartVersion=record_results::TestChartVersion;
-        // The newest Random play keeps a result detail: its row's tooltip lists the judgement counts.
+        // The highest Random play keeps a result detail: its row's tooltip lists the judgement counts.
         TaikoPlayResult judged;judged.judgements={5,4,3,2,1,0};judged.okCount=7;judged.poorCount=8;
         const auto judgedDetail=judged.SaveDetail();
         // The counts the record keeps for the list, as PlayRecord::From takes them from the result.
         std::vector<RecordJudgement> judgedCounts;
         for(const auto &count:judged.JudgementCounts()) judgedCounts.push_back({std::string(count.key),count.count});
-        for(int i=0;i<8;++i)
+        // Played in an order that is neither the scores' nor its reverse: the list goes by score (GAME-02.15).
+        for(const int i:{3,0,7,5,1,6,2,4})
         {
             record.detail=i==6?judgedDetail:std::string{};
             record.judgements=i==6?judgedCounts:std::vector<RecordJudgement>{};
@@ -4223,7 +4440,7 @@ namespace
             record.options.random.enabled=i%2==0;record.judgeLevel=record.options.random.enabled?JudgeLevel{70}:JudgeLevel{50};
             // One plain play used three strokes; every row shows its count, the default 2 included.
             SetTaikoMaxStrokes(record.options,i==3?3:2);
-            // The newest play was left early.
+            // The highest play was left early.
             record.completed=record.cleared=i!=7;
             record.accuracy=AccuracyScore::FromRate(.90+i*.001);record.score=static_cast<std::uint32_t>(90'000'000+i*1'000);
             record_results::Saved(PlayRecordStore(database), record);
@@ -4279,7 +4496,10 @@ namespace
         {
             auto &firstRow=*Find(canvas->Root(),"RecordRows")->Children().front();
             Check(sameColour(bandColour(firstRow),ui_colors::theme::Danger),"A play that was left early has the red band.");
-            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[1]),ui_colors::theme::Ok),
+            // The second row is the play that used the pause menu; the third is a plain clear.
+            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[1]),ui_colors::theme::InkSoft),
+                  "A play that used the pause menu has the navy band.");
+            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[2]),ui_colors::theme::Ok),
                   "A cleared play has the green band.");
             Check(!Find(firstRow,"StatusText"),"The status chip is gone.");
         }
@@ -4305,7 +4525,7 @@ namespace
             Check(plate.x<=previous.x && following.x+following.width<=plate.x+plate.width,"The page plate lies under both page buttons.");
         }
         {
-            // Newest first: the fifth row is the three-stroke play. Its count sits between the details and the date.
+            // Highest first: the fifth row is the three-stroke play. Its count sits between the details and the date.
             const auto &shown=Find(canvas->Root(),"RecordRows")->Children();
             auto &three=*shown[4];
             const auto *strokes=Find(three,"MaxStrokes"), *icon=Find(three,"MaxStrokes.Icon"), *two=Find(*shown[0],"MaxStrokes");
@@ -4404,16 +4624,17 @@ namespace
         }
         {
             // A row shows the score on its large line and the accuracy where the judge level was.
-            auto &newest=*Find(canvas->Root(),"RecordRows")->Children().front();
-            const auto textOf=[&](const char *name){return std::wstring(Find(newest,name)->GetComponent<TextVisualComponent>()->Text());};
-            Check(textOf("Score")==L"90,006,000","The newest Random play shows its score on the large line.");
+            auto &highest=*Find(canvas->Root(),"RecordRows")->Children().front();
+            const auto textOf=[&](const char *name){return std::wstring(Find(highest,name)->GetComponent<TextVisualComponent>()->Text());};
+            Check(textOf("Score")==L"90,006,000","The highest Random play shows its score on the large line.");
             Check(textOf("Accuracy")==AccuracyText(AccuracyScore::FromRate(.90+6*.001)),"The bottom line gives the accuracy.");
             Check(textOf("Options")==L"RD","The top line ends with the play's options in two capitals.");
             // Resting on the row hints what it does not show.
-            Rest(view,input,Centre(newest));
+            Rest(view,input,Centre(highest));
             const auto *tip=ShownTooltip(canvas->Root());
             const std::wstring hint=tip?std::wstring(tip->Text()):L"";
-            Check(hint.starts_with(L"Cleared\nJudge 70.00 · Combo 321\nMAX 5 · PERFECT 4\nGREAT 3 · GOOD 2\nBAD 1 · OK 7\nMISS 0 · POOR 8\nRD\nStroke 2\n"),
+            // This play used the pause menu, so its status name is Practice.
+            Check(hint.starts_with(L"Practice\nJudge 70.00 · Combo 321\nMAX 5 · PERFECT 4\nGREAT 3 · GOOD 2\nBAD 1 · OK 7\nMISS 0 · POOR 8\nRD\nStroke 2\n"),
                   "A record row's tooltip gives the judge level, combo, judgement counts, options and strokes, not the mode.");
             Check(hint.find(L" UTC · Pause menu used")!=std::wstring::npos,"The tooltip ends with the play time and the pause menu use.");
             {
@@ -4421,11 +4642,11 @@ namespace
                 auto *tooltip=Find(canvas->Root(),"Tooltip");
                 const auto *plate=tooltip?Find(*tooltip,"Tooltip.Plate"):nullptr;
                 if(!tip||!plate) throw std::runtime_error("The record tooltip is large, to the right of the row.");
-                const auto row=newest.BoundsInCanvas(), shown=plate->BoundsInCanvas();
+                const auto row=highest.BoundsInCanvas(), shown=plate->BoundsInCanvas();
                 Check(shown.x>=row.x+row.width && tip->FontSize()==15.0F,"The record tooltip is large, to the right of the row.");
             }
             input={};
-            Click(*canvas,newest);
+            Click(*canvas,highest);
             const auto opened=view.Update(input,0);
             Check(Asks<SongSelectCommand::OpenRecord>(opened),"Clicking a record row asks to open its result.");
             Check(std::get<SongSelectCommand::OpenRecord>(*opened).record.score==90'006'000,"The clicked row hands over its record.");
@@ -4525,10 +4746,12 @@ namespace
         record.chartVersion = record_results::TestChartVersion;
         record.completed = record.cleared = true;
         record.totalNotes = record.processedNotes = 1;
-        for (int i = 0; i < 8; ++i)
+        record.playedAtMilliseconds = 1'795'000'000'000;
+        // Not played in the order of the scores: the list goes by score (GAME-02.15).
+        for (const int i : {4, 7, 0, 2, 6, 1, 5, 3})
         {
             record.options.random.enabled = i % 2 == 0;
-            record.playedAtMilliseconds = 1'795'000'000'000 + i * 60'000;
+            record.playedAtMilliseconds += 60'000;
             record.accuracy = AccuracyScore::FromRate(.90 + i * .001);
             record.score = static_cast<std::uint32_t>(90'000'000 + i * 1'000);
             record_results::Saved(PlayRecordStore(database), record);
@@ -4622,18 +4845,18 @@ namespace
         };
         waitFor([&] { return rows().size() == 6; }, "The first record page did not show.");
 
-        // Newest first: the top row is the eighth play. The confirmation names the chart and the play.
+        // Highest first: the top row is the play with the best score, not the last one. The confirmation names the chart and the play.
         rightClick(*rows().front());
         Check(alert().IsVisible() && textOf(canvas->Root(), "Alert.Title") == L"Delete record?",
               "A right-click on a record row asks at once whether to delete that record.");
         Check(textOf(canvas->Root(), "Alert.Message").find(L"cannot be undone") != std::wstring::npos,
               "The confirmation says a deleted record cannot come back.");
         {
-            const auto newest = stored().front();
+            const auto highest = stored().front();
             auto *box = Find(canvas->Root(), "Alert.Detail");
             const auto detail = box ? textOf(*box, "Text") : std::wstring{};
-            const auto line = RankText(newest.accuracy, texts) + L" · " + ScoreText(newest.score) + L" · " +
-                              AccuracyText(newest.accuracy);
+            const auto line = RankText(highest.accuracy, texts) + L" · " + ScoreText(highest.score) + L" · " +
+                              AccuracyText(highest.accuracy);
             const bool named = detail.starts_with(L"Delete fixture [Recorded]\n" + line + L"\nCleared\n");
             Check(named && detail.ends_with(L" UTC"),
                   "The confirmation lists the chart, the rank, score and accuracy, the status and the play time.");
@@ -4669,6 +4892,26 @@ namespace
         Check(stored().size() == 6 && !Need(Find(canvas->Root(), "RecordNext"), "Next exists.").IsVisible(),
               "With six records left there is one page.");
 
+        // Back from a play, its record is at its place by score, not on top; deleting it closes the gap.
+        const auto shows = [&](const std::vector<std::uint32_t> &scores)
+        {
+            const auto shown = rows();
+            return std::ranges::equal(shown, scores, [&](Visual2DNode *row, const std::uint32_t score)
+                                      { return textOf(*row, "Score") == ScoreText(score); });
+        };
+        view.SetVisible(false);
+        record.options.random.enabled = false;
+        record.score = 90'003'500;
+        record_results::Saved(PlayRecordStore(database), record);
+        view.SetVisible(true);
+        waitFor([&] { return shows({90'006'000, 90'005'000, 90'004'000, 90'003'500, 90'003'000, 90'002'000}); },
+                "A new record did not show at its place by score.");
+        rightClick(*rows()[3]);
+        static_cast<void>(view.Update(input, 0));
+        answer("Alert.Button0");
+        waitFor([&] { return shows({90'006'000, 90'005'000, 90'004'000, 90'003'000, 90'002'000, 90'001'000}); },
+                "Deleting a record in the middle did not keep the others in order.");
+
         // A filter stays on: the deleted record goes and the rest of the filtered page stays.
         Click(*canvas, Need(Find(canvas->Root(), "RecordQuery"), "The query button exists."));
         static_cast<void>(view.Update(input, 0));
@@ -4697,6 +4940,401 @@ namespace
         Check(stored().size() == 5, "A failed delete keeps the record.");
         fs::permissions(database, fs::perms::owner_all);
         view.Shutdown();
+    }
+    // Song select with one song of two charts, the first with 20 records in the database, scores 90,000,000 +
+    // i * 1,000 (Random on for even i): four pages of 6, 6, 6 and 2.
+    class RecordPages final
+    {
+      public:
+        RecordPages()
+        {
+            std::ofstream(chart_) << "Mode: Taiko";
+            for (std::uint32_t i = 0; i < 20; ++i)
+                record_results::Saved(PlayRecordStore(database_), Record(90'000'000 + i * 1'000, i % 2 == 0));
+            visuals_.Initialize(renderer_, {1280, 720});
+            SongCatalogEntry song;
+            song.music.names.push_back("Page fixture");
+            for (const auto &path : {chart_, folder_.Path() / L"other.ymp"})
+            {
+                SongCatalogPattern pattern;
+                pattern.patternPath = path;
+                pattern.pattern.mode = "Taiko";
+                pattern.pattern.name = "Recorded";
+                song.patterns.push_back(std::move(pattern));
+            }
+            EditCatalog(selection_, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
+            view_.emplace(visuals_, selection_, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts_,
+                          options_, skins_, theme_, database_);
+            view_->Initialize({meshes_, textRendering_, renderer_, audio_, window_});
+            AwaitPage(L"1", 90'019'000);
+        }
+        ~RecordPages() { view_->Shutdown(); }
+        RecordPages(const RecordPages &) = delete;
+        RecordPages &operator=(const RecordPages &) = delete;
+
+        [[nodiscard]] PlayRecord Record(const std::uint32_t score, const bool random = false) const
+        {
+            PlayRecord record;
+            record.patternPath = chart_;
+            record.mode = "Taiko";
+            record.chartVersion = record_results::TestChartVersion;
+            record.completed = record.cleared = true;
+            record.totalNotes = record.processedNotes = 1;
+            record.options.random.enabled = random;
+            record.score = score;
+            return record;
+        }
+        // A play that ends: song select is left, the result screen queues the save, and Back comes here at once.
+        void Play(const PlayRecord &record)
+        {
+            view_->SetVisible(false);
+            slot_.PutSave(save_ = writer_.Enqueue(database_, record));
+            Return();
+        }
+        // Two plays before Back (Retry on the first one's result).
+        void PlayTwice(const PlayRecord &first, const PlayRecord &second)
+        {
+            view_->SetVisible(false);
+            slot_.PutSave(writer_.Enqueue(database_, first));
+            slot_.PutSave(save_ = writer_.Enqueue(database_, second));
+            Return();
+        }
+        // Back from another screen, as MusicSelectScene::BeginScene and the resize after it do.
+        void Leave() { view_->SetVisible(false); }
+        void Return()
+        {
+            view_->SetVisible(true);
+            view_->ShowSavedRecord(slot_.TakeSave());
+            view_->OnResize(1280, 720);
+        }
+        void Frame() { static_cast<void>(view_->Update(input_, 0)); }
+        // Waits until the page `label` shows a row of `score`.
+        void AwaitPage(const std::wstring &label, const std::uint32_t score)
+        {
+            const auto shows = [&] {
+                const auto scores = Scores();
+                return Page() == label && std::ranges::find(scores, ScoreText(score)) != scores.end();
+            };
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            Frame(); // What was asked for before this call starts here; the rows still there are the earlier ones.
+            while (!shows())
+            {
+                if (std::chrono::steady_clock::now() > deadline)
+                    throw std::runtime_error("Record page " + std::to_string(std::stoi(label)) + " with score " +
+                                             std::to_string(score) + " did not show; the page is " +
+                                             std::to_string(std::stoi(Page())) + ".");
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+        }
+        // The save ended and everything it could start has run.
+        void AwaitSave()
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            while (!save_->Finished() && std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            Check(save_->Finished(), "The save ends.");
+            for (int frame = 0; frame < 100; ++frame)
+            {
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+        }
+        void Press(const char *name)
+        {
+            Click(Canvas(), Need(Find(Canvas().Root(), name), "The control exists."));
+            Frame();
+        }
+        void FilterRandom()
+        {
+            Press("RecordQuery");
+            Canvas().Update(0.0); // The tab groups lay out at their placed size.
+            Click(Canvas(), Need(FindTab(Canvas(), "RecordFilter.Choice.1.Tabs", 1), "Random On exists."));
+            Frame();
+            Press("RecordFilter.Apply");
+        }
+        void OpenFilter()
+        {
+            Press("RecordQuery");
+            Canvas().Update(0.0); // The tab groups lay out at their placed size.
+        }
+        // Turns a switch of Play options over and closes the panel with Done.
+        void TurnPlayOption(const char *tab, const char *name)
+        {
+            Press("PlayOptions");
+            Canvas().Update(0.0);
+            Press(tab);
+            Canvas().Update(0.0);
+            Press(name);
+            Press("PlayOptions.Apply");
+        }
+        [[nodiscard]] bool CurrentOptionsOn()
+        {
+            return ui_kit::SwitchOf(Need(Find(Canvas().Root(), "RecordFilter.CurrentOptions"), "The switch exists.")).IsOn();
+        }
+        [[nodiscard]] std::optional<std::size_t> RandomTab()
+        {
+            return ui_kit::TabsOf(Need(Find(Canvas().Root(), "RecordFilter.Choice.1.Tabs"), "The tabs exist.")).Chosen();
+        }
+        void PressRandomTab(const std::size_t tab)
+        {
+            Click(Canvas(), Need(FindTab(Canvas(), "RecordFilter.Choice.1.Tabs", tab), "The tab exists."));
+            Frame();
+        }
+        [[nodiscard]] bool FilterFieldUsable() { return Need(Find(Canvas().Root(), "RecordFilter.Field.0"), "The field exists.").IsEnabled(); }
+        // The query button is inverted while the filter limits the records.
+        [[nodiscard]] bool FilterShownActive()
+        {
+            const auto &button = Need(Find(Canvas().Root(), "RecordQuery"), "The query button exists.");
+            return button.GetComponent<SpriteVisualComponent>()->Style().normal.blue < .7F;
+        }
+        // Waits until the list shows no record and says so.
+        void AwaitEmpty()
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            const auto empty = [&] {
+                const auto &notice = Need(Find(Canvas().Root(), "NoRecord"), "The notice exists.");
+                return Scores().empty() && notice.GetComponent<TextVisualComponent>()->Text() == texts_.Get("MusicSelect.noRecord");
+            };
+            Frame();
+            while (!empty())
+            {
+                Check(std::chrono::steady_clock::now() < deadline, "The list did not become empty.");
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+        }
+        void Choose(const std::size_t pattern)
+        {
+            selection_.SelectPattern(pattern);
+            view_->RefreshSelectionPresentation();
+            Frame();
+        }
+        [[nodiscard]] std::wstring Page()
+        {
+            const auto &label = Need(Find(Canvas().Root(), "RecordPage"), "The page label exists.");
+            return std::wstring(label.GetComponent<TextVisualComponent>()->Text());
+        }
+        [[nodiscard]] std::vector<std::wstring> Scores()
+        {
+            std::vector<std::wstring> scores;
+            for (const auto &row : Need(Find(Canvas().Root(), "RecordRows"), "The record rows exist.").Children())
+                scores.emplace_back(Need(Find(*row, "Score"), "A row has its score.").GetComponent<TextVisualComponent>()->Text());
+            return scores;
+        }
+        [[nodiscard]] const std::filesystem::path &Database() const noexcept { return database_; }
+        [[nodiscard]] const RecordSave &Save() const noexcept { return *save_; }
+
+      private:
+        [[nodiscard]] Visual2DCanvas &Canvas() { return *visuals_.FindCanvas(1); }
+
+        const ScopedTestFolder folder_{std::filesystem::temp_directory_path(), L"YOUMU-record-pages"};
+        const std::filesystem::path chart_ = folder_.Path() / L"fixture.ymp", database_ = folder_.Path() / L"plays.sqlite3";
+        Renderer renderer_;
+        ScreenVisual2DManager visuals_;
+        MeshRenderSystem meshes_;
+        TextRenderSystem textRendering_;
+        AudioSystem audio_;
+        FixedWindowSize window_{{1280, 720}};
+        TextCatalog texts_{"Client/Texts/Languages"};
+        const BuiltInAssets assets_ = InstallTestAssets();
+        OptionSettings options_{folder_.Path() / L"Option.ini", assets_};
+        SongSelectionState selection_;
+        SkinSetSelection skins_{assets_};
+        const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
+        InputState input_;
+        PlayResultSlot slot_;
+        std::shared_ptr<const RecordSave> save_; // The last play's.
+        RecordWriter writer_;
+        std::optional<MusicSelectView> view_; // Last: it borrows the rest.
+    };
+    // The record filter's Current options switch: on, only the records played with the scoring options chosen in Play
+    // options show, and the rows wait with their values.
+    void TestCurrentOptionsFilter()
+    {
+        const auto pagesOwner = std::make_unique<RecordPages>(); // On the heap: tests keep their stack small.
+        auto &pages = *pagesOwner;
+        const char *const Switch = "RecordFilter.CurrentOptions";
+        pages.FilterRandom();
+        pages.AwaitPage(L"1", 90'018'000);
+        pages.OpenFilter();
+        Check(!pages.CurrentOptionsOn() && pages.FilterFieldUsable(), "The switch starts off and the rows are usable.");
+        pages.Press(Switch);
+        Check(pages.CurrentOptionsOn() && !pages.FilterFieldUsable(), "On, the rows are not usable.");
+        pages.PressRandomTab(2);
+        Check(pages.RandomTab() == std::size_t{1}, "On, a row takes no press and keeps its value.");
+        pages.Press("RecordFilter.Cancel");
+        pages.AwaitPage(L"1", 90'018'000);
+        pages.OpenFilter();
+        Check(!pages.CurrentOptionsOn(), "Cancel drops the switch.");
+        pages.Press(Switch);
+        pages.Press("RecordFilter.Apply");
+        // The default options: the ten plays without Random, whatever the Random row says.
+        pages.AwaitPage(L"1", 90'019'000);
+        Check(pages.Scores().back() == ScoreText(90'009'000) && pages.FilterShownActive(),
+              "On, only the records of the chosen options show, and the query button is inverted.");
+        pages.Press("RecordNext");
+        pages.AwaitPage(L"2", 90'007'000);
+        Check(pages.Scores().size() == 4, "The ten plays fill a page and four rows.");
+
+        // An option that is not compared keeps the page; a compared one starts the list again.
+        pages.TurnPlayOption("PlayOptions.Tab.General", "PlayOptions.metronome");
+        pages.AwaitPage(L"2", 90'007'000);
+        Check(pages.Scores().size() == 4, "The metronome changes nothing in the list.");
+        pages.TurnPlayOption("PlayOptions.Tab.Mode", "PlayOptions.mirror");
+        pages.AwaitEmpty();
+        pages.TurnPlayOption("PlayOptions.Tab.Mode", "PlayOptions.mirror");
+        pages.AwaitPage(L"1", 90'019'000);
+
+        // Another chart and back, still on.
+        pages.Choose(1);
+        pages.AwaitEmpty();
+        pages.Choose(0);
+        pages.AwaitPage(L"1", 90'019'000);
+
+        // Back from a play: its place among the records of the same options; one of other options keeps the page.
+        pages.Play(pages.Record(1));
+        pages.AwaitPage(L"2", 1);
+        pages.Play(pages.Record(90'050'000, true));
+        pages.AwaitSave();
+        pages.AwaitPage(L"2", 1);
+
+        // Off again, the rows limit as before.
+        pages.OpenFilter();
+        Check(pages.CurrentOptionsOn() && pages.RandomTab() == std::size_t{1}, "Reopened, the switch and the rows are as applied.");
+        pages.Press(Switch);
+        Check(pages.FilterFieldUsable(), "Off, the rows are usable again.");
+        pages.Press("RecordFilter.Apply");
+        pages.AwaitPage(L"1", 90'050'000);
+        Check(pages.Scores()[1] == ScoreText(90'018'000), "The Random row limits the list again.");
+
+        // Reset turns the switch off with everything else.
+        pages.OpenFilter();
+        pages.Press(Switch);
+        pages.Press("RecordFilter.Reset");
+        Check(!pages.CurrentOptionsOn() && pages.FilterFieldUsable() && pages.RandomTab() == std::size_t{0}, "Reset turns it off.");
+        pages.Press("RecordFilter.Apply");
+        pages.AwaitPage(L"1", 90'019'000);
+        Check(!pages.FilterShownActive(), "Without a limit the query button is plain.");
+        // Turned over and over and applied, the list follows and the rows keep their values.
+        pages.FilterRandom();
+        for (int round = 0; round < 20; ++round)
+        {
+            pages.OpenFilter();
+            pages.Press(Switch);
+            pages.Press("RecordFilter.Apply");
+            pages.AwaitPage(L"1", round % 2 == 0 ? 90'019'000 : 90'018'000);
+        }
+        pages.OpenFilter();
+        Check(!pages.CurrentOptionsOn() && pages.RandomTab() == std::size_t{1}, "After twenty turns the rows are as they were.");
+    }
+    // Another writer in the middle of its transaction: saves wait for it (up to the store's busy timeout), reads do
+    // not.
+    class HeldDatabase final
+    {
+      public:
+        explicit HeldDatabase(const std::filesystem::path &database)
+        {
+            Check(sqlite3_open16(database.c_str(), &db_) == SQLITE_OK, "The record database opens.");
+            Check(sqlite3_exec(db_, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK, "Its write lock is taken.");
+        }
+        ~HeldDatabase() { sqlite3_close_v2(db_); }
+        HeldDatabase(const HeldDatabase &) = delete;
+        HeldDatabase &operator=(const HeldDatabase &) = delete;
+
+      private:
+        sqlite3 *db_{};
+    };
+    // Back from a play, the record list opens the page of the record just saved, once (GAME-02.15).
+    void TestSavedRecordPage()
+    {
+        const auto pagesOwner = std::make_unique<RecordPages>(); // On the heap: tests keep their stack small.
+        auto &pages = *pagesOwner;
+        pages.Play(pages.Record(90'017'500));
+        pages.AwaitPage(L"1", 90'017'500);
+        pages.Play(pages.Record(90'014'500));
+        pages.AwaitPage(L"2", 90'014'500);
+        Check(pages.Scores().front() == ScoreText(90'014'500), "The seventh record opens the second page.");
+        pages.Play(pages.Record(1));
+        pages.AwaitPage(L"4", 1);
+        Check(pages.Scores().size() == 5 && pages.Scores().back() == ScoreText(1), "The lowest record opens the last page.");
+
+        // The sixth record is 90,015,000: an equal later play takes its place and moves it to the next page.
+        pages.Play(pages.Record(90'015'000));
+        pages.AwaitPage(L"1", 90'015'000);
+        pages.Press("RecordNext");
+        pages.AwaitPage(L"2", 90'015'000);
+        Check(pages.Scores().front() == ScoreText(90'015'000), "The equal earlier play is first on the next page.");
+        // Moved once: coming back without a new record keeps the page the player turned to.
+        pages.Leave();
+        pages.Return();
+        pages.AwaitPage(L"2", 90'015'000);
+
+        // A failed save keeps the page.
+        auto refused = pages.Record(90'020'000);
+        refused.processedNotes = refused.totalNotes + 1;
+        pages.Play(refused);
+        pages.AwaitSave();
+        Check(pages.Save().Error().has_value(), "The inconsistent record is not saved.");
+        pages.AwaitPage(L"2", 90'015'000);
+
+        // Two plays before Back: the last one's page.
+        pages.PlayTwice(pages.Record(2), pages.Record(90'030'000));
+        pages.AwaitPage(L"1", 90'030'000);
+
+        // With a filter the place is the one in the filtered list; a record it leaves out keeps the page.
+        pages.FilterRandom();
+        pages.AwaitPage(L"1", 90'018'000);
+        pages.Play(pages.Record(3, true));
+        pages.AwaitPage(L"2", 3);
+        pages.Play(pages.Record(90'040'000));
+        pages.AwaitSave();
+        pages.AwaitPage(L"2", 3);
+    }
+    // A save that ends after song select came back: its page opens then, unless the player acted first. Song select goes
+    // on meanwhile.
+    void TestLateSavedRecordPage()
+    {
+        const auto pagesOwner = std::make_unique<RecordPages>(); // On the heap: tests keep their stack small.
+        auto &pages = *pagesOwner;
+        const auto late = [&](const std::uint32_t score, const auto &meanwhile)
+        {
+            const HeldDatabase held(pages.Database());
+            pages.Play(pages.Record(score));
+            pages.AwaitPage(L"1", 90'019'000);
+            meanwhile();
+            Check(!pages.Save().Finished(), "The save is still waiting.");
+        };
+        late(1, [] {});
+        pages.AwaitPage(L"4", 1);
+        pages.Choose(1);
+        pages.Choose(0);
+        pages.AwaitPage(L"1", 90'019'000);
+
+        late(2, [&] { pages.Press("RecordNext"); });
+        pages.AwaitSave();
+        pages.AwaitPage(L"2", 90'013'000);
+        pages.Press("RecordPrevious");
+
+        late(3, [&] {
+            pages.Choose(1);
+            pages.Choose(0);
+        });
+        pages.AwaitSave();
+        pages.AwaitPage(L"1", 90'019'000);
+
+        // An old record opened, and Back from it.
+        late(4, [&] {
+            pages.Leave();
+            pages.Return();
+        });
+        pages.AwaitSave();
+        pages.AwaitPage(L"1", 90'019'000);
+
+        late(5, [&] { pages.FilterRandom(); });
+        pages.AwaitSave();
+        pages.AwaitPage(L"1", 90'018'000);
     }
     // While the shared alert is open, Enter and Esc answer it and never reach song select.
     // The notation option switches every shown song and chart text and the name order at once.
@@ -4846,11 +5484,15 @@ int main()
         TestSongLibraryInitializeAgain();
         TestSongLibraryRefreshIfChanged();
         TestRecordHistoryView();
+        TestRecordStatusBand();
         TestDeletionPrompt();
         TestPendingLaunch();
         TestSongSelectRoles();
         TestRecordLaunch();
         TestRecordDeletion();
+        TestSavedRecordPage();
+        TestCurrentOptionsFilter();
+        TestLateSavedRecordPage();
         TestAlertHoldsKeys();
         TestNotationOption();
         TestOsuImportPanel();
@@ -4874,6 +5516,7 @@ int main()
         TestPerformanceBand();
         TestCornerToasts();
         TestCornerToastIcons();
+        TestAlertIcons();
         TestVolumeWheelWritesNothing();
         TestSortListThroughScreen();
         TestScanRecordVersions();

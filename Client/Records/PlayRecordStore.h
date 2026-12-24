@@ -85,22 +85,30 @@ class PlayRecordStore final
     }
     // Stores the record with its mode options, judgement counts and replay; an option the record's mode declares but
     // the record lacks is saved at its default. The record's version becomes its pattern's current one first, as
-    // UpdateChartVersions would make it, in the same transaction. Why it was not stored (an inconsistent record, a
-    // database error), or
-    // nothing.
-    [[nodiscard]] std::optional<std::string> Save(const PlayRecord &record) const;
+    // UpdateChartVersions would make it, in the same transaction. The id it is stored under, or why it was not stored
+    // (an inconsistent record, a database error).
+    [[nodiscard]] std::variant<std::int64_t, std::string> Save(const PlayRecord &record) const;
     // Supported conditions: named option comparisons, AND/OR/NOT, parentheses. The option keys `mode` declares
     // (case-insensitive, e.g. maxstrokes for Taiko) compare like numbers.
     // Unknown fields, arbitrary SQL and ill-typed values are rejected: this says why, and Query returns the same
     // message.
     [[nodiscard]] static std::optional<std::string> ValidateQuery(std::string_view condition,
                                                                   std::string_view mode = {});
-    // One page (limit 1..100) of the pattern's records of `mode` on its current version, newest first, with their mode
-    // options and judgement counts but no detail or replay, or why it cannot be read.
+    // One page (limit 1..100) of the pattern's records of `mode` on its current version, the highest first, with their
+    // mode options and judgement counts but no detail or replay, or why it cannot be read. The order (GAME-02.15) is
+    // the score, then the count of the mode's TieBreakJudgement, then the later play; no two records are equal in it,
+    // so pages neither skip nor repeat one.
     [[nodiscard]] std::variant<std::vector<PlayRecord>, std::string> Query(const std::filesystem::path &pattern,
                                                                            std::string_view mode,
                                                                            std::string_view condition,
                                                                            std::size_t offset, std::size_t limit) const;
+    // How many records come before record `id` in the list Query pages through with the same pattern, mode and
+    // condition: its place in it, from 0. Nothing when that list does not have it (the condition leaves it out, it is
+    // gone or hidden), or why it cannot be read.
+    [[nodiscard]] std::variant<std::optional<std::size_t>, std::string> PositionOf(const std::filesystem::path &pattern,
+                                                                                   std::string_view mode,
+                                                                                   std::string_view condition,
+                                                                                   std::int64_t id) const;
     // The saved result detail of record `id` (empty when the record keeps none, is gone or is hidden), or why it cannot
     // be read.
     [[nodiscard]] std::variant<RecordDetail, std::string> LoadDetail(std::int64_t id) const;

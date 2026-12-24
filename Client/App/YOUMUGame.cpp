@@ -97,6 +97,8 @@ namespace
         const BuiltInAssets &assets;
         // The music volume for the music a completed play left playing.
         const OptionSettings &options;
+        // Tell how an MP4 export ended.
+        ToastStack &toasts;
         // A smoke or rhythm debug run saves no record.
         bool realPlay{};
     };
@@ -115,11 +117,19 @@ namespace
         // A retry restores the played selection without retaining any note, timer or voice from the completed
         // session.
         std::unique_ptr<IResultLaunch> retry, replay;
+        ResultVideo video{std::nullopt, std::nullopt, PhantomCore::Borrowed<ToastStack>(sources.toasts)};
         const bool launchable = display.canRetry && taken.result != nullptr;
         if (launchable && GameplayReplay::HasReplay(*taken.result, taken.record))
+        {
+            video.source.emplace(ReplayExport::Source{
+                {sources.chartLoads, sources.texts, sources.skins, sources.theme, sources.visuals}, launch,
+                LocalOffsetFilePath(sources.assets.ExecutableDirectory()),
+                GameVideoDirectory(sources.assets.ExecutableDirectory())});
+            video.record = taken.record;
             replay = std::make_unique<GameplayReplay>(sources.launchStore, sources.chartLoads, sources.texts,
                                                       std::move(taken.record), launch.effectPath,
                                                       LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
+        }
         if (display.canRetry)
             retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
                                                     LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
@@ -127,7 +137,7 @@ namespace
                           PhantomCore::Borrowed<const OptionSettings>(sources.options)};
         return std::make_unique<ResultScene>(std::move(taken.result), sources.visuals, sources.texts, sources.skins,
                                              sources.theme, sources.records, std::move(display), std::move(retry),
-                                             std::move(music), std::move(replay));
+                                             std::move(music), std::move(replay), std::move(video));
     }
 } // namespace
 
@@ -265,7 +275,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                              SongSelectPurpose::Gameplay,
                                                              std::ref(texts_), std::ref(optionSettings_),
                                                              std::ref(skins_), std::cref(theme_), std::cref(assets_),
-                                                             &results_));
+                                                             &results_, &toasts_));
     requireRegistered(scenes.RegisterScene<MusicSelectScene>(std::string(EditorSongSelectSceneId),
                                                              SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
                                                              std::ref(editorLibrary_), std::ref(launchStore_),
@@ -291,7 +301,7 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                             std::ref(texts_),
                                                             std::ref(results_), std::ref(optionSettings_)));
     const ResultSceneSources resultSources{results_, launchStore_, chartLoads_, ScreenVisuals(), texts_, skins_,
-                                           theme_, records_, assets_, optionSettings_,
+                                           theme_, records_, assets_, optionSettings_, toasts_,
                                            !smokeTest_ && !rhythmDebugMode_};
     requireRegistered(scenes.RegisterScene(std::string(ResultSceneId), SceneRetention::DestroyOnExit,
                                            [resultSources] { return CreateResultScene(resultSources); }));
