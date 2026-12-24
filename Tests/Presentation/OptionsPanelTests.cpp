@@ -788,6 +788,7 @@ namespace
         // Why Windows cannot describe the monitor; none lists two sizes.
         std::optional<std::string> listFailure;
         int resizes{}; // Accepted SetClientSize calls.
+        int moves{};   // Accepted SetPosition calls.
         // The largest client Windows lets the window take (its maximum tracking size); none takes any size.
         std::optional<WindowResolution> largest;
         WindowResolution ClientSize() const noexcept override
@@ -842,6 +843,7 @@ namespace
             if (reject)
                 return "Injected move failure";
             placement = value;
+            ++moves;
             return std::nullopt;
         }
     };
@@ -1185,6 +1187,50 @@ namespace
         Check(window.Position() == WindowPosition{280, 450} &&
                   settings.Values().windowPosition == WindowPosition{280, 450},
               "Releasing the picture moves the window once and saves the position.");
+        // Fast drags far past the monitor, and drags the closing drawer cuts short: the picture stays on the monitor,
+        // the window moves once per release, and a cut drag moves nothing.
+        {
+            InputState input; // One for every frame: a held button stays down from its press.
+            const auto drive = [&](void (*set)(InputState &), const Point at, const NodeId over) {
+                set(input);
+                static_cast<void>(panel.ProcessInput(input, at, over, router));
+            };
+            constexpr int Drags = 500;
+            const int moves = window.moves;
+            int released = 0;
+            bool held = true;
+            for (int count = 0; count < Drags; ++count)
+            {
+                const auto bounds = picture.BoundsInCanvas();
+                const Point start{bounds.x + bounds.width / 2, bounds.y + bounds.height / 2};
+                const float side = count % 2 == 0 ? 1.0F : -1.0F;
+                const WindowPosition stood = window.Position();
+                drive(InputStateTestAccess::Press, start, picture.Id());
+                for (int step = 1; step <= 4; ++step)
+                {
+                    const float distance = side * static_cast<float>(step);
+                    drive(InputStateTestAccess::Hold, {start.x + distance * 60, start.y - distance * 40}, {});
+                }
+                const WindowPosition corner = side > 0 ? WindowPosition{960, 540} : WindowPosition{0, 0};
+                held = held && fieldText(positionX) == std::to_wstring(corner.x) &&
+                       fieldText(positionY) == std::to_wstring(corner.y);
+                if (count % 50 == 49)
+                {
+                    panel.Toggle();
+                    drive(InputStateTestAccess::Release, start, {});
+                    held = held && window.Position() == stood;
+                    panel.Toggle();
+                    panel.Update(.2);
+                    Section(panel, canvas, "Display");
+                    continue;
+                }
+                drive(InputStateTestAccess::Release, {start.x + side * 240, start.y - side * 160}, {});
+                held = held && window.Position() == corner && settings.Values().windowPosition == corner;
+                released += stood == corner ? 0 : 1;
+            }
+            Check(held, "Fast drags stop at the monitor's edges and a cut drag moves nothing.");
+            Check(window.moves == moves + released, "The window moves once per drag that changed its place.");
+        }
         click("Options.Position.Center");
         Check(window.Position() == WindowPosition{480, 270} && !settings.Values().windowPosition.has_value(),
               "Center returns the picture to the middle and removes the saved position.");

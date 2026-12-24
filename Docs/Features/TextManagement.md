@@ -420,7 +420,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
   어느 모니터인지는 저장하지 않는다. 화면에 들어가지 않는 값은 엔진이 가장 가까운 위치로 고친다.
   - 옵션의 "Screen position" 칸은 테두리 없음이고 게임 화면이 모니터보다 작을 때만 옮길 수 있다. 사각형은 놓을 때,
     X·Y 숫자 칸은 Enter를 누를 때 창을 옮기고 고쳐진 위치를 저장한다. "Center"는 저장된 위치를 지운다.
-    저장에 실패하면 이전 위치로 되돌린다.
+    저장에 실패하면 이전 위치로 되돌린다. 끌기 계산은 에디터의 BG 위치와 같은 `Presentation/PositionDrag`다.
   - 창 모드에서는 칸이 꺼진다. 제목 표시줄을 끌어 옮긴 위치를 `YOUMUGame`이 엔진 `TakeUserMove`로 받아 같은 두 줄에 저장한다.
 - `BackgroundBrightness`: 로딩 화면의 플레이 설정 판에서 바꿔도 여기에 저장된다. 옵션의 슬라이더는 놓을 때 저장한다.
 - `RenderRate`: `display`는 모니터 주사율의 1배, `double`은 2배, `unlimited`는 Update마다 한 번 그린다. 옵션에서는 `1x`·`2x`·`Unlimited`

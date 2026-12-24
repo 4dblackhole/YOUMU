@@ -643,6 +643,7 @@
     <ClInclude Include="Presentation\UiListDialog.h" />
     <ClCompile Include="Presentation\UiListDialog.cpp" />
     <ClInclude Include="Presentation\NoticeFade.h" />
+    <ClInclude Include="Presentation\PositionDrag.h" />
     <ClInclude Include="Presentation\UiNameDialog.h" />
     <ClCompile Include="Presentation\UiNameDialog.cpp" />
     <ClInclude Include="Presentation\PlayOptionsPanel.h" />
