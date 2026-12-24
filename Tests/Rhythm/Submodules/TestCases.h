@@ -30,6 +30,9 @@ namespace tests
     void TestRecordResultDetail();
     void TestRecordPageReads();
     void TestRecordJudgementsKept();
+    void TestRecordOrder();
+    void TestRecordOrderPages();
+    void TestRecordOrderManyRecords();
     void TestRecordOptionText();
     void TestLocalOffsetStore();
     void TestTimerTimelineShift();

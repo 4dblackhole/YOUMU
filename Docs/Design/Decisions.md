@@ -341,11 +341,16 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **GAME-02.15** (사용자 결정) 두 기록은 점수가 높은 쪽이 더 높은 기록이다. 점수가 같으면 MAX 개수가 많은 쪽이다.
   SCORE 값에는 MAX 개수를 더하지 않는다. 이유: 정확도가 낮은 기록이 MAX 개수로 앞서지 않게 한다.
   - (구현 선택) MAX 개수까지 같으면 늦게 한 플레이를 위에 놓는다.
-  - (구현 선택) 같은 점수를 가르는 판정은 모드가 정한다(Taiko는 MAX). 개수는 기록과 함께 저장한 판정 개수(`PlayJudgements`)를 쓴다.
-  - 이 비교를 쓰는 화면은 아직 없다.
+  - (구현 선택) 같은 점수를 가르는 판정은 모드가 정한다(`IPlayGameMode::TieBreakJudgement`, Taiko는 MAX). 개수는 기록과 함께
+    저장한 판정 개수(`PlayJudgements`)를 쓴다.
+  - (사용자 결정) 곡 선택의 기록 목록은 항상 이 순서다. 정렬을 고르는 버튼이나 옵션은 두지 않는다.
+  - (사용자 결정) 플레이하고 곡 선택으로 돌아오면 기록 목록은 방금 저장한 기록이 있는 쪽을 한 번 연다.
+    (구현 선택) 위치는 저장이 끝난 뒤 목록을 읽는 worker가 지금 필터의 목록에서 센다. 이유: 필터가 켜져 있으면 전체 순위와
+    목록 안의 위치가 다르다.
 
-상세: [Rules](../Features/Gameplay/Rules.md), [Results](../Features/Gameplay/Results.md).
-검증: RhythmCoreTests, AccuracyTests, PlayResultTests.
+상세: [Rules](../Features/Gameplay/Rules.md), [Results](../Features/Gameplay/Results.md), [SongSelect](../Features/SongSelect.md#기록-열).
+검증: RhythmCoreTests, AccuracyTests, PlayResultTests, PlayOptionsTests(TestRecordOrder·TestRecordOrderPages),
+MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecordPage).
 
 ### GAME-03 POOR
 

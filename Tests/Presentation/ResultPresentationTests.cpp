@@ -1145,13 +1145,17 @@ namespace
         PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.totalNotes=record.processedNotes=1;
         record.chartVersion=std::string(64,'a');
         record.replay=RecordedReplay{std::vector<std::byte>(1000,std::byte{7})};
-        std::shared_ptr<const RecordSave> last;
+        std::shared_ptr<const RecordSave> last,refused;
         {
             RecordWriter writer;
             for(int i=0;i<3;++i)
                 last=writer.Enqueue(database,record);
+            auto inconsistent=record;inconsistent.processedNotes=2;
+            refused=writer.Enqueue(database,inconsistent);
         }
         Check(last->Finished()&&!last->Error(),"The record writer finishes its queue before it is destroyed.");
+        Check(last->RecordId()==3,"A finished save names the record it stored.");
+        Check(refused->Finished()&&refused->Error()&&!refused->RecordId(),"A failed save names no record.");
         Check(record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==3,"Every queued record is kept.");
         const auto replay=record_results::Replay(PlayRecordStore(database).LoadReplay(3));
         Check(replay&&replay->data==record.replay->data,
@@ -1180,7 +1184,9 @@ namespace
         SkinSetSelection skin{assets};RecordWriter writer;
         const UiFonts fonts{assets};
         const auto theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
-        ResultScene scene(std::move(result),visuals,texts,skin,*theme,writer,display);
+        PlayResultSlot slot;
+        ResultScene scene(std::move(result),visuals,texts,skin,*theme,writer,display,{},
+                          ResultMusic{PhantomCore::Borrowed<PlayResultSlot>(slot),{}});
         // The scene borrows the services until its Shutdown, as in the game.
         const EngineServices services{meshes, textRendering, renderer, audio, windowSize};
         scene.Initialize(services);scene.BeginScene();
@@ -1200,6 +1206,11 @@ namespace
         Check(saved,"Entering the production result scene persists exactly one local record.");
         for(int i=0;i<5;++i)scene.Update({0,0,0,input,audio,{}},manager);
         Check(record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==1,"Repeated result updates do not duplicate records.");
+        {
+            const auto save=slot.TakeSave();
+            Check(save&&save->Finished()&&save->RecordId()==1,"The result screen leaves its save for song select.");
+            Check(!slot.TakeSave(),"The save is taken once.");
+        }
         {
             // The saved line is developer information: Debug builds show it, Release builds do not.
             const auto *line=scene.RecordStatusLine();

@@ -16,6 +16,7 @@
 #include <iterator>
 #include <limits>
 #include <string>
+#include <tuple>
 #include <winsqlite/winsqlite3.h>
 #pragma comment(lib, "winsqlite3.lib")
 
@@ -328,7 +329,7 @@ namespace tests
         r.options.judgeLevel.reset();
         record_results::Saved(PlayRecordStore(database), r);
         auto all = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
-        Require(all.size() == 2 && all[0].id > all[1].id, "A new store instance sees persistent newest-first records.");
+        Require(all.size() == 2 && all[0].id > all[1].id, "A new store instance sees persistent records, the later of two equal ones first.");
         Require(std::ranges::none_of(all, [](const PlayRecord &read) { return read.options.autoPlay; }),
                 "A record played again is a player's play.");
         const auto filtered =
@@ -366,16 +367,17 @@ namespace tests
         Require(record_results::Records(store.Query(pattern, "Taiko", "", 0, 100)).size() == 2, "A page of 100 reads.");
         auto inconsistent = r;
         inconsistent.processedNotes = inconsistent.totalNotes + 1;
-        Require(store.Save(inconsistent) == std::string("Inconsistent play record summary."),
+        Require(record_results::RecordProblem(store.Save(inconsistent)) == "Inconsistent play record summary.",
                 "An inconsistent record is refused.");
         inconsistent.mode.clear();
         const std::string unrecorded = "A record requires a real pattern, its chart version and mode.";
-        Require(store.Save(inconsistent) == unrecorded, "A record without a mode is refused.");
+        Require(record_results::RecordProblem(store.Save(inconsistent)) == unrecorded, "A record without a mode is refused.");
         auto unversioned = r;
         unversioned.chartVersion.clear();
-        Require(store.Save(unversioned) == unrecorded, "A record without a chart version is refused.");
-        Require(!store.Save(r) && record_results::Records(store.Query(pattern, "Taiko", "", 0, 10)).size() == 3,
-                "A good record saves after refused ones.");
+        Require(record_results::RecordProblem(store.Save(unversioned)) == unrecorded, "A record without a chart version is refused.");
+        const auto good = record_results::Saved(store, r);
+        const auto kept = record_results::Records(store.Query(pattern, "Taiko", "", 0, 10));
+        Require(kept.size() == 3 && good == kept.front().id, "A good record saves after refused ones and says its id.");
     }
 
     // The English option letters (Client/Texts/Languages/en.ini [PlayOptions]); the views read them from the texts.
@@ -622,7 +624,8 @@ namespace tests
         {
             auto invalid = record;
             SetTaikoMaxStrokes(invalid.options, outside);
-            Require(PlayRecordStore(database).Save(invalid) == std::string("Invalid play options: max strokes 1..4 required."),
+            Require(record_results::RecordProblem(PlayRecordStore(database).Save(invalid)) ==
+                        "Invalid play options: max strokes 1..4 required.",
                     "A record with max strokes outside 1..4 is not saved.");
         }
         Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 2,
@@ -884,6 +887,187 @@ namespace tests
         Require(record_results::Deleted(PlayRecordStore(database).Delete(saved[0].id)) &&
                     ScalarOf(database, "SELECT COUNT(*) FROM PlayJudgements") == 24,
                 "Deleting a record takes its counts, and only its own.");
+    }
+
+    namespace
+    {
+        // A finished play with this score and these MAX and PERFECT counts.
+        PlayRecord ScoredRecord(const std::filesystem::path &pattern, const std::uint32_t score, const std::size_t max,
+                                const std::size_t perfect)
+        {
+            PlayRecord record;
+            record.patternPath = pattern;
+            record.mode = "Taiko";
+            record.chartVersion = record_results::TestChartVersion;
+            record.completed = record.cleared = true;
+            record.totalNotes = record.processedNotes = 1;
+            record.score = score;
+            record.judgements = {{std::string(TaikoPlayResult::MaxJudgement), max}, {"Judgements.PERFECT", perfect}};
+            return record;
+        }
+        std::vector<std::int64_t> IdsOf(const std::vector<PlayRecord> &records)
+        {
+            std::vector<std::int64_t> ids;
+            for (const auto &record : records)
+                ids.push_back(record.id);
+            return ids;
+        }
+        std::optional<std::size_t> PositionIn(const PlayRecordStore &store, const std::filesystem::path &pattern,
+                                              const std::string &condition, const std::int64_t id)
+        {
+            return record_results::Expect(store.PositionOf(pattern, "Taiko", condition, id));
+        }
+        // Every record the condition lets through, read `size` at a time as the record list turns its pages.
+        std::vector<PlayRecord> AllPages(const PlayRecordStore &store, const std::filesystem::path &pattern,
+                                         const std::string &condition, const std::size_t size)
+        {
+            std::vector<PlayRecord> all;
+            for (;;)
+            {
+                const auto page = record_results::Records(store.Query(pattern, "Taiko", condition, all.size(), size));
+                all.insert(all.end(), page.begin(), page.end());
+                if (page.size() < size)
+                    return all;
+            }
+        }
+    } // namespace
+
+    // GAME-02.15: the higher score first; of equal scores the one with more MAX; of equal counts the later play.
+    void TestRecordOrder()
+    {
+        TemporaryDirectory directory("youmu-record-order");
+        const auto pattern = directory.Path() / "pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        const PlayRecordStore store(directory.Path() / "plays.sqlite3");
+        const auto order = [&](const std::string &condition = {})
+        { return IdsOf(record_results::Records(store.Query(pattern, "Taiko", condition, 0, 100))); };
+        // Ids go 1, 2, 3... in the order of the plays.
+        record_results::Saved(store, ScoredRecord(pattern, 90'000'000, 50, 0));
+        record_results::Saved(store, ScoredRecord(pattern, 95'000'000, 10, 90));
+        record_results::Saved(store, ScoredRecord(pattern, 95'000'000, 9, 500));
+        Require(order() == std::vector<std::int64_t>{2, 3, 1},
+                "The score decides before the MAX count, and of equal scores more MAX wins whatever PERFECT counts.");
+        record_results::Saved(store, ScoredRecord(pattern, 95'000'000, 10, 0));
+        Require(order() == std::vector<std::int64_t>{4, 2, 3, 1}, "Of equal scores and MAX counts the later play is first.");
+        auto uncounted = ScoredRecord(pattern, 95'000'000, 0, 0);
+        uncounted.judgements.clear();
+        record_results::Saved(store, uncounted);
+        record_results::Saved(store, ScoredRecord(pattern, 95'000'000, 0, 0));
+        Require(order() == std::vector<std::int64_t>{4, 2, 3, 6, 5, 1},
+                "A record without counts comes after the equal scores that have them, and before a lower score.");
+
+        // A new best goes to the top, a new worst to the bottom, and a delete only closes its gap.
+        record_results::Saved(store, ScoredRecord(pattern, 95'000'001, 0, 0));
+        record_results::Saved(store, ScoredRecord(pattern, 1, 100, 0));
+        Require(order() == std::vector<std::int64_t>{7, 4, 2, 3, 6, 5, 1, 8}, "Later plays go to their place by score.");
+        Require(record_results::Deleted(store.Delete(4)) && record_results::Deleted(store.Delete(7)),
+                "The best and a tied record can be deleted.");
+        Require(order() == std::vector<std::int64_t>{2, 3, 6, 5, 1, 8}, "Deleting records keeps the others in order.");
+
+        // A mode this build lacks names no judgement: of equal scores only the time counts.
+        auto other = ScoredRecord(pattern, 95'000'000, 10, 0);
+        other.mode = "Other";
+        record_results::Saved(store, other);
+        other.judgements.front().count = 1;
+        record_results::Saved(store, other);
+        const auto others = record_results::Records(store.Query(pattern, "Other", "", 0, 10));
+        Require(others.size() == 2 && others[0].judgements.front().count == 1,
+                "Without a tie-break judgement the later of two equal scores is first.");
+    }
+
+    // Ties across page borders: turning the pages gives every record once, in one order, with and without a filter.
+    void TestRecordOrderPages()
+    {
+        TemporaryDirectory directory("youmu-record-order-pages");
+        const auto pattern = directory.Path() / "pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        const PlayRecordStore store(directory.Path() / "plays.sqlite3");
+        constexpr std::uint32_t Records = 60;
+        for (std::uint32_t play = 0; play < Records; ++play)
+        {
+            // Three scores and two MAX counts, mixed: runs of about ten equal records.
+            auto record = ScoredRecord(pattern, 90'000'000 + play * 7 % 3, play * 5 % 2, play);
+            record.options.random.enabled = play % 4 != 0;
+            record_results::Saved(store, record);
+        }
+        const auto rankOf = [](const PlayRecord &record)
+        { return std::tuple(record.score, record.judgements.front().count, record.id); };
+        for (const std::string condition : {"", "Random = true"})
+        {
+            const auto whole = record_results::Records(store.Query(pattern, "Taiko", condition, 0, 100));
+            Require(whole.size() == (condition.empty() ? Records : Records * 3 / 4), "The filter lets its records through.");
+            Require(std::ranges::is_sorted(whole, std::ranges::greater{}, rankOf), "Every record is in the one order.");
+            for (const std::size_t size : {1, 6, 7})
+                Require(IdsOf(AllPages(store, pattern, condition, size)) == IdsOf(whole),
+                        "Pages neither skip nor repeat a record among equal scores.");
+            for (std::size_t place = 0; place < whole.size(); ++place)
+                Require(PositionIn(store, pattern, condition, whole[place].id) == place,
+                        "A record's position is its place in the same list, among equal scores too.");
+        }
+        Require(PositionIn(store, pattern, "", 1).has_value() && !PositionIn(store, pattern, "Random = true", 1),
+                "A record the condition leaves out has no position.");
+        const auto other = directory.Path() / "other.ymp";
+        std::ofstream(other) << "fixture";
+        Require(!PositionIn(store, pattern, "", 999) && !PositionIn(store, other, "", 1),
+                "A record that is gone, or another chart's, has no position.");
+        Require(!PositionIn(PlayRecordStore(directory.Path() / "missing.sqlite3"), pattern, "", 1),
+                "A database that was never written has no positions.");
+        Require(!record_results::RecordProblem(store.PositionOf(pattern, "Taiko", "FakeOption = 1", 1)).empty(),
+                "A condition Query refuses is refused here too.");
+        // The chart changed: its earlier records are hidden and have no position.
+        Require(!store.UpdateChartVersions(std::array{ChartSighting{pattern, std::string(64, 'd')}}) &&
+                    !PositionIn(store, pattern, "", 1),
+                "A hidden record has no position.");
+    }
+
+    // A chart played 10,000 times: the first, a middle and the last page, plain and filtered. Timed and printed.
+    void TestRecordOrderManyRecords()
+    {
+        TemporaryDirectory directory("youmu-record-order-many");
+        const auto pattern = directory.Path() / "pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        const auto database = directory.Path() / "plays.sqlite3";
+        const PlayRecordStore store(database);
+        record_results::Saved(store, PlayRecord::From(LongPlay(pattern, 400)));
+        constexpr std::size_t Records = 10'000, Page = 7;
+        // Copies of the saved play; every fourth has the same score, so its MAX count decides.
+        RunSql(database,
+               "CREATE TEMP TABLE Copies AS WITH RECURSIVE n(Copy) AS (SELECT 2 UNION ALL SELECT Copy + 1 FROM n WHERE "
+               "Copy < " + std::to_string(Records) + ") SELECT Plays.*, Copy FROM Plays, n;"
+               "UPDATE Copies SET Id = Copy, Random = Copy % 2, Score = CASE Copy % 4 WHEN 0 THEN 90000000 ELSE "
+               "(Copy * 7919) % 100000000 END;"
+               "ALTER TABLE Copies DROP COLUMN Copy;"
+               "INSERT INTO PlayJudgements SELECT Copies.Id, Position, Key, (Count + Copies.Id * 31) % 500 FROM "
+               "PlayJudgements, Copies WHERE PlayId = 1;"
+               "INSERT INTO Plays SELECT * FROM Copies");
+        Require(ScalarOf(database, "SELECT COUNT(*) FROM Plays") == Records, "The fixture has its records.");
+        for (const std::string condition : {"", "Random = true"})
+            for (const std::size_t offset : {std::size_t{0}, Records / 4, Records / 2 - 2 * Page})
+            {
+                constexpr int Rounds = 10;
+                const auto begin = std::chrono::steady_clock::now();
+                for (int round = 0; round < Rounds; ++round)
+                    Require(record_results::Records(store.Query(pattern, "Taiko", condition, offset, Page)).size() == Page,
+                            "A page of many records is full.");
+                const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
+                std::cout << "perf: page at " << offset << " of " << Records << " records"
+                          << (condition.empty() ? "" : ", filtered") << ": " << elapsed.count() / Rounds << " ms\n";
+                // The worker reads it while the list says it is loading; far below what a player would notice.
+                Require(elapsed.count() / Rounds < 500, "A page of many records reads quickly.");
+            }
+        for (const std::string condition : {"", "Random = true"})
+        {
+            constexpr int Rounds = 10;
+            const auto last = record_results::Records(store.Query(pattern, "Taiko", condition, Records / 2 - 2 * Page, 1));
+            const auto begin = std::chrono::steady_clock::now();
+            for (int round = 0; round < Rounds; ++round)
+                Require(PositionIn(store, pattern, condition, last.front().id) == Records / 2 - 2 * Page,
+                        "The position among many records is the record's place.");
+            const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
+            std::cout << "perf: position among " << Records << " records" << (condition.empty() ? "" : ", filtered") << ": "
+                      << elapsed.count() / Rounds << " ms\n";
+            Require(elapsed.count() / Rounds < 500, "The position among many records is found quickly.");
+        }
     }
 
     void TestLocalOffsetStore()

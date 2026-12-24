@@ -28,6 +28,8 @@ class TaikoMode final : public IPlayGameMode
     [[nodiscard]] bool CanAutoPlay() const noexcept override { return true; }
     // Max strokes (TaikoModeOptions.h).
     [[nodiscard]] std::vector<ModeOptionDefinition> OptionDefinitions() const override;
+    // MAX: it scores the same as PERFECT.
+    [[nodiscard]] std::string_view TieBreakJudgement() const noexcept override;
 
   private:
     PlaySessionOptions options_;

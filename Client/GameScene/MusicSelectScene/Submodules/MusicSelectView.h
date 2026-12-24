@@ -64,6 +64,8 @@ class MusicSelectView final
     void RebuildVisibleSongs();
     void RefreshCatalogPresentation();
     void RefreshSelectionPresentation();
+    // Back from a play: the record list opens the page of the record this save stores (SongRecordView::OpenPageOf).
+    void ShowSavedRecord(std::shared_ptr<const RecordSave> save) { records_.OpenPageOf(std::move(save)); }
     // Opens the shared alert above song select. Panels with text boxes close first, and until the
     // alert is answered no key or pointer reaches song select.
     void ShowAlert(AlertContent content);

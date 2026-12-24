@@ -51,6 +51,12 @@ std::vector<ModeOptionDefinition> ModeOptionDefinitions(std::string_view id)
     return mode ? mode->OptionDefinitions() : std::vector<ModeOptionDefinition>{};
 }
 
+std::string TieBreakJudgement(std::string_view id)
+{
+    const auto mode = TryCreatePlayGameMode(id);
+    return mode ? std::string(mode->TieBreakJudgement()) : std::string{};
+}
+
 bool CanAutoPlay(std::string_view id)
 {
     const auto mode = TryCreatePlayGameMode(id);

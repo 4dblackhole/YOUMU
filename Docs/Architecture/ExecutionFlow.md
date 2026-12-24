@@ -95,7 +95,10 @@ flowchart TD
 - 세션을 받은 뒤 그림과 오디오를 비동기로 준비한다. Gameplay가 시작되기 전에는 플레이 화면을 보이지 않는다
   ([상태 전이](Gameplay.md#상태-전이)).
 - 결과 `unique_ptr`는 `PlayResultSlot`으로 옮겨지고 Result factory가 소비한다. 끝까지 마친 플레이의 음악(`ContinuingMusic`)도
-  같은 슬롯으로 옮겨지고, Result가 매 프레임 갱신하며, 게임 곡 선택이 들어올 때 가져간다(Retry는 플레이가 들어올 때 멈춘다). Result는 카탈로그·채보를 다시 읽지 않고
+  같은 슬롯으로 옮겨지고, Result가 매 프레임 갱신하며, 게임 곡 선택이 들어올 때 가져간다(Retry는 플레이가 들어올 때 멈춘다).
+- Result가 맡긴 기록 저장의 상태(`RecordSave`)도 같은 슬롯에 두고, 게임 곡 선택이 들어올 때 가져가 그 기록의 쪽을 연다. 다음 플레이의
+  저장이 앞의 것을 대신한다.
+- Result는 카탈로그·채보를 다시 읽지 않고
   BG 경로·오프셋도 snapshot에서 값으로 받는다. `IResultView`가 모드별 표시를 맡는다.
 - Retry는 snapshot을 복원해 새 세션을 만든다. Replay는 작업 스레드에서 리플레이를 열고 결과와 함께
   `GameplayLaunchStore::SetReplay`로 넘긴다. 플레이 Scene이 그 결과를 `PlayResultSlot`으로 돌려준다([리플레이](../Features/Gameplay/Replay.md#재생)).
