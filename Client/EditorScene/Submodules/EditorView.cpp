@@ -44,7 +44,6 @@ IEditorTab &EditorView::CurrentTab() const noexcept
 void EditorView::Initialize(const EngineServices &services)
 {
     window_.Borrow(services.window);
-    rendering_ = Borrowed<Visual2DRenderSystem>(services.visual2DRendering);
     canvas = visuals->CreateOwnedCanvas({{layout::BaseWidth, layout::Height}, CanvasScaleMode::FixedHeight});
     static_cast<void>(canvas.SetVisible(true));
     node = canvas.Get()->CreateNode(Anchor::Center, "Editor");
@@ -89,7 +88,6 @@ void EditorView::Initialize(const EngineServices &services)
 void EditorView::Shutdown() noexcept
 {
     window_.Release();
-    rendering_.Reset();
     if (canvas.Get())
     {
         keyboard_.Reset();

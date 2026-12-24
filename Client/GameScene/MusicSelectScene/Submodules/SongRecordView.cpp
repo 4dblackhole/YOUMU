@@ -15,6 +15,7 @@
 #include "SongSelectionText.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <format>
 #include <span>
@@ -39,19 +40,47 @@ namespace
     // The options sit at the top right, after the score (osu!'s place for mods).
     constexpr float ScoreSize = 20.0F, OptionSize = 13.0F, OptionTop = 8.0F, OptionHeight = 18.0F, OptionGap = 8.0F;
 
-    // Clear, a finished play below the clear line, or a play that was left early (shown as Failed).
-    [[nodiscard]] const char *StatusKey(const PlayRecord &record) noexcept
+    // What one play was, the lamp its band shows (UI-02.30). A play that used the pause menu has no HP to fall short
+    // of, so it is Practice, not Failed.
+    enum class RecordStatus : std::size_t
     {
-        if (record.cleared)
-            return "Records.cleared";
-        return record.completed ? "Records.practice" : "Records.failed";
+        Failed,
+        Practice,
+        Cleared,
+        FullCombo,
+        Perfect
+    };
+    struct RecordStatusStyle
+    {
+        std::string_view textKey;
+        Color color;
+    };
+    // Indexed by RecordStatus: the name the tooltip starts with and the colour of the band.
+    constexpr std::array<RecordStatusStyle, 5> StatusStyles{{{"Records.failed", theme::Danger},
+                                                              {"Records.practice", theme::InkSoft},
+                                                              {"Records.cleared", theme::Ok},
+                                                              {"Records.fullCombo", theme::FullCombo},
+                                                              {"Records.perfect", theme::PerfectPlay}}};
+    // The first that fits: left early, pause menu used, below the clear line, then the clear's grade.
+    [[nodiscard]] RecordStatus StatusOf(const PlayRecord &record) noexcept
+    {
+        if (!record.completed)
+            return RecordStatus::Failed;
+        if (record.pauseMenuUsed)
+            return RecordStatus::Practice;
+        if (!record.cleared)
+            return RecordStatus::Failed;
+        if (record.accuracy.Units() >= AccuracyScore::MaximumUnits)
+            return RecordStatus::Perfect;
+        return record.maximumCombo == record.totalNotes ? RecordStatus::FullCombo : RecordStatus::Cleared;
     }
-    // The status colours the chips used: green, navy, red.
+    [[nodiscard]] std::string_view StatusKey(const PlayRecord &record) noexcept
+    {
+        return StatusStyles[static_cast<std::size_t>(StatusOf(record))].textKey;
+    }
     [[nodiscard]] Color StatusColor(const PlayRecord &record) noexcept
     {
-        if (record.cleared)
-            return theme::Ok;
-        return record.completed ? theme::InkSoft : theme::Danger;
+        return StatusStyles[static_cast<std::size_t>(StatusOf(record))].color;
     }
 
     // Only what differs from a plain play, each part after " · ": the row's option letters (the texts' [PlayOptions]

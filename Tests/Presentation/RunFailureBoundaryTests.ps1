@@ -1,5 +1,7 @@
 param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ClientObjects.ps1')
+Assert-LibrariesCurrent -Configuration $Configuration
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $objectDirectory = "build/obj/FailureBoundaryTests/$Configuration"
 New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null

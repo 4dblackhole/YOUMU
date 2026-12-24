@@ -31,10 +31,12 @@ class GameplayPresenter final
     }
     void Initialize(const PhantomCore::EngineServices &services,
                     const PlaySession &session);
-    // Prepares the play screen's images one at a time (the loading bar counts them). The chart's BG is the Scene's
-    // PlayBackground, which the loading screen shows too.
-    bool PrepareAssets(const PhantomCore::EngineServices &services);
-    // Images ready so far; nothing is known before the first PrepareAssets.
+    // Leases the play screen's skin images on the first call and reports whether the renderer has read them all (the
+    // loading bar counts them in the order asked). The leases stay until Shutdown, so the views made after it find
+    // every image there and the first play frame reads no file. The chart's BG is the Scene's PlayBackground, which
+    // the loading screen shows too.
+    bool PrepareAssets();
+    // Images read so far; nothing is known before the first PrepareAssets.
     [[nodiscard]] FileProgress PreparedImages() const noexcept
     {
         return {preparedImages_, preparingImages_.size()};
@@ -79,13 +81,11 @@ class GameplayPresenter final
     // automation: the session's effects, lent for this call.
     void UpdatePresentation(RhythmTime time, AutomationPlayback &automation);
     void UpdateHp(const GameplayHpState &state) { hpView_.Update(state); }
-    // The first skin image that did not decode and why; it shows the Default Skin image or nothing.
+    // The first skin image that could not be read and why; it shows the Default Skin image or nothing.
     [[nodiscard]] const std::optional<std::string> &SkinWarning() const noexcept
     {
         return skinWarning_;
     }
-    // Drops decoded images this screen asked for and never registered (the Scene ended before it used them).
-    void ReleasePreparedImages(PhantomCore::Visual2DRenderSystem &rendering) const;
     [[nodiscard]] RhythmTime InitialTimelineTime() const;
     void UpdateInputPresentation(const PlayKeyState &keys, const double deltaSeconds);
 
@@ -109,9 +109,19 @@ class GameplayPresenter final
     // The game client's; it outlives the presenter (see the constructor).
     PhantomCore::Borrowed<const SkinSetSelection> skin_;
     PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
-    // The transparent image for a skin path whose Default Skin image did not decode either, and the aliases that
-    // make skin paths register as a fallback (each leases its target). Declared before canvasHandle_, so the Canvas
-    // goes first; Shutdown also ends them after it.
+    // A skin image of the play screen, and the Default Skin image that replaces it after it could not be read.
+    struct SkinImage
+    {
+        std::filesystem::path skin;
+        std::optional<std::filesystem::path> fallback;
+        // The lease of the file being read or read (the fallback's once that replaced the skin's); empty when
+        // neither opened and the placeholder took the path.
+        PhantomCore::ImageLease image;
+    };
+    // The play screen's skin images from the first PrepareAssets, the transparent image for a skin path whose
+    // Default Skin image could not be read either, and the aliases that make skin paths register as a fallback (each
+    // leases its target). Declared before canvasHandle_, so the Canvas goes first; Shutdown also ends them after it.
+    std::vector<SkinImage> preparingImages_;
     PhantomCore::ImageLease placeholder_;
     std::vector<PhantomCore::ImageAliasLease> aliases_;
     PhantomCore::ScreenCanvasHandle canvasHandle_;
@@ -141,16 +151,14 @@ class GameplayPresenter final
     GameplayHpView hpView_;
     GameplayStatisticsView statisticsView_;
     GameplayGearView gear_;
-    // A skin image to prepare, and the Default Skin image that replaces it after it failed.
-    struct SkinImage
-    {
-        std::filesystem::path skin;
-        std::optional<std::filesystem::path> fallback;
-    };
-    void ReplaceSkinImage(SkinImage &image, const std::string &error);
+    // Leases the file the image shows now (the skin's, or the Default Skin's once that replaced it). A file that
+    // cannot be opened is replaced at once, so the image leaves with a lease being read or with the placeholder.
+    void ReadSkinImage(SkinImage &image);
+    // Notes the failure of the file the image was reading; true when the Default Skin's file is to be read next,
+    // false when the placeholder took the path.
+    [[nodiscard]] bool ReplaceSkinImage(SkinImage &image, const std::string &error);
     // Makes the skin path register as the fallback while this play screen lives.
-    void Alias(const std::filesystem::path &skin, PhantomCore::ImageLease fallback);
-    std::vector<SkinImage> preparingImages_;
+    void Alias(const std::filesystem::path &skin, const PhantomCore::ImageLease &fallback);
     std::size_t preparedImages_{};
     std::optional<std::string> skinWarning_;
     // The accuracy the accuracy label shows; empty while it shows EmptyAccuracyText, as it does when created.

@@ -43,6 +43,7 @@
     <ClCompile Include="Submodules\JsonReaderTests.cpp" />
     <ClCompile Include="Submodules\SongDeletionTests.cpp" />
     <ClCompile Include="Submodules\SongCatalogTests.cpp" />
+    <ClCompile Include="Submodules\SongCatalogThreadTests.cpp" />
     <ClCompile Include="Submodules\ChartLoadingTests.cpp" />
     <ClCompile Include="Submodules\SoundPolicyTests.cpp" />
     <ClCompile Include="Submodules\TaikoModeTests.cpp" />
@@ -67,7 +68,7 @@
   <ItemGroup><ClCompile Include="Submodules\OptionTimingTests.cpp" /></ItemGroup>
   <ItemGroup>
     <ClCompile Include="Submodules\PlayOptionsTests.cpp" />
-    <ClCompile Include="Submodules\RecordFilterTests.cpp" /><ClCompile Include="Submodules\SampleRestartGateTests.cpp" /><ClCompile Include="Submodules\ScreenMarkThinningTests.cpp" /><ClCompile Include="Submodules\ScreenshotTests.cpp" />
+    <ClCompile Include="Submodules\RecordFilterTests.cpp" /><ClCompile Include="Submodules\SampleRestartGateTests.cpp" /><ClCompile Include="Submodules\ScreenMarkThinningTests.cpp" /><ClCompile Include="Submodules\ScreenshotTests.cpp" /><ClCompile Include="Submodules\VideoExportTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Submodules\HpGaugeTests.cpp" />

@@ -96,3 +96,9 @@ class UiAlert final
     std::vector<float> laidOut_;
     bool keysReady_{};
 };
+
+// Gives an open alert that has `canvas` for itself this frame's input: the pointer through router, the clicks and the
+// keys. The button it was answered with, once; the alert is closed then. windowPixels: the window's client size.
+[[nodiscard]] std::optional<std::size_t> AnswerAlert(UiAlert &alert, PhantomCore::Visual2DCanvas &canvas,
+                                                     PhantomCore::Visual2DInputRouter &router,
+                                                     PhantomCore::Size windowPixels, const PhantomCore::InputState &input);

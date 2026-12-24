@@ -81,6 +81,8 @@ class MusicSelectView final
     void SetCollectionFilePicker(CollectionFilePicker picker);
     // The scene reports whether the focused song is the one being heard.
     void SetNowPlaying(const bool playing) { songList_.SetNowPlaying(playing); }
+    // How far the MP4 of an auto play is (0..1), shown in Play options; its button without one.
+    void ShowExport(std::optional<double> progress);
     // Whether a panel that changes what a play starts with is open: the options drawer or Play options.
     [[nodiscard]] bool OptionsOpen() const noexcept
     {

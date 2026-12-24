@@ -192,10 +192,12 @@ Menu.Button.Hovered=Menu/bar-hover.png
   엔진이 두 끝을 같은 비율로 줄여 가운데 1픽셀을 남기므로 끝 모양이 조금 좁아진다.
 - 슬라이더 손잡이는 그림 크기의 절반 크기로 그린다. 슬라이더 부품은 그림의 색을 그대로 쓴다(꺼짐 그림이 있으면 그것을 그대로,
   없으면 0.45로 흐림).
-- 스킨 그림 파일이 디코드되지 않으면(사용자 스킨의 깨진 파일) 기본 스킨의 같은 이름 그림을 쓴다
-  (`Presentation/SkinVisualComponent.h`의 `LeaseSkinImage`: Client의 스킨 그림은 모두 이것으로 받는다). 기본 스킨 그림도
-  디코드되지 않으면 빈 그림을 그리고 게임 로그에 한 줄 남긴다.
-  플레이 화면은 준비 단계에서 같은 규칙을 따로 적용한다([Presentation](Gameplay/Presentation.md)).
+- 스킨 그림 파일을 읽을 수 없으면(사용자 스킨의 깨진 파일) 기본 스킨의 같은 이름 그림을 쓴다
+  (`Presentation/SkinVisualComponent.h`의 `LeaseSkinImage`: Client의 스킨 그림은 모두 이것으로 받는다).
+  `LeaseSkinImage`는 기본 스킨의 경로를 요청과 함께 엔진에 넘긴다. 그래서 파일이 열리지 않을 때와 열린 뒤 worker의 읽기에서
+  실패할 때 모두 같은 `ImageLease`가 기본 스킨 그림을 보인다. 기본 스킨 그림도 열리지 않으면 빈 `ImageLease`를 받아 아무것도
+  그리지 않고 게임 로그에 한 줄 남긴다. 둘 다 열린 뒤 읽기에서 실패하면 그 자리는 비고 엔진 기록 한 줄이 로그에 남는다.
+  플레이 화면은 로딩 단계에서 같은 규칙을 따로 적용해 오류 줄에 알린다([Presentation](Gameplay/Presentation.md)).
 - 버튼 모양·슬라이더 그림이 디코딩되지 않으면 다른 스킨 그림처럼 기본 스킨의 같은 이름 그림을 쓰고, 그것도 안 되면 색으로 그린다.
 - 누름 영역은 그림과 무관하게 컨트롤의 사각형이다.
 - 히트사운드도 파일별로 대체한다. 예: 풍선 완료 효과음 `HitSounds/TaikoMode/pop.wav`가 스킨에 없으면 내장 소리를 쓴다.
@@ -267,7 +269,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `Result/Panels/{Left,Right}.png` | 690×1080, 768×1080 | 양옆 열 뒤 흰 막 |
 | `Result/Banner.png`, `Result/BottomBar.png` | 1920×108, 1920×96 | 위 머리 띠와 아래 띠(가로로 늘림) |
 | `Result/ModeBadge.png`, `Result/Mode/Taiko.png` | 139×45, 48×48 | 모드 배지 바탕과 흰색 드럼 아이콘 |
-| `Result/{BackButton,ReplayButton,RetryButton}[.Hovered/.Pressed].png` | 203×96, 188×96, 360×126 | Back, Replay, Retry |
+| `Result/{BackButton,ExportButton,ReplayButton,RetryButton}[.Hovered/.Pressed].png` | 203×96, 245×96, 188×96, 360×126 | Back, Export MP4, Replay, Retry |
 | `Result/Rank/Ring.png` | 516×516 | 랭크 원 틀 |
 | `Result/Rank/{Y,X,SS,S,AA,A,B,C,D,E,F}.png` | 각 708×354 | 랭크 글자(투명 배경, 원본 비율 유지) |
 | `Result/Options/Tile.png` | 69×75 | 모드·옵션 타일(흰 판, 게임이 칠함) |

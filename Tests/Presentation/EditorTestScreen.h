@@ -46,7 +46,8 @@ class IconRenderer final : public PhantomCore::Visual2DRenderSystem
                      const PhantomCore::Float4x4 &, PhantomCore::Size, const PhantomCore::Float4x4 &) override
     {
     }
-    PhantomCore::RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+    std::variant<PhantomCore::RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                               std::uint32_t) override
     {
         return {};
     }

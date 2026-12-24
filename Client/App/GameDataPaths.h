@@ -26,3 +26,6 @@
 
 // <game>/Data/Screenshots: F12 screenshots (ScreenshotCapture). Made when the first one is saved.
 [[nodiscard]] std::filesystem::path GameScreenshotDirectory(const std::filesystem::path &gameFolder);
+
+// <game>/Data/Videos: exported replays (ReplayExport). Made when the first one is written.
+[[nodiscard]] std::filesystem::path GameVideoDirectory(const std::filesystem::path &gameFolder);
