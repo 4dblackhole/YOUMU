@@ -66,6 +66,10 @@ namespace tests
     void TestRewindJudgementsAndTrace();
     void TestLongNoteRewindState();
     void TestRetireAndRetryEligibility();
+    void TestLastHitLook();
+    void TestLastHitLookFollowsState();
+    void TestLastHitLookOptions();
+    void TestLastHitOfOtherNotes();
     void TestReplayHeldKeysWithoutInput();
     void TestRewindAfterLostKey();
     void TestReplayIdleFrames();

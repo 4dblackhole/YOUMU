@@ -94,3 +94,10 @@ RhythmTime SequenceInputRule::ExpireTime(const NoteRuleContext &context) const n
 {
     return context.noteTime + context.judgementProfile.HalfWindow(JudgementGrade::Bad);
 }
+
+std::optional<NoteAction> SequenceInputRule::LastHitAction() const noexcept
+{
+    // ProcessInput moves a hit taken out of order to the front, so the last entry is the one still waiting.
+    const bool oneLeft = sequence_.size() - nextActionIndex_ == 1;
+    return state_ == NoteState::AwaitingAdditionalInput && oneLeft ? std::optional{sequence_.back()} : std::nullopt;
+}

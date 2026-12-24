@@ -17,6 +17,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <crtdbg.h>
 #include <cstdio>
 #include <format>
 #include <fstream>
@@ -885,6 +886,263 @@ namespace
         presenter.Shutdown();
     }
 
+#ifdef _DEBUG
+    // Allocations this thread makes while the hook is set (Debug CRT); other threads' do not count.
+    // style-allow(global-mutable): the CRT hook is a plain function, so its count lives here.
+    thread_local long threadAllocations = 0;
+    int CountAllocation(const int type, void *, std::size_t, int, long, const unsigned char *, int)
+    {
+        if (type == _HOOK_ALLOC)
+            ++threadAllocations;
+        return TRUE;
+    }
+#endif
+
+    // The play screen of one session with a renderer that only reads image sizes.
+    class NoteScreen final
+    {
+      public:
+        explicit NoteScreen(PlaySession &session) : session_(session), automation_(session)
+        {
+            visuals_.Initialize(renderer_, {1280, 720});
+            presenter_->Initialize({meshes_, textRendering_, renderer_, audio_, windowSize_}, session);
+        }
+        ~NoteScreen() { presenter_->Shutdown(); }
+        NoteScreen(const NoteScreen &) = delete;
+        NoteScreen &operator=(const NoteScreen &) = delete;
+
+        void Show(const RhythmTime time) { presenter_->UpdatePresentation(time, automation_); }
+        void Press(const char key, const RhythmTime at)
+        {
+            presenter_->ApplyFeedback({.keyPressed = true, .result = session_.ProcessInput(key, InputEdge::Pressed, at)});
+            static_cast<void>(session_.ProcessInput(key, InputEdge::Released, at));
+        }
+        void Advance(const RhythmTime to) { presenter_->ApplyFeedback({.result = session_.Update(to)}); }
+        void Retry()
+        {
+            session_.Reset();
+            presenter_->ApplyFeedback(GameplayVisualReset{});
+        }
+        [[nodiscard]] Visual2DNode &Root() { return visuals_.FindCanvas(1)->Root(); }
+        [[nodiscard]] std::size_t Loads() const noexcept { return renderer_.loads; }
+        [[nodiscard]] std::wstring File(Visual2DNode &node) const
+        {
+            return renderer_.paths.at(node.GetComponent<SpriteVisualComponent>()->Style().normalImage.value).filename();
+        }
+        [[nodiscard]] Size ImageSize(Visual2DNode &node) const
+        {
+            return *renderer_.GetImageSize(node.GetComponent<SpriteVisualComponent>()->Style().normalImage);
+        }
+
+      private:
+        PlaySession &session_;
+        AssetRenderer renderer_;
+        ScreenVisual2DManager visuals_;
+        MeshRenderSystem meshes_;
+        TextRenderSystem textRendering_;
+        AudioSystem audio_;
+        FixedWindowSize windowSize_{{1280, 720}};
+        BuiltInAssets assets_ = InstallTestAssets();
+        TextCatalog texts_{assets_};
+        SkinSetSelection skin_{assets_};
+        UiFonts fonts_{assets_};
+        // On the heap: tests keep their stack small (Debug borrow checks make the presenter larger).
+        std::unique_ptr<GameplayPresenter> presenter_ =
+            std::make_unique<GameplayPresenter>(visuals_, texts_, skin_, fonts_);
+        AutomationPlayback automation_;
+    };
+
+    // What the head of a note shows, and where.
+    struct ShownHead
+    {
+        std::wstring head, overlay;
+        Color tint;
+        Rect bounds, overlayBounds;
+        bool operator==(const ShownHead &other) const
+        {
+            const auto same = [](const Rect left, const Rect right) {
+                const bool place = Near(left.x, right.x) && Near(left.y, right.y);
+                return place && Near(left.width, right.width) && Near(left.height, right.height);
+            };
+            const bool art = head == other.head && overlay == other.overlay;
+            const bool places = same(bounds, other.bounds) && same(overlayBounds, other.overlayBounds);
+            return art && places && SameRgb(tint, other.tint);
+        }
+    };
+    ShownHead HeadOf(NoteScreen &screen, const std::string_view name)
+    {
+        auto &note = Node(screen.Root(), name);
+        auto &head = Node(note, "AmbientHead");
+        auto &overlay = Node(note, "UntintedOverlay");
+        return {screen.File(head), screen.File(overlay), Tint(head), head.BoundsInCanvas(), overlay.BoundsInCanvas()};
+    }
+    Point CentreOf(const Rect bounds)
+    {
+        return {bounds.x + bounds.width * 0.5F, bounds.y + bounds.height * 0.5F};
+    }
+
+    // A big or purple note with one hit left is drawn as the small note of that hit, in the nodes it already has.
+    void TestLastHitHeads()
+    {
+        constexpr RhythmTime target{1'000'000}, between{1'020'000};
+        struct Case
+        {
+            int type;
+            char first, last, wrong;
+            NoteVisualKind whole, half;
+        };
+        for (const Case &note : {Case{3, 'C', 'M', 'D', NoteVisualKind::BigDon, NoteVisualKind::Don},
+                                 Case{4, 'D', 'K', 'C', NoteVisualKind::BigKat, NoteVisualKind::Kat},
+                                 Case{5, 'C', 'D', 'M', NoteVisualKind::Purple, NoteVisualKind::Kat},
+                                 Case{5, 'D', 'C', 'K', NoteVisualKind::Purple, NoteVisualKind::Don}})
+        {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            pattern.notes = {{{0, {1, 2}}, note.type}, {{0, {3, 4}}, note.type}, {{0, {7, 8}}, 1}, {{1, {0, 1}}, 2}};
+            auto loaded = TaikoMode{}.CreateSession(pattern);
+            Check(loaded.Succeeded(), "Last-hit fixture must load.");
+            NoteScreen screen(*loaded.session);
+            screen.Show(between);
+            const auto whole = HeadOf(screen, "Lane.Note.1");
+            const auto second = HeadOf(screen, "Lane.Note.2");
+            Check(whole.head == L"bignote.png" && whole.overlay == L"bigcircleoverlay.png" &&
+                      SameRgb(whole.tint, NoteColor("Taiko", note.whole)),
+                  "A note no hit has reached is a big one in its own colour.");
+            auto &root = Node(screen.Root(), "Lane.Note.1");
+            const auto id = root.Id();
+            const auto headId = Node(root, "AmbientHead").Id();
+            const auto nodes = NodeCount(screen.Root()), loads = screen.Loads();
+
+            screen.Press(note.first, target - RhythmDuration{70'000});
+            screen.Show(between);
+            Check(HeadOf(screen, "Lane.Note.1") == whole, "An early BAD leaves the big note.");
+            screen.Press(note.first, target);
+            screen.Show(between);
+            const auto half = HeadOf(screen, "Lane.Note.1");
+            Check(half.head == L"note.png" && half.overlay == L"noteoverlay.png" &&
+                      SameRgb(half.tint, NoteColor("Taiko", note.half)),
+                  "The first hit leaves the small note of the hit that remains.");
+            // The same art, size and tint as a note that is small from the start.
+            const auto smallName = note.half == NoteVisualKind::Don ? "Lane.Note.3" : "Lane.Note.4";
+            const auto small = HeadOf(screen, smallName);
+            Check(half.head == small.head && half.overlay == small.overlay && SameRgb(half.tint, small.tint),
+                  "The small look is the ordinary small note's.");
+            Check(Near(half.bounds.width, small.bounds.width) && Near(half.bounds.height, small.bounds.height) &&
+                      half.bounds.width < whole.bounds.width,
+                  "The small look has the ordinary small note's size.");
+            for (const Rect bounds : {half.bounds, half.overlayBounds})
+                Check(Near(CentreOf(bounds).x, CentreOf(whole.bounds).x) && Near(CentreOf(bounds).y, CentreOf(whole.bounds).y),
+                      "The note's centre does not move.");
+            Check(HeadOf(screen, "Lane.Note.2") == second, "The next big note stays as it was.");
+            Check(Node(screen.Root(), "Lane.Note.1").Id() == id && Node(root, "AmbientHead").Id() == headId,
+                  "The change of look keeps the note's nodes.");
+            Check(NodeCount(screen.Root()) == nodes && screen.Loads() == loads, "It makes no node and reads no image.");
+
+            screen.Press(note.wrong, target + RhythmDuration{10'000});
+            screen.Show(between);
+            Check(HeadOf(screen, "Lane.Note.1") == half, "A refused last hit leaves the small note.");
+            loaded.session->RewindJudgements(target - RhythmDuration{80'000});
+            screen.Show(between);
+            Check(HeadOf(screen, "Lane.Note.1") == whole, "A rewind to before the first hit brings the big note back.");
+
+            screen.Press(note.first, target);
+            screen.Press(note.last, target + RhythmDuration{10'000});
+            screen.Show(between);
+            Check(!root.IsVisible(), "The last hit ends the note.");
+            screen.Retry();
+            screen.Show(between);
+            Check(Node(screen.Root(), "Lane.Note.1").IsVisible() && HeadOf(screen, "Lane.Note.1") == whole,
+                  "A retry shows the big note.");
+            screen.Press(note.first, target);
+            screen.Advance(target + RhythmDuration{100'000});
+            screen.Show(target + RhythmDuration{100'000});
+            const auto *missed = Find(screen.Root(), "Lane.Note.1");
+            Check(missed == nullptr || !missed->IsVisible(), "A note missed at its last hit leaves the lane like any other.");
+        }
+    }
+
+    // Short stress: a dense chart of big and purple notes, every one hit once, shown, and hit again. Each frame moves
+    // to the next hit, so looks change all the time; nodes and image reads stay bounded and a change allocates nothing.
+    void TestLastHitStress()
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 180;
+        constexpr int bigDon = 3, bigKinds = 3; // Big don, big kat and purple by turns.
+        constexpr std::int64_t notes = 5000;
+        for (std::int64_t i = 0; i < notes; ++i)
+            pattern.notes.push_back({{i / 16, {i % 16, 16}}, bigDon + static_cast<int>(i % bigKinds)});
+        auto loaded = TaikoMode{}.CreateSession(pattern);
+        Check(loaded.Succeeded(), "The dense big-note fixture must load.");
+        NoteScreen screen(*loaded.session);
+        const auto &timedNotes = loaded.session->Gear().Lanes().front().Notes();
+        const auto measure = [&](const bool hitFirst)
+        {
+            screen.Retry();
+            screen.Show({});
+            const auto loads = screen.Loads();
+            const auto &lane = Node(screen.Root(), "ScrollGear.Lane");
+            std::size_t largest = 0, changed = 0;
+            std::chrono::duration<double, std::milli> shown{}, longest{};
+            for (std::size_t i = 0; i < timedNotes.size(); ++i)
+            {
+                const RhythmTime at = timedNotes[i].Timing();
+                const bool kat = i % bigKinds == 1, purple = i % bigKinds == 2;
+                if (hitFirst)
+                    screen.Press(kat ? 'D' : 'C', at);
+                const auto start = std::chrono::steady_clock::now();
+                screen.Show(at);
+                const std::chrono::duration<double, std::milli> frame = std::chrono::steady_clock::now() - start;
+                shown += frame;
+                longest = std::max(longest, frame);
+                largest = std::max(largest, NodeCount(lane));
+                changed += HeadOf(screen, std::format("Lane.Note.{}", i + 1)).head == L"note.png" ? 1 : 0;
+                if (!hitFirst)
+                    screen.Press(kat ? 'D' : 'C', at);
+                screen.Press(kat || purple ? 'K' : 'M', at);
+            }
+            Check(loaded.session->Statistics().combo == timedNotes.size(), "Every note took both hits.");
+            Check(screen.Loads() == loads, "Changing looks reads no image.");
+            std::cout << std::format("Last-hit stress ({}): {} notes, {:.3f} ms per frame, longest {:.2f} ms, at most {} "
+                                     "lane nodes.", hitFirst ? "looks change" : "looks kept", timedNotes.size(),
+                                     shown.count() / static_cast<double>(timedNotes.size()), longest.count(), largest)
+                      << std::endl;
+            return std::pair{largest, changed};
+        };
+        const auto [keptNodes, keptChanges] = measure(false);
+        const auto [changedNodes, changes] = measure(true);
+        Check(keptChanges == 0 && changes == timedNotes.size(), "Every note was shown small between its hits.");
+        Check(keptNodes == changedNodes && changedNodes < 400, "Changing looks adds no node.");
+
+#ifdef _DEBUG
+        // The same frame with and without a change of look.
+        screen.Retry();
+        const RhythmTime at = timedNotes[8].Timing();
+        loaded.session->RewindJudgements(at);
+        screen.Show(at);
+        const auto allocations = [&]
+        {
+            threadAllocations = 0;
+            const _CRT_ALLOC_HOOK previous = _CrtSetAllocHook(CountAllocation);
+            screen.Show(at);
+            _CrtSetAllocHook(previous);
+            return threadAllocations;
+        };
+        static_cast<void>(allocations());
+        const long steady = allocations();
+        for (int round = 0; round < 3; ++round)
+        {
+            static_cast<void>(loaded.session->ProcessInput('C', InputEdge::Pressed, at));
+            Check(allocations() <= steady, "A frame that makes a note small allocates no more than any other.");
+            Check(HeadOf(screen, "Lane.Note.9").head == L"note.png", "The frame changed the look.");
+            loaded.session->RewindJudgements(at);
+            Check(allocations() <= steady, "A frame that makes it big again allocates no more either.");
+            Check(HeadOf(screen, "Lane.Note.9").head == L"bignote.png", "The frame changed the look back.");
+        }
+#endif
+    }
+
     void TestCountOnlyHeadsAndCounters()
     {
         for (const int type : {11, 13, 15, 16})
@@ -1736,6 +1994,8 @@ int main()
         TestMeasureLinesShareNoteMotion();
         TestOverallSpeedSpacing();
         TestOverallSpeedStress();
+        TestLastHitHeads();
+        TestLastHitStress();
         TestCountOnlyHeadsAndCounters();
         TestDengDengWrongOrderFeedback();
         TestScreenErrorLine();

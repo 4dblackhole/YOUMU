@@ -285,7 +285,8 @@ void TaikoSessionBuilder::AddTapNote(const CompiledPatternNote &compiledNote, No
     const NoteId noteId = build.nextId++;
     build.lane.AddNote(std::make_unique<RuleBasedNote>(noteId, compiledNote.timing, profile, std::move(parts.rule),
                                                        std::move(parts.soundPolicy)));
-    build.session.SetNotePresentation(noteId, {TapVisualId(type), std::nullopt});
+    build.session.SetNotePresentation(noteId,
+                                      {.visualKind = TapVisualId(type), .lastHitVisuals = TaikoLastHitVisuals});
     build.session.SetNoteScrollMultiplier(noteId, compiledNote.scrollMultiplier);
     build.collector.RegisterNote(noteId, type, compiledNote.timing);
 }

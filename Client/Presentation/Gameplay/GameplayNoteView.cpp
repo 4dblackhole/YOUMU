@@ -343,6 +343,7 @@ void GameplayNoteView::CreateNoteVisual(const INote &note)
     layers.root->SetSize({diameter, diameter});
     layers.root->SetPosition({laneWidth_ * 0.5F, judgementLocalY_});
     layers.root->SetVisible(false);
+    layers.visualKind = visualKind;
     layers.diameter = diameter;
     layers.timing = note.Timing();
     const bool hasEndTime = presentation != nullptr && presentation->endTime.has_value();
@@ -358,6 +359,14 @@ void GameplayNoteView::CreateNoteVisual(const INote &note)
                               .hasEndTime = hasEndTime,
                               .hasProgress = note.Progress().has_value()});
     noteVisuals_.emplace(note.Id(), std::move(layers));
+}
+
+void GameplayNoteView::ShowNoteLook(NoteVisualLayers &layers, const NoteVisualKind kind)
+{
+    if (layers.visualKind == kind)
+        return;
+    layers.visualKind = kind;
+    NoteLookFor(kind).ShowHead(layers, art_, NoteColor(session_->InputLayout().modeId, kind));
 }
 
 void GameplayNoteView::HideTransientNoteVisuals()
@@ -425,6 +434,9 @@ void GameplayNoteView::UpdateNote(const INote &model, const RhythmTime time, con
     presentedNoteIds_.push_back(note.noteId);
     layers.presentedGeneration = presentationGeneration_;
     const NotePresentationInfo *presentation = session_->FindNotePresentation(note.noteId);
+    // Read from the note's state each frame, so a rewind, a retry or a replay seek shows the right look too.
+    if (presentation != nullptr)
+        ShowNoteLook(layers, presentation->VisualNow(model));
     const IFocusNoteLook *const focus = layers.focus;
     const bool focusNote = focus != nullptr;
     auto targetTime = layers.timing;

@@ -45,8 +45,11 @@ namespace tests
             for (const auto &note : lane.Notes())
             {
                 const auto progress = note.Progress().value_or(NoteProgress{});
-                state += std::format(" [{} {}/{} {} {}]", static_cast<int>(note.State()), progress.accepted,
-                                     progress.required, note.ProcessedTickCount(), note.Accuracy().acceptedTicks);
+                const auto *presentation = session.FindNotePresentation(note.Id());
+                const auto look = presentation ? presentation->VisualNow(note) : NoteVisualKind::Unknown;
+                state += std::format(" [{} {}/{} {} {} {}]", static_cast<int>(note.State()), progress.accepted,
+                                     progress.required, note.ProcessedTickCount(), note.Accuracy().acceptedTicks,
+                                     static_cast<int>(look));
             }
         return state;
     }

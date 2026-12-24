@@ -9,3 +9,8 @@ void TintedNoteLook::CreateParts(NoteVisualLayers &layers, const NoteLookContext
 {
     CreateTintedHead(layers, context.art.*head_, context.ambientColor);
 }
+
+void TintedNoteLook::ShowHead(NoteVisualLayers &layers, const NoteArt &art, const PhantomCore::Color ambientColor) const
+{
+    ShowTintedHead(layers, art.*head_, ambientColor);
+}
