@@ -236,6 +236,10 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   지난 탐색과 다를 때만 다시 탐색한다. 폴더 감시(`ReadDirectoryChangesW`)는 두지 않는다. 이유: 사용자의 흐름
   (탐색기로 가서 지우고 돌아옴)을 handle·스레드 없이 잡고, 다시 읽기는 기존 탐색을 그대로 쓴다.
 - **LOAD-01.11** (구현 선택) 로딩은 단계 사이에서 협력 취소한다(예외 없이, 취소된 결과는 버림). UI에서 join하지 않는다.
+- **LOAD-01.12** 곡 목록의 바뀐 파일은 탐색이 만든 스레드 여러 개가 곡을 하나씩 꺼내 읽는다. 이유: 미리 나누면 큰 채보가 몰린
+  스레드 하나를 나머지가 기다린다.
+- **LOAD-01.13** (구현 선택) 읽기 스레드는 많아야 4개이고 논리 프로세서의 절반을 넘지 않는다. 이유: 메인 스레드·플레이 로딩·오디오가
+  쓸 프로세서를 남긴다. 탐색 스레드 하나가 곡 순서대로 결과를 합쳐, 목록은 스레드 수와 상관없이 같다.
 
 상세: [ResourceLoading](../Features/ResourceLoading.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SongCatalogTests, MusicSelectViewTests, GameplayPauseTests.
@@ -905,6 +909,12 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
   플레이·미리듣기·에디터가 같은 코드를 쓴다.
 - **UI-02.28** 한글·일본어 조합 글자의 전용 표시는 범위 밖이다(입력은 Windows 편집기).
 - **UI-02.29** 움직임 줄이기 설정은 두지 않는다.
+- **UI-02.30** 곡 선택 기록 줄의 색 띠는 그 플레이 하나의 램프다. 곡 카드·난이도 줄에는 램프를 두지 않고 패턴별 램프 표와 일괄
+  조회도 없다. 상태는 저장된 값(`Completed`·`Cleared`·Pause menu used·정확도·최대 콤보·노트 수)에서 정하고, 위에서부터 먼저 맞는 것이다:
+  끝까지 치지 않음 → Failed(빨강), 일시정지 메뉴 사용 → Practice(남색), `Cleared` 아님 → Failed(빨강), 정확도 100% → 100%(금색),
+  최대 콤보가 노트 수와 같음 → Full combo(하늘색), 그 밖 → Cleared(초록). 이유: 메뉴를 쓴 플레이는 HP 자격이 없어(PAUSE-01.10)
+  HP 부족으로 볼 수 없고, HP 부족으로 끝난 플레이는 클리어하지 못한 것이다. Accelerate·JudgeLevel은 상태에 영향을 주지 않는다
+  (줄마다 옵션이 보인다). 모두 MAX는 따로 나누지 않는다. 기록 DB의 값·스키마·기록 필터는 바뀌지 않는다.
 
 **미정**: 난이도 계산식·척도, 추가 HP 게이지, 영어·일본어 문구 길이, 새 부품의 skin.ini 키 이름.
 

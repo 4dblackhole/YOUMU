@@ -176,6 +176,15 @@ namespace tests
     void TestSongCatalogIndex();
     void TestChartFileHashFailures();
     void TestSongCatalogIndexDamage();
+    void TestSongCatalogReadsEffectOnce();
+    void TestSongCatalogScale();
+    void TestOrderedReads();
+    void TestCatalogReadThreads();
+    void TestSongCatalogThreadsAgree();
+    void TestSongCatalogSharedEffect();
+    void TestSongCatalogThreadStop();
+    void TestSongCatalogScanLeavesWorker();
+    void TestSongCatalogHeldFiles();
     void TestSongCatalogWithoutAudio();
     void TestSongCatalogChartLength();
     void TestChartLoadCancellation();
