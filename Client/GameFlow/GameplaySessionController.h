@@ -1,5 +1,6 @@
 #pragma once
 #include "GameFlow/Submodules/GameplayAudioSession.h"
+#include "GameFlow/SkipSpans.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "GameFlow/GameplayFeedback.h"
 #include "GameFlow/GameplayTimingProbe.h"
@@ -98,15 +99,22 @@ class GameplaySessionController final : private IPlayStepReceiver
     // shows the loading screen again.
     [[nodiscard]] std::uint32_t Restarts() const noexcept { return restarts_; }
     void RetireFromPause();
-    // SKIP (osu!'s): when the first note is SkipMinimumFirstNote or more into the chart, a running attempt may jump to
-    // SkipLeadIn before it. It takes the seek of Resume and Rewind (clock, DSP anchor, music preparation), records a
+    // SKIP (osu!'s): a running attempt may leave a stretch without notes early (SkipSpans): the wait before a late
+    // first note by one press, a long rest between notes by holding the skip key or the SKIP button for
+    // SkipSpans::HoldTime. It takes the seek of Resume and Rewind (clock, DSP anchor, music preparation), records a
     // Skip control and changes no judgement, score or HP.
-    static constexpr RhythmDuration SkipMinimumFirstNote{3'000'000}, SkipLeadIn{2'000'000};
-    // Where SKIP would move the clock now, or nothing while it cannot: the first note is too early, the clock does not
-    // run (Loading, Pause, a pending start, the Debug freeze) or it has reached the target.
+    // Where SKIP would move the clock now, or nothing while it cannot: no span holds the clock, the clock does not
+    // run (Loading, Pause, a pending start, the Debug freeze), or a hold begun now would end at or after the target.
+    // A hold being counted keeps its target until it ends.
     [[nodiscard]] std::optional<RhythmTime> SkipTarget() const noexcept;
-    // The SKIP button: skips at this frame's clock; true when it moved. Update takes the skip key in input order.
+    // 0..1 of the hold being counted in a rest; 0 without one.
+    [[nodiscard]] double SkipHoldProgress() const noexcept { return skipHold_ ? skipHold_->hold.progress : 0.0; }
+    // The SKIP button went down. Before the first note it skips at this frame's clock; true when it moved. In a rest
+    // it starts the hold, which ends when it is full or at ReleaseSkipButton. Update takes the skip key in input
+    // order.
     bool Skip(const PhantomCore::UpdateContext &context);
+    // The SKIP button is not down: ends a hold it started.
+    void ReleaseSkipButton() noexcept;
     // Black over the whole screen, 0..1: the restart key's hold progress, or a chosen Retry's fade.
     // The music volume follows it down. A completed restart drops it to 0 at once.
     [[nodiscard]] double ScreenFade() const noexcept
@@ -224,10 +232,18 @@ class GameplaySessionController final : private IPlayStepReceiver
     void PauseAt(std::int64_t ticks, bool menuShown);
     // Stops the running clock at ticks and enters Pause without a menu or a control record (PauseAt and SKIP).
     void StopClockAt(std::int64_t ticks);
-    // SkipTarget allows SKIP and the clock at QPC ticks is still before its target.
-    [[nodiscard]] bool CanSkipAt(std::int64_t ticks) const;
-    // SKIP at QPC ticks when CanSkipAt; true when it moved.
-    bool SkipAt(const PhantomCore::UpdateContext &context, std::int64_t ticks);
+    // The span SKIP may leave at chart time `time` while the clock runs: the clock is inside it and, for a rest, a
+    // hold begun then would still end before the target.
+    [[nodiscard]] const SkipSpan *SkipSpanAt(RhythmTime time) const noexcept;
+    // SkipSpanAt for the clock at QPC ticks; nothing while the clock does not run.
+    [[nodiscard]] const SkipSpan *SkipSpanAtTicks(std::int64_t ticks) const noexcept;
+    // Starts counting the hold of a rest from QPC ticks, unless one is being counted already.
+    void BeginSkipHold(std::int64_t ticks, const SkipSpan &span, bool byButton) noexcept;
+    // Counts the hold at this frame's clock and skips when it is full. A hold whose control went up, or whose target
+    // the clock reached first, ends without moving.
+    void UpdateSkipHold(const PhantomCore::UpdateContext &context, const PhantomCore::AudioClockSnapshot &clock);
+    // Moves from the clock at QPC ticks to a target ahead of it and records the Skip control; true when it moved.
+    bool SkipTo(const PhantomCore::UpdateContext &context, std::int64_t ticks, RhythmTime target);
     // Moves the stopped clock to target; the play stays stopped.
     void MoveClock(const PhantomCore::UpdateContext &context, RhythmTime target);
     // Moves the stopped clock to target and plays on once the music is there. The caller records the control first.
@@ -277,13 +293,21 @@ class GameplaySessionController final : private IPlayStepReceiver
     std::optional<ContinuingMusic> continuingMusic_;
     std::optional<PhantomCore::AudioClockSnapshot> playbackStart_;
     std::int64_t gameplayStartTicks_{};
-    // A restart key hold being counted: the QPC time the key went down and the fraction of the hold reached.
-    struct RestartHold
+    // A control hold being counted: the QPC time the control went down and the fraction of the hold reached.
+    struct ControlHold
     {
         std::int64_t start{};
         double progress{};
     };
-    std::optional<RestartHold> restartHold_;
+    std::optional<ControlHold> restartHold_; // The restart key's.
+    // The hold that leaves a rest: where it goes, and whether the SKIP button started it rather than the skip key.
+    struct SkipHold
+    {
+        ControlHold hold;
+        RhythmTime target{};
+        bool byButton{};
+    };
+    std::optional<SkipHold> skipHold_;
     // The latest restart; presses at or before it are ignored.
     std::int64_t restartHoldIgnoreTicks_{};
     std::optional<double> retryFadeElapsed_; // Seconds since a pause-menu Retry was chosen.
@@ -292,6 +316,7 @@ class GameplaySessionController final : private IPlayStepReceiver
     bool startHeld_{};
     std::uint64_t offsetRevision_{};
     std::optional<RhythmTime> firstNoteTime_; // None for a chart without notes.
+    SkipSpans skipSpans_; // Of session_, at its Accelerate.
     double playbackRate_{1.0};
     bool playbackRequested_{};
     const bool debugMode_;

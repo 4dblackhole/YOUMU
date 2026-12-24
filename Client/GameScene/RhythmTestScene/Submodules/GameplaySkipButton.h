@@ -2,6 +2,7 @@
 
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Presentation/UiColors.h"
 
 #include <cstdint>
 
@@ -13,6 +14,11 @@ class GameplaySkipButton final
 {
   public:
     static constexpr std::uint32_t CanvasOrder = 8; // Below the loading settings (9) and the pause menu (10).
+    // A hold (PAUSE-01.12): the button is HoldGrowth larger once the hold is full, and its shape fills with HoldFill
+    // from the left. The fill draws the button image's dark (the strip) in yellow and its light (the label) in ink,
+    // so the label reads on the fill; the levels sit between the two, and a strip half transparent fills solid.
+    static constexpr float HoldGrowth = 0.05F;
+    static constexpr PhantomCore::ImageDuotone HoldFill{ui_colors::theme::Sun, ui_colors::theme::Ink, 0.25F, 0.75F, 0.5F};
 
     // skin: the game client's selection, which outlives every Scene and the buttons they own.
     GameplaySkipButton(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin)
@@ -26,10 +32,18 @@ class GameplaySkipButton final
     GameplaySkipButton(const GameplaySkipButton &) = delete;
     GameplaySkipButton &operator=(const GameplaySkipButton &) = delete;
 
-    // Shows the button while available and hides it otherwise. True when the left button was pressed on the shown
-    // button in this frame.
-    [[nodiscard]] bool Update(const PhantomCore::InputState &input, bool available, std::uint32_t width,
-                              std::uint32_t height);
+    // What the pointer does with the shown button in this frame.
+    struct Pointer
+    {
+        bool pressed{}; // The left button went down on it.
+        bool held{};    // The left button went down on it and has stayed down on it since.
+    };
+    // Shows the button while available and hides it otherwise.
+    [[nodiscard]] Pointer Update(const PhantomCore::InputState &input, bool available, std::uint32_t width,
+                                 std::uint32_t height);
+    // 0..1 of a hold being counted: the button grows slightly and fills from its left edge, full at 1. 0 shows it as
+    // it is.
+    void ShowHold(double progress);
     [[nodiscard]] bool Visible() const noexcept { return visible_; }
     void Hide() noexcept;
     void OnResize(std::uint32_t width, std::uint32_t height);
@@ -47,8 +61,11 @@ class GameplaySkipButton final
     };
     Images images_;
     PhantomCore::ScreenCanvasHandle handle_;
-    // handle_'s Canvas owns it; Shutdown forgets it before releasing the Canvas.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> button_;
+    // handle_'s Canvas owns them; Shutdown forgets them before releasing the Canvas. fill_ is button_'s child: the
+    // button's shape in the hold colour, clipped to the part of the hold reached.
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> button_, fill_;
     bool visible_{}, hovered_{};
+    bool pressedOn_{};   // The left button went down on the button and has not left it or gone up since.
+    double shownHold_{}; // What ShowHold last drew.
     bool createFailed_{}; // The Canvas could not be created; Shutdown lets the next attempt try again.
 };

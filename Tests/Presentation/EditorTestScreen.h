@@ -117,6 +117,15 @@ class EditorTestScreen
         Frame();
         Frame();
     }
+    // The window takes another client size; the next points are in it.
+    void Resize(const int width, const int height)
+    {
+        const PhantomCore::WindowResolution size{static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height)};
+        Require(window_.SetClientSize(size), "The window takes its size.");
+        visuals_.OnResize(size.width, size.height);
+        view_->Resize();
+        Frame();
+    }
     // A press where the point of the 1280x720 screen is, counted from its top-left corner.
     void PressAt(const int x, const int y)
     {
@@ -186,8 +195,8 @@ class EditorTestScreen
         }
         return found;
     }
-    // Whether the editor's drawing (its EditorVisual parts: graphs, chips, list cells) has a text reading `text`.
-    [[nodiscard]] bool DrawsText(const std::wstring_view text) const
+    // What the editor's drawing (its EditorVisual parts: graphs, chips, list cells) draws.
+    [[nodiscard]] std::vector<PhantomCore::DrawPacket> Packets() const
     {
         std::vector<PhantomCore::DrawPacket> packets;
         for (std::vector<const PhantomCore::Visual2DNode *> stack{&canvas_->Root()}; !stack.empty();)
@@ -199,7 +208,12 @@ class EditorTestScreen
             for (const auto &child : node->Children())
                 stack.push_back(child.get());
         }
-        return std::ranges::any_of(packets, [text](const PhantomCore::DrawPacket &packet) {
+        return packets;
+    }
+    // Whether that drawing has a text reading `text`.
+    [[nodiscard]] bool DrawsText(const std::wstring_view text) const
+    {
+        return std::ranges::any_of(Packets(), [text](const PhantomCore::DrawPacket &packet) {
             const auto *drawn = PacketText(packet);
             return drawn != nullptr && drawn->value == text;
         });
