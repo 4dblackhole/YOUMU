@@ -39,6 +39,7 @@ Play options의 [`Auto`](PlayOptions.md#플레이-옵션-패널)가 켜져 있�
 - 기록·리플레이·클리어·최고 점수를 저장하지 않는다. 결과는 이미 저장된 것처럼 넘어간다(`PlayResultSlot::PutRecorded`).
 - 스스로 칠 수 없는 모드(`IPlayGameMode::CanAutoPlay`)에서는 `Auto`가 켜져 있어도 평소 플레이이고, 그 플레이는 저장된다
   (`PlayOptionsIn`).
+- 플레이하지 않고 영상으로만 만들 수도 있다(`Export Auto MP4`, [MP4 내보내기](VideoExport.md)). 같은 로더로 연다.
 - 기록을 열고 누른 Retry는 언제나 평소 플레이다. 기록의 옵션에는 `Auto`가 없다.
 
 ## 누가 무엇을 정하나

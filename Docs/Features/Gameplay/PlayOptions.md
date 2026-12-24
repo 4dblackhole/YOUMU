@@ -15,7 +15,7 @@
 
 | 탭 | 왼쪽 열 | 오른쪽 열 |
 | --- | --- | --- |
-| General(모든 모드) | Overall Speed(BPM/x 탭, 값, NSV), Accelerate(BPM/x 탭, 값, Pitch: BGM·Hitsound) | JudgeLevel(스위치, 값), HP, Metronome, Auto |
+| General(모든 모드) | Overall Speed(BPM/x 탭, 값, NSV), Accelerate(BPM/x 탭, 값, Pitch: BGM·Hitsound) | JudgeLevel(스위치, 값), HP, Metronome, Auto(`Export Auto MP4`, 스위치) |
 | 선곡 화면 Game mode의 이름(지금 Taiko) | 그 모드의 [모드 옵션](#모드-옵션), 하나에 카드 하나(Taiko: Max Stroke 1–4) | Mirror, Random(스위치, 시도 확률 %, Seed) |
 
 - 열 때마다 General 탭이다. 본문 스크롤 없음. 화면에 들어가지 않을 때만 창 전체를 줄인다.
@@ -38,6 +38,8 @@
 - 모드 탭의 이름은 텍스트 표 `[Modes]`의 모드 ID 키다(`Modes.Taiko`). 표에 없는 모드는 모드 ID를 보인다.
 - 고른 모드가 스스로 칠 수 없으면([오토플레이](AutoPlay.md)) Auto 스위치는 꺼진 모습이고 눌리지 않는다. 고른 값은 남아, 칠 수 있는
   모드로 돌아오면 다시 켜져 있다.
+- Auto 카드의 `Export Auto MP4`는 패널에 지금 보이는 옵션으로 고른 채보의 오토플레이를 MP4로 만든다([MP4 내보내기](VideoExport.md)). 패널은
+  열려 있고 옵션은 적용되지 않는다. Seed가 잘못됐으면 Done처럼 그 칸을 가리킨다.
 - 꺼진 JudgeLevel·Random의 값은 그 자리에 흐리게 남고(비활성) 켜면 쓸 수 있다. 펼치고 접는 줄은 없다.
 - HP는 `HpGauges`(`Gauge/HpGaugeKind.h`) 드롭다운이고 항목은 이름과 클리어 기준(`Default · 60%`)이다.
   지금 Default 하나, 추가 게이지는 미정([HP-02](../../Design/Decisions.md#hp-02-hp-구조와-미정점)).
