@@ -8,6 +8,9 @@
                                                                    PlaySessionOptions options = {});
 // The play options mode `id` declares (IPlayGameMode::OptionDefinitions); none for a mode this build lacks.
 [[nodiscard]] std::vector<ModeOptionDefinition> ModeOptionDefinitions(std::string_view id);
+// The judgement that ranks two plays of the same score in mode `id` (IPlayGameMode::TieBreakJudgement); empty for a mode
+// this build lacks.
+[[nodiscard]] std::string TieBreakJudgement(std::string_view id);
 // Whether mode `id` can play a chart itself (IPlayGameMode::CanAutoPlay); no for a mode this build lacks.
 [[nodiscard]] bool CanAutoPlay(std::string_view id);
 // The chosen options as mode `id` plays them: Auto is off where the mode cannot play itself.

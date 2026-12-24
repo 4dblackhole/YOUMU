@@ -76,7 +76,7 @@ flowchart LR
 - `YOUMUGame`(엔진 `SceneGameClient` 상속)이 Scene factory를 등록하고 프로세스에 하나인 객체를 값 멤버로 소유한다.
   Scene은 빌려 쓴다([소유 표](ExecutionFlow.md#시작)).
 - Scene 사이에는 값만 오간다: 진입은 `GameplayLaunchRequest` 복사본, 결과는 `PlayResultSlot`으로 옮긴 `IPlayResult`와
-  이어 재생할 음악(`ContinuingMusic`, move 전용).
+  이어 재생할 음악(`ContinuingMusic`, move 전용), 기록 저장의 상태(`RecordSave`, 저장 스레드가 채우는 읽기 전용 공유 값).
 - 전환은 언제나 지연된 `SceneManager::ChangeScene`이다. 활성 Scene의 `Update`가 끝난 뒤 적용된다.
 - Scene은 조립과 전환만 맡는다. 일은 `Submodules/`의 Controller(논리·오디오)와 View/Presenter(Canvas·노드)가 한다.
 - 한 Scene의 `Submodules/`를 다른 Scene이 include하지 않는다. 플레이 화면과 에디터 Preview가 함께 쓰는 기어 그리기

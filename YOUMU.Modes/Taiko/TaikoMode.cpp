@@ -134,3 +134,8 @@ std::vector<ModeOptionDefinition> TaikoMode::OptionDefinitions() const
 {
     return TaikoOptionDefinitions();
 }
+
+std::string_view TaikoMode::TieBreakJudgement() const noexcept
+{
+    return TaikoPlayResult::MaxJudgement;
+}

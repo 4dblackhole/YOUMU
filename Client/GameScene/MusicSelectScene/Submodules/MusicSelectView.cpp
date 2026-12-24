@@ -172,6 +172,7 @@ void MusicSelectView::SetVisible(const bool visible)
         keyboardRouter_.Blur();
         alert_->Hide();
         deletionPrompt_.Drop();
+        records_.KeepPage();
     }
     if (visible)
         records_.Invalidate();

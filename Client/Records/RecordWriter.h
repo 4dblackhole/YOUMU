@@ -3,6 +3,7 @@
 
 #include "Records/PlayRecordStore.h"
 #include <atomic>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -22,10 +23,16 @@ class RecordSave final
     {
         return error_;
     }
+    // The id the record is stored under (PlayRecordStore::Save); none when the save failed. Read only after Finished.
+    [[nodiscard]] std::optional<std::int64_t> RecordId() const noexcept
+    {
+        return recordId_;
+    }
 
   private:
     friend class RecordWriter;
     std::optional<std::string> error_;
+    std::optional<std::int64_t> recordId_;
     std::atomic<bool> finished_{};
 };
 

@@ -22,7 +22,8 @@
 #include <string_view>
 class IResultView;
 // The music a completed play left playing, which the result screen keeps going: the game client's slot that holds it
-// and its options (the music volume). Both outlive every Scene; null when there is no such music (tests, records).
+// and its options (the music volume). Both outlive every Scene; null when there is no such music (tests, records). The
+// slot also takes the save of this result's record, for song select.
 struct ResultMusic
 {
     // The game client's; they outlive every Scene.

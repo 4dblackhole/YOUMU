@@ -45,8 +45,8 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
                               // client and so every Scene.
                               const BuiltInAssets &assets,
                               // Where an opened record's result goes for the result screen (shown again, never saved
-                              // again), and where the music a completed play left playing waits to be played on: the
-                              // game client's, which outlives every Scene. Null for editor song select.
+                              // again), and where the save of a play's record and the music a completed play left
+                              // playing wait: the game client's, which outlives every Scene. Null for editor song select.
                               PlayResultSlot *recordedResults = nullptr,
                               // The game client's corner toasts, which tell how the MP4 of an auto play ended. Null for
                               // editor song select, which makes none.

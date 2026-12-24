@@ -19,6 +19,7 @@
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/PendingLaunch.h"
 #include "GameScene/MusicSelectScene/Submodules/RecordLaunch.h"
+#include "GameFlow/PlayResultSlot.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "GameFlow/SongLibrary.h"
 #include "Judgement/AccuracyRange.h"
@@ -53,6 +54,8 @@
 #include <atomic>
 #include <string>
 #include <variant>
+#include <winsqlite/winsqlite3.h>
+#pragma comment(lib, "winsqlite3.lib")
 #include "../TestFailureReporting.h"
 #include "../RecordStoreResults.h"
 using namespace PhantomCore;
@@ -4422,13 +4425,14 @@ namespace
         std::ofstream(patternPath)<<"Mode: Taiko";
         PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.completed=true;record.cleared=true;
         record.totalNotes=record.processedNotes=1;record.chartVersion=record_results::TestChartVersion;
-        // The newest Random play keeps a result detail: its row's tooltip lists the judgement counts.
+        // The highest Random play keeps a result detail: its row's tooltip lists the judgement counts.
         TaikoPlayResult judged;judged.judgements={5,4,3,2,1,0};judged.okCount=7;judged.poorCount=8;
         const auto judgedDetail=judged.SaveDetail();
         // The counts the record keeps for the list, as PlayRecord::From takes them from the result.
         std::vector<RecordJudgement> judgedCounts;
         for(const auto &count:judged.JudgementCounts()) judgedCounts.push_back({std::string(count.key),count.count});
-        for(int i=0;i<8;++i)
+        // Played in an order that is neither the scores' nor its reverse: the list goes by score (GAME-02.15).
+        for(const int i:{3,0,7,5,1,6,2,4})
         {
             record.detail=i==6?judgedDetail:std::string{};
             record.judgements=i==6?judgedCounts:std::vector<RecordJudgement>{};
@@ -4436,7 +4440,7 @@ namespace
             record.options.random.enabled=i%2==0;record.judgeLevel=record.options.random.enabled?JudgeLevel{70}:JudgeLevel{50};
             // One plain play used three strokes; every row shows its count, the default 2 included.
             SetTaikoMaxStrokes(record.options,i==3?3:2);
-            // The newest play was left early.
+            // The highest play was left early.
             record.completed=record.cleared=i!=7;
             record.accuracy=AccuracyScore::FromRate(.90+i*.001);record.score=static_cast<std::uint32_t>(90'000'000+i*1'000);
             record_results::Saved(PlayRecordStore(database), record);
@@ -4521,7 +4525,7 @@ namespace
             Check(plate.x<=previous.x && following.x+following.width<=plate.x+plate.width,"The page plate lies under both page buttons.");
         }
         {
-            // Newest first: the fifth row is the three-stroke play. Its count sits between the details and the date.
+            // Highest first: the fifth row is the three-stroke play. Its count sits between the details and the date.
             const auto &shown=Find(canvas->Root(),"RecordRows")->Children();
             auto &three=*shown[4];
             const auto *strokes=Find(three,"MaxStrokes"), *icon=Find(three,"MaxStrokes.Icon"), *two=Find(*shown[0],"MaxStrokes");
@@ -4620,13 +4624,13 @@ namespace
         }
         {
             // A row shows the score on its large line and the accuracy where the judge level was.
-            auto &newest=*Find(canvas->Root(),"RecordRows")->Children().front();
-            const auto textOf=[&](const char *name){return std::wstring(Find(newest,name)->GetComponent<TextVisualComponent>()->Text());};
-            Check(textOf("Score")==L"90,006,000","The newest Random play shows its score on the large line.");
+            auto &highest=*Find(canvas->Root(),"RecordRows")->Children().front();
+            const auto textOf=[&](const char *name){return std::wstring(Find(highest,name)->GetComponent<TextVisualComponent>()->Text());};
+            Check(textOf("Score")==L"90,006,000","The highest Random play shows its score on the large line.");
             Check(textOf("Accuracy")==AccuracyText(AccuracyScore::FromRate(.90+6*.001)),"The bottom line gives the accuracy.");
             Check(textOf("Options")==L"RD","The top line ends with the play's options in two capitals.");
             // Resting on the row hints what it does not show.
-            Rest(view,input,Centre(newest));
+            Rest(view,input,Centre(highest));
             const auto *tip=ShownTooltip(canvas->Root());
             const std::wstring hint=tip?std::wstring(tip->Text()):L"";
             // This play used the pause menu, so its status name is Practice.
@@ -4638,11 +4642,11 @@ namespace
                 auto *tooltip=Find(canvas->Root(),"Tooltip");
                 const auto *plate=tooltip?Find(*tooltip,"Tooltip.Plate"):nullptr;
                 if(!tip||!plate) throw std::runtime_error("The record tooltip is large, to the right of the row.");
-                const auto row=newest.BoundsInCanvas(), shown=plate->BoundsInCanvas();
+                const auto row=highest.BoundsInCanvas(), shown=plate->BoundsInCanvas();
                 Check(shown.x>=row.x+row.width && tip->FontSize()==15.0F,"The record tooltip is large, to the right of the row.");
             }
             input={};
-            Click(*canvas,newest);
+            Click(*canvas,highest);
             const auto opened=view.Update(input,0);
             Check(Asks<SongSelectCommand::OpenRecord>(opened),"Clicking a record row asks to open its result.");
             Check(std::get<SongSelectCommand::OpenRecord>(*opened).record.score==90'006'000,"The clicked row hands over its record.");
@@ -4742,10 +4746,12 @@ namespace
         record.chartVersion = record_results::TestChartVersion;
         record.completed = record.cleared = true;
         record.totalNotes = record.processedNotes = 1;
-        for (int i = 0; i < 8; ++i)
+        record.playedAtMilliseconds = 1'795'000'000'000;
+        // Not played in the order of the scores: the list goes by score (GAME-02.15).
+        for (const int i : {4, 7, 0, 2, 6, 1, 5, 3})
         {
             record.options.random.enabled = i % 2 == 0;
-            record.playedAtMilliseconds = 1'795'000'000'000 + i * 60'000;
+            record.playedAtMilliseconds += 60'000;
             record.accuracy = AccuracyScore::FromRate(.90 + i * .001);
             record.score = static_cast<std::uint32_t>(90'000'000 + i * 1'000);
             record_results::Saved(PlayRecordStore(database), record);
@@ -4839,18 +4845,18 @@ namespace
         };
         waitFor([&] { return rows().size() == 6; }, "The first record page did not show.");
 
-        // Newest first: the top row is the eighth play. The confirmation names the chart and the play.
+        // Highest first: the top row is the play with the best score, not the last one. The confirmation names the chart and the play.
         rightClick(*rows().front());
         Check(alert().IsVisible() && textOf(canvas->Root(), "Alert.Title") == L"Delete record?",
               "A right-click on a record row asks at once whether to delete that record.");
         Check(textOf(canvas->Root(), "Alert.Message").find(L"cannot be undone") != std::wstring::npos,
               "The confirmation says a deleted record cannot come back.");
         {
-            const auto newest = stored().front();
+            const auto highest = stored().front();
             auto *box = Find(canvas->Root(), "Alert.Detail");
             const auto detail = box ? textOf(*box, "Text") : std::wstring{};
-            const auto line = RankText(newest.accuracy, texts) + L" · " + ScoreText(newest.score) + L" · " +
-                              AccuracyText(newest.accuracy);
+            const auto line = RankText(highest.accuracy, texts) + L" · " + ScoreText(highest.score) + L" · " +
+                              AccuracyText(highest.accuracy);
             const bool named = detail.starts_with(L"Delete fixture [Recorded]\n" + line + L"\nCleared\n");
             Check(named && detail.ends_with(L" UTC"),
                   "The confirmation lists the chart, the rank, score and accuracy, the status and the play time.");
@@ -4886,6 +4892,26 @@ namespace
         Check(stored().size() == 6 && !Need(Find(canvas->Root(), "RecordNext"), "Next exists.").IsVisible(),
               "With six records left there is one page.");
 
+        // Back from a play, its record is at its place by score, not on top; deleting it closes the gap.
+        const auto shows = [&](const std::vector<std::uint32_t> &scores)
+        {
+            const auto shown = rows();
+            return std::ranges::equal(shown, scores, [&](Visual2DNode *row, const std::uint32_t score)
+                                      { return textOf(*row, "Score") == ScoreText(score); });
+        };
+        view.SetVisible(false);
+        record.options.random.enabled = false;
+        record.score = 90'003'500;
+        record_results::Saved(PlayRecordStore(database), record);
+        view.SetVisible(true);
+        waitFor([&] { return shows({90'006'000, 90'005'000, 90'004'000, 90'003'500, 90'003'000, 90'002'000}); },
+                "A new record did not show at its place by score.");
+        rightClick(*rows()[3]);
+        static_cast<void>(view.Update(input, 0));
+        answer("Alert.Button0");
+        waitFor([&] { return shows({90'006'000, 90'005'000, 90'004'000, 90'003'000, 90'002'000, 90'001'000}); },
+                "Deleting a record in the middle did not keep the others in order.");
+
         // A filter stays on: the deleted record goes and the rest of the filtered page stays.
         Click(*canvas, Need(Find(canvas->Root(), "RecordQuery"), "The query button exists."));
         static_cast<void>(view.Update(input, 0));
@@ -4914,6 +4940,270 @@ namespace
         Check(stored().size() == 5, "A failed delete keeps the record.");
         fs::permissions(database, fs::perms::owner_all);
         view.Shutdown();
+    }
+    // Song select with one song of two charts, the first with 20 records in the database, scores 90,000,000 +
+    // i * 1,000 (Random on for even i): four pages of 6, 6, 6 and 2.
+    class RecordPages final
+    {
+      public:
+        RecordPages()
+        {
+            std::ofstream(chart_) << "Mode: Taiko";
+            for (std::uint32_t i = 0; i < 20; ++i)
+                record_results::Saved(PlayRecordStore(database_), Record(90'000'000 + i * 1'000, i % 2 == 0));
+            visuals_.Initialize(renderer_, {1280, 720});
+            SongCatalogEntry song;
+            song.music.names.push_back("Page fixture");
+            for (const auto &path : {chart_, folder_.Path() / L"other.ymp"})
+            {
+                SongCatalogPattern pattern;
+                pattern.patternPath = path;
+                pattern.pattern.mode = "Taiko";
+                pattern.pattern.name = "Recorded";
+                song.patterns.push_back(std::move(pattern));
+            }
+            EditCatalog(selection_, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
+            view_.emplace(visuals_, selection_, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts_,
+                          options_, skins_, theme_, database_);
+            view_->Initialize({meshes_, textRendering_, renderer_, audio_, window_});
+            AwaitPage(L"1", 90'019'000);
+        }
+        ~RecordPages() { view_->Shutdown(); }
+        RecordPages(const RecordPages &) = delete;
+        RecordPages &operator=(const RecordPages &) = delete;
+
+        [[nodiscard]] PlayRecord Record(const std::uint32_t score, const bool random = false) const
+        {
+            PlayRecord record;
+            record.patternPath = chart_;
+            record.mode = "Taiko";
+            record.chartVersion = record_results::TestChartVersion;
+            record.completed = record.cleared = true;
+            record.totalNotes = record.processedNotes = 1;
+            record.options.random.enabled = random;
+            record.score = score;
+            return record;
+        }
+        // A play that ends: song select is left, the result screen queues the save, and Back comes here at once.
+        void Play(const PlayRecord &record)
+        {
+            view_->SetVisible(false);
+            slot_.PutSave(save_ = writer_.Enqueue(database_, record));
+            Return();
+        }
+        // Two plays before Back (Retry on the first one's result).
+        void PlayTwice(const PlayRecord &first, const PlayRecord &second)
+        {
+            view_->SetVisible(false);
+            slot_.PutSave(writer_.Enqueue(database_, first));
+            slot_.PutSave(save_ = writer_.Enqueue(database_, second));
+            Return();
+        }
+        // Back from another screen, as MusicSelectScene::BeginScene and the resize after it do.
+        void Leave() { view_->SetVisible(false); }
+        void Return()
+        {
+            view_->SetVisible(true);
+            view_->ShowSavedRecord(slot_.TakeSave());
+            view_->OnResize(1280, 720);
+        }
+        void Frame() { static_cast<void>(view_->Update(input_, 0)); }
+        // Waits until the page `label` shows a row of `score`.
+        void AwaitPage(const std::wstring &label, const std::uint32_t score)
+        {
+            const auto shows = [&] {
+                const auto scores = Scores();
+                return Page() == label && std::ranges::find(scores, ScoreText(score)) != scores.end();
+            };
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            Frame(); // What was asked for before this call starts here; the rows still there are the earlier ones.
+            while (!shows())
+            {
+                if (std::chrono::steady_clock::now() > deadline)
+                    throw std::runtime_error("Record page " + std::to_string(std::stoi(label)) + " with score " +
+                                             std::to_string(score) + " did not show; the page is " +
+                                             std::to_string(std::stoi(Page())) + ".");
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+        }
+        // The save ended and everything it could start has run.
+        void AwaitSave()
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
+            while (!save_->Finished() && std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            Check(save_->Finished(), "The save ends.");
+            for (int frame = 0; frame < 100; ++frame)
+            {
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+        }
+        void Press(const char *name)
+        {
+            Click(Canvas(), Need(Find(Canvas().Root(), name), "The control exists."));
+            Frame();
+        }
+        void FilterRandom()
+        {
+            Press("RecordQuery");
+            Canvas().Update(0.0); // The tab groups lay out at their placed size.
+            Click(Canvas(), Need(FindTab(Canvas(), "RecordFilter.Choice.1.Tabs", 1), "Random On exists."));
+            Frame();
+            Press("RecordFilter.Apply");
+        }
+        void Choose(const std::size_t pattern)
+        {
+            selection_.SelectPattern(pattern);
+            view_->RefreshSelectionPresentation();
+            Frame();
+        }
+        [[nodiscard]] std::wstring Page()
+        {
+            const auto &label = Need(Find(Canvas().Root(), "RecordPage"), "The page label exists.");
+            return std::wstring(label.GetComponent<TextVisualComponent>()->Text());
+        }
+        [[nodiscard]] std::vector<std::wstring> Scores()
+        {
+            std::vector<std::wstring> scores;
+            for (const auto &row : Need(Find(Canvas().Root(), "RecordRows"), "The record rows exist.").Children())
+                scores.emplace_back(Need(Find(*row, "Score"), "A row has its score.").GetComponent<TextVisualComponent>()->Text());
+            return scores;
+        }
+        [[nodiscard]] const std::filesystem::path &Database() const noexcept { return database_; }
+        [[nodiscard]] const RecordSave &Save() const noexcept { return *save_; }
+
+      private:
+        [[nodiscard]] Visual2DCanvas &Canvas() { return *visuals_.FindCanvas(1); }
+
+        const ScopedTestFolder folder_{std::filesystem::temp_directory_path(), L"YOUMU-record-pages"};
+        const std::filesystem::path chart_ = folder_.Path() / L"fixture.ymp", database_ = folder_.Path() / L"plays.sqlite3";
+        Renderer renderer_;
+        ScreenVisual2DManager visuals_;
+        MeshRenderSystem meshes_;
+        TextRenderSystem textRendering_;
+        AudioSystem audio_;
+        FixedWindowSize window_{{1280, 720}};
+        TextCatalog texts_{"Client/Texts/Languages"};
+        const BuiltInAssets assets_ = InstallTestAssets();
+        OptionSettings options_{folder_.Path() / L"Option.ini", assets_};
+        SongSelectionState selection_;
+        SkinSetSelection skins_{assets_};
+        const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
+        InputState input_;
+        PlayResultSlot slot_;
+        std::shared_ptr<const RecordSave> save_; // The last play's.
+        RecordWriter writer_;
+        std::optional<MusicSelectView> view_; // Last: it borrows the rest.
+    };
+    // Another writer in the middle of its transaction: saves wait for it (up to the store's busy timeout), reads do
+    // not.
+    class HeldDatabase final
+    {
+      public:
+        explicit HeldDatabase(const std::filesystem::path &database)
+        {
+            Check(sqlite3_open16(database.c_str(), &db_) == SQLITE_OK, "The record database opens.");
+            Check(sqlite3_exec(db_, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK, "Its write lock is taken.");
+        }
+        ~HeldDatabase() { sqlite3_close_v2(db_); }
+        HeldDatabase(const HeldDatabase &) = delete;
+        HeldDatabase &operator=(const HeldDatabase &) = delete;
+
+      private:
+        sqlite3 *db_{};
+    };
+    // Back from a play, the record list opens the page of the record just saved, once (GAME-02.15).
+    void TestSavedRecordPage()
+    {
+        const auto pagesOwner = std::make_unique<RecordPages>(); // On the heap: tests keep their stack small.
+        auto &pages = *pagesOwner;
+        pages.Play(pages.Record(90'017'500));
+        pages.AwaitPage(L"1", 90'017'500);
+        pages.Play(pages.Record(90'014'500));
+        pages.AwaitPage(L"2", 90'014'500);
+        Check(pages.Scores().front() == ScoreText(90'014'500), "The seventh record opens the second page.");
+        pages.Play(pages.Record(1));
+        pages.AwaitPage(L"4", 1);
+        Check(pages.Scores().size() == 5 && pages.Scores().back() == ScoreText(1), "The lowest record opens the last page.");
+
+        // The sixth record is 90,015,000: an equal later play takes its place and moves it to the next page.
+        pages.Play(pages.Record(90'015'000));
+        pages.AwaitPage(L"1", 90'015'000);
+        pages.Press("RecordNext");
+        pages.AwaitPage(L"2", 90'015'000);
+        Check(pages.Scores().front() == ScoreText(90'015'000), "The equal earlier play is first on the next page.");
+        // Moved once: coming back without a new record keeps the page the player turned to.
+        pages.Leave();
+        pages.Return();
+        pages.AwaitPage(L"2", 90'015'000);
+
+        // A failed save keeps the page.
+        auto refused = pages.Record(90'020'000);
+        refused.processedNotes = refused.totalNotes + 1;
+        pages.Play(refused);
+        pages.AwaitSave();
+        Check(pages.Save().Error().has_value(), "The inconsistent record is not saved.");
+        pages.AwaitPage(L"2", 90'015'000);
+
+        // Two plays before Back: the last one's page.
+        pages.PlayTwice(pages.Record(2), pages.Record(90'030'000));
+        pages.AwaitPage(L"1", 90'030'000);
+
+        // With a filter the place is the one in the filtered list; a record it leaves out keeps the page.
+        pages.FilterRandom();
+        pages.AwaitPage(L"1", 90'018'000);
+        pages.Play(pages.Record(3, true));
+        pages.AwaitPage(L"2", 3);
+        pages.Play(pages.Record(90'040'000));
+        pages.AwaitSave();
+        pages.AwaitPage(L"2", 3);
+    }
+    // A save that ends after song select came back: its page opens then, unless the player acted first. Song select goes
+    // on meanwhile.
+    void TestLateSavedRecordPage()
+    {
+        const auto pagesOwner = std::make_unique<RecordPages>(); // On the heap: tests keep their stack small.
+        auto &pages = *pagesOwner;
+        const auto late = [&](const std::uint32_t score, const auto &meanwhile)
+        {
+            const HeldDatabase held(pages.Database());
+            pages.Play(pages.Record(score));
+            pages.AwaitPage(L"1", 90'019'000);
+            meanwhile();
+            Check(!pages.Save().Finished(), "The save is still waiting.");
+        };
+        late(1, [] {});
+        pages.AwaitPage(L"4", 1);
+        pages.Choose(1);
+        pages.Choose(0);
+        pages.AwaitPage(L"1", 90'019'000);
+
+        late(2, [&] { pages.Press("RecordNext"); });
+        pages.AwaitSave();
+        pages.AwaitPage(L"2", 90'013'000);
+        pages.Press("RecordPrevious");
+
+        late(3, [&] {
+            pages.Choose(1);
+            pages.Choose(0);
+        });
+        pages.AwaitSave();
+        pages.AwaitPage(L"1", 90'019'000);
+
+        // An old record opened, and Back from it.
+        late(4, [&] {
+            pages.Leave();
+            pages.Return();
+        });
+        pages.AwaitSave();
+        pages.AwaitPage(L"1", 90'019'000);
+
+        late(5, [&] { pages.FilterRandom(); });
+        pages.AwaitSave();
+        pages.AwaitPage(L"1", 90'018'000);
     }
     // While the shared alert is open, Enter and Esc answer it and never reach song select.
     // The notation option switches every shown song and chart text and the name order at once.
@@ -5069,6 +5359,8 @@ int main()
         TestSongSelectRoles();
         TestRecordLaunch();
         TestRecordDeletion();
+        TestSavedRecordPage();
+        TestLateSavedRecordPage();
         TestAlertHoldsKeys();
         TestNotationOption();
         TestOsuImportPanel();
