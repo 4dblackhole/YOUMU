@@ -23,6 +23,8 @@ namespace ui_colors
     namespace theme
     {
         inline constexpr auto Brand = Rgb(0x1F4C99), BrandDeep = Rgb(0x142F5E), BrandText = Rgb(0x1D4590);
+        // A brand button that is off: the whole button at 40%, a pale brand plate its white caption still reads on.
+        inline constexpr auto BrandOff = Faded(Brand, .4F);
         // A tone lighter than navy: the editor's strip of tools beside the navy one of their sides.
         inline constexpr auto ToolStrip = Rgb(0x24477F);
         inline constexpr auto Sun = Rgb(0xF2B23A);
