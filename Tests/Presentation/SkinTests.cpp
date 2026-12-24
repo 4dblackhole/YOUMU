@@ -182,8 +182,11 @@ namespace
             // A file named broken.png stands for one that does not decode.
             if (path.filename() == L"broken.png")
                 return std::string("The image does not decode.");
+            // As the real renderer, a file asked for again is the same image: a skin image that falls back to the
+            // Default Skin's file (the fallback of a lease) shows the handle that file already has.
+            const auto first = static_cast<std::uint64_t>(std::ranges::find(loaded, path) - loaded.begin());
             loaded.push_back(path);
-            return ImageHandle{loaded.size()};
+            return ImageHandle{first + 1};
         }
         std::optional<Size> GetImageSize(ImageHandle) const noexcept override
         {
@@ -197,7 +200,8 @@ namespace
                          Size, const Float4x4 &) override
         {
         }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
         {
             return {};
         }

@@ -112,10 +112,10 @@ namespace
                 std::cout << "Canonical gameplay timing: first_note_ms=" << note.count() / 1000.0
                           << " pcm_attack_ms=" << attackMs << '\n';
             }
-            const auto imageDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
-            while (!presenter_.PrepareAssets(services) && std::chrono::steady_clock::now() < imageDeadline)
-                std::this_thread::sleep_for(std::chrono::milliseconds{1});
-            Require(presenter_.PrepareAssets(services), "Async skin image preparation must complete.");
+            // No frame runs inside Initialize, so the renderer is told to finish the reads the presenter asked for.
+            static_cast<void>(presenter_.PrepareAssets());
+            services.visual2DRendering.FinishImageLoads();
+            Require(presenter_.PrepareAssets(), "The play screen's skin images must be read.");
             presenter_.Initialize(services, *session_);
             Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) == 0,
                     "Session entry must not eagerly construct every note visual.");

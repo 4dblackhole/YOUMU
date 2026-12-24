@@ -1,14 +1,11 @@
 #include "PlayBackground.h"
 #include "Presentation/BackgroundLayout.h"
-#include <span>
 #include <utility>
-#include <variant>
 
 using namespace PhantomCore;
 
-void PlayBackground::Initialize(Visual2DRenderSystem &rendering, const Size window)
+void PlayBackground::Initialize(const Size window)
 {
-    read_.Initialize(rendering);
     SetWindow(window);
     if (path_)
         read_.Start(*path_);
@@ -30,52 +27,28 @@ bool PlayBackground::Update()
         settled_ = true;
         return false;
     }
-    if (!outcome.ready)
+    if (!outcome.image)
         return false;
     settled_ = true;
-    return Show();
+    return Show(std::move(outcome.image));
 }
 
-bool PlayBackground::Show()
+bool PlayBackground::Show(ImageLease image)
 {
-    try
-    {
-        const ImageRequest &request = read_.Request().value(); // Update reported it ready.
-        auto leased = visuals_->TryLeaseImage(request.path, request.fit);
-        if (auto *const failure = std::get_if<std::string>(&leased))
-        {
-            if (!shown_)
-                warning_ = std::move(*failure);
-            return false;
-        }
-        ImageLease &image = std::get<ImageLease>(leased);
-        if (shown_ && image.Get().value == shown_->image.Get().value)
-            return false;
-        const auto size = DrawableImageSize(*visuals_, image.Get());
-        if (!size)
-        {
-            if (!shown_)
-                warning_ = "Background image has no size.";
-            return false;
-        }
-        // The new lease is taken before the old one ends; the Scene puts the new image on both screens in this same
-        // Update, before a frame draws again.
-        shown_ = Shown{std::move(image), *size};
-        warning_.reset();
-        return true;
-    }
-    catch (const std::exception &error) // style-allow(catch): the upload throws on device errors; the optional BG only warns.
+    if (shown_ && image.Get().value == shown_->image.Get().value)
+        return false;
+    const auto size = DrawableImageSize(*visuals_, image.Get());
+    if (!size)
     {
         if (!shown_)
-            warning_ = error.what();
+            warning_ = "Background image has no size.";
         return false;
     }
-}
-
-void PlayBackground::ReleasePrepared(Visual2DRenderSystem &rendering) const
-{
-    if (path_)
-        rendering.ReleasePreparedFiles(std::span{&*path_, 1});
+    // The new lease is taken before the old one ends; the Scene puts the new image on both screens in this same
+    // Update, before a frame draws again.
+    shown_ = Shown{std::move(image), *size};
+    warning_.reset();
+    return true;
 }
 
 void PlayBackground::Reset() noexcept

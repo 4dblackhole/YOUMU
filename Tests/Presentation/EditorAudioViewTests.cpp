@@ -112,7 +112,8 @@ namespace
                          Size, const Float4x4 &) override
         {
         }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
         {
             return {};
         }
@@ -161,7 +162,8 @@ namespace
                          const Float4x4 &) override
         {
         }
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
         {
             return {};
         }

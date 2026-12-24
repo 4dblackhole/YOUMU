@@ -67,7 +67,11 @@ namespace
         std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
         void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
+        {
+            return {};
+        }
         void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
         std::uint64_t loaded{};
     };
@@ -1150,7 +1154,7 @@ namespace
         const UiFonts fonts{assets};
         ChartLoadWorkers workers;
         EditorPreviewPane pane{skin, fonts, workers};
-        pane.Initialize(visuals, {}, texts, canvas, parent, 1);
+        pane.Initialize(visuals, texts, canvas, parent, 1);
         const auto places = editor_layout::RealtimePlaces(1280, DefaultEditorSplitHeight);
         const auto toNode = [](const Rect &r) { return Rect{r.x - 640, 360 - r.y - r.height, r.width, r.height}; };
         pane.Place(toNode(places.centre), toNode(places.preview), 1.5F);
