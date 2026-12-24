@@ -58,7 +58,7 @@ int main()
         Check(Near(tint().red, 1) && Near(tint().green, 1), "Max white");
         // PERFECT runs from MAX's white to its own cyan with the timing error, early and late alike, though it scores
         // the same all through its window.
-        const auto near = [&](const Color expected) {
+        const auto shows = [&](const Color expected) {
             const Color shown = tint();
             return Near(shown.red, expected.red) && Near(shown.green, expected.green) && Near(shown.blue, expected.blue);
         };
@@ -81,19 +81,19 @@ int main()
                   Beam{39, between(great, good, .5F)}, Beam{54.5, good}, Beam{54.6, bad}, Beam{90, bad}})
             {
                 beam.OnKeyPressed(makeResult(milliseconds * side, true));
-                Check(near(color), "The colour runs with the timing error, the same early and late.");
+                Check(shows(color), "The colour runs with the timing error, the same early and late.");
             }
         }
         // JudgeLevel 25 doubles the windows, and a syncopated note's extra time widens them: the same place in the
         // window has the same colour.
         for (const auto &[range, start, end] :
-             {std::tuple{AccuracyRange("wide", JudgeLevel{25}), 9'000, 19'000},
-              std::tuple{AccuracyRange("sync", {}, AccuracyRange::DefaultLevel50Bands(), RhythmDuration{10'000}), 14'500, 19'500}})
+             {std::tuple{AccuracyRange("wide", JudgeLevel{25}), 9.0, 19.0},
+              std::tuple{AccuracyRange("sync", {}, AccuracyRange::DefaultLevel50Bands(), RhythmDuration{10'000}), 14.5, 19.5}})
         {
             profile = range;
             const auto at = [&](const float amount) {
-                beam.OnKeyPressed(makeResult((start + (end - start) * amount) / 1000.0, true));
-                return near(between(max, perfect, amount));
+                beam.OnKeyPressed(makeResult(std::lerp(start, end, static_cast<double>(amount)), true));
+                return shows(between(max, perfect, amount));
             };
             Check(at(0) && at(.5F) && at(1), "The colour follows the window the note was judged with.");
         }
