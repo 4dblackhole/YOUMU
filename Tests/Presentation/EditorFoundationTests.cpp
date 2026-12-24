@@ -67,7 +67,11 @@ namespace
         std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
         void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
         void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
-        RenderTargetTextureHandle CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override { return {}; }
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t,
+                                                                                      std::uint32_t) override
+        {
+            return {};
+        }
         void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
         std::uint64_t loaded{};
     };
