@@ -31,6 +31,12 @@ namespace
     // The cards whose name is a switch's (the whole title line turns it); the others name themselves.
     constexpr std::array<std::optional<std::size_t>, 8> CardFlags{std::nullopt, std::nullopt, 6, std::nullopt,
                                                                 3,            0,            1, 7};
+    // The export button beside the Auto switch: its text and, while an MP4 is made, the progress in its place.
+    constexpr float ExportTextSize = 12, ExportPadding = 8;
+    // The secondary button's white would not show on the white card: normal, hovered, pressed and disabled in pale blue.
+    const StateColors ExportFill{{ui_colors::Rgb(0xE6EEFC), ui_colors::Rgb(0xD6E4FA), ui_colors::Rgb(0xC7DAF4),
+                                  ui_colors::Rgb(0xE6EEFC, .5F)}};
+    constexpr ExportProgressView::Layout ExportLayout{6, 12, 42, 48, 28};
     // The icon of a mode option card.
     constexpr const wchar_t *ModeOptionIcon = L"Icons.keys";
     // A mode's name in the texts: Modes.<mode id>.
@@ -121,6 +127,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
                                                        inline_ ? 700 : 600, Ink));
         flag.toggle = Borrowed<Visual2DNode>(ui_kit::Switch(*theme_, *flag.row, {}, "Switch"));
     }
+    CreateExport();
     pitchLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.Pitch", 12, 600, Caption));
 
     // BPM / x tabs before the speed and Accelerate boxes.
@@ -159,6 +166,35 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     // The mode option cards are made by Open for the mode it is given (ShowModeOptions).
     Dismiss();
     RefreshTexts();
+}
+
+void PlayOptionsPanel::CreateExport()
+{
+    exportArea_ = Borrowed<Visual2DNode>(modal_.Body().CreateChild("PlayOptions.ExportArea"));
+    // The Auto card's switch row spans the card. The area above it keeps every press of its own from that row, also one
+    // on the disabled button or beside the progress.
+    exportArea_->SetZIndex(1);
+    exportArea_->AddComponent<RectangleCollider2DComponent>();
+    exportArea_->AddComponent<PointerReceiverComponent>();
+    ButtonStyle look = theme_->SecondaryButton();
+    look.text.size = ExportTextSize;
+    look.padding = ExportPadding;
+    look.frame.states = ExportFill;
+    export_ = Borrowed<Visual2DNode>(ui_kit::Button(look, *exportArea_, {}, L"", "PlayOptions.ExportAuto"));
+    icons_.push_back(LeaseIcon(visuals_.Get(), *skin_, L"Icons.x"));
+    exportView_.Create(*exportArea_, theme_->Fonts(), ExportLayout, icons_.back().Get(), "PlayOptions.ExportProgress");
+}
+
+void PlayOptionsPanel::ShowExport(const std::optional<double> progress)
+{
+    exportProgress_ = progress;
+    export_->SetVisible(!progress);
+    exportView_.Show(progress, *texts_);
+}
+
+std::optional<PlayOptions> PlayOptionsPanel::TakeExport()
+{
+    return std::exchange(exported_, std::nullopt);
 }
 
 PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name, const wchar_t *icon,
@@ -267,6 +303,8 @@ void PlayOptionsPanel::Open(const PlayOptions &options, PlayOptionsSubject subje
     overrideJudge_ = options.judgeLevel.has_value();
     touched_ = {};
     applied_.reset();
+    exported_.reset();
+    exportCancelled_ = false;
     invalidSeed_ = false;
     pane_ = Pane::General;
     modal_.SetVisible(true);
@@ -324,6 +362,7 @@ void PlayOptionsPanel::RefreshValues()
         flags_[i].row->SetEnabled(SwitchReachable(flag));
         ui_kit::ShowSwitch(*flags_[i].toggle, SwitchOn(flag), SwitchReachable(flag));
     }
+    export_->SetEnabled(subject_.canExportAuto);
     RefreshAlternates();
 }
 
@@ -395,6 +434,15 @@ void PlayOptionsPanel::Close()
 {
     if (!IsVisible())
         return;
+    if (auto edited = Edited())
+    {
+        applied_ = std::move(edited);
+        Dismiss();
+    }
+}
+
+std::optional<PlayOptions> PlayOptionsPanel::Edited()
+{
     ui_kit::DropdownOf(*gauge_).Close();
     // A box the player moved, stepped or typed in gives its value; the others keep the value they were opened with,
     // even one outside the box's range or with more places than it shows.
@@ -421,11 +469,10 @@ void PlayOptionsPanel::Close()
         for (const auto &child : seed_->Children())
             if (child->GetComponent<TextFieldComponent>() != nullptr)
                 focusRequest_ = child->Id();
-        return;
+        return std::nullopt;
     }
     candidate.random.seed = *seed;
-    applied_ = candidate;
-    Dismiss();
+    return candidate;
 }
 
 void PlayOptionsPanel::Dismiss() noexcept
@@ -451,6 +498,8 @@ void PlayOptionsPanel::RefreshTexts()
     for (const auto &option : modeOptionCards_)
         SetText(fonts, *option.card.name, get(option.definition.textKey));
     SetText(fonts, *pitchLabel_, get("pitch"));
+    SetText(fonts, *export_, get("exportAuto"));
+    exportView_.Show(exportProgress_, *texts_);
     // The BPM / x tabs name the units every value is written in.
     const PlayOptionUnits units = PlayOptionUnitsOf(*texts_);
     const std::wstring bpm = display_text::UnitOf(units.bpm), multiplier = display_text::UnitOf(units.multiplier);
@@ -515,6 +564,16 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     if (modal_.IsReset(action.source))
     {
         Reset();
+        return true;
+    }
+    if (action.source == export_->Id())
+    {
+        exported_ = Edited();
+        return true;
+    }
+    if (exportView_.IsCancel(action.source))
+    {
+        exportCancelled_ = true;
         return true;
     }
     for (std::size_t i = 0; i < navTabs_.size(); ++i)

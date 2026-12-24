@@ -621,7 +621,7 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 
 ### DATA-01 결과와 기록
 
-구현: 구현(리플레이 파일 내보내기 제외).
+구현: 구현(리플레이 데이터 파일 내보내기 제외).
 
 - **DATA-01.1** 실제 시도의 정확도·판정·오차·그룹 통계·옵션을 결과로 넘긴다. 논리 노트 평균과 개별 입력 판정 개수의 분모를 섞지 않는다.
 - **DATA-01.2** 결과 화면은 HP 판정이 가능한 정상 종료 실패만 HP 그래프 안에 표시한다. HP가 꺼진 완주는 실패도 클리어도 아니다.
@@ -665,10 +665,18 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
     전에는 수정이 자주 일어나고 랭크시킨 뒤에는 수정이 일어나선 안 되므로 바이트 해시로 충분하다.
   - 판단할 수 없으면(파일 없음·잠김·파싱 실패) 바꾸지 않는다. 에디터 저장은 기록이 지워질 때만 먼저 묻는다.
 - **DATA-01.16** v0.1부터 기록 형식이나 점수 규칙을 바꾸면 스키마를 올리고, 옛 기록을 옮기지 않고 지운다.
+- **DATA-01.17** (사용자 결정) 결과 화면에서 리플레이를 MP4로 만든다.
+  - 녹화하지 않고 60fps의 틱마다 그 시각의 화면을 창 밖에 그린다. PC 속도나 창 상태가 영상을 바꾸지 않고, 만드는 동안 결과 화면을 쓸 수 있다.
+  - 결과 화면(버튼 제외) 0.8초, 겹침 0.1초, 실제 플레이. 크기는 누른 순간의 창 크기다. 되감아 취소한 연주와 멈춘 시간은 넣지 않는다.
+  - Windows에 들어 있는 H.264·AAC 인코더를 쓴다. 배포에 더할 것이 없고, 인코더를 직접 넣어 배포하면 AAC 특허료가 첫 개부터 든다.
+  - 버튼은 Replay 왼쪽, 진행은 그 자리에 보인다. 만드는 중에 나가려 하면 묻는다. 파일은 `Data/Videos`에 자동 이름으로 저장한다.
+  - 음악·효과음은 설정한 비율로, Master는 100%로 넣는다.
+  - 오토플레이는 결과 화면이 아니라 Play options의 Auto 카드에 있는 `Export Auto MP4`로 만든다. 영상의 차례와 형식, 나갈 때의 질문은 같다.
 
-상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md).
+상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md),
+[VideoExport](../Features/Gameplay/VideoExport.md).
 검증: PlayResultTests, PlayPauseTests, ReplayTests, ReplayRecordTests, RecordVersionTests, MusicSelectViewTests,
-ResultPresentationTests, ReplaySceneTests, EditorModeTests(TestEditorSaveRecordVersions).
+ResultPresentationTests, ReplaySceneTests, VideoExportTests, EditorModeTests(TestEditorSaveRecordVersions).
 
 ## 6. 에디터
 
@@ -927,7 +935,7 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 | 항목 | 상태 |
 | --- | --- |
 | 추가 HP 게이지(플로팅 등) | 미정 |
-| 리플레이 파일 내보내기 | 미구현 |
+| 리플레이 데이터 파일 내보내기(다른 PC에서 재생) | 미구현 |
 | 계산 난이도 | 미정(표시는 `—`) |
 | 랭크 콘텐츠, 서버·라이선스 인증, 공용 미디어 ID, BGA | [검토 제안](Proposals/RankedContent.md), 미구현. 공용 미디어 저장소는 채택하지 않음(곡 폴더가 확정) |
 | 예전 배치 Songs의 이전 도구 | 미구현. 예전 배치 곡은 목록에 나오지 않음 |

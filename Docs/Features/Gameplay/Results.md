@@ -129,7 +129,7 @@
 | 왼쪽 열 | HP 그래프 → 정확도와 최대 콤보 → 판정 개수(MAX·PERFECT·GREAT·GOOD / BAD·OK·MISS·POOR) → Note Statistics → 노트 수 합계 |
 | 가운데 | 원 틀 안에 랭크 PNG와 SCORE, 띠 위에 판정 비율 조각, 원 아래에 옵션 타일. 오토플레이면 원 위에 `AUTO PLAY` 판 |
 | 오른쪽 열 | `Timing`: 평균·표준편차·분산·표본 수, 오차 히스토그램, 시간별 오차 산점도 |
-| 하단 띠 | Back, 기록 저장 줄, Replay, Retry |
+| 하단 띠 | Back, 기록 저장 줄, Export MP4([MP4 내보내기](VideoExport.md)), Replay, Retry |
 
 - **판정 비율 조각**: 12시부터 시계방향으로 MAX→PERFECT→GREAT→GOOD→BAD→OK→MISS→POOR. 마우스를 올리면
   `PERFECT 62 · 14.98%`처럼 개수와 비율(둘째 자리 버림)을 보인다. 판정이 하나도 없으면 그리지 않는다.
@@ -152,7 +152,7 @@
   실패해도 결과 화면은 그대로다. 실패하면 공용 [경고 대화상자](../TextManagement.md#경고-대화상자)가 기록 파일 경로와 원인을 보인다.
   Close(Esc)는 닫기만 하고 Retry(Enter)는 같은 기록을 다시 저장한다(다시 실패하면 다시 열림). 열린 동안 결과 화면의
   버튼·키는 동작하지 않는다.
-- **단축키**: Esc·Enter = Back. Retry·Replay는 버튼만 있다.
+- **단축키**: Esc·Enter = Back. Retry·Replay·Export MP4는 버튼만 있다.
 - **[툴팁](../TextManagement.md#툴팁)**: Back `Esc / Enter` 키 칩, 점수 `Score`, 모드 배지 `Game mode`와 모드 이름, 채보 제작자
   `Chart by`, 옵션 타일(위 표). Retry·Replay에는 없다.
 - **데이터 출처**: 곡명·아티스트·첫 제작자명·BG는 곡 선택의 `GameplayLaunchRequest` 값 snapshot, 패턴명과 통계는

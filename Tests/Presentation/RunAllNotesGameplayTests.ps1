@@ -14,7 +14,7 @@ $units = @('Pch', 'GameplayPresenter', 'GameplayLayout', 'GameplayNoteView', 'No
     'GameplayFeedbackVisuals', 'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView', 'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts',
     'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameplayAudioRouter', 'ContinuingMusic',
     'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'TaikoResultPanels', 'TaikoResultGraphView',
-    'TaikoResultHero', 'TaikoResultRing', 'ResultTexts', 'UiTheme', 'UiKit')
+    'TaikoResultHero', 'TaikoResultRing', 'ExportProgressView', 'ResultTexts', 'UiTheme', 'UiKit')
 $objects = Get-ClientObjects $Configuration $units
 $libraries = @('Rhythm', 'Chart', 'Modes', 'Assets', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $objectDirectory = "build/obj/AllNotesGameplayTests/$Configuration"
