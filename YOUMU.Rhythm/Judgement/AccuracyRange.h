@@ -32,6 +32,10 @@ struct JudgementResult
 JudgementGrade grade{JudgementGrade::Miss};
 RhythmDuration signedError{};
 double scoreRate{};
+// How far into its grade's window the error lies: 0 at the end of the more accurate grade's window, 1 at the end of its
+// own. 0 for MAX, which has none before it, and for a result no error was measured for. For display: a grade may score
+// the same all through its window (PERFECT), so the score does not tell it. It counts for no accuracy, score or HP.
+double windowPosition{};
 };
 
 class AccuracyRange final

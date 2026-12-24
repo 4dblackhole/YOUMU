@@ -95,7 +95,7 @@ for (std::size_t index = 0; index < scaledBands_.size(); ++index)
     const double position = static_cast<double>((absoluteError - previous.halfWindow).count());
     const double amount = range > 0.0 ? std::clamp(position / range, 0.0, 1.0) : 1.0;
     return {band.grade, error, AccuracyScore::FromRate(
-        std::lerp(previous.boundaryScoreRate, band.boundaryScoreRate, amount)).Rate()};
+        std::lerp(previous.boundaryScoreRate, band.boundaryScoreRate, amount)).Rate(), amount};
 }
 return {JudgementGrade::Miss, error, 0.0};
 }
