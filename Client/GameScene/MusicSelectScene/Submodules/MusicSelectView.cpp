@@ -47,7 +47,6 @@ void MusicSelectView::Initialize(const EngineServices &services)
 {
     window_.Borrow(services.window);
     textInput_ = Borrowed<ITextInputHost>(services.textInput);
-    artwork_.Initialize(services.visual2DRendering);
     canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
         {layout::CanvasSize, CanvasScaleMode::FixedHeight});
     canvas_ = Borrowed<Visual2DCanvas>(canvasHandle_.Get());

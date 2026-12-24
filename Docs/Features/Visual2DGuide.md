@@ -44,7 +44,13 @@ auto leased = screenVisuals_.TryLeaseImage(imagePath);
     적지 않는다.
 - 스킨 그림은 `LeaseSkinImage`([스킨 대체](Assets.md))로 받는다. 그 밖의 그림은 `TryLeaseImage`로 받는다.
   - 없거나 깨질 수 있는 파일(곡 배경·아트워크)은 돌아온 이유(`std::string`)로 대체 화면을 보이거나 자리를 비운다.
-  - 방금 준비(`PrepareImages`)한 그림처럼 실패할 수 없는 파일의 실패는 버그라 `FailContract`를 부른다.
+- `ImageLease`와 그림 크기(`GetImageSize`)는 바로 받는다. 픽셀은 엔진의 worker 스레드가 읽고, 그때까지 그 그림은 그려지지 않는다
+  ([엔진: 파일 이미지 읽기](../../Dependencies/PhantomCore/Docs/Visual2DPerformanceAndOwnership.md#파일-이미지-읽기)).
+  누가 쓰고 있거나 엔진이 보관한 그림은 첫 프레임부터 그려진다.
+  - 대부분의 화면은 기다리지 않는다. 배치는 크기로 하고, 그림은 읽히는 대로 나타난다.
+  - 그림이 다 있어야 넘어가는 화면(플레이 로딩)과 다음 그림이 읽힌 뒤에만 바꾸는 화면(곡 배경: `ScreenImageRead`)만
+    `GetImageStatus`를 묻는다. 읽는 동안에는 `ImageLease`를 쥐고만 있고 sprite에 붙이지 않는다.
+  - 읽기 전에 `ImageLease`를 끝내면 그 읽기는 취소된다. 따로 버릴 것은 없다.
 
 Canvas는 렌더링되지 않는 앵커 노드 아홉 개를 소유한다(`Top|Middle|Bottom` × `Left|Center|Right`, 가운데는 `Center`).
 앵커에 붙인 노드의 위치는 그 기준점에서 노드 pivot까지의 거리다. 창 크기가 바뀌면 앵커가 새 논리 크기를 따라간다.
