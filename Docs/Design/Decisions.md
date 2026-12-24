@@ -756,6 +756,9 @@ ResultPresentationTests, ReplaySceneTests, VideoExportTests, EditorModeTests(Tes
 - **EDIT-01.26** (구현 선택) 곡명·아티스트는 Chart by처럼 한 줄 요약과 목록 창이다. 아티스트 목록은 Role·Name 열이고 Role은
   YMM 키의 낱말이다(`Artist Vocal:`의 `Vocal`, 숫자 키는 Role 없음). 음원은 곡 폴더 `Music` 안의 경로만 받는다.
   Save는 YMM 값이 파일과 다를 때만 YMM을 쓰고, 그때 읽을 때 무시하던 줄(`Artist Count`, 모르는 항목)은 남지 않는다.
+- **EDIT-01.27** Metadata의 BG 위치는 옵션의 화면 위치와 같은 방식으로 고친다: BG 미리보기의 그림을 직접 끌기, X·Y 숫자 칸, Center(0, 0).
+  끌기는 뗄 때 편집 한 번(Undo 한 번)이고 끄는 중 Escape는 원래 자리다. 끌기 계산은 두 화면이 한 부품(`PositionDrag`)을 쓴다.
+  좌표 규칙과 파일 형식은 그대로다.
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests,
 TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
