@@ -33,6 +33,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
@@ -179,9 +180,9 @@ namespace
         SkinSetSelection skin{assets};
         GameplaySkipButton button(visuals, skin);
         InputState input;
-        Check(!button.Update(input, false, 1280, 720) && !button.Visible() && visuals.CanvasCount() == 0,
+        Check(!button.Update(input, false, 1280, 720).pressed && !button.Visible() && visuals.CanvasCount() == 0,
               "No SKIP button (or Canvas) while SKIP is not possible.");
-        Check(!button.Update(input, true, 1280, 720) && button.Visible(), "The SKIP button shows while SKIP is possible.");
+        Check(!button.Update(input, true, 1280, 720).pressed && button.Visible(), "The SKIP button shows while SKIP is possible.");
         auto *canvas = visuals.FindCanvas(1);
         const auto *node = canvas ? Find(canvas->Root(), "Gameplay.Skip") : nullptr;
         if (!node)
@@ -197,7 +198,7 @@ namespace
             InputStateTestAccess::Begin(input);
             InputStateTestAccess::Pointer(input, x, y);
             InputStateTestAccess::Button(input, true);
-            const bool pressed = button.Update(input, true, 1280, 720);
+            const bool pressed = button.Update(input, true, 1280, 720).pressed;
             InputStateTestAccess::Begin(input);
             InputStateTestAccess::Button(input, false);
             static_cast<void>(button.Update(input, true, 1280, 720));
@@ -207,13 +208,163 @@ namespace
         const float centreX = 640 + bounds.x + bounds.width / 2, centreY = 360 - (bounds.y + bounds.height / 2);
         Check(!pressAt(640 + bounds.x - 10, centreY), "A press beside the button does not skip.");
         Check(pressAt(centreX, centreY), "A left press on the button skips.");
-        Check(!button.Update(input, false, 1280, 720) && !button.Visible(), "The button hides once SKIP is gone.");
+        // A hold: the button counts as held from a press on it until the pointer lets go or leaves.
+        const auto pointerAt = [&](const float x, const float y, const bool down)
+        {
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Pointer(input, x, y);
+            InputStateTestAccess::Button(input, down);
+            return button.Update(input, true, 1280, 720);
+        };
+        static_cast<void>(pointerAt(centreX, centreY, false));
+        const auto down = pointerAt(centreX, centreY, true);
+        const auto still = pointerAt(centreX + 5, centreY, true);
+        Check(down.pressed && down.held, "A press on the button holds it.");
+        Check(!still.pressed && still.held, "The button stays held while the left button stays down on it.");
+        const auto left = pointerAt(640 + bounds.x - 10, centreY, true), back = pointerAt(centreX, centreY, true);
+        Check(!left.held && !back.held, "Leaving the button ends the hold, and coming back does not start one.");
+        static_cast<void>(pointerAt(centreX, centreY, false));
+        Check(pointerAt(centreX, centreY, true).held && !pointerAt(centreX, centreY, false).held,
+              "Letting the left button go ends the hold.");
+        const auto *fill = Find(canvas->Root(), "Gameplay.Skip.Hold");
+        if (!fill)
+            throw std::runtime_error("SKIP hold fill missing.");
+        Check(!fill->IsVisible() && node->Transform().Scale().x == 1.0F, "Without a hold the button is as it is.");
+        button.ShowHold(0.5);
+        const auto half = fill->ClipRect();
+        if (!half)
+            throw std::runtime_error("The SKIP hold fill must be cut to the hold.");
+        Check(fill->IsVisible(), "A hold shows the fill.");
+        Check(half->x == 0.0F && std::abs(half->width - bounds.width / 2) < .01F &&
+                  std::abs(half->height - bounds.height) < .01F,
+              "Half a hold fills the left half of the button.");
+        const float halfScale = node->Transform().Scale().x;
+        Check(halfScale > 1.0F && halfScale < 1.0F + GameplaySkipButton::HoldGrowth &&
+                  node->Transform().Scale().y == halfScale,
+              "A hold grows the button slightly.");
+        const auto grown = node->BoundsInCanvas();
+        Check(std::abs(grown.x + grown.width / 2 - (bounds.x + bounds.width / 2)) < .01F &&
+                  std::abs(grown.y + grown.height / 2 - (bounds.y + bounds.height / 2)) < .01F,
+              "The button grows about its centre.");
+        button.ShowHold(1.0);
+        Check(std::abs(fill->ClipRect().value_or(Rect{}).width - bounds.width) < .01F &&
+                  std::abs(node->Transform().Scale().x - (1.0F + GameplaySkipButton::HoldGrowth)) < .0001F,
+              "A full hold fills the whole button at its largest.");
+        // The fill is the button's image drawn in two colours, so it keeps the button's shape and its label.
+        const auto *sprite = fill->GetComponent<SpriteVisualComponent>();
+        if (sprite == nullptr || !sprite->Duotone())
+            throw std::runtime_error("The SKIP hold fill must be the button's image in two colours.");
+        const ImageDuotone &colours = *sprite->Duotone();
+        Check(colours.dark.red == GameplaySkipButton::HoldFill.dark.red &&
+                  colours.light.blue == GameplaySkipButton::HoldFill.light.blue,
+              "The fill is the hold's two colours.");
+        Check(colours.darkLevel < colours.lightLevel && colours.opaqueAlpha < 1.0F,
+              "The fill tells dark from light between two levels and is solid on a translucent strip.");
+        button.ShowHold(0.0);
+        Check(!fill->IsVisible() && node->Transform().Scale().x == 1.0F, "An ended hold shows the button as it was.");
+        Check(!button.Update(input, false, 1280, 720).pressed && !button.Visible(), "The button hides once SKIP is gone.");
         InputStateTestAccess::Begin(input);
         InputStateTestAccess::Pointer(input, centreX, centreY);
         InputStateTestAccess::Button(input, true);
-        Check(!button.Update(input, false, 1280, 720), "A press while SKIP is not possible does nothing.");
+        Check(!button.Update(input, false, 1280, 720).pressed, "A press while SKIP is not possible does nothing.");
         button.Shutdown();
         Check(visuals.CanvasCount() == 0, "The SKIP Canvas is owned and released.");
+    }
+    // The rests SKIP may leave (PAUSE-01.12), from note times alone: the 4.5 s boundary, Accelerate, a long note's
+    // tail, lanes that overlap, the end of the chart, several rests and the lookup's open ends.
+    void TestSkipSpans()
+    {
+        constexpr auto us = [](const std::int64_t value) { return RhythmTime{value}; };
+        // A tap at `time` whose judgement ends 100 ms later.
+        constexpr auto tap = [](const std::int64_t time) { return SkipNote{RhythmTime{time}, RhythmTime{time + 100'000}}; };
+        Check(SkipSpans::HoldTime == std::chrono::milliseconds{500} && SkipSpans::LeadIn == RhythmDuration{2'000'000} &&
+                  SkipSpans::MinimumGain == RhythmDuration{2'000'000},
+              "A rest is left by a 0.5 s hold, 2 s before the next note, when that saves more than 2 s.");
+        Check(SkipSpans(std::vector<SkipNote>{}, 1.0).All().empty() && SkipSpans({tap(0)}, 1.0).All().empty(),
+              "No notes or one early note leave nothing to skip.");
+        {
+            // From the end of the first note's judgement (0.1 s): 4.5 s exactly is not enough, one microsecond more is.
+            const SkipSpans exact({tap(0), tap(4'600'000)}, 1.0), over({tap(0), tap(4'600'001)}, 1.0);
+            Check(exact.MinimumRest() == RhythmDuration{4'500'000} && exact.All().empty(),
+                  "A rest of exactly 4.5 s offers no skip.");
+            Check(over.All().size() == 1 && over.All()[0].held, "A rest longer than 4.5 s can be left by a hold.");
+            Check(over.All()[0].begin == us(100'000) && over.All()[0].target == us(2'600'001),
+                  "A rest is left from the end of the last judgement to 2 s before the next note.");
+            Check(over.At(us(100'000)) == nullptr && over.At(us(100'001)) == &over.All()[0],
+                  "The clock is inside a rest after its start.");
+            Check(over.At(us(2'600'000)) == &over.All()[0] && over.At(us(2'600'001)) == nullptr,
+                  "The clock is inside a rest before its target.");
+        }
+        {
+            // The hold takes Accelerate times 0.5 s of the chart: 5 s at 2.0 and 4.25 s at 0.5.
+            const SkipSpans fastExact({tap(0), tap(5'100'000)}, 2.0), fastOver({tap(0), tap(5'100'001)}, 2.0);
+            const SkipSpans slowExact({tap(0), tap(4'350'000)}, 0.5), slowOver({tap(0), tap(4'350'001)}, 0.5);
+            Check(fastExact.Hold() == RhythmDuration{1'000'000} && fastExact.All().empty() && fastOver.All().size() == 1,
+                  "With Accelerate 2.0 a rest must be longer than 5 s of the chart.");
+            Check(slowExact.Hold() == RhythmDuration{250'000} && slowExact.All().empty() && slowOver.All().size() == 1,
+                  "With Accelerate 0.5 a rest must be longer than 4.25 s of the chart.");
+            Check(fastOver.All()[0].target == us(3'100'001) && slowOver.All()[0].target == us(2'350'001),
+                  "The target is 2 s of the chart before the next note at any Accelerate.");
+        }
+        {
+            // A long note from 0 s to 3 s: the rest starts at its tail, so a note 7 s in is not far enough.
+            const SkipNote longNote{us(0), us(3'000'000)};
+            Check(SkipSpans({longNote, tap(7'000'000)}, 1.0).All().empty(),
+                  "A rest is measured from a long note's tail, not its head.");
+            const SkipSpans after({longNote, tap(7'500'001)}, 1.0);
+            Check(after.All().size() == 1 && after.All()[0].begin == us(3'000'000),
+                  "A rest after a long note starts when its tail is judged.");
+        }
+        {
+            // Two lanes, given lane by lane: a long note in the second lane runs over the first lane's taps, and the
+            // rest starts when the later of the two lanes is done.
+            const SkipSpans lanes({tap(0), tap(1'000'000), tap(12'000'000), {us(500'000), us(6'000'000)}}, 1.0);
+            Check(lanes.All().size() == 1 && lanes.All()[0].begin == us(6'000'000) &&
+                      lanes.All()[0].target == us(10'000'000),
+                  "With several lanes a rest starts at the latest end of judgement among them.");
+            // A note of the other lane inside the first lane's gap leaves two short rests: nothing to skip.
+            Check(SkipSpans({tap(0), tap(8'000'000), tap(4'000'000)}, 1.0).All().empty(),
+                  "A note in another lane breaks the rest.");
+        }
+        {
+            // An intro and two rests in one chart; nothing after the last note.
+            const SkipSpans song({tap(3'000'000), tap(9'000'000), tap(10'000'000), tap(20'000'000)}, 1.0);
+            const auto spans = song.All();
+            Check(spans.size() == 3, "A chart has its intro and every long rest.");
+            Check(!spans[0].held && spans[0].target == us(1'000'000), "The intro comes first and takes one press.");
+            Check(spans[1].held && spans[1].target == us(7'000'000), "The first rest follows, by a hold.");
+            Check(spans[2].held && spans[2].target == us(18'000'000), "The second rest is last, by a hold.");
+            Check(song.At(us(-2'000'000)) == &spans[0] && song.At(us(1'000'000)) == nullptr,
+                  "The intro holds the clock until its target.");
+            Check(song.At(us(5'000'000)) == &spans[1] && song.At(us(9'500'000)) == nullptr,
+                  "The first rest holds the clock; the notes after it do not.");
+            Check(song.At(us(12'000'000)) == &spans[2] && song.At(us(25'000'000)) == nullptr,
+                  "The second rest holds the clock, and nothing does after the last note.");
+            Check(SkipSpans({tap(2'999'999), tap(5'000'000)}, 1.0).All().empty(),
+                  "A first note before 3 s has no intro to skip.");
+        }
+        {
+            // The spans of a real session: a Buzz from 2 s to 3.5 s, then a note at 12 s.
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.notes.push_back({.position = {1, {}},
+                                     .keyType = static_cast<int>(TaikoNoteType::Buzz),
+                                     .actionType = static_cast<int>(TaikoPatternAction::LongNoteStart),
+                                     .extraData = {"Action=Don", "TickDivision=8"}});
+            pattern.notes.push_back({.position = {1, {3, 4}},
+                                     .keyType = static_cast<int>(TaikoNoteType::Buzz),
+                                     .actionType = static_cast<int>(TaikoPatternAction::LongNoteEnd)});
+            pattern.notes.push_back({.position = {6, {}}, .keyType = 1});
+            for (std::size_t i = 0; i < pattern.notes.size(); ++i)
+                pattern.notes[i].sourceOrder = i;
+            const auto loaded = TaikoMode(PlaySessionOptions{}).CreateSession(pattern);
+            Check(loaded.Succeeded(), "The long note fixture must load.");
+            const SkipSpans session(*loaded.session, 1.0);
+            Check(session.All().size() == 1 && session.All()[0].target == us(10'000'000),
+                  "A session with a long note and a far note has one rest.");
+            Check(session.All()[0].begin >= us(3'500'000) && session.All()[0].begin < us(4'000'000),
+                  "A session's rest starts at the end of its long note's judgement.");
+        }
     }
     void TestMenu()
     {
@@ -1339,6 +1490,9 @@ namespace
                 CheckSkip(ctx);
                 CheckSkipStress(ctx);
                 CheckSkipEdges(ctx);
+                CheckRestSkip(ctx);
+                CheckRestSkipEdges(ctx);
+                CheckRestSkipStress(ctx);
                 CheckRecordedReplay(ctx, PlayEndReason::Completed);
                 CheckRecordedReplay(ctx, PlayEndReason::Interrupted);
                 CheckLocalOffsetKeys(ctx);
@@ -2234,6 +2388,385 @@ namespace
                 throw std::runtime_error("SKIP stress must end with a result.");
             Check(std::ranges::count(result->Summary().controls, PlayControlType::Skip, &PlayControlEvent::type) == Rounds,
                   "Each SKIP round records one Skip control.");
+            controller.Shutdown();
+        }
+        // The skip key and the frames of one attempt on the game clock.
+        struct SkipKeyDriver
+        {
+            GameplaySessionController &controller;
+            const UpdateContext &ctx;
+            InputState input{};
+
+            // The QPC time `ago` before now.
+            [[nodiscard]] std::int64_t TicksAgo(const std::chrono::milliseconds ago) const
+            {
+                const auto clock = ctx.audio.CaptureClockSnapshot();
+                return clock.performanceCounterTicks - clock.performanceCounterFrequency * ago.count() / 1000;
+            }
+            void Frame() { controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}}); }
+            void Idle()
+            {
+                InputStateTestAccess::Begin(input);
+                Frame();
+            }
+            // The key went down `ago` before this frame and stays down.
+            void Press(const std::chrono::milliseconds ago = {}, const std::uint16_t key = VK_SPACE)
+            {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Press(input, key, TicksAgo(ago));
+                Frame();
+            }
+            void Release(const std::uint16_t key = VK_SPACE)
+            {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Release(input, key, TicksAgo({}));
+                Frame();
+            }
+            // The key went down `held` before this frame and comes up in it.
+            void Tap(const std::chrono::milliseconds held)
+            {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Press(input, VK_SPACE, TicksAgo(held));
+                InputStateTestAccess::Release(input, VK_SPACE, TicksAgo({}));
+                Frame();
+            }
+            void RunUntil(const RhythmTime time)
+            {
+                const auto started = std::chrono::steady_clock::now();
+                while (controller.Time() < time)
+                {
+                    Check(std::chrono::steady_clock::now() - started < std::chrono::seconds{10},
+                          "The attempt's clock stalled.");
+                    Idle();
+                }
+            }
+            void RunFor(const std::chrono::milliseconds duration)
+            {
+                const auto until = std::chrono::steady_clock::now() + duration;
+                while (std::chrono::steady_clock::now() < until)
+                    Idle();
+            }
+        };
+        // A running attempt of Don notes at the given positions (120 BPM: a measure is 2 s), started at `start`.
+        [[nodiscard]] std::unique_ptr<GameplaySessionController> RunningWithNotesAt(
+            const UpdateContext &ctx, const std::initializer_list<MusicalPosition> positions, const RhythmTime start,
+            const double accelerate = 1.0)
+        {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            for (const MusicalPosition position : positions)
+                pattern.notes.push_back({.position = position, .keyType = 1});
+            PlaySessionOptions options;
+            options.play.accelerate = accelerate;
+            auto loaded = TaikoMode(options).CreateSession(pattern);
+            Check(loaded.Succeeded(), "Rest skip fixture must load.");
+            auto controller = std::make_unique<GameplaySessionController>(
+                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
+                std::move(loaded.session));
+            controller->InitializeSession();
+            controller->Start(*services_, start);
+            WaitForGameplay(*controller, ctx);
+            return controller;
+        }
+        [[nodiscard]] static std::vector<PlayControlEvent> SkipsOf(GameplaySessionController &controller,
+                                                                   const UpdateContext &ctx)
+        {
+            if (controller.CurrentState() == PlayState::Gameplay)
+                controller.OpenPauseMenu(ctx);
+            controller.RetireFromPause();
+            const auto result = controller.TakeResult();
+            if (!result)
+                throw std::runtime_error("The rest skip fixture must end with a result.");
+            std::vector<PlayControlEvent> skips;
+            std::ranges::copy_if(result->Summary().controls, std::back_inserter(skips),
+                                 [](const PlayControlEvent &control) { return control.type == PlayControlType::Skip; });
+            return skips;
+        }
+        // One song with an intro and two rests (notes at 4 s, 12 s, 20 s and 21 s). The first SKIP's key stays down
+        // into the first rest and fills nothing; a key let go at 0.49 s does not move; a hold of 0.5 s moves to 2 s
+        // before the next note with the music and the judgement of that note in step; the SKIP button's hold does the
+        // same in the second rest. Nothing is judged and HP stays usable.
+        void CheckRestSkip(const UpdateContext &ctx)
+        {
+            constexpr RhythmTime intro{2'000'000}, first{10'000'000}, second{18'000'000}, note{12'000'000};
+            auto owned = RunningWithNotesAt(ctx, {{2, {}}, {6, {}}, {10, {}}, {10, {1, 2}}}, RhythmTime{-100'000});
+            auto &controller = *owned;
+            const auto gauge = CreateSessionHpGauge(controller.Session());
+            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            SkipKeyDriver driver{controller, ctx};
+            Check(controller.SkipTarget() == intro, "The intro offers SKIP to 2 s before the first note.");
+            driver.Press();
+            Check(controller.Time() == intro, "One press skips the intro.");
+            WaitForGameplay(controller, ctx);
+            // The key is still down when the first note has gone by and the rest begins.
+            driver.RunUntil(RhythmTime{4'400'000});
+            Check(controller.SkipTarget() == first && controller.SkipHoldProgress() == 0.0,
+                  "A rest longer than 4.5 s offers SKIP to 2 s before the next note.");
+            driver.RunFor(std::chrono::milliseconds{600});
+            Check(controller.SkipHoldProgress() == 0.0 && controller.CurrentState() == PlayState::Gameplay &&
+                      controller.Time() < first,
+                  "The key held since the first SKIP fills nothing in the rest.");
+            driver.Release();
+            const auto finalized = controller.Session().FinalizedNoteCount();
+            const auto hp = gauge->State().percent;
+            Check(finalized == 1, "The first note was judged before the rest.");
+            driver.Tap(std::chrono::milliseconds{490});
+            driver.Idle();
+            Check(controller.SkipHoldProgress() == 0.0 && controller.CurrentState() == PlayState::Gameplay &&
+                      controller.Time() < first,
+                  "A key let go after 0.49 s does not move.");
+            driver.Press(std::chrono::milliseconds{300});
+            Check(controller.SkipHoldProgress() > 0.55 && controller.SkipHoldProgress() < 0.95 &&
+                      controller.SkipTarget() == first,
+                  "A hold fills in proportion to its time.");
+            driver.Release();
+            Check(controller.SkipHoldProgress() == 0.0, "Letting go midway empties the hold at once.");
+            const auto resumes = musicResumes;
+            driver.Press(std::chrono::milliseconds{500});
+            Check(controller.Time() == first && controller.SkipHoldProgress() == 0.0,
+                  "A 0.5 s hold moves the clock to 2 s before the next note.");
+            Check(controller.CurrentState() == PlayState::Pause && !controller.PauseMenuOpen(),
+                  "A rest skip waits for the music seek without the menu.");
+            WaitForGameplay(controller, ctx);
+            // The seek keeps the music voice and resumes it once.
+            Check(musicStarts.back().startPositionMicroseconds == static_cast<std::uint64_t>(first.count()) &&
+                      musicResumes == resumes + 1,
+                  "The music starts once, at the target.");
+            CheckClockAlignment(ctx, first, controller);
+            Check(controller.Session().FinalizedNoteCount() == finalized && gauge->State().percent == hp,
+                  "A rest skip judges nothing and leaves HP where it was.");
+            Check(controller.Session().CanUseHp() && !controller.HpDisabled(), "A rest skip keeps HP and records usable.");
+            // The key is still down at the target: nothing more to skip, and it starts no hold later either.
+            Check(!controller.SkipTarget(), "SKIP is gone at the target.");
+            driver.Release();
+            // The next note is judged against the music: press when the clock reaches it.
+            driver.RunUntil(note);
+            InputStateTestAccess::Begin(driver.input);
+            const auto hitTicks = driver.TicksAgo({});
+            InputStateTestAccess::Press(driver.input, 'C', hitTicks);
+            driver.Frame();
+            const auto expectedError = ScheduledChartTime(ctx, first, hitTicks) - note;
+            const auto hit = std::ranges::find_if(controller.Feedback(), [](const GameplayFeedback &feedback) {
+                const auto *judged = std::get_if<GameplayNoteFeedback>(&feedback);
+                return judged != nullptr && std::ranges::any_of(judged->result.events, [](const auto &event) {
+                    return event.type == NoteEventType::HitAccepted;
+                });
+            });
+            Check(hit != controller.Feedback().end(), "The note after a rest skip takes the hit.");
+            const auto &events = std::get<GameplayNoteFeedback>(*hit).result.events;
+            const auto accepted = std::ranges::find(events, NoteEventType::HitAccepted, &NoteEvent::type);
+            const auto errorGap = accepted->judgement.signedError - expectedError;
+            Check(errorGap >= RhythmDuration{-5'000} && errorGap <= RhythmDuration{5'000} &&
+                      controller.Session().FinalizedNoteCount() == finalized + 1,
+                  "After a rest skip the next note's judgement time follows the music start.");
+            driver.Release('C');
+            // The second rest, by the SKIP button: it starts a hold, which ends when the button is let go.
+            driver.RunUntil(RhythmTime{12'400'000});
+            Check(controller.SkipTarget() == second, "The second rest offers SKIP too.");
+            Check(!controller.Skip(ctx) && controller.Time() < second, "The button does not move a rest at once.");
+            driver.RunFor(std::chrono::milliseconds{200});
+            Check(controller.SkipHoldProgress() > 0.3 && controller.SkipHoldProgress() < 0.9,
+                  "Holding the button fills like the key.");
+            controller.ReleaseSkipButton();
+            driver.RunFor(std::chrono::milliseconds{400});
+            Check(controller.SkipHoldProgress() == 0.0 && controller.Time() < second,
+                  "Letting the button go midway does not move.");
+            Check(!controller.Skip(ctx), "The button starts a new hold.");
+            driver.RunFor(std::chrono::milliseconds{300});
+            Check(controller.CurrentState() == PlayState::Gameplay && controller.Time() < second,
+                  "The button's hold is not full before 0.5 s.");
+            const auto started = std::chrono::steady_clock::now();
+            while (controller.CurrentState() == PlayState::Gameplay)
+            {
+                Check(std::chrono::steady_clock::now() - started < std::chrono::seconds{2}, "The button's hold never filled.");
+                driver.Idle();
+            }
+            Check(controller.Time() == second, "The button's 0.5 s hold moves to the second target.");
+            WaitForGameplay(controller, ctx);
+            CheckClockAlignment(ctx, second, controller);
+            const auto skips = SkipsOf(controller, ctx);
+            Check(skips.size() == 3, "The intro and both rests record one Skip control each.");
+            Check(skips[0].to == intro && skips[1].to == first && skips[2].to == second,
+                  "Each Skip control goes to its target.");
+            Check(std::ranges::all_of(skips, [](const PlayControlEvent &skip) { return skip.from < skip.to; }) &&
+                      skips[1].from > RhythmTime{4'000'000} && skips[2].from > note,
+                  "Every Skip control goes forward from where the hold ended.");
+            controller.Shutdown();
+        }
+        // The edges of a rest skip: the pause menu and the restart key end a hold, Rewind back into the rest offers it
+        // again, the offer ends when a hold could no longer finish (a hold already counting still does), a hold that
+        // a late frame carries past the target does not move, nothing is offered after the last note, and Accelerate
+        // 2.0 and 0.5 move to the same chart-time target.
+        void CheckRestSkipEdges(const UpdateContext &ctx)
+        {
+            constexpr RhythmTime target{6'000'000};
+            // Notes at 0 s and 8 s, started at `start`.
+            const auto restAt = [&](const RhythmTime start) { return RunningWithNotesAt(ctx, {{0, {}}, {4, {}}}, start); };
+            {
+                auto owned = restAt(RhythmTime{300'000});
+                SkipKeyDriver driver{*owned, ctx};
+                driver.RunFor(std::chrono::milliseconds{350});
+                driver.Press(std::chrono::milliseconds{300});
+                Check(owned->SkipHoldProgress() > 0.0, "A hold counts before the pause.");
+                owned->OpenPauseMenu(ctx);
+                Check(owned->SkipHoldProgress() == 0.0 && !owned->SkipTarget(), "The pause menu ends the hold.");
+                Check(owned->ResumeFromPause(ctx, RhythmDuration{}), "Resume from the menu.");
+                WaitForGameplay(*owned, ctx);
+                driver.RunFor(std::chrono::milliseconds{600});
+                Check(owned->SkipHoldProgress() == 0.0 && owned->CurrentState() == PlayState::Gameplay &&
+                          owned->Time() < target,
+                      "The key still down after Resume starts no hold.");
+                driver.Release();
+                driver.Press(std::chrono::milliseconds{500});
+                Check(owned->Time() == target, "A new press after Resume skips the rest.");
+                WaitForGameplay(*owned, ctx);
+                driver.Release();
+                // Rewind two measures from the target: back inside the rest.
+                owned->OpenPauseMenu(ctx);
+                Check(owned->RewindFromPause(ctx, 2) && owned->Time() < target, "Rewind goes back into the rest.");
+                WaitForGameplay(*owned, ctx);
+                driver.Idle();
+                Check(owned->SkipTarget() == target, "The rest offers SKIP again after Rewind.");
+                // The restart key and the skip key held together: the restart ends the skip hold.
+                driver.RunFor(std::chrono::milliseconds{550});
+                driver.Press(std::chrono::milliseconds{200});
+                Check(owned->SkipHoldProgress() > 0.0, "A hold counts before the restart.");
+                driver.Press(std::chrono::milliseconds{500}, VK_OEM_3);
+                Check(owned->CurrentState() == PlayState::Loading && owned->SkipHoldProgress() == 0.0 &&
+                          !owned->SkipTarget(),
+                      "A restart ends the hold.");
+                owned->Shutdown();
+            }
+            {
+                // 0.4 s before the target a hold could not finish: no offer, and a press starts nothing.
+                auto late = restAt(RhythmTime{5'600'000});
+                SkipKeyDriver driver{*late, ctx};
+                driver.Idle();
+                Check(!late->SkipTarget(), "The offer ends 0.5 s before the target.");
+                driver.Press();
+                driver.RunFor(std::chrono::milliseconds{100});
+                Check(late->SkipHoldProgress() == 0.0 && !late->Skip(ctx) && late->CurrentState() == PlayState::Gameplay,
+                      "A press too late to finish starts no hold.");
+                Check(SkipsOf(*late, ctx).empty(), "Nothing was skipped.");
+                late->Shutdown();
+            }
+            {
+                // A hold begun in time is still shown and finishes after the offer has ended for new presses.
+                auto inTime = restAt(RhythmTime{4'600'000});
+                SkipKeyDriver driver{*inTime, ctx};
+                driver.RunUntil(RhythmTime{5'300'000});
+                driver.Press();
+                driver.RunUntil(RhythmTime{5'550'000});
+                Check(inTime->SkipTarget() == target && inTime->SkipHoldProgress() > 0.0,
+                      "A hold that is counting keeps its offer.");
+                const auto started = std::chrono::steady_clock::now();
+                while (inTime->CurrentState() == PlayState::Gameplay)
+                {
+                    Check(std::chrono::steady_clock::now() - started < std::chrono::seconds{2}, "The hold never filled.");
+                    driver.Idle();
+                }
+                Check(inTime->Time() == target, "A hold begun in time moves to the target.");
+                WaitForGameplay(*inTime, ctx);
+                const auto skips = SkipsOf(*inTime, ctx);
+                Check(skips.size() == 1 && skips[0].from < target && skips[0].from > RhythmTime{5'700'000},
+                      "It moved forward, from just before the target.");
+                inTime->Shutdown();
+            }
+            {
+                // No frame comes until the clock has passed the target: the hold ends without moving.
+                auto hitch = restAt(RhythmTime{4'600'000});
+                SkipKeyDriver driver{*hitch, ctx};
+                driver.RunUntil(RhythmTime{5'400'000});
+                driver.Press();
+                std::this_thread::sleep_for(std::chrono::milliseconds{800});
+                driver.Idle();
+                Check(hitch->CurrentState() == PlayState::Gameplay && hitch->Time() > target &&
+                          hitch->SkipHoldProgress() == 0.0,
+                      "A hold that ends past the target does not move the clock.");
+                Check(SkipsOf(*hitch, ctx).empty(), "Nothing was skipped past the target.");
+                hitch->Shutdown();
+            }
+            {
+                // After the last note nothing is offered.
+                auto last = restAt(RhythmTime{8'300'000});
+                SkipKeyDriver driver{*last, ctx};
+                driver.Idle();
+                Check(!last->SkipTarget(), "Nothing is offered after the last note.");
+                driver.Press();
+                driver.Idle();
+                Check(last->SkipHoldProgress() == 0.0 && !last->Skip(ctx), "The skip key does nothing after the last note.");
+                last->Shutdown();
+            }
+            // Accelerate: a 0.5 s hold is 1 s of the chart at 2.0 and 0.25 s at 0.5; the target stays 2 s of the
+            // chart before the note, and the music starts there.
+            for (const double rate : {2.0, 0.5})
+            {
+                auto paced = RunningWithNotesAt(ctx, {{0, {}}, {5, {}}}, RhythmTime{500'000}, rate);
+                constexpr RhythmTime pacedTarget{8'000'000};
+                SkipKeyDriver driver{*paced, ctx};
+                driver.RunFor(std::chrono::milliseconds{600});
+                Check(paced->SkipTarget() == pacedTarget, "A rest is offered at every Accelerate.");
+                const auto pressed = paced->Time();
+                driver.Tap(std::chrono::milliseconds{490});
+                Check(paced->CurrentState() == PlayState::Gameplay, "0.49 s is too short at every Accelerate.");
+                driver.Press(std::chrono::milliseconds{500});
+                Check(paced->Time() == pacedTarget, "The hold is 0.5 s of real time at every Accelerate.");
+                WaitForGameplay(*paced, ctx);
+                Check(musicStarts.back().startPositionMicroseconds == static_cast<std::uint64_t>(pacedTarget.count()),
+                      "The music starts at the chart-time target at every Accelerate.");
+                const auto skips = SkipsOf(*paced, ctx);
+                Check(skips.size() == 1 && skips[0].to == pacedTarget, "One skip to the target at every Accelerate.");
+                Check(skips[0].from >= pressed && skips[0].from < pacedTarget,
+                      "The skip goes forward at every Accelerate.");
+                paced->Shutdown();
+            }
+        }
+        // Short stress: a rest skip, the menu and Rewind back into the rest, many times on one attempt, with a burst
+        // of taps before each. The clock lands on the target every time, nothing more is judged, the clips are not
+        // loaded again and each round adds exactly one Skip control.
+        void CheckRestSkipStress(const UpdateContext &ctx)
+        {
+            constexpr RhythmTime target{6'000'000};
+            constexpr int Rounds = 30, Taps = 50;
+            auto owned = RunningWithNotesAt(ctx, {{0, {}}, {4, {}}}, RhythmTime{300'000});
+            auto &controller = *owned;
+            SkipKeyDriver driver{controller, ctx};
+            driver.RunFor(std::chrono::milliseconds{550});
+            const auto finalized = controller.Session().FinalizedNoteCount();
+            const auto loads = clipLoads;
+            const auto started = std::chrono::steady_clock::now();
+            for (int round = 0; round < Rounds; ++round)
+            {
+                // Fifty taps in one frame: each starts a hold and ends it.
+                InputStateTestAccess::Begin(driver.input);
+                auto ticks = driver.TicksAgo(std::chrono::milliseconds{10});
+                for (int tap = 0; tap < Taps; ++tap)
+                {
+                    InputStateTestAccess::Press(driver.input, VK_SPACE, ticks++);
+                    InputStateTestAccess::Release(driver.input, VK_SPACE, ticks++);
+                }
+                driver.Frame();
+                Check(controller.CurrentState() == PlayState::Gameplay && controller.SkipHoldProgress() == 0.0,
+                      "A burst of taps moves nothing.");
+                driver.Press(std::chrono::milliseconds{500});
+                Check(controller.Time() == target, "Every rest skip round lands on the target.");
+                WaitForGameplay(controller, ctx);
+                driver.Release();
+                controller.OpenPauseMenu(ctx);
+                Check(controller.RewindFromPause(ctx, 2) && controller.Time() == RhythmTime{2'000'000},
+                      "Every round rewinds into the rest.");
+                WaitForGameplay(controller, ctx);
+                driver.RunFor(std::chrono::milliseconds{550});
+            }
+            const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+            std::printf("Rest skip stress: %d rounds in %.2f s\n", Rounds, seconds);
+            Check(clipLoads == loads && controller.Session().FinalizedNoteCount() == finalized,
+                  "Rest skip rounds reuse the loaded clips and judge nothing more.");
+            const auto skips = SkipsOf(controller, ctx);
+            Check(skips.size() == Rounds &&
+                      std::ranges::all_of(skips, [target](const PlayControlEvent &skip)
+                                          { return skip.to == target && skip.from < target; }),
+                  "Each rest skip round records one Skip control to the target.");
             controller.Shutdown();
         }
         void CheckRestartHold(const UpdateContext &ctx)
@@ -3884,10 +4417,11 @@ namespace
         Visual2DRenderSystem &inner_;
         std::set<std::uint64_t> slowHandles_; // Live handles of slowImage.
     };
-    class SkipSceneClient final : public IGameClient
+    // The play Scene of a Taiko pattern on a hidden window with the real renderer. Each frame takes one Step, which
+    // sees what the last frames drew and writes this frame's input.
+    class PlaySceneClient : public IGameClient
     {
       public:
-        explicit SkipSceneClient(bool &verified) : verified_(verified) {}
         EngineConfig GetEngineConfig() const override
         {
             EngineConfig c;
@@ -3901,12 +4435,13 @@ namespace
             services_.emplace(services);
             rendering_ = std::make_unique<DrawnPanels>(services.visual2DRendering);
             visuals_.Initialize(*rendering_, {1280, 720});
-            auto loaded = TaikoMode{}.CreateSession(Pattern());
-            Check(loaded.Succeeded(), "SKIP scene fixture must load.");
+            auto loaded = TaikoMode{}.CreateSession(pattern_);
+            Check(loaded.Succeeded(), "The play scene fixture must load.");
             // The stress route's launch: the loading screen does not hold the start, so the attempt starts in the
             // hidden test window (never active, which would hold it) with no key pressed.
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
             request.loadingStartWait = false;
+            request.backgroundBrightness = backgroundBrightness_;
             GameplayLaunchStore store;
             store.SetValidated(request, std::move(loaded.session));
             scene_ = std::make_unique<RhythmTestScene>(store, playback_, workers_, visuals_, skins_, theme_, assets_, false, texts_, result_);
@@ -3919,8 +4454,8 @@ namespace
         {
             const bool skipShown = rendering_->skipDrawn, menuShown = rendering_->menuDrawn;
             if (ctx.totalSeconds >= 15)
-                std::fprintf(stderr, "SKIP scene timeout: phase=%d skip=%d menu=%d\n", phase_, skipShown, menuShown);
-            Check(ctx.totalSeconds < 15, "The SKIP scene check timed out.");
+                std::fprintf(stderr, "Play scene timeout: phase=%d skip=%d menu=%d\n", phase_, skipShown, menuShown);
+            Check(ctx.totalSeconds < 15, "The play scene check timed out.");
             rendering_->Clear();
             InputStateTestAccess::Begin(input_);
             const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
@@ -3928,12 +4463,13 @@ namespace
             scene_->Update({ctx.deltaSeconds, ctx.totalSeconds, ctx.updateIndex, input_, ctx.audio, ctx.performance}, scenes_);
             playback_.Update();
             visuals_.Update(ctx.deltaSeconds);
-            return !verified_;
+            return !Verified();
         }
         void Render(const RenderContext &context) override
         {
             scene_->Render(context);
             visuals_.Render(context);
+            Rendered(context);
         }
         void OnResize(std::uint32_t width, std::uint32_t height) override
         {
@@ -3950,20 +4486,35 @@ namespace
             visuals_.Shutdown();
         }
 
-      private:
-        // Puts the pointer on the SKIP button (window pixels: top-left origin, +Y down) and presses the left button.
-        void ClickSkip()
+      protected:
+        // backgroundBrightness: the play screen's plain background, from black (0) to its own light colour (100).
+        explicit PlaySceneClient(PatternDocument pattern, const int backgroundBrightness = 100)
+            : pattern_(std::move(pattern)), backgroundBrightness_(backgroundBrightness)
+        {
+        }
+        // One step per frame; each waits for what the last frames drew.
+        virtual void Step(bool skipShown, bool menuShown, std::int64_t ticks) = 0;
+        [[nodiscard]] virtual bool Verified() const = 0;
+        // After the frame's draws were submitted.
+        virtual void Rendered(const RenderContext &) {}
+        // Puts the pointer on the SKIP button (window pixels: top-left origin, +Y down).
+        void PointAtSkip()
         {
             const auto *canvas = FindCanvasWith(visuals_, "Gameplay.Skip");
             const auto *button = canvas ? FindNamedNode(canvas->Root(), "Gameplay.Skip") : nullptr;
             if (!button)
-                throw std::runtime_error("The SKIP button must exist to be clicked.");
+                throw std::runtime_error("The SKIP button must exist to be pointed at.");
             const auto window = services_->window.ClientSize();
             const float scale = static_cast<float>(window.height) / canvas->LogicalSize().height;
             const auto bounds = button->BoundsInCanvas();
             const float x = (canvas->LogicalSize().width * 0.5F + bounds.x + bounds.width * 0.5F) * scale;
             const float y = (canvas->LogicalSize().height * 0.5F - bounds.y - bounds.height * 0.5F) * scale;
             InputStateTestAccess::Pointer(input_, x, y);
+        }
+        // The pointer on the SKIP button with the left button down.
+        void ClickSkip()
+        {
+            PointAtSkip();
             InputStateTestAccess::Button(input_, true);
         }
         void Press(std::uint16_t key, std::int64_t ticks)
@@ -3971,8 +4522,36 @@ namespace
             InputStateTestAccess::Press(input_, key, ticks);
             InputStateTestAccess::Release(input_, key, ticks + 1);
         }
+        int phase_{};
+        InputState input_;
+        ScreenVisual2DManager visuals_;
+
+      private:
+        PatternDocument pattern_;
+        int backgroundBrightness_;
+        std::optional<EngineServices> services_;
+        std::unique_ptr<DrawnPanels> rendering_;
+        ChartLoadWorkers workers_;
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
+        SkinSetSelection skins_{assets_};
+        AudioPlaybackManager playback_;
+        SceneManager scenes_;
+        TextCatalog texts_{assets_};
+        PlayResultSlot result_;
+        std::unique_ptr<RhythmTestScene> scene_;
+    };
+    // Before a late first note: SKIP shows, hides under the menu, loses to ESC in one frame and skips once on a click.
+    class SkipSceneClient final : public PlaySceneClient
+    {
+      public:
+        explicit SkipSceneClient(bool &verified) : PlaySceneClient(Pattern()), verified_(verified) {}
+
+      private:
+        [[nodiscard]] bool Verified() const override { return verified_; }
         // One step per frame; each waits for what the last frames drew.
-        void Step(const bool skipShown, const bool menuShown, const std::int64_t ticks)
+        void Step(const bool skipShown, const bool menuShown, const std::int64_t ticks) override
         {
             InputStateTestAccess::Button(input_, false);
             switch (phase_)
@@ -4018,21 +4597,151 @@ namespace
             }
         }
         bool &verified_;
-        int phase_{}, framesAfterSkip_{};
-        InputState input_;
-        std::optional<EngineServices> services_;
-        std::unique_ptr<DrawnPanels> rendering_;
-        ScreenVisual2DManager visuals_;
-        ChartLoadWorkers workers_;
-        const BuiltInAssets assets_ = InstallTestAssets();
-        const UiFonts fonts_{assets_};
-        const UiTheme theme_{fonts_};
-        SkinSetSelection skins_{assets_};
-        AudioPlaybackManager playback_;
-        SceneManager scenes_;
-        TextCatalog texts_{assets_};
-        PlayResultSlot result_;
-        std::unique_ptr<RhythmTestScene> scene_;
+        int framesAfterSkip_{};
+    };
+    // A rest (notes at 0 s and 10 s) in the play Scene: the SKIP button shows once the first note has been judged;
+    // the left button held on it grows it and fills it from the left, letting go midway empties it, and a full hold
+    // moves the clock, so the button goes. With a capture prefix it also saves the frame before the press, half full
+    // and nearly full (<prefix>before.png, <prefix>half.png, <prefix>full.png).
+    class RestSkipSceneClient final : public PlaySceneClient
+    {
+      public:
+        RestSkipSceneClient(bool &verified, const int backgroundBrightness, std::filesystem::path capturePrefix = {})
+            : PlaySceneClient(RestPattern(), backgroundBrightness), verified_(verified),
+              capturePrefix_(std::move(capturePrefix))
+        {
+        }
+
+      private:
+        [[nodiscard]] static PatternDocument RestPattern()
+        {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.notes.push_back({.position = {0, {}}, .keyType = 1});
+            pattern.notes.push_back({.position = {5, {}}, .keyType = 1});
+            return pattern;
+        }
+        [[nodiscard]] bool Verified() const override { return verified_; }
+        // How much of the button the fill covers, 0..1; 0 while the fill is hidden.
+        [[nodiscard]] double Filled() const
+        {
+            const auto *fill = FindOnCanvases(visuals_, "Gameplay.Skip.Hold");
+            if (fill == nullptr || !fill->IsVisible() || !fill->ClipRect())
+                return 0.0;
+            return fill->ClipRect()->width / fill->NodeSize().width;
+        }
+        [[nodiscard]] float Scale() const
+        {
+            const auto *button = FindOnCanvases(visuals_, "Gameplay.Skip");
+            return button != nullptr ? button->Transform().Scale().x : 0.0F;
+        }
+        void Step(const bool skipShown, bool, std::int64_t) override
+        {
+            // Every update forgets where the pointer is (InputState::BeginUpdate), so a hold is put back in each one.
+            if (holding_)
+                ClickSkip();
+            // skipShown is what the last drawn frame showed: a step waits for a frame drawn since the step before it
+            // (the engine updates more often than it draws).
+            if (!std::exchange(drawnSinceStep_, false))
+                return;
+            switch (phase_)
+            {
+            case 0: // The first note has gone by: SKIP shows, empty and at its own size.
+                if (!skipShown)
+                    return;
+                Check(Filled() == 0.0 && Scale() == 1.0F, "The SKIP button of a rest starts empty.");
+                wanted_ = "before";
+                phase_ = 1;
+                return;
+            case 1: // Hold the left button on it until it is a fifth full.
+                StartHolding();
+                if (Filled() >= 0.2)
+                    phase_ = 2;
+                return;
+            case 2: // Let go: the next frame shows it empty again.
+                Check(Scale() > 1.0F, "A held SKIP button is larger.");
+                holding_ = false;
+                InputStateTestAccess::Button(input_, false);
+                phase_ = 3;
+                return;
+            case 3:
+                Check(skipShown, "Letting go midway keeps the SKIP button.");
+                Check(Filled() == 0.0 && Scale() == 1.0F, "Letting go midway empties the SKIP button at its own size.");
+                phase_ = 4;
+                return;
+            case 4: // Hold to the end: the fill grows, then the clock moves and the button goes.
+                if (!skipShown)
+                {
+                    Check(peak_ >= 0.8, "The SKIP button fills before the clock moves.");
+                    phase_ = 5;
+                    return;
+                }
+                StartHolding();
+                Watch();
+                return;
+            default: // 2 s before the next note there is nothing left to skip, whatever the pointer does.
+                Check(!skipShown, "After a rest skip the button is gone.");
+                ++framesAfterSkip_;
+                verified_ = framesAfterSkip_ >= 30 && SavesFinished();
+                return;
+            }
+        }
+        // The left button goes down on the SKIP button in this update and stays there.
+        void StartHolding()
+        {
+            if (std::exchange(holding_, true))
+                return;
+            ClickSkip();
+        }
+        // Follows the fill of the hold being counted and asks for its captures: at half, and in the last frame that
+        // still shows the button (two more steps like the last one would fill it; this frame draws one of them).
+        void Watch()
+        {
+            const double filled = Filled();
+            Check(filled >= peak_, "The fill only grows while the button is held.");
+            const double step = filled - peak_;
+            peak_ = filled;
+            if (!halfWanted_ && filled >= 0.47)
+            {
+                halfWanted_ = true;
+                wanted_ = "half";
+            }
+            if (!fullWanted_ && filled + step * 2 >= 1.0)
+            {
+                fullWanted_ = true;
+                wanted_ = "full";
+            }
+        }
+        void Rendered(const RenderContext &context) override
+        {
+            drawnSinceStep_ = true;
+            const std::string name = std::exchange(wanted_, {});
+            if (name.empty() || capturePrefix_.empty())
+                return;
+            auto file = capturePrefix_;
+            file += name + ".png";
+            std::error_code ignored;
+            std::filesystem::remove(file, ignored); // A save never replaces a file.
+            saves_.push_back(context.SaveImageFile(file));
+        }
+        [[nodiscard]] bool SavesFinished() const
+        {
+            const auto finished = [](const auto &save) { return save->Finished(); };
+            if (!std::ranges::all_of(saves_, finished))
+                return false;
+            constexpr std::size_t Captures = 3; // Before the press, half full, full.
+            Check(capturePrefix_.empty() || saves_.size() == Captures, "Every capture of the SKIP button must be asked for.");
+            for (const auto &save : saves_)
+                Check(save->Result().outcome == ImageFileOutcome::Saved, "A capture of the SKIP button must be saved.");
+            return true;
+        }
+        bool &verified_;
+        std::filesystem::path capturePrefix_;
+        std::string wanted_; // The capture to save from this frame.
+        std::vector<std::shared_ptr<const ImageFileSave>> saves_;
+        double peak_{};
+        int framesAfterSkip_{};
+        bool halfWanted_{}, fullWanted_{}, drawnSinceStep_{}, holding_{};
     };
     // A resolution change before the play Scene is made, as from the options (the engine started at 1280x720): the
     // Scene takes the window's size when it starts (EngineServices::window), so its loading play settings are laid out
@@ -4694,6 +5403,19 @@ int main(int argc, char **argv)
             std::puts("SKIP shows before a late first note, hides under the menu, loses to ESC and skips once on a click.");
             return 0;
         }
+        if (argc > 1 && std::string_view{argv[1]} == "--rest-skip-scene")
+        {
+            // Optional: a file name prefix takes captures of the button (before the press, half full, nearly full),
+            // and a number after it is the play screen's background brightness, 0 (black) to 100 (its own colour).
+            constexpr int Bright = 100;
+            const std::filesystem::path capturePrefix = argc > 2 ? std::filesystem::path{argv[2]} : std::filesystem::path{};
+            const int brightness = argc > 3 ? std::atoi(argv[3]) : Bright;
+            bool verified{};
+            Check(Run(std::make_unique<RestSkipSceneClient>(verified, brightness, capturePrefix)) == 0 && verified,
+                  "The play Scene's SKIP button must fill while it is held in a rest and move the clock when full.");
+            std::puts("In a rest SKIP fills while the button is held, empties when let go and moves once full.");
+            return 0;
+        }
         if (argc > 1 && std::string_view{argv[1]} == "--loading-escape")
         {
             bool verified{};
@@ -4712,6 +5434,7 @@ int main(int argc, char **argv)
         }
         TestMenu();
         TestSkipButton();
+        TestSkipSpans();
         TestSavedChoiceAndValueText();
         TestEmptyGameplayEntry();
         TestActualMusicSeek();

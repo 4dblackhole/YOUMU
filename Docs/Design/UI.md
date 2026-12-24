@@ -179,8 +179,9 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 - 점수·정확도: 오른쪽 위 판에 세로로 쌓는다(윗줄 점수, 아랫줄 정확도, 오른쪽 정렬, 폭 고정).
 - HUD 문구에는 흰 반투명 바탕판을 둔다. 판정 표시는 판정원 바로 위의 판정 글자뿐이다(링 없음).
 - Highlight 구간은 판정원을 금빛으로 강화한다.
-- SKIP: 레인 바로 아래 오른쪽 빈자리에 남색 55% 기운 띠와 흰 `›› SKIP`(가리키면 코발트 85%). 첫 노트로 건너뛸 수 있는 동안만
-  보인다([SKIP](../Features/Gameplay/Presentation.md#skip)).
+- SKIP: 레인 바로 아래 오른쪽 빈자리에 남색 55% 기운 띠와 흰 `›› SKIP`(가리키면 코발트 85%). 첫 노트나 긴 간주를 건너뛸 수 있는
+  동안만 보인다([SKIP](../Features/Gameplay/Presentation.md#skip)). 간주에서는 누르고 있는 동안 조금 커지며 띠 모양대로 왼쪽부터
+  노란색(`theme::Sun`)이 차고, 찬 부분의 글자는 남색(`theme::Ink`)이다([간주 SKIP](../Features/Gameplay/Presentation.md#간주-skip)).
 - 풍선·뎅뎅은 일반 노트와 같은 원판에 매듭·손잡이만 더한다. 풍선은 Don과 같은 적색, 뎅뎅은 롤과 같은 금색이다
   ([UI-02](Decisions.md#ui-02-ui-리디자인)). 남은 타격 수는 배지 하나로 통일한다.
 
