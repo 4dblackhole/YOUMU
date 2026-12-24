@@ -23,6 +23,9 @@
     <ClCompile Include="Presentation\ToastMotion.cpp" />
     <ClInclude Include="Screenshots\ScreenshotNaming.h" />
     <ClCompile Include="Screenshots\ScreenshotNaming.cpp" />
+    <ClInclude Include="VideoExport\ExportPlan.h" />
+    <ClCompile Include="VideoExport\VideoNaming.cpp" />
+    <ClInclude Include="VideoExport\VideoNaming.h" />
     <ClInclude Include="Screenshots\ScreenshotNotice.h" />
     <ClCompile Include="Screenshots\ScreenshotNotice.cpp" />
     <ClInclude Include="GameFlow\GameplayLaunchStore.h" />

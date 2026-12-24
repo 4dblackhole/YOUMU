@@ -45,6 +45,7 @@ struct TimingErrorSample
 class TaikoPlayResult final : public IPlayResult
 {
   public:
+    static constexpr std::string_view MaxJudgement = "Judgements.MAX";
     std::string_view ModeId() const noexcept override
     {
         return "Taiko";
@@ -56,7 +57,7 @@ class TaikoPlayResult final : public IPlayResult
     // MAX..BAD, then the long-note OK, MISS and the empty-hit POOR.
     std::vector<JudgementCount> JudgementCounts() const override
     {
-        return {{"Judgements.MAX", judgements[0]}, {"Judgements.PERFECT", judgements[1]},
+        return {{MaxJudgement, judgements[0]}, {"Judgements.PERFECT", judgements[1]},
                 {"Judgements.GREAT", judgements[2]}, {"Judgements.GOOD", judgements[3]},
                 {"Judgements.BAD", judgements[4]}, {"Judgements.OK", okCount},
                 {"Judgements.MISS", judgements[5]}, {"Judgements.POOR", poorCount}};

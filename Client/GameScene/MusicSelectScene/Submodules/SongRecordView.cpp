@@ -15,6 +15,7 @@
 #include "SongSelectionText.h"
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <format>
 #include <span>
@@ -39,19 +40,47 @@ namespace
     // The options sit at the top right, after the score (osu!'s place for mods).
     constexpr float ScoreSize = 20.0F, OptionSize = 13.0F, OptionTop = 8.0F, OptionHeight = 18.0F, OptionGap = 8.0F;
 
-    // Clear, a finished play below the clear line, or a play that was left early (shown as Failed).
-    [[nodiscard]] const char *StatusKey(const PlayRecord &record) noexcept
+    // What one play was, the lamp its band shows (UI-02.30). A play that used the pause menu has no HP to fall short
+    // of, so it is Practice, not Failed.
+    enum class RecordStatus : std::size_t
     {
-        if (record.cleared)
-            return "Records.cleared";
-        return record.completed ? "Records.practice" : "Records.failed";
+        Failed,
+        Practice,
+        Cleared,
+        FullCombo,
+        Perfect
+    };
+    struct RecordStatusStyle
+    {
+        std::string_view textKey;
+        Color color;
+    };
+    // Indexed by RecordStatus: the name the tooltip starts with and the colour of the band.
+    constexpr std::array<RecordStatusStyle, 5> StatusStyles{{{"Records.failed", theme::Danger},
+                                                              {"Records.practice", theme::InkSoft},
+                                                              {"Records.cleared", theme::Ok},
+                                                              {"Records.fullCombo", theme::FullCombo},
+                                                              {"Records.perfect", theme::PerfectPlay}}};
+    // The first that fits: left early, pause menu used, below the clear line, then the clear's grade.
+    [[nodiscard]] RecordStatus StatusOf(const PlayRecord &record) noexcept
+    {
+        if (!record.completed)
+            return RecordStatus::Failed;
+        if (record.pauseMenuUsed)
+            return RecordStatus::Practice;
+        if (!record.cleared)
+            return RecordStatus::Failed;
+        if (record.accuracy.Units() >= AccuracyScore::MaximumUnits)
+            return RecordStatus::Perfect;
+        return record.maximumCombo == record.totalNotes ? RecordStatus::FullCombo : RecordStatus::Cleared;
     }
-    // The status colours the chips used: green, navy, red.
+    [[nodiscard]] std::string_view StatusKey(const PlayRecord &record) noexcept
+    {
+        return StatusStyles[static_cast<std::size_t>(StatusOf(record))].textKey;
+    }
     [[nodiscard]] Color StatusColor(const PlayRecord &record) noexcept
     {
-        if (record.cleared)
-            return theme::Ok;
-        return record.completed ? theme::InkSoft : theme::Danger;
+        return StatusStyles[static_cast<std::size_t>(StatusOf(record))].color;
     }
 
     // Only what differs from a plain play, each part after " · ": the row's option letters (the texts' [PlayOptions]
@@ -149,7 +178,7 @@ void SongRecordView::InitializeContent(Visual2DNode& board)
 void SongRecordView::RefreshQueryButton()
 {
     if (!queryButton_ || !queryIcon_) return;
-    const bool active = !query_.empty();
+    const bool active = filter_.Limits();
     if (active) ApplySpriteStyle(*queryButton_, theme::Brand, theme::BrandDeep);
     else ApplySpriteStyle(*queryButton_, theme::Surface, PureWhite);
     RequireComponent<SpriteVisualComponent>(*queryIcon_).SetTint(active ? PureWhite : theme::BrandText);
@@ -195,10 +224,10 @@ void SongRecordView::UpdateFilter(std::span<const Action> actions, const InputSt
     filterPanel_.ProcessInput(input, keys);
     if (auto applied = filterPanel_.TakeApplied())
     {
-        auto query = applied->Query(modeOptions_);
         filter_ = std::move(*applied);
-        query_ = std::move(query);
+        conditionStale_ = true;
         offset_ = 0;
+        KeepPage();
         ++revision_;
         RefreshQueryButton();
     }
@@ -211,12 +240,14 @@ std::optional<SongRecordView::Click> SongRecordView::ProcessAction(const Action&
     if (previousButton_ && action.source == previousButton_->Id())
     {
         offset_ = offset_ >= PageSize ? offset_ - PageSize : 0;
+        KeepPage();
         ++revision_;
         return PageTurned{};
     }
     if (nextButton_ && action.source == nextButton_->Id() && next_)
     {
         offset_ += PageSize;
+        KeepPage();
         ++revision_;
         return PageTurned{};
     }
@@ -239,7 +270,18 @@ void SongRecordView::ShowPager(const bool visible)
     RequireComponent<TextVisualComponent>(*pageLabel_).SetText(std::to_wstring(offset_ / PageSize + 1));
 }
 
-void SongRecordView::Update(const SongCatalogPattern* selected)
+void SongRecordView::RefreshCondition(const SongCatalogPattern &selected, const PlayOptions &options)
+{
+    auto condition = filter_.Condition(options, selected.pattern.baseBpm, modeOptions_);
+    if (condition == query_)
+        return;
+    query_ = std::move(condition);
+    offset_ = 0;
+    KeepPage();
+    ++revision_;
+}
+
+void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOptions &options)
 {
     if (!rows_)
         return;
@@ -255,7 +297,18 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         pattern_ = selected ? std::optional{selected->patternPath} : std::nullopt;
         mode_ = mode;
         offset_ = 0;
+        KeepPage();
         ++revision_;
+        conditionStale_ = true;
+    }
+    if (selected != nullptr && std::exchange(conditionStale_, false))
+        RefreshCondition(*selected, options);
+    if (awaited_ && awaited_->Finished())
+    {
+        target_ = awaited_->RecordId();
+        awaited_.reset();
+        if (target_)
+            ++revision_;
     }
     if (displayRevision_ != revision_)
     {
@@ -284,6 +337,11 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         if (page.deleteError)
             deleteError_ = std::move(page.deleteError);
         const bool current = jobRevision_ == revision_;
+        if (current)
+        {
+            offset_ = page.offset;
+            target_.reset();
+        }
         if (current && page.loadError)
         {
             ShowMessage(true);
@@ -299,35 +357,44 @@ void SongRecordView::Update(const SongCatalogPattern* selected)
         const auto deleteId = std::exchange(pendingDelete_, std::nullopt);
         if (!pattern_ && !deleteId)
             return;
-        const auto database = database_;
-        job_ = std::async(std::launch::async,
-                                [database, pattern = pattern_, mode = mode_, condition = query_, offset = offset_, deleteId]
-                                {
-                                    const PhantomCore::BackgroundWork work("read records");
-                                    const PlayRecordStore store(database);
-                                    Page page;
-                                    // The delete runs before the page is read again, on this worker, so the page
-                                    // never shows it. A failure keeps the record and is reported.
-                                    if (deleteId)
-                                    {
-                                        auto deleted = store.Delete(*deleteId);
-                                        if (auto *problem = std::get_if<std::string>(&deleted))
-                                            page.deleteError = std::move(*problem);
-                                    }
-                                    if (!pattern)
-                                        return page;
-                                    auto queried = store.Query(*pattern, mode, condition, offset, PageSize + 1);
-                                    if (auto *problem = std::get_if<std::string>(&queried))
-                                    {
-                                        page.loadError = std::move(*problem);
-                                        return page;
-                                    }
-                                    // The page carries each row's judgement counts (its tooltip's); the detail
-                                    // is read only when a record is opened.
-                                    page.rows = std::get<std::vector<PlayRecord>>(std::move(queried));
-                                    return page;
-                                });
+        job_ = std::async(std::launch::async, Read,
+                          PageRequest{database_, pattern_, mode_, query_, offset_, deleteId, target_});
     }
+}
+
+SongRecordView::Page SongRecordView::Read(const PageRequest &request)
+{
+    const PhantomCore::BackgroundWork work("read records");
+    const PlayRecordStore store(request.database);
+    Page page{.offset = request.offset};
+    // The delete runs before the page is read again, on this worker, so the page never shows it. A failure keeps the
+    // record and is reported.
+    if (request.deleteId)
+    {
+        auto deleted = store.Delete(*request.deleteId);
+        if (auto *problem = std::get_if<std::string>(&deleted))
+            page.deleteError = std::move(*problem);
+    }
+    if (!request.pattern)
+        return page;
+    if (request.target)
+    {
+        auto position = store.PositionOf(*request.pattern, request.mode, request.condition, *request.target);
+        if (auto *problem = std::get_if<std::string>(&position))
+        {
+            page.loadError = std::move(*problem);
+            return page;
+        }
+        if (const auto &found = std::get<std::optional<std::size_t>>(position))
+            page.offset = *found - *found % PageSize;
+    }
+    auto queried = store.Query(*request.pattern, request.mode, request.condition, page.offset, PageSize + 1);
+    // The page carries each row's judgement counts (its tooltip's); the detail is read only when a record is opened.
+    if (auto *problem = std::get_if<std::string>(&queried))
+        page.loadError = std::move(*problem);
+    else
+        page.rows = std::get<std::vector<PlayRecord>>(std::move(queried));
+    return page;
 }
 
 void SongRecordView::ShowMessage(const bool visible)
@@ -371,6 +438,7 @@ std::wstring SongRecordView::DescribeRecord(const PlayRecord &record) const
 void SongRecordView::DeleteRecord(const std::int64_t id)
 {
     pendingDelete_ = id;
+    KeepPage();
     ++revision_;
 }
 
@@ -486,7 +554,7 @@ void SongRecordView::UseModeOptions(const std::string &mode)
         if (FindModeOption(modeOptions_, key) != nullptr)
             kept.modeOptions.Set(key, value);
     filter_ = std::move(kept);
-    query_ = filter_.Query(modeOptions_);
+    conditionStale_ = true;
     RefreshQueryButton();
 }
 
@@ -527,6 +595,7 @@ void SongRecordView::RefreshTexts()
 void SongRecordView::Shutdown() noexcept
 {
     filterPanel_.Shutdown();
+    KeepPage();
     panel_.Reset();
     selector_.Reset();
     messagePlate_.Reset();

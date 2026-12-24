@@ -13,9 +13,11 @@
     <ClCompile Include="Catalog\ChartHash.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\SongCatalog.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\SongCatalogIndex.cpp"><Filter>Catalog</Filter></ClCompile>
+    <ClCompile Include="Catalog\SongCatalogReading.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\SongLayout.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\SongsFolderStamp.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClInclude Include="Catalog\ChartHash.h"><Filter>Catalog</Filter></ClInclude>
+    <ClInclude Include="Catalog\OrderedReads.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\SongCatalogCacheVersion.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\SongCatalog.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\SongLayout.h"><Filter>Catalog</Filter></ClInclude>

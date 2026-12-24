@@ -1,6 +1,5 @@
 #include "ScreenImageRead.h"
 #include "BackgroundLayout.h"
-#include <span>
 #include <utility>
 #include <variant>
 
@@ -24,27 +23,33 @@ ScreenImageReadOutcome ScreenImageRead::Update()
     }
     if (!pending_ || !request_)
         return {};
-    if (rendering_ != nullptr)
+    if (!reading_)
     {
-        auto status = rendering_->PrepareImages(std::span{&*request_, 1});
-        if (auto *const reason = std::get_if<std::string>(&status))
+        // A file that cannot be opened fails here; one that opens is leased at once and read on the worker.
+        auto leased = visuals_->TryLeaseImage(request_->path, request_->fit);
+        if (auto *const reason = std::get_if<std::string>(&leased))
         {
             pending_ = false;
-            return {false, std::move(*reason)};
+            return {{}, std::move(*reason)};
         }
-        if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
-            return {};
+        reading_ = std::get<ImageLease>(std::move(leased));
     }
+    auto status = visuals_->GetImageStatus(reading_.Get());
+    if (auto *const reason = std::get_if<std::string>(&status))
+    {
+        DropPending();
+        return {{}, std::move(*reason)};
+    }
+    if (std::get<ImagePreparation>(status) == ImagePreparation::Pending)
+        return {};
     pending_ = false;
-    return {true, std::nullopt};
+    return {std::move(reading_), std::nullopt};
 }
 
 void ScreenImageRead::DropPending() noexcept
 {
-    if (!std::exchange(pending_, false) || rendering_ == nullptr || !request_)
-        return;
-    // No memory here ends the process (noexcept: std::terminate, then the crash dump).
-    rendering_->ReleasePreparedImages(std::span{&*request_, 1});
+    pending_ = false;
+    reading_.Reset();
 }
 
 void ScreenImageRead::Clear() noexcept

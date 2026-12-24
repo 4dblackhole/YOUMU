@@ -23,6 +23,8 @@ namespace ui_colors
     namespace theme
     {
         inline constexpr auto Brand = Rgb(0x1F4C99), BrandDeep = Rgb(0x142F5E), BrandText = Rgb(0x1D4590);
+        // A brand button that is off: the whole button at 40%, a pale brand plate its white caption still reads on.
+        inline constexpr auto BrandOff = Faded(Brand, .4F);
         // A tone lighter than navy: the editor's strip of tools beside the navy one of their sides.
         inline constexpr auto ToolStrip = Rgb(0x24477F);
         inline constexpr auto Sun = Rgb(0xF2B23A);
@@ -41,6 +43,8 @@ namespace ui_colors
         inline constexpr auto Plot = Rgb(0xFFFFFF, .62F), Grid = Rgb(0xE3EEF8), Axis = Rgb(0x0F2A47);
         inline constexpr auto Chip = Rgb(0xFFFFFF, .8F), Badge = Rgb(0xE6EEFC);
         inline constexpr auto Ok = Rgb(0x17794F), Danger = Rgb(0xB42340), DangerSurface = Rgb(0xFDECEF);
+        // The record band's two grades above a clear (green): a full combo and a 100% accuracy.
+        inline constexpr auto FullCombo = Rgb(0x1FA9D6), PerfectPlay = Sun;
         inline constexpr auto Curve = Rgb(0x3570C8), CurveFill = Rgb(0x2F8EE5, .16F), ClearLine = Rgb(0x33598A);
         inline constexpr auto Letterbox = Rgb(0x04070D);
     } // namespace theme
