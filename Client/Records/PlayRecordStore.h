@@ -45,12 +45,10 @@ struct PlayRecord
     // The mode's saved result detail (judgement counts, timing samples, HP curve and so on).
     // Query leaves it empty; PlayRecordStore::LoadDetail reads it for one record.
     std::string detail;
-    // The judgement counts the record list shows, kept apart from the detail so a page reads them without it. Empty
-    // when the play's counts could not be read (a record moved from schema 6 whose detail is damaged or whose mode is
-    // not installed).
+    // The judgement counts the record list shows, kept apart from the detail so a page reads them without it.
     std::vector<RecordJudgement> judgements;
-    // None for a play that cannot be played again (AttemptReplay) and for records of earlier builds. Query leaves it
-    // empty; PlayRecordStore::LoadReplay reads it for one record.
+    // None for a play that cannot be played again (AttemptReplay). Query leaves it empty;
+    // PlayRecordStore::LoadReplay reads it for one record.
     std::optional<RecordedReplay> replay;
     static PlayRecord From(const IPlayResult &result);
     // The result screen's data again: these columns plus the mode's detail, with the chart's
@@ -71,22 +69,17 @@ class PlayRecordStore final
     // read back (VisiblePlays); the records of one previous version stay hidden so that going back to it shows them
     // again, and older ones are deleted (DATA-01.15). PatternVersions keeps each pattern's current and previous
     // version; a pattern gets a row with its first record.
-    // Schema 8 keeps the score, maximum combo, HP gauge, the mode's result detail and the chart version of plays
-    // judged by the BAD-recovery rules (GAME-05) in Plays, each play's mode options (ModeOptionDefinition, such as
+    // Schema 9 keeps the score, maximum combo, HP gauge, the mode's result detail and the chart version of plays
+    // judged by today's rules (GAME-02, GAME-05) in Plays, each play's mode options (ModeOptionDefinition, such as
     // Taiko's max strokes) as key/value rows in PlayModeOptions, its judgement counts as ordered key/count rows in
-    // PlayJudgements, its replay in Replays and each pattern's versions in PatternVersions. A schema 4 database (Max
-    // strokes as a Plays column), 5 (no Replays), 6 (no PlayJudgements) or 7 (no chart versions) is migrated in place
-    // on open, one version at a time, each step in one transaction that keeps every record; the plays recorded before
-    // schema 6 have no replay, step 6 -> 7 reads each play's counts from its detail once (none for a damaged detail or
-    // a mode this build lacks), and the plays recorded before schema 8 get their version when their pattern is first
-    // seen (UpdateChartVersions). A schema 1..3 database holds records of earlier rules: it is deleted on open with its
-    // -journal/-wal/-shm files and the store starts empty (user decision: drop them all). Databases earlier builds set
-    // aside beside it, named exactly
+    // PlayJudgements, its replay in Replays and each pattern's versions in PatternVersions. An earlier schema holds
+    // records of earlier rules: the database is deleted on open with its -journal/-wal/-shm files and the store starts
+    // empty (user decision: drop them all). Databases earlier builds set aside beside it, named exactly
     // `<name>.v<digits>[ (<digits>)].sqlite3` (and their -journal/-wal/-shm files), are deleted as well.
     // A failed deletion leaves the files and fails the call. Per-pattern offsets live in their own file and are not
     // touched. Every call returns its failure (a SQLite or file error, a damaged record; UTF-8, shown to the player)
     // instead of throwing.
-    static constexpr int SchemaVersion = 8;
+    static constexpr int SchemaVersion = 9;
     explicit PlayRecordStore(std::filesystem::path database) : path_(std::move(database))
     {
     }
@@ -116,9 +109,7 @@ class PlayRecordStore final
     // The patterns' files were read as these versions (a scan of the Songs folder, an editor save). Each pattern that
     // has records and a new version moves to it: the version it had becomes the previous one when it has records (a
     // version nobody played does not), going back to the previous version shows its records again, and the records of
-    // any other version are deleted with their option rows and replays. Records from before schema 8 get their version
-    // here the first time: the current one when their replay was played on the same pattern bytes or they have no
-    // replay, otherwise one that stays hidden as the previous version. One transaction; a path whose key cannot be made
+    // any other version are deleted with their option rows and replays. One transaction; a path whose key cannot be made
     // is left as it is. Why it failed, or nothing.
     [[nodiscard]] std::optional<std::string> UpdateChartVersions(std::span<const ChartSighting> sightings) const;
     // How many records UpdateChartVersions would delete for this one sighting (the editor asks before it saves), or

@@ -29,8 +29,11 @@
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/RankName.h"
 #include "Presentation/ScoreText.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/PerformanceBand.h"
 #include "Presentation/ToastStack.h"
+#include "Presentation/UiAlert.h"
+#include "Presentation/UiColors.h"
 #include "Presentation/VolumeOverlay.h"
 #include "Presentation/UiFonts.h"
 #include "../SongSelectionEdits.h"
@@ -1348,6 +1351,60 @@ namespace
                   "The icon fades out with the toast.");
         }
         Check(visuals.LiveLeases() == 0, "The toasts release their icons.");
+    }
+
+    // The alert, the volume meters and the F7 band recolour their parts with one function: it changes the colour of
+    // every state and leaves the image, so an alert shown again with another severity keeps the skin's icon.
+    void TestAlertIcons()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        SkinSetSelection skin{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        struct Case
+        {
+            AlertKind kind;
+            const char *key;
+            Color colour;
+        };
+        {
+            Visual2DCanvas canvas;
+            const auto alertOwner = std::make_unique<UiAlert>(canvas, skin, *themeOwner, &visuals);
+            const auto checkIcon = [&canvas](const ImageHandle image, const Color colour) {
+                const auto *const node = FindNamedNode(canvas.Root(), "Alert.Icon");
+                const auto *const sprite = node != nullptr ? node->GetComponent<SpriteVisualComponent>() : nullptr;
+                if (sprite == nullptr)
+                    throw std::runtime_error("The alert must have its icon sprite.");
+                const VisualStyle &style = sprite->Style();
+                for (const ImageHandle shown : {style.normalImage, style.hoveredImage, style.pressedImage,
+                                                style.disabledImage})
+                    Check(shown.value == image.value, "The alert's icon is the skin's in every state.");
+                for (const Color shown : {style.normal, style.hovered, style.pressed, style.disabled})
+                    Check(shown.red == colour.red && shown.green == colour.green && shown.blue == colour.blue,
+                          "The alert's icon has its severity's colour in every state.");
+            };
+            for (const Case &item : {Case{AlertKind::Warning, "Icons.alert", ui_colors::theme::SunOnPlate},
+                                     Case{AlertKind::Info, "Icons.info", ui_colors::theme::Brand},
+                                     Case{AlertKind::Error, "Icons.alert", ui_colors::theme::Danger}})
+            {
+                alertOwner->Show({item.kind, L"Title", L"Message", L"", {{L"OK", true}}});
+                const ImageLease expected = LeaseSkinImage(visuals, skin, skin.Image("Common", item.key));
+                Check(static_cast<bool>(expected), "The skin has the alert's icon.");
+                checkIcon(expected.Get(), item.colour);
+                // Recoloured while it shows, as a toast's icon is in every frame of its fade.
+                auto &icon = CreateSprite(canvas.Root(), {}, {}, "Recoloured");
+                ui_node::Require<SpriteVisualComponent>(icon).SetImage(expected.Get());
+                ui_node::PaintSprite(icon, item.colour);
+                const VisualStyle &style = ui_node::Require<SpriteVisualComponent>(icon).Style();
+                Check(style.normalImage.value == expected.Get().value && style.normal.red == item.colour.red,
+                      "Recolouring a sprite keeps its image.");
+                static_cast<void>(canvas.Root().RemoveChild(icon.Id()));
+            }
+        }
+        Check(visuals.LiveLeases() == 0, "The alert releases its icon.");
     }
 
     void TestSongPanelTransparency(SongSelectPurpose purpose)
@@ -4241,6 +4298,115 @@ namespace
         view.Shutdown();
         Check(visuals.CanvasCount() == 0, "Background shutdown must release the Canvas.");
     }
+    // One play of the record column's status band: what the record stores and the colour its band must have.
+    struct StatusBandCase
+    {
+        const char *what;
+        bool completed, cleared, pauseMenuUsed;
+        std::uint32_t accuracyUnits;
+        std::size_t maximumCombo;
+        Color expected;
+        const wchar_t *name; // The first line of the row's tooltip.
+    };
+    struct StatusBandShown
+    {
+        Color band;
+        std::wstring name;
+    };
+    constexpr std::size_t StatusBandNotes = 10;
+    constexpr std::uint32_t Almost = AccuracyScore::MaximumUnits - 1, Perfect = AccuracyScore::MaximumUnits;
+    // The first page of the column for these plays, newest first as listed: each row's band colour and the first line
+    // of its tooltip, top row first.
+    std::vector<StatusBandShown> RecordBandShown(const std::vector<StatusBandCase> &cases)
+    {
+        const auto directory=std::filesystem::temp_directory_path()/
+            ("YOUMU-record-band-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        std::filesystem::create_directories(directory);
+        struct Cleanup { std::filesystem::path path; ~Cleanup(){std::error_code e;std::filesystem::remove_all(path,e);} } cleanup{directory};
+        const auto database=directory/"plays.sqlite3", patternPath=directory/"fixture.ymp";
+        std::ofstream(patternPath)<<"Mode: Taiko";
+        PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.chartVersion=record_results::TestChartVersion;
+        record.totalNotes=record.processedNotes=StatusBandNotes;
+        // The list shows the newest first, so the last listed case is saved first.
+        for(auto it=cases.rbegin();it!=cases.rend();++it)
+        {
+            record.completed=it->completed;record.cleared=it->cleared;record.pauseMenuUsed=it->pauseMenuUsed;
+            record.accuracy=AccuracyScore::FromUnits(it->accuracyUnits);record.maximumCombo=it->maximumCombo;
+            record_results::Saved(PlayRecordStore(database), record);
+        }
+        Renderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
+        MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(directory / "Option.ini", assets);
+        SongSelectionState selection;SongCatalogEntry song;song.music.names.push_back("Record fixture");
+        SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
+        song.patterns.push_back(pattern);
+        EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals,selection,CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(),texts,options,skinSelection,*themeOwner,database);
+        auto &view = *viewOwner;
+        view.Initialize({meshes,textRendering,renderer,audio, windowSize});auto *canvas=visuals.FindCanvas(1);
+        if(!canvas) throw std::runtime_error("The record band fixture owns its selection canvas.");
+        InputState input;
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds{5};
+        while(Find(canvas->Root(),"RecordRows")->Children().size()!=cases.size())
+        {
+            static_cast<void>(view.Update(input,0));
+            if(std::chrono::steady_clock::now()>deadline) throw std::runtime_error("The record band page did not publish its rows.");
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        std::vector<StatusBandShown> shown;
+        for(const auto &row:Find(canvas->Root(),"RecordRows")->Children())
+        {
+            const auto *sprite=Need(Find(*row,"Status"),"A record row has its status band.").GetComponent<SpriteVisualComponent>();
+            std::vector<DrawPacket> packets;sprite->AppendDrawPackets(packets);
+            if(packets.empty()) throw std::runtime_error("The status band draws.");
+            Rest(view,input,{4,4}); // Off the rows, so the last row's tooltip is gone before the next rests.
+            Rest(view,input,Centre(*row));
+            const auto *tip=ShownTooltip(canvas->Root());
+            const std::wstring text=tip?std::wstring(tip->Text()):L"";
+            shown.push_back({packets.front().color,text.substr(0,text.find(L'\n'))});
+        }
+        view.Shutdown();
+        return shown;
+    }
+    // The band is the play's lamp: the first that fits of left early, pause menu used, below the clear line, 100%,
+    // full combo, clear. The six states, then the pairs where two conditions meet.
+    void TestRecordStatusBand()
+    {
+        namespace theme = ui_colors::theme;
+        const auto same=[](const Color a,const Color b)
+        {
+            return std::abs(a.red-b.red)<.01F && std::abs(a.green-b.green)<.01F && std::abs(a.blue-b.blue)<.01F;
+        };
+        const auto run=[&](const std::vector<StatusBandCase> &cases)
+        {
+            const auto shown=RecordBandShown(cases);
+            Check(shown.size()==cases.size(),"Every play of the fixture is listed.");
+            for(std::size_t i=0;i<cases.size()&&i<shown.size();++i)
+            {
+                Check(same(shown[i].band,cases[i].expected),(std::string("The band of this play is wrong: ")+cases[i].what).c_str());
+                Check(shown[i].name==cases[i].name,(std::string("The tooltip of this play names the wrong status: ")+cases[i].what).c_str());
+            }
+        };
+        const auto N=StatusBandNotes;
+        run({{"left early",false,false,false,Almost,3,theme::Danger,L"Failed"},
+             {"pause menu used",true,false,true,Almost,N,theme::InkSoft,L"Practice"},
+             {"below the clear line",true,false,false,Almost,N-1,theme::Danger,L"Failed"},
+             {"100%",true,true,false,Perfect,N,theme::PerfectPlay,L"100%"},
+             {"full combo",true,true,false,Almost,N,theme::FullCombo,L"Full combo"},
+             {"clear",true,true,false,Almost,N-1,theme::Ok,L"Cleared"}});
+        run({{"full combo below the clear line",true,false,false,Almost,N,theme::Danger,L"Failed"},
+             {"100% below the clear line",true,false,false,Perfect,N,theme::Danger,L"Failed"},
+             {"100% with the pause menu used",true,false,true,Perfect,N,theme::InkSoft,L"Practice"},
+             {"left early after the pause menu",false,false,true,Almost,2,theme::Danger,L"Failed"},
+             {"left early at 100% of what was played",false,false,false,Perfect,N,theme::Danger,L"Failed"},
+             {"100% with a broken combo",true,true,false,Perfect,N-1,theme::PerfectPlay,L"100%"}});
+    }
     void TestRecordHistoryView()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -4321,7 +4487,10 @@ namespace
         {
             auto &firstRow=*Find(canvas->Root(),"RecordRows")->Children().front();
             Check(sameColour(bandColour(firstRow),ui_colors::theme::Danger),"A play that was left early has the red band.");
-            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[1]),ui_colors::theme::Ok),
+            // The second row is the play that used the pause menu; the third is a plain clear.
+            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[1]),ui_colors::theme::InkSoft),
+                  "A play that used the pause menu has the navy band.");
+            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[2]),ui_colors::theme::Ok),
                   "A cleared play has the green band.");
             Check(!Find(firstRow,"StatusText"),"The status chip is gone.");
         }
@@ -4455,7 +4624,8 @@ namespace
             Rest(view,input,Centre(newest));
             const auto *tip=ShownTooltip(canvas->Root());
             const std::wstring hint=tip?std::wstring(tip->Text()):L"";
-            Check(hint.starts_with(L"Cleared\nJudge 70.00 · Combo 321\nMAX 5 · PERFECT 4\nGREAT 3 · GOOD 2\nBAD 1 · OK 7\nMISS 0 · POOR 8\nRD\nStroke 2\n"),
+            // This play used the pause menu, so its status name is Practice.
+            Check(hint.starts_with(L"Practice\nJudge 70.00 · Combo 321\nMAX 5 · PERFECT 4\nGREAT 3 · GOOD 2\nBAD 1 · OK 7\nMISS 0 · POOR 8\nRD\nStroke 2\n"),
                   "A record row's tooltip gives the judge level, combo, judgement counts, options and strokes, not the mode.");
             Check(hint.find(L" UTC · Pause menu used")!=std::wstring::npos,"The tooltip ends with the play time and the pause menu use.");
             {
@@ -4888,6 +5058,7 @@ int main()
         TestSongLibraryInitializeAgain();
         TestSongLibraryRefreshIfChanged();
         TestRecordHistoryView();
+        TestRecordStatusBand();
         TestDeletionPrompt();
         TestPendingLaunch();
         TestSongSelectRoles();
@@ -4916,6 +5087,7 @@ int main()
         TestPerformanceBand();
         TestCornerToasts();
         TestCornerToastIcons();
+        TestAlertIcons();
         TestVolumeWheelWritesNothing();
         TestSortListThroughScreen();
         TestScanRecordVersions();

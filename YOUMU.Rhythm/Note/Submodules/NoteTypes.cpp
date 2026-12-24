@@ -3,6 +3,7 @@
 #include "Note/Submodules/NoteAccuracyKinds.h"
 #include "Note/Submodules/RuleHelpers.h"
 #include <algorithm>
+#include <array>
 #include <format>
 #include <iterator>
 #include <stdexcept>
@@ -17,6 +18,17 @@ namespace
         else
             target.insert(target.end(), std::make_move_iterator(source.begin()), std::make_move_iterator(source.end()));
     }
+
+    // The least share of a long note a completion grade takes. Not the timing grades' scores (AccuracyRange): a change
+    // of those leaves this text as it is.
+    struct CompletionBand
+    {
+        JudgementGrade grade{};
+        double minimumRate{};
+    };
+    // Anything below the last is Good.
+    constexpr std::array<CompletionBand, 3> CompletionBands{{
+        {JudgementGrade::Max, 1.0}, {JudgementGrade::Perfect, 0.99}, {JudgementGrade::Great, 0.90}}};
 }
 
 void NoteProcessResult::Append(NoteProcessResult other)
@@ -60,11 +72,9 @@ JudgementGrade NoteAccuracy::CompletionGrade() const noexcept
     if (target.ticks != 0 && acceptedTicks == 0)
         return JudgementGrade::Miss;
     const double rate = ScoreRate();
-    // Max, Perfect and Great start at their own boundary score; anything below is Good.
-    const auto bands = AccuracyRange::DefaultLevel50Bands();
-    for (std::size_t index = 0; index < 3; ++index)
-        if (rate >= bands[index].boundaryScoreRate)
-            return bands[index].grade;
+    for (const CompletionBand &band : CompletionBands)
+        if (rate >= band.minimumRate)
+            return band.grade;
     return JudgementGrade::Good;
 }
 

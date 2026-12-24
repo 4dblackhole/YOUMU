@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <utility>
 #include "../../ChartFixtures.h"
 #include "Utf8/Utf8.h"
 
@@ -717,5 +718,125 @@ namespace tests
                                                           "[Pattern]\n0/1,1,0\n");
         Require(load().PatternCount() >= 1 && !std::filesystem::exists(cache),
                 "A path the index cannot hold leaves the index unwritten and the songs listed.");
+    }
+
+    // One scan opens a YME once: its note count, availability and hash are of the same bytes. The counter rewrites the
+    // YME while the scan counts, so a second read in the same scan would show the new bytes.
+    void TestSongCatalogReadsEffectOnce()
+    {
+        TemporaryDirectory fixture("YOUMUEffectOnce");
+        const auto root = fixture.Path() / "Songs";
+        const auto cache = fixture.Path() / "Cache" / "index.bin";
+        const auto set = root / "Song/Chart/Set";
+        const auto effect = set / "shared.yme";
+        const std::string original = "Version: 1\n", rewritten = "Version: 1\n\n", invalid = "Version: invalid\n";
+        WriteTextFile(root / "Song/Music/song.ymm", "Version: 1\nMusic Name 1: Title\n");
+        WriteTextFile(set / "a.ymp", "Version: 1\nEffect file: shared.yme\nPattern Name: A\nMode: Taiko\n"
+                                     "Base BPM: 120\n[Pattern]\n0/1,1,0\n");
+        WriteTextFile(effect, original);
+        // Each writing is newer than the last, so a scan sees it whatever the clock's step.
+        auto effectTime = std::filesystem::last_write_time(effect);
+        const auto writeEffect = [&](const std::string &text) {
+            WriteTextFile(effect, text);
+            effectTime += std::chrono::seconds{2};
+            std::filesystem::last_write_time(effect, effectTime);
+        };
+        std::size_t counted{};
+        std::optional<std::string> writeWhileCounting;
+        const SongCatalog::PatternNoteCounter countNotes = [&](const PatternDocument &document,
+                                                               const EffectDocument &effects, std::stop_token stop) {
+            ++counted;
+            if (const auto text = std::exchange(writeWhileCounting, std::nullopt))
+                writeEffect(*text);
+            return CountPlayableNotes(document, effects, stop);
+        };
+        const auto load = [&] { return SongCatalog::MetadataIndex(cache, countNotes).Load(root); };
+        const auto effectHashes = [](const SongCatalogLoadResult &result) {
+            std::map<std::string, std::string> hashes;
+            for (const auto &pattern : result.songs.front().patterns)
+                hashes[pattern.pattern.name] = pattern.effectHash.value_or("none");
+            return hashes;
+        };
+        const auto hashOf = [](const std::string &text) { return ChartBytesHash(text).value(); };
+
+        writeWhileCounting = rewritten;
+        const auto first = load();
+        Require(first.Succeeded() && counted == 1 && first.songs.front().patterns.front().noteCount == 1,
+                "The first scan counts the notes once.");
+        Require(effectHashes(first) == std::map<std::string, std::string>{{"A", hashOf(original)}},
+                "The YME's hash is of the bytes the notes were counted with.");
+        const auto second = load();
+        Require(counted == 2 && effectHashes(second).at("A") == hashOf(rewritten),
+                "The next scan reads the YME that was rewritten during the last one.");
+        Require(ChartVersionOf(first.songs.front().patterns.front()) !=
+                    ChartVersionOf(second.songs.front().patterns.front()),
+                "The rewritten YME gives the pattern a new chart version.");
+        Require(effectHashes(load()) == effectHashes(second) && counted == 2, "An unchanged YME is not counted again.");
+
+        // A second pattern on the same YME, added while the index already holds the YME without its body.
+        WriteTextFile(set / "b.ymp", "Version: 1\nEffect file: shared.yme\nPattern Name: B\nMode: Taiko\n"
+                                     "Base BPM: 120\n[Pattern]\n0/1,1,0\n1/2,1,0\n");
+        const auto shared = load();
+        Require(shared.PatternCount() == 2 && counted == 3 && shared.songs.front().patterns.back().noteCount == 2,
+                "Only the added pattern is counted.");
+        Require(effectHashes(shared) ==
+                    std::map<std::string, std::string>{{"A", hashOf(rewritten)}, {"B", hashOf(rewritten)}},
+                "Patterns that share a YME have the same YME hash.");
+
+        // The YME breaks, then is repaired: its pattern leaves and comes back with its count.
+        std::filesystem::remove(set / "b.ymp");
+        writeEffect(invalid);
+        const auto broken = load();
+        Require(broken.PatternCount() == 0 && !broken.Succeeded() && counted == 3,
+                "A pattern whose YME cannot be used is not listed, and nothing is counted with it.");
+        writeEffect(original);
+        const auto repaired = load();
+        Require(repaired.Succeeded() && repaired.PatternCount() == 1 && counted == 4,
+                "A repaired YME brings its pattern back, counted again.");
+        Require(repaired.songs.front().patterns.front().noteCount == 1 &&
+                    effectHashes(repaired).at("A") == hashOf(original),
+                "A repaired YME brings its pattern back with its count and hash.");
+    }
+
+    // The scan's time grows with the song count: without an index every file is read, with one only the folders are.
+    void TestSongCatalogScale()
+    {
+        constexpr int Songs = 200;
+        TemporaryDirectory fixture("YOUMUCatalogScale");
+        const auto whole = fixture.Path() / "Whole", half = fixture.Path() / "Half";
+        for (int song = 0; song < Songs; ++song)
+        {
+            const auto folder = whole / std::to_string(song);
+            WriteTextFile(folder / "Music/song.ymm", "Version: 1\nMusic Name 1: Title " + std::to_string(song) + "\n");
+            for (const std::string chart : {"a", "b"})
+            {
+                WriteTextFile(folder / "Chart" / chart / "chart.yme", "Version: 1\n");
+                WriteTextFile(folder / "Chart" / chart / "chart.ymp",
+                              "Version: 1\nEffect file: chart.yme\nPattern Name: " + chart +
+                                  "\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n1/4,2,0\n");
+            }
+            if (song == Songs / 2 - 1)
+                std::filesystem::copy(whole, half, std::filesystem::copy_options::recursive);
+        }
+        const auto cache = fixture.Path() / "index.bin";
+        const auto time = [&cache](const std::filesystem::path &root, const bool indexed, const int songs) {
+            auto best = std::chrono::steady_clock::duration::max();
+            for (int round = 0; round < 4; ++round)
+            {
+                if (!indexed)
+                    std::filesystem::remove(cache);
+                const auto start = std::chrono::steady_clock::now();
+                const auto result = SongCatalog::MetadataIndex(cache, CountPlayableNotes).Load(root);
+                best = std::min(best, std::chrono::steady_clock::now() - start);
+                Require(result.Succeeded() && result.PatternCount() == static_cast<std::size_t>(songs) * 2,
+                        "Every song of the folder is listed.");
+            }
+            return std::chrono::duration<double, std::milli>(best).count();
+        };
+        const double coldHalf = time(half, false, Songs / 2), warmHalf = time(half, true, Songs / 2);
+        const double cold = time(whole, false, Songs), warm = time(whole, true, Songs);
+        std::cout << "Song catalog: " << Songs / 2 << " songs " << coldHalf << " ms (indexed " << warmHalf << "), " << Songs
+                  << " songs " << cold << " ms (indexed " << warm << ").\n";
+        Require(cold < coldHalf * 4.0 && warm < warmHalf * 4.0, "Twice the songs take about twice the time, not more.");
     }
 } // namespace tests

@@ -43,8 +43,8 @@
 키빔(`LaneKeyBeam`):
 
 - 등록된 게임 키의 Pressed 입력을 판정한 뒤 Scene이 `OnKeyPressed(result)`를 넘긴다. 플레이어·[리플레이](Replay.md#재생)·[오토플레이](AutoPlay.md)의 누름만 빔을 켠다(자동 MISS·키 해제는 없음).
-- 색: 빈 입력·범위 밖 입력·정확도 없는 Roll tick은 흰색, 판정 결과는 `AccuracyRange::DefaultAccInfo`의 등급 색을 점수로 보간,
-  POOR(`IsPoor`)는 적색(`WrongInputColor`).
+- 색: 빈 입력·범위 밖 입력·정확도 없는 Roll tick은 흰색, 판정 결과는 앞 등급의 색에서 자기 등급의 색까지 점수로 보간
+  (범위 안의 점수가 모두 같은 PERFECT는 자기 색, BAD도 자기 색), POOR(`IsPoor`)는 적색(`WrongInputColor`).
 - 200 ms 선형 알파 페이드. 재입력은 색·알파를 초기화한다. 표시용 `deltaSeconds`로 진행하며 판정 타이머와 무관하다.
 - 불투명도 옵션(Display, 0~100%, 기본 100%, 모든 모드 공통)을 시작 알파와 페이드 전체에 곱한다. 시작 요청에 복사된 값을
   `GameplayPresenter::ConfigureKeyBeamOpacity`가 넘기며 모드 클래스는 다루지 않는다.
@@ -362,6 +362,7 @@ osu!의 SKIP이다. 결정은 [PAUSE-01.6](../../Design/Decisions.md#pause-01-�
 
 - 롤·큰 롤·틱롤·큰 틱롤·풍선·뎅뎅·버즈는 끝날 때 처리 비율에 맞는 판정 글자를 같은 200 ms 수명으로 보인다.
 - 처리 비율은 노트 정확도(`NoteAccuracy::ScoreRate`)다. 100% MAX, 99% 이상 PERFECT, 90% 이상 GREAT, 그 밖은 GOOD.
+  타이밍 점수의 경계([Rules](Rules.md#판정과-점수))와 별개인 값이다(`CompletionBands`).
 - MISS: 타격·틱을 하나도 처리하지 못함, 또는 헤드는 쳤지만 몸통 틱을 하나도 처리하지 못한 Buzz(`NoteAccuracy::CompletionGrade`).
 - OK 글자 그림은 없다(결과의 OK 수는 [Results](Results.md)). 다른 노트의 실제 입력 판정이 동시에 있으면 입력이 우선이다.
 

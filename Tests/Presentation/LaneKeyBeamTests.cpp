@@ -53,14 +53,20 @@ int main()
             result.events.push_back(event);
             return result;
         };
-        beam.OnKeyPressed(makeResult(9.5, true));
-        Check(Near(tint().red, 0.175F) && Near(tint().blue, 1), "Perfect cyan");
+        beam.OnKeyPressed(makeResult(4.5, true));
+        Check(Near(tint().red, 1) && Near(tint().green, 1), "Max white");
+        // PERFECT scores as much as MAX all through its window, so its beam is PERFECT's own colour from the start.
+        for (const double perfect : {4.6, 7.0, 9.5})
+        {
+            beam.OnKeyPressed(makeResult(perfect, true));
+            Check(Near(tint().red, 0.175F) && Near(tint().blue, 1), "Perfect cyan");
+        }
         beam.OnKeyPressed(makeResult(23.5, true));
         Check(Near(tint().green, 1) && Near(tint().red, 0.15625F), "Great green");
         beam.OnKeyPressed(makeResult(54.5, true));
         Check(Near(tint().green, 0.75F) && Near(tint().blue, 0.125F), "Good yellow");
-        beam.OnKeyPressed(makeResult(7, true));
-        Check(Near(tint().red, (1 + 0.175F) / 2), "Interpolated accuracy color");
+        beam.OnKeyPressed(makeResult(16.5, true));
+        Check(Near(tint().red, (0.175F + 0.15625F) / 2), "Interpolated accuracy color");
         beam.OnKeyPressed(makeResult(70, false));
         Check(Near(tint().red, 0.25F) && Near(tint().blue, 1), "Early Bad purple");
         beam.OnKeyPressed(makeResult(0, false));
