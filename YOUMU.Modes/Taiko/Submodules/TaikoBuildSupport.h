@@ -6,6 +6,7 @@
 #include "Automation/InterpolationExpression.h"
 #include "Timing/MusicalTimeline.h"
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <map>
@@ -146,6 +147,11 @@ inline void ConfigureHitSounds(PlaySession &session, const PatternDocument &patt
 {
     return TaikoVisual(type, buzzAction.value_or(TaikoAction::Don));
 }
+// A big or purple note with one hit left looks like the small note of that hit (UI-02.31).
+inline constexpr std::array TaikoLastHitVisuals{
+    LastHitVisual{static_cast<NoteAction>(TaikoAction::Don), NoteVisualKind::Don},
+    LastHitVisual{static_cast<NoteAction>(TaikoAction::Kat), NoteVisualKind::Kat},
+};
 [[nodiscard]] inline NoteVisualKind TapVisualId(TaikoNoteType type) noexcept
 {
     return TaikoVisual(type);

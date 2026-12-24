@@ -12,6 +12,7 @@ class TintedNoteLook final : public INoteLook
     }
     [[nodiscard]] const NoteSprite &Head(const NoteArt &art) const noexcept override;
     void CreateParts(NoteVisualLayers &layers, const NoteLookContext &context) const override;
+    void ShowHead(NoteVisualLayers &layers, const NoteArt &art, PhantomCore::Color ambientColor) const override;
 
   private:
     TintedHeadArt NoteArt::*head_; // A member of NoteArt, not a pointer to an object.

@@ -27,6 +27,9 @@ class INoteLook
     // Creates the parts in drawing order: under layers.root, sized to the head, and HUD-level ones on
     // context.hudRoot.
     virtual void CreateParts(NoteVisualLayers &layers, const NoteLookContext &context) const = 0;
+    // Shows this look's head in the nodes a look with the same parts created, without making any. Only the notes
+    // whose look changes during play (NotePresentationInfo::VisualNow) need it; the others keep the head they have.
+    virtual void ShowHead(NoteVisualLayers &, const NoteArt &, PhantomCore::Color) const {}
     // A balloon or DengDeng's focus behaviour; none for a note that passes the judgement point.
     [[nodiscard]] virtual const IFocusNoteLook *Focus() const noexcept { return nullptr; }
 
