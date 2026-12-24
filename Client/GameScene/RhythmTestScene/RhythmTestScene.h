@@ -156,7 +156,6 @@ class RhythmTestScene final : public PhantomCore::GameScene
     void SavePauseChoice() noexcept;
     // Follows volume changes saved while playing (Alt+wheel); the attempt started with the launch request's.
     void FollowSavedVolumes();
-    void ReleasePreparedImages() noexcept;
     // The window's client size now (EngineServices::window); empty before Initialize.
     [[nodiscard]] PhantomCore::WindowResolution Window() const noexcept;
     PhantomCore::Borrowed<PlayResultSlot> results_; // The game client's (see the constructor).

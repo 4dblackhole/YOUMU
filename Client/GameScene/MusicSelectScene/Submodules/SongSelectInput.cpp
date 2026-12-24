@@ -254,7 +254,10 @@ void MusicSelectView::OpenPlayOptions()
         PlayOptionsSubject subject{selection_.Mode(), ModeOptionDefinitions(selection_.Mode()), std::nullopt,
                                    CanAutoPlay(selection_.Mode())};
         if (pattern != nullptr)
+        {
             subject.baseBpm = pattern->pattern.baseBpm;
+            subject.canExportAuto = CanAutoPlay(pattern->pattern.mode);
+        }
         playOptionsPanel_->Open(selection_.CurrentPlayOptions(), std::move(subject));
     }
     inputRouter_.Reset(*canvas_);
