@@ -52,6 +52,8 @@ class GameplayNoteView final
   private:
     // Creates the note's nodes in the look of its NoteVisualKind (NoteLooks).
     void CreateNoteVisual(const INote &note);
+    // Shows the note's head in the look of kind, in the nodes it has.
+    void ShowNoteLook(NoteVisualLayers &layers, NoteVisualKind kind);
     void ResolveNoteArt(const PhantomCore::ScreenVisual2DManager &visuals);
     PhantomCore::ImageHandle NoteImage(std::wstring_view file);
     void UpdateTravelLayout();

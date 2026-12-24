@@ -64,6 +64,12 @@ class INoteRule
     {
         return std::nullopt;
     }
+    // The action of the one hit a note of several hits still needs, once it took the others; nothing while more hits
+    // remain, after the note settled, and for a rule that does not end on a fixed list of hits.
+    [[nodiscard]] virtual std::optional<NoteAction> LastHitAction() const noexcept
+    {
+        return std::nullopt;
+    }
     // Prefix of accepted or missed ticks. Rendering must not infer this
     // from elapsed time because tick input may be accepted early.
     [[nodiscard]] virtual std::size_t ProcessedTickCount() const noexcept

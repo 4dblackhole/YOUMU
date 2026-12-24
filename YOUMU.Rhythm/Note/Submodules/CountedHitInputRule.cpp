@@ -99,3 +99,9 @@ RhythmTime CountedHitInputRule::ExpireTime(const NoteRuleContext &context) const
 {
     return context.noteTime + context.judgementProfile.HalfWindow(JudgementGrade::Bad);
 }
+
+std::optional<NoteAction> CountedHitInputRule::LastHitAction() const noexcept
+{
+    const bool oneLeft = requiredHitCount_ - acceptedHitCount_ == 1;
+    return state_ == NoteState::AwaitingAdditionalInput && oneLeft ? std::optional{requiredAction_} : std::nullopt;
+}
