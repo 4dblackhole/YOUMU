@@ -236,6 +236,10 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   지난 탐색과 다를 때만 다시 탐색한다. 폴더 감시(`ReadDirectoryChangesW`)는 두지 않는다. 이유: 사용자의 흐름
   (탐색기로 가서 지우고 돌아옴)을 handle·스레드 없이 잡고, 다시 읽기는 기존 탐색을 그대로 쓴다.
 - **LOAD-01.11** (구현 선택) 로딩은 단계 사이에서 협력 취소한다(예외 없이, 취소된 결과는 버림). UI에서 join하지 않는다.
+- **LOAD-01.12** 곡 목록의 바뀐 파일은 탐색이 만든 스레드 여러 개가 곡을 하나씩 꺼내 읽는다. 이유: 미리 나누면 큰 채보가 몰린
+  스레드 하나를 나머지가 기다린다.
+- **LOAD-01.13** (구현 선택) 읽기 스레드는 많아야 4개이고 논리 프로세서의 절반을 넘지 않는다. 이유: 메인 스레드·플레이 로딩·오디오가
+  쓸 프로세서를 남긴다. 탐색 스레드 하나가 곡 순서대로 결과를 합쳐, 목록은 스레드 수와 상관없이 같다.
 
 상세: [ResourceLoading](../Features/ResourceLoading.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SongCatalogTests, MusicSelectViewTests, GameplayPauseTests.
