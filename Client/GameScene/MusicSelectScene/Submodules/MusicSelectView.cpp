@@ -301,6 +301,7 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     if (auto applied = playOptionsPanel_->TakeApplied())
     {
         selection_.SetPlayOptions(std::move(*applied));
+        records_.PlayOptionsChanged();
         RefreshPlayOptionsBadge();
     }
     if (auto options = playOptionsPanel_->TakeExport())

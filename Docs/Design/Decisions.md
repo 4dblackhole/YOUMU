@@ -681,6 +681,11 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
   - 버튼은 Replay 왼쪽, 진행은 그 자리에 보인다. 만드는 중에 나가려 하면 묻는다. 파일은 `Data/Videos`에 자동 이름으로 저장한다.
   - 음악·효과음은 설정한 비율로, Master는 100%로 넣는다.
   - 오토플레이는 결과 화면이 아니라 Play options의 Auto 카드에 있는 `Export Auto MP4`로 만든다. 영상의 차례와 형식, 나갈 때의 질문은 같다.
+- **DATA-01.18** (사용자 결정) 기록 필터의 `Current options` 스위치를 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 끄면 창의
+  다른 줄대로다. 비교하는 것은 점수와 관련된 옵션뿐이다.
+  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률과 시드도), 그 모드의 모드 옵션
+    모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
+  - 비교하지 않음: Overall Speed(단위와 값), Metronome, BGM·Hitsound 음정.
 
 상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md),
 [VideoExport](../Features/Gameplay/VideoExport.md).
