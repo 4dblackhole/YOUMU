@@ -9,6 +9,7 @@
 #include "Editing/ChartEditor.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "EditorEditStressTests.h"
+#include "EditorBackgroundDragTests.h"
 #include "EditorReloadTests.h"
 #include "EditorFoundationTests.h"
 #include "EditorListTests.h"
@@ -3624,6 +3625,7 @@ int main(int argc, char** argv)
         TestEditorSavedBand({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestEditorEditStress({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestEditorReload({meshes, textRendering, renderer, audio, windowSize}, texts);
+        TestEditorBackgroundDrag({meshes, textRendering, renderer, audio, windowSize}, texts);
         TestSavePublishesEffectPath();
         std::cout << "Editor audio view tests passed.\n";
         return 0;

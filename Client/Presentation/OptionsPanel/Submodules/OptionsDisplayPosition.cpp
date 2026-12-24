@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <cmath>
 #include <utility>
 
 using namespace PhantomCore;
@@ -31,6 +30,15 @@ namespace
     [[nodiscard]] std::int32_t Travel(const std::uint32_t monitor, const std::uint32_t size) noexcept
     {
         return std::max(Extent(monitor) - Extent(size), 0);
+    }
+    [[nodiscard]] PositionValue ValueOf(const WindowPosition position) noexcept
+    {
+        return {static_cast<double>(position.x), static_cast<double>(position.y)};
+    }
+    // A drag from whole pixels stays on whole pixels.
+    [[nodiscard]] WindowPosition PixelsOf(const PositionValue &value) noexcept
+    {
+        return {static_cast<std::int32_t>(value.x), static_cast<std::int32_t>(value.y)};
     }
 } // namespace
 
@@ -137,7 +145,7 @@ void OptionsDisplay::RefreshPositionControls()
     for (const auto &field : positionFields_)
         field->SetEnabled(view.adjustable);
     // A drag in progress shows its draft until the release moves the window.
-    ShowPosition(view, positionDrag_ ? positionDrag_->value : view.position);
+    ShowPosition(view, positionDrag_ ? PixelsOf(positionDrag_->Value()) : view.position);
 }
 
 bool OptionsDisplay::ProcessPositionDrag(const InputState &input, const std::optional<Point> canvasPointer,
@@ -154,32 +162,28 @@ bool OptionsDisplay::ProcessPositionDrag(const InputState &input, const std::opt
             return false;
         context_.CancelKeyboardEdit();
         context_.CollapseCombos();
-        positionDrag_ = PositionDrag{*canvasPointer, pressed.position, pressed.position};
+        positionDrag_.emplace(*canvasPointer, ValueOf(pressed.position));
     }
     // The window is only read while a drag is in progress, not on every idle frame.
     const auto view = CurrentPosition();
     if (canvasPointer)
     {
         // Canvas +Y points up, monitor y points down.
-        const float right = (canvasPointer->x - positionDrag_->start.x) / positionScale_;
-        const float down = (positionDrag_->start.y - canvasPointer->y) / positionScale_;
-        positionDrag_->value = {
-            std::clamp(positionDrag_->from.x + static_cast<std::int32_t>(std::lround(right)), 0,
-                       Travel(view.monitor.width, view.size.width)),
-            std::clamp(positionDrag_->from.y + static_cast<std::int32_t>(std::lround(down)), 0,
-                       Travel(view.monitor.height, view.size.height))};
-        ShowPosition(view, positionDrag_->value);
+        const WindowPosition farthest{Travel(view.monitor.width, view.size.width),
+                                      Travel(view.monitor.height, view.size.height)};
+        positionDrag_->Follow(*canvasPointer, {positionScale_, -positionScale_}, {{0, 0}, ValueOf(farthest)});
+        ShowPosition(view, PixelsOf(positionDrag_->Value()));
     }
     if (input.IsMouseButtonDown(MouseButton::Left) && !input.WasMouseButtonReleased(MouseButton::Left))
         return true;
     // Released: the window moves once per drag. Moving it during the drag would move the panel under the
     // pointer with it.
-    const WindowPosition from = positionDrag_->from, value = positionDrag_->value;
+    const PositionDrag ended = *positionDrag_;
     positionDrag_.reset();
-    if (value == from)
+    if (ended.Value() == ended.From())
         RefreshPositionControls();
     else
-        ApplyPosition(value);
+        ApplyPosition(PixelsOf(ended.Value()));
     return true;
 }
 

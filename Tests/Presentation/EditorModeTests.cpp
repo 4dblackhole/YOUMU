@@ -3344,10 +3344,27 @@ namespace
                   "The BG box is its column's width at 16:9.");
             Check(Near(offset.x, 30 * box.height / 720) && Near(offset.y, -20 * box.height / 720),
                   "The chart's offset moves the BG at the box's scale.");
+            const auto under = std::ranges::find_if(metadata.boxes, [&box](const auto &drawn) {
+                return Near(drawn.first.x, box.x) && Near(drawn.first.y, box.y) && Near(drawn.first.height, box.height);
+            });
+            Check(under != metadata.boxes.end() && under->second.red + under->second.green + under->second.blue == 0,
+                  "What a moved BG leaves uncovered is black, as on the play screen.");
             Check(std::ranges::none_of(metadata.images, [](const auto &image) { return image == "Chart BG.png"; }),
                   "The BG is not stretched over its box.");
             Check(std::ranges::none_of(metadata.labels, [](const auto &label) { return label == L"NO IMAGE"; }),
                   "A song with a BG shows it.");
+        }
+        // The widest screen: the box gives way to the path and the X, Y, Center rows under it.
+        {
+            RecordingCanvas widest;
+            widest.areas.background = "Chart BG.png";
+            widest.areas.body = {0, editor_layout::BodyTop, editor_layout::MaximumWidth, editor_layout::BodyHeight};
+            state.Mode().DrawMetadata(widest, state, texts);
+            Check(widest.covered.size() == 1, "The widest Metadata tab draws the BG.");
+            const Rect box = widest.covered.front().box;
+            constexpr float RowsUnderBox = 8 + 62 + 20 + 32;
+            Check(Near(box.width / box.height, 16.0F / 9) && box.y + box.height + RowsUnderBox < editor_layout::BodyBottom,
+                  "The rows under the BG box stay in the body at every width.");
         }
         RecordingCanvas empty;
         empty.areas.body = {0, editor_layout::BodyTop, 1280, editor_layout::BodyHeight};

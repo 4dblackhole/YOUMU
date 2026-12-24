@@ -277,7 +277,10 @@ void EditorView::UpdatePointer(const UpdateContext &context)
     rangeSelection_ = input.IsKeyDown(VK_LSHIFT) || input.IsKeyDown(VK_RSHIFT);
     const auto point = DesignPoint(input);
     if (!point)
+    {
+        CurrentTab().UpdatePointerAway(input);
         return;
+    }
     lastPointer_ = point;
     // A new press on a control of the shell (a footer button, the timeline, a tab) is that control's. A drag that began
     // below keeps going over the shell, so its release ends it.
