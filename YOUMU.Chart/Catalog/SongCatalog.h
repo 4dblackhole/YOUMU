@@ -104,6 +104,8 @@ public:
     [[nodiscard]] std::optional<SongCatalogPattern> LoadPatternEntry(
         const std::filesystem::directory_entry &file, const DiscoveredFiles &discovered, const ChartParser &parser,
         SongCatalogLoadResult &result);
+    [[nodiscard]] std::optional<std::size_t> CountNotesWithEffects(const PatternDocument &document,
+        const std::filesystem::path &effectPath, const DiscoveredFiles &discovered, const ChartParser &parser);
     [[nodiscard]] bool AttachPatternEffect(SongCatalogPattern &pattern, const PatternDocument &document,
         const DiscoveredFiles &discovered, const ChartParser &parser, SongCatalogLoadResult &result);
     PatternNoteCounter countNotes_;
@@ -123,7 +125,7 @@ public:
         std::optional<std::pair<double, double>> bpmRange;
         std::optional<double> chartLengthSeconds;
         std::optional<double> chartEndSeconds;
-        // Pattern and effect files: TryChartFileHash of the bytes that were parsed; empty when they could not be
+        // Pattern and effect files: ChartBytesHash of the bytes that were parsed; empty when they could not be
         // hashed, and for YMM files. The disk index keeps an empty one as empty text.
         std::optional<std::string> contentHash;
     };

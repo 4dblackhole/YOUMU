@@ -3,6 +3,7 @@
 
 #include "Catalog/SongLayout.h"
 #include "Parsing/ChartParser.h"
+#include "Parsing/Submodules/ParserSupport.h"
 #include "Timing/MusicalTimeline.h"
 #include "Utf8/Utf8.h"
 
@@ -127,8 +128,52 @@ namespace
         std::size_t patternCount{};
     };
 
-    template <class Cache, class Parser>
-    auto ParseChangedFile(Cache &cache, const std::filesystem::directory_entry &file, Parser parse,
+    // What one read of a chart file gives: its document and the hash of the same bytes (TryChartFileHash's value).
+    // A file that cannot be read has no hash.
+    template <class Document> struct ReadDocument
+    {
+        ParseResult<Document> parsed;
+        std::optional<std::string> contentHash;
+    };
+
+    // Opening a small chart file costs more than parsing it, so the file is opened once for both.
+    template <class Document, class ParseText>
+    ReadDocument<Document> ReadHashed(const std::filesystem::path &path, ParseText parseText)
+    {
+        ReadDocument<Document> read;
+        read.parsed = ParseFile<Document>(path, [&](const std::string &text, const std::filesystem::path &source)
+        {
+            read.contentHash = ChartBytesHash(text);
+            return parseText(text, source);
+        });
+        return read;
+    }
+
+    ReadDocument<PatternDocument> ReadPattern(const ChartParser &parser, const std::filesystem::path &path)
+    {
+        return ReadHashed<PatternDocument>(path, [&parser](const auto &text, const auto &source)
+                                           { return parser.ParsePattern(text, source); });
+    }
+
+    ReadDocument<EffectDocument> ReadEffects(const ChartParser &parser, const std::filesystem::path &path)
+    {
+        return ReadHashed<EffectDocument>(path, [&parser](const auto &text, const auto &source)
+                                          { return parser.ParseEffect(text, source); });
+    }
+
+    // The effect file as the scan listed it, so its times are not asked again; one outside the chart set folders is asked
+    // now. An entry Windows cannot read has no times and is read again each time (ParseChangedFile).
+    std::filesystem::directory_entry EffectFileEntry(
+        const std::map<std::filesystem::path, std::filesystem::directory_entry> &discovered,
+        const std::filesystem::path &path)
+    {
+        const auto found = discovered.find(path);
+        std::error_code error;
+        return found == discovered.end() ? std::filesystem::directory_entry{path, error} : found->second;
+    }
+
+    template <class Cache, class Reader>
+    auto ParseChangedFile(Cache &cache, const std::filesystem::directory_entry &file, Reader readFile,
                          bool &dirty, bool metadataOnly = false,
                          const std::function<std::optional<std::size_t>(const PatternDocument&)> &countNotes = {})
     {
@@ -136,15 +181,12 @@ namespace
         using Parsed = typename Cache::mapped_type::Parsed;
         const auto read = [&](auto modified, auto size)
         {
-            auto parsed = parse(path);
+            auto [parsed, contentHash] = readFile(path);
             std::optional<std::size_t> noteCount;
             std::optional<std::pair<double, double>> bpmRange;
             std::optional<double> chartLength, chartEnd;
-            std::optional<std::string> contentHash;
             if constexpr (requires { parsed.document.notes; })
             {
-                // An unreadable file has already failed parsing; it simply has no identity.
-                contentHash = TryChartFileHash(path);
                 if (parsed.Succeeded() && countNotes)
                     noteCount = countNotes(parsed.document);
                 // A parsed pattern has dropped the lines its timeline cannot time, so this succeeds; without a timeline
@@ -170,8 +212,6 @@ namespace
             }
             if constexpr (requires { parsed.document.commands; })
             {
-                // The effect file is half of the chart version (ChartVersionOf).
-                contentHash = TryChartFileHash(path);
                 if (metadataOnly) parsed.document = {};
             }
             return typename Cache::mapped_type{modified, size,
@@ -196,6 +236,7 @@ namespace
 
     template <class Patterns, class Effects>
     void InvalidateChangedPatternEffect(Patterns& patterns, const Effects& effects,
+        const std::map<std::filesystem::path, std::filesystem::directory_entry>& discovered,
         const std::filesystem::path& path)
     {
         const auto previous = patterns.find(path);
@@ -204,9 +245,9 @@ namespace
         if (document.effectFile.empty()) return;
         const auto dependency = (path.parent_path() / document.effectFile).lexically_normal();
         const auto cached = effects.find(dependency);
+        if (cached == effects.end()) { patterns.erase(previous); return; }
         std::error_code error;
-        const std::filesystem::directory_entry file(dependency, error);
-        if (error || cached == effects.end()) { patterns.erase(previous); return; }
+        const auto file = EffectFileEntry(discovered, dependency);
         const auto modified = file.last_write_time(error);
         if (error || modified != cached->second.modified) { patterns.erase(previous); return; }
         const auto size = file.file_size(error);
@@ -250,6 +291,13 @@ namespace
         return std::filesystem::is_directory(path, error);
     }
 
+    // A listed entry already says what it is, so the disk is not asked again.
+    [[nodiscard]] bool IsDirectory(const std::filesystem::directory_entry& entry)
+    {
+        std::error_code error;
+        return entry.is_directory(error);
+    }
+
     // Music holds the song's single YMM; a second YMM would make the song ambiguous.
     void DiscoverMusic(SongFolderFiles& song, CatalogFiles& files, SongCatalogLoadResult& result)
     {
@@ -278,7 +326,7 @@ namespace
     {
         for (const auto& set : ListDirectory(song.folder / SongLayout::ChartFolder, result))
         {
-            if (!IsDirectory(set.path()))
+            if (!IsDirectory(set))
             {
                 if (CatalogFileExtension(set, result) == L".ymp")
                     result.diagnostics.push_back({DiagnosticSeverity::Warning, {set.path(), 1, 1},
@@ -308,7 +356,7 @@ namespace
         {
             if (ChartLoadStopped(stop))
                 break;
-            if (!IsDirectory(entry.path()))
+            if (!IsDirectory(entry))
                 continue;
             SongFolderFiles song{entry.path()};
             const bool hasChart = IsDirectory(song.folder / SongLayout::ChartFolder);
@@ -499,7 +547,9 @@ std::optional<SongCatalogEntry> SongCatalog::LoadMusicEntry(
     const auto &path = file.path();
     std::shared_ptr<const ParseResult<MusicDocument>> parsed;
     parsed = ParseChangedFile(musicCache_, file,
-                              [&parser](const auto &source) { return parser.ParseMusicFile(source); }, cacheDirty_, false).parsed;
+                              [&parser](const auto &source)
+                              { return ReadDocument<MusicDocument>{parser.ParseMusicFile(source), std::nullopt}; },
+                              cacheDirty_, false).parsed;
     const bool valid = parsed->Succeeded();
     AppendDiagnostics(result.diagnostics, parsed->diagnostics);
     if (!valid)
@@ -532,22 +582,16 @@ std::optional<SongCatalogPattern> SongCatalog::LoadPatternEntry(
     std::optional<std::pair<double, double>> bpmRange;
     std::optional<double> chartLength, chartEnd;
     std::optional<std::string> chartHash;
-    InvalidateChangedPatternEffect(patternCache_, effectCache_, path);
+    InvalidateChangedPatternEffect(patternCache_, effectCache_, discovered, path);
     const auto countNotes = [&](const PatternDocument& document) -> std::optional<std::size_t>
     {
         if (!countNotes_) return std::nullopt;
-        EffectDocument effects;
-        if (!document.effectFile.empty())
-        {
-            auto parsedEffects = parser.ParseEffectFile(
-                (path.parent_path() / document.effectFile).lexically_normal());
-            if (!parsedEffects.Succeeded()) return std::nullopt;
-            effects = std::move(parsedEffects.document);
-        }
-        return countNotes_(document, effects, {});
+        if (document.effectFile.empty()) return countNotes_(document, {}, {});
+        return CountNotesWithEffects(document, (path.parent_path() / document.effectFile).lexically_normal(),
+                                     discovered, parser);
     };
     const auto cached = ParseChangedFile(patternCache_, file,
-        [&parser](const auto &source) { return parser.ParsePatternFile(source); },
+        [&parser](const auto &source) { return ReadPattern(parser, source); },
         cacheDirty_, metadataOnly_, countNotes);
     parsed = cached.parsed;
     noteCount = cached.noteCount;
@@ -575,6 +619,26 @@ std::optional<SongCatalogPattern> SongCatalog::LoadPatternEntry(
     pattern.chartEndSeconds = chartEnd;
     pattern.chartHash = std::move(chartHash);
     return pattern;
+}
+
+// The pattern's note count with the YME it names, which the count needs whole; none when the YME cannot be used. The
+// YME read here goes to the cache, so AttachPatternEffect does not open the file again.
+std::optional<std::size_t> SongCatalog::CountNotesWithEffects(const PatternDocument& document,
+    const std::filesystem::path& effectPath, const DiscoveredFiles& discovered, const ChartParser& parser)
+{
+    std::optional<std::size_t> count;
+    const auto file = EffectFileEntry(discovered, effectPath);
+    // The effect cache may hold this file already, but a list index keeps no effect bodies: it is read again here.
+    effectCache_.erase(effectPath);
+    static_cast<void>(ParseChangedFile(effectCache_, file,
+        [&](const auto &source)
+        {
+            auto read = ReadEffects(parser, source);
+            if (read.parsed.Succeeded())
+                count = countNotes_(document, read.parsed.document, {});
+            return read;
+        }, cacheDirty_, metadataOnly_));
+    return count;
 }
 
 // Checks and parses the YME the pattern names, then sets its effectPath. False, with the reason reported, when
@@ -623,12 +687,8 @@ bool SongCatalog::AttachPatternEffect(SongCatalogPattern& pattern, const Pattern
                 : "The matching effect path is not a regular file.");
         return false;
     }
-    // An entry Windows cannot read now is read again by ParseChangedFile, which parses the file without its times.
-    std::error_code effectEntryError;
-    const auto effectFile = discoveredEffect == discovered.end()
-        ? std::filesystem::directory_entry{effectPath, effectEntryError} : discoveredEffect->second;
-    const auto cachedEffects = ParseChangedFile(effectCache_, effectFile,
-        [&parser](const auto &source) { return parser.ParseEffectFile(source); }, cacheDirty_, metadataOnly_);
+    const auto cachedEffects = ParseChangedFile(effectCache_, EffectFileEntry(discovered, effectPath),
+        [&parser](const auto &source) { return ReadEffects(parser, source); }, cacheDirty_, metadataOnly_);
     const auto &effects = cachedEffects.parsed;
     const bool effectsValid = effects->Succeeded();
     AppendDiagnostics(
