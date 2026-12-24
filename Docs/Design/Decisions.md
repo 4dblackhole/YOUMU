@@ -240,6 +240,10 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   스레드 하나를 나머지가 기다린다.
 - **LOAD-01.13** (구현 선택) 읽기 스레드는 많아야 4개이고 논리 프로세서의 절반을 넘지 않는다. 이유: 메인 스레드·플레이 로딩·오디오가
   쓸 프로세서를 남긴다. 탐색 스레드 하나가 곡 순서대로 결과를 합쳐, 목록은 스레드 수와 상관없이 같다.
+- **LOAD-01.14** 그림 파일은 엔진의 worker 스레드가 읽고, 다 읽히기 전의 그림은 그리지 않는다. 화면은 쓸 그림을 미리 골라
+  준비하지 않는다. 쓰이고 있거나 엔진이 보관한 그림은 첫 프레임부터 보인다. 다 읽힐 때까지 기다리는 곳은 플레이 로딩
+  (`LOAD-01.4`)과 곡 BG 교체(`LOAD-01.5`, `UI-01.5`)뿐이다. 이유: 화면마다 미리 읽을 그림을 고르고 그 소유를 따로 관리하면
+  복잡해지고, 새 화면마다 같은 처리를 다시 해야 한다.
 
 상세: [ResourceLoading](../Features/ResourceLoading.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SongCatalogTests, MusicSelectViewTests, GameplayPauseTests.

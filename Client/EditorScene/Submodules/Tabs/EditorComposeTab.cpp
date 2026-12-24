@@ -64,7 +64,7 @@ EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, Tex
 void EditorComposeTab::Initialize(Visual2DNode &editorNode)
 {
     // Over the view's surface, under the forms. Preview first: the other parts never lie under it.
-    preview_.Initialize(*visuals_, view_.Rendering(), *texts_, view_.Canvas(), editorNode, EditorView::PartsZ);
+    preview_.Initialize(*visuals_, *texts_, view_.Canvas(), editorNode, EditorView::PartsZ);
     const auto surface = [&](EditorSurface &target, std::string name) -> Visual2DNode & {
         Visual2DNode &node = editorNode.CreateChild(std::move(name));
         node.SetZIndex(EditorView::PartsZ);

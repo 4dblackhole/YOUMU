@@ -18,12 +18,10 @@ class SongBackgroundPreview final
 
     // skin: the game client's selection, which outlives every Scene and the views they own.
     SongBackgroundPreview(PhantomCore::ScreenVisual2DManager &visuals, const SkinSetSelection &skin)
-        : visuals_(visuals), skin_(skin)
+        : visuals_(visuals), skin_(skin), read_(visuals)
     {
         recent_.reserve(RecentBackgrounds + 1);
     }
-    // The renderer decodes chart backgrounds on its worker. It is the engine's, which outlives every Scene view.
-    void Initialize(PhantomCore::Visual2DRenderSystem &rendering) noexcept { read_.Initialize(rendering); }
     void CreateBackground(PhantomCore::Visual2DNode &board);
     // The jacket frame is a skinned sprite; the square-cropped chart BG sits inside it.
     void BindPreview(PhantomCore::Visual2DNode &frame, PhantomCore::Visual2DNode &image);
@@ -31,8 +29,8 @@ class SongBackgroundPreview final
     // its mip levels, the jacket: it is read for the screen, and Update reads it again only when a larger screen
     // needs a larger size step (a picture set after this, in the same frame, is read for it at once).
     void SetScreen(PhantomCore::ImageFit screen) noexcept { read_.SetScreen(screen); }
-    // Starts showing a chart background; Update fades it in once it is decoded (at once without a renderer), as
-    // ChartBackgroundCrossfade describes. The shown one stays until then. No path, or a picture that cannot be
+    // Starts showing a chart background; Update fades it in once the renderer has read it (at once when it is held
+    // or kept), as ChartBackgroundCrossfade describes. The shown one stays until then. No path, or a picture that cannot be
     // read, fades to the skin background. Every picture is centred: song select does not apply the chart's authored
     // offset (the loading, play and result screens do).
     void SetImage(const std::optional<std::filesystem::path> &path, PhantomCore::Size viewport);
@@ -50,7 +48,8 @@ class SongBackgroundPreview final
         PhantomCore::ImageLease image;
     };
     void LayoutImage();
-    void Show();
+    // image: the read's picture, handed over by read_.
+    void Show(PhantomCore::ImageLease image);
     // A read that did not give a picture: the selected chart has no chart BG to fade to.
     void Fail();
     // Sets the full-screen sprites from the fade and lays them out.
@@ -60,8 +59,8 @@ class SongBackgroundPreview final
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     // The game client's; it outlives the preview (see the constructor).
     PhantomCore::Borrowed<const SkinSetSelection> skin_;
-    // The picture shown or being decoded with the screen it is read for, and the board it is laid out in (the
-    // latest one, also for a picture still decoding).
+    // The picture shown or being read with the screen it is read for, and the board it is laid out in (the
+    // latest one, also for a picture still being read).
     ScreenImageRead read_;
     // The jacket's picture: borrowed from recent_.back(), which leases it while the jacket draws it.
     PhantomCore::ImageHandle previewHandle_;
