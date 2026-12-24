@@ -1706,12 +1706,12 @@ namespace
         renderer.holdReads = true;
         PlayBackground cold(visuals, path);
         cold.Initialize(small);
-        Check(!cold.Update() && !cold.Settled() && cold.Image().value == 0 && cold.Progress().ready == 0,
-              "A BG being read is not shown and not counted.");
+        Check(!cold.Update() && !cold.Settled(), "A BG being read is not settled.");
+        Check(cold.Image().value == 0 && cold.Progress().ready == 0, "A BG being read is not shown and not counted.");
         renderer.FinishReads();
         renderer.holdReads = false;
-        Check(cold.Update() && cold.Settled() && cold.Image().value != 0 && cold.Progress().ready == 1,
-              "A BG shows and counts once it is read.");
+        Check(cold.Update() && cold.Settled(), "A BG settles once it is read.");
+        Check(cold.Image().value != 0 && cold.Progress().ready == 1, "A BG shows and counts once it is read.");
         Check(!cold.Update(), "A shown BG does not change again.");
         cold.Reset();
         Check(renderer.LiveHandles() == 0, "The cold BG's handle leaves with it.");
