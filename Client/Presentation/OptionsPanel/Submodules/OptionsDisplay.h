@@ -2,6 +2,7 @@
 #include "OptionsCategory.h"
 #include "OptionsNumberBox.h"
 #include "OptionsPercentSlider.h"
+#include "Presentation/PositionDrag.h"
 
 #include <array>
 
@@ -64,11 +65,6 @@ class OptionsDisplay final : public OptionsCategory
         PhantomCore::WindowResolution monitor, size;
         PhantomCore::WindowPosition position;
         bool adjustable{};
-    };
-    struct PositionDrag
-    {
-        PhantomCore::Point start;
-        PhantomCore::WindowPosition from, value;
     };
     void CreatePositionControls();
     void RefreshPositionControls();

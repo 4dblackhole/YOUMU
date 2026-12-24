@@ -4,6 +4,7 @@
 #include "TaikoPlayableNotes.h"
 #include "TaikoRealtimeView.h"
 #include "TaikoScoreView.h"
+#include "Presentation/PositionDrag.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <utility>
 #include <array>
@@ -83,6 +84,10 @@ class TaikoEditorMode final : public IEditorMode
     void DrawPatternNote(IEditorModeDrawing &, PhantomCore::Point center, float radius, int key) override;
     void DrawMetadata(IEditorModeDrawing &, const IEditorContext &, const TextCatalog &) override;
     void ShowMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &) override;
+    bool BeginMetadataDrag(const IEditorContext &, const EditorModeAreas &, PhantomCore::Point) override;
+    bool MoveMetadataDrag(const EditorModeAreas &, PhantomCore::Point) override;
+    std::optional<EditorMessage> EndMetadataDrag(IEditorContext &) override;
+    void CancelMetadataDrag() noexcept override { backgroundDrag_.reset(); }
     std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const override;
     std::wstring_view SoundEffectHelp(const TextCatalog &) const override;
     AudioFileList AudioFiles(const IEditorDocument &, const GameplayLaunchRequest &,
@@ -154,6 +159,10 @@ class TaikoEditorMode final : public IEditorMode
         MetadataIds ids;
     };
     std::optional<MetadataForm> metadata_;
+    // The BG being dragged in its Metadata preview: its offset moves on screen until the release makes it an edit.
+    std::optional<PositionDrag> backgroundDrag_;
+    // The BG offset Metadata shows: the drag's while one goes on, else the pattern's.
+    [[nodiscard]] PositionValue ShownBackgroundOffset(const PatternDocument &) const noexcept;
     // Declares the whole Metadata form (TaikoEditorMetadata.cpp).
     [[nodiscard]] MetadataForm DeclareMetadata(IEditorModeForm &, IEditorContext &, const TextCatalog &,
                                                const MetadataShape &shape);

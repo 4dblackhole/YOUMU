@@ -261,6 +261,29 @@ class IEditorMode : public IEditorAudioSource
         static_cast<void>(state);
         static_cast<void>(catalog);
     }
+    // A picture on Metadata the user drags (the chart's BG): Begin takes a left press at point (frame coordinates, areas
+    // as DrawMetadata's), Move follows the pointer (true when what shows changed), End makes the drag one edit or
+    // returns why it is refused, and Cancel drops it. Until then only what DrawMetadata and ShowMetadata show moves.
+    [[nodiscard]] virtual bool BeginMetadataDrag(const IEditorContext &state, const EditorModeAreas &areas,
+                                                 PhantomCore::Point point)
+    {
+        static_cast<void>(state);
+        static_cast<void>(areas);
+        static_cast<void>(point);
+        return false;
+    }
+    [[nodiscard]] virtual bool MoveMetadataDrag(const EditorModeAreas &areas, PhantomCore::Point point)
+    {
+        static_cast<void>(areas);
+        static_cast<void>(point);
+        return false;
+    }
+    [[nodiscard]] virtual std::optional<EditorMessage> EndMetadataDrag(IEditorContext &state)
+    {
+        static_cast<void>(state);
+        return std::nullopt;
+    }
+    virtual void CancelMetadataDrag() noexcept {}
     virtual std::vector<EditorSoundChoice> SoundChoices(const TextCatalog &) const = 0;
     virtual std::wstring_view SoundEffectHelp(const TextCatalog &) const = 0;
 };

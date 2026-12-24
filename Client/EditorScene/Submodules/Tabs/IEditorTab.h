@@ -56,6 +56,8 @@ class IEditorTab
         static_cast<void>(point);
         return false;
     }
+    // The same while the pointer is outside the window: a drag that began in the tab still sees its release.
+    virtual void UpdatePointerAway(const PhantomCore::InputState &input) { static_cast<void>(input); }
     // The tab's engine controls (a form): an action of one of its nodes runs it (true) and says why a field's
     // commit refused; Update commits a field the focus left; Editing while one is typed in; Contains for a node of
     // the tab's controls, which take the pointer from the tab's drawn areas below.

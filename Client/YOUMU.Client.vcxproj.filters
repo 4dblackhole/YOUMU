@@ -535,6 +535,7 @@
     <ClInclude Include="Presentation\UiListDialog.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiListDialog.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\NoticeFade.h"><Filter>Presentation</Filter></ClInclude>
+    <ClInclude Include="Presentation\PositionDrag.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\UiNameDialog.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\UiNameDialog.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\PlayOptionsPanel.h"><Filter>Presentation</Filter></ClInclude>
