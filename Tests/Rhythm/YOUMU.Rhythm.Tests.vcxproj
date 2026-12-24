@@ -43,6 +43,7 @@
     <ClCompile Include="Submodules\JsonReaderTests.cpp" />
     <ClCompile Include="Submodules\SongDeletionTests.cpp" />
     <ClCompile Include="Submodules\SongCatalogTests.cpp" />
+    <ClCompile Include="Submodules\SongCatalogThreadTests.cpp" />
     <ClCompile Include="Submodules\ChartLoadingTests.cpp" />
     <ClCompile Include="Submodules\SoundPolicyTests.cpp" />
     <ClCompile Include="Submodules\TaikoModeTests.cpp" />

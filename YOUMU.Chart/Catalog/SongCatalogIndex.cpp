@@ -246,9 +246,9 @@ namespace
             if (entry.chartEndSeconds) out.Number(*entry.chartEndSeconds);
             // The index stores a missing hash as empty text.
             out.Text(entry.contentHash ? std::string_view{*entry.contentHash} : std::string_view{});
-            Write(out, entry.parsed->document);
-            out.Count(entry.parsed->diagnostics.size());
-            for (const auto &d : entry.parsed->diagnostics)
+            Write(out, entry.parsed.document);
+            out.Count(entry.parsed.diagnostics.size());
+            for (const auto &d : entry.parsed.diagnostics)
             {
                 out.Number(static_cast<std::uint8_t>(d.severity)); out.Path(d.location.file);
                 out.Number(static_cast<std::uint64_t>(d.location.line));
@@ -283,9 +283,9 @@ namespace
                 if (!IsChartHash(hashText)) return in.Fail();
                 contentHash = std::move(hashText);
             }
-            auto parsed = std::make_shared<typename Cache::mapped_type::Parsed>();
-            parsed->document.sourcePath = path;
-            Read(in, parsed->document);
+            decltype(Cache::mapped_type::parsed) parsed;
+            parsed.document.sourcePath = path;
+            Read(in, parsed.document);
             const auto diagnostics = in.Count();
             for (std::uint32_t j = 0; j < diagnostics; ++j)
             {
@@ -296,7 +296,7 @@ namespace
                 d.severity = static_cast<DiagnosticSeverity>(severity); d.location.file = in.Path();
                 d.location.line = static_cast<std::size_t>(in.Number<std::uint64_t>());
                 d.location.column = static_cast<std::size_t>(in.Number<std::uint64_t>()); d.message = in.Text();
-                parsed->diagnostics.push_back(std::move(d));
+                parsed.diagnostics.push_back(std::move(d));
             }
             // A record that failed partway is not kept, and a later one would only read empty values.
             if (in.failed)
@@ -309,12 +309,14 @@ namespace
 }
 
 SongCatalog SongCatalog::MetadataIndex(
-    std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes)
+    std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes,
+    const std::optional<std::size_t> readThreads)
 {
     if (!countNotes) // Every caller passes the game mode's counter.
         FailContract("A catalog index requires a logical note counter.");
     SongCatalog catalog(std::move(countNotes));
     catalog.metadataOnly_ = true;
+    catalog.readThreads_ = readThreads.value_or(CatalogReadThreads(std::thread::hardware_concurrency()));
     catalog.cacheFile_ = std::move(cacheFile);
     return catalog;
 }

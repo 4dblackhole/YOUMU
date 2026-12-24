@@ -22,12 +22,10 @@ namespace ui_node
         return Require<PhantomCore::TextVisualComponent>(node);
     }
 
-    // A sprite of one colour in every state.
+    // A sprite of one colour in every state. Its image stays: an icon is the skin's picture, tinted.
     inline void PaintSprite(PhantomCore::Visual2DNode &node, const PhantomCore::Color colour)
     {
-        PhantomCore::VisualStyle style{};
-        style.normal = style.hovered = style.pressed = style.disabled = colour;
-        Require<PhantomCore::SpriteVisualComponent>(node).SetStyle(style);
+        Require<PhantomCore::SpriteVisualComponent>(node).SetTint(colour);
     }
 
     // The canvas a handle made by CreateOwnedCanvas holds; it has none only when the engine could not create one.
