@@ -41,9 +41,8 @@ class EditorPreviewPane final
     EditorPreviewPane &operator=(const EditorPreviewPane &) = delete;
 
     // parent: a node of canvas, which outlives the pane's use of it (Shutdown before the Canvas goes); z: the pane's
-    // layer among parent's children. rendering reads the chart's BG; none (offscreen tests) shows none.
-    void Initialize(PhantomCore::ScreenVisual2DManager &visuals,
-                    PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> rendering, const TextCatalog &texts,
+    // layer among parent's children.
+    void Initialize(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
                     PhantomCore::Visual2DCanvas &canvas, PhantomCore::Visual2DNode &parent, std::int32_t z);
     void Shutdown() noexcept;
     // column and picture in parent's coordinates; pixelScale: device pixels of one of parent's units.
@@ -69,7 +68,6 @@ class EditorPreviewPane final
 
     PhantomCore::Borrowed<const SkinSetSelection> skin_; // The game client's (see the constructor).
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DRenderSystem> rendering_;
     // On the Canvas: the column's dark fill, the picture that clips and the scaled screen in it, and the BG with the
     // black backdrop it leaves uncovered.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> column_, picture_, screen_, backdrop_, background_;

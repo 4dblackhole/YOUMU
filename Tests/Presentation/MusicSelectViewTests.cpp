@@ -3298,21 +3298,15 @@ namespace
         // Like the D3D12 renderer, a live picture of the path read at the file's size or a larger step serves the
         // request instead of a new read (ImageStepCovers; a stepped read of these files is always reduced): the
         // request gets its own handle on that picture, which stays while any handle uses it.
-        // Polls answered Pending before preparation reports Ready (a decode on the engine's worker).
-        int pendingPolls{};
-        // Files whose read fails, like a corrupt picture.
-        std::set<std::filesystem::path> unreadable;
-        ImagePreparationStatus PrepareImages(std::span<const ImageRequest>) override
-        {
-            if (pendingPolls <= 0)
-                return ImagePreparation::Ready;
-            --pendingPolls;
-            return ImagePreparation::Pending;
-        }
+        // While set, a new read stays under way (on the engine's worker) until FinishReads; its handle is there at
+        // once and draws nothing yet.
+        bool holdReads{};
+        // Files that open and whose read then fails, like a corrupt picture; and files that do not open.
+        std::set<std::filesystem::path> unreadable, unopenable;
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, const ImageFit fit) override
         {
-            if (unreadable.contains(path))
-                return std::string{"The test picture cannot be read."};
+            if (unopenable.contains(path))
+                return std::string{"The test picture cannot be opened."};
             const std::uint32_t step = ImageFitStep(fit);
             auto &ids = loads[path];
             auto &idSteps = steps[path];
@@ -3323,8 +3317,27 @@ namespace
             const ImageHandle read = Use(id_ + 1);
             ids.push_back(read.value);
             idSteps.push_back(step);
+            if (holdReads)
+                reading_.insert(read.value);
+            if (unreadable.contains(path))
+                failed_.insert(read.value);
             return read;
         }
+        ImagePreparationStatus ImageStatus(const ImageHandle image) const override
+        {
+            const auto found = pictureOf_.find(image.value);
+            if (found == pictureOf_.end())
+                return std::string{"Unknown image."};
+            if (reading_.contains(found->second))
+                return ImagePreparation::Pending;
+            if (failed_.contains(found->second))
+                return std::string{"The test picture cannot be read."};
+            return ImagePreparation::Ready;
+        }
+        // The worker finishes every read under way.
+        void FinishReads() noexcept { reading_.clear(); }
+        // Reads still under way.
+        [[nodiscard]] std::size_t Reading() const noexcept { return reading_.size(); }
         std::optional<Size> GetImageSize(ImageHandle image) const noexcept override
         {
             return pictureOf_.contains(image.value) ? std::optional{Size{16, 9}} : std::nullopt;
@@ -3337,7 +3350,12 @@ namespace
             released.push_back(image.value);
             const auto users = users_.find(found->second);
             if (--users->second == 0)
+            {
+                // The last handle of a picture ends its read too.
+                reading_.erase(found->second);
+                failed_.erase(found->second);
                 users_.erase(users);
+            }
             pictureOf_.erase(found);
         }
         // Whether the picture a read made (its first handle) is still used by any handle.
@@ -3360,6 +3378,8 @@ namespace
         std::uint64_t id_{};
         std::map<std::uint64_t, std::uint64_t> pictureOf_;
         std::map<std::uint64_t, int> users_;
+        // Pictures whose read is under way, and pictures whose read failed.
+        std::set<std::uint64_t> reading_, failed_;
     };
 
     // Song select keeps the last RecentBackgrounds chart backgrounds and releases older ones, so a long browse
@@ -3477,7 +3497,7 @@ namespace
     // Coming back to song select shows its background again when another screen released it meanwhile (the
     // title player moving past the song, or the other song select dropping it from its recent backgrounds).
     // MusicSelectScene::BeginScene calls RebuildVisibleSongs on every entry, which sets the selected artwork.
-    // A picture read again for a larger screen is laid out for the board's size when its decode finishes, not the
+    // A picture read again for a larger screen is laid out for the board's size when its read finishes, not the
     // size the board had when the read began (MusicSelectView lays the board out after SetScreen).
     void TestBackgroundLatestViewport()
     {
@@ -3489,7 +3509,6 @@ namespace
         // After the skin: the background's skin parts on it borrow the skin.
         Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
-        preview.Initialize(renderer);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
         auto &image = CreateSprite(frame, {}, {}, "Image");
@@ -3497,14 +3516,16 @@ namespace
         preview.SetScreen({1280, 720});
         preview.SetImage(L"bg-latest.jpg", {1280, 720});
         auto &page = Need(Find(canvas.Root(), "SongBackground"), "The page background exists.");
-        Check(page.IsVisible(), "The first picture is shown once prepared.");
+        Check(page.IsVisible(), "The first picture is shown once read.");
         // MusicSelectView's order: SetScreen and LayoutBackground back to back, then the frames' Updates.
-        renderer.pendingPolls = 1;
+        renderer.holdReads = true;
         preview.SetScreen({3440, 1440});
         const Size wider{2400, 1000};
         preview.LayoutBackground(wider);
         preview.Update(0);
-        Check(renderer.pendingPolls == 0, "The read for the larger screen is still being decoded.");
+        Check(renderer.Reading() == 1, "The read for the larger screen is still under way.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
         preview.Update(0);
         const Rect bounds = page.Bounds();
         Check(renderer.steps[L"bg-latest.jpg"] == std::vector<std::uint32_t>{2048, 4096},
@@ -3627,7 +3648,7 @@ namespace
         }
     }
 
-    // Song select changes its chart BG as osu! does: the shown one stays while the next is decoded, then the next fades
+    // Song select changes its chart BG as osu! does: the shown one stays while the next is read, then the next fades
     // in over it. Where a picture leaves the board uncovered, the one under it (or the black backdrop) follows in an
     // order that never shows the board through two half-faded parts. Browsing fast keeps one waiting picture, and
     // every picture a layer draws stays leased.
@@ -3641,7 +3662,6 @@ namespace
         // After the skin: the background's skin parts on it borrow the skin.
         Visual2DCanvas canvas{{1280, 720}};
         SongBackgroundPreview preview(visuals, skin);
-        preview.Initialize(renderer);
         preview.CreateBackground(canvas.Root());
         auto &frame = CreateSprite(canvas.Root(), {}, {}, "Frame");
         auto &jacket = CreateSprite(frame, {}, {}, "Image");
@@ -3689,7 +3709,7 @@ namespace
 
         // No BG -> A (no offset; it covers the board).
         preview.SetImage(L"bg-a.jpg", viewport);
-        Check(image(top) == handle(L"bg-a.jpg") && shown(top) == 0, "A decoded BG starts faded out on the top layer...");
+        Check(image(top) == handle(L"bg-a.jpg") && shown(top) == 0, "A BG just read starts faded out on the top layer...");
         Check(shown(backdrop) == 0 && !under.IsVisible(), "...over the skin background alone.");
         Check(quarters(top, backdrop) == std::pair{fadingIn, true},
               "A BG fades in over the skin background in equal steps over FadeSeconds; the backdrop waits.");
@@ -3697,20 +3717,22 @@ namespace
         Check(shown(backdrop) == 1 && HasTint(backdrop, ChartBackgroundEdge),
               "Under a BG that covers the board the backdrop comes in at once (nothing shows through).");
 
-        // A -> B (no offset), decoded over several frames.
-        renderer.pendingPolls = 3;
+        // A -> B (no offset), read over several frames: its handle is there at once and is not shown yet.
+        renderer.holdReads = true;
         preview.SetImage(L"bg-b.jpg", viewport);
-        int waited = 0;
-        for (; handle(L"bg-b.jpg") == 0 && waited < 10; ++waited)
+        Check(handle(L"bg-b.jpg") != 0 && renderer.Reading() == 1, "The next BG's read starts with the selection.");
+        for (int waited = 0; waited < 3; ++waited)
         {
             Check(image(top) == handle(L"bg-a.jpg") && shown(top) == 1 && !under.IsVisible(),
-                  "The shown BG stays, whole, while the next one is decoded.");
+                  "The shown BG stays, whole, while the next one is read.");
             Check(!jacket.IsVisible(), "The jacket empties as soon as the selection changes, as before.");
             preview.Update(Quarter);
         }
-        Check(waited >= 2, "The next BG is decoded over several frames.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
+        preview.Update(Quarter);
         Check(image(top) == handle(L"bg-b.jpg") && image(under) == handle(L"bg-a.jpg") && shown(under) == 1,
-              "A decoded BG goes on top of the shown one, which stays whole under it.");
+              "A BG just read goes on top of the shown one, which stays whole under it.");
         Check(shown(top) == .25F && shown(backdrop) == 1, "The frame a BG is ready in is its first fade step.");
         for (const float expected : {.5F, .75F, 1.0F})
         {
@@ -3737,17 +3759,32 @@ namespace
         Check(shown(backdrop) == 1 && ChartBackgroundCovers(backdrop, top),
               "Then the backdrop it covers comes in at once.");
 
-        // D -> an unreadable BG: D stays while the read runs, then fades to the skin background.
+        // D -> an unreadable BG: D stays while the read runs, then fades to the skin background. The failed read
+        // leaves no handle.
         renderer.unreadable.insert(L"bg-e.jpg");
-        renderer.pendingPolls = 2;
+        renderer.holdReads = true;
         preview.SetImage(L"bg-e.jpg", viewport);
+        preview.Update(Quarter);
         preview.Update(Quarter);
         Check(image(top) == handle(L"bg-d.jpg") && shown(top) == 1 && shown(backdrop) == 1,
               "The shown BG stays while a BG that will fail is read.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
         for (int step = 0; step < 16; ++step)
             preview.Update(Quarter);
         Check(!top.IsVisible() && !backdrop.IsVisible() && !jacket.IsVisible(),
               "A BG that cannot be read fades the shown one to the skin background.");
+        Check(!renderer.Live(handle(L"bg-e.jpg")), "A read that failed leaves no handle.");
+
+        // No BG -> D -> a BG whose file does not open: the shown one starts fading at once.
+        preview.SetImage(L"bg-d.jpg", viewport);
+        settle();
+        renderer.unopenable.insert(L"bg-f.jpg");
+        preview.SetImage(L"bg-f.jpg", viewport);
+        Check(image(top) == handle(L"bg-d.jpg") && handle(L"bg-f.jpg") == 0, "A file that does not open makes no handle.");
+        settle();
+        Check(!top.IsVisible() && !backdrop.IsVisible() && !jacket.IsVisible(),
+              "A BG that does not open fades the shown one to the skin background.");
 
         // A BG that has not begun to fade in, then a chart without one: its layer lets go of it on the next frame, even
         // a frame that advances no fade.
@@ -3784,7 +3821,7 @@ namespace
         Check(!under.IsVisible(), "On the wider board the covered BG under leaves at once.");
         preview.LayoutBackground(viewport);
 
-        // A larger window while a decoded BG waits: the waiting one is read again at the larger step, its smaller read
+        // A larger window while a BG just read waits: the waiting one is read again at the larger step, its smaller read
         // is released, and the larger one is what fades in.
         preview.SetImage(L"bg-h.jpg", viewport);
         preview.Update(Quarter);
@@ -3810,14 +3847,19 @@ namespace
         preview.Update(Quarter);
         Check(image(top) == handle(L"bg-l.jpg") && shown(top) == .25F && image(under) == smallK,
               "L fades in over K.");
-        renderer.pendingPolls = 2;
+        renderer.holdReads = true;
         preview.SetScreen({2560, 1440});
         preview.SetImage(L"bg-k.jpg", viewport);
         preview.SetImage(L"bg-k.jpg", viewport);
         Check(image(under) == smallK && same(under.Bounds().x + under.Bounds().width / 2, 640),
               "Selecting the BG under again leaves it centred where it is.");
-        for (int poll = 0; poll < 5 && handle(L"bg-k.jpg") == smallK; ++poll)
-            preview.Update(0);
+        preview.Update(0);
+        preview.Update(0);
+        Check(image(under) == smallK && image(top) == handle(L"bg-l.jpg") && renderer.Reading() == 1,
+              "K's smaller read stays under L while the larger one is read.");
+        renderer.FinishReads();
+        renderer.holdReads = false;
+        preview.Update(0);
         const auto largeK = handle(L"bg-k.jpg");
         Check(largeK != smallK && image(top) == largeK && shown(top) == .75F,
               "Back to K: K, read for the larger window, goes on top at 1 - x...");
@@ -3840,7 +3882,7 @@ namespace
         Check(!top.IsVisible() && !under.IsVisible() && !backdrop.IsVisible(),
               "A failed read during a fade leaves the skin background.");
 
-        // Fast browsing while a fade runs: only the newest decoded BG waits, and the waiting one is already the
+        // Fast browsing while a fade runs: only the newest BG read waits, and the waiting one is already the
         // registered picture the loading screen leases for the same window.
         preview.SetImage(L"bg-a.jpg", viewport);
         settle();
@@ -3848,7 +3890,7 @@ namespace
         preview.Update(Quarter);
         preview.SetImage(L"bg-c.jpg", viewport);
         Check(image(top) == handle(L"bg-b.jpg") && image(under) == handle(L"bg-a.jpg") && image(jacket) == handle(L"bg-c.jpg"),
-              "A BG decoded during a fade waits; the jacket shows it at once.");
+              "A BG read during a fade waits; the jacket shows it at once.");
         {
             auto leased = visuals.TryLeaseImage(L"bg-c.jpg", ScreenImageFit(viewport));
             const auto *const lease = std::get_if<ImageLease>(&leased);
