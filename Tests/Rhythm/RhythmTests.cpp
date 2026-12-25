@@ -274,6 +274,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestChartSaveFailureRecovery", TestChartSaveFailureRecovery},
         {"TestChartSavePathCollisions", TestChartSavePathCollisions},
         {"TestChartSongEdits", TestChartSongEdits},
+        {"TestPatternWithoutTags", TestPatternWithoutTags},
+        {"TestDelayToLastMeasureLine", TestDelayToLastMeasureLine},
         {"TestChartParserBoundaries", TestChartParserBoundaries},
         {"TestChartPartialEdits", TestChartPartialEdits},
         {"TestEditorAudioAnalysis", TestEditorAudioAnalysis},

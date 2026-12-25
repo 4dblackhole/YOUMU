@@ -233,6 +233,8 @@ namespace tests
     void TestChartSaveFailureRecovery();
     void TestChartSavePathCollisions();
     void TestChartSongEdits();
+    void TestPatternWithoutTags();
+    void TestDelayToLastMeasureLine();
     void TestChartParserBoundaries();
     void TestChartPartialEdits();
     void TestEditorAudioAnalysis();

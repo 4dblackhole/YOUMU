@@ -41,7 +41,7 @@ HP: 9.00
 | `Romanized Pattern Name` | 패턴 이름의 로마자 표기. `Pattern Name` 바로 아래 줄. 비울 수 있다 | 빈 값 |
 | `Pattern Maker ...` | `Pattern Maker`로 시작하는 줄마다 제작자 하나. 첫 제작자가 대표다. 번호는 읽지 않고 줄 순서가 순서다. `Pattern Maker Count`는 읽지 않는다 | |
 | `Romanized Pattern Maker`, `Romanized Pattern Maker ...` | 그 제작자의 로마자 표기. 제작자 줄 바로 아래 줄. 비울 수 있다([제작자의 로마자 줄](#제작자의-로마자-줄)) | 빈 값 |
-| `Tags` | 쉼표로 구분한 태그 | |
+| `Tags` | 쉼표로 구분한 태그. 빈 `Tags:`는 빈 태그 하나로 읽히므로 태그가 없으면 저장할 때 줄을 쓰지 않는다 | 없음 |
 | `Pattern Offset` | 패턴 오프셋(ms, 유한 실수). 양수면 모든 노트가 늦어진다 | 0 |
 | `Preview Time` | 곡 선택 미리듣기가 시작·반복하는 위치. 음원 시작부터의 ms, 0 이상 정수. 채보 시간(`Pattern Offset`)과 무관 | 없음(처음부터) |
 | `Base BPM` | 최초 BPM. 0보다 커야 한다 | 120 |
