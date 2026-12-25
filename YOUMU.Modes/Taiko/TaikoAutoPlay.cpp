@@ -76,7 +76,7 @@ namespace
             {
                 const auto key = std::ranges::find_if(binding.keys, [](const PhysicalKey k) { return k != 0; });
                 if (key != binding.keys.end())
-                    columns_[binding.action].keys.push_back(*key);
+                    columns_[binding.action].push_back(*key);
             }
         }
         void Play(const Cue &cue)
@@ -92,22 +92,11 @@ namespace
         }
 
       private:
-        struct Columns
-        {
-            std::vector<PhysicalKey> keys;
-            std::size_t next{};
-        };
         struct KeyDown
         {
             PhysicalKey key{};
             // None while a held note needs it.
             std::optional<RhythmTime> until;
-        };
-        struct LastPress
-        {
-            NoteAction action{};
-            RhythmTime time{};
-            std::size_t column{};
         };
 
         void Do(const Hit &hit, const RhythmTime time) { Press(hit.action, time, time + KeyDownTime); }
@@ -118,23 +107,15 @@ namespace
         }
         void Do(const LetGo &, const RhythmTime time) { ReleaseHeld(time); }
         void Do(const ClockPass &, const RhythmTime time) { log_.Add(AttemptClock{time, held_}); }
-        // The action's next column, or the one after it when another action just took that side at the same time.
-        [[nodiscard]] std::size_t ColumnFor(const NoteAction action, const Columns &columns, const RhythmTime time) const
-        {
-            const bool together = last_ && last_->time == time && last_->action != action;
-            const bool sameSide = together && last_->column == columns.next;
-            return sameSide ? (columns.next + 1) % columns.keys.size() : columns.next;
-        }
+        // The hands take turns whatever the action, so two presses of one time are never the same hand's either.
         void Press(const NoteAction action, const RhythmTime time, const std::optional<RhythmTime> until)
         {
             const auto found = columns_.find(action);
             if (found == columns_.end())
                 return;
-            auto &columns = found->second;
-            const auto column = ColumnFor(action, columns, time);
-            const auto key = columns.keys[column];
-            columns.next = (column + 1) % columns.keys.size();
-            last_ = LastPress{action, time, column};
+            const auto &keys = found->second;
+            const auto key = keys[presses_ % keys.size()];
+            ++presses_;
             if (held_.Contains(key))
                 Release(key, time);
             log_.Add(AttemptInput{time, key, InputEdge::Pressed});
@@ -166,10 +147,12 @@ namespace
                 Release(held->key, time);
         }
 
-        std::map<NoteAction, Columns> columns_;
+        // By action, the key of each side of the layout, left first.
+        std::map<NoteAction, std::vector<PhysicalKey>> columns_;
+        // Presses of any action so far: which hand's turn it is.
+        std::size_t presses_{};
         std::vector<KeyDown> down_;
         PhysicalKeySet held_;
-        std::optional<LastPress> last_;
         AttemptLog log_;
     };
 } // namespace
