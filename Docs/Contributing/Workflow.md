@@ -44,7 +44,8 @@
 git -C YOUMU fetch origin
 git -C YOUMU worktree add ..\w\o2\YOUMU -b o2/restart-fade origin/main
 cd w\o2\YOUMU
-git -c protocol.file.allow=always submodule update --init
+# 엔진(Dependencies/PhantomCore)이 PhantomAudio를 서브모듈로 가지므로 --recursive로 받는다.
+git -c protocol.file.allow=always submodule update --init --recursive
 # 솔루션이 ../OsuTaikoConverter를 참조하므로 변환기도 형제 위치에 둔다(고치지 않으면 detached로 충분).
 git -C ..\..\..\OsuTaikoConverter worktree add --detach ..\w\o2\OsuTaikoConverter origin/main
 ```
