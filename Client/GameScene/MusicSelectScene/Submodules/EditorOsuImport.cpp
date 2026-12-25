@@ -538,7 +538,11 @@ std::optional<OsuImportScan> EditorOsuImport::PollScan()
 {
     if (!scan_.valid() || scan_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
         return {};
-    return scan_.get();
+    auto scan = scan_.get();
+    // Cancelled after its last file and before this poll: the list is not shown, since the session places nothing more.
+    if (session_->cancel.stop_requested())
+        return OsuScanCancelled{};
+    return scan;
 }
 void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
 {

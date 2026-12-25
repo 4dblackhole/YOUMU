@@ -35,7 +35,11 @@ bool SongLibrary::RefreshCatalog()
 {
     const auto root = options_->SongsRoot();
     if (!catalogLoader_.Refresh(root))
+    {
+        // The running scan may have read Songs before what this call is about (a deleted or imported song).
+        CheckSongsFolder();
         return false;
+    }
     selection_.SetCatalogLoading(true);
     if (root == catalogRoot_)
         return true;

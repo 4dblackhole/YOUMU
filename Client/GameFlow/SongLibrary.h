@@ -45,7 +45,8 @@ class SongLibrary final
     void LoadFavorites();
     // Scans the Songs folder again. The same folder keeps the current list and selection while
     // fresh entries replace them; a different folder starts from an empty list and forgets the song.
-    // Returns false when the same folder is already being scanned.
+    // Returns false when the same folder is already being scanned; that scan may have missed the newest change, so the
+    // folder is checked again after it (CheckSongsFolder).
     bool RefreshCatalog();
     // Songs changed outside the game (Explorer): asks for a look at the Songs folder. Screens ask on entry and when
     // the window comes back in front; the request waits (a scan or another listing running, an import busy) until

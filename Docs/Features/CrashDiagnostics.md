@@ -62,7 +62,7 @@
 
 ### 폴더 이름 가리기
 
-로그를 남에게 건넬 수 있으므로 게임 폴더는 `<game>`, Windows 사용자 프로필 폴더는 `%USERPROFILE%`로 바꿔 적는다.
+로그를 남에게 건넬 수 있으므로 게임 폴더는 `<game>`, Windows 사용자 프로필 폴더는 `%USERPROFILE%`로 바꿔 적는다(경로를 `/`로 적은 문구도 같다).
 대소문자까지 같은 경우만 바꾼다. 그 밖의 위치(다른 드라이브의 Songs 폴더 등)는 그대로 적힌다.
 크래시·멈춤 처리기의 줄도 할당 없이 같게 바꾼다(`game_log::WritePlain`). 1초 통계 줄(`WriteRaw`)에는 경로가 없다.
 `crash cause:` 줄의 소스 파일은 빌드한 소스 폴더를 뺀 저장소 기준 경로다(`BuildSourceRoot`, 예: `Client\App\YOUMUGame.cpp(447)`).
