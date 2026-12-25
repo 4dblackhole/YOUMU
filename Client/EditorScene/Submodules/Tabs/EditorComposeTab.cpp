@@ -477,9 +477,7 @@ void EditorComposeTab::ShowHeads()
 
 std::variant<MusicalPosition, EditError> EditorComposeTab::HeadPosition() const
 {
-    const auto &timeline = state_->Document().Timeline();
-    const auto whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(state_->TimeMilliseconds())));
-    return timeline.TryPositionAtWholeNotes(Rational{static_cast<std::int64_t>(std::floor(whole * 1024)), 1024});
+    return PositionNearTime(state_->Document().Timeline(), state_->TimeMilliseconds(), 1024);
 }
 
 void EditorComposeTab::DrawPanels()

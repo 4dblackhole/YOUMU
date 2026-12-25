@@ -46,6 +46,14 @@ class TaikoRealtimeView final : public TaikoComposeView
                       const PatternNote &tail, LongNoteSpan span);
     // The drawn grid positions of the last build by x; input snaps to what was drawn.
     std::vector<std::pair<float, MusicalPosition>> grid_;
-    // Storage reused by every Draw for its heads; the pointers borrow that Draw's visible notes only.
-    std::vector<std::pair<const CompiledPatternNote *, float>> heads_;
+    // A visible note, its x and whether it is the end of a long note drawn from its start (joined).
+    struct VisibleNote
+    {
+        // style-allow(raw-pointer-member): domain type: no anchor
+        const CompiledPatternNote *note{};
+        float x{};
+        bool joined{};
+    };
+    // Storage reused by every Draw for its notes; the pointers borrow that Draw's visible notes only.
+    std::vector<VisibleNote> heads_;
 };

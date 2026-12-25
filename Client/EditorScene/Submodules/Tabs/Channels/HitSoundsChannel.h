@@ -17,5 +17,8 @@ class HitSoundsChannel final : public EffectChannel
   private:
     [[nodiscard]] std::vector<EditorEffectSelection> Kinds() const override;
     [[nodiscard]] bool Holds(const EditorEffectSelection &selection) const override;
+    // The sound of the key there, by its index in the chart's table.
+    [[nodiscard]] std::string StartValue(const EditorEffectSelection &kind, const std::string &bus,
+                                         MusicalPosition position) const override;
     [[nodiscard]] bool Lists(std::size_t row) const override;
 };

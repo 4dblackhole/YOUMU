@@ -80,14 +80,19 @@ using MeasureSearch = std::variant<std::int64_t, std::string_view, EditError>;
     }
     return low;
 }
-// FindMeasureNearTime for times the editor already holds (the cursor, a drawn edge): the editor's own reasons are a
-// bug there; the chart's is given.
+// FindMeasureNearTime for times the editor already holds (the cursor, the music's end, a drawn edge), which it keeps on
+// the clock. A time past the last measure is in the last one: an edit that would put it there is refused
+// (EditorWorkspace), but a long music file, Undo and a chart written elsewhere can. The chart's reason is given.
 [[nodiscard]] inline std::variant<std::int64_t, EditError> MeasureNearTime(const MusicalTimeline &timeline,
                                                                            double milliseconds)
 {
     auto found = FindMeasureNearTime(timeline, milliseconds);
-    if (std::holds_alternative<std::string_view>(found))
-        FailEditorTimeContract("an editor time the workspace holds has no measure");
+    if (const auto *const none = std::get_if<std::string_view>(&found))
+    {
+        if (*none != EditorTimeBeyondMeasures)
+            FailEditorTimeContract("an editor time the workspace holds has no measure");
+        return MaximumMeasureCount - 1;
+    }
     if (auto *const refused = std::get_if<EditError>(&found))
         return std::move(*refused);
     return std::get<std::int64_t>(found);
@@ -140,6 +145,10 @@ inline void CheckGridDivision(const int divisionsPerWholeNote)
     // A time at the measure's end (rounding of the measure search) is the next measure's line.
     if (into >= length && measure + 1 < MaximumMeasureCount)
         return MusicalPosition{measure + 1, {}};
+    // Past the last measure there is no such line: its last step.
+    if (into >= length)
+        return MusicalPosition{measure, Rational{GridStepsInMeasure(timeline, measure, divisionsPerWholeNote) - 1,
+                                                 divisionsPerWholeNote}};
     // A time past the int32 grid range of one measure (a measure years long) snaps to the last step that fits.
     constexpr auto LastStep = static_cast<long double>(std::numeric_limits<std::int32_t>::max() - 1);
     const long double steps = std::min(std::floor(std::min(into, length) * divisionsPerWholeNote), LastStep);
@@ -154,6 +163,22 @@ inline void CheckGridDivision(const int divisionsPerWholeNote)
     if (later && !nextMeasure)
         return MusicalPosition{measure, Rational{before + 1, divisionsPerWholeNote}};
     return MusicalPosition{measure, earlier};
+}
+
+// Where a time the editor holds stands in the chart, rounded down to 1/steps of a whole note; from the start before it,
+// and in the last measure past it (MeasureNearTime).
+[[nodiscard]] inline std::variant<MusicalPosition, EditError> PositionNearTime(const MusicalTimeline &timeline,
+                                                                              const double milliseconds, const int steps)
+{
+    const long double whole = std::max(0.0L, timeline.WholeNotesAtTime(Microseconds(milliseconds)));
+    const auto found = FindMeasureNearTime(timeline, milliseconds);
+    const auto *const none = std::get_if<std::string_view>(&found);
+    if (none != nullptr && *none == EditorTimeBeyondMeasures)
+    {
+        constexpr std::int64_t Last = MaximumMeasureCount - 1;
+        return MusicalPosition{Last, Rational{GridStepsInMeasure(timeline, Last, steps) - 1, steps}};
+    }
+    return timeline.TryPositionAtWholeNotes(Rational{static_cast<std::int64_t>(std::floor(whole * steps)), steps});
 }
 
 // One grid step from a grid position: forward to the next step or measure line, back to the previous step or to the

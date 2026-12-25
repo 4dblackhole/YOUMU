@@ -82,7 +82,8 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] std::optional<EditError> UpdateNote(std::size_t sourceOrder, PatternNote head,
                                                       std::optional<MusicalPosition> end) override;
     void DeleteNote(std::size_t sourceOrder) override;
-    [[nodiscard]] std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) override;
+    [[nodiscard]] std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length,
+                                                            std::optional<std::size_t> replacedTiming = {}) override;
     [[nodiscard]] std::optional<EditError> Save() override;
     [[nodiscard]] std::optional<std::string> SavedChartVersion() const override;
     bool CanUndo() const noexcept override
