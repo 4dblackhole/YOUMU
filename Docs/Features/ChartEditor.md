@@ -360,7 +360,8 @@ Metadata 탭:
 - 입력칸에 포커스가 있으면 에디터 단축키(Space·Delete·도구 키·Z/X·←/→)는 동작하지 않는다.
 - 여러 줄인 히트사운드 표만 Windows 글 편집 창을 쓴다.
 - 확인과 실패는 공용 경고 대화상자([경고·오류](../Design/UI.md#경고오류))다. 저장 안 한 변경이 있을 때 Back·Esc는
-  `Discard`·`Cancel`·`Save`를 묻고, Save가 실패하면 에디터에 남는다. 저장 실패와 채보 형식이 아닌 클립보드의
+  `Discard`·`Cancel`·`Save`를 묻고, Save가 실패하면 에디터에 남는다. 게임 창을 닫으면(Alt+F4, X) 묻지 않고
+  저장 안 한 변경을 버린다([EDIT-01.29](../Design/Decisions.md#edit-01-에디터)). 저장 실패와 채보 형식이 아닌 클립보드의
   `Paste failed`도 같은 대화상자다.
 
 #### 목록 창
@@ -437,7 +438,9 @@ Edit 메뉴의 `Find / Replace`(Ctrl+F)가 가운데 창을 연다. 찾기 레�
 
 저장(File → Save, 아래 줄 Save, Ctrl+S는 같은 Workspace 명령):
 
-- YMP와 `Effect file`이 가리키는 YME를 쓴다. `Effect file`이 비어 있으면 같은 이름의 YME를 만들고 YMP에 참조를 적는다.
+- YMP와 `Effect file`이 가리키는 YME를 쓴다. `Effect file`이 비어 있으면 YMP와 같은 이름의 YME를 만들고 YMP에 참조를 적는다.
+  그 이름의 파일이 이미 있으면 건드리지 않고 `이름 (2).yme`, `이름 (3).yme`… 가운데 처음 비어 있는 이름을 쓴다. 다음 저장부터는
+  YMP에 적힌 그 파일에 쓴다([EDIT-01.28](../Design/Decisions.md#edit-01-에디터)).
 - 쓰기 전에 파싱 왕복 검증을 하고, YMP·YME·각 `.editor.tmp`·`.editor.bak` 여섯 경로가 모두 다른지 검사한다
   (대소문자·상대 경로 정규화·hardlink 별칭 포함, YMP와 YME가 같은 파일인 경우 포함). 통과 전에는 폴더 생성이나 파일 변경이 없다.
 - 실패하면 이번 저장이 만든 임시 파일을 지우고 원본 복구를 시도한다. 문서와 기록은 그대로여서 다시 저장할 수 있다.
