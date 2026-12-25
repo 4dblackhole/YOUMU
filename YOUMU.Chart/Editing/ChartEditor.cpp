@@ -1089,11 +1089,14 @@ ApplyNotePatch(excluded, {});
 CommitHistory(history);
 }
 
-std::optional<EditError> ChartEditor::SetMeasureLength(std::int64_t measure, Rational length)
+std::optional<EditError> ChartEditor::SetMeasureLength(std::int64_t measure, Rational length,
+                                                       const std::optional<std::size_t> replacedTiming)
 {
 if (measure < 0 || measure >= MaximumMeasureCount || length <= Rational{})
     return EditError{"Invalid measure length."};
 auto pattern = Pattern();
+if (replacedTiming && *replacedTiming < pattern.timing.size())
+    pattern.timing.erase(pattern.timing.begin() + static_cast<std::ptrdiff_t>(*replacedTiming));
 std::erase_if(pattern.timing, [measure](const TimingDirective &d) {
     return d.type == TimingDirectiveType::MeasureLength && d.position.measure == measure;
 });

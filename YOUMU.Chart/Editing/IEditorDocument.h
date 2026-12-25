@@ -119,7 +119,10 @@ class IEditorDocument
     [[nodiscard]] virtual std::optional<EditError> UpdateNote(std::size_t sourceOrder, PatternNote head,
                                                               std::optional<MusicalPosition> end) = 0;
     virtual void DeleteNote(std::size_t sourceOrder) = 0;
-    [[nodiscard]] virtual std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) = 0;
+    // The length from the measure on, carrying notes past a line it moves. replacedTiming: a row of Timing() the length
+    // takes the place of, in the same edit.
+    [[nodiscard]] virtual std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length,
+                                                                    std::optional<std::size_t> replacedTiming = {}) = 0;
     virtual bool CanUndo() const noexcept
     {
         return false;

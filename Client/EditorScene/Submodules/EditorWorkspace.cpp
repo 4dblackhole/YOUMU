@@ -263,8 +263,33 @@ bool EditorWorkspace::ReportRefusal(std::optional<EditorMessage> refused)
     SetStatus(std::move(*refused));
     return true;
 }
+std::optional<EditorMessage> EditorWorkspace::CheckReach(const double baseBpm, const double offsetMilliseconds,
+                                                         std::vector<TimingDirective> timing) const
+{
+    PatternDocument tempo;
+    tempo.baseBpm = baseBpm;
+    tempo.patternOffsetMilliseconds = offsetMilliseconds;
+    tempo.timing = std::move(timing);
+    const auto built =
+        MusicalTimeline::TryCreate(tempo, RhythmDuration{std::int64_t{request_.globalOffsetMs} * 1'000});
+    const auto *const next = std::get_if<MusicalTimeline>(&built);
+    if (next == nullptr) // The document refuses it with its own reason.
+        return std::nullopt;
+    const auto beyond = [](const MusicalTimeline &timeline, const double milliseconds) {
+        const auto found = FindMeasureNearTime(timeline, milliseconds);
+        const auto *const none = std::get_if<std::string_view>(&found);
+        return none != nullptr && *none == EditorTimeBeyondMeasures;
+    };
+    // A chart that is already so (a long music file) can still be edited, also back into reach.
+    for (const auto held : {std::optional{timeMs_}, MusicEndMilliseconds()})
+        if (held && beyond(*next, *held) && !beyond(Document().Timeline(), *held))
+            return EditorMessage::Keyed(EditorTimeBeyondMeasures);
+    return std::nullopt;
+}
 std::optional<EditorMessage> EditorWorkspace::Replace(PatternDocument pattern, EffectDocument effects)
 {
+    if (auto refused = CheckReach(pattern.baseBpm, pattern.patternOffsetMilliseconds, pattern.timing))
+        return refused;
     if (auto refused = editor_->Replace(std::move(pattern), std::move(effects)))
         return EditorMessage::From(*refused);
     DocumentChanged();
@@ -313,9 +338,16 @@ void EditorWorkspace::DeleteNote(std::size_t order)
     editor_->DeleteNote(order);
     DocumentChanged();
 }
-std::optional<EditorMessage> EditorWorkspace::SetMeasureLength(std::int64_t measure, Rational length)
+std::optional<EditorMessage> EditorWorkspace::SetMeasureLength(const std::int64_t measure, const Rational length,
+                                                               const std::optional<std::size_t> replacedRow)
 {
-    if (auto refused = editor_->SetMeasureLength(measure, length))
+    auto timing = Document().Timing();
+    if (replacedRow)
+        timing.erase(timing.begin() + static_cast<std::ptrdiff_t>(*replacedRow));
+    timing = Written(std::move(timing), {{measure, {}}, TimingDirectiveType::MeasureLength, 0, length});
+    if (auto refused = CheckReach(std::move(timing)))
+        return refused;
+    if (auto refused = editor_->SetMeasureLength(measure, length, replacedRow))
         return EditorMessage::From(*refused);
     DocumentChanged();
     return std::nullopt;
@@ -467,6 +499,8 @@ void EditorWorkspace::SelectTimingPosition(MusicalPosition p)
 }
 std::optional<EditorMessage> EditorWorkspace::ReplaceTiming(std::vector<TimingDirective> timing)
 {
+    if (auto refused = CheckReach(timing))
+        return refused;
     if (auto refused = editor_->ReplaceTiming(std::move(timing)))
         return EditorMessage::From(*refused);
     DocumentChanged();
@@ -492,7 +526,7 @@ std::optional<EditorMessage> EditorWorkspace::ApplyBpm()
 {
     return TimingKind(EditorTimingKind::Bpm).Add(*this);
 }
-std::optional<EditorMessage> EditorWorkspace::ApplyMeasureLength()
+std::optional<EditorMessage> EditorWorkspace::ApplyMeasureLength(const std::optional<std::size_t> replacedRow)
 {
     const auto at = ParsePosition(timingForm_.measure, "0/1");
     if (const auto *refused = std::get_if<EditorMessage>(&at))
@@ -500,7 +534,8 @@ std::optional<EditorMessage> EditorWorkspace::ApplyMeasureLength()
     const auto length = ParsePosition("1", timingForm_.measureLength);
     if (const auto *refused = std::get_if<EditorMessage>(&length))
         return *refused;
-    return SetMeasureLength(std::get<MusicalPosition>(at).measure, std::get<MusicalPosition>(length).fraction);
+    return SetMeasureLength(std::get<MusicalPosition>(at).measure, std::get<MusicalPosition>(length).fraction,
+                            replacedRow);
 }
 std::optional<EditorMessage> EditorWorkspace::AddTiming()
 {
@@ -592,13 +627,18 @@ std::pair<double, double> EditorWorkspace::TimelineRangeMilliseconds() const
     if (const auto notes = Document().NoteTimeRange())
         begin = std::min(begin, notes->first.count() / 1000.0);
     end = std::max(end, ChartEnd().count() / 1000.0);
+    return {begin, std::max(end, MusicEndMilliseconds().value_or(end))};
+}
+std::optional<double> EditorWorkspace::MusicEndMilliseconds() const
+{
+    std::optional<double> end;
     // Music that playback let go no longer sets the length (HasMusic), though its analysis read it.
     const auto music = analysis_.Data().sounds.find("Music");
     if (HasMusic() && music != analysis_.Data().sounds.end())
-        end = std::max(end, music->second.durationSeconds * 1000.0);
+        end = music->second.durationSeconds * 1000.0;
     if (const auto duration = playback_.MusicDuration())
-        end = std::max(end, duration->count() / 1000.0);
-    return {begin, end};
+        end = std::max(end.value_or(0), duration->count() / 1000.0);
+    return end;
 }
 void EditorWorkspace::SelectTool(int value)
 {

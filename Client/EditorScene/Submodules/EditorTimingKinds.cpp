@@ -6,6 +6,12 @@
 
 namespace
 {
+    // The shortest text that reads back as the same number, so Apply without a change writes the same value.
+    [[nodiscard]] std::string ExactNumber(const double value)
+    {
+        return std::format("{}", value);
+    }
+
     // A kind whose change is one directive at a beat: Add writes it, Apply writes it over the selected row.
     class PointKind : public EditorTimingKindRules
     {
@@ -41,7 +47,7 @@ namespace
         }
         void Load(EditorTimingForm &form, const TimingDirective &directive) const override
         {
-            form.bpm = std::format("{:g}", directive.value);
+            form.bpm = ExactNumber(directive.value);
         }
 
       private:
@@ -77,22 +83,10 @@ namespace
         {
             return workspace.ApplyMeasureLength();
         }
-        // A row of another kind, or of another measure, is removed first (its own edit); then the length applies.
+        // The row goes in the same edit, so a refused length leaves it.
         std::optional<EditorMessage> ReplaceRow(EditorWorkspace &workspace, std::size_t row) const override
         {
-            const auto &replaced = workspace.Document().Timing()[row];
-            bool sameMeasure = false;
-            if (replaced.type == TimingDirectiveType::MeasureLength)
-            {
-                const auto at = ParsePosition(workspace.TimingForm().measure, "0/1");
-                if (const auto *refused = std::get_if<EditorMessage>(&at))
-                    return *refused;
-                sameMeasure = replaced.position.measure == std::get<MusicalPosition>(at).measure;
-            }
-            if (!sameMeasure)
-                if (auto refused = workspace.RemoveTiming(row))
-                    return refused;
-            return workspace.ApplyMeasureLength();
+            return workspace.ApplyMeasureLength(row);
         }
     };
 
@@ -110,7 +104,7 @@ namespace
         }
         void Load(EditorTimingForm &form, const TimingDirective &directive) const override
         {
-            form.delay = std::format("{:g}", directive.value);
+            form.delay = ExactNumber(directive.value);
         }
 
       private:

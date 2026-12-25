@@ -25,7 +25,11 @@ class EffectChannel : public ComposeChannel
     [[nodiscard]] virtual bool Holds(const EditorEffectSelection &selection) const;
     // The kind + and the graph add: the draft's when it is one of this row's, else the row's first.
     [[nodiscard]] virtual EditorEffectSelection AddKind() const;
-    // Adds a change of AddKind at position with the value playing there (a zone the other state), then selects it.
+    // The value a change added at position starts from: what plays there now (a zone turns to its other state). bus: the
+    // kind's audio bus, empty without one.
+    [[nodiscard]] virtual std::string StartValue(const EditorEffectSelection &kind, const std::string &bus,
+                                                 MusicalPosition position) const;
+    // Adds a change of AddKind at position with its StartValue, then selects it.
     void AddAt(const EditorActionContext &context, MusicalPosition position);
     // Whether an effect list row (commands, then hit sound changes) belongs here.
     [[nodiscard]] virtual bool Lists(std::size_t row) const;

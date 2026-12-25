@@ -199,6 +199,80 @@ void TestEditorReload(const EngineServices &services, TextCatalog &texts)
               !(workspace.Status() == EditorMessage{}),
           "A YMP that does not read keeps the document and shows why in the status line.");
 
+    // Find's window open over a Reload: Replace changes the document read, not the places found in the old one. Both are
+    // freshly read, so their revision numbers are the same.
+    {
+        constexpr int Don = 1, Kat = 2, FindX = 286, FindY = 294, ReplaceY = 394, ReplaceAllX = 926, ReplaceAllY = 504;
+        // A Don at the start of each measure.
+        const auto bars = [](const int measures) {
+            PatternDocument pattern = Pattern(0);
+            for (int measure = 0; measure < measures; ++measure)
+                pattern.notes.push_back({{measure, {}}, Don});
+            return ChartEditor::WritePattern(pattern);
+        };
+        Write(ymp, bars(8));
+        Accept(workspace.Reload());
+        workspace.SelectTab(EditorTab::Compose);
+        screen->Frame();
+        screen->Chord(VK_LCONTROL, 'F');
+        screen->Frame();
+        workspace.SelectTool(Don);
+        screen->PressAt(FindX, FindY);
+        workspace.SelectTool(Kat);
+        screen->PressAt(FindX, ReplaceY);
+        screen->Frame();
+        Check(screen->DrawsText(L"1 / 8"), "Find counts the Dons of eight measures.");
+        const auto revision = workspace.Document().Revision();
+        Write(ymp, bars(2));
+        Accept(workspace.Reload());
+        Check(workspace.Document().Revision() == revision, "The chart read again starts at the same revision.");
+        screen->PressAt(ReplaceAllX, ReplaceAllY);
+        screen->Frame();
+        const auto &notes = workspace.Document().Notes();
+        Check(notes.size() == 2 && std::ranges::all_of(notes, [](const auto &note) { return note.note.keyType == Kat; }),
+              "Replace all after a Reload changes the notes the new document has, and adds none.");
+    }
+
+    screen->Key(VK_ESCAPE);
+    // + of a row starts from what plays at the cursor, whatever another row's change left in the form.
+    {
+        Write(ymp, ChartEditor::WritePattern(Pattern(8)));
+        Write(yme, "[HitSounds]\n5: five.wav\n7: seven.wav\n[Sounds]\n3, 0/4, #HitSound Don 7\n"
+                   "2, 0/4, #LowPassCutoff Music, Value=800\n");
+        Accept(workspace.Reload());
+        Check(workspace.Document().Effects().hitSoundChanges.size() == 1 &&
+                  workspace.Document().Effects().commands.size() == 1,
+              "The fixture's sound and Audio FX changes are read.");
+        workspace.SelectTab(EditorTab::Compose);
+        const auto press = [&](const EditorPanel row) {
+            workspace.OpenPanel(row);
+            screen->Frame();
+            // +, beside the list's Delete.
+            const Rect list = screen->View().Places().list;
+            screen->PressAt(static_cast<int>(list.x + list.width) - 72, static_cast<int>(list.y) + 10);
+        };
+        Accept(workspace.Seek(8'000));
+        workspace.EditEffectForm([&](auto &draft) {
+            Check(!draft.Load(workspace.Document().Effects(), 0), "The Audio FX change loads as a press on it does.");
+        });
+        Check(workspace.EffectForm().audioBus == "Music", "The form holds the Music bus.");
+        press(EditorPanel::Volume);
+        const auto &effects = workspace.Document().Effects();
+        const auto volume = std::ranges::find(effects.commands, EffectCommandType::BusVolume, &EffectCommand::Type);
+        Check(volume != effects.commands.end() && EffectTarget(*volume) == "HitSound" && volume->beginValue == 1,
+              "Volume's + adds a hit sound volume of what plays there.");
+        const auto soundAt = [&](const std::int64_t measure) {
+            const auto &changes = workspace.Document().Effects().hitSoundChanges;
+            const auto found = std::ranges::find(changes, MusicalPosition{measure, {}}, &HitSoundChange::position);
+            return found == changes.end() ? std::string{} : found->soundIndex;
+        };
+        press(EditorPanel::HitSounds);
+        Check(soundAt(4) == "7", "Hit sounds' + adds the sound that plays there.");
+        Accept(workspace.Seek(0));
+        press(EditorPanel::HitSounds);
+        Check(soundAt(0) == "5", "Before the first change it is the first sound of the chart's table.");
+    }
+
     std::cout << "Editor reload: files looked for on entry and Ctrl+L only (" << workspace.ChartFileLooks()
               << " looks); BG in, rewritten and out; YMP/YME read again, asked first with unsaved edits, kept on a "
                  "bad file passed."

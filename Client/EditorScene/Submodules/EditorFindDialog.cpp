@@ -70,13 +70,13 @@ void EditorView::CloseFind()
 
 void EditorView::RefreshFindMatches()
 {
-    if (!find_.dirty && find_.revision == state_->Document().Revision())
+    if (!find_.dirty && find_.document == state_->DocumentKey())
         return;
     // A refused search finds nothing and says why.
     find_.matches.clear();
     state_->ReportRefusal(Assign(find_.matches, FindNotePattern(state_->Document(), find_.find, find_.scope)));
     find_.current = find_.matches.empty() ? 0 : std::min(find_.current, find_.matches.size() - 1);
-    find_.revision = state_->Document().Revision();
+    find_.document = state_->DocumentKey();
     find_.dirty = false;
 }
 
