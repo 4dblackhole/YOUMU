@@ -236,7 +236,9 @@ std::optional<ContinuingMusic> GameplayAudioRouter::ReleaseMusic(std::filesystem
     const auto music = clips_.find("Music.Track");
     const auto bus = buses_.find("Music");
     const bool parts = music != clips_.end() && bus != buses_.end();
-    if (!parts || audioSystem_ == nullptr || FindMusicVoice() == nullptr)
+    // Moved past the music's end, the voice stands paused where it was left: there is no music to go on.
+    const bool playing = !musicPastEnd_ && FindMusicVoice() != nullptr;
+    if (!parts || audioSystem_ == nullptr || !playing)
         return std::nullopt;
     // The effects go with the bus, each with the value it had; a bypassed one is already the original sound.
     std::map<AudioEffectType, ReleasedMusicBus::Effect> effects;
