@@ -333,6 +333,15 @@ namespace tests
                 SongLayout::FolderName("", " Oni ") == "Unknown - Oni" &&
                 SongLayout::FolderName("A/B", "C:D?.") == "A_B - C_D_",
                 "Folder names join the first two labels and replace characters a filename cannot hold.");
+        // Windows opens a device in place of a file of these names, in any case, also with anything after a dot.
+        for (const auto &[text, name] : {std::pair{"NUL", "NUL_"}, {"nul", "nul_"}, {"Con. Brio", "Con_. Brio"},
+                                         {"aux .x", "aux_ .x"}, {"COM1", "COM1_"}, {"lpt9.a.b", "lpt9_.a.b"},
+                                         {"COM0", "COM0"}, {"COM10", "COM10"}, {"Contra", "Contra"}, {"A. CON", "A. CON"},
+                                         {"CON Brio", "CON Brio"}, {"", "Unknown"}})
+            Require(SongLayout::FileNamePart(text) == name, "A filename must not be a Windows device's.");
+        Require(SongLayout::FolderName("Con", "Oni") == "Con - Oni" &&
+                    SongLayout::FolderName("Con. Brio", "Oni") == "Con_. Brio - Oni",
+                "Only a folder name that starts a device's is changed.");
         Require(SongLayout::FolderName("\xEC\x95\x84", "\xEA\xB3\xA1") == std::filesystem::path(L"\uC544 - \uACE1"),
                 "Folder names join the first two labels and replace characters a filename cannot hold.");
 

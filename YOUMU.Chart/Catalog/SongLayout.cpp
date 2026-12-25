@@ -2,6 +2,7 @@
 #include "Utf8/Utf8.h"
 
 #include <algorithm>
+#include <array>
 #include <cwctype>
 #include <string>
 #include <system_error>
@@ -16,7 +17,36 @@ namespace
             return std::towlower(static_cast<wint_t>(left)) == std::towlower(static_cast<wint_t>(right));
         });
     }
+
+    // How many characters at the start of a filename name a Windows device, which opens in place of a file: the whole
+    // name or what stands before its first dot, in any case ("NUL", "Con. Brio"); 0 when none does.
+    [[nodiscard]] std::size_t DeviceNameLength(const std::string_view name)
+    {
+        constexpr std::array<std::string_view, 4> Devices{"CON", "PRN", "AUX", "NUL"};
+        constexpr std::array<std::string_view, 2> Ports{"COM", "LPT"}; // With a digit 1..9.
+        std::string start(name.substr(0, name.find('.')));
+        start.erase(start.find_last_not_of(' ') + 1);
+        std::ranges::transform(start, start.begin(), [](const char character) {
+            return character >= 'a' && character <= 'z' ? static_cast<char>(character - 'a' + 'A') : character;
+        });
+        if (std::ranges::find(Devices, start) != Devices.end())
+            return start.size();
+        const bool numbered = start.size() == 4 && start.back() >= '1' && start.back() <= '9';
+        const bool port = numbered && std::ranges::find(Ports, std::string_view(start).substr(0, 3)) != Ports.end();
+        return port ? start.size() : 0;
+    }
+    [[nodiscard]] std::string WithoutDeviceName(std::string name)
+    {
+        if (const auto device = DeviceNameLength(name); device != 0)
+            name.insert(device, 1, '_');
+        return name;
+    }
 } // namespace
+
+std::string SongLayout::FileNamePart(const std::string_view text)
+{
+    return WithoutDeviceName(NamePart(text));
+}
 
 std::string SongLayout::NamePart(const std::string_view text)
 {
@@ -92,7 +122,7 @@ std::optional<std::filesystem::path> SongLayout::BackgroundPathOfPattern(const s
 
 std::filesystem::path SongLayout::FolderName(const std::string_view first, const std::string_view second)
 {
-    std::string name = NamePart(first) + " - " + NamePart(second);
+    std::string name = WithoutDeviceName(NamePart(first) + " - " + NamePart(second));
     // Windows drops trailing dots, which would make the created folder differ from this name.
     // The first part never ends in a dot or space after " - ", so the name stays non-empty.
     while (name.back() == '.' || name.back() == ' ')
