@@ -38,6 +38,7 @@ gh pr list -R 4dblackhole/PhantomCore
 | 옵션·언어·글꼴·키 설정 | [TextManagement](Features/TextManagement.md) |
 | 글자 입력칸(엔진이 그림, 한글·일본어 IME, 키보드 포커스) | [TextManagement](Features/TextManagement.md#언어와-글꼴-추가), 엔진 `Visual2DArchitecture.md` |
 | 엔진 공용 컨트롤(스크롤, 드롭다운, 버튼·스위치·탭·슬라이더, 툴팁, 팝업 메뉴, 대화상자)과 Client 스타일 한 곳(`UiTheme`·`UiKit`) | 엔진 `Visual2DArchitecture.md`, [TextManagement](Features/TextManagement.md) |
+| 플레이 오디오, 소리 라이브러리 고르기(`Option.ini`, FMOD·PhantomAudio), 어긋남 로그 | [Audio](Features/Gameplay/Audio.md) |
 | 스킨·내장 자산·배포 | [Assets](Features/Assets.md) |
 | 그림 밉맵, 채보 BG를 그릴 크기로 읽기, 놓인 그림 보관 | [Assets](Features/Assets.md#그림을-읽는-크기) |
 | 로그·덤프·장치 끊김 기록 | [CrashDiagnostics](Features/CrashDiagnostics.md) |
@@ -51,6 +52,8 @@ gh pr list -R 4dblackhole/PhantomCore
 - 추가 HP 게이지, 계산 난이도(표시는 `—`).
 - 예전 배치 Songs의 이전 도구. 곡 폴더를 옮기거나 이름을 바꿀 때 기록·개별 오프셋 연결 유지.
 - 음원·채보 해시 검증.
+- 소리 라이브러리의 기본을 PhantomAudio로 바꾸기, 출력 지연 자동 보정, WASAPI 배제 모드, ASIO
+  ([AUDIO-02](Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)).
 - [랭크 콘텐츠 제안](Design/Proposals/RankedContent.md).
 - UI의 작은 남은 항목: [UI 리디자인](Design/UI.md)과 [SongSelect](Features/SongSelect.md)의 "미구현" 표시.
 - 에디터의 Curves·Find 창은 아직 빌드마다 다시 그리는 방식이다.

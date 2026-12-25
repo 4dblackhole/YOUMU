@@ -645,8 +645,9 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 - **AUDIO-02.2** 모르는 이름이면 FMOD로 시작하고 게임 로그에 남긴다(`Option.ini`의 다른 값은 그대로 읽는다).
 - **AUDIO-02.3** 플레이 중 음악이 들리는 위치와 차트 시각이 10 ms 넘게 벌어지면 게임 로그에 한 줄을 남긴다. 적기만 하고 시계는 고치지 않는다.
   되풀이되어도 로그가 넘치지 않게 한다.
-- **AUDIO-02.4** (구현 선택) 줄은 250 ms 동안 이어진 차이만 적고, 적은 값에서 다시 10 ms 움직일 때마다 한 줄, 시계를 다시 이을
+- **AUDIO-02.4** (구현 선택) 줄은 2.5초 동안 이어진 차이만 적고, 적은 값에서 다시 10 ms 움직일 때마다 한 줄, 시계를 다시 이을
   때(시작·Resume·Rewind·이동)까지 8줄이다. 이유: 시계를 한 번 잘못 읽은 값과 흔들리는 장치가 로그를 채우지 않는다.
+  엔진이 다듬은 clock은 mixer가 늦게 깬 뒤 2초 동안 한 wake 가까이 틀릴 수 있어, 그보다 길게 본다.
 - **AUDIO-02.5** (구현 선택) MP4 내보내기도 게임이 쓰는 라이브러리로 섞는다. 이유: 듣던 소리와 만든 영상의 소리가 같은 곳에서 나온다.
 
 상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries),
