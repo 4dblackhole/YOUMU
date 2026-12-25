@@ -390,7 +390,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `KeyBeamOpacity` | `100` | 0~100 % | 모든 모드의 키빔 |
 | | `BackgroundBrightness` | `100` | 0(검정)~100(그림 그대로) % | 플레이·로딩 배경 |
 | | `RenderRate` | `double` | `display`, `double`, `unlimited` | 옵션의 "프레임 제한". 기본값은 값이 없을 때만 쓴다 |
-| `Audio` | `Middleware` | `FMOD` | `FMOD` | |
+| `Audio` | `Middleware` | `FMOD` | `FMOD`, `PhantomAudio` | [소리 라이브러리](Gameplay/Audio.md#소리-라이브러리). 옵션 화면에는 고르는 칸이 없다. 다음 시작부터 적용 |
 | | `Output` | `Automatic` | `Automatic`, `WASAPI`, `ASIO` | |
 | | `DriverIndex` | `-1` | -1 이상 | 엔진이 보고한 장치 번호(0부터). `-1`은 기본 장치 |
 | | `DriverName` | 빈 값 | 한 줄 | |

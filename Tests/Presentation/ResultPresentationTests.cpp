@@ -42,6 +42,7 @@
 #include <variant>
 #include "../TestFailureReporting.h"
 #include "../RecordStoreResults.h"
+#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -1559,6 +1560,7 @@ namespace
             config.showWindow = false;
             config.audio.allowNoSoundFallback = false;
             config.renderRateOverrideHz = 60;
+            UseTestAudioMiddleware(config);
             return config;
         }
 

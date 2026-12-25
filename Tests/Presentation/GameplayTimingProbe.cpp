@@ -6,6 +6,7 @@
 //   GameplayTimingProbe.exe --pattern <path substring> [--songs-root <Songs>] [--label <name>]
 //       [--accelerate <0.5..2>] [--keep-pitch 0|1] [--replay] [--pause-every <s> --pause-count <n>]
 //       [--minimize-at <s> --minimize-for <s>] [--max-seconds <s>] [--out <folder>]
+//       [--stall-every <s> --stall-ms <ms> --stall-count <n>]
 //       [--width <px> --height <px>]
 //
 // d (clock offset) = chart time from QPC - chart time of the raw mixer DSP clock read with it, in
@@ -13,7 +14,12 @@
 // behind the note clock. The anchor's DSP clock is the engine's smoothed snapshot estimate; the
 // reads are raw AudioSystem::DspClock() values, an observation independent of that estimate.
 // Only the first read of each DSP mixer block is used, the read closest to that block's mix.
+//
+// --stall-*: every <s> seconds after the latest anchor the whole process stands still for <ms> milliseconds, <n>
+// times (every other thread is suspended while the main thread sleeps), as when Windows gives the process no time.
+// The device goes on playing what it has, then silence; d afterwards shows whether the sound came back in time.
 #include <Windows.h>
+#include <TlHelp32.h>
 #include "YOUMUAssets.h"
 #include "TestAssets.h"
 #include "CanvasQueries.h"
@@ -37,6 +43,7 @@
 #include <vector>
 #include "../TestFailureReporting.h"
 #include "Utf8/Utf8.h"
+#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -83,6 +90,9 @@ namespace
         int pauseCount{};
         double minimizeAt{-1};
         double minimizeFor{};
+        double stallEvery{};
+        int stallMilliseconds{};
+        int stallCount{};
         double maxSeconds{900};
         std::uint32_t width{1600}, height{900};
     };
@@ -309,6 +319,21 @@ namespace
         return inputs;
     }
 
+    // The engine's records go to the probe's game log as the game writes them, so a run shows what the sound library
+    // said of itself (the device it opened, the frames it skipped) beside the game's own lines.
+    class EngineRecordsToLog final : public IEngineDiagnosticSink
+    {
+      public:
+        void OnEngineRecord(const std::string_view line) noexcept override { game_log::Write("engine: ", line); }
+        void OnGraphicsDeviceLost(const GraphicsDeviceLossReport &) noexcept override {}
+        [[nodiscard]] FatalErrorPresentation OnFatalError(std::string_view) noexcept override
+        {
+            return FatalErrorPresentation::EngineDialog;
+        }
+        void OnMainLoopStalled(const MainLoopStallReport &) noexcept override {}
+        void OnMainLoopResumed(double) noexcept override {}
+    };
+
     class ProbeClient final : public IGameClient
     {
       public:
@@ -325,6 +350,8 @@ namespace
             config.backgroundRenderRateHz = std::nullopt;
             config.audio.allowNoSoundFallback = false;
             config.audio.streamBlockSeconds = options_.blockSeconds;
+            config.diagnostics.sink = &engineRecords_;
+            UseTestAudioMiddleware(config);
             return config;
         }
 
@@ -391,6 +418,7 @@ namespace
             DriveInputs(now);
             DrivePauses(now);
             DriveWindow(now);
+            DriveStalls(now);
             const auto begin = Qpc();
             scene_->Update({ctx.deltaSeconds, ctx.totalSeconds, ctx.updateIndex, input_, ctx.audio, ctx.performance},
                            scenes_);
@@ -572,6 +600,46 @@ namespace
                 ++pausesDone_;
             }
         }
+        // Suspends every other thread of this process, sleeps, and lets them go on. The handles are opened before
+        // anything is suspended and nothing is allocated in between: a suspended thread may hold the heap's lock.
+        static void StallProcess(const int milliseconds)
+        {
+            std::vector<HANDLE> threads;
+            const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if (snapshot == INVALID_HANDLE_VALUE)
+                return;
+            THREADENTRY32 entry{};
+            entry.dwSize = sizeof entry;
+            for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry))
+            {
+                const bool other = entry.th32OwnerProcessID == GetCurrentProcessId() && entry.th32ThreadID != GetCurrentThreadId();
+                if (!other)
+                    continue;
+                if (const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID))
+                    threads.push_back(thread);
+            }
+            CloseHandle(snapshot);
+            for (const HANDLE thread : threads)
+                SuspendThread(thread);
+            Sleep(static_cast<DWORD>(milliseconds));
+            for (const HANDLE thread : threads)
+                ResumeThread(thread);
+            for (const HANDLE thread : threads)
+                CloseHandle(thread);
+        }
+        void DriveStalls(std::int64_t now)
+        {
+            const auto &recorder = results_.recorder;
+            if (stallsDone_ >= options_.stallCount || recorder.anchors.empty() || !recorder.running)
+                return;
+            const std::int64_t since = std::max(recorder.anchors.back().qpc, lastStall_);
+            if (static_cast<double>(now - since) / frequency_ < options_.stallEvery)
+                return;
+            StallProcess(options_.stallMilliseconds);
+            lastStall_ = Qpc();
+            ++stallsDone_;
+            std::printf("stalled %d ms at chart %.3f s\n", options_.stallMilliseconds, recorder.lastTime.count() / 1e6);
+        }
         void DriveWindow(std::int64_t now)
         {
             const auto &recorder = results_.recorder;
@@ -601,6 +669,10 @@ namespace
         std::optional<std::uint16_t> releaseKey_;
         std::int64_t pausedAt_{};
         int pausesDone_{};
+        int stallsDone_{};
+        std::int64_t lastStall_{};
+        // mutable: the engine asks for its configuration through a const call and reports to this for the whole run.
+        mutable EngineRecordsToLog engineRecords_;
         bool minimized_{}, windowDone_{};
         std::uint64_t lastMeasurement_{};
         std::uint64_t renderCount_{};
@@ -969,6 +1041,12 @@ namespace
                 options.minimizeAt = std::stod(value());
             else if (name == "--minimize-for")
                 options.minimizeFor = std::stod(value());
+            else if (name == "--stall-every")
+                options.stallEvery = std::stod(value());
+            else if (name == "--stall-ms")
+                options.stallMilliseconds = std::stoi(value());
+            else if (name == "--stall-count")
+                options.stallCount = std::stoi(value());
             else if (name == "--max-seconds")
                 options.maxSeconds = std::stod(value());
             else if (name == "--width")

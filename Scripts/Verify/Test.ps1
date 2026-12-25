@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [string[]]$Runners = @(), [switch]$AllRunners, [switch]$Core,
-      [switch]$Smoke, [switch]$NoBuildCache, [switch]$Asan)
+      [switch]$Smoke, [switch]$NoBuildCache, [switch]$Asan, [ValidateSet('FMOD', 'PhantomAudio')][string]$AudioMiddleware = 'FMOD')
 # 로직·카탈로그 테스트, smoke 4종(-Core), 이름을 준 Presentation 러너(-Runners A,B 또는 -AllRunners)를 차례로 돌립니다.
 # -Smoke는 로직 테스트 없이 smoke 4종만 돌립니다(QA: 도메인 라이브러리는 Release 빌드를 쓰므로 로직 테스트는 Release가 봅니다).
 # smoke는 Client 프로젝트가 만든 게임 exe(msbuild의 TargetPath)만 실행하고, 실행한 경로를 출력합니다. 없으면 실패합니다.
@@ -10,6 +10,9 @@ param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [
 # 테스트는 언제나 실행합니다. -NoBuildCache는 테스트 exe도 언제나 다시 빌드합니다.
 # -Asan은 러너의 테스트 소스를 AddressSanitizer로 빌드해 돌립니다(TestBuildCache.ps1). 보관한 exe를 쓰지 않고 늘 다시
 # 빌드하므로 링크한 PDB와 exe가 어긋나지 않습니다. 게임 exe·로직 테스트는 계측하지 않으므로 -Core와 함께 쓰지 않습니다.
+# -AudioMiddleware PhantomAudio는 러너의 테스트가 엔진의 백엔드로 섞는 소리를 FMOD 대신 PhantomAudio로 섞게 합니다(환경 변수
+# YOUMU_TEST_AUDIO_MIDDLEWARE, Tests/Presentation/TestAudioMiddleware.h). 로그 이름에 -PhantomAudio가 붙습니다. 게임 exe(smoke)는
+# Option.ini의 [Audio] Middleware를 읽으므로 이 인자와 상관없습니다.
 # 모르는 인자·러너 이름이나 아무 시험도 고르지 않은 실행(-Core·-Smoke·러너가 모두 없음)은 시험 없이 실패로 끝납니다.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -18,7 +21,8 @@ if (-not $env:FMOD_ROOT) { throw 'FMOD_ROOT를 설정하세요(Presentation 러�
 if ($Asan -and ($Core -or $Smoke)) { throw '-Asan은 러너만 계측합니다. -Core·-Smoke 없이 실행하세요.' }
 # 스위치가 켠 환경 변수는 끝날 때(아래 finally) 원래 값으로 돌립니다. 셸에서 & 나 dot-source로 실행해도 다음 실행에
 # 남지 않습니다. 바꾸는 것은 try 안에서만 합니다.
-$savedTestEnvironment = @{ YOUMU_TEST_BUILD_CACHE = $env:YOUMU_TEST_BUILD_CACHE; YOUMU_TEST_ASAN = $env:YOUMU_TEST_ASAN }
+$savedTestEnvironment = @{ YOUMU_TEST_BUILD_CACHE = $env:YOUMU_TEST_BUILD_CACHE; YOUMU_TEST_ASAN = $env:YOUMU_TEST_ASAN
+    YOUMU_TEST_AUDIO_MIDDLEWARE = $env:YOUMU_TEST_AUDIO_MIDDLEWARE }
 
 # 테스트하는 동안 이 워크트리의 게임·테스트 exe 소리를 그 앱 볼륨으로 줄입니다(엔진의 TestAudioVolume.ps1, Windows 전체 볼륨은 그대로).
 # 크기는 YOUMU_TEST_AUDIO_VOLUME(0~1, 기본 0.1)이고 1이면 감시를 띄우지 않습니다. 감시 프로세스는 이 스크립트가 소유합니다.
@@ -66,6 +70,8 @@ $audioWatch = $null
 try {
     if ($NoBuildCache -or $Asan) { $env:YOUMU_TEST_BUILD_CACHE = '0' }
     if ($Asan) { $env:YOUMU_TEST_ASAN = '1' }
+    $env:YOUMU_TEST_AUDIO_MIDDLEWARE = $AudioMiddleware
+    $middlewareSuffix = if ($AudioMiddleware -eq 'FMOD') { '' } else { "-$AudioMiddleware" }
     # try 블록은 새 범위를 만들지 않으므로 cl 래퍼는 스크립트 범위에 정의됩니다.
     . (Join-Path $PSScriptRoot 'TestBuildCache.ps1')
     $lock = Enter-VerifyLock -Kind Engine
@@ -109,13 +115,13 @@ try {
         if ($before -and $before -ne $after) { $failed += 'Option.ini changed' }
     }
     foreach ($runner in $Runners) {
-        $log = Join-Path $script:VerifyLogDir "$runner-$Configuration.log"
+        $log = Join-Path $script:VerifyLogDir "$runner-$Configuration$middlewareSuffix.log"
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $ok = $true
         try { & "./Tests/Presentation/Run$runner.ps1" -Configuration $Configuration *> $log; if ($LASTEXITCODE -ne 0) { $ok = $false } }
         catch { $ok = $false; $_ | Out-File $log -Append }
-        if ($ok) { "PASS $runner ($([int]$watch.Elapsed.TotalSeconds)s)" }
-        else { $failed += $runner; "FAIL $runner ($([int]$watch.Elapsed.TotalSeconds)s)"; Get-Content $log -Tail 12 }
+        if ($ok) { "PASS $runner$middlewareSuffix ($([int]$watch.Elapsed.TotalSeconds)s)" }
+        else { $failed += $runner; "FAIL $runner$middlewareSuffix ($([int]$watch.Elapsed.TotalSeconds)s)"; Get-Content $log -Tail 12 }
     }
 }
 finally {

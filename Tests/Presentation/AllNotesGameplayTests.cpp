@@ -13,6 +13,7 @@
 #include <thread>
 #include "../TestFailureReporting.h"
 #include "Utf8/Utf8.h"
+#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -61,6 +62,7 @@ namespace
             // A shown full-result run keeps its 60 frames a second behind another window.
             config.backgroundRenderRateHz = std::nullopt;
             config.audio.allowNoSoundFallback = false;
+            UseTestAudioMiddleware(config);
             return config;
         }
 
