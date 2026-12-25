@@ -46,4 +46,7 @@ struct SongLayout final
     [[nodiscard]] static std::filesystem::path FolderName(std::string_view first, std::string_view second);
     // One part of such a name, as UTF-8 text: the same replacements, without the outer spaces.
     [[nodiscard]] static std::string NamePart(std::string_view text);
+    // A part that starts a filename: NamePart, with '_' after the name of a Windows device ("NUL_", "Con_. Brio"),
+    // which could not be made as a file. FolderName keeps the same rule.
+    [[nodiscard]] static std::string FileNamePart(std::string_view text);
 };

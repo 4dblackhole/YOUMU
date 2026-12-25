@@ -1112,6 +1112,23 @@ namespace
                   "1,000 Alt+wheel notches write no file.");
             Check(options.Values().volumes.master < 100 && options.HasUnwrittenChanges(),
                   "The notches change the master volume in memory.");
+            // A touchpad's slow turn: a quarter of a notch a frame.
+            const auto turn = [&](const float notches, const bool alt) {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Key(input, VK_LMENU, alt);
+                InputStateTestAccess::AddWheel(input, notches);
+                overlay.Update(input, 0.0);
+            };
+            auto level = options.Values();
+            level.volumes.master = 50;
+            Check(!options.Save(level), "The volume starts at half.");
+            for (int frame = 0; frame < 8; ++frame)
+                turn(.25F, true);
+            Check(options.Values().volumes.master == 60, "Eight quarters of a notch are two notches.");
+            turn(.75F, true);
+            turn(0, false);
+            turn(.25F, true);
+            Check(options.Values().volumes.master == 60, "Letting go of Alt starts the notch again.");
             overlay.Shutdown();
         }
         const auto volumes = options.Values().volumes;
