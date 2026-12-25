@@ -1808,6 +1808,20 @@ namespace
             importer.Discard();
             Check(!importer.Busy() && !importer.Progress() && SongCatalog{}.Load(root).PatternCount() == before,
                   "A cancelled scan holds no job and changes nothing in Songs.");
+            // Cancel in the very frame the scan ended: its list has not been taken yet, and does not open.
+            importer.StartScan(source, root);
+            const auto finished = [&importer] {
+                const auto progress = importer.Progress();
+                return progress && progress->total != 0 && progress->done == progress->total;
+            };
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
+            while (!finished() && std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            Check(finished(), "The scan converts every map.");
+            importer.Cancel();
+            const auto late = await([&] { return importer.PollScan(); });
+            Check(std::holds_alternative<OsuScanCancelled>(late), "A scan cancelled as it ends lists nothing.");
+            importer.Discard();
         }
     }
     // What a node shows: the colour its sprite draws at this moment and where it is.
@@ -2804,6 +2818,13 @@ namespace
         library.CheckSongsFolder();
         library.CheckSongsFolder();
         Check(library.CheckingSongsFolder() && settle() == 4, "Waiting requests are answered once polling resumes.");
+        // Delete confirmed while a scan runs that has already read the folder: the song leaves all the same.
+        Check(library.RefreshCatalog(), "A scan starts.");
+        std::this_thread::sleep_for(std::chrono::milliseconds{500}); // It has read all, and no frame took its list yet.
+        std::filesystem::rename(songs / "C", fixture / "ParkedC");
+        Check(!library.RefreshCatalog(), "The deletion's scan finds one running.");
+        Check(settle() == 3, "A song deleted while a scan runs leaves the list once that scan is done.");
+        Check(!library.CheckingSongsFolder() && !check(), "Nothing is left to check.");
         library.Shutdown();
         std::error_code ignored;
         std::filesystem::remove_all(fixture, ignored);

@@ -7,6 +7,7 @@
 #include "TestAssets.h"
 #include "GameFlow/GameplayRetry.h"
 #include "GameFlow/YOUMUSceneIds.h"
+#include "GameLog/GameLog.h"
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultBatchVisual.h"
@@ -20,6 +21,7 @@
 #include "Taiko/TaikoMode.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "Records/PlayRecordStore.h"
+#include "ScopedTestFolder.h"
 #include "../CommandChecks.h"
 #include <thread>
 #include <algorithm>
@@ -1161,6 +1163,40 @@ namespace
         Check(replay&&replay->data==record.replay->data,
               "The writer keeps each record's replay.");
     }
+    // A save that fails after its result screen is gone (nobody holds its status) is still in the game log, with why.
+    void TestRecordWriterLogsFailures()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path(), L"YOUMU-record-log");
+        const auto database=folder.Path()/"plays.sqlite3";
+        PlayRecord record;record.patternPath=folder.Path()/"fixture.ymp";record.mode="Taiko";
+        record.totalNotes=record.processedNotes=1;record.chartVersion=std::string(64,'a');
+        const game_log::Session log(folder.Path()/"Logs",1,folder.Path());
+        const auto save=[&]{RecordWriter writer;static_cast<void>(writer.Enqueue(database,record));};
+        const auto failures=[&]{
+            std::ifstream file(log.File(),std::ios::binary);
+            const std::string text{std::istreambuf_iterator<char>(file),{}};
+            std::size_t count=0;
+            for(auto at=text.find("] record not saved: ");at!=text.npos;at=text.find("] record not saved: ",at+1))
+            {
+                Check(text.find("\r\n",at)>at+std::string_view("] record not saved: ").size(),"The line says why.");
+                ++count;
+            }
+            return count;
+        };
+        save();
+        Check(failures()==0,"A kept record writes no failure.");
+        {
+            // Another program holds the file.
+            const HANDLE held=CreateFileW(database.c_str(),GENERIC_READ,0,nullptr,OPEN_EXISTING,0,nullptr);
+            Check(held!=INVALID_HANDLE_VALUE,"The test holds the record file.");
+            save();
+            CloseHandle(held);
+        }
+        Check(failures()==1,"A record that could not be saved is logged once.");
+        save();
+        Check(failures()==1&&record_results::Records(PlayRecordStore(database).Query(record.patternPath,"Taiko","",0,10)).size()==2,
+              "The next save works and logs nothing.");
+    }
     void TestResultRecordSaving()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -1608,6 +1644,7 @@ int main()
     try
     {
         TestRecordWriterFinishesQueuedSaves();
+        TestRecordWriterLogsFailures();
         TestResultRecordSaving();
         TestResultRecordSaveFailure();
         TestRetryOfBrokenChart();

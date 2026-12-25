@@ -282,6 +282,12 @@ namespace
             // than the buffer only loses its end.
             game_log::Write("engine: ", "path " + profile + "\\Data");
             game_log::Write("long: ", std::string(5000, 'x'));
+            // A path written with '/' (a language file's warning) names the same folders.
+            const auto generic = [](std::string path) {
+                std::ranges::replace(path, '\\', '/');
+                return path;
+            };
+            game_log::Write("texts: " + generic(profile) + "/Music and " + generic(game) + "/Texts/ko.ini:3");
             game_log::WriteNow("last line");
             const std::string text = ReadAll(file);
             Check(text.find("songs %USERPROFILE%\\Music\\Songs and <game>\\Data\r\n") != std::string::npos,
@@ -291,10 +297,13 @@ namespace
             Check(text.find("engine: path %USERPROFILE%\\Data\r\n") != std::string::npos,
                   "A prefixed line hides the folders too.");
             Check(text.find("long: xxxx") != std::string::npos, "A line longer than the buffer keeps its beginning.");
-            Check(text.find(profile) == std::string::npos, "The profile folder must not appear in the log.");
+            Check(text.find("texts: %USERPROFILE%/Music and <game>/Texts/ko.ini:3\r\n") != std::string::npos,
+                  "Folders written with '/' must be replaced too.");
+            Check(text.find(profile) == std::string::npos && text.find(generic(profile)) == std::string::npos,
+                  "The profile folder must not appear in the log.");
             const bool stamped = text.size() > 15 && text[0] == '[' && text[13] == ']';
             Check(stamped, "A line starts with the time of day in brackets.");
-            Check(Count(text, "\r\n") == 5, "Each line ends once and none is lost.");
+            Check(Count(text, "\r\n") == 6, "Each line ends once and none is lost.");
         }
         game_log::Write("after the session");
         Check(ReadAll(file).find("after the session") == std::string::npos,
