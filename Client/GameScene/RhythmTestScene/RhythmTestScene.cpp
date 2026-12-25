@@ -96,14 +96,17 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
         controller_.SetMusicLead(ReplayMusicLead(launch_, replayLaunch_->replay.script));
         replay_.emplace(*std::exchange(replayLaunch_, std::nullopt), visuals, theme, texts);
     }
-    play_presentation::Configure(view_, launch_);
     if (options_ != nullptr)
     {
+        // The loading screen of the attempt may have changed it since the request was made; a Retry and a replay
+        // start from that attempt's request.
+        launch_.backgroundBrightness = options_->Values().backgroundBrightness;
         GameplayPauseChoice saved;
         saved.leadIn = RhythmDuration{std::int64_t{options_->Values().pauseResumeLeadInMs} * 1'000};
         saved.measures = static_cast<std::size_t>(options_->Values().pauseRewindMeasures);
         pauseMenu_.SetChoice(saved);
     }
+    play_presentation::Configure(view_, launch_);
 }
 RhythmTestScene::~RhythmTestScene() = default;
 void RhythmTestScene::Initialize(const EngineServices &services)
@@ -247,17 +250,24 @@ void RhythmTestScene::UpdateReplay(const UpdateContext &context, SceneManager &s
     // reads the keyboard, so no key can restart it, open the menu, skip or freeze it. Only the local offset keys pass, as
     // in a play; they move the music against the chart and judge nothing.
     const InputState none;
-    if (PollPresentation(context.totalSeconds))
+    const bool ready = PollPresentation(context.totalSeconds);
+    if (ready)
     {
         controller_.ProcessLocalOffsetKeys(context.input);
         controller_.Update({context.deltaSeconds, context.totalSeconds, context.updateIndex, none, context.audio,
                             context.performance, context.cameToFront});
+    }
+    // Before the play is presented, as the pause menu is in a play: a move or a new speed tells the view to drop the
+    // judgements and key beams of the place it leaves (GameplayVisualReset), and the next controller update forgets it.
+    const auto leaving = replay_->Update(context, controller_, Window());
+    if (ready)
+    {
         PresentLocalOffset(context.deltaSeconds);
         PresentPlay(context.deltaSeconds);
     }
     PresentLoadingScreen();
     PresentScreenError();
-    if (const auto leaving = replay_->Update(context, controller_, Window()))
+    if (leaving)
         LeaveReplay(*leaving, scenes);
 }
 
