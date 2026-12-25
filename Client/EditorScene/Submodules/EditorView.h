@@ -406,7 +406,8 @@ class EditorView final : public IEditorModeDrawing
         PatternScope scope;
         std::vector<PatternMatch> matches;
         std::size_t current{};
-        std::uint64_t revision{};
+        // The document the matches are of: one read again (Reload) may share its revision number with the old one.
+        EditorDocumentKey document;
         bool dirty{true};
         // Lane rectangles of this build and the window edge being dragged (lane 0 find, 1 replace).
         std::array<PhantomCore::Rect, 2> lanes{};

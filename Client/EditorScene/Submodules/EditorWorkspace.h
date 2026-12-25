@@ -297,7 +297,9 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] std::optional<EditorMessage> DeleteSelection();
     void Undo();
     void Redo();
-    [[nodiscard]] std::optional<EditorMessage> SetMeasureLength(std::int64_t, Rational);
+    // replacedRow: a timing row this takes the place of (an Apply); one edit.
+    [[nodiscard]] std::optional<EditorMessage> SetMeasureLength(std::int64_t measure, Rational length,
+                                                                std::optional<std::size_t> replacedRow = {});
     [[nodiscard]] std::optional<EditorMessage> RemoveTiming(std::size_t);
     // The directive written at its position over the one of its type there, and over timing row `replacedRow`
     // when given (an Apply); one edit.
@@ -305,8 +307,9 @@ class EditorWorkspace final : public IEditorContext
                                                            std::optional<std::size_t> replacedRow = {});
     // The form's BPM change at its position, whatever kind the form shows.
     [[nodiscard]] std::optional<EditorMessage> ApplyBpm();
-    // The form's measure length from its measure on, with the document's carry rules.
-    [[nodiscard]] std::optional<EditorMessage> ApplyMeasureLength();
+    // The form's measure length from its measure on, with the document's carry rules, in place of timing row
+    // `replacedRow` when given; one edit.
+    [[nodiscard]] std::optional<EditorMessage> ApplyMeasureLength(std::optional<std::size_t> replacedRow = {});
     // Add writes the form at its position; Apply replaces the selected anchor row with it. The form's kind
     // (EditorTimingKindRules) decides how.
     [[nodiscard]] std::optional<EditorMessage> AddTiming();
@@ -446,6 +449,16 @@ class EditorWorkspace final : public IEditorContext
     [[nodiscard]] const ListKind &CurrentList() const noexcept;
     void ClearEditSelection();
     [[nodiscard]] std::optional<EditorMessage> ReplaceTiming(std::vector<TimingDirective>);
+    // Refuses a tempo that would put the cursor or the music's end past the last measure (EditorTimeBeyondMeasures).
+    [[nodiscard]] std::optional<EditorMessage> CheckReach(double baseBpm, double offsetMilliseconds,
+                                                          std::vector<TimingDirective> timing) const;
+    [[nodiscard]] std::optional<EditorMessage> CheckReach(std::vector<TimingDirective> timing) const
+    {
+        return CheckReach(Document().Timeline().BaseBpm(), Document().Header().PatternOffsetMilliseconds(),
+                          std::move(timing));
+    }
+    // Where the music ends; none without music or while its length is not known.
+    [[nodiscard]] std::optional<double> MusicEndMilliseconds() const;
     // A row of the open list's effect row and time (a timing directive, a command or a hit sound change); none for a
     // row the list does not hold.
     [[nodiscard]] std::optional<std::pair<EditorPanel, RhythmTime>> ListRowPlace(std::size_t row) const;

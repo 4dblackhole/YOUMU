@@ -263,6 +263,20 @@ EditorEffectSelection EffectChannel::AddKind() const
     return Holds(selection) ? selection : Kinds().front();
 }
 
+std::string EffectChannel::StartValue(const EditorEffectSelection &kind, const std::string &bus,
+                                      const MusicalPosition position) const
+{
+    const auto *const type = std::get_if<EffectCommandType>(&kind);
+    const auto *const definition = type != nullptr ? FindEffectDefinition(*type) : nullptr;
+    if (definition == nullptr)
+        return EditorEffectForm{}.beginValue;
+    const auto time = state_->Document().Timeline().Compile(position);
+    const double now = AutomationValueAt(*type, bus, definition->neutral, time);
+    if (definition->value == EditorEffectValue::Toggle)
+        return now >= .5 ? "0" : "1";
+    return utf8::ToUtf8Lossy(editor_nodes::NumberText(now));
+}
+
 void EffectChannel::AddAtCursor(const EditorActionContext &context)
 {
     MusicalPosition position;
@@ -281,19 +295,16 @@ void EffectChannel::AddAt(const EditorActionContext &context, const MusicalPosit
     const EditorEffectSelection kind = AddKind();
     const auto *const type = std::get_if<EffectCommandType>(&kind);
     const auto *const definition = type != nullptr ? FindEffectDefinition(*type) : nullptr;
-    // The value the change starts from: what plays there now (a zone turns to its other state).
-    std::string value = state.EffectForm().beginValue;
-    std::string bus = state.EffectForm().audioBus;
-    if (definition != nullptr)
+    // The draft's bus when the draft is of this row; another row's says nothing here.
+    std::string bus;
+    if (definition != nullptr && definition->hasAudioBus)
     {
-        if (!definition->hasAudioBus)
-            bus.clear();
-        else if (bus.empty())
+        if (Holds(state.EffectForm().selection))
+            bus = state.EffectForm().audioBus;
+        if (bus.empty())
             bus = *type == EffectCommandType::BusVolume ? "HitSound" : "Music";
-        const double now = AutomationValueAt(*type, bus, definition->neutral, state.Document().Timeline().Compile(position));
-        const bool toggle = definition->value == EditorEffectValue::Toggle;
-        value = toggle ? (now >= .5 ? "0" : "1") : utf8::ToUtf8Lossy(editor_nodes::NumberText(now));
     }
+    const std::string value = StartValue(kind, bus, position);
     state.EditEffectForm([&](auto &form) {
         form.selection = kind;
         form.audioBus = bus;

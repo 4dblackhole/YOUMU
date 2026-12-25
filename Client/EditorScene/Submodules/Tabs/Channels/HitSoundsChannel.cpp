@@ -6,25 +6,44 @@ using namespace PhantomCore;
 
 using namespace editor_ui;
 
+namespace
+{
+    // The index of the key's sound at a position: the latest change at or before it; none before the first.
+    std::optional<std::string> SoundAt(const EffectDocument &effects, const int keyType, const MusicalPosition position)
+    {
+        const HitSoundChange *latest = nullptr;
+        for (const auto &change : effects.hitSoundChanges)
+        {
+            const bool applies = change.keyType == keyType && change.position <= position;
+            if (applies && (latest == nullptr || latest->position <= change.position))
+                latest = &change;
+        }
+        return latest != nullptr ? std::optional{latest->soundIndex} : std::nullopt;
+    }
+} // namespace
+
 std::wstring HitSoundsChannel::HeadValue(MusicalPosition cursor, std::size_t) const
 {
     std::wstring text;
     for (const auto &choice : state_->Mode().SoundChoices(*texts_))
     {
-        std::string sound = "Def";
-        std::optional<MusicalPosition> latest;
-        for (const auto &change : state_->Document().Effects().hitSoundChanges)
-        {
-            const bool applies = change.keyType == choice.keyType && change.position <= cursor;
-            if (applies && (!latest || *latest <= change.position))
-            {
-                latest = change.position;
-                sound = change.soundIndex;
-            }
-        }
+        const auto sound = SoundAt(state_->Document().Effects(), choice.keyType, cursor).value_or("Def");
         text += (text.empty() ? L"" : L" · ") + utf8::ToWideLossy(sound);
     }
     return text;
+}
+
+std::string HitSoundsChannel::StartValue(const EditorEffectSelection &kind, const std::string &bus,
+                                         const MusicalPosition position) const
+{
+    const auto &effects = state_->Document().Effects();
+    const auto *const target = std::get_if<EditorHitSoundTarget>(&kind);
+    if (auto sound = target != nullptr ? SoundAt(effects, target->keyType, position) : std::nullopt)
+        return *std::move(sound);
+    // Before the first change the key's own sound plays, which has no index: the table's first.
+    if (!effects.hitSounds.empty())
+        return effects.hitSounds.begin()->first;
+    return EffectChannel::StartValue(kind, bus, position);
 }
 
 void HitSoundsChannel::DrawGraph(const ComposeGraph &graph)

@@ -177,8 +177,14 @@ void TaikoEditorNotePanel::DeclareKinds(const Lent &lent, const Rect body, const
     note_.kind = lent.form.Choice(row, std::vector<std::wstring>(tools.size()),
                                   [this, lent, tools](const std::size_t index)
                                   {
-                                      inspector_.Form().tool = tools[index];
+                                      const int tool = inspector_.Form().tool = tools[index];
                                       ShowNote(lent);
+                                      // Roll and Tick Roll share a group but not their row (Hits, Tick): the panel
+                                      // declares its rows again once this press is over.
+                                      const bool hits = shape_ && shape_->hits == UsesHitCount(tool);
+                                      const bool ticks = shape_ && shape_->ticks == UsesTickDivision(tool);
+                                      if (!hits || !ticks)
+                                          lent.state.RequestRebuild();
                                   });
     for (std::size_t i = 0; i < tools.size(); ++i)
         kinds_.push_back(

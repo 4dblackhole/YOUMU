@@ -24,6 +24,7 @@
 #include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "EditorScene/Submodules/EditorCutMarks.h"
 #include "EditorScene/Submodules/EditorChangeMarks.h"
+#include "EditorScene/Submodules/EditorTimingKinds.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorDocumentLoader.h"
 #include "Parsing/ChartParser.h"
@@ -549,9 +550,10 @@ namespace
         {
             score.DeleteNote(order);
         }
-        std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length) override
+        std::optional<EditError> SetMeasureLength(std::int64_t measure, Rational length,
+                                                  std::optional<std::size_t> replacedTiming) override
         {
-            return score.SetMeasureLength(measure, length);
+            return score.SetMeasureLength(measure, length, replacedTiming);
         }
         std::optional<EditError> Save() override
         {
@@ -1750,6 +1752,106 @@ namespace
                   << std::endl;
     }
 
+    // Realtime shows a long note's end as play and the score do: its tail and no circle (a Kat buzz's end line has no
+    // Action and used to show a Don), selected or not. The end can still be pressed. An end without its start stays a
+    // circle.
+    void TestRealtimeLongNoteEnds()
+    {
+        const auto key = [](TaikoNoteType type) { return static_cast<int>(type); };
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
+        struct Case
+        {
+            TaikoNoteType type;
+            std::vector<std::string> extra;
+            Rational end;
+        };
+        const std::array cases{Case{TaikoNoteType::Buzz, {"Action=Kat", "TickDivision=32"}, {1, 16}},
+                               Case{TaikoNoteType::Buzz, {"Action=Kat", "TickDivision=32"}, {1, 2}},
+                               Case{TaikoNoteType::Buzz, {}, {1, 4}},
+                               Case{TaikoNoteType::Roll, {}, {1, 4}},
+                               Case{TaikoNoteType::BigRoll, {}, {1, 4}},
+                               Case{TaikoNoteType::TickRoll, {}, {1, 4}},
+                               Case{TaikoNoteType::Balloon, {}, {1, 4}},
+                               Case{TaikoNoteType::DengDeng, {}, {1, 4}}};
+        const auto isHead = [](const std::filesystem::path &path) {
+            constexpr std::array Heads{L"note.png", L"bignote.png", L"Balloon.png", L"DengDeng.png"};
+            return std::ranges::any_of(Heads, [&path](const auto *head) { return path.filename() == head; });
+        };
+        const auto endX = [](const Rational &end) { return JudgeX + WholeNotePixels * static_cast<float>(end.Value()); };
+        for (const auto &note : cases)
+        {
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            pattern.notes = {
+                {.position = {0, {}}, .keyType = key(note.type), .actionType = 1, .extraData = note.extra, .sourceOrder = 0},
+                {.position = {0, note.end}, .keyType = key(note.type), .actionType = 2, .sourceOrder = 1}};
+            EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
+            state.ShowView(ComposeView::Realtime);
+            Accept(state.SetRealtimeZoom(1));
+            state.SelectTool(0);
+            const auto draw = [&](RecordingCanvas &canvas) {
+                state.Mode().DrawChart(canvas, state, catalogs.Get(Language::English));
+            };
+            RecordingCanvas drawn, selected, moved;
+            draw(drawn);
+            Check(std::ranges::count_if(drawn.images, isHead) == 1, "A long note has one head and no circle at its end.");
+            const float end = endX(note.end);
+            // Pressing the end picks the long note; its gold ring stands at the head alone.
+            Accept(state.Mode().EditScore(state, {end, LaneY}, false));
+            Check(state.SelectedNoteIds().contains(0) && state.SelectedNoteIds().contains(1),
+                  "Pressing a long note's end selects it, both ends.");
+            draw(selected);
+            const auto rings = std::ranges::count_if(selected.boxes, [](const auto &box) {
+                const auto &[rect, color] = box;
+                const bool gold = color.red == ui_colors::theme::Sun.red && color.blue == ui_colors::theme::Sun.blue;
+                return gold && rect.width >= NormalHead;
+            });
+            Check(rings == 1, "A selected long note has one gold ring, at its head.");
+            // A double-click on the end goes to the end's time; a right-click there deletes the long note.
+            Accept(state.Mode().ActivateScore(state, {end, LaneY}));
+            Check(std::abs(state.TimeMilliseconds() - 2000.0 * static_cast<double>(note.end.Value())) < .01,
+                  "Double-clicking the end moves the cursor to it.");
+            draw(moved);
+            Accept(state.Mode().EditScore(state, {JudgeX, LaneY}, true));
+            Check(state.Document().Notes().empty(), "Deleting at the end removes the long note.");
+        }
+
+        // The head far left of the area: the body and the tail show, and no circle.
+        PatternDocument distant;
+        distant.mode = "Taiko";
+        distant.baseBpm = 120;
+        distant.notes = {{.position = {0, {}}, .keyType = key(TaikoNoteType::Roll), .actionType = 1, .sourceOrder = 0},
+                     {.position = {8, {}}, .keyType = key(TaikoNoteType::Roll), .actionType = 2, .sourceOrder = 1}};
+        EditorWorkspace distantState(skin, CreateEditorMode("Taiko"), MakeEditorPtr(distant));
+        distantState.ShowView(ComposeView::Realtime);
+        Accept(distantState.SetRealtimeZoom(1));
+        Accept(distantState.Seek(16'000));
+        RecordingCanvas tailOnly;
+        distantState.Mode().DrawChart(tailOnly, distantState, catalogs.Get(Language::English));
+        const auto parts = [&tailOnly](const std::wstring_view file) {
+            return std::ranges::count_if(tailOnly.turned, [file](const auto &part) { return part.path.filename() == file; });
+        };
+        Check(std::ranges::none_of(tailOnly.images, isHead) && parts(L"LNBody.png") == 1 && parts(L"LNTail.png") == 1,
+              "With its head out of view a long note shows its body and tail alone.");
+
+        // An end whose start is missing: nothing else shows it, so it keeps its circle.
+        PatternDocument lone;
+        lone.mode = "Taiko";
+        lone.baseBpm = 120;
+        lone.notes = {{.position = {0, {}}, .keyType = key(TaikoNoteType::Roll), .actionType = 2, .sourceOrder = 0}};
+        EditorWorkspace loneState(skin, CreateEditorMode("Taiko"), MakeEditorPtr(lone));
+        loneState.ShowView(ComposeView::Realtime);
+        loneState.SelectTool(0);
+        RecordingCanvas circle;
+        loneState.Mode().DrawChart(circle, loneState, catalogs.Get(Language::English));
+        Check(std::ranges::count_if(circle.images, isHead) == 1, "An end without its start is still shown.");
+        Accept(loneState.Mode().EditScore(loneState, {JudgeX, LaneY}, true));
+        Check(loneState.Document().Notes().empty(), "An end without its start can be deleted.");
+    }
+
     void TestDelayViewsAndSnapping()
     {
         PatternDocument pattern;
@@ -1933,6 +2035,154 @@ namespace
                                  &EffectCommand::Type) == 1,
               "Apply must replace the selected Audio FX row.");
         TestFormReplacesTheSameEffect();
+    }
+
+    // Apply on a timing row: without a change it writes the same number, however many digits it has; a refused measure
+    // length leaves the row it was to replace; an accepted one takes its place as one edit.
+    void TestTimingRowApply()
+    {
+        constexpr double Bpm = 184.615384615, Delay = -12.3456789012;
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        pattern.notes = {{{4, {}}, 1}};
+        pattern.timing = {{{1, {}}, TimingDirectiveType::Bpm, Bpm}, {{2, {}}, TimingDirectiveType::DelayMilliseconds, Delay}};
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
+        state.OpenPanel(EditorPanel::Timing);
+        const auto choose = [&state](const std::size_t row) {
+            Accept(state.SelectListRow(row, false, false));
+            const auto &directive = state.Document().Timing()[row];
+            state.EditTimingForm([&directive](auto &draft) {
+                draft.kind = TimingKindOf(directive.type);
+                draft.measure = std::to_string(directive.position.measure + 1);
+                draft.fraction = Fraction(directive.position.fraction);
+                TimingKind(draft.kind).Load(draft, directive);
+            });
+        };
+        for (std::size_t row = 0; row < 2; ++row)
+        {
+            const double value = state.Document().Timing()[row].value;
+            choose(row);
+            Accept(state.ApplyTimingRow());
+            Check(state.Document().Timing().size() == 2 && state.Document().Timing()[row].value == value,
+                  "Apply without a change keeps the exact BPM and delay.");
+        }
+        Check(state.TimingForm().delay == "-12.3456789012", "The form shows every digit of the value.");
+
+        for (const char *const refusedLength : {"abc", "", "0/4", "-1/4"})
+        {
+            choose(0);
+            const auto revision = state.Document().Revision();
+            const auto undoes = state.Document().CanRedo();
+            state.EditTimingForm([refusedLength](auto &draft) {
+                draft.kind = EditorTimingKind::MeasureLength;
+                draft.measureLength = refusedLength;
+            });
+            Check(state.ApplyTimingRow().has_value(), "A measure length that is none is refused.");
+            Check(state.Document().Revision() == revision && state.Document().CanRedo() == undoes,
+                  "A refused measure length leaves the history as it was.");
+            Check(state.Document().Timing().size() == 2 && state.Document().Timing()[0].value == Bpm,
+                  "A refused measure length leaves the row.");
+        }
+        choose(0);
+        state.EditTimingForm([](auto &draft) {
+            draft.kind = EditorTimingKind::MeasureLength;
+            draft.measureLength = "3/4";
+        });
+        Accept(state.ApplyTimingRow());
+        Check(state.Document().Timing().size() == 2 &&
+                  std::ranges::none_of(state.Document().Timing(), [](const auto &directive) {
+                      return directive.type == TimingDirectiveType::Bpm;
+                  }) && state.Document().Timeline().MeasureLength(1) == Rational{3, 4},
+              "A measure length takes the place of the BPM row.");
+        state.Undo();
+        Check(state.Document().Timing().size() == 2 && state.Document().Timing()[0].value == Bpm &&
+                  state.Document().Timeline().MeasureLength(1) == Rational{1},
+              "One Undo brings the row back.");
+    }
+
+    // A tempo or measure length that would put the cursor past the 100,000th measure is refused with the status line's
+    // reason. Undo, Redo and a chart written elsewhere can still put it there: the editor then stays in the last measure
+    // and goes on.
+    void TestTempoKeepsCursorInMeasures()
+    {
+        const EditorMessage beyond = EditorMessage::Keyed(EditorTimeBeyondMeasures);
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        pattern.notes = {{{0, {}}, 1}};
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
+        EditorWorkspace state(skin, CreateEditorMode("Taiko"), MakeEditorPtr(pattern));
+        const auto draw = [&](EditorWorkspace &drawn) {
+            for (const auto view : {ComposeView::Realtime, ComposeView::Score})
+            {
+                drawn.ShowView(view);
+                RecordingCanvas canvas;
+                drawn.Mode().DrawChart(canvas, drawn, catalogs.Get(Language::English));
+            }
+        };
+        const auto bpm = [&state](const std::string &value) {
+            state.EditTimingForm([&value](auto &draft) {
+                draft.kind = EditorTimingKind::Bpm;
+                draft.measure = "1";
+                draft.fraction = "0/1";
+                draft.bpm = value;
+            });
+            return state.AddTiming();
+        };
+        constexpr double ThreeMinutes = 180'000;
+        Accept(state.Seek(ThreeMinutes));
+        const auto revision = state.Document().Revision();
+        Check(bpm("200000") == beyond, "A BPM that leaves the cursor without a measure is refused with the reason.");
+        state.EditTimingForm([](auto &draft) {
+            draft.kind = EditorTimingKind::MeasureLength;
+            draft.measureLength = "1/2000";
+        });
+        Check(state.AddTiming() == beyond, "So is such a measure length.");
+        auto fast = state.Document().Pattern();
+        fast.baseBpm = 200'000;
+        Check(state.Replace(fast, state.Document().Effects()) == beyond, "So is such a Base BPM.");
+        Check(state.Document().Revision() == revision && !state.Document().CanUndo() &&
+                  state.TimeMilliseconds() == ThreeMinutes,
+              "A refused tempo changes nothing.");
+        draw(state);
+        // Just inside: measures of 1.8 ms put 100,000 of them at the cursor.
+        Accept(bpm("130000"));
+        draw(state);
+        state.Undo();
+
+        // Taken with the cursor at the start, undone, and redone with the cursor far on.
+        Accept(state.Seek(0));
+        Accept(bpm("200000"));
+        state.Undo();
+        Accept(state.Seek(ThreeMinutes));
+        state.Redo();
+        Check(state.TimeMilliseconds() == ThreeMinutes, "Redo keeps the cursor.");
+        draw(state);
+        const auto measure = MeasureNearTime(state.Document().Timeline(), state.TimeMilliseconds());
+        Check(std::get<std::int64_t>(measure) == MaximumMeasureCount - 1, "The cursor is then in the last measure.");
+        const auto place = state.CursorGridPosition();
+        const auto *const position = std::get_if<MusicalPosition>(&place);
+        Check(position != nullptr && position->measure == MaximumMeasureCount - 1 &&
+                  position->fraction < state.Document().Timeline().MeasureLength(position->measure),
+              "Its grid position is a step of that measure.");
+        static_cast<void>(state.PrepareAudioPreview());
+        // A chart already so can be edited, also back into reach.
+        Accept(state.AddNote({1, {}}, 2));
+        Accept(bpm("120"));
+        draw(state);
+
+        // A chart written elsewhere: the metronome's end (8 s without music) lies past its last measure.
+        PatternDocument written = pattern;
+        written.baseBpm = 1e7;
+        EditorWorkspace opened(skin, CreateEditorMode("Taiko"), MakeEditorPtr(written));
+        draw(opened);
+        static_cast<void>(opened.PrepareAudioPreview());
+        Accept(opened.AddNote({1, {}}, 2));
     }
 
     void TestInitialSelectionAndRealtimeGrid()
@@ -4186,6 +4436,46 @@ namespace
         Check(state.Document().Revision() == revision && !state.Status().Empty(), "A refused Apply says why.");
         show();
         Check(form.Fields()[2]->typed == "1", "A refused Apply keeps the draft.");
+        // Another kind of the same group: Tick Roll has a tick, not hits, so the rows are declared again.
+        const auto changeKind = [&](const std::size_t index) {
+            const auto kinds = std::ranges::find_if(form.items, [](const auto &item) { return item.options != 0; });
+            Check(kinds != form.items.end(), "A long note shows its group's kinds.");
+            state.FinishBuild();
+            const auto choose = kinds->choose;
+            choose(index);
+            return state.NeedsRebuild();
+        };
+        const auto kindOf = [](const int tool) {
+            const auto group = Find(tool)->group;
+            std::size_t index = 0;
+            for (const Tool &each : Tools)
+            {
+                if (each.id == tool)
+                    break;
+                index += each.group == group ? 1U : 0U;
+            }
+            return index;
+        };
+        const int tickRoll = static_cast<int>(TaikoNoteType::TickRoll), roller = static_cast<int>(TaikoNoteType::Roll);
+        form.Press(form.With(std::wstring(texts.Get("Editor.revert"))));
+        Check(changeKind(kindOf(tickRoll)), "A kind with other rows asks for the panel again.");
+        show();
+        Check(form.Shows(text.tickDivision) && !form.Shows(text.hitCount), "A Tick Roll shows its tick, not hits.");
+        form.Type(*form.Fields()[4], "8");
+        form.Commit(*form.Fields()[4]);
+        form.Press(form.With(std::wstring(texts.Get("Editor.applyRow"))));
+        const auto ticked = state.Document().FindNote(ids(2));
+        Check(ticked->head.note.keyType == tickRoll &&
+                  std::ranges::find(ticked->head.note.extraData, "TickDivision=8") != ticked->head.note.extraData.end(),
+              "Apply writes the tick typed for the Tick Roll.");
+        show();
+        Check(changeKind(kindOf(roller)), "Back to a Roll the rows change again.");
+        show();
+        Check(form.Shows(text.hitCount) && !form.Shows(text.tickDivision), "A Roll shows its hits.");
+        form.Press(form.With(std::wstring(texts.Get("Editor.applyRow"))));
+        show();
+        Check(!changeKind(kindOf(static_cast<int>(TaikoNoteType::BigRoll))), "A Big Roll has a Roll's rows.");
+        form.Press(form.With(std::wstring(texts.Get("Editor.revert"))));
         // Another note drops the draft and shows its own values.
         const std::array don{ids(0)};
         state.SelectNotes(don);
@@ -4490,6 +4780,9 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestLastNoteSeeking();
     TestSelectionClipboardAndHistory();
     TestDelayViewsAndSnapping();
+    TestRealtimeLongNoteEnds();
+    TestTimingRowApply();
+    TestTempoKeepsCursorInMeasures();
     TestScoreSystemBreaks();
     TestScoreViewRules();
     TestScoreScrollAndZoom(assets, catalogs);

@@ -189,6 +189,7 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
     {
         const auto &n = *visible;
         const float x = axis.X(n.timing);
+        bool joined = false;
         if (n.note.actionType == 1 && !headX)
         {
             headX = x;
@@ -211,10 +212,11 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
                             White);
             }
             headX.reset();
+            joined = true;
         }
-        heads_.emplace_back(&n, x);
+        heads_.push_back({&n, x, joined});
     }
-    for (const auto &[source, x] : heads_)
+    for (const auto &[source, x, joined] : heads_)
     {
         const auto &n = *source;
         const bool big = IsBig(n.note.keyType);
@@ -223,13 +225,17 @@ void TaikoRealtimeView::Draw(TaikoEditorMode &mode, IEditorModeDrawing &canvas, 
         // can place at lies in the area, so no placed note is hidden.
         if (x < area.x - radius || x > right + radius)
             continue;
+        mode.noteHits_.push_back({{x, centerY}, n.note.sourceOrder, n.note.position});
+        // A long note's end shows the tail DrawLongNote drew, as in play and the score, and can still be pressed. An end
+        // without its start has no other picture, so it stays a circle the player can find and delete.
+        if (joined)
+            continue;
         if (state.SelectedNoteIds().contains(n.note.sourceOrder))
             canvas.Box({x - radius - SelectionRing, centerY - radius - SelectionRing,
                         (radius + SelectionRing) * 2, (radius + SelectionRing) * 2},
                        ui_colors::theme::Sun, radius + SelectionRing);
         const float alpha = mode.Replacing(n.note.sourceOrder) ? TaikoEditorMode::ReplacedAlpha : 1;
         mode.Circle(canvas, x, centerY, TaikoEditorMode::VisualTool(n.note), radius, alpha);
-        mode.noteHits_.push_back({{x, centerY}, n.note.sourceOrder, n.note.position});
     }
     // The sections a negative delay removes, over the notes and hatched across the whole band, as on the time axis.
     editor_cut_marks::MarkCuts(state.Document(), axis, area.x, right, band.y, band.y + band.height, band.height,
