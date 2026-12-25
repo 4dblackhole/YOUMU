@@ -373,11 +373,21 @@ namespace
         // Missing or escaping source files never reach Songs.
         source.version = "Missing";
         source.background = "missing.png";
+        // The list reads the plan, so it says so before the import.
+        Check(PlanProblem(PlanOsuPlacement(songs, source.Convert())).find("missing.png") != std::string::npos,
+              "A missing background is reported by the plan.");
         Fails([&] { return PlaceConvertedOsuChart(songs, source.Convert()); });
         auto escaping = source.Convert();
         Write(base / "outside.png", "outside");
         escaping.pattern.backgroundFile = "../outside.png";
+        Check(!PlanProblem(PlanOsuPlacement(songs, escaping)).empty(), "So is one outside the osu! folder.");
         Fails([&] { return PlaceConvertedOsuChart(songs, escaping); });
+        // A difficulty already in Songs is still shown as imported once its osu! image is gone.
+        source.version = "Oni";
+        Write(source.folder / "audio/song.mp3", "audio fixture");
+        source.background = "missing.png";
+        Check(Placed(PlanOsuPlacement(songs, source.Convert())).chartExists, "An imported difficulty needs no image.");
+        source.version = "Missing";
         source.background = "other.jpg";
         source.audio = "absent.mp3";
         Check(!PlanProblem(PlanOsuPlacement(songs, source.Convert())).empty(), "Missing audio is reported by the plan.");
@@ -568,6 +578,21 @@ namespace
               "Source metadata must produce valid music, chart set and file names; no background means no BG folder.");
         Check(!fs::exists(named.songFolder / "BG"),
               "Source metadata must produce valid music, chart set and file names; no background means no BG folder.");
+
+        // Titles that are, or start with, a Windows device's name: no file could be made under them.
+        for (const auto &[title, name] : {std::pair{"NUL", "NUL_"}, {"Con. Brio", "Con_. Brio"}})
+        {
+            Write(source.folder / "audio/song.mp3", std::string("device ") + title);
+            source.title = title;
+            source.version = "Oni";
+            const auto device = Placed(PlaceConvertedOsuChart(songs, source.Convert()));
+            Check(device.musicFile.filename() == std::string(name) + ".ymm" &&
+                      device.patternFile.filename() == std::string(name) + " [Oni].ymp",
+                  "A title that names a Windows device is imported under another name.");
+            Check(fs::is_regular_file(device.musicFile) && fs::is_regular_file(device.patternFile),
+                  "The files of such a title are there.");
+            fs::remove_all(device.songFolder);
+        }
 
         // Without a romanized notation the first notation names the files.
         Write(source.folder / "audio/song.mp3", "second recording");

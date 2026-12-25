@@ -63,7 +63,7 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
 - 변환기가 쓴 YMM·YMP는 원래 이름을 가리키므로 Client가 YMM의 `File`, YMP의 `Effect file`·`BG` 세 줄만 새 이름으로 고쳐 쓴다.
   나머지 바이트는 그대로다.
 - 실패(그 난이도만, 아무것도 덮어쓰지 않음):
-  - 음원·배경이 osu! 곡 폴더 안에 없다.
+  - 음원·배경이 osu! 곡 폴더 안에 없다. 난이도 목록에서 미리 알린다.
   - `Songs/<Title 앞 4자><해시>`의 YMM이 다른 음원을 참조한다(손으로 바꿔 넣은 경우).
   - 차트 세트 폴더가 이미 있다.
   - 배경 이름이 같고 내용이 다르다(이름과 바이트가 같으면 재사용).

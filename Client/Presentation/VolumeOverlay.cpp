@@ -98,11 +98,13 @@ void VolumeOverlay::Update(const InputState &input, const double deltaSeconds)
     if (panel_ == nullptr)
         return;
     const float wheel = input.MouseWheelDelta();
-    if (IsAltDown(input) && wheel != 0.0F)
+    if (!IsAltDown(input))
+        notches_.Reset();
+    else if (wheel != 0.0F)
     {
         const auto target = TargetAt(CanvasPointer(input));
         auto candidate = options_->Values();
-        candidate.volumes = StepVolume(candidate.volumes, target, wheel);
+        candidate.volumes = StepVolume(candidate.volumes, target, notches_.Turn(wheel));
         // A failed save keeps the saved volumes; the meters show what is in effect.
         if (candidate.volumes != options_->Values().volumes)
             static_cast<void>(options_->Save(candidate));

@@ -35,16 +35,34 @@ enum class VolumeTarget : std::size_t
     return static_cast<float>(volumes.*channel) / static_cast<float>(AudioVolumes::MaximumOf(channel));
 }
 
-// Alt+wheel volume step: 5% per wheel notch, kept within the volume's range. Fractional (touchpad) turns round to
-// notches.
-[[nodiscard]] inline AudioVolumes StepVolume(AudioVolumes volumes, const VolumeTarget target, const float notches)
+// Alt+wheel volume step: 5% per wheel notch, kept within the volume's range.
+[[nodiscard]] inline AudioVolumes StepVolume(AudioVolumes volumes, const VolumeTarget target, const int notches)
 {
     constexpr int StepPercent = 5;
     const auto channel = ChannelOf(target);
-    const auto change = static_cast<int>(std::lround(notches)) * StepPercent;
-    volumes.*channel = std::clamp(volumes.*channel + change, 0, AudioVolumes::MaximumOf(channel));
+    volumes.*channel = std::clamp(volumes.*channel + notches * StepPercent, 0, AudioVolumes::MaximumOf(channel));
     return volumes;
 }
+
+// Adds up a wheel's fractional turns (a touchpad or a fine wheel gives less than a notch a frame) into whole notches.
+class WheelNotches final
+{
+  public:
+    // The whole notches this turn completes; the rest waits for the next turn the same way.
+    [[nodiscard]] int Turn(const float notches) noexcept
+    {
+        if (notches * rest_ < 0.0F)
+            rest_ = 0.0F;
+        rest_ += notches;
+        const float whole = std::trunc(rest_);
+        rest_ -= whole;
+        return static_cast<int>(whole);
+    }
+    void Reset() noexcept { rest_ = 0.0F; }
+
+  private:
+    float rest_{};
+};
 
 // The osu!-style volume control: Alt+wheel on any screen (gameplay included) changes a volume and shows three
 // meters (Master, Music, Effects) at the bottom-right corner. With the pointer on a meter that volume changes,
@@ -91,5 +109,6 @@ class VolumeOverlay final
     // This and meters_ hold nodes of canvas_, which owns them; Shutdown forgets them as it releases canvas_.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_;
     std::array<Meter, 3> meters_{};
+    WheelNotches notches_; // The turns while Alt is held.
     double visibleSeconds_{};
 };
