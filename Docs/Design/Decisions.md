@@ -253,8 +253,9 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 구현: 구현.
 
 - **CONV-01.1** 변환기는 파일 형식과 Taiko 노트 계약만으로 동작한다. Client·Scene·엔진·플레이 세션에 의존하지 않는다.
-- **CONV-01.2** 변환기는 `.osu` 하나를 같은 이름의 YMM·YMP·YME로 바꾸는 일만 한다. `.osu` 옆이나 지정 폴더에 쓰고,
-  기존 파일을 덮어쓰지 않으며, 음원·배경을 열거나 복사하지 않고 `SongLayout`을 쓰지 않는다.
+- **CONV-01.2** 변환기는 `.osu` 하나를 같은 이름의 YMM·YMP·YME로(`OsuTaikoConverter.exe`), YMP 하나를 같은 이름의 `.osu`로
+  (`YmpToOsuConverter.exe`) 바꾸는 일만 한다. 방향마다 exe를 따로 두고, 게임도 사용자도 그 exe를 실행해서 쓴다.
+  입력 옆이나 지정 폴더에 쓰고, 기존 파일을 덮어쓰지 않으며, 음원·배경을 열거나 복사하지 않고 `SongLayout`을 쓰지 않는다.
 - **CONV-01.3** 변환기는 직접 고칠 수 있는 외부 라이브러리처럼 다룬다. 독립 저장소지만 Client 솔루션이 함께 빌드하고
   EXE를 게임 옆에 복사한다.
 - **CONV-01.4** Client의 입력은 osu! 곡 폴더다. 임시 폴더에서 변환하고, 사용자가 목록 창에서 고른 난이도만 Songs에 배치한다.
