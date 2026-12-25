@@ -325,11 +325,28 @@ namespace
         {
             step_ = step;
             phase_ = frames_ = 0;
+            phaseBegan_ = now_;
         }
         void NextPhase()
         {
             ++phase_;
             frames_ = 0;
+            phaseBegan_ = now_;
+        }
+        // Whether the phase may go on waiting for what takes real time (the replay's clock, a load, a save). A frame count
+        // would not do: Release draws thousands of frames a second.
+        [[nodiscard]] bool MayWait() const
+        {
+            constexpr double WaitSeconds = 20;
+            return now_ - phaseBegan_ < WaitSeconds;
+        }
+        // Writes the music file anew; false while another thread still holds the old one, which keeps it as it was.
+        [[nodiscard]] bool RewriteMusic(const std::uint32_t seconds) const
+        {
+            constexpr std::uintmax_t Header = 44, BytesPerSecond = 48'000 * 2;
+            WriteMusic(music_, seconds);
+            std::error_code error;
+            return std::filesystem::file_size(music_, error) == Header + BytesPerSecond * seconds && !error;
         }
         // On the result screen: presses Replay once it has been drawn; true once the replay runs with its controls.
         [[nodiscard]] bool EnterReplay()
@@ -420,7 +437,7 @@ namespace
                 const std::wstring shown = text != nullptr ? std::wstring(text->Text()) : L"";
                 if (shown.empty())
                 {
-                    Check(frames_ < 600, "+ in the replay moves the local offset.");
+                    Check(MayWait(), "+ in the replay moves the local offset.");
                     return Press(VK_OEM_PLUS);
                 }
                 Check(shown.find(L"+15") != std::wstring::npos, "The notice shows the saved +10 moved to +15.");
@@ -510,7 +527,7 @@ namespace
             const bool hit = phase_ == 1 || phase_ == 3;
             if (hit)
             {
-                Check(InReplay() && frames_ < 3'000, "The replay shows its hits.");
+                Check(InReplay() && MayWait(), "The replay shows its hits.");
                 if (!ShowsJudgements())
                     return;
                 if (phase_ == 1)
@@ -550,22 +567,26 @@ namespace
             {
             case 0:
                 if (playback_.PlaybackCount() != 0)
-                    return Check(frames_ < 600, "Leaving a replay lets go of its voices.");
-                WriteMusic(music_, Short);
+                    return Check(MayWait(), "Leaving a replay lets go of its voices.");
+                if (!RewriteMusic(Short))
+                    return Check(MayWait(), "The replay's music file can be written again.");
                 return NextPhase();
             case 1:
                 if (!EnterReplay())
                     return;
                 Press(VK_RIGHT); // To the end, past the music's.
                 return NextPhase();
-            default:
+            case 2:
                 if (InReplay())
-                    return Check(frames_ < 3'000, "The replay ends.");
+                    return Check(MayWait(), "The replay ends.");
                 if (frames_ < 3)
                     return;
                 CheckReturned();
                 Check(!results_.HasMusic(), "Music that had ended does not go on to the result screen.");
-                WriteMusic(music_, Whole);
+                return NextPhase();
+            default:
+                if (!RewriteMusic(Whole))
+                    return Check(MayWait(), "The replay's music file can be written again.");
                 return Next(Step::Brightness);
             }
         }
@@ -616,7 +637,7 @@ namespace
                 if (frames_ == 3)
                     Click("Result.Retry");
                 if (!InReplay())
-                    return Check(frames_ < 3'000, "Retry enters the play Scene.");
+                    return Check(MayWait(), "Retry enters the play Scene.");
                 Press(VK_ESCAPE);
                 return NextPhase();
             }
@@ -661,7 +682,7 @@ namespace
             CheckReturned();
             const auto released = [this] { return playback_.PlaybackCount() == 0; };
             if (!released())
-                return Check(frames_ < 600, "Leaving a replay lets go of its voices.");
+                return Check(MayWait(), "Leaving a replay lets go of its voices.");
             const int round = phase_ / 2;
             // The first rounds fill what is kept for the whole run: images and sounds at once, the memory pools of the
             // engine and the driver over some 50 rounds. After that a reading swings but stays level (300 rounds), so the lowest of ten rounds is compared with the lowest of the last ten.
@@ -881,7 +902,7 @@ namespace
                 return;
             Check(OnSongSelect() && results_.Empty(), "Each round ends on song select.");
             if (playback_.PlaybackCount() != 0)
-                return Check(frames_ < 600, "Leaving an autoplay lets go of its voices.");
+                return Check(MayWait(), "Leaving an autoplay lets go of its voices.");
             const int round = phase_ / 3;
             if (round == WarmUp)
             {
@@ -927,7 +948,7 @@ namespace
                 Check(!summary.playOptions.autoPlay && !Shown("Result.AutoPlay"), "It is not called an autoplay.");
                 Check(Shown("Result.Replay")->IsEnabled(), "It has its replay.");
                 if (Records().size() < 2)
-                    return Check(frames_ < 6'000, "Its record is saved.");
+                    return Check(MayWait(), "Its record is saved.");
                 const auto records = Records();
                 Check(records.size() == 2, "One play is one record.");
                 PlayRecord record = *std::ranges::max_element(records, {}, &PlayRecord::id); // The newest.
@@ -974,7 +995,7 @@ namespace
         int phase_{}, frames_{}, resultScreens_{};
         bool expectsRecord_{true}; // The next result screen is a play's own.
         bool offsetNoticeShown_{}; // A local offset key pressed in the replay showed its notice.
-        double now_{};
+        double now_{}, phaseBegan_{};
         std::optional<double> shownAt_; // When the controls of the autoplay running now showed.
         std::int64_t ticks_{};
         std::size_t canvases_{}, leases_{};
