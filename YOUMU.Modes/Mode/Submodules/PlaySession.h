@@ -116,7 +116,7 @@ class PlaySession final
     void RecordPause(RhythmTime time, bool menuShown);
     void RecordResume(RhythmTime from, RhythmTime to);
     void RecordSkip(RhythmTime from, RhythmTime to);
-    // Turns HP off, then undoes the judgements at or after `to`.
+    // Turns HP off, then undoes the judgements at or after `to`, and those of keys pressed in a count-in `to` lies in.
     void Rewind(RhythmTime from, RhythmTime to);
     // Ends every unfinished note as a MISS.
     void RetireRemaining(RhythmTime time);
