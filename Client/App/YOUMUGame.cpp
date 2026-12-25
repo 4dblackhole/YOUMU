@@ -382,8 +382,9 @@ void YOUMUGame::UpdateScreenshots(const UpdateContext &context)
         // run are never touched; one taken with F12 during the run is removed too (a stress run keeps none).
         if (stressShots && end.notice == ScreenshotNotice::Saved && end.path)
         {
+            // A file another program holds stays.
             std::error_code ignored;
-            static_cast<void>(std::filesystem::remove(*end.path));
+            static_cast<void>(std::filesystem::remove(*end.path, ignored));
         }
         const ScreenshotNoticeText text = TextOf(end.notice);
         // A failed write names its error code, the others the file; a screenshot not taken names nothing.

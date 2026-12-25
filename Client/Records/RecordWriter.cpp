@@ -1,8 +1,10 @@
 #include "Records/RecordWriter.h"
+#include "GameLog/GameLog.h"
 #include "PhantomCore.h"
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <string_view>
 #include <thread>
 
 // The queue and the thread that serves it. The thread borrows this state, which RecordWriter keeps behind a
@@ -28,6 +30,8 @@ struct RecordWriter::State
         jobs.pop_front();
         return true;
     }
+    // Starts the log's line about a save that kept no record.
+    static constexpr std::string_view NotSaved = "record not saved: ";
     static void Save(Job &job) noexcept
     {
         PhantomCore::BackgroundWork work("save record");
@@ -38,6 +42,7 @@ struct RecordWriter::State
             if (auto *error = std::get_if<std::string>(&saved))
             {
                 work.Failed();
+                game_log::Write(NotSaved, *error);
                 job.status->error_ = std::move(*error);
             }
             else
@@ -46,6 +51,7 @@ struct RecordWriter::State
         catch (const std::exception &error) // style-allow(catch): the writer thread's boundary; running out of memory must not end the thread and its queued saves.
         {
             work.Failed();
+            game_log::Write(NotSaved, error.what());
             try { job.status->error_ = error.what(); }
             catch (...) { /* Without room for the text the save still reports that it ended. */ } // style-allow(catch): no memory for the text; the save still reports that it ended.
         }
