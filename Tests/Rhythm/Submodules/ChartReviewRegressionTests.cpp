@@ -1,3 +1,4 @@
+#include "Catalog/ChartHash.h"
 #include "TestSupport.h"
 #include <Windows.h>
 #include <limits>
@@ -280,6 +281,59 @@ namespace tests
         const auto last = ChartParser{}.ParseMusicFile(musicPath);
         Require(last.Succeeded() && last.document.romanizedName == "Mizutama 99" && !editor.Dirty(),
                 "Every song edit in a row is saved.");
+    }
+
+    // A YMP that names no YME, beside a YME of its name (made by hand, or left by another chart): the save keeps that file
+    // and writes its own under the next free name.
+    void TestSaveKeepsUnnamedEffectFile()
+    {
+        TemporaryDirectory folder("chart-unnamed-yme");
+        const auto taken = folder.Path() / L"\uace1 [Oni].yme", alsoTaken = folder.Path() / L"\uace1 [Oni] (2).yme",
+                   written = folder.Path() / L"\uace1 [Oni] (3).yme";
+        const std::string byHand = "[HitSounds]\nkept by hand = 1\n", other = "another file";
+        WriteTextFile(taken, byHand);
+        WriteTextFile(alsoTaken, other);
+        const auto kept = [&] { return ReadFile(taken) == byHand && ReadFile(alsoTaken) == other; };
+        PatternDocument pattern;
+        pattern.sourcePath = folder.Path() / L"\uace1 [Oni].ymp";
+        pattern.name = "Before";
+        auto editor = MakeEditor(pattern);
+        pattern.name = "After";
+        RequireEdit(editor.Replace(pattern, editor.Effects()));
+        EffectDocument effects = editor.Effects();
+        effects.commands = ChartParser{}.ParseEffect("[Zone]\n1,0/1,#Highlight ON\n").document.commands;
+        RequireEdit(editor.Replace(editor.Pattern(), effects));
+        const auto planned = editor.SavedChartVersion();
+        RequireSaved(editor.Save());
+        Require(kept(), "A save must keep the YME files its YMP does not name.");
+        Require(editor.Pattern().effectFile == written.filename() && editor.Effects().sourcePath == written,
+                "The chart takes the first free name.");
+        const auto reopened = ChartParser{}.ParsePatternFile(pattern.sourcePath);
+        Require(reopened.Succeeded() && reopened.document.effectFile == written.filename(), "The YMP names the new YME.");
+        const auto read = ChartParser{}.ParseEffectFile(folder.Path() / reopened.document.effectFile);
+        Require(read.Succeeded() && read.document.commands.size() == 1, "The new YME holds the chart's effects.");
+        const auto bytes = [&](const std::filesystem::path &path) { return ChartBytesHash(ReadFile(path)).value(); };
+        Require(planned && planned == ChartVersionOf(bytes(pattern.sourcePath), bytes(written)),
+                "The version told before the save is that of the files it writes.");
+
+        // The next saves, an Undo of the first edits included, write the same file.
+        RequireEdit(editor.AddNote({0, {}}, 1));
+        RequireSaved(editor.Save());
+        for (int step = 0; step < 3; ++step)
+            editor.Undo();
+        RequireSaved(editor.Save());
+        Require(editor.Pattern().effectFile == written.filename() && editor.Pattern().name == "Before",
+                "Undo keeps the name the first save gave.");
+        const auto files = std::distance(std::filesystem::directory_iterator(folder.Path()), {});
+        Require(kept() && files == 4, "Later saves make no further file.");
+
+        // Without such a file the name is the YMP's own, as ever.
+        PatternDocument alone;
+        alone.sourcePath = folder.Path() / "alone.ymp";
+        auto first = MakeEditor(alone);
+        RequireSaved(first.Save());
+        Require(first.Pattern().effectFile == "alone.yme" && std::filesystem::exists(folder.Path() / "alone.yme"),
+                "A free name is the YMP's own.");
     }
 
     void TestChartSavePathCollisions()
