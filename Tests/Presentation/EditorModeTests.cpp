@@ -1752,9 +1752,15 @@ namespace
                   << std::endl;
     }
 
+    // Whether a picture is a note's head.
+    [[nodiscard]] bool IsHeadPicture(const std::filesystem::path &path)
+    {
+        constexpr std::array Heads{L"note.png", L"bignote.png", L"Balloon.png", L"DengDeng.png"};
+        return std::ranges::any_of(Heads, [&path](const auto *head) { return path.filename() == head; });
+    }
+
     // Realtime shows a long note's end as play and the score do: its tail and no circle (a Kat buzz's end line has no
-    // Action and used to show a Don), selected or not. The end can still be pressed. An end without its start stays a
-    // circle.
+    // Action and used to show a Don), selected or not. The end can still be pressed.
     void TestRealtimeLongNoteEnds()
     {
         const auto key = [](TaikoNoteType type) { return static_cast<int>(type); };
@@ -1775,10 +1781,6 @@ namespace
                                Case{TaikoNoteType::TickRoll, {}, {1, 4}},
                                Case{TaikoNoteType::Balloon, {}, {1, 4}},
                                Case{TaikoNoteType::DengDeng, {}, {1, 4}}};
-        const auto isHead = [](const std::filesystem::path &path) {
-            constexpr std::array Heads{L"note.png", L"bignote.png", L"Balloon.png", L"DengDeng.png"};
-            return std::ranges::any_of(Heads, [&path](const auto *head) { return path.filename() == head; });
-        };
         const auto endX = [](const Rational &end) { return JudgeX + WholeNotePixels * static_cast<float>(end.Value()); };
         for (const auto &note : cases)
         {
@@ -1797,7 +1799,7 @@ namespace
             };
             RecordingCanvas drawn, selected, moved;
             draw(drawn);
-            Check(std::ranges::count_if(drawn.images, isHead) == 1, "A long note has one head and no circle at its end.");
+            Check(std::ranges::count_if(drawn.images, IsHeadPicture) == 1, "A long note has one head and no circle at its end.");
             const float end = endX(note.end);
             // Pressing the end picks the long note; its gold ring stands at the head alone.
             Accept(state.Mode().EditScore(state, {end, LaneY}, false));
@@ -1818,13 +1820,20 @@ namespace
             Accept(state.Mode().EditScore(state, {JudgeX, LaneY}, true));
             Check(state.Document().Notes().empty(), "Deleting at the end removes the long note.");
         }
+    }
 
-        // The head far left of the area: the body and the tail show, and no circle.
+    // The head far left of the area: the body and the tail show, and no circle.
+    void TestRealtimeTailWithoutHeadInView()
+    {
+        constexpr int Roll = static_cast<int>(TaikoNoteType::Roll);
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         PatternDocument distant;
         distant.mode = "Taiko";
         distant.baseBpm = 120;
-        distant.notes = {{.position = {0, {}}, .keyType = key(TaikoNoteType::Roll), .actionType = 1, .sourceOrder = 0},
-                     {.position = {8, {}}, .keyType = key(TaikoNoteType::Roll), .actionType = 2, .sourceOrder = 1}};
+        distant.notes = {{.position = {0, {}}, .keyType = Roll, .actionType = 1, .sourceOrder = 0},
+                         {.position = {8, {}}, .keyType = Roll, .actionType = 2, .sourceOrder = 1}};
         EditorWorkspace distantState(skin, CreateEditorMode("Taiko"), MakeEditorPtr(distant));
         distantState.ShowView(ComposeView::Realtime);
         Accept(distantState.SetRealtimeZoom(1));
@@ -1834,20 +1843,26 @@ namespace
         const auto parts = [&tailOnly](const std::wstring_view file) {
             return std::ranges::count_if(tailOnly.turned, [file](const auto &part) { return part.path.filename() == file; });
         };
-        Check(std::ranges::none_of(tailOnly.images, isHead) && parts(L"LNBody.png") == 1 && parts(L"LNTail.png") == 1,
+        Check(std::ranges::none_of(tailOnly.images, IsHeadPicture) && parts(L"LNBody.png") == 1 && parts(L"LNTail.png") == 1,
               "With its head out of view a long note shows its body and tail alone.");
+    }
 
-        // An end whose start is missing: nothing else shows it, so it keeps its circle.
+    // An end whose start is missing: nothing else shows it, so it keeps its circle.
+    void TestRealtimeEndWithoutStart()
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        const TestCatalogs catalogs{assets};
         PatternDocument lone;
         lone.mode = "Taiko";
         lone.baseBpm = 120;
-        lone.notes = {{.position = {0, {}}, .keyType = key(TaikoNoteType::Roll), .actionType = 2, .sourceOrder = 0}};
+        lone.notes = {{.keyType = static_cast<int>(TaikoNoteType::Roll), .actionType = 2, .sourceOrder = 0}};
         EditorWorkspace loneState(skin, CreateEditorMode("Taiko"), MakeEditorPtr(lone));
         loneState.ShowView(ComposeView::Realtime);
         loneState.SelectTool(0);
         RecordingCanvas circle;
         loneState.Mode().DrawChart(circle, loneState, catalogs.Get(Language::English));
-        Check(std::ranges::count_if(circle.images, isHead) == 1, "An end without its start is still shown.");
+        Check(std::ranges::count_if(circle.images, IsHeadPicture) == 1, "An end without its start is still shown.");
         Accept(loneState.Mode().EditScore(loneState, {JudgeX, LaneY}, true));
         Check(loneState.Document().Notes().empty(), "An end without its start can be deleted.");
     }
@@ -4781,6 +4796,8 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     TestSelectionClipboardAndHistory();
     TestDelayViewsAndSnapping();
     TestRealtimeLongNoteEnds();
+    TestRealtimeTailWithoutHeadInView();
+    TestRealtimeEndWithoutStart();
     TestTimingRowApply();
     TestTempoKeepsCursorInMeasures();
     TestScoreSystemBreaks();
