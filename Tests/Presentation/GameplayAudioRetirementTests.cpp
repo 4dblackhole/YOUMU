@@ -266,7 +266,7 @@ namespace
         error = router.Initialize(audio).value_or(std::string{});
         Check(error.empty(), error.c_str());
         AudioVolumes saved;
-        const auto follow = [&](const float notches) {
+        const auto follow = [&](const int notches) {
             saved = StepVolume(saved, VolumeTarget::Effects, notches);
             router.SetVolumes(saved.Music(), saved.Effects());
             const float music = 100.0F / static_cast<float>(saved.effects);

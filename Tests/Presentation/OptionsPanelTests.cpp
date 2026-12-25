@@ -1127,7 +1127,7 @@ namespace
             {
                 // What VolumeOverlay does for one notch over the music meter.
                 auto candidate = settings.Values();
-                candidate.volumes = StepVolume(candidate.volumes, VolumeTarget::Music, notch % 3 == 0 ? 1.0F : -1.0F);
+                candidate.volumes = StepVolume(candidate.volumes, VolumeTarget::Music, notch % 3 == 0 ? 1 : -1);
                 if (candidate.volumes != settings.Values().volumes)
                     static_cast<void>(settings.Save(candidate));
                 panel.Update(0);
@@ -1245,6 +1245,39 @@ namespace
                   settings.Values().notation == TextNotation::Romanized &&
                   ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Notation.Combo")).SelectedIndex() == 1,
               "The notation choice is saved at once.");
+        // Skins: one whose folder went while the list showed it is not taken and not saved; one that is there is both.
+        {
+            const auto skins = assets.UserAssetRoot() / "Skins";
+            const auto place = [&skins](const std::wstring &name) {
+                std::filesystem::create_directories(skins / name);
+                std::ofstream(skins / name / "skin.ini") << "[Folders]\n";
+            };
+            place(L"Options Gone");
+            place(L"Options Kept");
+            panel.Toggle();
+            panel.Toggle();
+            panel.Update(.2);
+            Section(panel, canvas, "Display");
+            const auto names = skinSelection.AvailableNames();
+            const auto choose = [&](const std::wstring_view name) {
+                const auto found = std::ranges::find(names, name);
+                Check(found != names.end(), "The list has the test's skins.");
+                return panel.ProcessAction(
+                    Select(canvas, "Options.Skin.Combo", static_cast<std::size_t>(found - names.begin())));
+            };
+            const auto shown = [&] {
+                return names.at(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Skin.Combo")).SelectedIndex());
+            };
+            const auto isUsed = [&](const std::wstring_view name) {
+                return skinSelection.CurrentName() == name && settings.Values().skinSet == name && shown() == name;
+            };
+            Check(choose(L"Options Kept") && isUsed(L"Options Kept"), "A chosen skin is used and saved.");
+            std::filesystem::remove_all(skins / L"Options Gone");
+            Check(choose(L"Options Gone") && isUsed(L"Options Kept"),
+                  "A skin whose folder is gone changes nothing, in use, saved or shown.");
+            Check(choose(L"Default Skin") && isUsed(L"Default Skin"), "Back to the Default Skin.");
+            std::filesystem::remove_all(skins / L"Options Kept");
+        }
         // The frame limit is a row of three tabs (1x, 2x, Unlimited), clicked as a Scene routes the pointer: a new
         // install starts at 2x and a click saves at once.
         {
@@ -2264,6 +2297,16 @@ namespace
                   StepVolume({100, 190, 100}, VolumeTarget::Music, 3).music == 200 &&
                   StepVolume({100, 200, 200}, VolumeTarget::Effects, 1).effects == 200,
               "Alt+wheel takes music and effects past 100% up to 200%.");
+        // Less than a notch a frame adds up; turning back or Alt let go starts again.
+        WheelNotches wheel;
+        int turned = 0;
+        for (int frame = 0; frame < 40; ++frame)
+            turned += wheel.Turn(.125F);
+        Check(turned == 5, "Forty eighths of a notch are five notches.");
+        Check(wheel.Turn(.75F) == 0 && wheel.Turn(-.75F) == 0 && wheel.Turn(-.25F) == -1, "Turning back starts again.");
+        Check(wheel.Turn(.5F) == 0, "Half a notch waits.");
+        wheel.Reset();
+        Check(wheel.Turn(.5F) == 0 && wheel.Turn(2.5F) == 3 && wheel.Turn(-1) == -1, "Whole notches count at once.");
         Check(VolumeFillRatio(AudioVolumes{}, VolumeTarget::Music) == 100.0F / 200 &&
                   VolumeFillRatio({100, 200, 100}, VolumeTarget::Music) == 1 &&
                   VolumeFillRatio(AudioVolumes{}, VolumeTarget::Master) == 1,

@@ -177,6 +177,26 @@ namespace
         fs::path path_;
     };
 
+    // The image the chart's background names, inside its osu! song folder; empty when it names none. Why it cannot be
+    // used: missing, or outside that folder.
+    std::variant<fs::path, std::string> SourceBackground(const ConvertedOsuChart &chart)
+    {
+        const auto &relative = chart.pattern.backgroundFile;
+        if (relative.empty())
+            return fs::path{};
+        std::error_code error;
+        const auto sourceRoot = fs::canonical(chart.sourceFolder, error);
+        if (error)
+            return FileSystemProblem(error, chart.sourceFolder);
+        auto source = fs::weakly_canonical(sourceRoot / relative, error);
+        if (error)
+            return FileSystemProblem(error, sourceRoot / relative);
+        std::error_code unknown;
+        if (!IsInside(source, sourceRoot) || !fs::is_regular_file(source, unknown))
+            return "Background image is missing or lies outside the osu! song folder: " + utf8::GenericPathToUtf8Lossy(relative);
+        return source;
+    }
+
     // The background of one chart on its way into <song folder>/BG. An image with the same name
     // and the same bytes is reused; different bytes are a conflict. Until Commit, the destructor
     // removes the file and the folders this object created, and nothing else.
@@ -189,20 +209,14 @@ namespace
         [[nodiscard]] std::optional<std::string> Stage(const ConvertedOsuChart &chart, const fs::path &songFolder,
                                                        const fs::path &stage)
         {
-            const auto &relative = chart.pattern.backgroundFile;
-            if (relative.empty())
+            auto found = SourceBackground(chart);
+            if (auto *problem = std::get_if<std::string>(&found))
+                return std::move(*problem);
+            const auto &source = std::get<fs::path>(found);
+            if (source.empty())
                 return std::nullopt;
             std::error_code error;
-            const auto sourceRoot = fs::canonical(chart.sourceFolder, error);
-            if (error)
-                return FileSystemProblem(error, chart.sourceFolder);
-            const auto source = fs::weakly_canonical(sourceRoot / relative, error);
-            if (error)
-                return FileSystemProblem(error, sourceRoot / relative);
-            std::error_code unknown;
-            if (!IsInside(source, sourceRoot) || !fs::is_regular_file(source, unknown))
-                return "Background image is missing or lies outside the osu! song folder: " + utf8::GenericPathToUtf8Lossy(relative);
-            name_ = relative.filename();
+            name_ = chart.pattern.backgroundFile.filename();
             destination_ = songFolder / SongLayout::BackgroundFolder / name_;
             staged_ = stage / L"background.tmp";
             fs::copy_file(source, staged_, fs::copy_options::none, error);
@@ -500,7 +514,8 @@ namespace
         // (user decision 2026-11-23).
         const auto &music = chart.music;
         const auto title =
-            utf8::PathFromUtf8Lossy(SongLayout::NamePart(NotationText(music.names, music.romanizedName, TextNotation::Romanized)))
+            utf8::PathFromUtf8Lossy(
+                SongLayout::FileNamePart(NotationText(music.names, music.romanizedName, TextNotation::Romanized)))
                 .native();
         const std::string_view maker =
             chart.pattern.makers.empty() ? std::string_view{} : std::string_view{chart.pattern.makers.front().name};
@@ -555,6 +570,12 @@ namespace
         plan.chartExists = fs::exists(chartSet, error);
         if (error)
             return FileSystemProblem(error, chartSet);
+        // A chart already in Songs has its image there and needs none.
+        if (plan.chartExists)
+            return plan;
+        auto background = SourceBackground(chart);
+        if (auto *problem = std::get_if<std::string>(&background))
+            return std::move(*problem);
         return plan;
     }
     // The chart pair under its final names, with the YMP pointing at the renamed YME and the
