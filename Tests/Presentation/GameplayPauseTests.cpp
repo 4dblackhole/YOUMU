@@ -292,8 +292,9 @@ namespace
                     lines.push_back(std::move(*line));
             return lines;
         };
-        Check(AudioDriftLog::Step == milliseconds{10} && AudioDriftLog::Hold == milliseconds{2'500} && AudioDriftLog::MaxLines == 8,
-              "A drift is 10 ms that stays 2.5 s, longer than the engine smooths its clock over; 8 lines at most.");
+        // A drift is 10 ms that stays 2.5 s, longer than the two seconds the engine smooths its clock over.
+        static_assert(AudioDriftLog::Step == milliseconds{10} && AudioDriftLog::Hold == milliseconds{2'500});
+        static_assert(AudioDriftLog::MaxLines == 8);
         Check(hold(microseconds{-9'999}, Stays).empty() && hold(microseconds{9'999}, Stays).empty(),
               "A difference under 10 ms is not a drift, however long it stays.");
         // One update that is off, and a spell shorter than the hold, with the clock back in place after each.
