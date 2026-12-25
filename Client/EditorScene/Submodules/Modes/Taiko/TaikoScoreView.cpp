@@ -396,12 +396,10 @@ void TaikoScoreView::DrawRangeAndCursor(TaikoEditorMode &mode, IEditorModeDrawin
             }
         }
     // The playhead: the cursor's beat in its measure.
-    const auto whole = timeline.WholeNotesAtTime(Microseconds(state.TimeMilliseconds()));
-    if (whole < 0)
+    if (timeline.WholeNotesAtTime(Microseconds(state.TimeMilliseconds())) < 0)
         return;
     MusicalPosition position;
-    const Rational beat{static_cast<std::int64_t>(std::floor(whole * 3840)), 3840};
-    if (auto refused = Assign(position, timeline.TryPositionAtWholeNotes(beat)))
+    if (auto refused = Assign(position, PositionNearTime(timeline, state.TimeMilliseconds(), 3840)))
         return canvas.FailBuild(std::move(*refused));
     if (const auto point = PointOf(timeline, position))
     {
