@@ -38,8 +38,10 @@ try {
             # 중간에 멈춘 빌드가 남긴 깨진 obj·pdb입니다. 이 구성의 중간 파일을 지우고 한 번만 다시 빌드합니다.
             "corrupt intermediates (LNK1103/LNK4209/LNK1236) -> removing $Configuration intermediates and retrying once"
             Copy-Item -LiteralPath $log -Destination "$log.first" -Force
-            # 엔진은 서브모듈, 변환기는 형제 폴더의 자기 build 아래에 중간 파일을 둡니다. 분석 전용 폴더는 따로 관리하므로 뺍니다.
+            # 엔진은 서브모듈, 엔진의 오디오 라이브러리(PhantomAudio)는 그 안의 서브모듈, 변환기는 형제 폴더의 자기 build 아래에
+            # 중간 파일을 둡니다. 분석 전용 폴더는 따로 관리하므로 뺍니다.
             $intermediateRoots = @((Join-Path $root 'build\obj'), (Join-Path $root 'Dependencies\PhantomCore\build\obj'),
+                (Join-Path $root 'Dependencies\PhantomCore\Dependencies\PhantomAudio\build\obj'),
                 (Join-Path (Split-Path -Parent $root) 'OsuTaikoConverter\build'))
             $configurations = Get-SolutionProjectConfigurations -Solution (Join-Path $root 'YOUMU.sln') -Configuration $Configuration
             Get-IntermediateDirs -Roots $intermediateRoots -Configurations $configurations -Exclude @('YOUMU.Client.Analysis') |
