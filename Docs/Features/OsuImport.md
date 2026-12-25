@@ -14,6 +14,7 @@ osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약
 | --- | --- |
 | `.osu` → YMM·YMP·YME 내용 변환, 격자·시간·직렬화 왕복 검사 | 변환기 |
 | 세 파일 쓰기(`.osu` 옆 또는 `--output-dir`), 기존 파일을 덮어쓰지 않기 | 변환기 |
+| YMP → `.osu` 변환과 쓰기(`YmpToOsuConverter.exe`). 게임에서 부르는 기능은 아직 없고 사용자가 직접 실행한다 | 변환기 |
 | osu! 곡 폴더 고르기, `.osu`마다 변환기 실행(임시 폴더) | Client `EditorOsuImport` |
 | JSON v1·파일 참조·행 수·실제 모드 세션의 노트 수 검사 | Client `OsuImportValidation` |
 | 가져올 난이도 고르기 | Client `OsuImportPanel` |
@@ -29,8 +30,8 @@ osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약
 git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConverter
 ```
 
-- Client 솔루션이 변환기의 Core 라이브러리·콘솔 EXE·테스트 프로젝트를 포함한다. `YOUMU.Client`는 EXE를 빌드 순서로만 참조하고
-  (링크하지 않음) 같은 구성의 `OsuTaikoConverter.exe`를 자산 루트의 `Submodules/`에 복사한다
+- Client 솔루션이 변환기의 Core 라이브러리·콘솔 EXE 두 개·테스트 프로젝트를 포함한다. `YOUMU.Client`는 EXE를 빌드 순서로만 참조하고
+  (링크하지 않음) 같은 구성의 `OsuTaikoConverter.exe`·`YmpToOsuConverter.exe`를 자산 루트의 `Submodules/`에 복사한다
   (저장소 `Client/Assets/Submodules`, 출력 폴더 `Asset/Submodules`).
 - 변환기는 엔진과 무관한 Chart/Rhythm 라이브러리, Taiko의 저장 노트 ID·동작 계약, `FailContract` 헤더만 재사용한다.
   링크한 라이브러리의 깨진 계약은 변환기가 stderr 한 줄로 보고하고 0이 아닌 종료 코드로 끝난다

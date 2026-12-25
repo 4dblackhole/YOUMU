@@ -223,7 +223,7 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 | `domain` | Debug/Release로 `Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`를 빌드하고 로직 테스트 실행 | 엔진 checkout, FMOD SDK. 곡이 Git에 없어 `--catalog-root` 테스트(곡 목록·판정 회귀·YME·전체 노트 재생)는 개발 PC의 `Test.ps1`만 돌린다. QA는 도메인 라이브러리의 Release를 쓰므로 따로 없다(QA 빌드는 엔진 CPU CI와 `VerifyAll.ps1`) |
 | `architecture` | 엔진 서브모듈 checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 스타일 self-test와 스타일 검사 | 엔진 빌드, FMOD 설치 |
 
-- `-AllowMissingConverter`는 변환기 형제 저장소가 없을 때만 변환기 프로젝트 세 개와 그 저장소 아래의 누락 참조를 경고로
+- `-AllowMissingConverter`는 변환기 형제 저장소가 없을 때만 변환기 프로젝트 네 개와 그 저장소 아래의 누락 참조를 경고로
   낮춘다. 다른 검사(누락 참조·도메인 경계·순환 참조·소스/filter)는 유지한다. 변환기 저장소가 일부만 있거나 스위치를
   생략하면 누락은 오류다.
 - 도메인 CI와 smoke는 Presentation·실제 장치 검증을 대신하지 않는다. 시각 지정 replay·자동 UI 입력·PCM/mixer 검사는

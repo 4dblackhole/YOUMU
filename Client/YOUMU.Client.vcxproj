@@ -102,6 +102,11 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="..\..\OsuTaikoConverter\YmpToOsuConverter.vcxproj">
+      <Project>{C4444444-4444-4444-8444-444444444444}</Project>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
     <ProjectReference Include="..\Dependencies\PhantomCore\Engine\SDK\PhantomCore.vcxproj">
       <Project>{78888888-8888-4888-8888-888888888888}</Project>
     </ProjectReference>
@@ -130,6 +135,8 @@
   <Target Name="CopyRuntimeFiles" AfterTargets="Build">
     <ItemGroup>
       <LanguageFiles Include="Texts\Languages\*.ini" />
+      <ConverterPrograms Include="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(YoumuLibraryConfiguration)\OsuTaikoConverter.exe" />
+      <ConverterPrograms Include="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(YoumuLibraryConfiguration)\YmpToOsuConverter.exe" />
       <StretchNotice Include="..\Dependencies\PhantomCore\Engine\Audio\ThirdParty\Signalsmith\signalsmith-stretch\LICENSE.txt" />
       <LinearNotice Include="..\Dependencies\PhantomCore\Engine\Audio\ThirdParty\Signalsmith\signalsmith-linear\LICENSE.txt" />
     </ItemGroup>
@@ -146,11 +153,11 @@
           DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy Condition="'$(PhantomCoreAftermath)' == 'true'" SourceFiles="$(AftermathRoot)\LICENSE"
           DestinationFiles="$(OutDir)ThirdPartyNotices\NsightAftermath\LICENSE.txt" SkipUnchangedFiles="true" />
-    <!-- The converter lives under <asset root>/Submodules: Client/Assets in the repository (the last built
-         configuration's copy) and Asset beside the EXE in a deployment, which the output folder mirrors. -->
-    <Copy SourceFiles="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(YoumuLibraryConfiguration)\OsuTaikoConverter.exe"
+    <!-- The converters (.osu to YMP, YMP to .osu) live under <asset root>/Submodules: Client/Assets in the repository (the last
+         built configuration's copy) and Asset beside the EXE in a deployment, which the output folder mirrors. -->
+    <Copy SourceFiles="@(ConverterPrograms)"
           DestinationFolder="$(ProjectDir)Assets\Submodules" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(ProjectDir)..\..\OsuTaikoConverter\bin\$(Platform)\$(YoumuLibraryConfiguration)\OsuTaikoConverter.exe"
+    <Copy SourceFiles="@(ConverterPrograms)"
           DestinationFolder="$(OutDir)Asset\Submodules" SkipUnchangedFiles="true" />
   </Target>
   <Target Name="EnsureFmodLibraries" BeforeTargets="PrepareForBuild">

@@ -8,7 +8,7 @@ $converterRoot = Join-Path (Split-Path -Parent $repoRoot) 'OsuTaikoConverter'
 $converterRoot = [IO.Path]::GetFullPath($converterRoot)
 $allowAbsentConverter = $AllowMissingConverter -and !(Test-Path -LiteralPath $converterRoot)
 $domainTestsRoot = Join-Path $repoRoot 'Tests\Rhythm'
-foreach ($name in 'OsuTaikoConverter.Core', 'OsuTaikoConverter', 'OsuTaikoConverter.Tests') {
+foreach ($name in 'OsuTaikoConverter.Core', 'OsuTaikoConverter', 'YmpToOsuConverter', 'OsuTaikoConverter.Tests') {
     $projectPath = Join-Path $converterRoot "$name.vcxproj"
     if (Test-Path -LiteralPath $projectPath) { $projectPaths += $projectPath }
     elseif ($allowAbsentConverter) { Write-Warning "Missing converter project: $projectPath (allowed without sibling repository)." }
