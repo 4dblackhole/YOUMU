@@ -106,6 +106,8 @@ namespace
     std::unique_ptr<GameScene> CreateResultScene(const ResultSceneSources &sources)
     {
         auto launch = sources.launchStore.Snapshot();
+        // As the play showed it: its loading screen may have changed the brightness it was entered with (an MP4 of it).
+        launch.backgroundBrightness = sources.options.Values().backgroundBrightness;
         ResultViewContext display{launch.songTitle, launch.patternCreator, launch.IsValid(), launch.songArtist};
         display.backgroundPath = launch.backgroundPath;
         display.backgroundOffsetX = launch.backgroundOffsetX;
