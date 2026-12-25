@@ -483,7 +483,8 @@ namespace
         [[nodiscard]] bool ShowsJudgements() const
         {
             const auto *canvas = FindCanvasWith(visuals_, "Judgement.HitLine.0");
-            Check(canvas != nullptr, "The play screen has its timing bar.");
+            if (canvas == nullptr)
+                throw std::runtime_error("The play screen has its timing bar.");
             for (int line = 0;; ++line)
             {
                 const auto *node = FindNamedNode(canvas->Root(), "Judgement.HitLine." + std::to_string(line));
@@ -493,7 +494,8 @@ namespace
                     return true;
             }
             const auto *beam = Shown("Lane.KeyBeam");
-            return beam != nullptr && beam->GetComponent<SpriteVisualComponent>()->Style().normal.alpha > 0.0F;
+            const auto *sprite = beam != nullptr ? beam->GetComponent<SpriteVisualComponent>() : nullptr;
+            return sprite != nullptr && sprite->Style().normal.alpha > 0.0F;
         }
 
         // A hit line stays 5 s, so the hits before a move or a change of speed would still show long after it.
@@ -588,11 +590,13 @@ namespace
                 if (!EnterReplay())
                     return;
                 const auto *canvas = FindCanvasWith(visuals_, "Hud.Accuracy");
-                Check(canvas != nullptr, "The replay is on the play screen.");
-                const auto *background = FindNamedNode(canvas->Root(), "Background");
-                Check(background != nullptr, "The play screen has its background.");
+                const auto *background = canvas != nullptr ? FindNamedNode(canvas->Root(), "Background") : nullptr;
+                const auto *sprite =
+                    background != nullptr ? background->GetComponent<SpriteVisualComponent>() : nullptr;
+                if (sprite == nullptr)
+                    throw std::runtime_error("The replay is on the play screen, which has its background.");
                 // Without a BG the plain colour, at the same brightness.
-                const auto shown = background->GetComponent<SpriteVisualComponent>()->Style().normal;
+                const auto shown = sprite->Style().normal;
                 Check(shown.blue > 0.39F && shown.blue < 0.41F, "The replay is as dim as the play was.");
                 Press(VK_ESCAPE);
                 return NextPhase();
