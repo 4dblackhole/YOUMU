@@ -586,6 +586,9 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
   (Accelerate 1.0에서 4.5초 초과). 구간에서 새로 누른 것만 세고, 도중에 떼면 처음으로 돌아간다. 누르는 동안 버튼이 조금 커지고
   그림 모양대로 왼쪽부터 노란색으로 찬다. 이동 경로·`Skip` 제어 마커·판정 무변경은 PAUSE-01.6과 같다.
   이유: 긴 간주를 기다리지 않게 하되, 한 번 스친 입력으로는 넘어가지 않게 한다.
+- **PAUSE-01.13** (사용자 결정) 카운트인 동안 친 입력은 그 구간 안으로 Rewind한 뒤의 판정에 쓰지 않는다. 카운트인이 끝난 뒤의 입력과
+  카운트인 없는 Resume은 다른 입력과 같다. 이유: 카운트인 중의 입력은 이미 판정된 노트를 따라 친 것이라, Rewind로 되살아난 노트를
+  치기도 전에 판정하면 안 된다.
 
 상세: [Pause](../Features/Gameplay/Pause.md), [SKIP](../Features/Gameplay/Presentation.md#skip),
 [Audio](../Features/Gameplay/Audio.md).
