@@ -5,6 +5,7 @@
 #include "ReplaySupport.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/TaikoModeOptions.h"
+#include <array>
 #include <format>
 
 namespace tests
@@ -367,6 +368,18 @@ namespace tests
         const auto purple = PressesOf(PlanOf(ChartBuilder{}.Tap(TaikoNoteType::Purple, {}).Pattern()).log);
         Require(purple.size() == 2 && purple[0].key == 'C' && purple[1].key == 'K',
                 "A purple note takes a hand for each colour.");
+
+        // The hands take turns whatever the colour: Kat, Don, Don, Kat is left, right, left, right.
+        ChartBuilder mixed;
+        const std::array notes{TaikoNoteType::Kat, TaikoNoteType::Don, TaikoNoteType::Don, TaikoNoteType::Kat, TaikoNoteType::Kat,
+                               TaikoNoteType::BigDon, TaikoNoteType::Don, TaikoNoteType::Purple, TaikoNoteType::Kat};
+        for (std::size_t i = 0; i < notes.size(); ++i)
+            mixed.Tap(notes[i], RhythmTime{static_cast<std::int64_t>(i) * 100'000});
+        const auto hands = PressesOf(PlanOf(mixed.Pattern()).log);
+        constexpr std::array<PhysicalKey, 11> Expected{'D', 'M', 'C', 'K', 'D', 'M', 'C', 'M', 'C', 'K', 'D'};
+        Require(hands.size() == Expected.size(), "A big note and a purple note are two presses each.");
+        for (std::size_t i = 0; i < hands.size(); ++i)
+            Require(hands[i].key == Expected[i], std::format("Press {} is the other hand's, with the key of its colour.", i));
     }
 
     void TestAutoPlayModeWithoutPlan()
