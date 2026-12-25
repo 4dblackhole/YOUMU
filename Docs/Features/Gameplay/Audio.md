@@ -119,8 +119,8 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 - Reverb/필터는 첫 자동화부터 켜진다.
 - `#Volume`의 대상은 HitSound/TickSound/UserInputFeedback이다. 음악과 UI 볼륨은 바꿀 수 없다.
 - 플레이어 음량(옵션 패널의 Master·Music·Effects)이 bus의 기본 크기다. `Music` bus는 음악 음량, 나머지는 효과음 음량을 쓰고
-  `#Volume`은 그 위에 곱한다. 자동화를 초기화하면 플레이어 음량으로 돌아간다. 값은 진입 당시 설정이다
-  ([음량](../TextManagement.md#음량)).
+  `#Volume`은 그 위에 곱한다. 자동화를 초기화하면 플레이어 음량으로 돌아간다. 값은 진입 당시 설정에서 시작해
+  플레이 중에 바꾼 음량을 따른다([음량](../TextManagement.md#음량)). 로드 실패 뒤 Retry가 오디오를 다시 등록해도 바꾼 음량을 유지한다.
 - compressor·delay·모드 전용 효과는 미구현이다.
 
 표시 배치·키빔·노트 이미지와 스킨 경로는 [Presentation](Presentation.md)이 소유한다.
