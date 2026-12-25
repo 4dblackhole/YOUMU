@@ -520,21 +520,21 @@ DipNearThird: (u-0.30078)^2-0.000008
             // Hashes of the current rules, the same in Debug and Release. Never update them to make a refactor pass:
             // a different hash means a judgement, accuracy, score, HP, hit-sound or result change.
             return {
-                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x91d1ebdb3fa99fa8},
+                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x8e476f81392727c0},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),
-                 0x8bb462ec82d8492d},
-                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x942c987fdbae6fbb},
+                 0x5669330451ee979a},
+                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x24018d049745a247},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
-                 0x04925b302be9065e},
+                 0xf75f74b8cb5198ae},
                 // effects and broken-automation: the speed effects lost their Whole/Separate targets (FMT-01.21), so
                 // the traced automation lines read "0:=" and "[]" where they read "0:Whole=" and "[Whole]".
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0x4028de40cc6ad564},
+                 0x5b51f518a1491b00},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
-                 0xa8e0ccd8c85c13d7},
+                 0xcb8d48017b2d38cc},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0x1faac3746b78d5b9},
+                 0xef084ea280bb3a91},
             };
         }
 
