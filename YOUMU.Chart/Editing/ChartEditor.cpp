@@ -1142,10 +1142,15 @@ for (std::size_t i = 0; i < pattern.makers.size(); ++i)
     out << "Pattern Maker " << number << ": " << pattern.makers[i].name << '\n'
         << "Romanized Pattern Maker" << (i == 0 ? "" : " " + number) << ": " << pattern.makers[i].romanized << '\n';
 }
-out << "Tags: ";
-for (std::size_t i = 0; i < pattern.tags.size(); ++i)
-    out << (i ? ", " : "") << pattern.tags[i];
-out << "\nPattern Offset: " << Shortest{pattern.patternOffsetMilliseconds};
+// An empty Tags line reads back as one empty tag, so a chart without tags has no Tags line (as in WriteMusic).
+if (!pattern.tags.empty())
+{
+    out << "Tags: ";
+    for (std::size_t i = 0; i < pattern.tags.size(); ++i)
+        out << (i ? ", " : "") << pattern.tags[i];
+    out << '\n';
+}
+out << "Pattern Offset: " << Shortest{pattern.patternOffsetMilliseconds};
 // Written only when the chart has one: a missing line is a preview from the beginning.
 if (pattern.previewMilliseconds)
     out << "\nPreview Time: " << *pattern.previewMilliseconds;

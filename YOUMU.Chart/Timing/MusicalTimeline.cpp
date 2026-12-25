@@ -499,7 +499,16 @@ MusicalTimeline::MeasureTimeSpan MusicalTimeline::BuildMeasureSpan(std::int64_t 
     return {cutBegin ? cutBegin->target : CompileAbsolute(first), cutEnd ? cutEnd->target : CompileAbsolute(last),
             std::max(0.0L, MeasureLength(measure).Value() - removedLengthBefore(last) + removedLengthBefore(first) +
                                gapLengthBefore(last) - gapLengthBefore(first)),
-            cutBegin ? PositionAtWholeNotes(cutBegin->end) : MusicalPosition{measure, {}}};
+            cutBegin ? RemovedEnd(*cutBegin) : MusicalPosition{measure, {}}};
+}
+
+MusicalPosition MusicalTimeline::RemovedEnd(const RemovedSpan &span) const
+{
+    // A delay may stand on the closed end of the last measure. No measure starts on that line when all 100,000 are in
+    // use, so it is not looked up as a position.
+    if (span.end == measurePrefixSums_.back())
+        return {static_cast<std::int64_t>(measureLengths_.size()), {}};
+    return PositionAtWholeNotes(span.end);
 }
 
 std::variant<MusicalTimeline::MeasureTimeSpan, EditError> MusicalTimeline::TryMeasureSpan(std::int64_t measure) const

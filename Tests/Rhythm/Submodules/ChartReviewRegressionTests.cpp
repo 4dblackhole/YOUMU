@@ -93,6 +93,79 @@ namespace tests
                 "YMP/YME aliasing must not overwrite the score.");
     }
 
+    // A chart without tags reads back without tags: an empty Tags line would read back as one empty tag.
+    void TestPatternWithoutTags()
+    {
+        TemporaryDirectory folder("chart-without-tags");
+        PatternDocument pattern;
+        pattern.sourcePath = folder.Path() / "untagged.ymp";
+        auto editor = MakeEditor(pattern);
+        RequireEdit(editor.AddNote({0, {}}, 1));
+        const auto savedTags = [&editor, &pattern]
+        {
+            RequireSaved(editor.Save());
+            const auto read = ChartParser{}.ParsePatternFile(pattern.sourcePath);
+            Require(read.Succeeded() && read.document.notes.size() == 1, "The saved chart must load.");
+            return read.document.tags;
+        };
+        const auto setTags = [&editor](std::vector<std::string> tags)
+        {
+            auto edited = editor.Pattern();
+            edited.tags = std::move(tags);
+            RequireEdit(editor.Replace(edited, editor.Effects()));
+        };
+        const std::vector<std::string> none, two{"one", "two"};
+        Require(savedTags() == none, "A new chart without tags must read back without tags.");
+        setTags(two);
+        Require(savedTags() == two, "Tags must read back as written.");
+        setTags(none);
+        Require(savedTags() == none, "A chart whose tags were removed must read back without tags.");
+        editor.Undo();
+        Require(savedTags() == two, "Undo must bring the tags back into the file.");
+        // The empty line of files saved before stays as its file has it.
+        const auto old = ChartParser{}.ParsePattern("Tags: \n");
+        Require(ChartEditor::WritePattern(old.document).find("\nTags: \n") != std::string::npos,
+                "An empty Tags line that a file already has must stay.");
+    }
+
+    // A negative delay on the closed end of the last measure overwrites up to that line. With every measure in use no
+    // measure starts there, so the line is the end of the last one.
+    void TestDelayToLastMeasureLine()
+    {
+        const auto build = [](const std::int64_t measures, const double delay)
+        {
+            PatternDocument pattern;
+            pattern.baseBpm = 120;
+            pattern.timing = {{{measures - 1, {1, 1}}, TimingDirectiveType::DelayMilliseconds, delay}};
+            return MakeTimeline(pattern);
+        };
+        // Measures of 2 s each: -5 s removes the last two and half of the one before.
+        for (const auto measures : {std::int64_t{4}, MaximumMeasureCount - 1, MaximumMeasureCount})
+        {
+            const auto timeline = build(measures, -5'000);
+            const RhythmTime end{measures * 2'000'000 - 5'000'000};
+            const auto &spans = timeline.MeasureSpans();
+            Require(static_cast<std::int64_t>(spans.size()) == measures, "Every measure must keep its span.");
+            const auto cut = spans[spans.size() - 3], removed = spans[spans.size() - 2], last = spans.back();
+            Require(cut.wholeNotes == .5L && cut.end == end, "The measure the delay reaches keeps its first half.");
+            Require(removed.wholeNotes == 0 && last.wholeNotes == 0, "The measures the delay removes have no length.");
+            Require(last.begin == end && last.end == end, "The last measure is where the delay moves the clock.");
+            Require(removed.sourceBegin == MusicalPosition{measures, {}} &&
+                        last.sourceBegin == MusicalPosition{measures, {}},
+                    "A removed measure's line is shown at the chart's last line.");
+        }
+        // As a file: the chart loads, and its session plays the note that is left.
+        std::string text = "[Metadata]\nBase BPM: 120\n[Difficulty]\nMode: Taiko\n[Time Signature]\n";
+        for (std::int64_t i = 1; i < MaximumMeasureCount; ++i)
+            text += "--\n";
+        const auto parsed = ChartParser{}.ParsePattern(text + "1/1, #delay -5000\n[Pattern]\n0/1,1,0\n");
+        Require(parsed.Succeeded() && parsed.document.notes.size() == 1,
+                "A chart of 100,000 measures with a delay on its last line must load.");
+        auto play = TaikoMode{}.CreateSession(parsed.document);
+        Require(play.Succeeded() && play.session->Gear().Lanes().front().Notes().size() == 1,
+                "A chart of 100,000 measures with a delay on its last line must play.");
+    }
+
     // The song's YMM in the editor (EDIT-01.25, FMT-01.19): each change of its values is one edit, saved with the
     // chart as one transaction, and the file is written only while its values differ from the file's.
     void TestChartSongEdits()
