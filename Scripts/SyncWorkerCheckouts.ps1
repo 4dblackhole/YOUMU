@@ -53,7 +53,7 @@ foreach ($repo in $repos) {
     Get-GitLines $repo @('checkout', '--quiet', '--detach', 'origin/main') | Out-Null
     # protocol.file.allow: Workflow.md의 워크트리 만들기와 같은 옵션입니다(서브모듈 URL이 로컬 경로일 때).
     if ((Split-Path -Leaf $repo) -eq 'YOUMU') {
-        Get-GitLines $repo @('-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '--quiet', $submodule) | Out-Null
+        Get-GitLines $repo @('-c', 'protocol.file.allow=always', 'submodule', 'update', '--init', '--recursive', '--quiet', $submodule) | Out-Null
     }
     "SYNCED $repo -> $(@(Get-GitLines $repo @('log', '-1', '--format=%h %s'))[0])"
 }
