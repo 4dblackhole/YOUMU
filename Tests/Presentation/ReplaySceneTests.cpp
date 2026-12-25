@@ -2,6 +2,7 @@
 #include <Psapi.h>
 #include "CanvasQueries.h"
 #include "App/GameDataPaths.h"
+#include "App/OptionSettings.h"
 #include "GameFlow/GameplayReplay.h"
 #include "GameFlow/GameplayRetry.h"
 #include "GameFlow/PlaySessionLoader.h"
@@ -109,6 +110,9 @@ namespace
             ToTheEnd,       // Plays to its end while keys of every kind are pressed.
             SavedOffset,    // The offset saved during the play, then + once in the replay.
             StopAndJump,    // Space, Left, Right, then Esc.
+            LooksLeft,      // Left and a new speed drop the looks of the place they leave.
+            ShortMusic,     // Right past the music's end, then to the end.
+            Brightness,     // The brightness saved during the play stays.
             BackAtOnce,     // Esc in the replay's first frame, its sounds still loading.
             Repeats,        // Replay and Esc again and again.
             ChangedChart,   // The button says why it does not play.
@@ -117,6 +121,7 @@ namespace
             AutoPlayToEnd,   // Its result, Retry and what is not saved.
             AutoPlayRepeats, // Started and left again and again.
             OwnPlay,         // A player's play after them, saved as ever.
+            RetryBrightness, // Its Retry keeps the saved brightness too, left on its loading screen.
             StoppedLoads,    // Cancelled and broken loads.
             Done
         };
@@ -148,7 +153,7 @@ namespace
                                                          std::ref(store_), std::ref(playback_), std::ref(workers_),
                                                          std::ref(visuals_), std::cref(skins_), std::cref(theme_),
                                                          std::cref(assets_), false, std::ref(texts_),
-                                                         std::ref(results_)),
+                                                         std::ref(results_), std::ref(options_)),
                   "Register the play Scene.");
             Check(scenes_.RegisterScene(std::string(ResultSceneId), SceneRetention::DestroyOnExit,
                                         [this] { return NewResultScene(); }),
@@ -350,10 +355,12 @@ namespace
             using Run = void (ReplayClient::*)();
             static constexpr std::array<Run, static_cast<std::size_t>(Step::Done)> steps{
                 &ReplayClient::PlayToTheEnd,   &ReplayClient::SaveOffset,     &ReplayClient::StopAndJump,
+                &ReplayClient::LeaveLooks,     &ReplayClient::EndShortMusic,  &ReplayClient::KeepBrightness,
                 &ReplayClient::BackAtOnce,
                 &ReplayClient::Repeat,         &ReplayClient::ChangeChart,    &ReplayClient::LoseMusic,
                 &ReplayClient::LeaveAutoPlay,  &ReplayClient::FinishAutoPlay, &ReplayClient::RepeatAutoPlay,
-                &ReplayClient::PlayByHand,     &ReplayClient::StopLoads};
+                &ReplayClient::PlayByHand,     &ReplayClient::RetryKeepsBrightness,
+                &ReplayClient::StopLoads};
             if (step_ != Step::Done)
                 (this->*steps[static_cast<std::size_t>(step_)])();
         }
@@ -468,8 +475,152 @@ namespace
                 if (frames_ < 3)
                     return;
                 CheckReturned();
+                return Next(Step::LooksLeft);
+            }
+        }
+
+        // Whether the play screen still shows a judgement: a hit line on the timing bar (5 s), and with it the mean.
+        [[nodiscard]] bool ShowsJudgements() const
+        {
+            const auto *canvas = FindCanvasWith(visuals_, "Judgement.HitLine.0");
+            Check(canvas != nullptr, "The play screen has its timing bar.");
+            for (int line = 0;; ++line)
+            {
+                const auto *node = FindNamedNode(canvas->Root(), "Judgement.HitLine." + std::to_string(line));
+                if (node == nullptr)
+                    break;
+                if (node->IsVisible())
+                    return true;
+            }
+            const auto *beam = Shown("Lane.KeyBeam");
+            return beam != nullptr && beam->GetComponent<SpriteVisualComponent>()->Style().normal.alpha > 0.0F;
+        }
+
+        // A hit line stays 5 s, so the hits before a move or a change of speed would still show long after it.
+        void LeaveLooks()
+        {
+            if (phase_ == 0)
+            {
+                if (EnterReplay())
+                    NextPhase();
+                return;
+            }
+            const bool hit = phase_ == 1 || phase_ == 3;
+            if (hit)
+            {
+                Check(InReplay() && frames_ < 3'000, "The replay shows its hits.");
+                if (!ShowsJudgements())
+                    return;
+                if (phase_ == 1)
+                    Press(VK_LEFT); // To the start, before the first hit.
+                else
+                    Click("Replay.Slower");
+                return NextPhase();
+            }
+            // The button works when it is let go, a frame after the press.
+            constexpr int Released = 3;
+            if (phase_ == 2)
+            {
+                Check(!ShowsJudgements(), "A move drops the judgements and key beam of the place it leaves.");
+                return NextPhase();
+            }
+            if (phase_ == 4)
+            {
+                if (frames_ < Released)
+                    return;
+                Check(TextOf("Replay.Rate").find(L"0.75") != std::wstring::npos, "The replay is slower.");
+                Check(!ShowsJudgements(), "A new speed drops the judgements and key beam shown before it.");
+                Press(VK_ESCAPE);
+                return NextPhase();
+            }
+            if (frames_ < 3)
+                return;
+            CheckReturned();
+            Next(Step::ShortMusic);
+        }
+
+        // The music file is shorter than the play: moved past its end, the replay ends silent, and no music goes on to
+        // the result screen and song select, where it would look as if it played and never sound or repeat.
+        void EndShortMusic()
+        {
+            constexpr std::uint32_t Short = 1, Whole = 6;
+            switch (phase_)
+            {
+            case 0:
+                if (playback_.PlaybackCount() != 0)
+                    return Check(frames_ < 600, "Leaving a replay lets go of its voices.");
+                WriteMusic(music_, Short);
+                return NextPhase();
+            case 1:
+                if (!EnterReplay())
+                    return;
+                Press(VK_RIGHT); // To the end, past the music's.
+                return NextPhase();
+            default:
+                if (InReplay())
+                    return Check(frames_ < 3'000, "The replay ends.");
+                if (frames_ < 3)
+                    return;
+                CheckReturned();
+                Check(!results_.HasMusic(), "Music that had ended does not go on to the result screen.");
+                WriteMusic(music_, Whole);
+                return Next(Step::Brightness);
+            }
+        }
+
+        // The play the result is of was dimmed on its loading screen, which saved the option; the launch request still
+        // holds the brightness it was entered with.
+        static constexpr int SavedBrightness = 40;
+        void KeepBrightness()
+        {
+            switch (phase_)
+            {
+            case 0:
+            {
+                auto values = options_.Values();
+                Check(values.backgroundBrightness != SavedBrightness, "The play was entered with another brightness.");
+                values.backgroundBrightness = SavedBrightness;
+                Check(!options_.Save(values), "The loading screen's brightness is saved.");
+                return NextPhase();
+            }
+            case 1:
+            {
+                if (!EnterReplay())
+                    return;
+                const auto *canvas = FindCanvasWith(visuals_, "Hud.Accuracy");
+                Check(canvas != nullptr, "The replay is on the play screen.");
+                const auto *background = FindNamedNode(canvas->Root(), "Background");
+                Check(background != nullptr, "The play screen has its background.");
+                // Without a BG the plain colour, at the same brightness.
+                const auto shown = background->GetComponent<SpriteVisualComponent>()->Style().normal;
+                Check(shown.blue > 0.39F && shown.blue < 0.41F, "The replay is as dim as the play was.");
+                Press(VK_ESCAPE);
+                return NextPhase();
+            }
+            default:
+                if (frames_ < 3)
+                    return;
+                CheckReturned();
+                Check(options_.Values().backgroundBrightness == SavedBrightness, "A replay keeps the saved brightness.");
                 return Next(Step::BackAtOnce);
             }
+        }
+        void RetryKeepsBrightness()
+        {
+            if (phase_ == 0)
+            {
+                if (frames_ == 3)
+                    Click("Result.Retry");
+                if (!InReplay())
+                    return Check(frames_ < 3'000, "Retry enters the play Scene.");
+                Press(VK_ESCAPE);
+                return NextPhase();
+            }
+            if (frames_ < 3)
+                return;
+            Check(OnSongSelect(), "Esc on the loading screen leads to song select.");
+            Check(options_.Values().backgroundBrightness == SavedBrightness, "A Retry keeps the saved brightness.");
+            Next(Step::StoppedLoads);
         }
 
         void BackAtOnce()
@@ -785,7 +936,7 @@ namespace
                 return NextPhase();
             }
             default:
-                return Next(Step::StoppedLoads);
+                return Next(Step::RetryBrightness);
             }
         }
 
@@ -842,6 +993,7 @@ namespace
         SkinSetSelection skins_{assets_};
         AudioPlaybackManager playback_;
         TextCatalog texts_{assets_};
+        OptionSettings options_{folder_.Path() / "Option.ini", assets_};
         RecordWriter records_;
         PlayResultSlot results_;
         GameplayLaunchStore store_;
@@ -858,7 +1010,8 @@ int main()
         bool verified{};
         Check(Run(std::make_unique<ReplayClient>(verified)) == 0 && verified,
               "The replay must run from result to result.");
-        std::puts("Replay from the result screen: to the end, stop, jump, back, repeats, changed chart, no music. "
+        std::puts("Replay from the result screen: to the end, stop, jump, looks dropped, short music, brightness, back, repeats, "
+                  "changed chart, no music. "
                   "Autoplay from song select: back, to the end, Retry, repeats, nothing saved, a play by hand after.");
         return 0;
     }
