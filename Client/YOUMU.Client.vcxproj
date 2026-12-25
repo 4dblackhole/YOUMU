@@ -213,6 +213,8 @@
     <ClCompile Include="App\SkinSetSelection.cpp" />
     <ClInclude Include="App\SkinSetSelection.h" />
     <ClCompile Include="App\OptionSettings.cpp" />
+    <ClCompile Include="App\ExitSave.cpp" />
+    <ClInclude Include="App\ExitSave.h" />
     <ClInclude Include="App\EditorLayoutSettings.h" />
     <ClInclude Include="App\OptionSettings.h" />
     <ClInclude Include="App\AudioVolumes.h" />

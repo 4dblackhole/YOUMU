@@ -22,7 +22,9 @@
 #include "Taiko/TaikoModeOptions.h"
 #include "Records/PlayRecordStore.h"
 #include "ScopedTestFolder.h"
+#include "App/ExitSave.h"
 #include "../CommandChecks.h"
+#include <winsqlite/winsqlite3.h>
 #include <thread>
 #include <algorithm>
 #include <array>
@@ -1197,6 +1199,134 @@ namespace
         Check(failures()==1&&record_results::Records(PlayRecordStore(database).Query(record.patternPath,"Taiko","",0,10)).size()==2,
               "The next save works and logs nothing.");
     }
+    // A window that holds one finished drag, as the engine's does until the game takes it.
+    class DraggedWindow final : public IWindowControl
+    {
+      public:
+        std::optional<WindowPosition> dropped;
+        WindowResolution ClientSize() const noexcept override { return {1280, 720}; }
+        std::variant<std::vector<WindowResolution>, std::string> DisplayResolutions() const override
+        {
+            return std::vector<WindowResolution>{};
+        }
+        std::optional<std::string> SetClientSize(WindowResolution) override { return std::nullopt; }
+        std::optional<WindowPosition> TakeUserMove() noexcept override { return std::exchange(dropped, std::nullopt); }
+    };
+    // Another program's hold on the record database: every save waits for it (the store's busy timeout).
+    class DatabaseHold final
+    {
+      public:
+        explicit DatabaseHold(const std::filesystem::path &database)
+        {
+            Check(sqlite3_open16(database.c_str(), &db_) == SQLITE_OK, "The test opens the record database.");
+            Check(sqlite3_exec(db_, "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) == SQLITE_OK,
+                  "The test holds the record database.");
+        }
+        ~DatabaseHold()
+        {
+            sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr);
+            sqlite3_close_v2(db_);
+        }
+        DatabaseHold(const DatabaseHold &) = delete;
+        DatabaseHold &operator=(const DatabaseHold &) = delete;
+
+      private:
+        sqlite3 *db_{};
+    };
+    // What the game saves when Windows ends the session (YOUMUGame::OnSessionEnding calls SaveAtSessionEnd): the
+    // options and a finished window drag first, then the queued records, for a limited time. Nothing changed writes
+    // nothing, a second call writes nothing twice, and an option changed afterwards is written by the exit.
+    void TestSessionEndSave()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path(), L"YOUMU-session-end");
+        const auto file = folder.Path() / "Option.ini", database = folder.Path() / "plays.sqlite3",
+                   patternPath = folder.Path() / "fixture.ymp";
+        std::ofstream(file) << "[General]\nGlobalOffsetMs=3\n";
+        PlayRecord record;record.patternPath=patternPath;record.mode="Taiko";record.totalNotes=record.processedNotes=1;
+        record.chartVersion=std::string(64,'a');
+        record.replay=RecordedReplay{std::vector<std::byte>(1000,std::byte{7})};
+        const auto storedRecords = [&] {
+            // One page, the largest Query gives, holds every record this test stores (1 + 2 + Rounds).
+            constexpr std::size_t LargestPage = 100;
+            return record_results::Records(PlayRecordStore(database).Query(patternPath, "Taiko", "", 0, LargestPage)).size();
+        };
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(file, assets);
+        Check(!settings.Load() && !settings.HasUnwrittenChanges(), "The option file loads.");
+        DraggedWindow window;
+        RecordWriter writer;
+        constexpr std::chrono::seconds Generous{30};
+        constexpr std::chrono::milliseconds Short{200};
+
+        Check(SaveAtSessionEnd(settings, &window, writer, Generous).empty() && settings.FileWrites() == 0,
+              "With nothing changed and nothing queued a session end writes nothing.");
+        Check(SaveAtSessionEnd(settings, nullptr, writer, Generous).empty() && settings.FileWrites() == 0,
+              "A run without a window saves the same way.");
+
+        auto values = settings.Values();
+        values.volumes.music = 150;
+        Check(!settings.Save(values), "A volume is taken.");
+        window.dropped = WindowPosition{120, 80};
+        const auto queued = writer.Enqueue(database, record);
+        Check(SaveAtSessionEnd(settings, &window, writer, Generous).empty(), "A session end saves everything.");
+        Check(settings.FileWrites() == 1 && !settings.HasUnwrittenChanges(), "The options are in the file.");
+        Check(queued->Finished() && !queued->Error() && storedRecords() == 1,
+              "The queued record is stored before the session end answers.");
+        {
+            OptionSettings nextRun(file, assets);
+            Check(!nextRun.Load() && nextRun.Values().volumes.music == 150 &&
+                      nextRun.Values().windowPosition == WindowPosition{120, 80},
+                  "The next run reads the volume and where the drag left the window.");
+        }
+        Check(SaveAtSessionEnd(settings, &window, writer, Generous).empty() && settings.FileWrites() == 1,
+              "A second session end writes nothing twice.");
+
+        // The game went on after the session end (Windows ended nothing yet): its later changes are written too.
+        values = settings.Values();
+        values.globalOffsetMs = -12;
+        Check(!settings.Save(values), "An offset is taken after the session end.");
+        Check(SaveOptionsAtExit(settings, &window).empty() && settings.FileWrites() == 2 && !settings.HasUnwrittenChanges(),
+              "The exit writes what changed after the session end.");
+
+        // The database is held longer than the wait: the options are written first, the wait ends at its limit and
+        // says that records were left.
+        std::shared_ptr<const RecordSave> held;
+        {
+            const DatabaseHold hold(database);
+            static_cast<void>(writer.Enqueue(database, record));
+            held = writer.Enqueue(database, record);
+            values = settings.Values();
+            values.keyBeamOpacity = 40;
+            Check(!settings.Save(values), "The key beam is taken.");
+            const auto started = std::chrono::steady_clock::now();
+            const auto problems = SaveAtSessionEnd(settings, &window, writer, Short);
+            const auto took = std::chrono::steady_clock::now() - started;
+            Check(problems.size() == 1 && problems.front().find("records") != std::string::npos,
+                  "A session end that ran out of time says that records were left.");
+            Check(settings.FileWrites() == 3 && !settings.HasUnwrittenChanges(), "The options were written before the wait.");
+            Check(took >= Short && took < std::chrono::seconds(2), "The wait for the records ends at its limit.");
+            Check(!held->Finished(), "The record behind the held database is still queued.");
+        }
+        Check(writer.WaitForQueued(Generous) && held->Finished(), "The queued saves end once the database is free.");
+        Check(SaveAtSessionEnd(settings, &window, writer, Generous).empty() && settings.FileWrites() == 3,
+              "A later session end finds everything saved.");
+
+        // Many session ends in a row, each with a new option value and a new record: every one is on disk when its
+        // call returns.
+        const std::size_t storedBefore = storedRecords();
+        constexpr int Rounds = 40;
+        for (int round = 0; round < Rounds; ++round)
+        {
+            values = settings.Values();
+            values.globalOffsetMs = round;
+            Check(!settings.Save(values), "A new offset is taken.");
+            const auto save = writer.Enqueue(database, record);
+            Check(SaveAtSessionEnd(settings, &window, writer, Generous).empty() && save->Finished() && !save->Error(),
+                  "Each of many session ends saves its record.");
+        }
+        Check(settings.FileWrites() == 3 + Rounds && storedRecords() == storedBefore + Rounds,
+              "Many session ends write each change once and keep every record.");
+    }
     void TestResultRecordSaving()
     {
         const auto directory=std::filesystem::temp_directory_path()/
@@ -1645,6 +1775,7 @@ int main()
     {
         TestRecordWriterFinishesQueuedSaves();
         TestRecordWriterLogsFailures();
+        TestSessionEndSave();
         TestResultRecordSaving();
         TestResultRecordSaveFailure();
         TestRetryOfBrokenChart();

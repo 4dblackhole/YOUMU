@@ -9,6 +9,7 @@
 #include "GameFlow/PlayResultSlot.h"
 #include "GameFlow/SongLibrary.h"
 #include "Texts/TextCatalog.h"
+#include "App/ExitSave.h"
 #include "App/FolderOpener.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
@@ -54,6 +55,10 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // Saves the frame an F12 asked for, once every screen is drawn.
     void OnClientRendered(const PhantomCore::RenderContext &context) override;
     void OnClientShuttingDown() noexcept override;
+    // Windows is ending the session and may end the process without the shutdown above: the options and the queued
+    // records are saved before this returns (SaveAtSessionEnd). It only saves; the game goes on. The engine calls it
+    // through IGameClient.
+    void OnSessionEnding() noexcept override;
 
   private:
     void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio) const;
