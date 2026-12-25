@@ -1422,13 +1422,35 @@ if (auto failure = transaction.Install())
 transaction.Commit();
 return std::nullopt;
 }
+// The YME name of a chart that names none: the YMP's own name, then "name (2)", "name (3)"... A file that is already
+// there belongs to someone else (the YMP does not name it), so it is never taken. Why no name could be checked, when
+// the folder cannot be read.
+std::variant<std::filesystem::path, EditError> FreeEffectFile(const std::filesystem::path &patternPath)
+{
+const std::wstring stem = patternPath.stem().wstring();
+for (int copy = 1;; ++copy)
+{
+    std::filesystem::path name = copy == 1 ? stem + L".yme" : stem + L" (" + std::to_wstring(copy) + L").yme";
+    std::error_code error;
+    const bool exists = std::filesystem::exists(patternPath.parent_path() / name, error);
+    if (error)
+        return EditError{"Could not check the chart folder: " + error.message()};
+    if (!exists)
+        return name;
+}
+}
 } // namespace
 
-ChartEditor::SaveTexts ChartEditor::PlanSaveTexts() const
+std::variant<ChartEditor::SaveTexts, EditError> ChartEditor::PlanSaveTexts() const
 {
 SaveTexts texts{Pattern(), {}, {}};
 if (texts.pattern.effectFile.empty())
-    texts.pattern.effectFile = pattern_.sourcePath.stem().wstring() + L".yme";
+{
+    auto name = FreeEffectFile(pattern_.sourcePath);
+    if (auto *error = std::get_if<EditError>(&name))
+        return std::move(*error);
+    texts.pattern.effectFile = std::get<std::filesystem::path>(std::move(name));
+}
 texts.patternText = WritePattern(texts.pattern);
 texts.effectText = WriteEffects(Effects());
 return texts;
@@ -1438,8 +1460,11 @@ std::optional<std::string> ChartEditor::SavedChartVersion() const
 {
 if (pattern_.sourcePath.empty())
     return std::nullopt;
-const auto texts = PlanSaveTexts();
-const auto patternHash = ChartBytesHash(texts.patternText), effectHash = ChartBytesHash(texts.effectText);
+const auto plan = PlanSaveTexts();
+const auto *const texts = std::get_if<SaveTexts>(&plan);
+if (texts == nullptr)
+    return std::nullopt;
+const auto patternHash = ChartBytesHash(texts->patternText), effectHash = ChartBytesHash(texts->effectText);
 if (!patternHash || !effectHash)
     return std::nullopt;
 return ChartVersionOf(*patternHash, *effectHash);
@@ -1449,7 +1474,10 @@ std::optional<EditError> ChartEditor::Save()
 {
 if (pattern_.sourcePath.empty())
     return EditError{"No YMP save path."};
-auto [savedPattern, patternText, effectText] = PlanSaveTexts();
+auto plan = PlanSaveTexts();
+if (auto *error = std::get_if<EditError>(&plan))
+    return std::move(*error);
+auto [savedPattern, patternText, effectText] = std::get<SaveTexts>(std::move(plan));
 // The YMM goes with the chart only when its values differ from the file's (FMT-01.19).
 const bool writesMusic = music_.has_value() && music_ != savedMusic_;
 const std::string musicText = writesMusic ? WriteMusic(*music_) : std::string{};

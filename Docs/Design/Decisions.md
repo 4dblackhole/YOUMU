@@ -760,6 +760,10 @@ ResultPresentationTests, ReplaySceneTests, VideoExportTests, EditorModeTests(Tes
 - **EDIT-01.27** Metadata의 BG 위치는 옵션의 화면 위치와 같은 방식으로 고친다: BG 미리보기의 그림을 직접 끌기, X·Y 숫자 칸, Center(0, 0).
   끌기는 뗄 때 편집 한 번(Undo 한 번)이고 끄는 중 Escape는 원래 자리다. 끌기 계산은 두 화면이 한 부품(`PositionDrag`)을 쓴다.
   좌표 규칙과 파일 형식은 그대로다.
+- **EDIT-01.28** (사용자 결정) `Effect file`이 빈 YMP를 저장할 때 같은 이름의 YME가 이미 있으면 그 파일은 그대로 두고, 비어 있는 다른 이름으로
+  저장하고 YMP에 그 이름을 적는다. 이유: YMP가 가리키지 않는 YME는 읽지 않으므로, 덮어쓰면 손으로 만든 효과가 말없이 사라진다.
+- **EDIT-01.29** (사용자 결정) 게임 창을 닫으면(Alt+F4, X) 묻지 않고 저장하지 않은 편집을 버린다. 에디터에서 나갈 때(Back·Esc)는
+  Discard·Cancel·Save를 묻는다.
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests,
 TestChartSongEdits, EditorFoundationTests(TestMetadataSong).

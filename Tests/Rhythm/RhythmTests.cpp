@@ -220,6 +220,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestBigNoteBothHitsSound", TestBigNoteBothHitsSound},
         {"TestEveryPressIsHeard", TestEveryPressIsHeard},
         {"TestChartEditingAndSave", TestChartEditingAndSave},
+        {"TestSaveKeepsUnnamedEffectFile", TestSaveKeepsUnnamedEffectFile},
         {"TestChartEditCost", TestChartEditCost},
         {"TestMetadataHeaderEdits", TestMetadataHeaderEdits},
         {"TestMetadataHeaderEditCost", TestMetadataHeaderEditCost},

@@ -102,13 +102,14 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] static std::string WriteMusic(const MusicDocument &music);
 
   private:
-    // The YMP as Save writes it (the YME it names gets a default name the first time) and the two files' text.
+    // The YMP as Save writes it and the two files' text. A YMP that names no YME gets one the first time, under a name no
+    // file has yet; a folder that cannot be checked for that is the error.
     struct SaveTexts
     {
         PatternDocument pattern;
         std::string patternText, effectText;
     };
-    [[nodiscard]] SaveTexts PlanSaveTexts() const;
+    [[nodiscard]] std::variant<SaveTexts, EditError> PlanSaveTexts() const;
     // Members are initialized but the documents are not yet checked; Finish checks them and builds the trees.
     struct Unchecked
     {
