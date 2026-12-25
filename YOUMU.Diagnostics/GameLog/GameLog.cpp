@@ -59,13 +59,21 @@ namespace game_log
             processLog.hiddenFolders[1] = {utf8::ToUtf8Lossy(UserProfileFolder()), "%USERPROFILE%"};
         }
 
+        // Whether the text starts with the path, written with either separator (a generic path has '/').
+        [[nodiscard]] bool StartsWithPath(const std::string_view text, const std::string_view path) noexcept
+        {
+            const auto separator = [](const char character) { return character == '/' ? '\\' : character; };
+            return text.size() >= path.size() &&
+                   std::ranges::equal(text.substr(0, path.size()), path, {}, separator, separator);
+        }
+
         // The hidden folder that starts the text, the game folder first; none when no folder starts it.
         [[nodiscard]] const HiddenFolder *FolderAtStart(const std::string_view text) noexcept
         {
             for (const HiddenFolder &folder : processLog.hiddenFolders)
             {
                 // A drive root or an unset variable would replace far too much.
-                if (folder.path.size() >= 4 && text.starts_with(folder.path))
+                if (folder.path.size() >= 4 && StartsWithPath(text, folder.path))
                     return &folder;
             }
             return nullptr;

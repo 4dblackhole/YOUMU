@@ -49,7 +49,7 @@ class RecordWriter final
     RecordWriter &operator=(const RecordWriter &) = delete;
 
     // Queues one save into database. The caller may keep the returned status to show the outcome; dropping it does
-    // not cancel the save. A failed save is also logged as a failed background work piece named "save record".
+    // not cancel the save. The writer logs why a save failed, so a failure after its screen is gone leaves a trace.
     [[nodiscard]] std::shared_ptr<const RecordSave> Enqueue(std::filesystem::path database, PlayRecord record);
 
   private:
