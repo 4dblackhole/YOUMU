@@ -74,6 +74,8 @@ namespace tests
     void TestRewindAfterLostKey();
     void TestReplayIdleFrames();
     void TestReplayTransport();
+    void TestRewindIntoCountIn();
+    void TestRandomCountInsReplay();
     void TestReplayPlaybackStates();
     void TestRecordedHp();
     void TestReplayAttemptLifetime();

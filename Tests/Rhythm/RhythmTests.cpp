@@ -122,6 +122,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestRewindAfterLostKey", TestRewindAfterLostKey},
         {"TestReplayIdleFrames", TestReplayIdleFrames},
         {"TestReplayTransport", TestReplayTransport},
+        {"TestRewindIntoCountIn", TestRewindIntoCountIn},
+        {"TestRandomCountInsReplay", TestRandomCountInsReplay},
         {"TestReplayPlaybackStates", TestReplayPlaybackStates},
         {"TestRecordedHp", TestRecordedHp},
         {"TestReplayAttemptLifetime", TestReplayAttemptLifetime},
