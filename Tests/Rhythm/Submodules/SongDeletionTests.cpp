@@ -55,6 +55,33 @@ namespace tests
         rootSong.metadataPath = root / L"Music/title.ymm";
         Require(refused([&] { return PlanSongDeletion(rootSong, root); }), "The Songs folder itself is never deleted.");
         Require(refused([&] { return PlanDifficultyDeletion(song, 3, root); }), "A missing difficulty is refused.");
+
+        // The catalog could not read Set1's oni.ymp, so it lists hard alone: whether oni names shared.yme is not known,
+        // and the YME stays.
+        const std::vector<std::filesystem::path> hardAlone{folder / L"Chart/Set1/hard.ymp"};
+        SongCatalogEntry unread = song;
+        unread.patterns.erase(unread.patterns.begin() + 1);
+        Require(planned(PlanDifficultyDeletion(unread, 0, root)).paths == hardAlone,
+                "A YME stays when a chart file the catalog did not read sits in the same folder.");
+        std::filesystem::rename(folder / L"Chart/Set1/oni.ymp", folder / L"Chart/Set1/ONI.YMP");
+        Require(planned(PlanDifficultyDeletion(unread, 0, root)).paths == hardAlone,
+                "Letter case of the extension does not decide what is a chart file.");
+        // A folder is no chart file, whatever its name: the YME goes with its last chart, and the folder keeps the
+        // chart set.
+        std::filesystem::remove(folder / L"Chart/Set1/ONI.YMP");
+        std::filesystem::create_directory(folder / L"Chart/Set1/notes.ymp");
+        Require(planned(PlanDifficultyDeletion(unread, 0, root)).paths ==
+                    std::vector<std::filesystem::path>{folder / L"Chart/Set1/hard.ymp", folder / L"Chart/Set1/shared.yme"},
+                "A folder named like a chart keeps no YME.");
+        std::filesystem::remove(folder / L"Chart/Set1/notes.ymp");
+        Require(planned(PlanDifficultyDeletion(unread, 0, root)).paths ==
+                    std::vector<std::filesystem::path>{folder / L"Chart/Set1"},
+                "With no other chart file left the YME goes with its chart, as one folder.");
+        // A chart the catalog did not read in another chart set says nothing about this one's YME.
+        WriteTextFile(folder / L"Chart/Set2/broken.ymp", "not a chart");
+        Require(planned(PlanDifficultyDeletion(unread, 0, root)).paths ==
+                    std::vector<std::filesystem::path>{folder / L"Chart/Set1"},
+                "Only the difficulty's own folder is looked at.");
         Require(std::filesystem::exists(folder / L"Chart/Set1/hard.ymp"), "Planning deletes nothing.");
     }
 }
