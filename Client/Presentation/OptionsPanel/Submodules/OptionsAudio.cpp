@@ -203,7 +203,7 @@ bool OptionsAudio::ProcessAction(const Action &action)
 bool OptionsAudio::SelectDevice(const Action &action)
 {
     if (action.source == middlewareCombo_->Id())
-        return true; // FMOD is the sole installed middleware.
+        return true; // The list has one item: the middleware is chosen in Option.ini.
     const auto selected = action.SelectedIndex();
     if (!selected)
         return false;

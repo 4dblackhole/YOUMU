@@ -220,6 +220,7 @@
     <ClInclude Include="App\AudioVolumes.h" />
     <ClInclude Include="App\FileProgress.h" />
     <ClInclude Include="App\ControlKeys.h" />
+    <ClInclude Include="App\AudioMiddleware.h" />
     <ClInclude Include="App\MusicLoading.h" />
     <ClInclude Include="App\SavedAudioDriver.h" />
     <ClInclude Include="App\MusicLoadMode.h" />
@@ -416,6 +417,8 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectPurpose.h" />
     <ClCompile Include="GameScene\RhythmTestScene\RhythmTestScene.cpp" />
     <ClInclude Include="GameScene\RhythmTestScene\RhythmTestScene.h" />
+    <ClCompile Include="GameFlow\Submodules\AudioDriftLog.cpp" />
+    <ClInclude Include="GameFlow\Submodules\AudioDriftLog.h" />
     <ClCompile Include="GameFlow\Submodules\GameplayAudioSession.cpp" />
     <ClInclude Include="GameFlow\Submodules\GameplayAudioSession.h" />
     <ClInclude Include="GameFlow\GameplayFeedback.h" />

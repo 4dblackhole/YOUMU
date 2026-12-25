@@ -9,6 +9,8 @@
 | `Client/Presentation/ModePresentation.cpp` | 모드별 기본 타격음 파일 목록 |
 | `YOUMU.Modes/Taiko/Submodules/TaikoSoundPolicy.cpp`, `TaikoSoundIds.h` | 규칙별 소리 정책, 공통 SoundId |
 | `Client/App/MusicLoadMode.h` | 음악 로딩 방식 |
+| `Client/App/AudioMiddleware.h` | 소리 라이브러리의 이름과 엔진 factory |
+| `GameFlow/Submodules/AudioDriftLog.*` | 어긋남 로그 |
 | `Client/Records/LocalOffsetStore.h` | 개별 오프셋 저장 |
 
 ## 등록과 재생
@@ -125,7 +127,47 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 
 표시 배치·키빔·노트 이미지와 스킨 경로는 [Presentation](Presentation.md)이 소유한다.
 
+## 소리 라이브러리
+
+엔진의 오디오 API 아래에서 소리를 섞는 라이브러리는 둘이고 `Option.ini`의 `[Audio] Middleware`가 고른다
+([AUDIO-02](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)).
+
+| 값 | 라이브러리 |
+| --- | --- |
+| `FMOD`(기본) | FMOD |
+| `PhantomAudio` | 자체 믹서와 출력([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#phantomaudio-백엔드)) |
+
+- `AudioMiddleware.h`의 표 한 곳이 이름과 엔진 factory 한 쌍을 잇는다. 게임은 시작할 때 `EngineConfig`에 그 쌍을 넘기고,
+  MP4 내보내기의 화면 밖 재생(`OffscreenReplay`)도 같은 쌍으로 섞는다. 그 밖의 게임 코드는 라이브러리를 구별하지 않는다.
+- 모르는 이름은 `Option.ini`의 다른 잘못된 값과 같이 다룬다: 기본값(FMOD)으로 시작하고 게임 로그와 옵션 화면의 안내 칸에 남긴다.
+- 옵션 화면의 미들웨어 목록은 `FMOD` 한 줄 그대로다. `PhantomAudio`로 시작한 실행에서도 바뀌지 않는다.
+- 시작 로그의 `options:` 줄이 쓰는 라이브러리를 적는다.
+
+## 어긋남 로그
+
+차트 시각은 QPC로 가고, 음악과 예약한 소리(메트로놈)는 믹서 clock으로 간다. 둘은 시작·Resume·Rewind·이동 때 한 번 잇는다
+([음악 시작과 재정렬](#음악-시작과-재정렬)). 그 뒤 믹서가 뒤처지면(프로세스가 멈췄다 깨어남) 뒤의 소리가 그만큼 늦게 들린다.
+`AudioDriftLog`가 이것을 게임 로그에 적는다. 시계는 고치지 않는다.
+
+- 재는 값: 플레이가 흐르는 update마다, 그 update의 clock snapshot으로 `믹서 clock이 가리키는 차트 시각 − 차트 시각`.
+  배속을 나눈 실제 시간이다. 음수면 소리가 늦다.
+- 줄: `audio drift: music and scheduled sounds are 155.0 ms behind chart time at 83.214 s`(이르면 `ahead of`).
+
+| 규칙 | 값 |
+| --- | --- |
+| 적는 차이 | 10 ms 이상 |
+| 이어져야 하는 시간 | 2.5초 |
+| 다음 줄 | 적은 값에서 다시 10 ms 이상 움직였을 때(더 벌어지거나 돌아오거나) |
+| 줄 수 | 시계를 다시 이을 때까지 8줄. 여덟째 줄이 그 뒤는 적지 않는다고 알린다 |
+
+- Debug 재생(시계를 손으로 움직임), 일시정지, MP4 내보내기(`Offline`은 QPC를 clock에서 계산한다)에서는 차이가 없어 줄도 없다.
+- PhantomAudio는 출력이 비었던 만큼 timeline을 건너뛰어 clock이 제자리로 오므로 이 줄이 나오지 않고, 건너뛴 것은 엔진 기록
+  (`engine: audio: the output had nothing to play N times; M frames were skipped on the timeline`, 1초에 한 줄까지)으로 남는다.
+  FMOD는 건너뛰지 않으므로 이 줄이 늦어진 길이를 보여 준다.
+
 ## 검증
 
 `Tests/Rhythm/Submodules/SampleRestartGateTests.cpp`·`SoundPolicyTests.cpp`·`YmeEffectsTests.cpp`,
-`Tests/Presentation/GameplayAudioRetirementTests.cpp`·`GameplayPauseTests.cpp`, 측정은 `GameplayTimingProbe.cpp`.
+`Tests/Presentation/GameplayAudioRetirementTests.cpp`·`GameplayPauseTests.cpp`(`TestAudioDriftLog`),
+`OptionsPanelTests.cpp`(`TestMiddlewareEntries`), 측정은 `GameplayTimingProbe.cpp`.
+엔진 백엔드로 섞는 러너는 `Test.ps1 -AudioMiddleware PhantomAudio`로 PhantomAudio에서도 돌린다.

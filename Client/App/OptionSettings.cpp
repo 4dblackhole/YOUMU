@@ -353,10 +353,9 @@ namespace
     {
         if (!IsSupportedLanguage(values.language))
             return "Invalid language option.";
-        const bool validMiddleware = IsSingleLine(values.audioMiddleware) && !values.audioMiddleware.empty();
         const bool validDriver =
             DriverIndexOf(values.audioDriver).value_or(0) >= 0 && IsSingleLine(DriverNameOf(values.audioDriver));
-        if (!validMiddleware || !validDriver)
+        if (!validDriver)
             return "Invalid audio option.";
         const auto skin = utf8::ToUtf8(values.skinSet);
         if (!skin)
@@ -372,8 +371,9 @@ namespace
         const bool dotSkin = values.skinSet == L"." || values.skinSet == L"..";
         if (!singleLineSkin || dotSkin || values.skinSet.find_first_of(L"/\\") != std::wstring::npos)
             return "The skin option must name one folder.";
-        if (values.audioMiddleware != "FMOD")
-            return "Only the FMOD audio middleware is installed.";
+        if (std::ranges::find(AudioMiddlewareChoices, values.audioMiddleware, &AudioMiddlewareChoice::value) ==
+            AudioMiddlewareChoices.end())
+            return "Invalid audio middleware option.";
         if (!values.volumes.IsValid())
             return std::format("MasterVolume must be 0..{} and MusicVolume and EffectsVolume 0..{}.",
                                AudioVolumes::MasterMaximum, AudioVolumes::LevelMaximum);
@@ -667,7 +667,13 @@ namespace
 
     [[nodiscard]] Problem ReadAudio(OptionValues &values, const std::string_view key, const std::string_view value)
     {
-        if (key == "Middleware") values.audioMiddleware = value;
+        if (key == "Middleware")
+        {
+            const auto choice = std::ranges::find(AudioMiddlewareChoices, value, &AudioMiddlewareChoice::name);
+            if (choice == AudioMiddlewareChoices.end())
+                return "Middleware must be FMOD or PhantomAudio.";
+            values.audioMiddleware = choice->value;
+        }
         else if (key == "Output")
         {
 
@@ -900,7 +906,7 @@ namespace
              << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
              << "\r\nBackgroundBrightness=" << values.backgroundBrightness
              << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
-             << "\r\n\r\n[Audio]\r\nMiddleware=" << values.audioMiddleware
+             << "\r\n\r\n[Audio]\r\nMiddleware=" << ChoiceOf(values.audioMiddleware).name
              << "\r\nOutput=" << AudioOutputName(values.audioOutput).value() << "\r\nDriverIndex="
              << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
              << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master

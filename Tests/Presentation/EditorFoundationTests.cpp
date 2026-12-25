@@ -25,6 +25,7 @@
 #include "ScopedTestFolder.h"
 #include "TestAssets.h"
 #include "Utf8/Utf8.h"
+#include "TestAudioMiddleware.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -1647,7 +1648,7 @@ void TestEditorFoundation(ScreenVisual2DManager &visuals, const EngineServices &
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::NoSound;
     std::string error;
-    Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
+    Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, TestAudioMiddleware().clips), error), error.c_str());
     const auto editor = std::make_unique<EditorUnderTest>(assets, visuals, texts, theme);
     editor->state.Initialize();
     editor->state.InitializePlayback(audio);

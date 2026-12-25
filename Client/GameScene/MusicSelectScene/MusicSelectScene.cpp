@@ -43,7 +43,7 @@ MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
       view_(visuals, selection_, role_->Features(), texts, options, skin, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory())),
       osuImport_(assets), play_(workers), editor_(workers),
-      recordedResults_(recordedResults), exportParts_{workers, texts, skin, theme, visuals},
+      recordedResults_(recordedResults), exportParts_{workers, texts, skin, theme, visuals, options.Values().audioMiddleware},
       export_(visuals, texts, skin, theme, Borrowed<ToastStack>(toasts))
 {
 }

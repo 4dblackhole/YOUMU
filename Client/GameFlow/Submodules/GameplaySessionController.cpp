@@ -1,10 +1,17 @@
 #include "GameFlow/GameplaySessionController.h"
 #include "GameFlow/Submodules/KeyboardInputSource.h"
+#include "GameLog/GameLog.h"
 #include "Records/LocalOffsetStore.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <utility>
 using namespace PhantomCore;
+
+namespace
+{
+    constexpr std::int64_t MicrosecondsPerSecond = 1'000'000;
+}
 
 GameplaySessionController::GameplaySessionController(GameplayLaunchRequest request, AudioPlaybackManager &playback,
                                                      const SkinSetSelection &skin, ChartLoadWorkers &workers,
@@ -144,6 +151,8 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     time_ = timer_.Now(exitTicks.value_or(clock.performanceCounterTicks));
     if (launchRequest_.timingProbe != nullptr && !exitTicks)
         launchRequest_.timingProbe->OnGameplayClock(clock, time_);
+    if (!exitTicks)
+        WatchAudioDrift(clock);
     // At an exit the held keys are the ones before ESC, so later releases cannot fail a Buzz tick at the exit time.
     JudgeInput(input, judged, end, time_);
     audio_.ApplyAutomation(automation_->Evaluate(time_));
@@ -161,6 +170,22 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     if (state_ != PlayState::Gameplay)
         return;
     UpdateCompletion(context.deltaSeconds);
+}
+void GameplaySessionController::WatchAudioDrift(const AudioClockSnapshot &clock)
+{
+    // Debug playback moves chart time by hand, and chart time stands still while the timer is paused.
+    const bool tied = timer_.HasDspAnchor() && timer_.CurrentState() == RhythmTimer::State::Running;
+    if (debugMode_ || !tied || clock.performanceCounterFrequency <= 0)
+        return;
+    // Chart time passes playbackRate_ times as fast as the sound is heard.
+    const RhythmDuration chartAhead = timer_.FromDspClock(clock.dspClock) - time_;
+    const std::chrono::microseconds soundAhead{
+        static_cast<std::chrono::microseconds::rep>(static_cast<double>(chartAhead.count()) / playbackRate_)};
+    const std::int64_t frequency = clock.performanceCounterFrequency, ticks = clock.performanceCounterTicks;
+    const std::chrono::microseconds now{ticks / frequency * MicrosecondsPerSecond +
+                                        ticks % frequency * MicrosecondsPerSecond / frequency};
+    if (const auto line = audioDrift_.Observe(soundAhead, time_, now))
+        game_log::Write(*line);
 }
 std::optional<std::int64_t> GameplaySessionController::ExitTicks(const InputState &input) const
 {

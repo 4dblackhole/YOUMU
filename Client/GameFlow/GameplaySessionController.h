@@ -1,4 +1,5 @@
 #pragma once
+#include "GameFlow/Submodules/AudioDriftLog.h"
 #include "GameFlow/Submodules/GameplayAudioSession.h"
 #include "GameFlow/SkipSpans.h"
 #include "GameFlow/GameplayLaunchRequest.h"
@@ -280,10 +281,14 @@ class GameplaySessionController final : private IPlayStepReceiver
     GameplaySessionFactory sessionFactory_;
     // Takes the opened chart for this attempt, or remembers why it cannot be played.
     void UseSession(GameplaySessionFactory::Result opened);
+    // Compares the mixer clock of this update with chart time (time_, just read from the same QPC).
+    void WatchAudioDrift(const PhantomCore::AudioClockSnapshot &clock);
     bool sessionInitialized_{};
     std::optional<ChartOpenError> chartError_;
     RhythmTimer timer_;
     GameplayAudioSession audio_;
+    // Writes a game log line when the mixer clock has left chart time (WatchAudioDrift, at every running update).
+    AudioDriftLog audioDrift_;
     std::vector<GameplayFeedback> feedback_;
     RhythmTime time_{};
     RhythmTime initialTime_{-2'000'000};

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "App/AudioMiddleware.h"
 #include "App/AudioVolumes.h"
 #include "App/ControlKeys.h"
 #include "App/EditorLayoutSettings.h"
@@ -52,7 +53,8 @@ struct OptionValues
 {
     Language language{Language::Korean};
     std::wstring skinSet{L"Default Skin"};
-    std::string audioMiddleware{"FMOD"};
+    // [Audio] Middleware. The engine starts on it, so a change applies from the next start.
+    AudioMiddleware audioMiddleware{AudioMiddleware::Fmod};
     PhantomCore::AudioOutputBackend audioOutput{PhantomCore::AudioOutputBackend::Automatic};
     SavedAudioDriver audioDriver;
     AudioVolumes volumes;
