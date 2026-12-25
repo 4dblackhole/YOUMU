@@ -468,14 +468,7 @@ void YOUMUGame::FailOnceForTest(const UpdateContext &context)
 // A framed window the user dragged starts in the same place next time.
 void YOUMUGame::SaveDraggedWindowPosition()
 {
-    if (!windowControl_)
-        return;
-    const std::optional<WindowPosition> position = windowControl_->TakeUserMove();
-    if (!position)
-        return;
-    auto candidate = optionSettings_.Values();
-    candidate.windowPosition = position;
-    if (const auto error = optionSettings_.Save(candidate))
+    if (const auto error = TakeDraggedWindowPosition(optionSettings_, windowControl_.Get()))
         game_log::Write("The window position was not saved: " + *error);
 }
 
@@ -489,12 +482,11 @@ YOUMUGame::~YOUMUGame()
 
 void YOUMUGame::OnClientShuttingDown() noexcept
 {
-    // Every option change of this run reaches Option.ini here, once (OptionSettings::WriteFile), with a window move
-    // the last frames did not take yet. The engine calls this for every way out of the main loop: the window's close
-    // box, Alt+F4 and the menu's Exit. Nobody sees the screen any more, so a failure goes to the log.
-    SaveDraggedWindowPosition();
-    if (const auto error = optionSettings_.WriteFile())
-        game_log::Write("Option.ini was not saved: " + *error);
+    // Every option change of this run reaches Option.ini here, once (SaveOptionsAtExit), with a window move the last
+    // frames did not take yet. The engine calls this for every way out of the main loop: the window's close box,
+    // Alt+F4 and the menu's Exit. Nobody sees the screen any more, so a failure goes to the log.
+    for (const std::string &problem : SaveOptionsAtExit(optionSettings_, windowControl_.Get()))
+        game_log::Write(problem);
     // Music a play left playing stops before the engine shuts its audio down.
     results_.StopMusic();
     performanceBand_.Shutdown();
@@ -505,6 +497,15 @@ void YOUMUGame::OnClientShuttingDown() noexcept
     // Run destroys its window and render rate service before the game client: the borrows end here.
     renderRateControl_.Reset();
     windowControl_.Reset();
+}
+
+void YOUMUGame::OnSessionEnding() noexcept
+{
+    // The lines reach the disk at once: the process may end without closing the log.
+    game_log::WriteNow("Windows is ending the session: saving the options and the queued records");
+    for (const std::string &problem : SaveAtSessionEnd(optionSettings_, windowControl_.Get(), records_))
+        game_log::WriteNow(problem);
+    game_log::WriteNow("the save for the session end is over");
 }
 
 void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio) const

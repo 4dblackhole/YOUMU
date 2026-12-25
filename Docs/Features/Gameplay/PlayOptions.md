@@ -212,6 +212,8 @@
 - 저장은 `RecordWriter`(스레드 하나와 큐)가 한다. `YOUMUGame`이 소유하고 결과 Scene이 빌린다. 저장 전에 결과 화면을 나가도
   기다리지 않으며, 실패한 저장은 이유와 함께 게임 로그에 남는다(`record not saved: …`). 결과 화면을 나간 뒤의 실패도 같다.
 - 게임을 닫을 때 큐에 남은 저장을 모두 끝낸다(기록을 버리지 않음, 저장마다 SQLite busy timeout 2초가 상한).
+- Windows가 세션을 끝낼 때는 큐에 남은 저장을 3초까지 기다린다(`RecordWriter::WaitForQueued`). 넘기면 로그에 남기고 돌아온다
+  ([옵션 저장](../TextManagement.md#optionini)의 세션 종료 표).
 
 ## 기록 필터
 

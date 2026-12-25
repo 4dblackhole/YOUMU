@@ -446,8 +446,21 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 
 - 모든 옵션 변경(옵션 서랍, Alt+휠 음량, 창 위치 끌기, 일시정지 값, 에디터 배치)은 `OptionSettings::Save`로 값을 검사하고 메모리에만
   반영한다. 파일은 건드리지 않는다.
-- `YOUMUGame::OnClientShuttingDown`이 `OptionSettings::WriteFile`로 한 번 쓴다. 엔진은 창 닫기·Alt+F4·메뉴 종료 모두 이 경로를 지난다.
+- `YOUMUGame::OnClientShuttingDown`이 `SaveOptionsAtExit`(`App/ExitSave`)로 한 번 쓴다. 아직 가져가지 않은 창 끌기 위치를 받고
+  `OptionSettings::WriteFile`을 부른다. 엔진은 창 닫기·Alt+F4·메뉴 종료 모두 이 경로를 지난다.
   그 Load 뒤로 바뀐 값이 없으면 쓰지 않는다. 쓰지 못하면 로그(`Option.ini was not saved: …`)에 남긴다(화면이 없음).
+- Windows가 세션을 끝내면(종료·다시 시작·로그오프) 엔진이 `YOUMUGame::OnSessionEnding`을 부르고, `SaveAtSessionEnd`가 그 자리에서
+  저장한다. 그 뒤에는 `Shutdown` 없이 프로세스가 끝날 수 있다.
+
+  | 순서 | 하는 일 | 한도 |
+  | --- | --- | --- |
+  | 1 | 옵션을 종료 때와 같이 쓴다(`SaveOptionsAtExit`) | 없음(파일 하나) |
+  | 2 | 큐에 남은 기록 저장이 끝나기를 기다린다(`RecordWriter::WaitForQueued`) | 3초(`SessionEndRecordWait`) |
+
+  - 저장만 한다. 화면·오디오·Scene은 건드리지 않고 게임은 계속 돈다. 종료가 취소되면 엔진이 부르지 않는다.
+  - 다시 불려도 이미 쓴 것은 다시 쓰지 않는다. 그 뒤에 바꾼 옵션은 다음 호출이나 게임 종료 때 쓴다.
+  - 한도를 넘기면 로그에 남기고 돌아온다(남은 저장은 계속된다). 시작과 끝, 쓰지 못한 것은 로그에 바로 내려 쓴다.
+  - 창 위치는 끌기가 끝난 순간의 값이다. 끄는 중이거나 최소화된 창의 위치는 쓰지 않는다.
 - crash나 강제 종료 때는 그 실행의 변경을 잃는다. crash 처리기는 `Option.ini`를 쓰지 않는다.
 - 쓸 때는 임시 파일(`Option.ini.tmp`)을 쓰고 디스크까지 내린(`FlushFileBuffers`) 뒤 이름을 바꿔 교체한다. 전원이 꺼져도 예전 파일이나
   새 파일 중 하나가 남는다.

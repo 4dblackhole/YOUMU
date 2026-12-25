@@ -115,6 +115,8 @@ flowchart TD
 - 종료는 활성 Scene부터 `Shutdown`해 Canvas observer와 voice를 놓고, 남은 전역 재생을 멈춘 뒤 엔진 장치를 역순으로 닫는다.
   `YOUMUGame::OnClientShuttingDown`은 그 전에 이번 실행에서 바뀐 옵션을 `Option.ini`에 한 번 쓰고(UI-01.33), 엔진에서 빌린 창·렌더 속도 서비스를 놓고, 곡 선택 미리듣기는 `Shutdown`에서
   `AudioSystem`을 놓는다. 엔진의 `Run`이 그것들을 게임 클라이언트보다 먼저 없앤다([ARC-02.7](../Design/Decisions.md#arc-02-빌린-포인터-검사)).
+- Windows가 세션을 끝내면 엔진이 main loop 도중에(메시지 처리 안에서) `YOUMUGame::OnSessionEnding`을 부른다. 옵션과 큐에 남은
+  기록을 저장하고 돌아오며([옵션 저장](../Features/TextManagement.md#optionini)), Scene과 엔진 장치는 그대로 두고 loop가 이어진다.
 - 엔진 루프에서 예외가 나면 GPU 대기를 시도한 뒤 Client를 먼저 `Shutdown`하고 오디오와 renderer를 정리한다.
 
 ## 플레이 한 프레임

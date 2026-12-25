@@ -3,6 +3,7 @@
 
 #include "Records/PlayRecordStore.h"
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -51,6 +52,9 @@ class RecordWriter final
     // Queues one save into database. The caller may keep the returned status to show the outcome; dropping it does
     // not cancel the save. The writer logs why a save failed, so a failure after its screen is gone leaves a trace.
     [[nodiscard]] std::shared_ptr<const RecordSave> Enqueue(std::filesystem::path database, PlayRecord record);
+    // Waits until every save queued so far has ended, for at most limit. False when some were still left then: they
+    // go on, and a later wait or the destructor sees them through.
+    [[nodiscard]] bool WaitForQueued(std::chrono::milliseconds limit);
 
   private:
     struct State;

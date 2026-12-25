@@ -83,6 +83,8 @@
     <ClCompile Include="App\SkinSetSelection.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\SkinSetSelection.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\OptionSettings.cpp"><Filter>App</Filter></ClCompile>
+    <ClCompile Include="App\ExitSave.cpp"><Filter>App</Filter></ClCompile>
+    <ClInclude Include="App\ExitSave.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\EditorLayoutSettings.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\OptionSettings.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\AudioVolumes.h"><Filter>App</Filter></ClInclude>
