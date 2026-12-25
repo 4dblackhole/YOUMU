@@ -1,6 +1,36 @@
 #include "Contract/ContractFailure.h"
 #include "PlaySession.h"
+#include <algorithm>
 #include <stdexcept>
+#include <variant>
+
+namespace
+{
+    // The count-in the steps of an attempt run in. A Resume moves the clock back over time the attempt had reached, and
+    // the count-in lasts until the clock is there again: the latest time it had stood at, also when a pause stops the
+    // count-in and another Resume goes back further. A Rewind undoes what lay ahead of its target, so it ends a count-in.
+    class CountIn final
+    {
+      public:
+        void Pass(const AttemptStep &step) noexcept
+        {
+            if (const auto *const resume = std::get_if<AttemptResume>(&step))
+                end_ = std::max(end_, resume->from);
+            else if (std::holds_alternative<AttemptRewind>(step))
+                end_ = RhythmTime::min();
+        }
+        // Whether a step at `time` ran in a count-in that a rewind to `target` goes back into. Its keys followed notes
+        // judged before the pause; those notes come back, and the keys must not judge them. A target after the count-in
+        // keeps them: a key near its end may have hit the note just after it.
+        [[nodiscard]] bool UndoneBy(const RhythmTime target, const RhythmTime time) const noexcept
+        {
+            return time < end_ && target <= end_;
+        }
+
+      private:
+        RhythmTime end_{RhythmTime::min()};
+    };
+} // namespace
 
 class PlaySession::HistoryStep final
 {
@@ -54,11 +84,23 @@ void PlaySession::RewindJudgements(RhythmTime target)
 {
     if (target == RhythmTime::min())
         FailContract("The rewind target cannot be the minimum clock value.");
-    // Keep strictly earlier operations, in their original execution order.
-    // Resume may have preserved state while moving the clock backwards, so
+    // Keep strictly earlier operations, in their original execution order, without those of a count-in the target lies
+    // in. Resume may have preserved state while moving the clock backwards, so
     // history is deliberately not assumed to be sorted by chart time.
-    std::erase_if(judgementHistory_, [this, target](const JudgementStep &step)
-                  { return StepTime(attempt_.Steps()[step.index]) >= target; });
+    const auto steps = attempt_.Steps();
+    std::vector<JudgementStep> kept;
+    kept.reserve(judgementHistory_.size());
+    CountIn countIn;
+    std::size_t passed = 0;
+    for (const auto &judged : judgementHistory_)
+    {
+        for (; passed < judged.index; ++passed)
+            countIn.Pass(steps[passed]);
+        const auto time = StepTime(steps[judged.index]);
+        if (time < target && !countIn.UndoneBy(target, time))
+            kept.push_back(judged);
+    }
+    judgementHistory_ = std::move(kept);
     ResetNoteState(!hpDisabled_);
     if (resultCollector_)
         resultCollector_->ResetJudgements();

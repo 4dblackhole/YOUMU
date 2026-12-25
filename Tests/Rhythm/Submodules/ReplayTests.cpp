@@ -1,6 +1,8 @@
 #include "ReplaySupport.h"
 #include "Taiko/TaikoModeOptions.h"
+#include <array>
 #include <format>
+#include <tuple>
 
 namespace tests
 {
@@ -187,6 +189,219 @@ namespace tests
         attempt.Run(Target, Finish);
         const auto result = attempt.End(PlayEndReason::Completed, Finish);
         CheckMixed(*result, "rewind after a lost key");
+    }
+
+    // Keys pressed in a Resume's count-in follow notes that are judged already. A Rewind into the count-in brings those
+    // notes back unjudged and must not judge them with these keys; a Rewind past it keeps what they hit.
+    void TestRewindIntoCountIn()
+    {
+        // Dons at 4.0 and 5.0 s, a Don Buzz from 6.0 to 8.0 s, a Don at 10.0 s.
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        pattern.judgementLevel = 50;
+        const auto add = [&pattern](const MusicalPosition at, const TaikoNoteType type, const TaikoPatternAction action) {
+            pattern.notes.push_back({.position = at,
+                                     .keyType = static_cast<int>(type),
+                                     .actionType = static_cast<int>(action),
+                                     .sourceOrder = pattern.notes.size()});
+        };
+        add({2, {}}, TaikoNoteType::Don, TaikoPatternAction::Down);
+        add({2, {1, 2}}, TaikoNoteType::Don, TaikoPatternAction::Down);
+        add({3, {}}, TaikoNoteType::Buzz, TaikoPatternAction::LongNoteStart);
+        pattern.notes.back().extraData = {"Action=Don", "TickDivision=8"};
+        add({4, {}}, TaikoNoteType::Buzz, TaikoPatternAction::LongNoteEnd);
+        add({5, {}}, TaikoNoteType::Don, TaikoPatternAction::Down);
+        constexpr RhythmTime First{4'000'000}, Second{5'000'000}, Head{6'000'000}, End{11'000'000};
+        const auto milliseconds = [](const int value) { return RhythmDuration{std::int64_t{value} * 1'000}; };
+        const auto resume = [](ScriptedAttempt &attempt, const RhythmTime from, const RhythmTime to) {
+            attempt.Pause(from);
+            attempt.SetHeld({});
+            attempt.Session().RecordResume(from, to);
+        };
+        const auto rewind = [](ScriptedAttempt &attempt, const RhythmTime from, const RhythmTime to) {
+            attempt.Pause(from);
+            attempt.SetHeld({});
+            attempt.Session().Rewind(from, to);
+        };
+        // Plays on to the end; the replay of all of it, rewinds included, gives the same result.
+        const auto finish = [&pattern, End](ScriptedAttempt &attempt, const RhythmTime from, const std::string &name) {
+            attempt.Run(from, End);
+            auto result = attempt.End(PlayEndReason::Completed, End);
+            RequireReplayMatches(*SessionOf(pattern), *result, name);
+            RequirePlaybackMatches([&pattern] { return SessionOf(pattern); }, *result, name);
+            return result;
+        };
+        const auto hitFirst = [&](ScriptedAttempt &attempt) {
+            attempt.Run(Start, First - milliseconds(20));
+            attempt.Tap('C', First + milliseconds(5));
+        };
+
+        // Paused at 4.3 s, resumed from 3.8 s, tapped along at 3.985 s; back to 4.0 s, where the first Don stands again.
+        const auto states = [&](const bool tap, const bool stoppedAgain) {
+            ScriptedAttempt attempt(SessionOf(pattern));
+            hitFirst(attempt);
+            attempt.Run(First + milliseconds(50), First + milliseconds(300));
+            resume(attempt, First + milliseconds(300), First - milliseconds(200));
+            attempt.Run(First - milliseconds(200), First - milliseconds(20));
+            if (stoppedAgain) // Another pause in the count-in goes back further; its end stays 4.3 s.
+            {
+                resume(attempt, First - milliseconds(20), First - milliseconds(400));
+                attempt.Run(First - milliseconds(400), First - milliseconds(20));
+            }
+            if (tap)
+                attempt.Tap('C', First - milliseconds(15));
+            attempt.Run(First + milliseconds(30), Second - milliseconds(20));
+            attempt.Tap('C', Second);
+            attempt.Run(Second + milliseconds(50), Second + milliseconds(500));
+            rewind(attempt, Second + milliseconds(500), First);
+            const auto state = JudgedState(attempt.Session());
+            attempt.Tap('C', First + milliseconds(10)); // Hit now, once.
+            const auto result = finish(attempt, First + milliseconds(60), "rewind into a count-in");
+            return std::pair{state, result->SaveDetail()};
+        };
+        const auto untouched = JudgedState(*SessionOf(pattern));
+        for (const bool stoppedAgain : {false, true})
+        {
+            const auto tapped = states(true, stoppedAgain), quiet = states(false, stoppedAgain);
+            Require(tapped.first == quiet.first && quiet.first == untouched,
+                    "A key of the count-in must not judge a note the Rewind brings back.");
+        }
+
+        // A key just before the count-in's end hits the note just after it. Rewound past the end, the hit stays; rewound
+        // to the end, it goes with the count-in.
+        for (const auto &[target, stays] : {std::pair{Second + milliseconds(400), true}, {Second - milliseconds(10), false}})
+        {
+            ScriptedAttempt attempt(SessionOf(pattern));
+            hitFirst(attempt);
+            const RhythmTime stopped = Second - milliseconds(10);
+            attempt.Run(First + milliseconds(50), stopped);
+            resume(attempt, stopped, stopped - milliseconds(500));
+            attempt.Run(stopped - milliseconds(500), stopped - milliseconds(20));
+            attempt.Tap('C', stopped - milliseconds(5));
+            attempt.Run(stopped + milliseconds(40), Second + milliseconds(800));
+            const auto hits = [&attempt] { return attempt.Session().Statistics().timingErrorCount; };
+            Require(hits() == 2, "The key hits the note after the count-in.");
+            rewind(attempt, Second + milliseconds(800), target);
+            Require(hits() == (stays ? 2U : 1U), "Only a Rewind into the count-in undoes its keys.");
+            static_cast<void>(finish(attempt, target, stays ? "rewind past a count-in" : "rewind to a count-in's end"));
+        }
+
+        // Held keys. The Buzz is held into the pause at 7.0 s, let go in the menu and pressed again in the count-in (6.6 s),
+        // held past its end and let go at 7.6 s.
+        const auto holding = [&](ScriptedAttempt &attempt) {
+            hitFirst(attempt);
+            attempt.Run(First + milliseconds(50), Head - milliseconds(20));
+            attempt.Press('C', Head);
+            attempt.Run(Head + milliseconds(10), Head + milliseconds(1'000));
+        };
+        const auto buzz = [](ScriptedAttempt &attempt) {
+            const auto &note = attempt.Session().Gear().Lanes().front().Notes()[2];
+            return std::tuple{note.Accuracy().acceptedTicks, note.ProcessedTickCount(), note.State()};
+        };
+        for (const int offset : {300, 700, 1'000, 1'300, 1'900})
+        {
+            const RhythmTime target = Head + milliseconds(offset);
+            const auto play = [&](ScriptedAttempt &attempt, const RhythmTime until) {
+                holding(attempt);
+                resume(attempt, Head + milliseconds(1'000), Head + milliseconds(500));
+                attempt.Run(Head + milliseconds(500), Head + milliseconds(590));
+                attempt.Press('M', Head + milliseconds(600));
+                attempt.Run(Head + milliseconds(610), std::min(until, Head + milliseconds(1'600)));
+                if (until <= Head + milliseconds(1'600))
+                    return;
+                attempt.Release('M', Head + milliseconds(1'600));
+                attempt.Run(Head + milliseconds(1'610), until);
+            };
+            ScriptedAttempt attempt(SessionOf(pattern)), reference(SessionOf(pattern));
+            play(attempt, Head + milliseconds(3'000));
+            rewind(attempt, Head + milliseconds(3'000), target);
+            // What the attempt showed when it first came to the target.
+            if (target <= Head + milliseconds(1'000))
+            {
+                hitFirst(reference);
+                reference.Run(First + milliseconds(50), Head - milliseconds(20));
+                reference.Press('C', Head);
+                reference.Run(Head + milliseconds(10), target - RhythmDuration{1});
+            }
+            else
+                play(reference, target - RhythmDuration{1});
+            Require(buzz(attempt) == buzz(reference), "A Rewind restores the held note as it stood at the target.");
+            // Nothing is held after the menu: the ticks from there on are missed, not given to a key let go.
+            attempt.Run(target, Head + milliseconds(2'500));
+            const auto accepted = std::get<0>(buzz(attempt));
+            Require(accepted == std::get<0>(buzz(reference)), "A key held in the count-in must not hold after the Rewind.");
+            static_cast<void>(finish(attempt, Head + milliseconds(2'500), "held through a count-in"));
+        }
+
+        // An attempt recorded under the rule before, whose count-in key judged the note again: its log now gives another
+        // result, which the check answers with the reason and nothing else.
+        {
+            ScriptedAttempt judged(SessionOf(pattern)), log(SessionOf(pattern));
+            for (ScriptedAttempt *const attempt : {&judged, &log})
+            {
+                hitFirst(*attempt);
+                attempt->Run(First + milliseconds(50), First + milliseconds(300));
+                resume(*attempt, First + milliseconds(300), First - milliseconds(200));
+                attempt->Run(First - milliseconds(200), First - milliseconds(20));
+                attempt->Tap('C', First - milliseconds(15));
+                attempt->Run(First + milliseconds(30), First + milliseconds(500));
+                rewind(*attempt, First + milliseconds(500), First);
+            }
+            judged.Tap('C', First - milliseconds(15)); // What the old rule made of it.
+            judged.Run(First + milliseconds(30), End);
+            log.Run(First, End);
+            const auto recorded = judged.End(PlayEndReason::Completed, End), played = log.End(PlayEndReason::Completed, End);
+            const auto detail = recorded->SaveDetail();
+            const auto problem = CheckReplay(*SessionOf(pattern), *played->Summary().replay, *recorded);
+            Require(problem == ReplayProblem::ResultDiffers && recorded->SaveDetail() == detail,
+                    "A replay the rule changed is refused with its reason and the record stays.");
+        }
+    }
+
+    // Random plays with resumes that count in, pauses inside the count-in and several rewinds: their replays give the same
+    // result, every time has one state, and the time a rewind takes grows with the steps, not faster.
+    void TestRandomCountInsReplay()
+    {
+        const auto pattern = MixedPattern();
+        for (std::uint64_t round = 0; round < 60; ++round)
+        {
+            std::uint64_t seed = round * 7'919 + 17;
+            const auto pick = [&seed](const std::int64_t count) {
+                seed = seed * 6'364'136'223'846'793'005ULL + 1'442'695'040'888'963'407ULL;
+                return static_cast<std::int64_t>((seed >> 33) % static_cast<std::uint64_t>(count));
+            };
+            constexpr std::array<PhysicalKey, 4> Keys{'C', 'D', 'K', 'M'};
+            ScriptedAttempt attempt(SessionOf(pattern));
+            RhythmTime now{-500'000};
+            attempt.Run(Start, now);
+            for (int part = 0; part < 14; ++part)
+            {
+                for (std::int64_t taps = pick(4); taps > 0; --taps)
+                {
+                    const auto at = now + RhythmDuration{20'000 + pick(200'000)};
+                    attempt.Run(now, at - RhythmDuration{1});
+                    const auto key = Keys[static_cast<std::size_t>(pick(4))];
+                    pick(3) == 0 ? attempt.Press(key, at) : attempt.Tap(key, at);
+                    now = at + RhythmDuration{45'000};
+                }
+                attempt.Run(now, now + FrameStep);
+                now += FrameStep;
+                const auto move = pick(3);
+                if (move == 0)
+                    continue;
+                attempt.Pause(now);
+                attempt.SetHeld(pick(2) == 0 ? std::vector<PhysicalKey>{} : std::vector<PhysicalKey>{'C'});
+                const auto to = now - RhythmDuration{pick(move == 1 ? 500'000 : 1'500'000)};
+                move == 1 ? attempt.Session().RecordResume(now, to) : attempt.Session().Rewind(now, to);
+                now = to;
+            }
+            attempt.Run(now, Finish);
+            const auto result = attempt.End(PlayEndReason::Completed, Finish);
+            const auto name = std::format("random count-ins {}", round);
+            RequireReplayMatches(*SessionOf(pattern), *result, name);
+            RequirePlaybackMatches([&pattern] { return SessionOf(pattern); }, *result, name);
+        }
     }
 
     // Frames that judge nothing and change no key add no step, however many there are and whatever is held, and neither
