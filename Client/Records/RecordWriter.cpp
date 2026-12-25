@@ -20,14 +20,19 @@ struct RecordWriter::State
     };
 
     // Waits for a job; false once closing and nothing is left, so every queued save runs before the thread ends.
+    // The save taken before has ended by now.
     bool WaitAndPop(Job &job)
     {
         std::unique_lock lock(mutex);
+        saving = false;
+        if (jobs.empty())
+            idle.notify_all();
         wake.wait(lock, [this] { return closing || !jobs.empty(); });
         if (jobs.empty())
             return false;
         job = std::move(jobs.front());
         jobs.pop_front();
+        saving = true;
         return true;
     }
     // Starts the log's line about a save that kept no record.
@@ -65,9 +70,12 @@ struct RecordWriter::State
     }
 
     std::mutex mutex;
-    std::condition_variable wake;
+    // wake: a job was queued or the writer closes. idle: nothing is queued and no save is running.
+    std::condition_variable wake, idle;
     std::deque<Job> jobs;
     bool closing{};
+    // The thread took a job that has not ended yet.
+    bool saving{};
     // Last, so the thread is joined before the queue it reads is destroyed.
     std::thread thread;
 };
@@ -86,6 +94,12 @@ RecordWriter::~RecordWriter()
     state_->wake.notify_all();
     if (state_->thread.joinable())
         state_->thread.join();
+}
+
+bool RecordWriter::WaitForQueued(const std::chrono::milliseconds limit)
+{
+    std::unique_lock lock(state_->mutex);
+    return state_->idle.wait_for(lock, limit, [this] { return state_->jobs.empty() && !state_->saving; });
 }
 
 std::shared_ptr<const RecordSave> RecordWriter::Enqueue(std::filesystem::path database, PlayRecord record)
