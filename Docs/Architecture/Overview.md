@@ -21,7 +21,7 @@ flowchart LR
     PC["PhantomCore (서브모듈)"]
     subgraph V["OsuTaikoConverter 저장소 (형제 폴더)"]
         Core["OsuTaikoConverter.Core"]
-        Cli["OsuTaikoConverter.exe"]
+        Cli["OsuTaikoConverter.exe<br/>YmpToOsuConverter.exe"]
     end
     Client --> PC & Logic & Modes & Chart & Rhythm & Editor & Assets
     Client -. 빌드 순서 · exe 복사 .-> Cli
@@ -49,8 +49,9 @@ flowchart LR
   도메인 CI는 FMOD 없이 돈다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,
   음악 플레이어 상태, 목록 로딩 작업, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
-- Client는 변환기를 링크하지 않는다. `OsuTaikoConverter.exe`를 자산 루트의 `Submodules/`에 복사하고 `.osu` 가져오기
-  (`EditorOsuImport`)가 별도 프로세스로 실행한다. 변환기는 YOUMU를 형제 폴더 `../YOUMU/`로 찾는다.
+- Client는 변환기를 링크하지 않는다. `OsuTaikoConverter.exe`와 `YmpToOsuConverter.exe`를 자산 루트의 `Submodules/`에 복사한다.
+  `.osu` 가져오기(`EditorOsuImport`)가 앞의 것을 별도 프로세스로 실행한다. 뒤의 것은 아직 게임이 실행하지 않는다.
+  변환기는 YOUMU를 형제 폴더 `../YOUMU/`로 찾는다.
 - Presentation 회귀 러너(`Tests/Presentation/Run*.ps1`)는 솔루션 프로젝트가 아니다. 스크립트가 실제 Client 오브젝트를
   링크한 테스트 실행 파일을 만든다.
 - 프로젝트 참조·순환·엔진 include는 `Scripts/CheckArchitecture.ps1`이 검사한다.
@@ -66,7 +67,7 @@ flowchart LR
 | `YOUMU.Editor` | 주입받은 PCM의 파형·FFT 분석 | 엔진 디코더·Scene·UI를 모른다 |
 | Client | App·Scene·Controller·Presenter·옵션·기록·자산 연결 | 엔진은 `PhantomCore.h`/`PhantomCore.vcxproj`로만 쓴다 |
 | `YOUMU.Assets` | 기본 스킨·글꼴·라이선스·기본 제공곡 | 사용자 편집본·개인 곡·설정·기록과 분리 |
-| OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로 변환 | 형식·노트 계약만 쓴다. Songs 배치·음원/배경 복사·플레이 검증은 Client |
+| OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로, YMP 하나를 `.osu`로 변환(방향마다 exe 하나) | 형식·노트 계약만 쓴다. Songs 배치·음원/배경 복사·플레이 검증은 Client |
 
 소스·테스트 소유는 [ChangeImpactMap](../Contributing/ChangeImpactMap.md), 변환 경계는
 [osu! 가져오기](../Features/OsuImport.md)가 기준이다.
