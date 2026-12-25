@@ -33,6 +33,6 @@ if ((Test-Path -LiteralPath $wingetLinks) -and ($env:Path -notlike "*$wingetLink
 
 $script:EngineVerifyDir = Join-Path $script:RepoRoot 'Dependencies\PhantomCore\Scripts\Verify'
 if (-not (Test-Path -LiteralPath (Join-Path $script:EngineVerifyDir 'VerifyLock.ps1'))) {
-    throw "엔진 검증 도우미가 없습니다: $script:EngineVerifyDir. git submodule update --init으로 서브모듈을 받으세요."
+    throw "엔진 검증 도우미가 없습니다: $script:EngineVerifyDir. git submodule update --init --recursive로 서브모듈을 받으세요."
 }
 . (Join-Path $script:EngineVerifyDir 'VerifyLock.ps1')
