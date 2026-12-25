@@ -140,6 +140,8 @@ class MusicalTimeline final
     };
     [[nodiscard]] const RemovedSpan *RemovedAt(const Rational &position) const;
     [[nodiscard]] bool Contains(const RemovedSpan &, const Rational &position) const;
+    // Where the span ends; the line after the last measure when the span reaches the chart's end.
+    [[nodiscard]] MusicalPosition RemovedEnd(const RemovedSpan &) const;
     // The checked forms of Contains and !RemovedAt: nothing where the position's time cannot be computed.
     [[nodiscard]] std::optional<bool> TryContains(const RemovedSpan &, const Rational &position) const noexcept;
     [[nodiscard]] std::optional<bool> TryIsActive(const Rational &position) const noexcept;
