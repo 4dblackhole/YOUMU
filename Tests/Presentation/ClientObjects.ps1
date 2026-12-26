@@ -18,6 +18,8 @@
 # Project files are not checked: MSBuild rebuilds for a changed compile command, and a merge that only touches the
 # project file would keep the outputs older than it for good.
 # Configuration QA links the Release domain libraries (YOUMU.sln), and the engine's own QA library.
+#
+# Copy-FmodRuntime puts the FMOD DLL beside a test that is built or copied outside bin/x64/<Configuration>.
 
 $script:ClientObjectRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:ClientObjectSourceExtensions = @('.cpp', '.h', '.hpp', '.inl', '.ipp', '.pch')
@@ -168,6 +170,15 @@ function Get-LibraryProblems([string]$Root, [string]$Configuration) {
 function Assert-LibrariesCurrent {
     param([Parameter(Mandatory)][string]$Configuration, [string]$Root = $script:ClientObjectRoot)
     Stop-OnOutOfDate 'Libraries' $Configuration @(Get-LibraryProblems $Root $Configuration)
+}
+
+# A test that links OptionSettings does not start without the FMOD DLL beside it: the options name the sound libraries
+# (App/AudioMiddleware.h), and that table holds the engine's FMOD backend. The normal build puts the DLL of the configuration
+# (the logging one for Debug) in bin/x64/<Configuration>; a runner whose exe is elsewhere copies it from there with this.
+function Copy-FmodRuntime {
+    param([Parameter(Mandatory)][string]$Configuration, [Parameter(Mandatory)][string]$Destination, [string]$Root = $script:ClientObjectRoot)
+    $name = if ($Configuration -eq 'Debug') { 'fmodL.dll' } else { 'fmod.dll' }
+    Copy-Item -LiteralPath (Join-Path $Root "bin/x64/$Configuration/$name") -Destination $Destination
 }
 
 # Configuration is whatever the runner accepted (Debug, Release, QA): the runner's own parameter is the one list of configurations.

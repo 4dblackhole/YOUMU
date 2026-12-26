@@ -14,6 +14,9 @@ $libraries = @('Modes', 'Chart', 'Rhythm', 'ClientLogic', 'Assets') | ForEach-Ob
 
 Push-Location $repoRoot
 try {
+    # Both builds are made in the test folder and link OptionSettings.
+    New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
+    Copy-FmodRuntime $Configuration $testRoot
     foreach ($variant in @(@{ Name = 'allowed'; Value = 1 }, @{ Name = 'blocked'; Value = 0 })) {
         $objects = Join-Path $testRoot ('obj-' + $variant.Name)
         New-Item -ItemType Directory -Path $objects -Force | Out-Null
