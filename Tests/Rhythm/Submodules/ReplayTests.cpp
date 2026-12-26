@@ -581,11 +581,10 @@ namespace tests
         while (auto step = playback.Next(*session, script.end))
             played.insert(played.end(), step->result.audioCues.begin(), step->result.audioCues.end());
         std::ranges::stable_sort(played, {}, &AudioCueRequest::timelineTime);
-        const auto same = [](const AudioCueRequest &left, const AudioCueRequest &right)
-        {
-            return left.sound == right.sound && left.bus == right.bus && left.timelineTime == right.timelineTime &&
-                   left.volume == right.volume && left.pitch == right.pitch;
-        };
+        const auto partsOf = [](const AudioCueRequest &cue)
+        { return std::tie(cue.sound, cue.bus, cue.timelineTime, cue.volume, cue.pitch); };
+        const auto same = [&partsOf](const AudioCueRequest &left, const AudioCueRequest &right)
+        { return partsOf(left) == partsOf(right); };
         Require(!cues.empty() && std::ranges::equal(cues, played, same), "They are the sounds the steps make.");
         const auto soundsAt = [&cues](const RhythmTime at)
         { return std::ranges::count(cues, at, &AudioCueRequest::timelineTime); };

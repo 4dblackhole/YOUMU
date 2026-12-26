@@ -819,7 +819,8 @@ void TestScheduledStarts()
     play.MixTo(RhythmTime{250'000});
     Check(timedStarts[0]->playing && timedStarts[1]->playing, "A start that waits does not cut an earlier tail.");
     play.MixTo(RhythmTime{300'000});
-    Check(!timedStarts[0]->playing && timedStarts[1]->playing && timedStarts[2]->playing && timedStarts[3]->playing,
+    const bool othersPlay = std::all_of(timedStarts.begin() + 1, timedStarts.end(), [](const auto &start) { return start->playing; });
+    Check(!timedStarts[0]->playing && othersPlay,
           "The third start takes the first one's channel when it begins.");
 
     // One already mixed plays at once; another sound at one time plays beside it; the same one is heard once.
