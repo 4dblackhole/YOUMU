@@ -90,6 +90,7 @@
     <ClInclude Include="App\AudioVolumes.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\FileProgress.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\ControlKeys.h"><Filter>App</Filter></ClInclude>
+    <ClInclude Include="App\AudioMiddleware.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\MusicLoading.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\SavedAudioDriver.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\MusicLoadMode.h"><Filter>App</Filter></ClInclude>
@@ -293,6 +294,8 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectPurpose.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\RhythmTestScene\RhythmTestScene.cpp"><Filter>GameScene\RhythmTestScene</Filter></ClCompile>
     <ClInclude Include="GameScene\RhythmTestScene\RhythmTestScene.h"><Filter>GameScene\RhythmTestScene</Filter></ClInclude>
+    <ClCompile Include="GameFlow\Submodules\AudioDriftLog.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameFlow\Submodules\AudioDriftLog.h"><Filter>GameFlow\Submodules</Filter></ClInclude>
     <ClCompile Include="GameFlow\Submodules\GameplayAudioSession.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
     <ClInclude Include="GameFlow\Submodules\GameplayAudioSession.h"><Filter>GameFlow\Submodules</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayFeedback.h"><Filter>GameFlow</Filter></ClInclude>

@@ -2,6 +2,7 @@
 #include "AudioResults.h"
 #include "TestAudioBackends.h"
 #include "EditorScene/Submodules/EditorPlayback.h"
+#include "TestAudioMiddleware.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -634,7 +635,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::NoSound;
     std::string error;
-    Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
+    Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, TestAudioMiddleware().clips), error), error.c_str());
     auto clip = Made(audio.LoadSound(musicPath, AudioLoadMode::StreamAsyncAccurate), error);
     if (!clip)
         throw std::runtime_error(error);

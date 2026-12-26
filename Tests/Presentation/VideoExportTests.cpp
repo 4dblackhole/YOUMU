@@ -17,6 +17,7 @@
 #include "Taiko/TaikoMode.h"
 #include "TestAssets.h"
 #include "../TestFailureReporting.h"
+#include "TestAudioMiddleware.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -175,6 +176,7 @@ namespace
             config.windowWidth = sample_ ? 1920 : 1280;
             config.windowHeight = sample_ ? 1080 : 720;
             config.audio.preferredBackend = AudioOutputBackend::NoSound;
+            UseTestAudioMiddleware(config);
             return config;
         }
         void Initialize(const EngineServices &services) override

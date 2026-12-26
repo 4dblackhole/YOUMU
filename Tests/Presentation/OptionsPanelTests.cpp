@@ -35,6 +35,7 @@
 #include <variant>
 #include <vector>
 #include "../TestFailureReporting.h"
+#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -450,6 +451,45 @@ namespace
               "A height between two steps is refused and the one in use stays.");
     }
 
+    // Every name Option.ini knows for the sound library reads and is written back; another name keeps FMOD and says
+    // so, and the rest of that file still counts.
+    void TestMiddlewareEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
+    {
+        OptionSettings settings(path, assets);
+        Check(OptionValues{}.audioMiddleware == AudioMiddleware::Fmod, "FMOD is the middleware of a first run.");
+        for (const AudioMiddlewareChoice &choice : AudioMiddlewareChoices)
+        {
+            const std::string line = "Middleware=" + std::string(choice.name);
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\n" << line << "\nMusicVolume=40\n"; }
+            Check(!settings.Load() && settings.Values().audioMiddleware == choice.value, "A middleware name reads.");
+            Check(choice.backend != nullptr && choice.clips != nullptr, "Each middleware has both of its factories.");
+            // Saved with another value, so the file is written anew.
+            auto values = settings.Values();
+            values.volumes.music = 41;
+            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with the middleware in use.");
+            std::ifstream saved(path, std::ios::binary);
+            const std::string written{std::istreambuf_iterator<char>(saved), {}};
+            Check(written.find("[Audio]\r\n" + line + "\r\n") != std::string::npos,
+                  "The written file names the same middleware.");
+            OptionSettings nextRun(path, assets);
+            Check(!nextRun.Load() && nextRun.Values().audioMiddleware == choice.value &&
+                      nextRun.Values().volumes.music == 41,
+                  "The next run reads the middleware that was written.");
+        }
+        for (const std::string name : {"phantomaudio", "fmod", "Wwise", ""})
+        {
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=" << name << "\nMusicVolume=40\n"; }
+            const auto warning = settings.Load();
+            Check(warning.has_value() && warning->find("Audio.Middleware") != std::string::npos,
+                  "A middleware name Option.ini does not know is told in the load warning.");
+            Check(settings.Values().audioMiddleware == AudioMiddleware::Fmod && settings.Values().volumes.music == 40,
+                  "That name keeps FMOD, and the other values of the file are read.");
+        }
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=PhantomAudio\nMiddleware=Wwise\n"; }
+        Check(settings.Load().has_value() && settings.Values().audioMiddleware == AudioMiddleware::PhantomAudio,
+              "A refused line leaves the middleware an earlier line named.");
+    }
+
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
     {
         const auto path = folder / L"설정 오류.ini";
@@ -466,7 +506,7 @@ namespace
             Check(settings.Load().has_value() && settings.LoadWarning().has_value() &&
                       settings.Values().audioDriver == SavedAudioDriver{},
                   "Failed reloads must publish defaults and retain a visible warning.");
-            Check(settings.Values().audioMiddleware == "FMOD",
+            Check(settings.Values().audioMiddleware == AudioMiddleware::Fmod,
                   "Failed reloads must publish defaults and retain a visible warning.");
             std::ifstream file(path);
             const std::string preserved{std::istreambuf_iterator<char>(file), {}};
@@ -507,6 +547,7 @@ namespace
         Check(!settings.Load() && settings.Values().audioOutput == AudioOutputBackend::Asio,
               "A good output name reads after a refused one.");
         Check(!settings.Save(settings.Values()) && !settings.LoadWarning(), "The good values save again.");
+        TestMiddlewareEntries(path, assets);
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(!settings.Load() && settings.Values().restartKey == DefaultRestartKey &&
@@ -1993,7 +2034,7 @@ namespace
         AudioConfig config;
         config.allowNoSoundFallback = false;
         std::string error;
-        Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
+        Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, TestAudioMiddleware().clips), error), error.c_str());
         auto clip = Made(audio.LoadSound(std::filesystem::path(
                              L"YOUMU.Assets/Assets/Skins/Default Skin/HitSounds/TaikoMode/pop.wav")),
                          error);

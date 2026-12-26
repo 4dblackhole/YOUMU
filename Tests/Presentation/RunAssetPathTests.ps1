@@ -32,8 +32,7 @@ try {
     foreach ($directory in $developmentExe, $deploymentExe) {
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
         Copy-Item -LiteralPath $compiledExe -Destination (Join-Path $directory 'AssetPathTests.exe')
-        $fmodDll = if ($Configuration -eq 'Debug') { 'fmodL.dll' } else { 'fmod.dll' }
-        Copy-Item -LiteralPath "bin/x64/$Configuration/$fmodDll" -Destination $directory
+        Copy-FmodRuntime $Configuration $directory
     }
 
     # The same binary must switch roots when moved, even when CWD points to the other environment.

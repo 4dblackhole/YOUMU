@@ -16,7 +16,7 @@
 | 1. 제품·구조·오류 | [ID-01](#id-01-제품과-이름) 제품과 이름, [ARC-01](#arc-01-구조와-소유권) 구조와 소유권, [ARC-02](#arc-02-빌린-포인터-검사) 빌린 포인터 검사, [ERR-01](#err-01-계약-위반) 계약 위반 |
 | 2. 시간·파일·로딩·변환 | [TIME-01](#time-01-시간과-입력) 시간과 입력, [FMT-01](#fmt-01-파일-형식과-편집-원본) 파일 형식과 편집 원본, [LOAD-01](#load-01-로딩과-캐시) 로딩과 캐시, [CONV-01](#conv-01-변환과-검증) 변환과 검증 |
 | 3. 판정·점수·HP | [GAME-01](#game-01-rpg-포커스) RPG 포커스, [GAME-02](#game-02-판정과-정확도) 판정과 정확도, [GAME-03](#game-03-poor) POOR, [GAME-04](#game-04-buzz와-틱) Buzz와 틱, [GAME-05](#game-05-bad-복귀-판정) BAD 복귀 판정, [GAME-06](#game-06-한-레인의-롱노트-겹침) 한 레인의 롱노트 겹침, [HP-01](#hp-01-기본-hp-설계) 기본 HP 설계, [HP-02](#hp-02-hp-구조와-미정점) HP 구조와 미정점 |
-| 4. 플레이 기능 | [PLAY-01](#play-01-플레이-옵션) 플레이 옵션, [AUTO-01](#auto-01-오토플레이) 오토플레이, [PAUSE-01](#pause-01-일시정지와-복원) 일시정지와 복원, [DEBUG-01](#debug-01-디버그-조작) 디버그 조작, [PERF-01](#perf-01-밀집-틱의-표시와-소리) 밀집 틱의 표시와 소리, [AUDIO-01](#audio-01-히트사운드-채널) 히트사운드 채널 |
+| 4. 플레이 기능 | [PLAY-01](#play-01-플레이-옵션) 플레이 옵션, [AUTO-01](#auto-01-오토플레이) 오토플레이, [PAUSE-01](#pause-01-일시정지와-복원) 일시정지와 복원, [DEBUG-01](#debug-01-디버그-조작) 디버그 조작, [PERF-01](#perf-01-밀집-틱의-표시와-소리) 밀집 틱의 표시와 소리, [AUDIO-01](#audio-01-히트사운드-채널) 히트사운드 채널, [AUDIO-02](#audio-02-소리-라이브러리와-어긋남-로그) 소리 라이브러리와 어긋남 로그 |
 | 5. 결과·기록 | [DATA-01](#data-01-결과와-기록) 결과와 기록 |
 | 6. 에디터 | [EDIT-01](#edit-01-에디터) 에디터, [EDIT-02](#edit-02-오디오-뷰) 오디오 뷰 |
 | 7. 화면·UI | [UI-01](#ui-01-화면과-키-설정) 화면과 키 설정, [UI-02](#ui-02-ui-리디자인) UI 리디자인 |
@@ -634,6 +634,24 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 - **AUDIO-01.4** (구현 선택) 같은 믹서 주기의 같은 소리를 합치는 것은 링이 아니라 PERF-01(라우터)과 에디터 cue 합치기가 한다.
 
 상세: [Audio](../Features/Gameplay/Audio.md). 검증: 엔진 `SampleChannelRingTests`·`--sample-channels`, GameplayAudioRetirementTests.
+
+### AUDIO-02 소리 라이브러리와 어긋남 로그
+
+구현: 일부(기본을 PhantomAudio로 바꾸는 것, 출력 지연 자동 보정, WASAPI 배제 모드, ASIO는 미구현).
+이유: 자체 오디오 엔진(PhantomAudio)을 FMOD 옆에 두고 단계별로 옮긴다.
+
+- **AUDIO-02.1** 엔진 아래의 소리 라이브러리는 `Option.ini`의 `[Audio] Middleware`로 고른다. `FMOD`(기본)와 `PhantomAudio`다.
+  게임을 시작할 때 읽고, 옵션 화면에는 고르는 칸을 더하지 않는다.
+- **AUDIO-02.2** 모르는 이름이면 FMOD로 시작하고 게임 로그에 남긴다(`Option.ini`의 다른 값은 그대로 읽는다).
+- **AUDIO-02.3** 플레이 중 음악이 들리는 위치와 차트 시각이 10 ms 넘게 벌어지면 게임 로그에 한 줄을 남긴다. 적기만 하고 시계는 고치지 않는다.
+  되풀이되어도 로그가 넘치지 않게 한다.
+- **AUDIO-02.4** (구현 선택) 줄은 2.5초 동안 이어진 차이만 적고, 적은 값에서 다시 10 ms 움직일 때마다 한 줄, 시계를 다시 이을
+  때(시작·Resume·Rewind·이동)까지 8줄이다. 이유: 시계를 한 번 잘못 읽은 값과 흔들리는 장치가 로그를 채우지 않는다.
+  엔진이 다듬은 clock은 mixer가 늦게 깬 뒤 2초 동안 한 wake 가까이 틀릴 수 있어, 그보다 길게 본다.
+- **AUDIO-02.5** (구현 선택) MP4 내보내기도 게임이 쓰는 라이브러리로 섞는다. 이유: 듣던 소리와 만든 영상의 소리가 같은 곳에서 나온다.
+
+상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries),
+GameplayPauseTests(TestAudioDriftLog), `Test.ps1 -AudioMiddleware PhantomAudio`.
 
 ## 5. 결과·기록
 

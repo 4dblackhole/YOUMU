@@ -52,12 +52,13 @@
 | `mode: …` | 시작 | 일반/감시 |
 | `startup error: …` | 시작 실패 | 자산 설치 실패, 잘못된 `--crash-test=`, `Run` 밖으로 나온 예외 |
 | `Option.ini was not read: …` | 시작 | 기본값을 쓴 키와 원인([Option.ini](TextManagement.md#optionini)) |
-| `options: …` | 시작 | 오디오 출력·버퍼, 언어, 스킨, Songs 폴더, DRED |
+| `options: …` | 시작 | 소리 라이브러리(`FMOD`, `PhantomAudio`)·오디오 출력·버퍼, 언어, 스킨, Songs 폴더, DRED |
 | `graphics switches: …` | 시작 | `Option.ini`가 요청한 시험 설정. 빌드가 무시하면 `ignored by this build,`가 붙음 |
 | `texts: …` | 시작 | 언어 파일에서 버린 항목 |
 | `engine: …` | 장치 생성 뒤, 값이 바뀔 때 | 엔진 기록(어댑터·드라이버, 스왑 체인, 실제로 쓴 설정, 창, 검증 메시지). 형식은 엔진 문서 |
 | `scene: YOUMU.Lobby` | 화면 전환 | 지금 Scene ID |
 | `audio cues: N cues, N new voices, N restarts, N skipped in the same mix, N unregistered, N failed` | 플레이 세션 끝(cue가 있을 때) | 라우터가 받은 소리 cue(히트사운드·메트로놈)가 어떻게 끝났는지(`GameplayAudioRouter::CueCounts`): 새 voice, 재생 중인 Sample 다시 시작, 같은 믹서 주기라 건너뜀([PERF-01](../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)), 등록 안 된 SoundId, 엔진 거절 |
+| `audio drift: music and scheduled sounds are N ms behind chart time at T s` | 플레이 중 음악이 차트 시각에서 10 ms 넘게 벌어졌을 때 | [어긋남 로그](Gameplay/Audio.md#어긋남-로그). `ahead of`면 소리가 이르다 |
 | `exit code N` | 끝 | `Run`의 종료 코드. 0이 정상 |
 
 ### 폴더 이름 가리기
