@@ -1381,8 +1381,9 @@ namespace
     }
 
     // The buffer list of a middleware that opens the device's buffers: Default, the lengths of the options the device
-    // opens, and the device's least. Another output or device shows its own list. A saved length the device does not
-    // open stays saved: the list shows the length that plays, and the saved one plays again on a device that has it.
+    // opens, and the device's least. Another output or device shows its own list, also when the audio system goes to
+    // it by itself. A saved length the device does not open stays saved: the list shows the length that plays, and
+    // the saved one plays again on a device that has it.
     void TestDeviceBufferLists(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
@@ -1455,6 +1456,79 @@ namespace
                   (Rows{L"Default", L"1024 samples", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}),
               "An output that takes any length (no device) offers the lengths of the options and no least.");
         Check(chosen() == L"Default" && saved() == AudioOwnDspBufferLength, "Nothing was chosen meanwhile.");
+        backend->lengthsOf = devices;
+        backend->Reopen();
+        panel.RefreshTexts();
+
+        // The device changes while the output stays (Driver is Default: Windows has another default device, and the
+        // audio system follows it). The rows follow at the drawer's next frame; nothing is saved by it.
+        constexpr int Headphones = 2, Interface = 4;
+        backend->lengthsOf = [=](const AudioOutputBackend output, const int driver) {
+            return driver == Interface ? AudioBufferLengths{480, 144, 480, 1} : devices(output, driver);
+        };
+        const auto defaultDevice = [&](const int driver) {
+            backend->driver = driver;
+            backend->Reopen();
+        };
+        const auto driverSaved = [&] { return !std::holds_alternative<DefaultAudioDriver>(settings.Values().audioDriver); };
+        auto &bufferList = Combo(canvas, Buffer);
+        defaultDevice(Headphones);
+        Check(rows() == Rows{L"Default", L"256 samples", L"128 samples"}, "The rows are those of the last frame until the next one.");
+        panel.Update(0);
+        Check(rows() == (Rows{L"Default", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}) && chosen() == L"Default",
+              "Another default device with a least of 32 shows its list at the next frame, the output being the same.");
+        Check(Combo(canvas, Driver).SelectedIndex() == 0 && !driverSaved() && saved() == AudioOwnDspBufferLength,
+              "The driver row stays Default and nothing is saved.");
+        Check(pick(Buffer, 3) && saved() == 64 && backend->buffer == 64 && chosen() == L"64 samples", "64 samples on that device.");
+        // A device that was not there is plugged in and becomes the default one: its name is in the driver list.
+        backend->devices.push_back({AudioOutputBackend::Wasapi, Interface, "Interface", 48000, 2});
+        defaultDevice(Interface);
+        panel.Update(0);
+        Check(rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples" && saved() == 64,
+              "A device with a least of 144 shows its list and the 144 that plays for the saved 64.");
+        Check(Combo(canvas, Driver).Items() == (Rows{L"Default", L"Speakers", L"Headphones", L"Interface"}) &&
+                  Combo(canvas, Driver).SelectedIndex() == 0 && !driverSaved(),
+              "The driver list has the new device, and the Default row stays chosen.");
+        // Nothing changes: nothing is drawn again. A list that is open stays open through the frames (new rows close it).
+        Check(bufferList.Open(canvas.Overlays()), "Open the buffer list.");
+        for (int frame = 0; frame < 300; ++frame)
+            panel.Update(0);
+        Check(bufferList.IsOpen() && rows() == Rows{L"Default", L"256 samples", L"144 samples"},
+              "While the device stays the rows are not made again.");
+        // The device changes under the open list: the list closes with the old rows, so no row of it can be chosen
+        // for a length of the new list.
+        defaultDevice(Speakers);
+        panel.Update(0);
+        Check(!bufferList.IsOpen() && rows() == Rows{L"Default", L"256 samples", L"128 samples"} && chosen() == L"128 samples",
+              "A device that changes under the open list closes it and shows its own rows.");
+        Check(saved() == 64 && backend->buffer == 128, "The saved length stays while the speakers play their least for it.");
+        // The drawer is closed while the device changes: it shows the device's rows when it opens.
+        panel.Toggle();
+        panel.Update(.2);
+        Check(!panel.IsVisible(), "The drawer is closed.");
+        defaultDevice(Headphones);
+        for (int frame = 0; frame < 3; ++frame)
+            panel.Update(0);
+        panel.Toggle();
+        panel.Update(.2);
+        Check(rows() == (Rows{L"Default", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}) && chosen() == L"64 samples",
+              "A drawer opened after the device changed shows that device's rows and the saved 64 that plays again.");
+        // The device changes while the game lets go of a device it holds alone: the rows stay until it is held again,
+        // then they are those of the device that is held.
+        Check(pick(Output, Alone) && rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples",
+              "Held alone, the speakers play 144 for the saved 64.");
+        Check(!audio.SetExclusiveOutputHeld(false), "The game lets go of the device.");
+        defaultDevice(Headphones);
+        for (int frame = 0; frame < 3; ++frame)
+            panel.Update(0);
+        Check(rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples" && backend->buffer == 64,
+              "While the game lets go of the device the rows stay, whatever the shared output plays on.");
+        Check(!audio.SetExclusiveOutputHeld(true), "The game takes the device again.");
+        panel.Update(0);
+        Check(rows() == Rows{L"Default"} && chosen() == L"Default" && backend->buffer == 480 && saved() == 64,
+              "Held again on the other device, the rows are that device's.");
+        Check(pick(Output, Shared) && pick(Buffer, 0) && saved() == AudioOwnDspBufferLength && !driverSaved(),
+              "Back to the shared speakers and their own buffer.");
         backend->lengthsOf = devices;
         backend->Reopen();
         panel.RefreshTexts();
