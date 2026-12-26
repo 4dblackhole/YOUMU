@@ -9,6 +9,7 @@
 #include "Time/RhythmTimer.h"
 
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -74,11 +75,21 @@ public:
     // Input-driven cues start immediately. Timeline scheduling remains a
     // separate path for music and other deliberately future playback.
     void PlayNow(std::span<const AudioCueRequest> cues);
-    void Schedule(
-        std::span<const AudioCueRequest> cues,
-        const RhythmTimer& timer);
-    void ApplyAutomation(
-        std::span<const AutomationValue> values);
+    // Starts each cue at its timelineTime on the mixer's clock, on a voice of its own: many starts of one sound can wait
+    // at once. A sound that restarts while playing keeps its newest SampleChannelRingSize started voices, as PlayNow's
+    // channels do (Update stops older ones), and a start less than ScheduledMergeSeconds after the same sound's last one (same
+    // bus, volume and pitch) is not played again. `automation` holds the automation values at the cues' time, for a
+    // router whose voices carry the volume (SetVolumeOnVoices).
+    void Schedule(std::span<const AudioCueRequest> cues, const RhythmTimer& timer,
+                  std::span<const AutomationValue> automation = {});
+    // Stops every scheduled voice the mixer has not reached and returns the mixer clock that divides them: the cues at
+    // later clocks may be scheduled again.
+    std::uint64_t CancelPending();
+    // For a play whose hit sounds are all scheduled: the chart's bus volume (#Volume) is given to each voice instead of
+    // the bus, so a sound starts with the volume of its own time, whichever frame or mixer block that falls in.
+    void SetVolumeOnVoices(bool onVoices) noexcept { volumeOnVoices_ = onVoices; }
+    // The values at chart time `time`. Sounds scheduled after it keep the volume they were given.
+    void ApplyAutomation(std::span<const AutomationValue> values, RhythmTime time);
     void PrepareAutomation(std::span<const CompiledEffectCommand> commands);
     void StopAllVoices() noexcept;
     // Preserve a live music voice; transient samples must never resume.
@@ -100,7 +111,7 @@ public:
         // A sample still playing started over on its voice.
         std::uint64_t restarts{};
         // An immediate restart of the same sample in the mixer period of the last one, which would sound the same
-        // (PERF-01).
+        // (PERF-01), or a scheduled start merged with the one just before it (ScheduledMergeSeconds).
         std::uint64_t sameMixSkips{};
         // No clip is registered for the SoundId.
         std::uint64_t unregistered{};
@@ -118,13 +129,47 @@ private:
         bool restartWhilePlaying{};
     };
 
-    void Route(
-        std::span<const AudioCueRequest> cues,
-        const RhythmTimer* timer);
-    // Restarts a still-playing sample voice; immediate requests pass restartGate_.
-    // busName is the bus's entry of the router's bus names (empty for none), as the gate compares it.
-    void RestartSample(PhantomCore::AudioPlaybackId id, const PhantomCore::AudioPlaybackSettings& settings,
-                       const std::shared_ptr<PhantomCore::AudioBus>& bus, std::string_view busName, bool immediate);
+    // Starts of one sound closer than this are heard as one. A fixed time, not a mixer block, so a recorded play sounds
+    // the same with every audio buffer.
+    static constexpr double ScheduledMergeSeconds = 0.005;
+
+    // What a cue plays: its sound, its settings (without a start) and its bus. busName is the bus's entry of the
+    // router's bus names, empty for none.
+    struct ResolvedCue
+    {
+        const RegisteredSound& sound;
+        PhantomCore::AudioPlaybackSettings settings;
+        // Shared with buses_ like every voice's: the voice this starts keeps it.
+        std::shared_ptr<PhantomCore::AudioBus> bus;
+        std::string_view busName;
+    };
+    // One scheduled voice. volume is the cue's own, without the automation it started with.
+    struct ScheduledStart
+    {
+        PhantomCore::AudioPlaybackId voice{};
+        std::uint64_t dspClock{};
+        RhythmTime time{};
+        std::string_view busName;
+        float volume{};
+        float pitch{};
+    };
+    // One sound's scheduled voices in the order they start.
+    struct ScheduledVoices
+    {
+        bool restartWhilePlaying{};
+        std::deque<ScheduledStart> starts;
+    };
+
+    // Counts the cue; empty when no clip is registered for it.
+    [[nodiscard]] std::optional<ResolvedCue> Resolve(const AudioCueRequest& cue);
+    // The voice of a new playback, counted and kept for this session; empty when the engine refused it.
+    [[nodiscard]] std::optional<PhantomCore::AudioPlaybackId> StartVoice(const ResolvedCue& cue);
+    void PlayNow(const AudioCueRequest& cue);
+    void Schedule(const AudioCueRequest& cue, const RhythmTimer& timer, std::span<const AutomationValue> automation);
+    // Stops what a newer start of the same sound has replaced and forgets voices that ended.
+    void UpdateScheduledVoices();
+    // Restarts a still-playing sample voice unless restartGate_ drops the request.
+    void RestartSample(PhantomCore::AudioPlaybackId id, const ResolvedCue& cue);
     [[nodiscard]] SampleRestartGate::Request RestartRequest(
         PhantomCore::AudioPlaybackId voice, std::string_view busName,
         const PhantomCore::AudioPlaybackSettings& settings) const noexcept;
@@ -143,7 +188,10 @@ private:
     [[nodiscard]] PhantomCore::AudioEffect* EnsureEffect(
         std::string_view busId,
         PhantomCore::AudioEffectType type);
-    void ApplyAutomationValue(const AutomationValue& value);
+    void ApplyAutomationValue(const AutomationValue& value, RhythmTime time);
+    // The chart's volume `volume` of the bus from chart time `time`, for its bus or for its started voices. False when
+    // the engine refused it.
+    [[nodiscard]] bool ApplyVolumeAutomation(std::string_view busId, float volume, RhythmTime time);
     [[nodiscard]] float BusGain(std::string_view busId) const noexcept;
     // Applies the player's volume times the bus's current automation value.
     void ApplyBusVolume(std::string_view busId, PhantomCore::AudioBus& bus);
@@ -179,6 +227,9 @@ private:
         sampleVoices_;
     // Keyed by the voices of sampleVoices_.
     SampleRestartGate restartGate_;
+    // By the sound's clip, like sampleVoices_; the voices themselves are in voices_ too.
+    std::map<const PhantomCore::AudioClip*, ScheduledVoices> scheduledVoices_;
+    bool volumeOnVoices_{};
     // Order a (bus, effect) or (command, bus) key like std::pair, but also take the bus as a string_view, so the
     // per-frame automation lookups build no string.
     struct BypassedEffectLess

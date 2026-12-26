@@ -26,8 +26,29 @@
 - 즉시 재생의 다시 시작은 `SampleRestartGate`를 거친다([PERF-01.3](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)). 믹서 시계가 마지막
   다시 시작 이후 그대로이고 버스·음량·음높이가 같으면 다시 보내지 않는다. 시계가 0(알 수 없음)이면 항상 보낸다.
   예약 재생은 거치지 않는다. 요청의 출처(노트·모드)는 보지 않는다.
-- Raw Input 히트사운드는 timestamp를 판정에만 쓰고 즉시 재생한다(시계 드리프트가 입력음을 늦추지 않게).
+- 직접 친 히트사운드는 timestamp를 판정에만 쓰고 즉시 재생한다(시계 드리프트가 입력음을 늦추지 않게).
+- [미리 아는 소리](#미리-아는-소리)는 시각에 예약한다.
 - native 유지관리 주기는 2ms다. 입력 판정과 DSP 예약 시각은 이 주기로 양자화하지 않는다.
+
+### 미리 아는 소리
+
+메트로놈의 박과 리플레이·오토플레이의 히트사운드([AUTO-01.12](../../Design/Decisions.md#auto-01-오토플레이))는 언제 울릴지 미리 안다.
+`GameplayAudioRouter::Schedule`이 소리마다 voice를 하나 만들어 그 시각의 DSP clock에 예약한다. 시작은 샘플 단위로 정확하고 프레임과 버퍼 크기에
+따라 달라지지 않는다.
+
+| 무엇 | 어떻게 |
+| --- | --- |
+| 목록 | 리플레이의 소리는 `CollectCues`가 채보를 열 때 만들고(`ReplayScript::cues`), `IPlayInputSource::KnownCues`가 빌려준다. 직접 치는 플레이는 비어 있다 |
+| 예약하는 때 | 실제 시간 0.5초 앞(`TimelineCursor::Horizon`). 메트로놈과 히트사운드가 같은 커서를 쓴다 |
+| 이미 지난 소리 | 건너뛴다. 게임이 0.5초보다 오래 멈춰도 밀린 소리가 한꺼번에 나지 않는다 |
+| 정지·이동·속도·Rewind·Retry | 다른 히트사운드와 함께 모두 멈추고, 다시 시작할 때 그 시각부터 예약한다 |
+| 개별 오프셋 키 | 믹서가 아직 닿지 않은 소리만 취소하고 옮겨진 시각에 다시 예약한다(`ReschedulePending`) |
+| 같은 소리 파일이 이어질 때 | 최근에 시작한 둘만 남긴다. 기다리는 소리는 앞 소리의 꼬리를 자르지 않는다 |
+| 5 ms 안에 다시 오는 같은 소리 | 하나로 합친다([PERF-01.5](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)) |
+| `#Volume` | 버스가 아니라 voice에 곱한다. 소리는 자기 시각의 값으로 시작하고, 울리는 동안의 변화는 프레임마다 따른다 |
+| `#ReverbSend`, 필터 | 버스의 효과라 프레임마다 바뀐다. 값이 바뀌는 바로 그 시각의 소리는 첫머리에 앞의 값이 걸릴 수 있다 |
+
+에디터는 재생 중에 배속과 cue가 바뀌므로 자기 예약(`EditorPlayback`)을 쓴다.
 
 ## 음악 불러오기
 
@@ -93,7 +114,7 @@ osu!처럼 **패턴(난이도)마다** 따로 두는 오프셋.
 - 재생 중 QPC와 오디오 장치 시계의 누적 어긋남은 없다. 그래서 재생 중 재동기화를 두지 않는다.
 - DSP 시계는 mixer 블록 단위의 계단이다. 기준점과 위치 읽기는 엔진이 보간한 스냅샷, "이미 섞었는가" 비교는 날값을 쓴다
   ([Rules](Rules.md#한-개의-타이머)).
-- 즉시 재생 소리는 다음 mix까지 기다린다(최대 약 10 ms). 판정은 입력의 QPC 시각을 쓰므로 영향이 없다.
+- 즉시 재생 소리는 다음 mix까지 기다린다(최대 약 10 ms). 판정은 입력의 QPC 시각을 쓰므로 영향이 없다. 예약한 소리는 기다리지 않는다.
 - 다른 프로세스가 코어를 모두 차지하면 게임 루프가 수십 ms 멈춘다. 측정은 빌드·분석과 겹치지 않게 돌린다
   ([작업 방식](../../Contributing/Workflow.md#검증과-공유-잠금)).
 
@@ -166,7 +187,7 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 
 ## 어긋남 로그
 
-차트 시각은 QPC로 가고, 음악과 예약한 소리(메트로놈)는 믹서 clock으로 간다. 둘은 시작·Resume·Rewind·이동 때 한 번 잇는다
+차트 시각은 QPC로 가고, 음악과 예약한 소리([미리 아는 소리](#미리-아는-소리))는 믹서 clock으로 간다. 둘은 시작·Resume·Rewind·이동 때 한 번 잇는다
 ([음악 시작과 재정렬](#음악-시작과-재정렬)). 그 뒤 믹서가 뒤처지면(프로세스가 멈췄다 깨어남) 뒤의 소리가 그만큼 늦게 들린다.
 `AudioDriftLog`가 이것을 게임 로그에 적는다. 시계는 고치지 않는다.
 
@@ -189,7 +210,7 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 
 ## 검증
 
-`Tests/Rhythm/Submodules/SampleRestartGateTests.cpp`·`SoundPolicyTests.cpp`·`YmeEffectsTests.cpp`,
+`Tests/Rhythm/Submodules/SampleRestartGateTests.cpp`·`TimelineCursorTests.cpp`·`ReplayTests.cpp`(`TestReplayCues`)·`SoundPolicyTests.cpp`·`YmeEffectsTests.cpp`,
 `Tests/Presentation/GameplayAudioRetirementTests.cpp`·`GameplayPauseTests.cpp`(`TestAudioDriftLog`),
 `OptionsPanelTests.cpp`(`TestMiddlewareEntries`), 측정은 `GameplayTimingProbe.cpp`.
 엔진 백엔드로 섞는 러너는 `Test.ps1 -AudioMiddleware PhantomAudio`로 PhantomAudio에서도 돌린다.

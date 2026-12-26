@@ -79,5 +79,7 @@ std::optional<std::variant<OpenedReplay, ReplayProblem>> OpenRecordReplay(
         return *problem;
     if (!UseReplayKeys(*playing.session, kept.replay))
         return ReplayProblem::Damaged;
-    return OpenedReplay{std::get<ReplayScript>(std::move(script)), std::move(playing.session)};
+    OpenedReplay opened{std::get<ReplayScript>(std::move(script)), std::move(playing.session)};
+    opened.script.cues = CollectCues(*opened.session, opened.script.steps);
+    return opened;
 }

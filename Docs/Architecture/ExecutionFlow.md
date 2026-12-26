@@ -131,7 +131,8 @@ flowchart TD
 2. 입력 이벤트를 시각 순서로 `PlaySession`에 넣는다. 입력 사이에 완전히 지나간 노트는 그 입력보다 먼저 처리한다
    ([Rules](../Features/Gameplay/Rules.md)). 히트사운드는 판정 직후 바로 울린다.
 3. 현재 시각으로 세션을 갱신한다(지나간 노트의 MISS 등).
-4. YME 자동화를 적용하고, 음악·메트로놈처럼 미래에 울릴 소리만 DSP 시각으로 예약한다.
+4. YME 자동화를 적용하고, 음악·메트로놈과 리플레이의 히트사운드처럼 미리 아는 소리를 DSP 시각으로 예약한다
+   ([Audio](../Features/Gameplay/Audio.md#미리-아는-소리)).
 5. Scene이 피드백을 Presenter에 넘기고 일시정지 메뉴·결과 전환을 확인한다.
 
 `Render`는 Presenter가 현재 시각으로 HP와 화면을 갱신할 뿐 판정하지 않는다.

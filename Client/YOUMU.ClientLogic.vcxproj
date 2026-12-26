@@ -54,6 +54,7 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ItemGroup>
     <ClInclude Include="Audio\SampleRestartGate.h" />
+    <ClInclude Include="Audio\TimelineCursor.h" />
     <ClCompile Include="Audio\SampleRestartGate.cpp" />
     <ClInclude Include="Presentation\Gameplay\ScreenMarkThinning.h" />
     <ClCompile Include="Presentation\Gameplay\ScreenMarkThinning.cpp" />
