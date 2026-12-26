@@ -43,6 +43,8 @@ namespace tests
     void TestCurrentOptionsDraft();
     void TestSampleRestartGateMixerPeriods();
     void TestSampleRestartGateDenseTicks();
+    void TestTimelineCursorHorizon();
+    void TestTimelineCursorMoves();
     void TestScreenMarkThinning();
     void TestScreenshotNames();
     void TestVideoNames();
@@ -77,6 +79,7 @@ namespace tests
     void TestRewindIntoCountIn();
     void TestRandomCountInsReplay();
     void TestReplayPlaybackStates();
+    void TestReplayCues();
     void TestRecordedHp();
     void TestReplayAttemptLifetime();
     void TestReplayFormat();

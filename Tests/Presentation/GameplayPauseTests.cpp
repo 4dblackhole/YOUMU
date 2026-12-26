@@ -6,6 +6,7 @@
 #include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "EngineWindow.h"
+#include "GameFlow/AutoPlayLaunch.h"
 #include "GameFlow/GameplaySessionController.h"
 #include "GameFlow/ReplayLaunch.h"
 #include "GameFlow/Submodules/ReplayInputSource.h"
@@ -38,7 +39,9 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <map>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -670,6 +673,17 @@ namespace
     // A music file that takes this long to decode; CancelLoading (the engine's DiscardClip) ends it at once.
     int musicDecodeMs{};
     std::size_t musicDecodeCancels{};
+    // Every sample voice in the order it was asked for: where on the mixer's clock it starts (none: at once), and where
+    // the mixer was when it was stopped.
+    struct SampleStart
+    {
+        std::optional<std::uint64_t> clock;
+        std::optional<std::uint64_t> stoppedAt;
+        // Whether the mixer reached it before it was stopped.
+        [[nodiscard]] bool Heard() const noexcept { return !clock || !stoppedAt || *clock <= *stoppedAt; }
+    };
+    std::vector<SampleStart> samplePlays;
+    IAudioBackend *sampleMixer{}; // The running engine's backend; set by CreateClip.
     struct ClipState
     {
         bool music{};
@@ -698,8 +712,15 @@ namespace
     class Voice final : public TestAudioVoice
     {
       public:
-        explicit Voice(std::shared_ptr<ClipState> state) : state_(std::move(state))
+        explicit Voice(std::shared_ptr<ClipState> state, std::optional<std::size_t> sample = std::nullopt)
+            : state_(std::move(state)), sample_(sample)
         {
+        }
+        std::optional<std::string> Stop() override
+        {
+            if (sample_ && IsPlaying())
+                samplePlays[*sample_].stoppedAt = sampleMixer->DspClock();
+            return TestAudioVoice::Stop();
         }
         AudioPreparationStatus PreparationState() override
         {
@@ -747,6 +768,7 @@ namespace
 
       private:
         std::shared_ptr<ClipState> state_;
+        std::optional<std::size_t> sample_; // Its place in samplePlays.
     };
     class Clip final : public TestAudioClip
     {
@@ -815,6 +837,8 @@ namespace
                       "Input samples must be ready before their first playback request.");
                 ++sampleStarts;
                 sampleSettings.push_back(settings);
+                samplePlays.push_back({settings.startDspClock, std::nullopt});
+                return std::make_unique<Voice>(state_, samplePlays.size() - 1);
             }
             return std::make_unique<Voice>(state_);
         }
@@ -823,10 +847,11 @@ namespace
         std::shared_ptr<ClipState> state_;
     };
 
-    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateClip(IAudioBackend &,
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateClip(IAudioBackend &backend,
                                                                              const std::filesystem::path &path,
                                                                              AudioLoadMode load)
     {
+        sampleMixer = &backend;
         Check(!path.empty(), "A song without music must not open a file without a name.");
         const bool music = path.filename() == "probe-music.mp3";
         if (music)
@@ -1573,6 +1598,7 @@ namespace
                 CheckRestSkipStress(ctx);
                 CheckRecordedReplay(ctx, PlayEndReason::Completed);
                 CheckRecordedReplay(ctx, PlayEndReason::Interrupted);
+                CheckAutoPlaySounds(ctx);
                 CheckLocalOffsetKeys(ctx);
                 CheckLocalOffsetKeyMatrix(ctx);
                 CheckPlayWithoutMusic(ctx);
@@ -2133,6 +2159,9 @@ namespace
             records.front().replay = *replay;
             CheckReplayOnTheClock(ctx, request, records.front(), *result);
             CheckReplayOffsets(ctx, request, records.front(), *result);
+            auto opened = OpenRecordReplay(records.front(), std::nullopt, {});
+            Check(opened && std::holds_alternative<OpenedReplay>(*opened), "The record's replay must open.");
+            static_cast<void>(CheckReplaySounds(ctx, request, std::get<OpenedReplay>(std::move(*opened))));
             std::printf("Real replay: %zu steps, %zu bytes, score %u, %zu controls\n", summary.replay->log.Steps().size(),
                         replay->data.size(), summary.score, summary.controls.size());
         }
@@ -2153,8 +2182,7 @@ namespace
             const auto start = opened.script.start, end = opened.script.end;
             GameplaySessionController controller(
                 request, playback_, skins_, workers_, false, std::move(opened.session),
-                std::make_unique<ReplayInputSource>(ReplayPlayback(std::move(opened.script.steps)),
-                                                    PlayEnd{end, opened.script.endReason}));
+                MakeReplayInput(opened.script));
             controller.InitializeSession();
             const auto gauge = CreateSessionHpGauge(controller.Session());
             controller.SetHpGauges(std::array{std::ref(*gauge)});
@@ -2234,6 +2262,184 @@ namespace
             Check(!controller.LocalOffsetChanged(), "A replay never changes the local offset.");
             controller.Shutdown();
         }
+        // Where each run of the clock was anchored, told by the controller (IGameplayTimingProbe).
+        struct AnchorProbe final : IGameplayTimingProbe
+        {
+            AudioClockSnapshot anchor;
+            RhythmTime time{};
+            double rate{1.0};
+            std::size_t immediate{};
+            void OnClockAnchored(const AudioClockSnapshot &clock, const RhythmTime timeline, const double playbackRate) noexcept override
+            {
+                anchor = clock;
+                time = timeline;
+                rate = playbackRate;
+            }
+            void OnGameplayClock(const AudioClockSnapshot &, RhythmTime) noexcept override {}
+            void BeforeImmediateCues(const std::span<const AudioCueRequest> cues) noexcept override { immediate += cues.size(); }
+            void AfterImmediateCues(std::span<const AudioCueRequest>) noexcept override {}
+        };
+        // The sounds of a recorded play on the running clock. However it is stopped, moved, sped up or shifted by the
+        // offset keys, each run between two moves plays exactly the recorded sounds of its stretch, once each, at their
+        // times to the sample.
+        // Returns how many sounds the runs had.
+        std::size_t CheckReplaySounds(const UpdateContext &ctx, const GameplayLaunchRequest &request, OpenedReplay replay)
+        {
+            struct Recorded
+            {
+                std::string sound; // With its bus: what the router may merge.
+                RhythmTime time;
+            };
+            std::vector<Recorded> recorded;
+            for (const auto &cue : replay.script.cues)
+                recorded.push_back({std::string(cue.sound.View()) + '/' + std::string(cue.bus.View()), cue.timelineTime});
+            const auto start = replay.script.start, end = replay.script.end;
+            AnchorProbe probe;
+            auto launch = request;
+            launch.timingProbe = &probe;
+            GameplaySessionController controller(launch, playback_, skins_, workers_, false, std::move(replay.session),
+                                                 MakeReplayInput(replay.script));
+            controller.InitializeSession();
+            const auto gauge = CreateSessionHpGauge(controller.Session());
+            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            const InputState none;
+            const auto runUntil = [&](const RhythmTime until)
+            {
+                const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+                while (controller.Time() < until && !controller.ShouldShowResult())
+                {
+                    Check(std::chrono::steady_clock::now() < deadline, "The replay stalled.");
+                    controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, none, ctx.audio, {}});
+                    playback_.Update();
+                    std::this_thread::sleep_for(std::chrono::milliseconds{2});
+                }
+            };
+            // A place in the replay, short of its end: a retired attempt ends early.
+            const auto place = [end](const std::int64_t milliseconds)
+            { return std::min(RhythmTime{milliseconds * 1000}, end - RhythmDuration{100'000}); };
+            std::size_t from = samplePlays.size();
+            // Call right after the run was stopped: its sounds are the recorded ones from its start to where the mixer
+            // was, moved by `shift` when the offset keys moved the chart meanwhile.
+            const auto checkRun = [&](const char *const what, const RhythmDuration shift = {})
+            {
+                const auto mixed = ctx.audio.DspClock();
+                const double frames = probe.anchor.sampleRate / (1e6 * probe.rate);
+                const auto clockOf = [&](const RhythmTime at)
+                { return static_cast<double>(probe.anchor.dspClock) + static_cast<double>((at + shift - probe.time).count()) * frames; };
+                // A stop and this read are a few mixer blocks apart: what falls between is not judged.
+                constexpr double Edge = 4'096;
+                std::vector<double> heard, wanted;
+                for (std::size_t index = from; index < samplePlays.size(); ++index)
+                {
+                    const auto &sample = samplePlays[index];
+                    Check(sample.clock.has_value(), "No sound of a replay starts at once.");
+                    if (sample.Heard() && static_cast<double>(*sample.clock) < static_cast<double>(mixed) - Edge)
+                        heard.push_back(static_cast<double>(*sample.clock));
+                }
+                const auto merge = 0.005 * probe.anchor.sampleRate;
+                std::map<std::string, double> last;
+                for (const auto &[sound, at] : recorded)
+                {
+                    const double clock = clockOf(at);
+                    if (at + shift < probe.time || clock >= static_cast<double>(mixed) - Edge)
+                        continue;
+                    const auto before = last.find(sound);
+                    if (before != last.end() && clock < before->second + merge)
+                        continue;
+                    last.insert_or_assign(sound, clock);
+                    wanted.push_back(clock);
+                }
+                std::ranges::sort(heard);
+                std::ranges::sort(wanted);
+                const bool same = std::ranges::equal(heard, wanted, [](const double a, const double b) { return std::abs(a - b) <= 1.0; });
+                if (!same)
+                    std::fprintf(stderr, "%s: %zu heard, %zu recorded\n", what, heard.size(), wanted.size());
+                Check(same, what);
+                from = samplePlays.size();
+                return heard.size();
+            };
+
+            controller.Start(*services_, start);
+            WaitForGameplay(controller, ctx);
+            // Before the first note the offset keys move the notes against the music, waiting sounds with them.
+            // Both charts begin at 0 s; what remains of a rewound attempt may sound first long after that.
+            runUntil(std::max(start + RhythmDuration{100'000}, RhythmTime{-300'000}));
+            const auto waiting = std::ranges::count_if(samplePlays.begin() + static_cast<std::ptrdiff_t>(from), samplePlays.end(),
+                                                       [](const SampleStart &sample) { return !sample.stoppedAt; });
+            Check(waiting > 0 || recorded.front().time > RhythmTime{100'000}, "The first sounds wait on the mixer's clock when the offset moves.");
+            RhythmDuration shift{};
+            for (const std::int32_t step : {40, -15, 20, -40, 25})
+            {
+                Check(controller.AdjustLocalOffset(step), "The offset moves before the first note.");
+                shift += GameplaySessionController::LocalOffsetOf(step);
+                runUntil(controller.Time() + RhythmDuration{10'000});
+            }
+            runUntil(place(1'400));
+            controller.Stop(ctx);
+            std::size_t sounds = checkRun("From the start, with the offset moved five times.", shift);
+
+            // Stopped inside the Buzz and on again, back over it, ahead, at twice the speed.
+            controller.Continue(ctx);
+            WaitForGameplay(controller, ctx);
+            runUntil(place(1'700));
+            controller.Stop(ctx);
+            sounds += checkRun("After a stop in the middle of a held note.");
+            controller.MoveTo(ctx, RhythmTime{900'000}, true);
+            WaitForGameplay(controller, ctx);
+            runUntil(place(1'300));
+            controller.Stop(ctx);
+            sounds += checkRun("After a move back.");
+            controller.SetSpeed(ctx, 2.0);
+            controller.MoveTo(ctx, RhythmTime{1'200'000}, true);
+            WaitForGameplay(controller, ctx);
+            runUntil(place(2'700));
+            controller.Stop(ctx);
+            sounds += checkRun("After a move, at twice the speed.");
+            controller.SetSpeed(ctx, 0.5);
+            controller.Continue(ctx);
+            WaitForGameplay(controller, ctx);
+            runUntil(place(2'800));
+            controller.Stop(ctx);
+            sounds += checkRun("At half the speed.");
+            Check(probe.immediate == 0, "No sound of a replay is played by its steps.");
+            // Moves faster than any sound: nothing waits on, and nothing is left at the end.
+            for (int round = 0; round < 200; ++round)
+            {
+                controller.MoveTo(ctx, start + RhythmDuration{(end - start).count() * (round % 20) / 20}, true);
+                controller.Update({0.0, ctx.totalSeconds, ctx.updateIndex, none, ctx.audio, {}});
+            }
+            controller.Stop(ctx);
+            for (std::size_t index = from; index < samplePlays.size(); ++index)
+                Check(samplePlays[index].stoppedAt.has_value(), "A move stops every sound of the place it leaves.");
+            controller.Shutdown();
+            return sounds;
+        }
+        // The same for an auto play, whose chart has a sound every few milliseconds: Buzz ticks 7.8 ms apart (closer
+        // than the merge at twice the speed) and both hands of a big note at once.
+        void CheckAutoPlaySounds(const UpdateContext &ctx)
+        {
+            const ScopedTestFolder folder(std::filesystem::temp_directory_path(), L"YOUMU-auto-sounds");
+            const auto chart = folder.Path() / "auto.ymp";
+            // 120 BPM: Don 0 s, a big Don 0.5 s, a Don Buzz 1.0-2.0 s, Don 2.5 s, Kat 3.0 s.
+            std::ofstream(chart, std::ios::binary)
+                << "Version: 1\nPattern Name: Auto\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n1/4,"
+                << static_cast<int>(TaikoNoteType::BigDon) << ",0\n1/2," << static_cast<int>(TaikoNoteType::Buzz)
+                << ",1,,Action=Don,TickDivision=256\n--\n0/1," << static_cast<int>(TaikoNoteType::Buzz)
+                << ",2\n1/4,1,0\n1/2,2,0\n";
+            GameplayLaunchRequest request{chart, {}, "probe-music.mp3", "Taiko"};
+            request.playOptions.accelerate = 1.1;
+            PlaySessionOptions options;
+            options.play = request.playOptions;
+            options.play.autoPlay = true;
+            const TaikoMode mode(options);
+            auto judged = mode.LoadSession(chart), playing = mode.LoadSession(chart);
+            Check(judged.Succeeded() && playing.Succeeded(), "The auto play chart opens.");
+            auto launch = OpenAutoPlay(mode, *judged.session, std::move(playing.session));
+            Check(launch.has_value(), "Taiko plays itself.");
+            const auto sounds = CheckReplaySounds(ctx, request, std::move(launch->replay));
+            std::printf("Auto play on the clock: %zu sounds at their times over five runs\n", sounds);
+            Check(sounds > 100, "The runs were full of sounds.");
+        }
         // The record's replay with the player's offsets of today, as the replay screen plays it (as osu! does): the music
         // is lined up with them, not with the recorded ones (nor the local offset change the attempt made), so +30 ms
         // global or local puts the hit sounds 30 ms later against the music. A play made with +30 ms for the audio's input
@@ -2267,8 +2473,7 @@ namespace
             const auto musicLead = ReplayMusicLead(now, replay.script);
             GameplaySessionController controller(
                 now, playback_, skins_, workers_, false, std::move(replay.session),
-                std::make_unique<ReplayInputSource>(ReplayPlayback(std::move(replay.script.steps)),
-                                                    PlayEnd{end, replay.script.endReason}));
+                MakeReplayInput(replay.script));
             controller.InitializeSession();
             const auto gauge = CreateSessionHpGauge(controller.Session());
             controller.SetHpGauges(std::array{std::ref(*gauge)});
@@ -3842,6 +4047,7 @@ namespace
                 }
                 const PlayKeyState &Keys() const noexcept override { return keys_; }
                 std::optional<PlayEnd> End() const noexcept override { return std::nullopt; }
+                std::span<const AudioCueRequest> KnownCues() const noexcept override { return {}; }
                 bool MoveTo(PlaySession &, RhythmTime) override { return false; }
 
               private:

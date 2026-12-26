@@ -7,6 +7,7 @@ void ReplayInputSource::Judge(const PlayStretch &stretch, PlaySession &session, 
     {
         if (played->pressedKey)
             keys_.pressed.Insert(*played->pressedKey);
+        played->result.audioCues.clear(); // Scheduled beforehand (KnownCues).
         receiver.Receive(std::move(played->result), played->pressedKey.has_value());
     }
     keys_.held = playback_.HeldKeys();

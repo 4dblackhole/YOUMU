@@ -8,6 +8,7 @@ class KeyboardInputSource final : public IPlayInputSource
     void Judge(const PlayStretch &stretch, PlaySession &session, IPlayStepReceiver &receiver) override;
     [[nodiscard]] const PlayKeyState &Keys() const noexcept override { return keys_; }
     [[nodiscard]] std::optional<PlayEnd> End() const noexcept override { return std::nullopt; }
+    [[nodiscard]] std::span<const AudioCueRequest> KnownCues() const noexcept override { return {}; }
     bool MoveTo(PlaySession &, RhythmTime) override { return false; }
 
   private:

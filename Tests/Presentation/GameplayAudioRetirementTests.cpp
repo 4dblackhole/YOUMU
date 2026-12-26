@@ -9,12 +9,16 @@
 #include "PhantomCore.h"
 #include "Presentation/VolumeOverlay.h"
 #include "TestAudioMiddleware.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <optional>
+#include <span>
 #include <stdexcept>
+#include <vector>
 
 using namespace PhantomCore;
 
@@ -241,7 +245,7 @@ namespace
         Check(busVolumes.at("UserInputFeedback") == .25F && busVolumes.at("UI") == .25F,
               "Music volume scales the Music bus and effects volume every other bus.");
         const std::array automation{AutomationValue{EffectCommandType::BusVolume, "HitSound", .8}};
-        router.ApplyAutomation(automation);
+        router.ApplyAutomation(automation, RhythmTime{});
         Check(busVolumes.at("HitSound") == .2F, "Chart volume automation multiplies the player's volume.");
         router.SetVolumes(1, .5F);
         Check(busVolumes.at("HitSound") == .4F && busVolumes.at("Music") == 1,
@@ -349,7 +353,7 @@ namespace
                                     AutomationValue{EffectCommandType::LowPassCutoff, "Music", 500},
                                     AutomationValue{EffectCommandType::HighPassCutoff, "Music", 2000},
                                     AutomationValue{EffectCommandType::ReverbSend, "Music", .5}};
-        router.ApplyAutomation(automation);
+        router.ApplyAutomation(automation, RhythmTime{});
     }
 
     // A completed play's music leaves the router, eases its YME effects back to the original sound through the result
@@ -695,6 +699,229 @@ void TestCueCounts()
     nextClip.reset();
 }
 
+// One voice of a scheduled sound, as the engine was asked for it.
+struct TimedStart
+{
+    std::string file;
+    std::optional<std::uint64_t> clock;
+    float volume{};
+    bool playing{true};
+};
+std::vector<std::shared_ptr<TimedStart>> timedStarts;
+class TimedVoice final : public TestAudioVoice
+{
+public:
+    explicit TimedVoice(std::shared_ptr<TimedStart> start) : start_(std::move(start)) {}
+    bool IsPlaying() const noexcept override { return start_->playing; }
+    std::optional<std::string> Stop() override
+    {
+        start_->playing = false;
+        return std::nullopt;
+    }
+    std::optional<std::string> SetVolume(const float volume) override
+    {
+        start_->volume = volume;
+        return std::nullopt;
+    }
+
+private:
+    std::shared_ptr<TimedStart> start_; // Shared with timedStarts, which the test reads.
+};
+class TimedClip final : public TestAudioClip
+{
+public:
+    explicit TimedClip(std::string file) : TestAudioClip(1'000'000), file_(std::move(file)) {}
+    std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &settings,
+                                                                        IAudioBusBackend *) override
+    {
+        timedStarts.push_back(std::make_shared<TimedStart>(TimedStart{file_, settings.startDspClock, settings.volume}));
+        return std::make_unique<TimedVoice>(timedStarts.back());
+    }
+
+private:
+    std::string file_;
+};
+std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreateTimedClip(IAudioBackend &,
+                                                                              const std::filesystem::path &path,
+                                                                              AudioLoadMode)
+{
+    return std::make_unique<TimedClip>(path.filename().string());
+}
+
+// Scheduled sounds (a recorded play's hits, the metronome): each starts at its own time on the mixer's clock.
+class ScheduleFixture final
+{
+public:
+    static constexpr std::uint64_t Anchor = 10'000;
+    static constexpr std::uint64_t FramesPerMillisecond = TestAudioBackend::SampleRateHz / 1000;
+    ScheduleFixture()
+    {
+        timedStarts.clear();
+        busVolumes.clear();
+        mixerClock = Anchor;
+        std::string error;
+        Check(Done(audio_.Initialize({}, &CreateBusBackend, &CreateTimedClip), error), error.c_str());
+        router.emplace(playback);
+        error = router->Initialize(audio_).value_or(std::string{});
+        Check(error.empty(), error.c_str());
+        for (const char *const file : {"don", "big"})
+            Check(!router->RegisterSound(file, std::string(file) + ".wav", AudioLoadMode::Sample), "The hits load.");
+        Check(!router->RegisterSound("Gameplay.Metronome.Beat", "beat.wav", AudioLoadMode::Sample, false), "The beat loads.");
+        timer.Start(0, 10'000'000);
+        timer.AnchorDspClock({}, Anchor, TestAudioBackend::SampleRateHz);
+    }
+    ~ScheduleFixture()
+    {
+        router.reset();
+        audio_.Shutdown();
+        mixerClock = 0;
+    }
+    ScheduleFixture(const ScheduleFixture &) = delete;
+    ScheduleFixture &operator=(const ScheduleFixture &) = delete;
+
+    void Schedule(const char *const sound, const RhythmTime at, const std::span<const AutomationValue> automation = {},
+                  const char *const bus = "HitSound")
+    {
+        const std::array cue{AudioCueRequest{.sound = names_.Intern(sound), .bus = names_.Intern(bus), .timelineTime = at}};
+        router->Schedule(cue, timer, automation);
+    }
+    // The mixer has mixed up to chart time `at`.
+    void MixTo(const RhythmTime at)
+    {
+        mixerClock = ClockAt(at);
+        router->Update();
+        playback.Update();
+    }
+    [[nodiscard]] static std::uint64_t ClockAt(const RhythmTime at)
+    {
+        return Anchor + static_cast<std::uint64_t>(at.count()) * FramesPerMillisecond / 1000;
+    }
+
+    AudioPlaybackManager playback;
+    std::optional<GameplayAudioRouter> router;
+    RhythmTimer timer;
+
+private:
+    AudioSystem audio_;
+    InternedNameTable names_;
+};
+
+void TestScheduledStarts()
+{
+    ScheduleFixture play;
+    for (const int milliseconds : {100, 200, 300, 400})
+        play.Schedule("don", RhythmTime{milliseconds * 1000});
+    Check(timedStarts.size() == 4, "Every waiting start of one sound has a voice of its own.");
+    for (std::size_t index = 0; index < timedStarts.size(); ++index)
+        Check(timedStarts[index]->clock == ScheduleFixture::ClockAt(RhythmTime{100'000 * (static_cast<int>(index) + 1)}),
+              "A sound starts at its time to the sample.");
+    // The newest two starts that sound keep their tails; one that only waits cuts nothing.
+    play.MixTo(RhythmTime{250'000});
+    Check(timedStarts[0]->playing && timedStarts[1]->playing, "A start that waits does not cut an earlier tail.");
+    play.MixTo(RhythmTime{300'000});
+    const bool othersPlay = std::all_of(timedStarts.begin() + 1, timedStarts.end(), [](const auto &start) { return start->playing; });
+    Check(!timedStarts[0]->playing && othersPlay,
+          "The third start takes the first one's channel when it begins.");
+
+    // One already mixed plays at once; another sound at one time plays beside it; the same one is heard once.
+    timedStarts.clear();
+    play.Schedule("big", RhythmTime{290'000});
+    Check(timedStarts.size() == 1 && !timedStarts[0]->clock, "A sound whose time was mixed starts at once.");
+    play.Schedule("big", RhythmTime{500'000});
+    play.Schedule("don", RhythmTime{500'000});
+    play.Schedule("don", RhythmTime{500'000});
+    Check(timedStarts.size() == 3 && timedStarts[1]->clock == timedStarts[2]->clock,
+          "Two hands at one time: both files sound, the same file once.");
+    // The metronome's beats are not cut and not merged, as before.
+    timedStarts.clear();
+    for (const int milliseconds : {600, 601, 602, 603})
+        play.Schedule("Gameplay.Metronome.Beat", RhythmTime{milliseconds * 1000}, {}, "UI");
+    play.MixTo(RhythmTime{700'000});
+    Check(timedStarts.size() == 4 && std::ranges::all_of(timedStarts, &TimedStart::playing), "Beats keep sounding together.");
+}
+
+// The densest Buzz (TickDivision 1024 at 120 BPM, a tick every 1.95 ms): starts closer than 5 ms become one, the same
+// ones whatever the frames are, and no waiting start is lost.
+void TestScheduledDenseTicks()
+{
+    constexpr int Ticks = 1024;
+    constexpr double TickMicroseconds = 2'000'000.0 / Ticks;
+    std::optional<std::vector<std::uint64_t>> first;
+    for (const int perFrame : {1, 7, 250})
+    {
+        ScheduleFixture play;
+        for (int tick = 0; tick < Ticks; ++tick)
+        {
+            const RhythmTime at{100'000 + static_cast<std::int64_t>(tick * TickMicroseconds)};
+            play.Schedule("don", at, {}, "TickSound");
+            if (tick % perFrame == 0 && at > RhythmTime{500'000})
+                play.MixTo(at - RhythmDuration{500'000});
+        }
+        std::vector<std::uint64_t> clocks;
+        for (const auto &start : timedStarts)
+            clocks.push_back(start->clock.value_or(0));
+        for (std::size_t index = 1; index < clocks.size(); ++index)
+            Check(clocks[index] - clocks[index - 1] >= 5 * ScheduleFixture::FramesPerMillisecond &&
+                      clocks[index] - clocks[index - 1] < 8 * ScheduleFixture::FramesPerMillisecond,
+                  "Ticks closer than 5 ms are heard as one, and the next one after it sounds.");
+        const auto &counts = play.router->Counts();
+        Check(counts.requested == Ticks && counts.newVoices + counts.sameMixSkips == Ticks, "Every tick is accounted for.");
+        Check(!first || *first == clocks, "The frames do not change which ticks sound.");
+        first = clocks;
+        Check(play.playback.PlaybackCount() < 256, "Half a second of the densest ticks fits the engine's voices.");
+    }
+}
+
+// A move of the clock takes back what was not heard yet and nothing else, again and again without leaving voices.
+void TestScheduledCancel()
+{
+    ScheduleFixture play;
+    for (const int milliseconds : {100, 200, 300})
+        play.Schedule("don", RhythmTime{milliseconds * 1000});
+    play.MixTo(RhythmTime{200'000});
+    Check(play.router->CancelPending() == ScheduleFixture::ClockAt(RhythmTime{200'000}), "It tells where the mixer is.");
+    Check(timedStarts[0]->playing && timedStarts[1]->playing && !timedStarts[2]->playing,
+          "What the mixer has begun goes on; what waited is silent.");
+    // The same time again: its cancelled start does not swallow it.
+    play.Schedule("don", RhythmTime{300'000});
+    Check(timedStarts.size() == 4 && timedStarts[3]->playing, "A cancelled sound can be scheduled again at its time.");
+    play.router->PauseMusicAndStopSamples();
+    Check(std::ranges::none_of(timedStarts, &TimedStart::playing) && play.playback.PlaybackCount() == 0,
+          "A stop silences what sounds and what waits.");
+    for (int round = 0; round < 2'000; ++round)
+    {
+        for (int hit = 0; hit < 8; ++hit)
+            play.Schedule(hit % 2 == 0 ? "don" : "big", RhythmTime{300'000 + hit * 20'000});
+        if (round % 3 == 0)
+            play.router->PauseMusicAndStopSamples();
+        else
+            static_cast<void>(play.router->CancelPending());
+    }
+    Check(play.playback.PlaybackCount() == 0, "Thousands of moves leave no voice behind.");
+}
+
+// #Volume of a play whose sounds are scheduled: a sound starts with the volume of its own time, and one that already
+// sounds follows the changes after it. The bus keeps the player's volume alone, so nothing is counted twice.
+void TestScheduledVolumes()
+{
+    ScheduleFixture play;
+    play.router->SetVolumeOnVoices(true);
+    play.router->SetVolumes(1, .5F);
+    const auto volume = [](const double value) { return std::array{AutomationValue{EffectCommandType::BusVolume, "HitSound", value}}; };
+    play.Schedule("don", RhythmTime{100'000}, volume(1));
+    play.Schedule("don", RhythmTime{200'000}, volume(.25));
+    play.Schedule("big", RhythmTime{200'000}, volume(.25), "TickSound");
+    Check(timedStarts[0]->volume == 1 && timedStarts[1]->volume == .25F, "Each start has the volume of its own time.");
+    Check(timedStarts[2]->volume == 1, "Another bus's volume does not reach it.");
+    play.router->ApplyAutomation(volume(1), RhythmTime{150'000});
+    Check(timedStarts[1]->volume == .25F, "A volume of now does not change a sound that comes later.");
+    play.router->ApplyAutomation(volume(.25), RhythmTime{200'000});
+    Check(timedStarts[0]->volume == .25F && timedStarts[1]->volume == .25F, "The tail follows the change.");
+    Check(busVolumes.at("HitSound") == .5F, "The bus has the player's volume only.");
+    play.router->SetVolumes(1, 1);
+    Check(busVolumes.at("HitSound") == 1 && timedStarts[1]->volume == .25F, "Alt+wheel reaches the bus as before.");
+}
+
 // Risk report item 8: a song still decoding when the play ends is cancelled, not decoded to the end for nothing.
 void TestCancelUnusedLoad()
 {
@@ -753,6 +980,19 @@ int main()
     {
         ++failures;
         std::cerr << "FAIL cue counts: " << error.what() << '\n';
+    }
+    try
+    {
+        TestScheduledStarts();
+        TestScheduledDenseTicks();
+        TestScheduledCancel();
+        TestScheduledVolumes();
+        std::cout << "PASS scheduled sounds\n";
+    }
+    catch (const std::exception& error)
+    {
+        ++failures;
+        std::cerr << "FAIL scheduled sounds: " << error.what() << '\n';
     }
     try
     {

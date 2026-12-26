@@ -23,6 +23,7 @@ GameplaySessionController::GameplaySessionController(GameplayLaunchRequest reque
 {
     // An auto play comes with its session and input (PlaySessionLoader); a chart opened here is for a player.
     launchRequest_.playOptions.autoPlay = false;
+    audio_.SetKnownCues(inputSource_->KnownCues()); // inputSource_ is declared before audio_, so it outlives it.
 }
 
 void GameplaySessionController::InitializeSession()
@@ -50,8 +51,10 @@ void GameplaySessionController::UseSession(GameplaySessionFactory::Result opened
         return;
     }
     automation_.reset();
+    cueAutomation_.reset();
     session_ = std::move(session);
     automation_.emplace(*session_);
+    cueAutomation_.emplace(*session_);
     playbackRate_ = session_->Options().accelerate;
     skipSpans_ = SkipSpans(*session_, playbackRate_);
     firstNoteTime_.reset();
@@ -155,9 +158,9 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
         WatchAudioDrift(clock);
     // At an exit the held keys are the ones before ESC, so later releases cannot fail a Buzz tick at the exit time.
     JudgeInput(input, judged, end, time_);
-    audio_.ApplyAutomation(automation_->Evaluate(time_));
+    audio_.ApplyAutomation(automation_->Evaluate(time_), time_);
     if (!exitTicks && timer_.CurrentState() == RhythmTimer::State::Running)
-        audio_.ScheduleMetronome(session_->metronomeBeats, time_, playbackRate_, timer_);
+        ScheduleSounds();
     if (exitTicks)
     {
         if (IsPatternComplete())
@@ -186,6 +189,16 @@ void GameplaySessionController::WatchAudioDrift(const AudioClockSnapshot &clock)
                                         ticks % frequency * MicrosecondsPerSecond / frequency};
     if (const auto line = audioDrift_.Observe(soundAhead, time_, now))
         game_log::Write(*line);
+}
+void GameplaySessionController::SeekScheduledSounds()
+{
+    audio_.SeekMetronome(session_->metronomeBeats, time_);
+    audio_.SeekKnownCues(time_);
+}
+void GameplaySessionController::ScheduleSounds()
+{
+    audio_.ScheduleMetronome(session_->metronomeBeats, time_, playbackRate_, timer_);
+    audio_.ScheduleKnownCues(time_, playbackRate_, timer_, *cueAutomation_);
 }
 std::optional<std::int64_t> GameplaySessionController::ExitTicks(const InputState &input) const
 {
@@ -237,6 +250,7 @@ void GameplaySessionController::Shutdown() noexcept
     playbackRequested_ = false;
     audio_.Shutdown();
     automation_.reset();
+    cueAutomation_.reset();
     session_.reset();
     sessionInitialized_ = false;
     feedback_.clear();
@@ -279,11 +293,13 @@ bool GameplaySessionController::AdjustLocalOffset(const std::int32_t millisecond
     offsetChangeMs_ += applied;
     // A positive offset plays the notes later against the music. The music keeps playing as
     // scheduled; the chart clock moves back by the change and every later music preparation
-    // (start, resume, rewind, retry) runs ahead of chart time by the accumulated change.
+    // (start, resume, rewind, retry) runs ahead of chart time by the accumulated change. Beats and known hit sounds
+    // still waiting go with the notes.
     const RhythmDuration delta = LocalOffsetOf(applied);
     audio_.SetMusicLead(audio_.MusicLead() + delta);
     if (state_ == PlayState::Gameplay)
     {
+        audio_.ReschedulePending(session_->metronomeBeats, timer_);
         timer_.ShiftTimeline(-delta);
         time_ -= delta;
     }
