@@ -2362,7 +2362,11 @@ namespace
             controller.Start(*services_, start);
             WaitForGameplay(controller, ctx);
             // Before the first note the offset keys move the notes against the music, waiting sounds with them.
-            runUntil(start + RhythmDuration{100'000});
+            // Both charts begin at 0 s; what remains of a rewound attempt may sound first long after that.
+            runUntil(std::max(start + RhythmDuration{100'000}, RhythmTime{-300'000}));
+            const auto waiting = std::ranges::count_if(samplePlays.begin() + static_cast<std::ptrdiff_t>(from), samplePlays.end(),
+                                                       [](const SampleStart &sample) { return !sample.stoppedAt; });
+            Check(waiting > 0 || recorded.front().time > RhythmTime{100'000}, "The first sounds wait on the mixer's clock when the offset moves.");
             RhythmDuration shift{};
             for (const std::int32_t step : {40, -15, 20, -40, 25})
             {
