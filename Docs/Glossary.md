@@ -8,7 +8,7 @@
 | --- | --- |
 | YOUMU | 이 게임의 프로젝트·코드 이름([ID-01.1](Design/Decisions.md#id-01-제품과-이름)) |
 | PhantomCore | 재사용 엔진. 서브모듈 `Dependencies/PhantomCore` |
-| OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로 바꾸는 별도 저장소의 변환기 |
+| OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로, YMP 하나를 `.osu`로 바꾸는 별도 저장소의 변환기 |
 | Client | 엔진 위의 게임 쪽 코드(`Client/`) |
 | RPG | 플레이 규칙의 원래 코드베이스 `../RPG`([GAME-01](Design/Decisions.md#game-01-rpg-포커스)) |
 | 곡 폴더 | `Songs/<곡 폴더>`. YMM 하나와 그 곡의 YMP·YME·음원·배경([배치](Features/Assets.md#곡-폴더-배치)) |
