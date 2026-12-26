@@ -60,7 +60,8 @@ namespace
     }
 
     // Whether a chart file the catalog does not list sits in folder: a YMP it could not read, so the YME that chart
-    // names is not known. A folder that cannot be listed whole, or an entry that cannot be resolved, counts as one.
+    // names is not known. A folder that is not there holds none. One that cannot be listed whole otherwise, or an
+    // entry that cannot be resolved, counts as one.
     [[nodiscard]] bool HoldsUnlistedChart(const std::filesystem::path &folder, const SongCatalogEntry &song)
     {
         std::set<std::wstring> listed;
@@ -69,6 +70,8 @@ namespace
                 listed.insert(*key);
         std::error_code error;
         std::filesystem::directory_iterator iterator(folder, error);
+        if (error == std::errc::no_such_file_or_directory)
+            return false;
         for (const std::filesystem::directory_iterator end; !error && iterator != end; iterator.increment(error))
         {
             if (!IsPatternFile(*iterator))
