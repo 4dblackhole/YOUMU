@@ -700,7 +700,7 @@ namespace
         {
 
             const auto output = ValueIn(SavedAudioOutputs, value);
-            if (!output) return "Output must be Automatic, WASAPI or ASIO.";
+            if (!output) return "Output must be Automatic, WASAPI, ASIO or WASAPIExclusive.";
             values.audioOutput = *output;
         }
         else if (key == "DriverIndex")

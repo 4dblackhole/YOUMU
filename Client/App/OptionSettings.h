@@ -123,10 +123,11 @@ struct OptionValues
 };
 
 // Option.ini's names for the audio outputs it can save; NoSound is never saved.
-inline constexpr std::array<std::pair<PhantomCore::AudioOutputBackend, std::string_view>, 3> SavedAudioOutputs{{
+inline constexpr std::array<std::pair<PhantomCore::AudioOutputBackend, std::string_view>, 4> SavedAudioOutputs{{
     {PhantomCore::AudioOutputBackend::Automatic, "Automatic"},
     {PhantomCore::AudioOutputBackend::Wasapi, "WASAPI"},
     {PhantomCore::AudioOutputBackend::Asio, "ASIO"},
+    {PhantomCore::AudioOutputBackend::WasapiExclusive, "WASAPIExclusive"},
 }};
 // The output's name in Option.ini; empty for an output it cannot save (NoSound).
 [[nodiscard]] std::optional<std::string_view> AudioOutputName(PhantomCore::AudioOutputBackend output) noexcept;

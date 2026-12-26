@@ -67,6 +67,9 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] std::optional<std::int64_t> Latency() const noexcept;
     // Shows it and remembers what is shown: Update draws it again only when it differs.
     void ShowLatency();
+    // The saved output is not the one that plays, by no choice of the game: the engine fell back to another at
+    // start, or a device asked for alone could not be held and plays shared.
+    [[nodiscard]] bool OutputStandsIn() const noexcept;
     // Saves how music is loaded; the next music loaded uses it.
     void SelectMusicLoading(std::size_t index);
     // What was saved since the start and is read only at the next one: another middleware, or another buffer on a
@@ -92,6 +95,10 @@ class OptionsAudio final : public OptionsCategory
     std::vector<int> driverIndices_;
     std::vector<std::uint32_t> bufferChoices_;
     std::optional<std::int64_t> shownLatency_;
+    // The output that played when the rows were last shown: the audio system changes it by itself (a device held alone
+    // that is lost), and the rows and the notice follow.
+    PhantomCore::AudioOutputBackend shownOutput_{PhantomCore::AudioOutputBackend::NoSound};
+    bool shownStandIn_{};
     // The offset box (typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down while it has the keyboard), with
     // its "ms" unit. It saves what it applies and shows the footer's result; a step waiting as the screen goes is
     // saved (OptionsNumberBox).
