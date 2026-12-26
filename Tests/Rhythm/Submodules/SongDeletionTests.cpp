@@ -82,6 +82,12 @@ namespace tests
         Require(planned(PlanDifficultyDeletion(unread, 0, root)).paths ==
                     std::vector<std::filesystem::path>{folder / L"Chart/Set1"},
                 "Only the difficulty's own folder is looked at.");
+        // A chart set folder that is not there holds no chart file, read or unread.
+        SongCatalogEntry gone = song;
+        gone.patterns = {chart(L"Chart/Gone/easy.ymp", L"Chart/Gone/easy.yme")};
+        Require(planned(PlanDifficultyDeletion(gone, 0, root)).paths ==
+                    std::vector<std::filesystem::path>{folder / L"Chart/Gone/easy.ymp", folder / L"Chart/Gone/easy.yme"},
+                "A missing folder holds no unread chart.");
         Require(std::filesystem::exists(folder / L"Chart/Set1/hard.ymp"), "Planning deletes nothing.");
     }
 }
