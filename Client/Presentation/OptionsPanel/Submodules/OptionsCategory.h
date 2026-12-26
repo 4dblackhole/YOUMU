@@ -105,6 +105,9 @@ class OptionsCategory
     virtual void Create() = 0;
     // Captions and shown values, after a language, skin or saved value changed.
     virtual void Refresh() = 0;
+    // Every frame while the drawer shows: a value that changes by itself (the output's latency) is read again, and
+    // drawn again only when what it shows changed.
+    virtual void Update() {}
     virtual void Shutdown() noexcept = 0;
 
     // Clicks and selections on its own controls; false leaves the action to the next category.

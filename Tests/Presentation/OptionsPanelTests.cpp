@@ -140,6 +140,13 @@ namespace
         AudioOutputBackend requested{AudioOutputBackend::Automatic};
         int driver{};
         int lastSetDriver{-1};
+        bool usedDefault{};
+        // What a middleware that opens the device's buffers tells and takes: its own length, the lengths the device
+        // takes, a change while sounds live, and the latency the output reports.
+        AudioBufferLengths lengths{};
+        bool keepsSounds{};
+        std::uint32_t buffer{BufferLength}, latencyFrames{};
+        std::optional<std::string> bufferRefusal;
         std::vector<AudioDeviceInfo> devices;
         void SetDevices()
         {
@@ -182,7 +189,26 @@ namespace
             }
             return "Missing device";
         }
+        std::optional<std::string> UseDefaultOutputDriver() override
+        {
+            usedDefault = true;
+            driver = devices.front().driverIndex;
+            return std::nullopt;
+        }
         std::optional<int> RequestedSampleRate() const noexcept override { return std::nullopt; }
+        AudioBufferLengths DspBufferLengths() const noexcept override { return lengths; }
+        bool KeepsSoundsThroughBufferChange() const noexcept override { return keepsSounds; }
+        std::uint32_t DspBufferLength() const noexcept override { return buffer; }
+        std::optional<std::string> SetDspBufferSize(const std::uint32_t length, int) override
+        {
+            if (bufferRefusal)
+                return bufferRefusal;
+            buffer = length == AudioOwnDspBufferLength ? lengths.own : length;
+            // As the library does: what the device keeps ahead and one block.
+            latencyFrames = buffer * 3;
+            return std::nullopt;
+        }
+        std::uint32_t OutputLatencyFrames() const noexcept override { return latencyFrames; }
     };
     TestBackend *backend{};
     int backendCreations{};
@@ -497,14 +523,14 @@ namespace
         static_assert(DspBufferLengths.size() == 6 && DspBufferLengths[0] == 32 && DspBufferLengths[1] == 64);
         static_assert(DspBufferLengths[2] == 128 && DspBufferLengths[5] == 1024);
         OptionSettings settings(path, assets);
-        Check(OptionValues{}.dspBufferLength == 256 && settings.LoadedDspBufferLength() == 256,
+        Check(OptionValues{}.BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256,
               "A first run asks for 256 samples.");
         for (const std::uint32_t length : DspBufferLengths)
         {
             const std::string line = "DspBufferLength=" + std::to_string(length);
             { std::ofstream file(path, std::ios::binary); file << "[Audio]\n" << line << "\nMusicVolume=40\n"; }
-            Check(!settings.Load() && settings.Values().dspBufferLength == length &&
-                      settings.LoadedDspBufferLength() == length,
+            Check(!settings.Load() && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == length &&
+                      settings.LoadedBufferLength() == length,
                   "A buffer length of the list reads, and the game starts with it.");
             // Saved with another value, so the file is written anew.
             auto values = settings.Values();
@@ -514,7 +540,7 @@ namespace
             const std::string written{std::istreambuf_iterator<char>(saved), {}};
             Check(written.find("\r\n" + line + "\r\n") != std::string::npos, "The written file has the same buffer length.");
             OptionSettings nextRun(path, assets);
-            Check(!nextRun.Load() && nextRun.Values().dspBufferLength == length && nextRun.Values().volumes.music == 41,
+            Check(!nextRun.Load() && nextRun.Values().BufferLengthOf(AudioMiddleware::Fmod) == length && nextRun.Values().volumes.music == 41,
                   "The next run reads the buffer length that was written.");
         }
         for (const std::string text : {"0", "16", "48", "96", "300", "2048", "-64", "64.0", ""})
@@ -523,7 +549,7 @@ namespace
             const auto warning = settings.Load();
             Check(warning.has_value() && warning->find("Audio.DspBufferLength") != std::string::npos,
                   "A buffer length that is not in the list is told in the load warning.");
-            Check(settings.Values().dspBufferLength == 256 && settings.LoadedDspBufferLength() == 256 &&
+            Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256 &&
                       settings.Values().volumes.music == 40,
                   "That length keeps 256 samples, and the other values of the file are read.");
         }
@@ -535,11 +561,64 @@ namespace
         { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=64\n"; }
         Check(!settings.Load(), "A file with 64 samples reads.");
         auto later = settings.Values();
-        later.dspBufferLength = 1024;
-        Check(!settings.Save(later) && settings.Values().dspBufferLength == 1024 && settings.LoadedDspBufferLength() == 64,
+        later.SetBufferLengthOf(AudioMiddleware::Fmod, 1024);
+        Check(!settings.Save(later) && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 1024 && settings.LoadedBufferLength() == 64,
               "A saved buffer length leaves the one the game started with.");
-        Check(!settings.WriteFile() && !settings.Load() && settings.LoadedDspBufferLength() == 1024,
+        Check(!settings.WriteFile() && !settings.Load() && settings.LoadedBufferLength() == 1024,
               "The next start takes the saved buffer length.");
+    }
+
+    // Each middleware keeps its buffer under its own key. PhantomAudio's may be the device's own (Default); FMOD's
+    // may not. A first run asks FMOD for 256 samples and PhantomAudio for the device's own.
+    void TestDeviceBufferEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
+    {
+        OptionSettings settings(path, assets);
+        Check(OptionValues{}.BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength &&
+                  OptionValues{}.BufferLengthOf(AudioMiddleware::Fmod) == 256,
+              "A first run asks PhantomAudio for the device's own buffer and FMOD for 256 samples.");
+        std::vector<std::uint32_t> lengths(DspBufferLengths.begin(), DspBufferLengths.end());
+        lengths.push_back(AudioOwnDspBufferLength);
+        for (const std::uint32_t length : lengths)
+        {
+            const std::string line = "PhantomAudioBufferLength=" + BufferLengthName(length);
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=PhantomAudio\n" << line << "\nDspBufferLength=512\n"; }
+            Check(!settings.Load() && settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == length &&
+                      settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512,
+                  "PhantomAudio's buffer reads beside FMOD's, each from its own key.");
+            Check(settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio && settings.LoadedBufferLength() == length,
+                  "The game starts with the buffer of the middleware it starts on.");
+            auto values = settings.Values();
+            values.volumes.music = 43;
+            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with both buffers.");
+            std::ifstream saved(path, std::ios::binary);
+            const std::string written{std::istreambuf_iterator<char>(saved), {}};
+            Check(written.find("\r\nDspBufferLength=512\r\n" + line + "\r\n") != std::string::npos,
+                  "The written file has FMOD's buffer and then PhantomAudio's.");
+            OptionSettings nextRun(path, assets);
+            Check(!nextRun.Load() && nextRun.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == length,
+                  "The next run reads PhantomAudio's buffer that was written.");
+        }
+        Check(BufferLengthName(AudioOwnDspBufferLength) == "Default" && BufferLengthName(128) == "128",
+              "The device's own buffer is written as Default.");
+        for (const std::string text : {"default", "0", "96", "2048", ""})
+        {
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nPhantomAudioBufferLength=" << text << "\n"; }
+            const auto warning = settings.Load();
+            Check(warning.has_value() && warning->find("Audio.PhantomAudioBufferLength") != std::string::npos &&
+                      settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
+                  "A buffer PhantomAudio does not have is told and leaves the device's own.");
+        }
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nPhantomAudioBufferLength=96\n"; }
+        const auto refusal = settings.Load();
+        Check(refusal.has_value() &&
+                  refusal->find("PhantomAudioBufferLength must be Default, 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos,
+              "PhantomAudio's refusal names Default and every length.");
+        // FMOD has no buffer of its own.
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=Default\n"; }
+        const auto fmod = settings.Load();
+        Check(fmod.has_value() && fmod->find("DspBufferLength must be 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos &&
+                  settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256,
+              "FMOD refuses Default and keeps 256 samples.");
     }
 
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
@@ -601,6 +680,7 @@ namespace
         Check(!settings.Save(settings.Values()) && !settings.LoadWarning(), "The good values save again.");
         TestMiddlewareEntries(path, assets);
         TestBufferLengthEntries(path, assets);
+        TestDeviceBufferEntries(path, assets);
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(!settings.Load() && settings.Values().restartKey == DefaultRestartKey &&
@@ -789,12 +869,47 @@ namespace
         Check(!settings.Save(values), "Could not restore the option test fixture.");
         panel.Update(0);
         Section(panel, canvas, "Audio");
-        Check(Combo(canvas, "Options.Middleware.Combo").Items() == std::vector<std::wstring>{L"FMOD"},
-              "Only installed middleware may appear.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Driver.Combo", 0)) && backend->lastSetDriver == 0,
+        // The driver list: Default first, then the devices by name alone.
+        Check(Combo(canvas, "Options.Driver.Combo").Items() == (std::vector<std::wstring>{L"Default", L"Speakers", L"Headphones"}),
+              "The driver list begins with Default and names devices without their numbers.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Driver.Combo", 1)) && backend->lastSetDriver == 0,
               "Driver selection must apply immediately.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Driver.Combo", 1)) && backend->lastSetDriver == 2,
+        Check(Combo(canvas, "Options.Driver.Combo").SelectedIndex() == 1 &&
+                  settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"Speakers", 0}},
+              "A chosen device is saved by name and shown.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Driver.Combo", 0)) && backend->usedDefault &&
+                  settings.Values().audioDriver == SavedAudioDriver{DefaultAudioDriver{}} &&
+                  Combo(canvas, "Options.Driver.Combo").SelectedIndex() == 0,
+              "Default lets go of the chosen device: the engine goes to its default one and no device is saved.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Driver.Combo", 2)) && backend->lastSetDriver == 2 &&
+                  Combo(canvas, "Options.Driver.Combo").SelectedIndex() == 2,
               "Sparse driver numbers must use the device's index rather than ComboBox row.");
+        // The middleware of the next start: both are listed, a choice is saved and the one that runs stays. (After a
+        // device was chosen: a saved device that is not there has its own notice, which comes first.)
+        Check(Combo(canvas, "Options.Middleware.Combo").Items() == (std::vector<std::wstring>{L"FMOD", L"PhantomAudio"}) &&
+                  Combo(canvas, "Options.Middleware.Combo").SelectedIndex() == 0,
+              "Both middlewares are listed and the saved one is shown.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Middleware.Combo", 1)) &&
+                  settings.Values().audioMiddleware == AudioMiddleware::PhantomAudio &&
+                  settings.LoadedMiddleware() == AudioMiddleware::Fmod,
+              "A chosen middleware is saved for the next start; the one that runs is still FMOD.");
+        Check(Combo(canvas, "Options.Middleware.Combo").SelectedIndex() == 1 && Combo(canvas, "Options.Output.Combo").Items().size() == 3 &&
+                  Combo(canvas, "Options.Buffer.Combo").Items().size() == DspBufferLengths.size(),
+              "The list shows the saved middleware; output and buffer stay those of the middleware that runs.");
+        // The notice of a restart, without the spaces and line breaks the status wraps its text at.
+        const auto awaitsRestart = [&] {
+            const auto plain = [](const std::wstring_view text) {
+                std::wstring kept(text);
+                std::erase_if(kept, [](const wchar_t letter) { return letter == L' ' || letter == L'\n'; });
+                return kept;
+            };
+            const auto status = plain(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text());
+            return status.find(plain(texts.Get("Options.audioRestart"))) != std::wstring::npos;
+        };
+        Check(awaitsRestart(), "Another middleware than the one that runs tells that it applies after a restart.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Middleware.Combo", 0)) &&
+                  settings.Values().audioMiddleware == AudioMiddleware::Fmod && !awaitsRestart(),
+              "Back to FMOD, the middleware that runs: the notice goes.");
         backend->rejectAsio = true;
         Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 2)) && audio.ActiveDriverIndex() == 2 &&
               settings.Values().audioOutput == AudioOutputBackend::Wasapi,
@@ -824,7 +939,7 @@ namespace
               "The ASIO popup row must receive clicks ahead of the driver field below it.");
         Check(audio.ActiveOutput() == AudioOutputBackend::Asio && backendCreations == 1 && clip->IsValid(),
               "Output switching must reuse the system and retain loaded clips without restart.");
-        Check(Combo(canvas, "Options.Driver.Combo").Items() == std::vector<std::wstring>{L"5: ASIO device"},
+        Check(Combo(canvas, "Options.Driver.Combo").Items() == (std::vector<std::wstring>{L"Default", L"ASIO device"}),
               "Drivers must refresh from the selected output API only.");
         Check(settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"ASIO device", 5}},
               "Successful switching must persist the new output's actual driver.");
@@ -941,6 +1056,114 @@ namespace
             return std::nullopt;
         }
     };
+    // The Audio rows on a middleware that opens the device's buffers (PhantomAudio): its own outputs, Default and
+    // only the lengths the device takes, a chosen buffer that plays at once, and the latency as the output tells it.
+    void TestDeviceBufferOptions(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        const auto path = folder / "DeviceBuffers.ini";
+        { std::ofstream file(path, std::ios::binary); file << "[General]\nLanguage=en\n[Audio]\nMiddleware=PhantomAudio\n"; }
+        OptionSettings settings(path, assets);
+        std::string error;
+        Check(!settings.Load() && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio &&
+                  settings.LoadedBufferLength() == AudioOwnDspBufferLength,
+              "A first run on PhantomAudio starts with the device's own buffer.");
+        AudioSystem audio;
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize the device buffer audio fixture.");
+        // The speaker of the design: shared periods from 128 to 480 frames in steps of 32.
+        backend->lengths = AudioBufferLengths{480, 128, 480, 32};
+        backend->keepsSounds = true;
+        backend->buffer = 480;
+        backend->latencyFrames = 1536;
+        TextCatalog texts{assets};
+        texts.SetLanguage(settings.Values().language);
+        Visual2DCanvas canvas;
+        TestWindow window;
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, *themeOwner, &window);
+        auto &panel = *panelOwner;
+        panel.Toggle();
+        panel.Update(.2);
+        Section(panel, canvas, "Audio");
+        const auto textOf = [&](const std::string_view name) {
+            return std::wstring(FindNode(canvas.Root(), name).GetComponent<TextVisualComponent>()->Text());
+        };
+        const auto status = [&] { return textOf("Options.Status"); };
+
+        Check(Combo(canvas, "Options.Middleware.Combo").SelectedIndex() == 1, "The saved middleware is PhantomAudio.");
+        Check(Combo(canvas, "Options.Output.Combo").Items() == std::vector<std::wstring>{L"WASAPI"} &&
+                  Combo(canvas, "Options.Output.Combo").SelectedIndex() == 0,
+              "PhantomAudio has the WASAPI output alone, and shows it though Automatic is what is saved.");
+        Check(Combo(canvas, "Options.Buffer.Combo").Items() == (std::vector<std::wstring>{L"Default", L"256 samples", L"128 samples"}) &&
+                  Combo(canvas, "Options.Buffer.Combo").SelectedIndex() == 0,
+              "The buffer list is Default and the lengths the device takes, longest first.");
+        Check(textOf("Options.Latency.Label") == L"Latency" && textOf("Options.Latency.Value") == L"32" &&
+                  textOf("Options.Latency.Unit") == L"ms",
+              "The latency the output tells is shown in whole milliseconds.");
+
+        // 128 samples: it plays at once, is saved under PhantomAudio's own key, and asks for no restart.
+        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 2)) && backend->buffer == 128 &&
+                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == 128,
+              "A chosen buffer plays at once and is saved.");
+        Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256, "FMOD's buffer is another value and stays.");
+        Check(Combo(canvas, "Options.Buffer.Combo").SelectedIndex() == 2 && textOf("Options.Latency.Value") == L"8" &&
+                  status().empty(),
+              "The list and the latency follow at once, with no notice of a restart.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 0)) && backend->buffer == 480 &&
+                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
+              "Default opens the device's own buffer again.");
+        Check(textOf("Options.Latency.Value") == L"30", "The latency follows the device's own buffer.");
+
+        // The output tells another latency by itself, a moment after a change: the number follows at the next frame,
+        // with no action and no refresh of the drawer.
+        backend->latencyFrames = 1056;
+        Check(textOf("Options.Latency.Value") == L"30", "The number stays until the drawer's next frame.");
+        panel.Update(0);
+        Check(textOf("Options.Latency.Value") == L"22" && textOf("Options.Latency.Unit") == L"ms",
+              "The latency the output tells by itself is shown at the next frame.");
+        backend->latencyFrames = 1056 + 20;
+        panel.Update(0);
+        Check(textOf("Options.Latency.Value") == L"22", "Frames that round to the same millisecond show the same number.");
+        backend->latencyFrames = 1440;
+        panel.Update(0);
+
+        // A buffer the output refuses: the reason shows, and neither the saved value nor the list moves.
+        backend->bufferRefusal = "The device is busy.";
+        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 1)) && backend->buffer == 480 &&
+                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
+              "A refused buffer is not saved.");
+        Check(status().find(L"busy") != std::wstring::npos && Combo(canvas, "Options.Buffer.Combo").SelectedIndex() == 0,
+              "The refusal shows its reason and the list stays on what plays.");
+        backend->bufferRefusal.reset();
+
+        // Another device: the list follows what that one takes. One with its own block alone offers Default alone.
+        backend->lengths = AudioBufferLengths{480, 480, 480, 1};
+        panel.RefreshTexts();
+        Check(Combo(canvas, "Options.Buffer.Combo").Items() == std::vector<std::wstring>{L"Default"},
+              "A device that takes its own buffer alone offers Default alone.");
+        // An output that does not tell its latency (FMOD) shows the dash and no unit.
+        backend->latencyFrames = 0;
+        panel.RefreshTexts();
+        Check(textOf("Options.Latency.Value") == L"\u2014" && textOf("Options.Latency.Unit").empty(),
+              "An output that tells no latency shows a dash.");
+
+        // Stress: 2,001 buffer choices in turn (Default, 256, 128, ...), each applied and saved; the last is 128.
+        backend->lengths = AudioBufferLengths{480, 128, 480, 32};
+        panel.RefreshTexts();
+        constexpr int Choices = 2001;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int round = 0; round < Choices; ++round)
+            Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", static_cast<std::size_t>(round % 3))),
+                  "A buffer choice is taken every time.");
+        const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+        Check(backend->buffer == 128 && settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == 128,
+              "After 2,001 choices the last one plays and is saved.");
+        std::printf("Options device buffer stress: %d choices in %.4g ms.\n", Choices, spent.count());
+        panelOwner.reset();
+    }
+
     void TestExtraOptions(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
@@ -1452,23 +1675,23 @@ namespace
         };
         const auto bufferAwaitsRestart = [&] {
             const auto status = unspaced(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text());
-            return status.find(unspaced(texts.Get("Options.bufferRestart"))) != std::wstring::npos;
+            return status.find(unspaced(texts.Get("Options.audioRestart"))) != std::wstring::npos;
         };
-        Check(settings.Values().dspBufferLength == 256 && settings.LoadedDspBufferLength() == 256 &&
+        Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256 &&
                   ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 3,
               "The audio buffer starts at the engine's 256 samples.");
         Check(!bufferAwaitsRestart(), "The buffer the game started with asks for no restart.");
         for (const std::size_t choice : {0U, 1U, 2U, 5U})
         {
             Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", choice)) &&
-                      settings.Values().dspBufferLength == DspBufferLengths[choice],
+                      settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == DspBufferLengths[choice],
                   "Choosing an audio buffer saves it, from 32 to 1024 samples.");
             Check(bufferAwaitsRestart(), "Another buffer than the game started with tells that it applies after a restart.");
         }
-        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 3)) && settings.Values().dspBufferLength == 256 &&
+        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 3)) && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256 &&
                   !bufferAwaitsRestart(),
               "Choosing the buffer the game started with again takes the notice away.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 4)) && settings.Values().dspBufferLength == 512,
+        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 4)) && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512,
               "Choosing an audio buffer saves it.");
         Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 4,
               "The buffer list shows the saved choice.");
@@ -1796,7 +2019,7 @@ namespace
         Check(restored.Values().notation == TextNotation::Romanized, "The notation choice survives restart.");
         Check(restored.Values().renderRate == RenderRateMode::DisplayDouble, "The frame limit survives restart.");
         Check(restored.Values().windowMode == WindowMode::Borderless, "The window mode survives restart.");
-        Check(restored.Values().dspBufferLength == 512, "The audio buffer survives restart.");
+        Check(restored.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512, "The audio buffer survives restart.");
         Check(restored.Values().musicLoading == MusicLoading::DoubleBuffer, "How music is loaded survives restart.");
         Check(restored.Values().windowPosition == WindowPosition{100, 270}, "The screen position survives restart.");
         Check(restored.Values().restartKey == VK_F8, "The restart key survives restart.");
@@ -2774,6 +2997,7 @@ int main()
         TestInvalidOptionFallback(folder);
         TestOptions(folder);
         TestExtraOptions(folder);
+        TestDeviceBufferOptions(folder);
         TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);
         TestVolumes(folder);

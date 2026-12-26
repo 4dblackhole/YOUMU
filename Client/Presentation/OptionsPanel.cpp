@@ -212,6 +212,11 @@ void OptionsPanel::Update(const double deltaSeconds)
             category->OnVolumesChanged();
         volumeRevision_ = options_->VolumeRevision();
     }
+    if (IsVisible())
+    {
+        for (const auto &category : categories_)
+            category->Update();
+    }
     frameSeconds_ = deltaSeconds;
     const float direction = targetOpen_ ? 1.0F : -1.0F;
     animationProgress_ = std::clamp(

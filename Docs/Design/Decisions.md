@@ -646,11 +646,11 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 
 ### AUDIO-02 소리 라이브러리와 어긋남 로그
 
-구현: 일부(기본을 PhantomAudio로 바꾸는 것, 출력 지연 자동 보정, WASAPI 배제 모드, ASIO는 미구현).
+구현: 일부(기본을 PhantomAudio로 바꾸는 것, WASAPI 배제 모드, ASIO는 미구현).
 이유: 자체 오디오 엔진(PhantomAudio)을 FMOD 옆에 두고 단계별로 옮긴다.
 
 - **AUDIO-02.1** 엔진 아래의 소리 라이브러리는 `Option.ini`의 `[Audio] Middleware`로 고른다. `FMOD`(기본)와 `PhantomAudio`다.
-  게임을 시작할 때 읽고, 옵션 화면에는 고르는 칸을 더하지 않는다.
+  게임을 시작할 때 읽는다. 옵션 화면의 `Middleware`에서 고르고 다음 시작부터 쓴다.
 - **AUDIO-02.2** 모르는 이름이면 FMOD로 시작하고 게임 로그에 남긴다(`Option.ini`의 다른 값은 그대로 읽는다).
 - **AUDIO-02.3** 플레이 중 음악이 들리는 위치와 차트 시각이 10 ms 넘게 벌어지면 게임 로그에 한 줄을 남긴다. 적기만 하고 시계는 고치지 않는다.
   되풀이되어도 로그가 넘치지 않게 한다.
@@ -658,9 +658,17 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
   때(시작·Resume·Rewind·이동)까지 8줄이다. 이유: 시계를 한 번 잘못 읽은 값과 흔들리는 장치가 로그를 채우지 않는다.
   엔진이 다듬은 clock은 mixer가 늦게 깬 뒤 2초 동안 한 wake 가까이 틀릴 수 있어, 그보다 길게 본다.
 - **AUDIO-02.5** (구현 선택) MP4 내보내기도 게임이 쓰는 라이브러리로 섞는다. 이유: 듣던 소리와 만든 영상의 소리가 같은 곳에서 나온다.
+- **AUDIO-02.6** 출력 지연은 자동으로 보정하지 않는다. 음악 시작 시각과 글로벌·개별 오프셋은 버퍼·장치와 상관없이 그대로이고,
+  저장된 글로벌 오프셋은 프로그램이 바꾸지 않는다. 이유: 오프셋은 BGM과 히트사운드의 오프셋이다. 지연은 둘에 똑같이 걸리고
+  플레이어는 들리는 히트사운드를 들리는 음악에 맞춘다.
+- **AUDIO-02.7** 지금 출력의 지연은 옵션에 숫자(`Latency`)로 보이기만 하고 어떤 계산에도 쓰지 않는다. 출력이 알려 주지 않으면
+  (FMOD) `—`다.
+- **AUDIO-02.8** 버퍼 길이는 라이브러리마다 따로 저장한다. FMOD는 256 샘플, PhantomAudio는 장치의 기본 버퍼(`Default`)에서 시작한다.
+  PhantomAudio는 장치가 받는 길이만 목록에 보이고 고르면 바로 쓴다. FMOD는 여섯 길이를 모두 보이고 다음 시작부터 쓴다.
+- **AUDIO-02.9** 장치 목록은 `Default`로 시작하고 이름만 보인다(번호는 실행마다 바뀐다). `Default`는 고른 장치를 놓고 기본 장치로 간다.
 
-상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries),
-GameplayPauseTests(TestAudioDriftLog), `Test.ps1 -AudioMiddleware PhantomAudio`.
+상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries, TestDeviceBufferEntries,
+TestDeviceBufferOptions), GameplayPauseTests(TestAudioDriftLog), `Test.ps1 -AudioMiddleware PhantomAudio`.
 
 ## 5. 결과·기록
 

@@ -32,6 +32,10 @@ inline constexpr int MaxScreenPercent = 100;
 // Mixer buffer lengths offered in the options, in samples (four buffers each). They are what the game asks for: an
 // output that has no such length opens the nearest it has and the engine's record tells which.
 inline constexpr std::array<std::uint32_t, 6> DspBufferLengths{32, 64, 128, 256, 512, 1024};
+// Option.ini's word for the device's own buffer (PhantomCore::AudioOwnDspBufferLength), and a length as the file and
+// the log spell it: that word or the number of samples.
+inline constexpr std::string_view DeviceBufferName = "Default";
+[[nodiscard]] std::string BufferLengthName(std::uint32_t length);
 
 // The pause menu starts from these until it saves a choice; GameplayPauseChoice uses the same defaults.
 inline constexpr int DefaultPauseResumeLeadInMs = 500;
@@ -59,9 +63,18 @@ struct OptionValues
     PhantomCore::AudioOutputBackend audioOutput{PhantomCore::AudioOutputBackend::Automatic};
     SavedAudioDriver audioDriver;
     AudioVolumes volumes;
-    // [Audio] DspBufferLength, one of DspBufferLengths. The engine reads it when it starts, so a change
-    // applies from the next start (the mixer cannot restart while clips are loaded).
-    std::uint32_t dspBufferLength{256};
+    // [Audio] the mixer buffer length of each middleware under its own key (AudioMiddlewareChoice::bufferKey): one of
+    // DspBufferLengths, or the device's own where the middleware has that. The engine reads the one of its middleware
+    // when it starts.
+    AudioBufferLengthSet bufferLengths{FirstAudioBufferLengths()};
+    [[nodiscard]] std::uint32_t BufferLengthOf(const AudioMiddleware middleware) const noexcept
+    {
+        return bufferLengths[static_cast<std::size_t>(middleware)];
+    }
+    void SetBufferLengthOf(const AudioMiddleware middleware, const std::uint32_t length) noexcept
+    {
+        bufferLengths[static_cast<std::size_t>(middleware)] = length;
+    }
     // [Audio] MusicLoading. A play, a preview or an editor reads it when it loads its music.
     MusicLoading musicLoading{MusicLoading::WholeFile};
     std::uint32_t windowWidth{1280}, windowHeight{720};
@@ -132,9 +145,11 @@ class OptionSettings final
     [[nodiscard]] static std::filesystem::path NextToExecutable(const BuiltInAssets &assets);
     [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
     [[nodiscard]] const OptionValues &Values() const noexcept { return values_; }
-    // The mixer buffer the last Load took: the one the game started with. The engine reads it only at start, so
-    // this is the one in use, whatever was saved since.
-    [[nodiscard]] std::uint32_t LoadedDspBufferLength() const noexcept { return loadedDspBufferLength_; }
+    // The middleware the last Load took and its mixer buffer length: what the game started with. The engine reads
+    // both only at start, so the middleware runs, and on one that cannot change its buffer while it plays this length
+    // is the one in use, whatever was saved since.
+    [[nodiscard]] AudioMiddleware LoadedMiddleware() const noexcept { return loadedMiddleware_; }
+    [[nodiscard]] std::uint32_t LoadedBufferLength() const noexcept { return loadedBufferLength_; }
     [[nodiscard]] std::filesystem::path SongsRoot() const;
     // Counts up when something but the volumes changes (Load, and every Save that is not of the volumes alone).
     // VolumeRevision counts up when the volumes change: Alt+wheel and the volume sliders, so the options drawer
@@ -164,7 +179,8 @@ class OptionSettings final
     const BuiltInAssets &assets_;
     std::filesystem::path path_;
     OptionValues values_;
-    std::uint32_t loadedDspBufferLength_;
+    AudioMiddleware loadedMiddleware_;
+    std::uint32_t loadedBufferLength_;
     std::optional<std::string> loadWarning_;
     std::uint64_t revision_{}, volumeRevision_{};
     bool unwritten_{};

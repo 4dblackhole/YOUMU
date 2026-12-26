@@ -114,7 +114,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `-BuildOnly` | 빌드만 하고 실행하지 않는다 |
 | `--pattern <채보 경로 일부>`, `--songs-root <Songs>` | 재생할 채보 |
 | `--label <이름>`, `--out <폴더>` | 결과 위치 `<out>/<label>/`(기본 `build/timing-probe`) |
-| `--replay` | 모든 노트를 제시간에 누른다. Buzz는 헤드부터 끝까지 누르고 있는다 |
+| `--replay` | 모드의 오토플레이(`IPlayGameMode::CreateAutoPlay`)가 만든 입력으로 친다 |
+| `--stall-every <s>`, `--stall-ms <ms>`, `--stall-count <n>` | 프로세스 전체를 주기적으로 멈춘다(다른 스레드를 모두 세움) |
+| `--dsp-buffer <samples>` | 엔진에 요청하는 버퍼 길이(`Option.ini`의 `DspBufferLength`). 없으면 엔진 기본값 |
 | `--pause-every <s>`, `--pause-count <n>` | 주기적인 일시정지·재개 |
 | `--accelerate <0.5..2>`, `--keep-pitch 0\|1` | 배속과 음정 유지 |
 | `--music whole\|double`, `--block-seconds <s>` | 음악 재생 방식. `--block-seconds`는 `double`의 칸 길이 |
