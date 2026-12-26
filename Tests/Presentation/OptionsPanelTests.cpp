@@ -490,6 +490,58 @@ namespace
               "A refused line leaves the middleware an earlier line named.");
     }
 
+    // [Audio] DspBufferLength: every length of the list reads and is written back, any other is refused with the
+    // list, and the settings keep what the game started with apart from what was saved since.
+    void TestBufferLengthEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
+    {
+        static_assert(DspBufferLengths.size() == 6 && DspBufferLengths[0] == 32 && DspBufferLengths[1] == 64);
+        static_assert(DspBufferLengths[2] == 128 && DspBufferLengths[5] == 1024);
+        OptionSettings settings(path, assets);
+        Check(OptionValues{}.dspBufferLength == 256 && settings.LoadedDspBufferLength() == 256,
+              "A first run asks for 256 samples.");
+        for (const std::uint32_t length : DspBufferLengths)
+        {
+            const std::string line = "DspBufferLength=" + std::to_string(length);
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\n" << line << "\nMusicVolume=40\n"; }
+            Check(!settings.Load() && settings.Values().dspBufferLength == length &&
+                      settings.LoadedDspBufferLength() == length,
+                  "A buffer length of the list reads, and the game starts with it.");
+            // Saved with another value, so the file is written anew.
+            auto values = settings.Values();
+            values.volumes.music = 41;
+            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with the buffer length in use.");
+            std::ifstream saved(path, std::ios::binary);
+            const std::string written{std::istreambuf_iterator<char>(saved), {}};
+            Check(written.find("\r\n" + line + "\r\n") != std::string::npos, "The written file has the same buffer length.");
+            OptionSettings nextRun(path, assets);
+            Check(!nextRun.Load() && nextRun.Values().dspBufferLength == length && nextRun.Values().volumes.music == 41,
+                  "The next run reads the buffer length that was written.");
+        }
+        for (const std::string text : {"0", "16", "48", "96", "300", "2048", "-64", "64.0", ""})
+        {
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=" << text << "\nMusicVolume=40\n"; }
+            const auto warning = settings.Load();
+            Check(warning.has_value() && warning->find("Audio.DspBufferLength") != std::string::npos,
+                  "A buffer length that is not in the list is told in the load warning.");
+            Check(settings.Values().dspBufferLength == 256 && settings.LoadedDspBufferLength() == 256 &&
+                      settings.Values().volumes.music == 40,
+                  "That length keeps 256 samples, and the other values of the file are read.");
+        }
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=96\n"; }
+        const auto refusal = settings.Load();
+        Check(refusal.has_value() && refusal->find("must be 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos,
+              "The refusal names every length of the list.");
+        // The engine reads the buffer at start: a later save changes the saved value, not the one in use.
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=64\n"; }
+        Check(!settings.Load(), "A file with 64 samples reads.");
+        auto later = settings.Values();
+        later.dspBufferLength = 1024;
+        Check(!settings.Save(later) && settings.Values().dspBufferLength == 1024 && settings.LoadedDspBufferLength() == 64,
+              "A saved buffer length leaves the one the game started with.");
+        Check(!settings.WriteFile() && !settings.Load() && settings.LoadedDspBufferLength() == 1024,
+              "The next start takes the saved buffer length.");
+    }
+
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
     {
         const auto path = folder / L"설정 오류.ini";
@@ -548,6 +600,7 @@ namespace
               "A good output name reads after a refused one.");
         Check(!settings.Save(settings.Values()) && !settings.LoadWarning(), "The good values save again.");
         TestMiddlewareEntries(path, assets);
+        TestBufferLengthEntries(path, assets);
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(!settings.Load() && settings.Values().restartKey == DefaultRestartKey &&
@@ -1390,19 +1443,43 @@ namespace
                       loadings().SelectedIndex() == choice,
                   "Choosing how music is loaded saves it and shows it.");
         // The audio buffer is saved at once and read by the engine at the next start.
-        Check(settings.Values().dspBufferLength == 256 &&
-                  ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 1,
+        // The notice is about the value the game started with, not about the length the output runs.
+        // The status wraps its text, so the notice is looked for without its spaces and line breaks.
+        const auto unspaced = [](const std::wstring_view text) {
+            std::wstring kept(text);
+            std::erase_if(kept, [](const wchar_t letter) { return letter == L' ' || letter == L'\n'; });
+            return kept;
+        };
+        const auto bufferAwaitsRestart = [&] {
+            const auto status = unspaced(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text());
+            return status.find(unspaced(texts.Get("Options.bufferRestart"))) != std::wstring::npos;
+        };
+        Check(settings.Values().dspBufferLength == 256 && settings.LoadedDspBufferLength() == 256 &&
+                  ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 3,
               "The audio buffer starts at the engine's 256 samples.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 2)) && settings.Values().dspBufferLength == 512,
+        Check(!bufferAwaitsRestart(), "The buffer the game started with asks for no restart.");
+        for (const std::size_t choice : {0U, 1U, 2U, 5U})
+        {
+            Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", choice)) &&
+                      settings.Values().dspBufferLength == DspBufferLengths[choice],
+                  "Choosing an audio buffer saves it, from 32 to 1024 samples.");
+            Check(bufferAwaitsRestart(), "Another buffer than the game started with tells that it applies after a restart.");
+        }
+        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 3)) && settings.Values().dspBufferLength == 256 &&
+                  !bufferAwaitsRestart(),
+              "Choosing the buffer the game started with again takes the notice away.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 4)) && settings.Values().dspBufferLength == 512,
               "Choosing an audio buffer saves it.");
-        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 2,
+        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 4,
               "The buffer list shows the saved choice.");
         {
             // Each text lands in its own field: buffer items read samples, the outputs keep their names.
             const auto &buffers = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).Items();
             const auto &outputs = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Output.Combo")).Items();
-            Check(buffers.size() == 4 && buffers[2].starts_with(L"512 ") && buffers[2].find(L"WASAPI") == std::wstring::npos,
+            Check(buffers.size() == DspBufferLengths.size() && buffers[4].starts_with(L"512 ") &&
+                      buffers[4].find(L"WASAPI") == std::wstring::npos,
                   "Buffer items read the sample count and its unit.");
+            Check(buffers[0].starts_with(L"32 ") && buffers[1].starts_with(L"64 "), "The list begins at 32 and 64 samples.");
             Check(std::ranges::find(outputs, std::wstring(L"WASAPI")) != outputs.end() &&
                       std::ranges::find(outputs, std::wstring(L"ASIO")) != outputs.end(),
                   "Output names stay WASAPI and ASIO.");

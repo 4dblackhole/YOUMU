@@ -347,6 +347,19 @@ namespace
         });
     }
 
+    // "32, 64, 128, 256, 512 or 1024": the buffer lengths as the refusal of another one names them.
+    [[nodiscard]] std::string BufferLengthList()
+    {
+        std::string list;
+        for (std::size_t index = 0; index < DspBufferLengths.size(); ++index)
+        {
+            if (index > 0)
+                list += index + 1 == DspBufferLengths.size() ? " or " : ", ";
+            list += std::to_string(DspBufferLengths[index]);
+        }
+        return list;
+    }
+
     // Every check of one value or of a value with its own group; the restart key against the play keys is apart,
     // because a file may name a new restart key before the play keys that move out of its way.
     [[nodiscard]] Problem ValidateFields(const OptionValues &values)
@@ -378,7 +391,7 @@ namespace
             return std::format("MasterVolume must be 0..{} and MusicVolume and EffectsVolume 0..{}.",
                                AudioVolumes::MasterMaximum, AudioVolumes::LevelMaximum);
         if (std::ranges::find(DspBufferLengths, values.dspBufferLength) == DspBufferLengths.end())
-            return "DspBufferLength must be 128, 256, 512 or 1024 samples.";
+            return "DspBufferLength must be " + BufferLengthList() + " samples.";
         if (std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value) == MusicLoadingChoices.end())
             return "MusicLoading must be whole or double.";
         if (!IsScreenPercent(values.keyBeamOpacity))
@@ -778,7 +791,7 @@ std::string GraphicsAdapterSetting(const GraphicsDeviceDiagnosticsConfig &graphi
 }
 
 OptionSettings::OptionSettings(std::filesystem::path path, const BuiltInAssets &assets)
-    : assets_(assets), path_(std::move(path)), values_(DefaultValues())
+    : assets_(assets), path_(std::move(path)), values_(DefaultValues()), loadedDspBufferLength_(values_.dspBufferLength)
 {
 }
 
@@ -797,6 +810,13 @@ std::filesystem::path OptionSettings::NextToExecutable(const BuiltInAssets &asse
 }
 
 std::optional<std::string> OptionSettings::Load()
+{
+    auto warning = ReadFile();
+    loadedDspBufferLength_ = values_.dspBufferLength;
+    return warning;
+}
+
+std::optional<std::string> OptionSettings::ReadFile()
 {
     // Nothing of the file can be used: every value takes its default.
     const auto unusable = [this](std::string message) -> std::optional<std::string> {
