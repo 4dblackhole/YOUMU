@@ -52,7 +52,7 @@ gh pr list -R 4dblackhole/PhantomCore
 - 추가 HP 게이지, 계산 난이도(표시는 `—`).
 - 예전 배치 Songs의 이전 도구. 곡 폴더를 옮기거나 이름을 바꿀 때 기록·개별 오프셋 연결 유지.
 - 음원·채보 해시 검증.
-- 소리 라이브러리의 기본을 PhantomAudio로 바꾸기, 출력 지연 자동 보정, WASAPI 배제 모드, ASIO
+- 소리 라이브러리의 기본을 PhantomAudio로 바꾸기, WASAPI 배제 모드, ASIO
   ([AUDIO-02](Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)).
 - [랭크 콘텐츠 제안](Design/Proposals/RankedContent.md).
 - UI의 작은 남은 항목: [UI 리디자인](Design/UI.md)과 [SongSelect](Features/SongSelect.md)의 "미구현" 표시.

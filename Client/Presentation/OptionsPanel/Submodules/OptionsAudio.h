@@ -7,8 +7,11 @@
 #include <optional>
 
 // Audio: the master, music and effects volumes, the middleware, output, driver and mixer buffer, how music is
-// loaded, and the global offset (typed or dragged). Output and driver changes are applied to the audio system first and put
-// back when the save fails; the buffer is read by the engine at the next start.
+// loaded, the global offset (typed or dragged) and, beside it, the output's latency as a number to read. The
+// middleware is the one of the next start; output, driver and buffer are those of the middleware that runs
+// (AudioMiddlewareChoice). Output and driver changes are applied to the audio system first and put back when the save
+// fails. A buffer plays at once on a middleware that opens the device's buffers, and waits for the next start on one
+// that does not.
 class OptionsAudio final : public OptionsCategory
 {
   public:
@@ -39,14 +42,27 @@ class OptionsAudio final : public OptionsCategory
     void RefreshDeviceControls();
     void RefreshOffsetControls();
     bool SelectDevice(const PhantomCore::Action &action);
+    // The middleware the game started with: the one that runs.
+    [[nodiscard]] const AudioMiddlewareChoice &Running() const noexcept;
+    // Saves the middleware of the next start.
+    void SelectMiddleware(std::size_t index);
     void SelectOutput(PhantomCore::AudioOutputBackend output);
     void SelectDriver(int index);
-    // Saves the mixer buffer length; the engine reads it at the next start.
-    void SelectBuffer(std::size_t index);
+    // Lets go of the chosen device: the output's default one.
+    void SelectDefaultDriver();
+    // The buffer lengths the list offers, in its order: every length of the options, or the device's own
+    // (AudioOwnDspBufferLength) and then the lengths the device takes, longest first.
+    [[nodiscard]] std::vector<std::uint32_t> OfferedBuffers() const;
+    // Whether a chosen buffer plays at once instead of waiting for the next start.
+    [[nodiscard]] bool BufferAppliesNow() const noexcept;
+    // Saves the mixer buffer length of the running middleware, after applying it where it plays at once.
+    void SelectBuffer(std::uint32_t length);
+    void RefreshLatency();
     // Saves how music is loaded; the next music loaded uses it.
     void SelectMusicLoading(std::size_t index);
-    // The saved buffer differs from the running mixer's, so a restart is still needed.
-    [[nodiscard]] bool BufferAwaitsRestart() const noexcept;
+    // What was saved since the start and is read only at the next one: another middleware, or another buffer on a
+    // middleware that does not play it at once.
+    [[nodiscard]] bool AwaitsRestart() const noexcept;
     // An empty driver keeps the output's default device.
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
@@ -60,10 +76,12 @@ class OptionsAudio final : public OptionsCategory
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareLabel_, outputLabel_, driverLabel_, bufferLabel_,
-        musicLabel_, offsetLabel_;
+        musicLabel_, offsetLabel_, latencyLabel_, latencyValue_, latencyUnit_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_,
         musicCombo_;
+    // What the rows of the driver list (after its Default row) and of the buffer list stand for.
     std::vector<int> driverIndices_;
+    std::vector<std::uint32_t> bufferChoices_;
     // The offset box (typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down while it has the keyboard), with
     // its "ms" unit. It saves what it applies and shows the footer's result; a step waiting as the screen goes is
     // saved (OptionsNumberBox).
