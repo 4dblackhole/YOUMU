@@ -58,6 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | Utf8Tests | `YOUMU.Text/Utf8/Utf8.h`를 Win32 `CP_UTF8` 변환과 견줌: 짧은 바이트 조합·무작위·긴 글(UTF-8↔UTF-16, 엄격·치환), 경로 변환 | |
 | VideoExportTests | 실제 결과 화면과 곡 선택의 MP4 내보내기(숨긴 D3D12, NoSound): 만든 파일을 다시 읽어 프레임·겹침·히트사운드 시각 확인, 나갈 때 질문, 24번 취소 뒤 남는 것 없음, Play options의 오토플레이 영상. `--sample <ymp> <음악> <out.mp4> [<BG>]`는 그 채보의 오토플레이 영상을 만든다. 계약: [MP4 내보내기](../../Docs/Features/Gameplay/VideoExport.md) | FMOD |
 | [GameplayTimingProbe](#gameplaytimingprobe) | 측정 하네스(통과/실패 없음, `-AllRunners`·`VerifyAll`에서 제외) | FMOD, `-BuildOnly`, probe 인자. 기본 구성 Release |
+| [ScreenCapture](#screencapture) | 화면 캡처 도구(통과/실패 없음, `-AllRunners`·`VerifyAll`에서 제외) | 숨긴 D3D12 창, 실제 오디오 장치(소리 없음), `-BuildOnly`, 캡처 인자. 기본 구성 Release |
 
 러너가 보지 않고 로직 테스트(`Tests/Rhythm`)나 다른 곳이 보는 것:
 
@@ -98,6 +99,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `--crash-test=borrow` | Debug 3, Release 1 | Debug: 크래시 줄, `crash cause:` 줄, 저장소 기준 경로 `borrowed at Client\App\YOUMUGame.cpp(`, `-terminate.dmp`와 그 comment. Release: `startup error:` 줄 | Debug와 같음 |
 | `--crash-test=contract` | 3 | 크래시 줄, `crash cause: contract failed: … at Client\App\YOUMUGame.cpp(`(저장소 기준 경로), `-terminate.dmp`와 그 comment | 같음 |
 | 크래시 시험 두 개, 모르는 이름(`devices`) | 1 | `startup error:` 줄, Scene 줄·시험 줄 없음 | 같음 |
+
+## ScreenCapture
+
+화면 하나를 숨긴 창에서 실제 렌더러로 그리고, 그 프레임을 엔진의 화면 저장(`RenderContext::SaveImageFile`, F12가 쓰는 코드)으로
+PNG에 남긴다. 마우스·키보드 입력을 보내지 않고 창을 앞에 띄우지 않는다. 화면은 시험처럼 action으로 움직인다.
+
+```powershell
+./Tests/Presentation/RunScreenCapture.ps1 -Configuration Release --screen options-audio --options <Option.ini> --out <그림.png>
+```
+
+| 인자 | 뜻 |
+| --- | --- |
+| `-BuildOnly` | 빌드만 하고 실행하지 않는다 |
+| `--screen options-audio` | 옵션 서랍을 Audio 칸에서 연 화면(1280×720). 지금 있는 화면은 이것 하나다 |
+| `--options <Option.ini>` | 화면을 만드는 설정. 읽기만 하고 쓰지 않는다. 오디오는 게임처럼 그 파일의 미들웨어·출력·버퍼로 실제 장치에서 시작하고 `StrictClockSync`도 적용한다. 소리는 내지 않는다 |
+| `--out <그림.png>` | 저장할 PNG. 있던 파일은 바꾼다 |
+
+- 저장하는 프레임은 시작 2초 뒤의 것이다(그림 읽기와 출력의 지연 값이 자리 잡은 뒤).
+- GPU와 오디오 장치를 쓰므로 다른 시험처럼 공유 잠금 아래에서, 데모·EternalReturn이 없을 때 돌린다.
+
 
 ## GameplayTimingProbe
 
