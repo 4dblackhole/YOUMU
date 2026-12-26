@@ -2,7 +2,9 @@
 
 #include "App/SkinSetSelection.h"
 #include "Audio/GameplayAudioRouter.h"
+#include "Audio/TimelineCursor.h"
 #include "GameFlow/GameplayLaunchRequest.h"
+#include "Mode/Submodules/AutomationPlayback.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "PhantomCore.h"
 #include "Time/RhythmTimer.h"
@@ -14,7 +16,7 @@
 #include <string_view>
 
 // Owns one play session's audio: the router, sound registration, resource
-// readiness, music preparation and the metronome cursor. The controller owns
+// readiness, music preparation and the cursors of the sounds known beforehand. The controller owns
 // the transport (state, timer and start deadline) and tells this object when
 // playback pauses, seeks or starts.
 class GameplayAudioSession final
@@ -25,6 +27,10 @@ class GameplayAudioSession final
         : router_(playback), skin_(skin)
     {
     }
+
+    // The hit sounds of a recorded play (IPlayInputSource::KnownCues), lent for this object's life: they are scheduled
+    // by ScheduleKnownCues, each with the chart's volume of its own time. Set before Register; none for a player's play.
+    void SetKnownCues(std::span<const AudioCueRequest> cues) noexcept { knownCues_ = cues; }
 
     // Registers mode hit sounds, chart samples, the optional metronome and the
     // music track, then applies play options. The buses start at the request's volumes, or at the ones SetVolumes
@@ -59,12 +65,23 @@ class GameplayAudioSession final
     [[nodiscard]] RhythmDuration MusicLead() const noexcept { return musicLead_; }
 
     void SeekMetronome(std::span<const MetronomeBeat> beats, RhythmTime time) noexcept;
-    // Schedules beats within the next 100 ms of chart time at most once each.
+    // Schedules the beats up to TimelineCursor::Horizon ahead at most once each.
     void ScheduleMetronome(std::span<const MetronomeBeat> beats, RhythmTime time, double playbackRate,
                            const RhythmTimer &timer);
+    void SeekKnownCues(RhythmTime time) noexcept;
+    // Schedules the known cues up to TimelineCursor::Horizon ahead at most once each. automation evaluates the chart's
+    // effects at their times, ahead of the play, so it is not the one the screen follows.
+    void ScheduleKnownCues(RhythmTime time, double playbackRate, const RhythmTimer &timer,
+                           AutomationPlayback &automation);
+    // Takes back every beat and known cue the mixer has not reached, to be scheduled again by the timer's next mapping.
+    // Call before the timer's mapping changes.
+    void ReschedulePending(std::span<const MetronomeBeat> beats, const RhythmTimer &timer);
 
     void PlayNow(std::span<const AudioCueRequest> cues) { router_.PlayNow(cues); }
-    void ApplyAutomation(std::span<const AutomationValue> values) { router_.ApplyAutomation(values); }
+    void ApplyAutomation(std::span<const AutomationValue> values, RhythmTime time)
+    {
+        router_.ApplyAutomation(values, time);
+    }
     // Player volumes changed while playing (Alt+wheel); the automation keeps multiplying on top. A later Register
     // starts from them.
     void SetVolumes(const AudioVolumes &volumes)
@@ -113,7 +130,8 @@ class GameplayAudioSession final
     std::optional<AudioVolumes> volumes_;
     AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};
-    std::size_t metronomeCursor_{};
+    TimelineCursor metronomeCursor_, knownCursor_;
+    std::span<const AudioCueRequest> knownCues_; // SetKnownCues.
     // Built once: a beat only sets the time, so scheduling one copies no sound name. Their names are this audio
     // session's own (not a play session's, which a retry replaces); the router finds them by text.
     InternedNameTable metronomeNames_;

@@ -55,6 +55,7 @@
   <ItemGroup>
     <Filter Include="Audio" />
     <ClInclude Include="Audio\SampleRestartGate.h"><Filter>Audio</Filter></ClInclude>
+    <ClInclude Include="Audio\TimelineCursor.h"><Filter>Audio</Filter></ClInclude>
     <ClCompile Include="Audio\SampleRestartGate.cpp"><Filter>Audio</Filter></ClCompile>
     <ClInclude Include="Presentation\Gameplay\ScreenMarkThinning.h"><Filter>Presentation\Gameplay</Filter></ClInclude>
     <ClCompile Include="Presentation\Gameplay\ScreenMarkThinning.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>

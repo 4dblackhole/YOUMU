@@ -24,6 +24,15 @@ namespace
     {
         return control.pauseMenuShown || control.type == PlayControlType::Rewind;
     }
+
+    // Judges the step again; one that plays late (see ReplayStep) is silent.
+    [[nodiscard]] NoteProcessResult Judge(PlaySession &session, const ReplayStep &step)
+    {
+        auto result = session.Repeat(step.judged);
+        if (StepTime(step.judged.step) < step.playsAt)
+            result.audioCues.clear();
+        return result;
+    }
 } // namespace
 
 RecordedHp::RecordedHp(const PlayResultSummary &summary)
@@ -58,6 +67,17 @@ ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<Attem
     script.endReason = played.endReason;
     script.recordedOffset = played.globalOffset;
     return script;
+}
+
+std::vector<AudioCueRequest> CollectCues(PlaySession &session, const std::span<const ReplayStep> steps)
+{
+    std::vector<AudioCueRequest> cues;
+    for (const ReplayStep &step : steps)
+        std::ranges::move(Judge(session, step).audioCues, std::back_inserter(cues));
+    session.Reset();
+    // Stable: two hands at one time keep the order they were judged in.
+    std::ranges::stable_sort(cues, {}, &AudioCueRequest::timelineTime);
+    return cues;
 }
 
 std::variant<ReplayScript, ReplayProblem> OpenReplay(PlaySession &session, const AttemptReplay &replay,
@@ -105,8 +125,6 @@ ReplayPlayback::Played ReplayPlayback::Run(PlaySession &session, const ReplaySte
         held_.Insert(input->key);
         played.pressedKey = input->key;
     }
-    played.result = session.Repeat(step.judged);
-    if (StepTime(attempt) < step.playsAt)
-        played.result.audioCues.clear();
+    played.result = Judge(session, step);
     return played;
 }

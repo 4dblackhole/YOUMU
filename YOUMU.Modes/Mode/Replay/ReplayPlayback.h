@@ -2,6 +2,7 @@
 #include "Mode/Replay/ReplayCheck.h"
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <variant>
 #include <vector>
 
@@ -42,10 +43,18 @@ struct ReplayScript
     // The offset the chart was compiled with: the record's (PlayResultSummary::globalOffset). The steps run at the times
     // it gave; the player's offsets of today line the music up instead (ReplayMusicLead).
     RhythmDuration recordedOffset{};
+    // Every sound the steps make, in time order (CollectCues), so each can be scheduled before its step runs. The names
+    // are the ones of the session the script plays on, which outlives them.
+    std::vector<AudioCueRequest> cues;
 };
 
 // The script of a replay that was played to its end: the run's result and the steps it gave.
 [[nodiscard]] ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<AttemptJudgedStep> steps);
+
+// The sounds `steps` make on `session`, a new one with the replay's keys, in the order of their times (each cue's
+// timelineTime: a held note's tick sounds at the tick, not at the clock step that judged it). A step that plays late
+// (see ReplayStep) makes none. The session runs every step once and then starts over.
+[[nodiscard]] std::vector<AudioCueRequest> CollectCues(PlaySession &session, std::span<const ReplayStep> steps);
 
 // Plays `replay` once from start to end on `session`, a new one of the same chart and options, and makes its script
 // when that gives exactly `recorded` (RunCheckedReplay). The session has ended with it: the script plays on another new

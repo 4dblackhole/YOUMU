@@ -437,6 +437,8 @@ namespace tests
                         script.start == expected.start && script.end == expected.end,
                     name + ": the script is the one the check would give.");
             Require(script.hp.PercentAt(script.end) == expected.hp.PercentAt(script.end), name + ": with the same HP.");
+            Require(!script.cues.empty() && std::ranges::is_sorted(script.cues, {}, &AudioCueRequest::timelineTime),
+                    name + ": its sounds are known beforehand.");
 
             auto &session = *launch->replay.session;
             Require(KeysOf(session.InputLayout()) == KeysOf(TaikoMode{}.InputLayout()),

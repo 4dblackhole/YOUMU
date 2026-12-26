@@ -14,7 +14,8 @@ using namespace PhantomCore;
 
 namespace
 {
-    // The sound moves in tenths of a video frame, so a frame starts on a block and an input is heard at most this late.
+    // The sound moves in tenths of a video frame, so a frame starts on a block and what follows the frames (the chart's
+    // filters and reverb) is at most this late. The hits are scheduled to the sample.
     constexpr std::uint32_t BlocksPerFrame = 10;
     constexpr std::uint32_t BlockLength = OffscreenReplay::SoundRate / ExportPlan::FramesPerSecond / BlocksPerFrame;
     static_assert(BlockLength * BlocksPerFrame * ExportPlan::FramesPerSecond == OffscreenReplay::SoundRate);

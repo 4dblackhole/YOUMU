@@ -41,6 +41,22 @@ std::optional<AudioEffectType> EffectTypeOf(const EffectCommandType command) noe
     return std::nullopt;
 }
 
+// The bus an automation value names; the hit sounds' for none.
+[[nodiscard]] std::string_view AutomationBus(const AutomationValue &value) noexcept
+{
+    return value.target.empty() ? std::string_view{"HitSound"} : std::string_view{value.target};
+}
+
+// The chart's volume of a bus among the values of one time: the last one named, as they are applied in order.
+[[nodiscard]] float VolumeAutomation(const std::span<const AutomationValue> values, const std::string_view busId)
+{
+    float volume = 1.0F;
+    for (const AutomationValue &value : values)
+        if (value.type == EffectCommandType::BusVolume && AutomationBus(value) == busId)
+            volume = static_cast<float>(std::max(value.value, 0.0));
+    return volume;
+}
+
 // The engine can fail without a message (a clip factory that gives nothing back); the caller still gets a reason.
 [[nodiscard]] std::string ReasonOr(std::string error, const std::string_view fallback)
 {
@@ -282,11 +298,6 @@ std::optional<ContinuingMusic> GameplayAudioRouter::ReleaseMusic(std::filesystem
     return released;
 }
 
-void GameplayAudioRouter::PlayNow(
-    const std::span<const AudioCueRequest> cues)
-{
-    Route(cues, nullptr);
-}
 AudioResourceState GameplayAudioRouter::PrepareMusicAt(RhythmTime position)
 {
     using Preparation = AudioResourceState;
@@ -451,104 +462,165 @@ float GameplayAudioRouter::BusGain(const std::string_view busId) const noexcept
 
 void GameplayAudioRouter::ApplyBusVolume(const std::string_view busId, AudioBus &bus)
 {
-    const auto applied = appliedValues_.find(std::pair{EffectCommandType::BusVolume, busId});
+    const auto applied = volumeOnVoices_ ? appliedValues_.end()
+                                         : appliedValues_.find(std::pair{EffectCommandType::BusVolume, busId});
     const double automation = applied == appliedValues_.end() ? 1.0 : std::max(applied->second, 0.0);
     if (auto failed = bus.SetVolume(static_cast<float>(automation) * BusGain(busId)))
         lastError_ = std::move(*failed);
 }
 
-void GameplayAudioRouter::Schedule(
-    const std::span<const AudioCueRequest> cues,
-    const RhythmTimer& timer)
-{
-    Route(cues, &timer);
-}
-
-void GameplayAudioRouter::Route(
-    const std::span<const AudioCueRequest> cues,
-    const RhythmTimer* const timer)
+void GameplayAudioRouter::PlayNow(const std::span<const AudioCueRequest> cues)
 {
     if (audioSystem_ == nullptr)
-    {
         return;
+    for (const AudioCueRequest& cue : cues)
+        PlayNow(cue);
+}
+
+void GameplayAudioRouter::Schedule(const std::span<const AudioCueRequest> cues, const RhythmTimer& timer,
+                                   const std::span<const AutomationValue> automation)
+{
+    if (audioSystem_ == nullptr)
+        return;
+    for (const AudioCueRequest& cue : cues)
+        Schedule(cue, timer, automation);
+}
+
+std::optional<GameplayAudioRouter::ResolvedCue> GameplayAudioRouter::Resolve(const AudioCueRequest& cue)
+{
+    ++counts_.requested;
+    const auto sound = clips_.find(cue.sound.View());
+    if (sound == clips_.end())
+    {
+        ++counts_.unregistered;
+        lastError_ = "No AudioClip is registered for SoundId: " + std::string(cue.sound.View());
+        return std::nullopt;
     }
+    AudioPlaybackSettings settings;
+    settings.volume = std::max(cue.volume, 0.0F);
+    const bool metronome = cue.sound.View().starts_with("Gameplay.Metronome.");
+    settings.pitch = std::max(cue.pitch * (metronome ? 1.0F : hitSoundPitch_), 0.01F);
+    const auto bus = buses_.find(cue.bus.View());
+    if (bus == buses_.end())
+        return ResolvedCue{sound->second, settings, nullptr, {}};
+    return ResolvedCue{sound->second, settings, bus->second, BusNameEntry(bus->first)};
+}
+
+std::optional<AudioPlaybackId> GameplayAudioRouter::StartVoice(const ResolvedCue& cue)
+{
+    auto started = playback_->Play(cue.sound.clip, cue.settings, cue.bus);
+    if (auto *const reason = std::get_if<std::string>(&started))
+    {
+        ++counts_.failed;
+        lastError_ = std::move(*reason);
+        return std::nullopt;
+    }
+    ++counts_.newVoices;
+    const AudioPlaybackId voice = std::get<AudioPlaybackId>(started);
+    voices_.push_back(voice);
+    return voice;
+}
+
+void GameplayAudioRouter::PlayNow(const AudioCueRequest& cue)
+{
+    const std::optional<ResolvedCue> resolved = Resolve(cue);
+    if (!resolved)
+        return;
+    const AudioClip* const clip = resolved->sound.clip.get();
+    const bool restarts = resolved->sound.restartWhilePlaying;
+    const auto active = restarts ? sampleVoices_.find(clip) : sampleVoices_.end();
+    if (active != sampleVoices_.end())
+    {
+        const AudioPlaybackId id = active->second;
+        const AudioVoice* const voice = playback_->FindVoice(id);
+        if (voice != nullptr && voice->IsPlaying())
+        {
+            RestartSample(id, *resolved);
+            return;
+        }
+        sampleVoices_.erase(active);
+        std::erase(voices_, id);
+        if (voice != nullptr)
+            static_cast<void>(playback_->Stop(id));
+    }
+    const std::optional<AudioPlaybackId> voice = StartVoice(*resolved);
+    if (!voice || !restarts)
+        return;
+    sampleVoices_.insert_or_assign(clip, *voice);
+    // A new voice plays from the start at the next mix, like a restart would.
+    restartGate_.Remember(RestartRequest(*voice, resolved->busName, resolved->settings));
+}
+
+void GameplayAudioRouter::Schedule(const AudioCueRequest& cue, const RhythmTimer& timer,
+                                   const std::span<const AutomationValue> automation)
+{
+    std::optional<ResolvedCue> resolved = Resolve(cue);
+    if (!resolved)
+        return;
     // Raw, not a clock snapshot: a cue the mixer has not reached keeps its
     // deadline, and the snapshot estimate can lead what was actually mixed.
-    const std::uint64_t currentDspClock =
-        timer != nullptr ? audioSystem_->DspClock() : 0;
-    for (const AudioCueRequest& cue : cues)
+    const std::uint64_t mixed = audioSystem_->DspClock();
+    const std::uint64_t requested = timer.ToDspClock(cue.timelineTime);
+    ScheduledStart start{{}, std::max(requested, mixed), cue.timelineTime, resolved->busName,
+                         resolved->settings.volume, resolved->settings.pitch};
+    ScheduledVoices& scheduled = scheduledVoices_[resolved->sound.clip.get()];
+    scheduled.restartWhilePlaying = resolved->sound.restartWhilePlaying;
+    if (scheduled.restartWhilePlaying && !scheduled.starts.empty())
     {
-        ++counts_.requested;
-        const auto sound = clips_.find(cue.sound.View());
-        if (sound == clips_.end())
+        const ScheduledStart& last = scheduled.starts.back();
+        const auto merge = static_cast<std::uint64_t>(audioSystem_->SampleRate() * ScheduledMergeSeconds);
+        const bool sameSound =
+            last.busName == start.busName && last.volume == start.volume && last.pitch == start.pitch;
+        if (sameSound && start.dspClock < last.dspClock + merge)
         {
-            ++counts_.unregistered;
-            lastError_ = "No AudioClip is registered for SoundId: " +
-                std::string(cue.sound.View());
-            continue;
+            ++counts_.sameMixSkips;
+            return;
         }
+    }
+    // A clock already mixed starts the sample at once.
+    if (requested > mixed)
+        resolved->settings.startDspClock = requested;
+    if (volumeOnVoices_)
+        resolved->settings.volume *= VolumeAutomation(automation, start.busName);
+    const std::optional<AudioPlaybackId> voice = StartVoice(*resolved);
+    if (!voice)
+        return;
+    start.voice = *voice;
+    scheduled.starts.push_back(start);
+}
 
-        AudioPlaybackSettings settings;
-        settings.volume = std::max(cue.volume, 0.0F);
-        settings.pitch = std::max(cue.pitch * (cue.sound.View().starts_with("Gameplay.Metronome.") ? 1.0F : hitSoundPitch_), 0.01F);
-        if (timer != nullptr)
+std::uint64_t GameplayAudioRouter::CancelPending()
+{
+    const std::uint64_t mixed = audioSystem_ != nullptr ? audioSystem_->DspClock() : 0;
+    for (auto& [clip, scheduled] : scheduledVoices_)
+        while (!scheduled.starts.empty() && scheduled.starts.back().dspClock > mixed)
         {
-            const std::uint64_t requestedClock =
-                timer->ToDspClock(cue.timelineTime);
-            // A clock already mixed starts the sample at once.
-            if (requestedClock > currentDspClock)
-                settings.startDspClock = requestedClock;
+            const AudioPlaybackId voice = scheduled.starts.back().voice;
+            static_cast<void>(playback_->Stop(voice));
+            std::erase(voices_, voice);
+            scheduled.starts.pop_back();
         }
-        const auto bus = buses_.find(cue.bus.View());
-        const std::shared_ptr<AudioBus> playbackBus =
-            bus == buses_.end() ? nullptr : bus->second;
-        const std::string_view busName =
-            playbackBus != nullptr ? BusNameEntry(bus->first) : std::string_view{};
+    return mixed;
+}
 
-        const AudioClip* const clipAddress =
-            sound->second.clip.get();
-        if (sound->second.restartWhilePlaying)
+void GameplayAudioRouter::UpdateScheduledVoices()
+{
+    if (scheduledVoices_.empty())
+        return;
+    const std::uint64_t mixed = audioSystem_ != nullptr ? audioSystem_->DspClock() : 0;
+    for (auto& [clip, scheduled] : scheduledVoices_)
+    {
+        std::deque<ScheduledStart>& starts = scheduled.starts;
+        // The start that takes the oldest one's channel has begun.
+        const auto replaced = [&]
         {
-            const auto active = sampleVoices_.find(clipAddress);
-            if (active != sampleVoices_.end())
-            {
-                AudioVoice* const voice =
-                    playback_->FindVoice(active->second);
-                if (voice != nullptr && voice->IsPlaying())
-                {
-                    RestartSample(active->second, settings, playbackBus, busName, timer == nullptr);
-                    continue;
-                }
-
-                const AudioPlaybackId finishedId =
-                    active->second;
-                sampleVoices_.erase(active);
-                std::erase(voices_, finishedId);
-                if (voice != nullptr)
-                {
-                    static_cast<void>(playback_->Stop(finishedId));
-                }
-            }
-        }
-
-        auto started = playback_->Play(sound->second.clip, settings, playbackBus);
-        if (auto *const reason = std::get_if<std::string>(&started))
+            return scheduled.restartWhilePlaying && starts.size() > SampleChannelRingSize &&
+                   starts[SampleChannelRingSize].dspClock <= mixed;
+        };
+        while (!starts.empty() && (replaced() || playback_->FindVoice(starts.front().voice) == nullptr))
         {
-            ++counts_.failed;
-            lastError_ = std::move(*reason);
-            continue;
-        }
-        ++counts_.newVoices;
-        const AudioPlaybackId voice = std::get<AudioPlaybackId>(started);
-        voices_.push_back(voice);
-        if (sound->second.restartWhilePlaying)
-        {
-            sampleVoices_.insert_or_assign(clipAddress, voice);
-            // A new voice plays from the start at the next mix, like a restart would.
-            if (timer == nullptr)
-                restartGate_.Remember(RestartRequest(voice, busName, settings));
-            else
-                restartGate_.Forget(voice);
+            static_cast<void>(playback_->Stop(starts.front().voice));
+            starts.pop_front();
         }
     }
 }
@@ -563,20 +635,15 @@ SampleRestartGate::Request GameplayAudioRouter::RestartRequest(const AudioPlayba
             dspClock != 0 ? std::optional{dspClock} : std::nullopt};
 }
 
-void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioPlaybackSettings &settings,
-                                        const std::shared_ptr<AudioBus> &bus, const std::string_view busName,
-                                        const bool immediate)
+void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const ResolvedCue &cue)
 {
-    // Immediate restarts the mixer has not read yet are dropped by the gate; a scheduled
-    // restart moves the voice to a later clock, so the gate forgets it.
-    if (!immediate)
-        restartGate_.Forget(id);
-    else if (!restartGate_.Admit(RestartRequest(id, busName, settings)))
+    // Restarts the mixer has not read yet are dropped by the gate.
+    if (!restartGate_.Admit(RestartRequest(id, cue.busName, cue.settings)))
     {
         ++counts_.sameMixSkips;
         return;
     }
-    auto failed = playback_->Restart(id, settings, bus);
+    auto failed = playback_->Restart(id, cue.settings, cue.bus);
     if (!failed)
     {
         ++counts_.restarts;
@@ -587,13 +654,10 @@ void GameplayAudioRouter::RestartSample(const AudioPlaybackId id, const AudioPla
     restartGate_.Forget(id);
 }
 
-void GameplayAudioRouter::ApplyAutomation(
-    const std::span<const AutomationValue> values)
+void GameplayAudioRouter::ApplyAutomation(const std::span<const AutomationValue> values, const RhythmTime time)
 {
     for (const AutomationValue& value : values)
-    {
-        ApplyAutomationValue(value);
-    }
+        ApplyAutomationValue(value, time);
 }
 
 void GameplayAudioRouter::PauseMusicAndStopSamples()
@@ -622,6 +686,7 @@ void GameplayAudioRouter::PauseMusicAndStopSamples()
     musicPositioned_ = false;
     sampleVoices_.clear();
     restartGate_.Clear();
+    scheduledVoices_.clear();
     appliedValues_.clear();
 }
 
@@ -639,11 +704,13 @@ void GameplayAudioRouter::StopAllVoices() noexcept
     musicPastEnd_ = false;
     sampleVoices_.clear();
     restartGate_.Clear();
+    scheduledVoices_.clear();
     appliedValues_.clear();
 }
 
 void GameplayAudioRouter::Update()
 {
+    UpdateScheduledVoices();
     std::erase_if(
         voices_,
         [this](const AudioPlaybackId id)
@@ -707,12 +774,33 @@ AudioEffect* GameplayAudioRouter::EnsureEffect(
     return result;
 }
 
-void GameplayAudioRouter::ApplyAutomationValue(
-    const AutomationValue& value)
+bool GameplayAudioRouter::ApplyVolumeAutomation(const std::string_view busId, const float volume, const RhythmTime time)
 {
-    const std::string_view target = value.target.empty()
-        ? std::string_view{"HitSound"}
-        : std::string_view{value.target};
+    if (!volumeOnVoices_)
+    {
+        AudioBus *const bus = FindBus(busId);
+        if (bus == nullptr)
+            return false;
+        auto failed = bus->SetVolume(volume * BusGain(busId));
+        if (failed)
+            lastError_ = std::move(*failed);
+        return !failed;
+    }
+    // A voice that has ended takes no volume, and one that starts later has its own.
+    for (auto &[clip, scheduled] : scheduledVoices_)
+        for (const ScheduledStart &start : scheduled.starts)
+        {
+            AudioVoice *const voice =
+                start.busName == busId && start.time <= time ? playback_->FindVoice(start.voice) : nullptr;
+            if (voice != nullptr)
+                static_cast<void>(voice->SetVolume(start.volume * volume));
+        }
+    return true;
+}
+
+void GameplayAudioRouter::ApplyAutomationValue(const AutomationValue& value, const RhythmTime time)
+{
+    const std::string_view target = AutomationBus(value);
     // Nothing below erases from appliedValues_, so `applied` stays valid until rememberApplied.
     const auto applied = appliedValues_.find(std::pair{value.type, target});
     if (applied != appliedValues_.end() && applied->second == value.value)
@@ -727,14 +815,8 @@ void GameplayAudioRouter::ApplyAutomationValue(
     };
     if (value.type == EffectCommandType::BusVolume)
     {
-        if (AudioBus *const bus = FindBus(target); bus != nullptr)
-        {
-            const float automation = static_cast<float>(std::max(value.value, 0.0));
-            if (auto failed = bus->SetVolume(automation * BusGain(target)))
-                lastError_ = std::move(*failed);
-            else
-                rememberApplied();
-        }
+        if (ApplyVolumeAutomation(target, static_cast<float>(std::max(value.value, 0.0)), time))
+            rememberApplied();
         return;
     }
 

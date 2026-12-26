@@ -142,7 +142,9 @@ void GameplaySessionController::ToggleDebugTimeline(const UpdateContext &context
         {
             timer_.Resume(ticks);
             const auto clock = context.audio.CaptureClockSnapshot();
-            timer_.AnchorDspClock(timer_.Now(clock.performanceCounterTicks), clock.dspClock, clock.sampleRate);
+            time_ = timer_.Now(clock.performanceCounterTicks);
+            timer_.AnchorDspClock(time_, clock.dspClock, clock.sampleRate);
+            SeekScheduledSounds(); // The freeze stopped what was waiting.
             return;
         }
         // Keep accepting note input while frozen, but wait for music seek and
@@ -199,6 +201,7 @@ void GameplaySessionController::ProcessDebugTimeline(const InputState &input,
     timer_.Seek(after, clock.performanceCounterTicks);
     timer_.AnchorDspClock(after, clock.dspClock, clock.sampleRate);
     audio_.SeekMetronome(session_->metronomeBeats, after);
+    audio_.SeekKnownCues(after);
 }
 
 bool GameplaySessionController::IsEscapePress(const InputEvent &event) noexcept

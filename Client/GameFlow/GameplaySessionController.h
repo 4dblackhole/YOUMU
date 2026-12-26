@@ -268,6 +268,10 @@ class GameplaySessionController final : private IPlayStepReceiver
     // Takes SKIP and the Debug freeze among the first `end` events, each after judging what came before it. Returns
     // the index of the first event not judged yet.
     std::size_t ProcessTransportKeys(const PhantomCore::UpdateContext &context, std::size_t end);
+    // The sounds known beforehand (the metronome's beats, a recorded play's hit sounds): from time_ on again, and the
+    // next of them on the mixer's clock.
+    void SeekScheduledSounds();
+    void ScheduleSounds();
     // Has the input source judge the events [first, end) and the clock up to `until`.
     void JudgeInput(const PhantomCore::InputState &input, std::size_t first, std::size_t end, RhythmTime until);
     bool IsPatternComplete() const noexcept;
@@ -277,6 +281,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     std::unique_ptr<PlaySession> session_;
     // Borrows session_: made with it, and declared after it so it goes first.
     std::optional<AutomationPlayback> automation_;
+    // The effects at the times of the known cues, ahead of the clock; borrows session_ like automation_.
+    std::optional<AutomationPlayback> cueAutomation_;
     std::unique_ptr<IPlayInputSource> inputSource_;
     GameplaySessionFactory sessionFactory_;
     // Takes the opened chart for this attempt, or remembers why it cannot be played.
