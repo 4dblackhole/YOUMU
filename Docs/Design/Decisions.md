@@ -666,9 +666,12 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 - **AUDIO-02.8** 버퍼 길이는 라이브러리마다 따로 저장한다. FMOD는 256 샘플, PhantomAudio는 장치의 기본 버퍼(`Default`)에서 시작한다.
   PhantomAudio는 장치가 받는 길이만 목록에 보이고 고르면 바로 쓴다. FMOD는 여섯 길이를 모두 보이고 다음 시작부터 쓴다.
 - **AUDIO-02.9** 장치 목록은 `Default`로 시작하고 이름만 보인다(번호는 실행마다 바뀐다). `Default`는 고른 장치를 놓고 기본 장치로 간다.
+- **AUDIO-02.10** `Strict clock sync`는 장치의 시계가 소리를 제자리에서 밀어냈을 때 다시 제자리로 옮기는 스위치다
+  (엔진 `AudioSystem::SetClockCorrection`). 기본은 꺼짐이고, 고르면 바로 적용하고 저장하며 시작할 때도 적용한다.
+  그것을 하지 못하는 라이브러리(FMOD)에서는 흐리게 보이고 눌리지 않는다. 화면에 설명 문구는 두지 않는다.
 
 상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries, TestDeviceBufferEntries,
-TestDeviceBufferOptions), GameplayPauseTests(TestAudioDriftLog), `Test.ps1 -AudioMiddleware PhantomAudio`.
+TestDeviceBufferOptions, TestClockSyncEntries), GameplayPauseTests(TestAudioDriftLog), `Test.ps1 -AudioMiddleware PhantomAudio`.
 
 ## 5. 결과·기록
 

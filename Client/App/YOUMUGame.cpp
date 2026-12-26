@@ -73,9 +73,10 @@ namespace
     {
         const OptionValues &values = options.Values();
         game_log::Write(
-            std::format("options: audio {} {} buffer {}, language {}, skin {}, songs {}, device removed data {}",
+            std::format("options: audio {} {} buffer {}, strict clock sync {}, language {}, skin {}, songs {}, device removed data {}",
                         ChoiceOf(values.audioMiddleware).name, Name(values.audioOutput),
                         BufferLengthName(values.BufferLengthOf(values.audioMiddleware)),
+                        values.strictClockSync ? "on" : "off",
                         Name(values.language),
                         utf8::ToUtf8Lossy(values.skinSet), utf8::PathToUtf8Lossy(options.SongsRoot()),
                         deviceRemovedData ? "on" : "off"));
@@ -324,6 +325,7 @@ void YOUMUGame::OnClientInitialized(const EngineServices &services)
 {
     // This hook runs before the first update/render; output switching retains clips.
     RestoreSavedAudioDriver(services.audio);
+    ApplySavedClockCorrection(services.audio);
     renderRateControl_ = PhantomCore::Borrowed<PhantomCore::IRenderRateControl>(services.renderRateControl);
     windowControl_ = PhantomCore::Borrowed<PhantomCore::IWindowControl>(services.windowControl);
     // The performance band is Client presentation, so the game owns it and
@@ -512,6 +514,15 @@ void YOUMUGame::OnSessionEnding() noexcept
     for (const std::string &problem : SaveAtSessionEnd(optionSettings_, windowControl_.Get(), records_))
         game_log::WriteNow(problem);
     game_log::WriteNow("the save for the session end is over");
+}
+
+void YOUMUGame::ApplySavedClockCorrection(AudioSystem &audio) const
+{
+    // Off is how the audio system starts, and one that cannot correct stays there.
+    if (!optionSettings_.Values().strictClockSync || !audio.SupportsClockCorrection())
+        return;
+    if (const auto failed = audio.SetClockCorrection(true))
+        game_log::Write("Strict clock sync was not turned on: " + *failed);
 }
 
 void YOUMUGame::RestoreSavedAudioDriver(AudioSystem &audio) const

@@ -740,6 +740,7 @@ namespace
                 return BufferLengthRefusal(*buffer);
             values.SetBufferLengthOf(buffer->value, length);
         }
+        else if (key == "StrictClockSync") return ReadFlag(values.strictClockSync, value, "StrictClockSync");
         else if (key == "MusicLoading")
         {
             const auto choice = std::ranges::find(MusicLoadingChoices, value, &MusicLoadingChoice::name);
@@ -972,7 +973,8 @@ namespace
              << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
              << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master
              << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
-             << AudioBufferLines(values) << "\r\nMusicLoading="
+             << AudioBufferLines(values) << "\r\nStrictClockSync=" << (values.strictClockSync ? "1" : "0")
+             << "\r\nMusicLoading="
              << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
              << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
              << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs
