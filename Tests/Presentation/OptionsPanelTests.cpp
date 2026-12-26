@@ -1116,6 +1116,19 @@ namespace
               "Default opens the device's own buffer again.");
         Check(textOf("Options.Latency.Value") == L"30", "The latency follows the device's own buffer.");
 
+        // The output tells another latency by itself, a moment after a change: the number follows at the next frame,
+        // with no action and no refresh of the drawer.
+        backend->latencyFrames = 1056;
+        Check(textOf("Options.Latency.Value") == L"30", "The number stays until the drawer's next frame.");
+        panel.Update(0);
+        Check(textOf("Options.Latency.Value") == L"22" && textOf("Options.Latency.Unit") == L"ms",
+              "The latency the output tells by itself is shown at the next frame.");
+        backend->latencyFrames = 1056 + 20;
+        panel.Update(0);
+        Check(textOf("Options.Latency.Value") == L"22", "Frames that round to the same millisecond show the same number.");
+        backend->latencyFrames = 1440;
+        panel.Update(0);
+
         // A buffer the output refuses: the reason shows, and neither the saved value nor the list moves.
         backend->bufferRefusal = "The device is busy.";
         Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 1)) && backend->buffer == 480 &&
