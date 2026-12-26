@@ -193,26 +193,40 @@ void OptionsAudio::RefreshOffsetControls()
 {
     SetCaption(context_.Fonts(), *offsetLabel_, std::wstring(Options(context_.Texts()).globalOffset));
     offset_.Refresh(SavedOffset());
-    RefreshLatency();
+    SetCaption(context_.Fonts(), *latencyLabel_, std::wstring(Options(context_.Texts()).latency));
+    ShowLatency();
 }
 
-// From a block being mixed to its being heard, as the output said last, in whole milliseconds. It is shown and used
-// for nothing. An output that does not tell it (FMOD) shows the text table's dash without a unit.
-void OptionsAudio::RefreshLatency()
+// From a block being mixed to its being heard, as the output said last. It is shown and used for nothing.
+std::optional<std::int64_t> OptionsAudio::Latency() const noexcept
 {
-    const auto &text = Options(context_.Texts());
-    SetCaption(context_.Fonts(), *latencyLabel_, std::wstring(text.latency));
     const AudioClockSnapshot clock = context_.Audio().CaptureClockSnapshot();
-    const bool told = clock.outputLatencyFrames > 0 && clock.sampleRate > 0;
-    std::wstring number(text.latencyNone);
-    if (told)
-        number = std::to_wstring(std::llround(clock.outputLatencyFrames * MillisecondsPerSecond / clock.sampleRate));
+    if (clock.outputLatencyFrames == 0 || clock.sampleRate <= 0)
+        return std::nullopt;
+    return std::llround(clock.outputLatencyFrames * MillisecondsPerSecond / clock.sampleRate);
+}
+
+// An output that tells no latency (FMOD) shows the text table's dash without a unit.
+void OptionsAudio::ShowLatency()
+{
+    shownLatency_ = Latency();
+    std::wstring number = shownLatency_ ? std::to_wstring(*shownLatency_)
+                                        : std::wstring(Options(context_.Texts()).latencyNone);
     const float unitLeft = static_cast<float>(number.size()) * LatencyDigitAdvance + LatencyUnitGap;
     ui_node::Require<TextVisualComponent>(*latencyValue_).SetText(std::move(number));
     auto &unit = ui_node::Require<TextVisualComponent>(*latencyUnit_);
-    unit.SetText(told ? display_text::UnitOf(context_.Texts().Get(display_text::MillisecondsSuffixKey)) : std::wstring{});
+    unit.SetText(shownLatency_ ? display_text::UnitOf(context_.Texts().Get(display_text::MillisecondsSuffixKey))
+                               : std::wstring{});
     const Size size = latencyUnit_->NodeSize();
     unit.SetContentBounds({unitLeft, 0, size.width - unitLeft, size.height});
+}
+
+// The output tells its latency by itself: right after another buffer or device it still tells the old one, and it
+// settles a moment later. Only a number that differs from the one shown is drawn again.
+void OptionsAudio::Update()
+{
+    if (Latency() != shownLatency_)
+        ShowLatency();
 }
 
 const AudioMiddlewareChoice &OptionsAudio::Running() const noexcept

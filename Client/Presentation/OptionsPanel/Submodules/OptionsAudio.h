@@ -20,6 +20,7 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
     void Refresh() override;
+    void Update() override;
     void OnVolumesChanged() override;
     void Shutdown() noexcept override;
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action) override;
@@ -57,7 +58,10 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] bool BufferAppliesNow() const noexcept;
     // Saves the mixer buffer length of the running middleware, after applying it where it plays at once.
     void SelectBuffer(std::uint32_t length);
-    void RefreshLatency();
+    // The latency the output tells now, in whole milliseconds; empty where it tells none.
+    [[nodiscard]] std::optional<std::int64_t> Latency() const noexcept;
+    // Shows it and remembers what is shown: Update draws it again only when it differs.
+    void ShowLatency();
     // Saves how music is loaded; the next music loaded uses it.
     void SelectMusicLoading(std::size_t index);
     // What was saved since the start and is read only at the next one: another middleware, or another buffer on a
@@ -82,6 +86,7 @@ class OptionsAudio final : public OptionsCategory
     // What the rows of the driver list (after its Default row) and of the buffer list stand for.
     std::vector<int> driverIndices_;
     std::vector<std::uint32_t> bufferChoices_;
+    std::optional<std::int64_t> shownLatency_;
     // The offset box (typing, a drag of 1 ms per Canvas unit, the wheel and Up/Down while it has the keyboard), with
     // its "ms" unit. It saves what it applies and shows the footer's result; a step waiting as the screen goes is
     // saved (OptionsNumberBox).
