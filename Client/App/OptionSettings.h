@@ -75,6 +75,10 @@ struct OptionValues
     {
         bufferLengths[static_cast<std::size_t>(middleware)] = length;
     }
+    // [Audio] StrictClockSync. The audio system moves the sound back to its time whenever a device's clock carried
+    // it half a millisecond away (AudioSystem::SetClockCorrection); the game sets it at start and when it is chosen.
+    // A middleware that cannot do it leaves it as it is saved.
+    bool strictClockSync{};
     // [Audio] MusicLoading. A play, a preview or an editor reads it when it loads its music.
     MusicLoading musicLoading{MusicLoading::WholeFile};
     std::uint32_t windowWidth{1280}, windowHeight{720};

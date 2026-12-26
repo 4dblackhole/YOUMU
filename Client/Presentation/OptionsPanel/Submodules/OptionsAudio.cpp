@@ -19,13 +19,16 @@ namespace
     // between the number and its unit.
     constexpr float LatencyLeft = 188, LatencyWidth = 120, LatencyDigitAdvance = 8, LatencyUnitGap = 11;
     constexpr double MillisecondsPerSecond = 1000.0;
+    // The Strict clock sync row: its switch with ON or OFF after the track, at the field's right end, and how much
+    // of its label's colour stays while the audio system cannot do it (the switch's own share while disabled).
+    constexpr float ClockSyncSwitchWidth = 84, ClockSyncDisabledAlpha = .4F;
 } // namespace
 
 std::vector<float> OptionsAudio::FieldHeights() const
 {
     constexpr float control = FieldHeight(ControlHeight);
-    // Volumes, then middleware, output, driver, buffer, music loading and offset.
-    return {InlineRowsHeight(VolumeSliderCount), control, control, control, control, control, control};
+    // Volumes, then middleware, output, driver, buffer, the Strict clock sync row, music loading and offset.
+    return {InlineRowsHeight(VolumeSliderCount), control, control, control, control, InlineRowsHeight(1), control, control};
 }
 
 void OptionsAudio::Create()
@@ -62,7 +65,22 @@ void OptionsAudio::CreateDeviceControls()
     outputCombo_ = CreateComboField("Output", outputLabel_);
     driverCombo_ = CreateComboField("Driver", driverLabel_);
     bufferCombo_ = CreateComboField("Buffer", bufferLabel_);
+    CreateClockSyncControls();
     musicCombo_ = CreateComboField("MusicLoading", musicLabel_);
+}
+
+void OptionsAudio::CreateClockSyncControls()
+{
+    auto &content = context_.Content();
+    const float contentHeight = context_.ContentHeight();
+    const float top = context_.NextInlineRows(1);
+    clockSyncLabel_ = CreateCaption(context_.Fonts(), content, {ContentLeft, top, FieldWidth - ClockSyncSwitchWidth, InlineRowHeight},
+                                    13, 600, LabelColor, "Options.ClockSync.Label");
+    // The row's switch look, with its caption dimmed like the track while it is disabled.
+    SwitchStyle look = context_.Theme().RowSwitch();
+    look.disabledCaption.reset();
+    const Rect bounds{ContentLeft + FieldWidth - ClockSyncSwitchWidth, top, ClockSyncSwitchWidth, InlineRowHeight};
+    clockSyncSwitch_ = ui_kit::Switch(look, content, TopLeft(bounds, contentHeight), "Options.ClockSync.Switch");
 }
 
 void OptionsAudio::CreateOffsetControls()
@@ -100,6 +118,7 @@ void OptionsAudio::CreateOffsetControls()
 void OptionsAudio::Refresh()
 {
     RefreshDeviceControls();
+    RefreshClockSync();
     OnVolumesChanged();
     RefreshOffsetControls();
 }
@@ -187,6 +206,38 @@ void OptionsAudio::RefreshDeviceControls()
     const auto savedMusic = std::ranges::find(MusicLoadingChoices, context_.Settings().Values().musicLoading,
                                               &MusicLoadingChoice::value);
     music.SetSelectedIndex(static_cast<std::size_t>(savedMusic - MusicLoadingChoices.begin()));
+}
+
+// The saved choice; on an audio system that cannot correct its clock the row is dimmed and takes no click.
+void OptionsAudio::RefreshClockSync()
+{
+    const auto &text = Options(context_.Texts());
+    const bool on = context_.Settings().Values().strictClockSync;
+    const bool supported = context_.Audio().SupportsClockCorrection();
+    SetCaption(context_.Fonts(), *clockSyncLabel_, std::wstring(text.strictClockSync));
+    Color label = LabelColor;
+    if (!supported)
+        label.alpha *= ClockSyncDisabledAlpha;
+    ui_node::Require<TextVisualComponent>(*clockSyncLabel_).SetTextColor(label);
+    ui_kit::SwitchOf(*clockSyncSwitch_).SetCaption(std::wstring(on ? text.switchOn : text.switchOff));
+    ui_kit::ShowSwitch(*clockSyncSwitch_, on, supported);
+}
+
+void OptionsAudio::SelectClockSync(const bool on)
+{
+    const auto failed = context_.Audio().SetClockCorrection(on);
+    context_.StatusDetail() = failed.value_or(std::string{});
+    if (failed)
+    {
+        context_.SetStatus(OptionsStatus::AudioFailed);
+        return;
+    }
+    auto candidate = context_.Settings().Values();
+    candidate.strictClockSync = on;
+    if (context_.Save(candidate))
+        return;
+    if (const auto unrestored = context_.Audio().SetClockCorrection(!on))
+        context_.StatusDetail() += " | Could not restore the previous clock sync: " + *unrestored;
 }
 
 void OptionsAudio::RefreshOffsetControls()
@@ -285,6 +336,14 @@ bool OptionsAudio::ProcessAction(const Action &action)
     {
         if (handled->apply)
             ApplyOffset(*handled->apply);
+        return true;
+    }
+    // The switch turned itself over and reports what it shows now; a refused change is shown back by the refresh.
+    const bool clockSync = action.Type() == ActionType::ValueCommitted && action.source == clockSyncSwitch_->Id();
+    if (clockSync)
+    {
+        SelectClockSync(action.Value().value_or(0.0) != 0.0);
+        context_.RefreshTexts();
         return true;
     }
     if (action.Type() != ActionType::SelectionChanged)

@@ -186,6 +186,7 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 | `Audio buffer`의 목록 | 32·64·128·256·512·1024 샘플 | `Default`(장치의 기본 버퍼)와, 여섯 길이 가운데 장치가 그대로 여는 것. 긴 것부터 |
 | 버퍼를 고르면 | 저장하고 다음 시작부터 쓴다. 그때까지 안내 칸에 다시 시작 안내 | 바로 그 버퍼로 다시 열고 저장한다. 열지 못하면 이유를 보이고 저장하지 않는다 |
 | 버퍼의 저장 | `DspBufferLength`, 첫 값 256 | `PhantomAudioBufferLength`, 첫 값 `Default` |
+| `Strict clock sync` | 흐리게 보이고 눌리지 않는다 | ON/OFF 스위치. 고르면 바로 적용하고 저장한다(`StrictClockSync`, 첫 값 꺼짐). 시작할 때도 적용한다 |
 | `Latency` | `—` | 출력이 알려 준 지연(섞인 때부터 들릴 때까지), ms 정수 |
 
 - `Latency`는 보이기만 한다. 게임의 어떤 시각·오프셋 계산도 이것과 버퍼 길이를 읽지 않는다.
