@@ -224,9 +224,10 @@ bool OptionsAudio::SelectDevice(const Action &action)
 
 bool OptionsAudio::BufferAwaitsRestart() const noexcept
 {
-    // A backend that reports no buffer (none, or a test double) cannot be compared.
-    const auto running = context_.Audio().DspBufferLength();
-    return running != 0 && running != context_.Settings().Values().dspBufferLength;
+    // The engine took the buffer the game started with. The length the output opened is not compared: an output
+    // without the asked length opens the nearest it has, and that is no change waiting for a restart.
+    const OptionSettings &settings = context_.Settings();
+    return settings.Values().dspBufferLength != settings.LoadedDspBufferLength();
 }
 
 void OptionsAudio::SelectBuffer(const std::size_t index)

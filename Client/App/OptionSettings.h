@@ -29,8 +29,9 @@ inline constexpr int MaxScreenPercent = 100;
     return percent >= 0 && percent <= MaxScreenPercent;
 }
 
-// FMOD mixer buffer lengths offered in the options, in samples (four buffers each).
-inline constexpr std::array<std::uint32_t, 4> DspBufferLengths{128, 256, 512, 1024};
+// Mixer buffer lengths offered in the options, in samples (four buffers each). They are what the game asks for: an
+// output that has no such length opens the nearest it has and the engine's record tells which.
+inline constexpr std::array<std::uint32_t, 6> DspBufferLengths{32, 64, 128, 256, 512, 1024};
 
 // The pause menu starts from these until it saves a choice; GameplayPauseChoice uses the same defaults.
 inline constexpr int DefaultPauseResumeLeadInMs = 500;
@@ -131,6 +132,9 @@ class OptionSettings final
     [[nodiscard]] static std::filesystem::path NextToExecutable(const BuiltInAssets &assets);
     [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
     [[nodiscard]] const OptionValues &Values() const noexcept { return values_; }
+    // The mixer buffer the last Load took: the one the game started with. The engine reads it only at start, so
+    // this is the one in use, whatever was saved since.
+    [[nodiscard]] std::uint32_t LoadedDspBufferLength() const noexcept { return loadedDspBufferLength_; }
     [[nodiscard]] std::filesystem::path SongsRoot() const;
     // Counts up when something but the volumes changes (Load, and every Save that is not of the volumes alone).
     // VolumeRevision counts up when the volumes change: Alt+wheel and the volume sliders, so the options drawer
@@ -154,11 +158,13 @@ class OptionSettings final
     [[nodiscard]] std::uint64_t FileWrites() const noexcept { return fileWrites_; }
 
   private:
+    [[nodiscard]] std::optional<std::string> ReadFile();
     void KeepUnreadFile() const noexcept;
 
     const BuiltInAssets &assets_;
     std::filesystem::path path_;
     OptionValues values_;
+    std::uint32_t loadedDspBufferLength_;
     std::optional<std::string> loadWarning_;
     std::uint64_t revision_{}, volumeRevision_{};
     bool unwritten_{};
