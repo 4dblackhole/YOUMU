@@ -6,7 +6,7 @@
 //   GameplayTimingProbe.exe --pattern <path substring> [--songs-root <Songs>] [--label <name>]
 //       [--accelerate <0.5..2>] [--keep-pitch 0|1] [--replay] [--pause-every <s> --pause-count <n>]
 //       [--minimize-at <s> --minimize-for <s>] [--max-seconds <s>] [--out <folder>]
-//       [--stall-every <s> --stall-ms <ms> --stall-count <n>]
+//       [--stall-every <s> --stall-ms <ms> --stall-count <n>] [--dsp-buffer <samples>]
 //       [--width <px> --height <px>]
 //
 // d (clock offset) = chart time from QPC - chart time of the raw mixer DSP clock read with it, in
@@ -18,6 +18,9 @@
 // --stall-*: every <s> seconds after the latest anchor the whole process stands still for <ms> milliseconds, <n>
 // times (every other thread is suspended while the main thread sleeps), as when Windows gives the process no time.
 // The device goes on playing what it has, then silence; d afterwards shows whether the sound came back in time.
+//
+// --dsp-buffer: the mixer buffer length the engine is asked for (Option.ini's DspBufferLength); the engine's own
+// default without it. The summary's mixer line tells the length that runs.
 #include <Windows.h>
 #include <TlHelp32.h>
 #include "YOUMUAssets.h"
@@ -84,6 +87,7 @@ namespace
         MusicLoading musicLoading{MusicLoading::WholeFile};
         // Seconds of one block of music loaded with --music double; short ones change places often.
         double blockSeconds{PcmBlockStream::BlockSeconds};
+        std::optional<std::uint32_t> dspBuffer;
         bool keepPitch{true};
         bool replay{};
         double pauseEvery{};
@@ -350,6 +354,8 @@ namespace
             config.backgroundRenderRateHz = std::nullopt;
             config.audio.allowNoSoundFallback = false;
             config.audio.streamBlockSeconds = options_.blockSeconds;
+            if (options_.dspBuffer)
+                config.audio.dspBufferLength = *options_.dspBuffer;
             config.diagnostics.sink = &engineRecords_;
             UseTestAudioMiddleware(config);
             return config;
@@ -1047,6 +1053,8 @@ namespace
                 options.stallMilliseconds = std::stoi(value());
             else if (name == "--stall-count")
                 options.stallCount = std::stoi(value());
+            else if (name == "--dsp-buffer")
+                options.dspBuffer = static_cast<std::uint32_t>(std::stoul(value()));
             else if (name == "--max-seconds")
                 options.maxSeconds = std::stod(value());
             else if (name == "--width")

@@ -395,7 +395,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `DriverIndex` | `-1` | -1 이상 | 엔진이 보고한 장치 번호(0부터). `-1`은 기본 장치 |
 | | `DriverName` | 빈 값 | 한 줄 | |
 | | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~200 %(예전 최대 300 % 때 저장한 201~300은 경고 없이 200으로 읽음) | [음량](#음량) |
-| | `DspBufferLength` | `256` | `128`, `256`, `512`, `1024` 샘플 | 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
+| | `DspBufferLength` | `256` | `32`, `64`, `128`, `256`, `512`, `1024` 샘플 | 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
 | `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7, 플레이 화면 키(로컬 오프셋 −/+, Debug 정지 F9) 불가 |
 | | `SkipKey` | `32`(Space) | 십진 Virtual-Key | [SKIP](Gameplay/Presentation.md#skip). Space, 또는 `RestartKey`와 같은 조건이고 재시작 키가 아닌 키. 옵션 창에 칸 없음 |
@@ -432,8 +432,9 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 - `DriverIndex`, `DriverName`: 드라이버를 고르면 둘 다 저장한다. 다음 실행에 번호가 바뀌었으면 이름으로 찾아 복원하고, 장치가
   사라졌으면 기본 장치를 쓴다. 다른 출력 방식으로 fallback한 경우 이전 방식의 번호·이름을 적용하지 않는다.
   번호만 지정하려면 `DriverName`을 비운다. 패널의 행 번호와 드라이버 번호가 같다고 가정하지 않는다.
-- `DspBufferLength`: 고르면 바로 저장하지만 엔진은 시작할 때만 읽는다. 저장한 값과 실행 중인 값이 다르면 안내 칸에
-  다시 시작 안내를 둔다.
+- `DspBufferLength`: 고르면 바로 저장하지만 엔진은 시작할 때만 읽는다. 저장한 값이 이번 시작 때 읽은 값과 다르면 안내 칸에
+  다시 시작 안내를 둔다. 요청하는 값이다: 출력이 그 길이를 열지 못하면 가까운 길이로 열고, 열린 길이는 안내와 비교하지 않는다
+  ([PhantomAudio에서 다른 것](Gameplay/Audio.md#phantomaudio에서-다른-것)).
 - `MusicLoading`: 고른 뒤에 불러오는 음악부터 플레이·미리듣기·에디터가 따른다.
 - `Pause`: 일시정지 메뉴에서 마지막으로 고른 값. 플레이 화면을 나갈 때 저장한다.
 - `Editor`: 채보가 아니라 사람의 배치라서 모든 채보에서 같다. 잘못된 값도 경고 없이 쓸 수 있는 값으로 읽는다.
