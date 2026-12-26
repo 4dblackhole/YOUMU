@@ -5,6 +5,8 @@ param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [
 # -Smoke는 로직 테스트 없이 smoke 4종만 돌립니다(QA: 도메인 라이브러리는 Release 빌드를 쓰므로 로직 테스트는 Release가 봅니다).
 # smoke는 Client 프로젝트가 만든 게임 exe(msbuild의 TargetPath)만 실행하고, 실행한 경로를 출력합니다. 없으면 실패합니다.
 # 실행하는 동안 Engine 잠금을 쥐므로 다른 세션의 빌드·엔진 검사와 겹치지 않습니다. 로그: build/verify/
+# 데모(바탕화면 youmu-demo)나 EternalReturn이 떠 있으면 잠금을 잡기 전, smoke마다, 러너마다 끝날 때까지 기다립니다
+# (Common.ps1의 Wait-UserApps). 실행 중에 기다릴 때는 엔진 검증처럼 잠금을 쥔 채로 기다립니다.
 # -AllRunners는 Tests/Presentation/Run*.ps1 전부입니다(측정 하네스 RunGameplayTimingProbe 제외).
 # 러너의 테스트 exe는 입력이 지난번과 같으면 다시 컴파일하지 않고 지난번 것을 실행합니다(TestBuildCache.ps1).
 # 테스트는 언제나 실행합니다. -NoBuildCache는 테스트 exe도 언제나 다시 빌드합니다.
@@ -74,6 +76,7 @@ try {
     $middlewareSuffix = if ($AudioMiddleware -eq 'FMOD') { '' } else { "-$AudioMiddleware" }
     # try 블록은 새 범위를 만들지 않으므로 cl 래퍼는 스크립트 범위에 정의됩니다.
     . (Join-Path $PSScriptRoot 'TestBuildCache.ps1')
+    Wait-UserApps
     $lock = Enter-VerifyLock -Kind Engine
     & (Join-Path $PSScriptRoot 'EnsureTestSong.ps1')
     $audioWatch = Start-TestAudioVolume
@@ -98,6 +101,7 @@ try {
             New-Item -ItemType Directory -Force -Path $smokeLogs | Out-Null
             # stderr: the C runtime's abort and assertion text and, in Debug, a broken borrow's report (object, file:line).
             $stderr = Join-Path $smokeLogs 'stderr.txt'
+            Wait-UserApps
             $process = Start-Process -FilePath $exe -ArgumentList @($route, "--log-dir=`"$smokeLogs`"") -WorkingDirectory (Split-Path $exe) -WindowStyle Hidden -Wait -PassThru -RedirectStandardError $stderr
             # A screen's image that is still leased when the game ends belongs to an owner that outlived it (YOUMUGame).
             $leftLeases = Get-ChildItem -LiteralPath $smokeLogs -Filter *.log -ErrorAction SilentlyContinue |
@@ -115,6 +119,7 @@ try {
         if ($before -and $before -ne $after) { $failed += 'Option.ini changed' }
     }
     foreach ($runner in $Runners) {
+        Wait-UserApps
         $log = Join-Path $script:VerifyLogDir "$runner-$Configuration$middlewareSuffix.log"
         $watch = [Diagnostics.Stopwatch]::StartNew()
         $ok = $true
