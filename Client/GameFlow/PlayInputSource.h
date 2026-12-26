@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 
 class PlaySession;
 class RhythmTimer;
@@ -32,7 +33,8 @@ struct PlayStretch
     RhythmTime until{};
 };
 
-// Takes the result of each step in the order the session ran them, so its sounds start before the next step.
+// Takes the result of each step in the order the session ran them, so its sounds start before the next step. Sounds
+// known beforehand (IPlayInputSource::KnownCues) are not among them.
 class IPlayStepReceiver
 {
   public:
@@ -62,6 +64,9 @@ class IPlayInputSource
     [[nodiscard]] virtual const PlayKeyState &Keys() const noexcept = 0;
     // The end of a recorded play. Nothing for a player's, which ends some time after its last note.
     [[nodiscard]] virtual std::optional<PlayEnd> End() const noexcept = 0;
+    // The sounds of a recorded play, in time order: they are scheduled on the mixer's clock at their own times, like the
+    // music. Empty for a player's, whose sounds start once they are judged. Lent for the source's life.
+    [[nodiscard]] virtual std::span<const AudioCueRequest> KnownCues() const noexcept = 0;
     // Puts the session where this input leaves it at `time`, earlier or later, without sounds or effects. False, with
     // nothing changed, when the input is not known beforehand (a player's).
     virtual bool MoveTo(PlaySession &session, RhythmTime time) = 0;

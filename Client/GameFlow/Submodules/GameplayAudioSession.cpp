@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <exception>
 #include <format>
+#include <functional>
 #include <map>
 #include <vector>
 
@@ -15,9 +16,6 @@ using namespace PhantomCore;
 
 namespace
 {
-    // The metronome schedules its clicks this far ahead (at normal speed).
-    constexpr double MetronomeHorizonMicroseconds = 100'000;
-
     // Each skin file is decoded once and shared by its sound ids. A missing file
     // does not stop the others; the first failure is returned for the Scene.
     std::optional<std::string> RegisterModeHitSounds(GameplayAudioRouter &router, const SkinSetSelection &skin,
@@ -48,6 +46,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         error_ = std::move(*failed);
         return;
     }
+    router_.SetVolumeOnVoices(!knownCues_.empty());
     router_.SetVolumes(request.volumes.Music(), request.volumes.Effects());
 
     std::optional<std::string> hitSoundError;
@@ -180,23 +179,49 @@ bool GameplayAudioSession::StartPreparedMusic(const RhythmTime time, const Rhyth
 
 void GameplayAudioSession::SeekMetronome(const std::span<const MetronomeBeat> beats, const RhythmTime time) noexcept
 {
-    metronomeCursor_ = static_cast<std::size_t>(std::ranges::lower_bound(beats, time, {}, &MetronomeBeat::time) -
-                                                beats.begin());
+    metronomeCursor_.Seek(beats, &MetronomeBeat::time, time);
 }
 
 void GameplayAudioSession::ScheduleMetronome(const std::span<const MetronomeBeat> beats, const RhythmTime time,
                                              const double playbackRate, const RhythmTimer &timer)
 {
-    const auto horizon = time + RhythmDuration{static_cast<RhythmDuration::rep>(MetronomeHorizonMicroseconds * playbackRate)};
-    while (metronomeCursor_ < beats.size() && beats[metronomeCursor_].time <= horizon)
+    metronomeCursor_.Advance(beats, &MetronomeBeat::time, time, playbackRate,
+                             [&](const MetronomeBeat &beat)
+                             {
+                                 AudioCueRequest &cue = beat.accent ? metronomeAccent_ : metronomeBeat_;
+                                 cue.timelineTime = beat.time;
+                                 router_.Schedule(std::span<const AudioCueRequest>{&cue, 1}, timer);
+                             });
+}
+
+void GameplayAudioSession::SeekKnownCues(const RhythmTime time) noexcept
+{
+    knownCursor_.Seek(knownCues_, &AudioCueRequest::timelineTime, time);
+}
+
+void GameplayAudioSession::ScheduleKnownCues(const RhythmTime time, const double playbackRate,
+                                             const RhythmTimer &timer, AutomationPlayback &automation)
+{
+    knownCursor_.Advance(knownCues_, &AudioCueRequest::timelineTime, time, playbackRate,
+                         [&](const AudioCueRequest &cue)
+                         {
+                             router_.Schedule(std::span<const AudioCueRequest>{&cue, 1}, timer,
+                                              automation.Evaluate(cue.timelineTime));
+                         });
+}
+
+void GameplayAudioSession::ReschedulePending(const std::span<const MetronomeBeat> beats, const RhythmTimer &timer)
+{
+    const std::uint64_t mixed = router_.CancelPending();
+    // The first item the mixer has not reached, by the same clock and mapping its start was scheduled with.
+    const auto pending = [&](const RhythmTime at) { return timer.ToDspClock(at) > mixed; };
+    const auto firstPending = [&](const auto items, const auto timeOf)
     {
-        const auto &beat = beats[metronomeCursor_++];
-        // Missed update deadlines never cause a burst of catch-up clicks.
-        if (beat.time < time) continue;
-        AudioCueRequest &cue = beat.accent ? metronomeAccent_ : metronomeBeat_;
-        cue.timelineTime = beat.time;
-        router_.Schedule(std::span<const AudioCueRequest>{&cue, 1}, timer);
-    }
+        const auto found = std::ranges::partition_point(items, [&](const RhythmTime at) { return !pending(at); }, timeOf);
+        return found != items.end() ? std::invoke(timeOf, *found) : RhythmTime::max();
+    };
+    SeekMetronome(beats, firstPending(beats, &MetronomeBeat::time));
+    SeekKnownCues(firstPending(knownCues_, &AudioCueRequest::timelineTime));
 }
 
 std::string_view GameplayAudioSession::Error() const noexcept
@@ -223,5 +248,6 @@ void GameplayAudioSession::Shutdown() noexcept
     RestartResourcePolling();
     router_.Shutdown();
     musicRegistered_ = false;
-    metronomeCursor_ = 0;
+    metronomeCursor_ = {};
+    knownCursor_ = {};
 }

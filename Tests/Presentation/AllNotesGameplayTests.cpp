@@ -168,7 +168,7 @@ namespace
             Require(progress >= 0 && progress <= 1, "Rendered progress must remain within the track.");
             sawPartialProgress_ = sawPartialProgress_ || (progress > 0 && progress < 1);
             audio_.PlayNow(result.audioCues);
-            audio_.ApplyAutomation(automation_->Evaluate(time));
+            audio_.ApplyAutomation(automation_->Evaluate(time), time);
             audio_.Update();
             playback_.Update();
             Require(audio_.LastError().empty(), "Real hit/tick/pop playback must have no audio error.");

@@ -548,6 +548,66 @@ namespace tests
         Require(lateSteps != 0, "The lead-in's press plays late.");
     }
 
+    // The sounds of a replay, collected before it plays, are the ones its steps make while it plays, each at its own
+    // time: a recorded press at the press, a held note's tick at the tick rather than at the frame that judged it, a
+    // press on nothing too. Collecting them leaves the session as new.
+    void TestReplayCues()
+    {
+        const auto pattern = MixedPattern();
+        ScriptedAttempt attempt(SessionOf(pattern));
+        attempt.Run(Start, RhythmTime{-520'000});
+        attempt.Tap('D', RhythmTime{-512'345}); // On nothing.
+        attempt.Run(RhythmTime{-470'000}, RhythmTime{-20'000});
+        attempt.Tap('C', RhythmTime{-9'000});
+        attempt.Run(RhythmTime{50'000}, RhythmTime{480'000});
+        attempt.Pause(RhythmTime{480'000});
+        attempt.Session().RecordResume(RhythmTime{480'000}, RhythmTime{-60'000});
+        attempt.Tap('D', RhythmTime{-30'000}); // In the lead-in, earlier than the last judged step: silent.
+        attempt.Run(RhythmTime{490'000}, BuzzHead - RhythmDuration{20'000});
+        attempt.Press('M', BuzzHead);
+        attempt.Run(BuzzHead + FrameStep, Finish);
+        const auto result = attempt.End(PlayEndReason::Completed, Finish);
+        auto opened = OpenReplay(*SessionOf(pattern), *result->Summary().replay, *result);
+        const auto &script = std::get<ReplayScript>(opened);
+
+        const auto session = SessionOf(pattern), untouched = SessionOf(pattern);
+        const auto cues = CollectCues(*session, script.steps);
+        Require(JudgedState(*session) == JudgedState(*untouched), "The session is as new after its sounds were collected.");
+        Require(std::ranges::is_sorted(cues, {}, &AudioCueRequest::timelineTime), "The sounds are in time order.");
+
+        // On the same session, so the names compare; each step's sounds in the order they come.
+        std::vector<AudioCueRequest> played;
+        ReplayPlayback playback(script.steps);
+        while (auto step = playback.Next(*session, script.end))
+            played.insert(played.end(), step->result.audioCues.begin(), step->result.audioCues.end());
+        std::ranges::stable_sort(played, {}, &AudioCueRequest::timelineTime);
+        const auto same = [](const AudioCueRequest &left, const AudioCueRequest &right)
+        {
+            return left.sound == right.sound && left.bus == right.bus && left.timelineTime == right.timelineTime &&
+                   left.volume == right.volume && left.pitch == right.pitch;
+        };
+        Require(!cues.empty() && std::ranges::equal(cues, played, same), "They are the sounds the steps make.");
+        const auto soundsAt = [&cues](const RhythmTime at)
+        { return std::ranges::count(cues, at, &AudioCueRequest::timelineTime); };
+        Require(soundsAt(RhythmTime{-512'345}) == 1 && soundsAt(RhythmTime{-9'000}) == 1,
+                "A press sounds at its recorded time, also one on nothing.");
+        Require(soundsAt(RhythmTime{-30'000}) == 0, "A press that plays late makes no sound.");
+        const auto ticks = std::ranges::count_if(cues, [](const auto &cue) { return cue.bus == "TickSound"; });
+        Require(ticks > 2, "The held note's ticks sound.");
+        std::optional<RhythmTime> last;
+        std::optional<RhythmDuration> gap;
+        for (const auto &cue : cues)
+        {
+            if (!(cue.bus == "TickSound"))
+                continue;
+            if (last && !gap)
+                gap = cue.timelineTime - *last;
+            Require(!last || cue.timelineTime - *last - *gap <= RhythmDuration{1},
+                    "Ticks keep the chart's distance, not the frames'.");
+            last = cue.timelineTime;
+        }
+    }
+
     // HP of a replay is the attempt's own curve: nothing before the first point, each point from its time on, and off
     // from the first pause menu or Rewind.
     void TestRecordedHp()

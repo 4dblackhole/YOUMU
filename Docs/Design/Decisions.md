@@ -134,7 +134,8 @@
   수락되지 않은 mapped 입력도 물리 상태와 입력 기록에 반영한다.
 - **TIME-01.5** 각 action은 한 레인으로 가고, 여러 action이 한 레인을 나눠 쓸 수 있다. 세션 준비에서 레인 번호를 검증한다.
   라이브 입력과 되감기는 같은 레인 선택을 쓴다.
-- **TIME-01.6** 음악과 미래 cue는 DSP로 예약하고, 입력 히트사운드는 판정 뒤 즉시 재생한다.
+- **TIME-01.6** 음악과 미래 cue는 DSP로 예약하고, 직접 친 히트사운드는 판정 뒤 즉시 재생한다. 리플레이와 오토플레이의 히트사운드는
+  미래 cue다([AUTO-01.12](#auto-01-오토플레이)).
 - **TIME-01.7** Pause·seek 뒤에는 DSP 기준을 새로 잡는다. BPM·박자·효과 시각은 로딩 때 컴파일한다.
 - **TIME-01.8** (구현 선택) DSP 기준점과 재생 위치는 같은 clock snapshot 추정값으로 읽는다. 예약 시각이 지났는지는 날 DSP clock과 비교한다.
 - **TIME-01.9** 개별 오프셋은 패턴마다 저장하고 글로벌 오프셋에 더해 컴파일한다(osu!와 같음). 첫 노트 전에만 `+`/`-`로
@@ -556,9 +557,14 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 - **AUTO-01.10** 에디터 Preview의 자동 연주는 그대로 둔다.
 - **AUTO-01.11** 리플레이는 지금의 글로벌·개별 오프셋으로 음악을 맞추고, 기록된 오프셋은 기록에만 둔다. osu!와 같다.
   판정은 기록된 차트 시각 그대로이고, 히트사운드·노트가 지금 오프셋에 맞춰 음악 위에 놓인다.
+- **AUTO-01.12** 리플레이와 오토플레이의 히트사운드(빈 곳을 친 소리 포함)는 음악과 같은 DSP 시계에 소리마다 0.5초 앞서 예약한다.
+  이유: 칠 시각을 미리 알므로, 프레임과 오디오 버퍼에 따라 음악과의 간격이 흔들릴 까닭이 없다. 게임이 0.5초 안으로 멈춰도 소리가 빠지지 않는다.
+- **AUTO-01.13** (구현 선택) 그 소리는 채보를 여는 작업 스레드에서 기록된 단계를 한 번 더 실행해 모은다. 재생 중의 단계는 소리를 내지 않는다.
+  이동·정지·속도·개별 오프셋 변경은 아직 나지 않은 소리를 취소하고 새 기준으로 다시 예약한다. `#Volume`은 소리마다 그 시각의 값으로 시작한다.
 
 상세: [AutoPlay](../Features/Gameplay/AutoPlay.md). 검증: AutoPlayTests, ReplaySceneTests, ResultPresentationTests,
-MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGameplayTests.
+MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGameplayTests, ReplayTests(TestReplayCues),
+GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestScheduled*).
 
 ### PAUSE-01 일시정지와 복원
 
@@ -613,13 +619,15 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 구현: 구현. 이유: 밀집 Buzz의 낭비를 줄이되 게임 규칙과 결합하지 않는다.
 
 - **PERF-01.1** 노트 규칙은 틱마다 `NoteEvent`와 `AudioCueRequest`를 그대로 낸다. 판정·정확도·점수·콤보·HP와 틱 수는 그대로다.
-  틱 소리는 즉시 재생이다.
+  직접 친 틱 소리는 즉시 재생이다.
 - **PERF-01.2** 그리기: 노트 뷰는 한 노트의 틱을 2 화면 픽셀 폭의 띠로 나누고 띠마다 처음 보이는 틱 하나만 그린다.
   화면 픽셀은 Canvas 배율을 반영한다. 2 px보다 넓게 떨어진 틱은 모두 그린다.
 - **PERF-01.3** 소리: 같은 Sample voice를 다시 시작하는 즉시 재생 요청이, 믹서 시계(DSP clock)가 그대로인 동안 같은
   버스·음량·음높이로 다시 오면 보내지 않는다. 하나라도 다르면 다시 시작한다(마지막 요청이 남음).
-  시계를 모르면(0) 항상 보낸다. 예약 재생은 대상이 아니다.
+  시계를 모르면(0) 항상 보낸다. 예약 재생은 대신 [PERF-01.5](#perf-01-밀집-틱의-표시와-소리)를 쓴다.
 - **PERF-01.4** 두 규칙은 노트 뷰와 오디오 라우터의 일반 기능이다. Scene·Controller·Taiko 모드는 틱 밀도나 Buzz용 분기·상수를 갖지 않는다.
+- **PERF-01.5** (구현 선택) 예약한 소리: 같은 소리 파일이 같은 버스·음량·음높이로 앞의 시작에서 5 ms 안에 다시 오면 예약하지 않는다.
+  이유: 믹서 주기가 아니라 고정된 시간이라, 리플레이와 오토플레이가 어떤 오디오 버퍼에서도 똑같이 들린다.
 
 상세: [Presentation](../Features/Gameplay/Presentation.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SampleRestartGateTests, ScreenMarkThinningTests, AllNotesGameplayTests, GameplayJudgementTests.
@@ -630,6 +638,7 @@ MusicSelectViewTests(플레이 옵션), JudgementRegressionTests, AllNotesGamepl
 
 - **AUDIO-01.1** 같은 소리 파일을 다시 칠 때 채널을 되감지 않고 새 채널에서 시작한다.
 - **AUDIO-01.2** 소리 파일마다 채널 2개를 SwapChain의 버퍼처럼 한 타입(엔진 `SampleChannelRing`)으로 묶는다. 앞 소리의 꼬리는 이어진다.
+  예약한 소리는 소리마다 voice를 따로 쓰고, 두 번째 뒤의 시작이 울리기 시작할 때 멈춘다. 들리는 것은 같다.
 - **AUDIO-01.3** 게임플레이와 에디터 미리듣기가 같다. 판정·정확도·점수·HP와 cue 수는 바뀌지 않는다.
 - **AUDIO-01.4** (구현 선택) 같은 믹서 주기의 같은 소리를 합치는 것은 링이 아니라 PERF-01(라우터)과 에디터 cue 합치기가 한다.
 
