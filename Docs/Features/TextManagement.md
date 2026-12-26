@@ -109,7 +109,7 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 | --- | --- | --- |
 | General | 설명 언어, Songs 폴더(경로 상자·`Browse…`는 OS 폴더 선택 창, `Use default folder`) | `OptionsGeneral` |
 | Display | 스킨, 해상도, 창 모드, 화면 위치, `Song text`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
-| Audio | 음량 셋, 미들웨어, 출력 방식, 드라이버, 오디오 버퍼, 음악 불러오기, 글로벌 오프셋과 그 옆의 출력 지연(`Latency`, 숫자만) | `OptionsAudio` |
+| Audio | 음량 셋, 미들웨어, 출력 방식, 드라이버, 오디오 버퍼, `Strict clock sync` 스위치, 음악 불러오기, 글로벌 오프셋과 그 옆의 출력 지연(`Latency`, 숫자만) | `OptionsAudio` |
 | Input | 재시작 키, 모드별 키 줄·키 카드와 키 설정 창 | `OptionsInput` |
 
 - 드라이버 목록은 지금 출력 방식이 준 실제 장치만 보인다. 출력 방식·드라이버는 바로 바꾼다(재시작 불필요).
@@ -397,6 +397,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~200 %(예전 최대 300 % 때 저장한 201~300은 경고 없이 200으로 읽음) | [음량](#음량) |
 | | `DspBufferLength` | `256` | `32`, `64`, `128`, `256`, `512`, `1024` 샘플 | FMOD의 버퍼. 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
 | | `PhantomAudioBufferLength` | `Default` | `Default`, `32`, `64`, `128`, `256`, `512`, `1024` 샘플 | PhantomAudio의 버퍼. `Default`는 장치의 기본 버퍼. 고르면 바로 적용 |
+| | `StrictClockSync` | `0` | `0`, `1` | 장치 시계가 밀어낸 소리를 제자리로 옮긴다(PhantomAudio만). 고르면 바로 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
 | `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7, 플레이 화면 키(로컬 오프셋 −/+, Debug 정지 F9) 불가 |
 | | `SkipKey` | `32`(Space) | 십진 Virtual-Key | [SKIP](Gameplay/Presentation.md#skip). Space, 또는 `RestartKey`와 같은 조건이고 재시작 키가 아닌 키. 옵션 창에 칸 없음 |

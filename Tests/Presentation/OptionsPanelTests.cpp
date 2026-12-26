@@ -147,6 +147,9 @@ namespace
         bool keepsSounds{};
         std::uint32_t buffer{BufferLength}, latencyFrames{};
         std::optional<std::string> bufferRefusal;
+        // Strict clock sync: whether the backend can correct its clock, whether it does, and a refusal to change it.
+        bool supportsCorrection{}, corrects{};
+        std::optional<std::string> correctionRefusal;
         std::vector<AudioDeviceInfo> devices;
         void SetDevices()
         {
@@ -209,6 +212,15 @@ namespace
             return std::nullopt;
         }
         std::uint32_t OutputLatencyFrames() const noexcept override { return latencyFrames; }
+        bool SupportsClockCorrection() const noexcept override { return supportsCorrection; }
+        bool ClockCorrection() const noexcept override { return corrects; }
+        std::optional<std::string> SetClockCorrection(const bool value) override
+        {
+            if (correctionRefusal)
+                return correctionRefusal;
+            corrects = value;
+            return std::nullopt;
+        }
     };
     TestBackend *backend{};
     int backendCreations{};
@@ -621,6 +633,36 @@ namespace
               "FMOD refuses Default and keeps 256 samples.");
     }
 
+    // [Audio] StrictClockSync: 0 or 1, off on a first run.
+    void TestClockSyncEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
+    {
+        OptionSettings settings(path, assets);
+        Check(!OptionValues{}.strictClockSync, "Strict clock sync is off on a first run.");
+        for (const bool on : {true, false})
+        {
+            const std::string line = std::string("StrictClockSync=") + (on ? "1" : "0");
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\n" << line << "\nMusicVolume=40\n"; }
+            Check(!settings.Load() && settings.Values().strictClockSync == on, "StrictClockSync reads 0 and 1.");
+            auto values = settings.Values();
+            values.volumes.music = 44;
+            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with the switch.");
+            std::ifstream saved(path, std::ios::binary);
+            const std::string written{std::istreambuf_iterator<char>(saved), {}};
+            Check(written.find("\r\n" + line + "\r\n") != std::string::npos, "The written file has the same switch.");
+            OptionSettings nextRun(path, assets);
+            Check(!nextRun.Load() && nextRun.Values().strictClockSync == on, "The next run reads the switch that was written.");
+        }
+        for (const std::string text : {"on", "2", "-1", "true", ""})
+        {
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nStrictClockSync=" << text << "\nMusicVolume=40\n"; }
+            const auto warning = settings.Load();
+            Check(warning.has_value() && warning->find("Audio.StrictClockSync") != std::string::npos,
+                  "A value that is not 0 or 1 is told in the load warning.");
+            Check(!settings.Values().strictClockSync && settings.Values().volumes.music == 40,
+                  "That value leaves the switch off, and the other values of the file are read.");
+        }
+    }
+
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
     {
         const auto path = folder / L"설정 오류.ini";
@@ -681,6 +723,7 @@ namespace
         TestMiddlewareEntries(path, assets);
         TestBufferLengthEntries(path, assets);
         TestDeviceBufferEntries(path, assets);
+        TestClockSyncEntries(path, assets);
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(!settings.Load() && settings.Values().restartKey == DefaultRestartKey &&
@@ -1075,6 +1118,7 @@ namespace
         backend->keepsSounds = true;
         backend->buffer = 480;
         backend->latencyFrames = 1536;
+        backend->supportsCorrection = true;
         TextCatalog texts{assets};
         texts.SetLanguage(settings.Values().language);
         Visual2DCanvas canvas;
@@ -1148,6 +1192,49 @@ namespace
         panel.RefreshTexts();
         Check(textOf("Options.Latency.Value") == L"\u2014" && textOf("Options.Latency.Unit").empty(),
               "An output that tells no latency shows a dash.");
+
+        // Strict clock sync: off on a first run. Turning it on reaches the audio system at once and is saved.
+        auto &clockSync = FindNode(canvas.Root(), "Options.ClockSync.Switch");
+        const auto turn = [&](const bool on) {
+            Action action;
+            action.source = clockSync.Id();
+            action.change = Action::ValueCommitted{on ? 1.0 : 0.0};
+            return panel.ProcessAction(action);
+        };
+        const auto shows = [&](const bool on) {
+            const auto &control = ui_kit::SwitchOf(clockSync);
+            return control.IsOn() == on && control.Caption() == (on ? L"ON" : L"OFF");
+        };
+        Check(textOf("Options.ClockSync.Label") == L"Strict clock sync" && clockSync.IsEnabled(),
+              "Strict clock sync is a row with a switch.");
+        Check(shows(false) && !settings.Values().strictClockSync, "It starts off.");
+        Check(turn(true) && backend->corrects && settings.Values().strictClockSync,
+              "Turned on, the audio system corrects its clock at once and the choice is saved.");
+        Check(shows(true), "The switch shows ON.");
+        Check(turn(false) && !backend->corrects && !settings.Values().strictClockSync,
+              "Turned off, it stops at once and that is saved.");
+        Check(shows(false), "The switch shows OFF.");
+        // A refusal: the reason shows, nothing is saved and the switch shows what still holds.
+        backend->correctionRefusal = "The output is busy.";
+        Check(turn(true) && !backend->corrects && !settings.Values().strictClockSync,
+              "A refused change is not saved.");
+        Check(shows(false) && status().find(L"busy") != std::wstring::npos, "The refusal shows its reason and the switch stays off.");
+        backend->correctionRefusal.reset();
+        Check(turn(true) && shows(true), "On again once the output takes it.");
+        // An audio system that cannot correct its clock (FMOD): the row is dimmed, takes no click, and the saved choice stays.
+        backend->supportsCorrection = false;
+        panel.RefreshTexts();
+        const Color dimmed = FindNode(canvas.Root(), "Options.ClockSync.Label").GetComponent<TextVisualComponent>()->TextColor();
+        Check(!clockSync.IsEnabled() && shows(true) && settings.Values().strictClockSync,
+              "Without clock correction the switch is disabled and the saved choice is kept.");
+        backend->supportsCorrection = true;
+        panel.RefreshTexts();
+        const Color lit = FindNode(canvas.Root(), "Options.ClockSync.Label").GetComponent<TextVisualComponent>()->TextColor();
+        Check(clockSync.IsEnabled() && dimmed.alpha < lit.alpha, "The label is dimmed with the switch and lit again with it.");
+        // Stress: 2,000 turns of the switch, each applied and saved.
+        for (int round = 0; round < 2000; ++round)
+            Check(turn(round % 2 == 0), "A turn of the switch is taken every time.");
+        Check(!backend->corrects && !settings.Values().strictClockSync && shows(false), "After 2,000 turns the last one holds.");
 
         // Stress: 2,001 buffer choices in turn (Default, 256, 128, ...), each applied and saved; the last is 128.
         backend->lengths = AudioBufferLengths{480, 128, 480, 32};

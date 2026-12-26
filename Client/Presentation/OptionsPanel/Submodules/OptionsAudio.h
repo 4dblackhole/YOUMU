@@ -6,7 +6,8 @@
 #include <array>
 #include <optional>
 
-// Audio: the master, music and effects volumes, the middleware, output, driver and mixer buffer, how music is
+// Audio: the master, music and effects volumes, the middleware, output, driver and mixer buffer, Strict clock sync
+// (a switch, dimmed on an audio system that cannot correct its clock), how music is
 // loaded, the global offset (typed or dragged) and, beside it, the output's latency as a number to read. The
 // middleware is the one of the next start; output, driver and buffer are those of the middleware that runs
 // (AudioMiddlewareChoice). Output and driver changes are applied to the audio system first and put back when the save
@@ -41,6 +42,10 @@ class OptionsAudio final : public OptionsCategory
     void CreateDeviceControls();
     void CreateOffsetControls();
     void RefreshDeviceControls();
+    void CreateClockSyncControls();
+    void RefreshClockSync();
+    // Applies it to the audio system, then saves it; a refusal shows its reason and saves nothing.
+    void SelectClockSync(bool on);
     void RefreshOffsetControls();
     bool SelectDevice(const PhantomCore::Action &action);
     // The middleware the game started with: the one that runs.
@@ -80,7 +85,7 @@ class OptionsAudio final : public OptionsCategory
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareLabel_, outputLabel_, driverLabel_, bufferLabel_,
-        musicLabel_, offsetLabel_, latencyLabel_, latencyValue_, latencyUnit_;
+        musicLabel_, offsetLabel_, latencyLabel_, latencyValue_, latencyUnit_, clockSyncLabel_, clockSyncSwitch_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_,
         musicCombo_;
     // What the rows of the driver list (after its Default row) and of the buffer list stand for.
