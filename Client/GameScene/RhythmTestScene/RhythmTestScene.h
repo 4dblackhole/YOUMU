@@ -4,6 +4,7 @@
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiTheme.h"
+#include "GameFlow/AudioDeviceHold.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "Texts/TextCatalog.h"
@@ -50,7 +51,9 @@ class RhythmTestScene final : public PhantomCore::GameScene
                              // The game client's options, which outlive every Scene: the saved pause choice and
                              // volumes are read from them, and a changed background brightness or pause choice is
                              // saved to them.
-                             OptionSettings &options);
+                             OptionSettings &options,
+                             // The game client's, told every Update whether the chart runs; null in tests.
+                             AudioDeviceHold *deviceHold = nullptr);
     // Tests without options: nothing is read from or saved to them.
     RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
                     ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
@@ -75,7 +78,13 @@ class RhythmTestScene final : public PhantomCore::GameScene
     RhythmTestScene(GameplayLaunchStore &launchRequest, PhantomCore::AudioPlaybackManager &playback,
                     ChartLoadWorkers &workers, PhantomCore::ScreenVisual2DManager &screenVisuals,
                     const SkinSetSelection &skin, const UiTheme &theme, const BuiltInAssets &assets, bool debugMode,
-                    const TextCatalog &texts, PlayResultSlot &results, OptionSettings *options);
+                    const TextCatalog &texts, PlayResultSlot &results, OptionSettings *options,
+                    AudioDeviceHold *deviceHold);
+    // Whether the chart runs now: playing, about to (its start is set on the clocks), or ended with the result yet to
+    // show. Not while loading or paused.
+    [[nodiscard]] bool ChartRuns() const noexcept;
+    // One frame of the screen: Update, before it tells the game client whether the chart runs.
+    void UpdateScreen(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
 
     // A replay's frame: the same screen without the player's keys, menu, SKIP and local offset.
     void UpdateReplay(const PhantomCore::UpdateContext &context, PhantomCore::SceneManager &scenes);
@@ -205,6 +214,7 @@ class RhythmTestScene final : public PhantomCore::GameScene
     std::uint32_t loadingRestarts_{}; // The controller's Restarts the start wait was last begun for.
     bool attemptWasStarted_{};        // Whether the attempt before a restart had started.
     PhantomCore::Borrowed<OptionSettings> options_; // The game client's (see the constructors); null only in tests.
+    PhantomCore::Borrowed<AudioDeviceHold> deviceHold_; // The game client's (see the constructors); null only in tests.
     std::uint64_t shownOffsetRevision_{};
     bool presentationReady_{};
     double nextPreparationPoll_{};

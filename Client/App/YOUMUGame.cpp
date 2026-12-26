@@ -308,7 +308,8 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                             std::ref(ScreenVisuals()), std::cref(skins_),
                                                             std::cref(theme_), std::cref(assets_), rhythmDebugMode_,
                                                             std::ref(texts_),
-                                                            std::ref(results_), std::ref(optionSettings_)));
+                                                            std::ref(results_), std::ref(optionSettings_),
+                                                            &audioDeviceHold_));
     const ResultSceneSources resultSources{results_, launchStore_, chartLoads_, ScreenVisuals(), texts_, skins_,
                                            theme_, records_, assets_, optionSettings_, toasts_,
                                            !smokeTest_ && !rhythmDebugMode_};
@@ -366,6 +367,7 @@ void YOUMUGame::OnClientUpdated(const UpdateContext &context)
         performanceBand_.Refresh(*context.performance);
         lastPerformanceMeasurementIndex_ = context.performance->measurementIndex;
     }
+    UpdateAudioDeviceHold(context);
     RecordDiagnostics(context, measured);
     FailOnceForTest(context);
     if (stress_)
@@ -514,6 +516,12 @@ void YOUMUGame::OnSessionEnding() noexcept
     for (const std::string &problem : SaveAtSessionEnd(optionSettings_, windowControl_.Get(), records_))
         game_log::WriteNow(problem);
     game_log::WriteNow("the save for the session end is over");
+}
+
+void YOUMUGame::UpdateAudioDeviceHold(const UpdateContext &context)
+{
+    if (const auto failed = audioDeviceHold_.Update(context))
+        game_log::Write("The audio device was not let go of or taken again: " + *failed);
 }
 
 void YOUMUGame::ApplySavedClockCorrection(AudioSystem &audio) const

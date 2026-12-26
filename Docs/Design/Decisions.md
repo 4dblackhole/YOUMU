@@ -646,7 +646,7 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 
 ### AUDIO-02 소리 라이브러리와 어긋남 로그
 
-구현: 일부(기본을 PhantomAudio로 바꾸는 것, WASAPI 배제 모드, ASIO는 미구현).
+구현: 일부(기본을 PhantomAudio로 바꾸는 것, ASIO는 미구현).
 이유: 자체 오디오 엔진(PhantomAudio)을 FMOD 옆에 두고 단계별로 옮긴다.
 
 - **AUDIO-02.1** 엔진 아래의 소리 라이브러리는 `Option.ini`의 `[Audio] Middleware`로 고른다. `FMOD`(기본)와 `PhantomAudio`다.
@@ -669,9 +669,19 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 - **AUDIO-02.10** `Strict clock sync`는 장치의 시계가 소리를 제자리에서 밀어냈을 때 다시 제자리로 옮기는 스위치다
   (엔진 `AudioSystem::SetClockCorrection`). 기본은 꺼짐이고, 고르면 바로 적용하고 저장하며 시작할 때도 적용한다.
   그것을 하지 못하는 라이브러리(FMOD)에서는 흐리게 보이고 눌리지 않는다. 화면에 설명 문구는 두지 않는다.
+- **AUDIO-02.11** PhantomAudio의 출력 목록에 `WASAPI Exclusive`(장치를 혼자 쥠)를 둔다.
+  - 쥐지 못하면 공유 모드로 소리를 내고 안내 칸에 지금 있는 출력 대체 안내를 쓴다. 저장한 값은 `WASAPI Exclusive` 그대로다.
+  - 게임 창이 다른 프로그램 뒤로 가면, 플레이 중이 아닐 때 장치를 놓고 그동안 공유 모드로 낸다. 돌아오면 다시 쥔다.
+    이유: 앞에 있지 않은 게임이 다른 프로그램의 소리를 막지 않는다.
+  - 쥐고 있는 때(창이 뒤에 있어도): 플레이 화면에서 채보가 진행 중일 때. 리플레이·오토플레이도 같다.
+    놓는 때: 일시정지, 로딩, 결과, 곡 선택, 에디터(재생 중이어도).
+  - (구현 선택) 창이 뒤로 간 지 0.5초 뒤에 놓는다. 놓고 쥘 때마다 장치를 다시 열어 소리가 잠깐 끊기므로, 잠깐 뒤로 갔다 오는 것으로는
+    놓지 않는다. 다시 쥐는 것은 기다리지 않는다.
+  - 시작·Resume은 놓았던 장치를 먼저 쥔 뒤에 두 시계를 읽는다. 준비 시간이 다시 여는 틈에 걸치지 않는다.
+  - 플레이 중 장치를 잃으면 공유 모드로 기본 장치에 이어 낸다. 그 플레이 동안 다시 쥐지 않는다.
 
 상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries, TestDeviceBufferEntries,
-TestDeviceBufferOptions, TestClockSyncEntries), GameplayPauseTests(TestAudioDriftLog), `Test.ps1 -AudioMiddleware PhantomAudio`.
+TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestAudioDeviceHold), GameplayPauseTests(TestAudioDriftLog, Resume이 장치를 다시 쥠), `Test.ps1 -AudioMiddleware PhantomAudio`.
 
 ## 5. 결과·기록
 

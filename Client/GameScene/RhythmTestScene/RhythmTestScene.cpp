@@ -60,8 +60,9 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request, AudioPlaybackMana
                                  ChartLoadWorkers &workers, ScreenVisual2DManager &visuals,
                                  const SkinSetSelection &skin, const UiTheme &theme, const BuiltInAssets &assets,
                                  const bool debug, const TextCatalog &texts, PlayResultSlot &results,
-                                 OptionSettings &options)
-    : RhythmTestScene(request, playback, workers, visuals, skin, theme, assets, debug, texts, results, &options)
+                                 OptionSettings &options, AudioDeviceHold *const deviceHold)
+    : RhythmTestScene(request, playback, workers, visuals, skin, theme, assets, debug, texts, results, &options,
+                      deviceHold)
 {
 }
 
@@ -69,7 +70,8 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request, AudioPlaybackMana
                                  ChartLoadWorkers &workers, ScreenVisual2DManager &visuals,
                                  const SkinSetSelection &skin, const UiTheme &theme, const BuiltInAssets &assets,
                                  const bool debug, const TextCatalog &texts, PlayResultSlot &results)
-    : RhythmTestScene(request, playback, workers, visuals, skin, theme, assets, debug, texts, results, nullptr)
+    : RhythmTestScene(request, playback, workers, visuals, skin, theme, assets, debug, texts, results, nullptr,
+                      nullptr)
 {
 }
 
@@ -79,7 +81,7 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
                                  const UiTheme &theme, const BuiltInAssets &assets, bool debug,
                                  const TextCatalog &texts,
                                  PlayResultSlot &results,
-                                 OptionSettings *options)
+                                 OptionSettings *options, AudioDeviceHold *const deviceHold)
     : results_(results), launch_(request.Snapshot()), replayLaunch_(request.TakeReplay()),
       background_(visuals, launch_.backgroundPath),
       controller_(WithSongsRoot(launch_, assets), playback, skin, workers, debug,
@@ -89,7 +91,7 @@ RhythmTestScene::RhythmTestScene(GameplayLaunchStore &request,
       visuals_(visuals), texts_(texts), skin_(skin), fonts_(theme.Fonts()), assets_(assets),
       appliedVolumes_(launch_.volumes), errorLine_(visuals, skin, theme.Fonts()), screenFade_(visuals),
       offsetNotice_(visuals, theme.Fonts()), loadingSettings_(visuals, texts, theme.Fonts()),
-      skipButton_(visuals, skin), options_(options)
+      skipButton_(visuals, skin), options_(options), deviceHold_(deviceHold)
 {
     if (replayLaunch_)
     {
@@ -207,6 +209,8 @@ void RhythmTestScene::BeginScene()
 }
 void RhythmTestScene::EndScene() noexcept
 {
+    if (deviceHold_ != nullptr)
+        deviceHold_->SetChartRunning(false);
     SaveLocalOffset();
     SavePauseChoice();
     // A slider still held when the screen is left (Esc while dragging) keeps the value shown.
@@ -279,7 +283,22 @@ void RhythmTestScene::LeaveReplay(const ReplayStage::Leaving leaving, SceneManag
         FailContract("the Scene a replay leaves to is not registered");
 }
 
+bool RhythmTestScene::ChartRuns() const noexcept
+{
+    const PlayState state = controller_.CurrentState();
+    return state == PlayState::Gameplay || state == PlayState::Ending || controller_.StartScheduled();
+}
+
 void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)
+{
+    UpdateScreen(context, scenes);
+    // After the frame, so that the game client, which updates the hold after the Scenes, sees this frame's start or
+    // pause. Leaving the Scene ends it (EndScene).
+    if (deviceHold_ != nullptr)
+        deviceHold_->SetChartRunning(ChartRuns());
+}
+
+void RhythmTestScene::UpdateScreen(const UpdateContext &context, SceneManager &scenes)
 {
     UpdateBackground();
     FollowSavedVolumes();

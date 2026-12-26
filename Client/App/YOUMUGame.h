@@ -3,6 +3,7 @@
 #include "PhantomCore.h"
 
 #include "EditorScene/Submodules/EditorAnalysisController.h"
+#include "GameFlow/AudioDeviceHold.h"
 #include "GameFlow/ChartLoadJob.h"
 #include "Records/RecordWriter.h"
 #include "GameFlow/GameplayLaunchStore.h"
@@ -64,6 +65,9 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio) const;
     // Turns the saved Strict clock sync on, on an audio system that has it.
     void ApplySavedClockCorrection(PhantomCore::AudioSystem &audio) const;
+    // Lets go of a device held alone while the window is behind another program's and no chart plays, and takes it
+    // again (AudioDeviceHold); a change that failed is logged.
+    void UpdateAudioDeviceHold(const PhantomCore::UpdateContext &context);
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
     void FailOnceForTest(const PhantomCore::UpdateContext &context);
@@ -107,6 +111,8 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // The result waiting for the next result Scene. The play Scene and game song select put their result here and
     // the result Scene factory takes it; all of them are destroyed in Shutdown, before any member.
     PlayResultSlot results_;
+    // Whether an audio device asked for alone is kept; the play Scene tells it when a chart runs.
+    AudioDeviceHold audioDeviceHold_;
     // Lent to the Scenes and the views they create, which are destroyed in Shutdown before any member, and to the
     // performance band declared after it.
     TextCatalog texts_;

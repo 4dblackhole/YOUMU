@@ -1556,6 +1556,10 @@ namespace
                 if (++pausedUpdates_ < 20)
                     return true;
                 const auto musicVoicesBeforeResume = musicStarts.size();
+                // As when the window was behind another program's during the pause: the game let go of an audio
+                // device it asked for alone. (The test's output is not such a device, so the audio system only
+                // remembers it; FMOD has nothing to let go of.)
+                static_cast<void>(ctx.audio.SetExclusiveOutputHeld(false));
                 Check(controller_->ResumeFromPause(ctx, RhythmDuration{500'000}), "Resume must succeed.");
                 Check(controller_->Time() == paused_ - RhythmDuration{500'000} &&
                           session_->FinalizedNoteCount() == 1,
@@ -1566,6 +1570,7 @@ namespace
                       "A duplicate Resume must not subtract the lead-in again.");
                 const auto samplesBefore = sampleStarts;
                 WaitForGameplay(*controller_, ctx);
+                Check(ctx.audio.ExclusiveOutputHeld(), "A resume must take the audio device again before it sets the clocks.");
                 Check(sampleStarts == samplesBefore && musicStarts.size() == musicVoicesBeforeResume,
                       "Resume must retain the music voice and must not replay hit sounds.");
                 CheckClockAlignment(ctx, paused_ - RhythmDuration{500'000});

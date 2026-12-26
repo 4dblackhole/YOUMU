@@ -215,8 +215,14 @@ namespace options_ui
     // The caption of each AudioOutputBackend, in the enum's order.
     inline std::wstring OutputName(PhantomCore::AudioOutputBackend output, const OptionTextSet &text)
     {
-        const std::array<std::wstring_view, 4> names{text.automatic, text.outputWasapi, text.outputAsio, text.noSound};
-        return std::wstring(names[static_cast<std::size_t>(output)]);
+        using PhantomCore::AudioOutputBackend;
+        // Offline is never the game's output; it reads as no sound.
+        const std::array names{std::pair{AudioOutputBackend::Automatic, text.automatic},
+                               std::pair{AudioOutputBackend::Wasapi, text.outputWasapi},
+                               std::pair{AudioOutputBackend::Asio, text.outputAsio},
+                               std::pair{AudioOutputBackend::WasapiExclusive, text.outputWasapiExclusive}};
+        const auto found = std::ranges::find(names, output, &std::pair<AudioOutputBackend, std::wstring_view>::first);
+        return std::wstring(found != names.end() ? found->second : text.noSound);
     }
 
     // One key of a whole-number draft (offset, screen position): digits, a leading minus, Backspace and

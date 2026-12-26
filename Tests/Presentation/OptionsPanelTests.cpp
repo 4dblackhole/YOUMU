@@ -1,4 +1,5 @@
 #include "App/OptionSettings.h"
+#include "GameFlow/AudioDeviceHold.h"
 #include "AudioResults.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseAction.h"
 #include "Mode/PlayGameModeFactory.h"
@@ -166,9 +167,27 @@ namespace
             return std::nullopt;
         }
         AudioOutputBackend RequestedOutput() const noexcept override { return requested; }
+        // WASAPI Exclusive: whether the device can be held alone, and whether the program holds it. Shared plays in its
+        // place while it is not held.
+        bool cannotHold{}, held{true};
         AudioOutputBackend ActiveOutput() const noexcept override
         {
+            const bool alone = requested == AudioOutputBackend::WasapiExclusive && held && !cannotHold;
+            if (requested == AudioOutputBackend::WasapiExclusive && !alone)
+                return AudioOutputBackend::Wasapi;
             return requested == AudioOutputBackend::Automatic ? AudioOutputBackend::Wasapi : requested;
+        }
+        // How often the hold was changed, and a reason to refuse the next changes with.
+        int holdChanges{};
+        std::optional<std::string> holdRefusal;
+        bool ExclusiveOutputHeld() const noexcept override { return held; }
+        std::optional<std::string> SetExclusiveOutputHeld(const bool value) override
+        {
+            ++holdChanges;
+            if (holdRefusal)
+                return holdRefusal;
+            held = value;
+            return std::nullopt;
         }
         std::optional<std::string> SetOutputBackend(AudioOutputBackend value) override
         {
@@ -663,6 +682,30 @@ namespace
         }
     }
 
+    // [Audio] Output: WASAPIExclusive is saved and read beside the other outputs.
+    void TestExclusiveOutputEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
+    {
+        OptionSettings settings(path, assets);
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=PhantomAudio\nOutput=WASAPIExclusive\nMusicVolume=40\n"; }
+        Check(!settings.Load() && settings.Values().audioOutput == AudioOutputBackend::WasapiExclusive, "Output=WASAPIExclusive reads.");
+        auto values = settings.Values();
+        values.volumes.music = 45;
+        Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with the output.");
+        std::ifstream saved(path, std::ios::binary);
+        const std::string written{std::istreambuf_iterator<char>(saved), {}};
+        Check(written.find("\r\nOutput=WASAPIExclusive\r\n") != std::string::npos, "The written file names WASAPIExclusive.");
+        OptionSettings nextRun(path, assets);
+        Check(!nextRun.Load() && nextRun.Values().audioOutput == AudioOutputBackend::WasapiExclusive, "The next run reads it.");
+        for (const std::string text : {"Exclusive", "WASAPI Exclusive", "wasapiexclusive", "NoSound"})
+        {
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nOutput=" << text << "\n"; }
+            const auto warning = settings.Load();
+            Check(warning.has_value() && warning->find("Output must be Automatic, WASAPI, ASIO or WASAPIExclusive.") != std::string::npos &&
+                      settings.Values().audioOutput == AudioOutputBackend::Automatic,
+                  "Another name is refused with the names that are taken, and Automatic stays.");
+        }
+    }
+
     void TestInvalidOptionFallback(const std::filesystem::path &folder)
     {
         const auto path = folder / L"설정 오류.ini";
@@ -724,6 +767,7 @@ namespace
         TestBufferLengthEntries(path, assets);
         TestDeviceBufferEntries(path, assets);
         TestClockSyncEntries(path, assets);
+        TestExclusiveOutputEntries(path, assets);
         // An existing file without the [Controls] section keeps the default restart key.
         { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
         Check(!settings.Load() && settings.Values().restartKey == DefaultRestartKey &&
@@ -1137,9 +1181,9 @@ namespace
         const auto status = [&] { return textOf("Options.Status"); };
 
         Check(Combo(canvas, "Options.Middleware.Combo").SelectedIndex() == 1, "The saved middleware is PhantomAudio.");
-        Check(Combo(canvas, "Options.Output.Combo").Items() == std::vector<std::wstring>{L"WASAPI"} &&
+        Check(Combo(canvas, "Options.Output.Combo").Items() == (std::vector<std::wstring>{L"WASAPI", L"WASAPI Exclusive"}) &&
                   Combo(canvas, "Options.Output.Combo").SelectedIndex() == 0,
-              "PhantomAudio has the WASAPI output alone, and shows it though Automatic is what is saved.");
+              "PhantomAudio has WASAPI and WASAPI Exclusive, and shows WASAPI though Automatic is what is saved.");
         Check(Combo(canvas, "Options.Buffer.Combo").Items() == (std::vector<std::wstring>{L"Default", L"256 samples", L"128 samples"}) &&
                   Combo(canvas, "Options.Buffer.Combo").SelectedIndex() == 0,
               "The buffer list is Default and the lengths the device takes, longest first.");
@@ -1192,6 +1236,40 @@ namespace
         panel.RefreshTexts();
         Check(textOf("Options.Latency.Value") == L"\u2014" && textOf("Options.Latency.Unit").empty(),
               "An output that tells no latency shows a dash.");
+
+        // WASAPI Exclusive: chosen, it is asked of the audio system and saved. While the device is held there is no notice.
+        const auto standsIn = [&] { return status().find(L"unavailable") != std::wstring::npos; };
+        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 1)) && backend->requested == AudioOutputBackend::WasapiExclusive &&
+                  settings.Values().audioOutput == AudioOutputBackend::WasapiExclusive,
+              "WASAPI Exclusive is asked of the audio system at once and saved.");
+        Check(Combo(canvas, "Options.Output.Combo").SelectedIndex() == 1 && !standsIn(), "A device that is held alone shows no notice.");
+        // The device stops being held by itself (it was lost): at the next frame the notice names the output that plays.
+        backend->cannotHold = true;
+        panel.Update(0);
+        Check(standsIn() && status().find(L"WASAPI") != std::wstring::npos && status().find(L"Exclusive") == std::wstring::npos,
+              "A device that cannot be held alone is told, with the output that plays in its place.");
+        Check(Combo(canvas, "Options.Output.Combo").SelectedIndex() == 1, "The list still shows what was asked for.");
+        // The game lets go of it itself and takes it again (its window goes behind another program's and comes back),
+        // again and again, and the device still cannot be held: the notice stays, at every frame.
+        for (int visit = 0; visit < 50; ++visit)
+        {
+            backend->held = visit % 2 != 0;
+            panel.Update(0);
+            Check(standsIn(), "The notice of a device that cannot be held does not come and go with the window.");
+        }
+        // It can be held again: no notice. From here the game letting go of it is no stand-in, and tells nothing.
+        backend->cannotHold = false;
+        panel.Update(0);
+        Check(!standsIn() && audio.ActiveOutput() == AudioOutputBackend::WasapiExclusive, "Held again, nothing is told.");
+        for (int visit = 0; visit < 50; ++visit)
+        {
+            backend->held = visit % 2 != 0;
+            panel.Update(0);
+            Check(!standsIn(), "While the game lets go of a device it can hold, nothing is told.");
+        }
+        Check(backend->held && audio.ActiveOutput() == AudioOutputBackend::WasapiExclusive, "The device is held at the end.");
+        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 0)) && settings.Values().audioOutput == AudioOutputBackend::Wasapi,
+              "Back to WASAPI.");
 
         // Strict clock sync: off on a first run. Turning it on reaches the audio system at once and is saved.
         auto &clockSync = FindNode(canvas.Root(), "Options.ClockSync.Switch");
@@ -1249,6 +1327,77 @@ namespace
               "After 2,001 choices the last one plays and is saved.");
         std::printf("Options device buffer stress: %d choices in %.4g ms.\n", Choices, spent.count());
         panelOwner.reset();
+    }
+
+    // The game's hold of an audio device it asked for alone: kept in front, and behind another program's window only
+    // while a chart runs; let go after half a second behind, taken again at once.
+    void TestAudioDeviceHold()
+    {
+        static_assert(AudioDeviceHold::Keeps(false, false) && AudioDeviceHold::Keeps(false, true));
+        static_assert(AudioDeviceHold::Keeps(true, true) && !AudioDeviceHold::Keeps(true, false));
+        static_assert(AudioDeviceHold::ReleaseDelaySeconds == 0.5);
+        std::string error;
+        AudioSystem audio;
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize the audio device hold fixture.");
+        AudioDeviceHold hold;
+        InputState input;
+        // One Update of `seconds` with the window in front or behind; what the hold reports.
+        const auto update = [&](const bool inBackground, const double seconds) {
+            return hold.Update(UpdateContext{seconds, 0.0, 0, input, audio, std::nullopt, false, inBackground});
+        };
+        const auto after = [&](const bool inBackground, const double seconds) {
+            for (double passed = 0.0; passed < seconds; passed += 0.01)
+                Check(!update(inBackground, 0.01), "A change of hold that works reports nothing.");
+        };
+
+        // In front nothing changes, however long.
+        after(false, 2.0);
+        Check(backend->held && backend->holdChanges == 0, "In front the device is kept and nothing is asked of the audio system.");
+        // Behind: kept for the delay, then let go once, and not asked again.
+        after(true, 0.4);
+        Check(backend->held && backend->holdChanges == 0, "Behind for less than the delay the device is kept.");
+        after(true, 0.2);
+        Check(!backend->held && backend->holdChanges == 1, "Behind for the delay the device is let go, once.");
+        after(true, 3.0);
+        Check(!backend->held && backend->holdChanges == 1, "Let go, nothing more is asked while the window stays behind.");
+        // Back in front: taken at the first Update.
+        Check(!update(false, 0.001) && backend->held && backend->holdChanges == 2, "Back in front the device is taken at once.");
+        // Behind for a moment, again and again: the delay starts over each time and nothing is let go.
+        for (int look = 0; look < 20; ++look)
+        {
+            after(true, 0.3);
+            after(false, 0.05);
+        }
+        Check(backend->held && backend->holdChanges == 2, "A window that is behind for moments only lets go of nothing.");
+
+        // A chart runs: behind another window the device is kept for as long as it does.
+        hold.SetChartRunning(true);
+        after(true, 3.0);
+        Check(backend->held && backend->holdChanges == 2 && hold.ChartRunning(), "While a chart runs the device is kept behind another window.");
+        // It is paused there: let go after the delay, counted from the pause.
+        hold.SetChartRunning(false);
+        after(true, 0.4);
+        Check(backend->held, "After a pause behind another window the delay runs first.");
+        after(true, 0.2);
+        Check(!backend->held && backend->holdChanges == 3, "Paused behind another window, the device is let go.");
+        // The chart runs again while the window is still behind (a load that ended): taken at once.
+        hold.SetChartRunning(true);
+        Check(!update(true, 0.001) && backend->held && backend->holdChanges == 4, "A chart that runs takes the device, behind another window too.");
+        hold.SetChartRunning(false);
+
+        // The audio system refuses: its reason is reported, and the next Update asks again.
+        after(true, 0.6);
+        backend->holdRefusal = "Nothing opens.";
+        const auto refused = update(false, 0.001);
+        Check(refused && *refused == "Nothing opens." && !backend->held, "A refused change reports the audio system's reason.");
+        backend->holdRefusal.reset();
+        Check(!update(false, 0.001) && backend->held, "The next Update takes the device.");
+
+        // Stress: 20,000 Updates of a millisecond, the window behind on every other one. Nothing is let go.
+        const int changes = backend->holdChanges;
+        for (int frame = 0; frame < 20000; ++frame)
+            static_cast<void>(update(frame % 2 == 0, 0.001));
+        Check(backend->held && backend->holdChanges == changes, "A window that flickers between front and behind changes nothing.");
     }
 
     void TestExtraOptions(const std::filesystem::path &folder)
@@ -3085,6 +3234,7 @@ int main()
         TestOptions(folder);
         TestExtraOptions(folder);
         TestDeviceBufferOptions(folder);
+        TestAudioDeviceHold();
         TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);
         TestVolumes(folder);
