@@ -7,7 +7,7 @@ param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [
 # 실행하는 동안 Engine 잠금을 쥐므로 다른 세션의 빌드·엔진 검사와 겹치지 않습니다. 로그: build/verify/
 # 데모(바탕화면 youmu-demo)나 EternalReturn이 떠 있으면 잠금을 잡기 전, smoke마다, 러너마다 끝날 때까지 기다립니다
 # (Common.ps1의 Wait-UserApps). 실행 중에 기다릴 때는 엔진 검증처럼 잠금을 쥔 채로 기다립니다.
-# -AllRunners는 Tests/Presentation/Run*.ps1 전부입니다(측정 하네스 RunGameplayTimingProbe 제외).
+# -AllRunners는 Tests/Presentation/Run*.ps1 전부입니다(통과/실패가 없는 도구 RunGameplayTimingProbe·RunScreenCapture 제외).
 # 러너의 테스트 exe는 입력이 지난번과 같으면 다시 컴파일하지 않고 지난번 것을 실행합니다(TestBuildCache.ps1).
 # 테스트는 언제나 실행합니다. -NoBuildCache는 테스트 exe도 언제나 다시 빌드합니다.
 # -Asan은 러너의 테스트 소스를 AddressSanitizer로 빌드해 돌립니다(TestBuildCache.ps1). 보관한 exe를 쓰지 않고 늘 다시
@@ -60,7 +60,8 @@ function Stop-TestAudioVolume($Watch) {
 $Runners = @($Runners | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $knownRunners = @(Get-ChildItem -LiteralPath (Join-Path $script:RepoRoot 'Tests\Presentation') -Filter 'Run*.ps1' |
     ForEach-Object { $_.BaseName.Substring(3) } | Sort-Object)
-if ($AllRunners) { $Runners = @($knownRunners | Where-Object { $_ -ne 'GameplayTimingProbe' }) }
+$tools = @('GameplayTimingProbe', 'ScreenCapture')
+if ($AllRunners) { $Runners = @($knownRunners | Where-Object { $tools -notcontains $_ }) }
 # 이름이 틀린 러너나 아무것도 고르지 않은 실행은 시험 없이 통과한 것처럼 보이므로, 잠금을 잡기 전에 실패로 끝냅니다.
 $unknownRunners = @($Runners | Where-Object { $knownRunners -notcontains $_ })
 if ($unknownRunners.Count) {
