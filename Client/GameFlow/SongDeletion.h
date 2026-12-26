@@ -16,8 +16,9 @@ struct SongDeletion
 };
 
 // A difficulty: its YMP, the YME when no other chart of the song uses it, and the chart set folder
-// instead when nothing else would be left in it. A missing difficulty or a path outside songsRoot is
-// refused: the plan holds why instead (UTF-8).
+// instead when nothing else would be left in it. The YME also stays when the YMP's folder holds a chart file
+// that is not among song.patterns (one the catalog could not read): the YME that chart names is not known.
+// A missing difficulty or a path outside songsRoot is refused: the plan holds why instead (UTF-8).
 [[nodiscard]] std::variant<SongDeletion, std::string> PlanDifficultyDeletion(const SongCatalogEntry &song,
                                                                             std::size_t pattern,
                                                                             const std::filesystem::path &songsRoot);

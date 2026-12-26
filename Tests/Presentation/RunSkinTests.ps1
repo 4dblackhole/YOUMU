@@ -21,8 +21,7 @@ try {
         "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" `
         user32.lib gdi32.lib ole32.lib windowscodecs.lib
     if ($LASTEXITCODE -ne 0) { throw 'Skin test compilation failed.' }
-    $fmod = if ($Configuration -eq 'Debug') { 'fmodL.dll' } else { 'fmod.dll' }
-    Copy-Item -LiteralPath "bin/x64/$Configuration/$fmod" -Destination $testRoot
+    Copy-FmodRuntime $Configuration $testRoot
     Push-Location $testRoot
     try {
         & $testExe $repoRoot

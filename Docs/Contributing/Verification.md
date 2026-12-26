@@ -231,9 +231,10 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 
 알려진 빌드 사항:
 
-- `Build.ps1`의 자동 재시도 뒤에도 LNK1103이 나면 OBJ·LIB·대상 PDB·링크 캐시와 실제 링크 명령을 먼저 보존한 뒤 비교한다.
+- `Build.ps1`의 자동 재시도 뒤에도 LNK1103이 나면 OBJ·LIB·대상 PDB와 실제 링크 명령을 먼저 보존한 뒤 비교한다.
   재시도가 실패하면 중간 파일은 지우지 않고 남는다.
-- Release 증분 LTCG의 LNK4020/LNK1318은 같은 구성의 전체 Rebuild로 복구한다. 최적화를 끄거나 경고를 억제하지 않는다.
+- Release·QA는 증분이 아닌 전체 LTCG(`/LTCG`)로 링크한다(`Directory.Build.targets`에 이유). Visual Studio나 명령줄에서
+  `/LTCG:incremental`로 바꾸지 않는다. 링크 오류를 피하려고 최적화를 끄거나 경고를 억제하지 않는다.
 
 ## 완료와 동기화
 
