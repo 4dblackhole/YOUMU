@@ -34,6 +34,7 @@
 #include "GameLog/GameLog.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Lane/Lane.h"
+#include "Mode/Replay/AttemptLog.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "Taiko/TaikoMode.h"
 #include <algorithm>
@@ -269,56 +270,29 @@ namespace
         bool failed{};
     };
 
-    std::uint16_t KeyFor(NoteVisualKind kind)
+    // The mode's own perfect play (IPlayGameMode::CreateAutoPlay) as key edges, so the probe presses what the game's
+    // autoplay presses and no rule of the mode is written a second time here. Beside it, what the summary needs of
+    // the chart: every Buzz with its ticks, and where the last note ends.
+    std::vector<PlannedInput> PlanInputs(const TaikoMode &mode, const PlaySession &session, std::vector<BuzzSection> &buzz,
+                                         RhythmTime &end)
     {
-        const bool kat = kind == NoteVisualKind::Kat || kind == NoteVisualKind::BigKat;
-        return kat || kind == NoteVisualKind::KatBuzz ? 'D' : 'C';
-    }
-
-    // Presses every note on time, holds each Buzz from its head to its end, and taps every tick.
-    std::vector<PlannedInput> PlanInputs(const PlaySession &session, std::vector<BuzzSection> &buzz, RhythmTime &end)
-    {
-        std::vector<PlannedInput> inputs;
-        const auto tap = [&inputs](RhythmTime time, std::uint16_t key) {
-            inputs.push_back({time, key, true});
-            inputs.push_back({time + RhythmDuration{1}, key, false});
-        };
         for (const auto &lane : session.Gear().Lanes())
             for (const auto &note : lane.Notes())
             {
                 const auto *view = session.FindNotePresentation(note.Id());
                 if (view == nullptr)
                     continue;
-                const auto key = KeyFor(view->visualKind);
-                const auto &target = note.Accuracy().target;
                 end = std::max(end, view->endTime.value_or(note.Timing()));
-                if (target.kind == NoteAccuracyKind::Hold)
-                {
+                if (note.Accuracy().target.kind == NoteAccuracyKind::Hold)
                     buzz.push_back({note.Timing(), *view->endTime, view->tickTimes.size()});
-                    inputs.push_back({note.Timing(), key, true});
-                    inputs.push_back({*view->endTime + RhythmDuration{1}, key, false});
-                }
-                else if (target.kind == NoteAccuracyKind::Ticks)
-                {
-                    for (const auto tick : view->tickTimes)
-                        tap(tick, key);
-                }
-                else if (target.kind == NoteAccuracyKind::HitCount)
-                {
-                    for (std::size_t hit = 0; hit < target.hits; ++hit)
-                    {
-                        const bool alternate = view->visualKind == NoteVisualKind::DengDeng && hit % 2 != 0;
-                        tap(note.Timing() + RhythmDuration{static_cast<long long>(hit) * 80'000},
-                            alternate ? std::uint16_t{'D'} : std::uint16_t{'C'});
-                    }
-                }
-                else
-                {
-                    tap(note.Timing(), key);
-                    if (target.hits == 2)
-                        tap(note.Timing(), key == 'C' ? std::uint16_t{'M'} : std::uint16_t{'K'});
-                }
             }
+        const auto play = mode.CreateAutoPlay(session);
+        if (!play)
+            throw std::runtime_error("The mode has no autoplay.");
+        std::vector<PlannedInput> inputs;
+        for (const AttemptInput &input : play->log.Inputs())
+            inputs.push_back({input.time, input.key, input.edge == InputEdge::Pressed});
+        // The inputs are given in this order as the clock reaches them; equal times keep the play's own order.
         std::ranges::stable_sort(inputs, {}, &PlannedInput::time);
         return inputs;
     }
@@ -387,10 +361,11 @@ namespace
             PlaySessionOptions sessionOptions;
             sessionOptions.play.accelerate = options_.accelerate;
             sessionOptions.play.preserveMusicPitch = options_.keepPitch;
-            auto loaded = TaikoMode(sessionOptions).LoadSession(pattern->patternPath, pattern->effectPath);
+            const TaikoMode mode(sessionOptions);
+            auto loaded = mode.LoadSession(pattern->patternPath, pattern->effectPath);
             if (!loaded.Succeeded())
                 throw std::runtime_error("The pattern did not load.");
-            auto planned = PlanInputs(*loaded.session, results_.buzz, results_.end);
+            auto planned = PlanInputs(mode, *loaded.session, results_.buzz, results_.end);
             if (options_.replay)
                 inputs_ = std::move(planned);
             const auto span = results_.end + RhythmDuration{10'000'000} - BucketOrigin;

@@ -347,17 +347,25 @@ namespace
         });
     }
 
-    // "32, 64, 128, 256, 512 or 1024": the buffer lengths as the refusal of another one names them.
-    [[nodiscard]] std::string BufferLengthList()
+    // "DspBufferLength must be 32, 64, 128, 256, 512 or 1024 samples.": the refusal of another length, with Default
+    // first for a middleware that has the device's own buffer.
+    [[nodiscard]] std::string BufferLengthRefusal(const AudioMiddlewareChoice &choice)
     {
-        std::string list;
+        std::string list = choice.deviceBuffers ? std::string(DeviceBufferName) + ", " : std::string{};
         for (std::size_t index = 0; index < DspBufferLengths.size(); ++index)
         {
             if (index > 0)
                 list += index + 1 == DspBufferLengths.size() ? " or " : ", ";
             list += std::to_string(DspBufferLengths[index]);
         }
-        return list;
+        return std::string(choice.bufferKey) + " must be " + list + " samples.";
+    }
+
+    [[nodiscard]] bool IsBufferLengthOf(const AudioMiddlewareChoice &choice, const std::uint32_t length)
+    {
+        if (length == PhantomCore::AudioOwnDspBufferLength)
+            return choice.deviceBuffers;
+        return std::ranges::find(DspBufferLengths, length) != DspBufferLengths.end();
     }
 
     // Every check of one value or of a value with its own group; the restart key against the play keys is apart,
@@ -390,8 +398,9 @@ namespace
         if (!values.volumes.IsValid())
             return std::format("MasterVolume must be 0..{} and MusicVolume and EffectsVolume 0..{}.",
                                AudioVolumes::MasterMaximum, AudioVolumes::LevelMaximum);
-        if (std::ranges::find(DspBufferLengths, values.dspBufferLength) == DspBufferLengths.end())
-            return "DspBufferLength must be " + BufferLengthList() + " samples.";
+        for (const AudioMiddlewareChoice &choice : AudioMiddlewareChoices)
+            if (!IsBufferLengthOf(choice, values.BufferLengthOf(choice.value)))
+                return BufferLengthRefusal(choice);
         if (std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value) == MusicLoadingChoices.end())
             return "MusicLoading must be whole or double.";
         if (!IsScreenPercent(values.keyBeamOpacity))
@@ -714,7 +723,23 @@ namespace
                 return InvalidInteger;
             (key == "MusicVolume" ? values.volumes.music : values.volumes.effects) = *level;
         }
-        else if (key == "DspBufferLength") return ReadInto(values.dspBufferLength, value);
+        else if (const auto buffer = std::ranges::find(AudioMiddlewareChoices, key, &AudioMiddlewareChoice::bufferKey);
+                 buffer != AudioMiddlewareChoices.end())
+        {
+            // The device's own buffer is a word; a middleware without one refuses it as it refuses a wrong number.
+            std::uint32_t length = PhantomCore::AudioOwnDspBufferLength;
+            const bool numbered = value != DeviceBufferName;
+            if (numbered)
+            {
+                if (auto problem = ReadInto(length, value))
+                    return problem;
+            }
+            // The device's own buffer is spelled by its word alone, not by the number that stands for it.
+            const bool ownByNumber = numbered && length == PhantomCore::AudioOwnDspBufferLength;
+            if (ownByNumber || !IsBufferLengthOf(*buffer, length))
+                return BufferLengthRefusal(*buffer);
+            values.SetBufferLengthOf(buffer->value, length);
+        }
         else if (key == "MusicLoading")
         {
             const auto choice = std::ranges::find(MusicLoadingChoices, value, &MusicLoadingChoice::name);
@@ -791,7 +816,8 @@ std::string GraphicsAdapterSetting(const GraphicsDeviceDiagnosticsConfig &graphi
 }
 
 OptionSettings::OptionSettings(std::filesystem::path path, const BuiltInAssets &assets)
-    : assets_(assets), path_(std::move(path)), values_(DefaultValues()), loadedDspBufferLength_(values_.dspBufferLength)
+    : assets_(assets), path_(std::move(path)), values_(DefaultValues()), loadedMiddleware_(values_.audioMiddleware),
+      loadedBufferLength_(values_.BufferLengthOf(loadedMiddleware_))
 {
 }
 
@@ -809,10 +835,16 @@ std::filesystem::path OptionSettings::NextToExecutable(const BuiltInAssets &asse
     return assets.ExecutableDirectory() / L"Option.ini";
 }
 
+std::string BufferLengthName(const std::uint32_t length)
+{
+    return length == PhantomCore::AudioOwnDspBufferLength ? std::string(DeviceBufferName) : std::to_string(length);
+}
+
 std::optional<std::string> OptionSettings::Load()
 {
     auto warning = ReadFile();
-    loadedDspBufferLength_ = values_.dspBufferLength;
+    loadedMiddleware_ = values_.audioMiddleware;
+    loadedBufferLength_ = values_.BufferLengthOf(loadedMiddleware_);
     return warning;
 }
 
@@ -912,6 +944,15 @@ void OptionSettings::KeepUnreadFile() const noexcept
 
 namespace
 {
+    // "\r\nDspBufferLength=256\r\nPhantomAudioBufferLength=Default": every middleware's buffer under its own key.
+    std::string AudioBufferLines(const OptionValues &values)
+    {
+        std::string lines;
+        for (const AudioMiddlewareChoice &choice : AudioMiddlewareChoices)
+            lines += "\r\n" + std::string(choice.bufferKey) + "=" + BufferLengthName(values.BufferLengthOf(choice.value));
+        return lines;
+    }
+
     // Option.ini's text for values (only values Validate passed: every name and text can be written). WriteFile writes
     // it; Save compares it to tell a volume-only change from the rest.
     std::string OptionText(const OptionValues &values)
@@ -931,8 +972,7 @@ namespace
              << DriverIndexOf(values.audioDriver).value_or(NoDriverIndex)
              << "\r\nDriverName=" << DriverNameOf(values.audioDriver) << "\r\nMasterVolume=" << values.volumes.master
              << "\r\nMusicVolume=" << values.volumes.music << "\r\nEffectsVolume=" << values.volumes.effects
-             << "\r\nDspBufferLength=" << values.dspBufferLength
-             << "\r\nMusicLoading="
+             << AudioBufferLines(values) << "\r\nMusicLoading="
              << std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value)->name
              << "\r\n\r\n[Controls]\r\nRestartKey=" << values.restartKey << "\r\nSkipKey=" << values.skipKey
              << "\r\n\r\n[Pause]\r\nResumeLeadInMs=" << values.pauseResumeLeadInMs

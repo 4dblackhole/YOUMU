@@ -158,8 +158,12 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 | `FMOD`(기본) | FMOD |
 | `PhantomAudio` | 자체 믹서와 출력([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#phantomaudio-백엔드)) |
 
-- `AudioMiddleware.h`의 표 한 곳이 이름과 엔진 factory 한 쌍을 잇는다. 게임은 시작할 때 `EngineConfig`에 그 쌍을 넘기고,
-  MP4 내보내기의 화면 밖 재생(`OffscreenReplay`)도 같은 쌍으로 섞는다. 그 밖의 게임 코드는 라이브러리를 구별하지 않는다.
+- `AudioMiddleware.h`의 표 한 곳이 라이브러리마다 다른 것을 모두 담는다: `Option.ini`의 이름, 화면의 이름, 엔진 factory 한 쌍,
+  버퍼의 키와 첫 값, 장치의 버퍼를 스스로 여는지, 옵션이 보이는 출력. 게임은 시작할 때 `EngineConfig`에 factory 쌍과 그 라이브러리의
+  버퍼 길이를 넘기고, MP4 내보내기의 화면 밖 재생(`OffscreenReplay`)도 같은 쌍으로 섞는다. 옵션 화면은 시작할 때 읽은
+  라이브러리(`OptionSettings::LoadedMiddleware`)의 줄을 보인다. 그 밖의 게임 코드는 라이브러리를 구별하지 않는다.
+- 옵션 화면의 `Middleware`에서 고르면 저장하고 다음 시작부터 쓴다. 다시 시작하기 전까지 `Middleware`는 저장한 값을, 나머지 줄은
+  돌고 있는 라이브러리의 값을 보이고, 안내 칸에 다시 시작 안내(`Options.audioRestart`)가 있다. FMOD의 버퍼와 같은 문장이다.
 - 모르는 이름은 `Option.ini`의 다른 잘못된 값과 같이 다룬다: 기본값(FMOD)으로 시작하고 게임 로그와 옵션 화면의 안내 칸에 남긴다.
 - 시작 로그의 `options:` 줄이 쓰는 라이브러리를 적는다.
 
@@ -173,17 +177,28 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 | 그때의 게임 로그 | [`audio drift:`](#어긋남-로그) | `engine: audio: audio: the output had nothing to play N times; M frames were skipped on the timeline`(1초에 한 줄까지) |
 | 시작할 때의 게임 로그 | 장치 줄이 없다 | `engine: audio: audio: playing on <장치> at <Hz> Hz, blocks of <n> frames, a buffer of <n> frames` |
 
-옵션 화면의 오디오 칸은 FMOD의 값으로 만들었고 PhantomAudio에서도 그대로 보인다.
+옵션 화면의 오디오 칸([AUDIO-02.6~02.9](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)):
 
-| 옵션 | PhantomAudio에서 |
+| 옵션 | FMOD | PhantomAudio |
+| --- | --- | --- |
+| `Output` | `Automatic`, `WASAPI`, `ASIO` | `WASAPI` 하나(공유 모드) |
+| `Driver` | `Default`와 장치 이름. `Default`는 그때의 기본 장치로 가고, 그 뒤 Windows의 기본 장치가 바뀌어도 따라가지 않는다 | `Default`와 장치 이름. `Default`는 Windows의 기본 장치를 따라간다 |
+| `Audio buffer`의 목록 | 32·64·128·256·512·1024 샘플 | `Default`(장치의 기본 버퍼)와, 여섯 길이 가운데 장치가 그대로 여는 것. 긴 것부터 |
+| 버퍼를 고르면 | 저장하고 다음 시작부터 쓴다. 그때까지 안내 칸에 다시 시작 안내 | 바로 그 버퍼로 다시 열고 저장한다. 열지 못하면 이유를 보이고 저장하지 않는다 |
+| 버퍼의 저장 | `DspBufferLength`, 첫 값 256 | `PhantomAudioBufferLength`, 첫 값 `Default` |
+| `Latency` | `—` | 출력이 알려 준 지연(섞인 때부터 들릴 때까지), ms 정수 |
+
+- `Latency`는 보이기만 한다. 게임의 어떤 시각·오프셋 계산도 이것과 버퍼 길이를 읽지 않는다.
+  서랍이 보이는 동안 프레임마다 다시 읽고, 보이는 숫자가 달라질 때만 다시 그린다(버퍼·장치를 바꾼 직후에는 출력이 잠깐 옛 값을 알린다).
+- 저장한 버퍼를 지금 장치가 그대로 열지 못하면(다른 장치에서 고른 값) 가까운 길이로 열리고 목록은 첫 줄을 보인다.
+
+`Option.ini`에 직접 쓴 값이 PhantomAudio에서 뜻하는 것:
+
+| 값 | PhantomAudio에서 |
 | --- | --- |
-| 미들웨어 | 목록은 `FMOD` 한 줄이고 바뀌지 않는다 |
 | 출력 `Automatic`·`WASAPI` | 둘 다 WASAPI 공유다 |
 | 출력 `ASIO` | 열지 않는다. 고르면 이유를 보이고 앞의 출력으로 돌아간다. `Option.ini`에 있으면 WASAPI 공유로 시작하고 안내 칸이 바뀐 출력을 알린다 |
-| 장치 | 같다(이름으로 다시 찾는다) |
-| 버퍼 | 요청하는 블록 길이다. 장치가 공유 모드에서 여는 가장 짧은 주기보다 짧은 값은 그 주기로 열고(예: `32`·`64` → 128), 기본 주기(보통 10 ms) 이상은 모두 기본 버퍼로 연다(48 kHz 장치에서 `512`·`1024`는 같은 버퍼). 열린 길이는 시작 로그의 `playing on` 줄에 있다 |
-| 버퍼의 다시 시작 안내 | 같다. 저장한 값과 시작 때 읽은 값을 비교하고 열린 길이는 보지 않는다([옵션](../TextManagement.md#optionini)) |
-| 음악 불러오기 | 같다 |
+| `PhantomAudioBufferLength`의 길이 | 요청하는 블록 길이다. 장치가 공유 모드에서 여는 가장 짧은 주기보다 짧으면 그 주기로 열고(예: `32`·`64` → 128), 기본 주기(보통 10 ms) 이상이면 기본 버퍼로 연다(48 kHz 장치에서 `512`·`1024`는 `Default`와 같은 버퍼). 열린 길이는 시작 로그의 `playing on` 줄에 있다 |
 
 ## 어긋남 로그
 

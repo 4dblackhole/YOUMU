@@ -256,6 +256,4 @@ namespace options_ui
             draft += character;
     }
 
-    constexpr std::array Outputs{PhantomCore::AudioOutputBackend::Automatic, PhantomCore::AudioOutputBackend::Wasapi,
-                                 PhantomCore::AudioOutputBackend::Asio};
 } // namespace options_ui
