@@ -115,6 +115,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - **테스트 음량**: `Test.ps1`은 이 워크트리 아래 exe의 앱별 볼륨만 10%로 줄인다(Windows 전체 볼륨은 그대로).
   `YOUMU_TEST_AUDIO_VOLUME`(0~1, 기본 0.1, 1이면 줄이지 않음)으로 바꾼다. Windows가 앱별 볼륨을 exe 경로마다 기억하므로
   그 exe로 소리를 들어 볼 때는 볼륨 믹서에서 올린다. 러너를 직접 실행하면 적용되지 않는다.
+- **데모·EternalReturn**: 떠 있으면 `Test.ps1`(`VerifyAll.ps1`의 테스트 단계 포함)은 잠금을 잡기 전, smoke마다, 러너마다
+  끝날 때까지 기다리고 5분마다 한 줄 적는다(조건은 `Common.ps1`의 `Wait-UserApps`). 빌드·코드 분석은 기다리지 않는다.
 - **다시 만들지 않는 것**: 입력이 같은 러너 테스트 exe(로그 `test build up to date`, 테스트는 언제나 실행)와
   바뀌지 않은 소스의 Client 코드 분석. 분석은 전용 폴더에서 하므로 일반 빌드 산출물을 건드리지 않는다.
 - **`-Full`**(`Test.ps1 -NoBuildCache`, `Build.ps1 -Analyze -Target Rebuild`): 둘 다 처음부터 다시 만든다.
