@@ -176,6 +176,8 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 | 프로세스가 멈췄다 깨어난 뒤 | 음악과 예약한 소리가 멈춘 만큼 늦은 채로 이어진다. 멈출 때마다 쌓인다 | 출력이 비었던 만큼 건너뛰고 제자리에서 이어진다 |
 | 그때의 게임 로그 | [`audio drift:`](#어긋남-로그) | `engine: audio: audio: the output had nothing to play N times; M frames were skipped on the timeline`(1초에 한 줄까지) |
 | 시작할 때의 게임 로그 | 장치 줄이 없다 | `engine: audio: audio: playing on <장치> at <Hz> Hz, blocks of <n> frames, a buffer of <n> frames` |
+| 플레이 중에 다른 프로그램이 장치의 버퍼를 바꾸면(작은 버퍼를 열거나 닫음) | 음악과 직접 친 소리의 간격이 몇 ms 달라질 수 있다 | 음악과 직접 친 소리가 함께 그만큼 늦게(이르게) 들리고 둘의 간격은 그대로다. 바뀌는 순간 짧은 끊김이 있다 |
+| 그때의 게임 로그 | 없음 | `engine: audio: audio: the device's latency changed N times, by M frames in all; …`(10초에 한 줄까지)와, 그동안 섞지 못했거나 더 섞은 프레임 수 |
 
 옵션 화면의 오디오 칸([AUDIO-02.6~02.9](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)):
 
@@ -208,7 +210,7 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 `AudioDriftLog`가 이것을 게임 로그에 적는다. 시계는 고치지 않는다.
 
 - 재는 값: 플레이가 흐르는 update마다, 그 update의 clock snapshot으로 `믹서 clock이 가리키는 차트 시각 − 차트 시각`.
-  배속을 나눈 실제 시간이다. 음수면 소리가 늦다.
+  배속을 나눈 실제 시간이다. 음수면 소리가 늦다. 섞는 시각을 재므로 출력의 지연이 바뀐 것은 여기에 보이지 않는다.
 - 줄: `audio drift: music and scheduled sounds are 155.0 ms behind chart time at 83.214 s`(이르면 `ahead of`).
   끝의 시각은 줄을 적은 때의 차트 시각이다.
 
