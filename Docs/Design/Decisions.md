@@ -665,6 +665,12 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
   (FMOD) `—`다.
 - **AUDIO-02.8** 버퍼 길이는 라이브러리마다 따로 저장한다. FMOD는 256 샘플, PhantomAudio는 장치의 기본 버퍼(`Default`)에서 시작한다.
   PhantomAudio는 장치가 받는 길이만 목록에 보이고 고르면 바로 쓴다. FMOD는 여섯 길이를 모두 보이고 다음 시작부터 쓴다.
+  - PhantomAudio의 목록은 `Default`, 여섯 길이 가운데 장치가 그대로 여는 것, 그 장치가 여는 가장 짧은 길이다.
+    출력이나 장치를 바꾸면 그 장치의 목록이 된다. 이유: 여는 길이는 장치마다 다르다.
+  - 저장한 길이를 지금 장치가 그대로 열지 못하면 실제로 열린 길이를 고른 줄로 보인다. 저장 값은 프로그램이 바꾸지 않고
+    목록에서 고를 때만 저장한다. 그 길이를 여는 장치로 돌아가면 다시 그 길이로 열린다.
+  - `Option.ini`의 `PhantomAudioBufferLength`는 `Default`와 1~65536 샘플을 읽는다(목록에 나올 수 있는 길이 전부).
+    FMOD의 `DspBufferLength`는 여섯 길이만 읽는다.
 - **AUDIO-02.9** 장치 목록은 `Default`로 시작하고 이름만 보인다(번호는 실행마다 바뀐다). `Default`는 고른 장치를 놓고 기본 장치로 간다.
 - **AUDIO-02.10** `Strict clock sync`는 장치의 시계가 소리를 제자리에서 밀어냈을 때 다시 제자리로 옮기는 스위치다
   (엔진 `AudioSystem::SetClockCorrection`). 기본은 꺼짐이고, 고르면 바로 적용하고 저장하며 시작할 때도 적용한다.

@@ -347,11 +347,13 @@ namespace
         });
     }
 
-    // "DspBufferLength must be 32, 64, 128, 256, 512 or 1024 samples.": the refusal of another length, with Default
-    // first for a middleware that has the device's own buffer.
+    // "DspBufferLength must be 32, 64, 128, 256, 512 or 1024 samples.": the refusal of another length. A middleware
+    // that opens the device's buffers takes the device's numbers: "... must be Default or 1 to 65536 samples.".
     [[nodiscard]] std::string BufferLengthRefusal(const AudioMiddlewareChoice &choice)
     {
-        std::string list = choice.deviceBuffers ? std::string(DeviceBufferName) + ", " : std::string{};
+        if (choice.deviceBuffers)
+            return std::format("{} must be {} or 1 to {} samples.", choice.bufferKey, DeviceBufferName, MaxDeviceBufferLength);
+        std::string list;
         for (std::size_t index = 0; index < DspBufferLengths.size(); ++index)
         {
             if (index > 0)
@@ -365,6 +367,8 @@ namespace
     {
         if (length == PhantomCore::AudioOwnDspBufferLength)
             return choice.deviceBuffers;
+        if (choice.deviceBuffers)
+            return length <= MaxDeviceBufferLength;
         return std::ranges::find(DspBufferLengths, length) != DspBufferLengths.end();
     }
 

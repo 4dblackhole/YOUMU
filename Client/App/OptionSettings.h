@@ -32,6 +32,10 @@ inline constexpr int MaxScreenPercent = 100;
 // Mixer buffer lengths offered in the options, in samples (four buffers each). They are what the game asks for: an
 // output that has no such length opens the nearest it has and the engine's record tells which.
 inline constexpr std::array<std::uint32_t, 6> DspBufferLengths{32, 64, 128, 256, 512, 1024};
+// The longest length Option.ini takes for a middleware that opens the device's buffers. Its list holds the device's
+// own numbers too (the least it opens, the length that plays), which are no lengths of the list above: every length up
+// to this one is read, and no device's period is as long.
+inline constexpr std::uint32_t MaxDeviceBufferLength = 65536;
 // Option.ini's word for the device's own buffer (PhantomCore::AudioOwnDspBufferLength), and a length as the file and
 // the log spell it: that word or the number of samples.
 inline constexpr std::string_view DeviceBufferName = "Default";
@@ -64,8 +68,8 @@ struct OptionValues
     SavedAudioDriver audioDriver;
     AudioVolumes volumes;
     // [Audio] the mixer buffer length of each middleware under its own key (AudioMiddlewareChoice::bufferKey): one of
-    // DspBufferLengths, or the device's own where the middleware has that. The engine reads the one of its middleware
-    // when it starts.
+    // DspBufferLengths, or, where the middleware opens the device's buffers, the device's own or a length up to
+    // MaxDeviceBufferLength. The engine reads the one of its middleware when it starts.
     AudioBufferLengthSet bufferLengths{FirstAudioBufferLengths()};
     [[nodiscard]] std::uint32_t BufferLengthOf(const AudioMiddleware middleware) const noexcept
     {

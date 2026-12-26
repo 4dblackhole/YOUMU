@@ -12,7 +12,8 @@
 // middleware is the one of the next start; output, driver and buffer are those of the middleware that runs
 // (AudioMiddlewareChoice). Output and driver changes are applied to the audio system first and put back when the save
 // fails. A buffer plays at once on a middleware that opens the device's buffers, and waits for the next start on one
-// that does not.
+// that does not. Where it plays at once the list is the device's and shows the length that plays: a saved length the
+// device does not open stays saved, and plays again on a device that opens it.
 class OptionsAudio final : public OptionsCategory
 {
   public:
@@ -56,9 +57,14 @@ class OptionsAudio final : public OptionsCategory
     void SelectDriver(int index);
     // Lets go of the chosen device: the output's default one.
     void SelectDefaultDriver();
+    // The length whose row the list shows as chosen. Where a choice waits for the next start, the saved one. Where it
+    // plays at once, the length that plays: the device's own (AudioOwnDspBufferLength) when that was saved or is what
+    // opened, else the length the device opened for the saved one.
+    [[nodiscard]] std::uint32_t ShownBuffer() const noexcept;
     // The buffer lengths the list offers, in its order: every length of the options, or the device's own
-    // (AudioOwnDspBufferLength) and then the lengths the device takes, longest first.
-    [[nodiscard]] std::vector<std::uint32_t> OfferedBuffers() const;
+    // (AudioOwnDspBufferLength) and then, longest first, the lengths of the options the device opens as they are
+    // asked for, the least it opens, and `shown`.
+    [[nodiscard]] std::vector<std::uint32_t> OfferedBuffers(std::uint32_t shown) const;
     // Whether a chosen buffer plays at once instead of waiting for the next start.
     [[nodiscard]] bool BufferAppliesNow() const noexcept;
     // Saves the mixer buffer length of the running middleware, after applying it where it plays at once.
@@ -67,6 +73,9 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] std::optional<std::int64_t> Latency() const noexcept;
     // Shows it and remembers what is shown: Update draws it again only when it differs.
     void ShowLatency();
+    // The game itself lets go of a device it asked for alone (its window is behind another program's): the shared
+    // output plays for the moment, by the game's own choice.
+    [[nodiscard]] bool DeviceLetGo() const noexcept;
     // The saved output is not the one that plays, by no choice of the game: the engine fell back to another at
     // start, or a device asked for alone could not be held and plays shared.
     [[nodiscard]] bool OutputStandsIn() const noexcept;
