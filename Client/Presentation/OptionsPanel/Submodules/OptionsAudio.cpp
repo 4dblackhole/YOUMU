@@ -4,6 +4,7 @@
 #include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <utility>
 
@@ -184,9 +185,10 @@ void OptionsAudio::RefreshDeviceControls()
     else
         driver.SetSelectedIndex(static_cast<std::size_t>(playing - driverIndices_.begin()) + 1);
 
-    // The saved buffer of the running middleware. Where it does not play at once the mixer uses it only after a
+    // The buffer of the running middleware. Where it does not play at once the mixer uses the saved one only after a
     // restart (Notice says so).
-    bufferChoices_ = OfferedBuffers();
+    const std::uint32_t shownBuffer = ShownBuffer();
+    bufferChoices_ = OfferedBuffers(shownBuffer);
     names.clear();
     for (const auto length : bufferChoices_)
         names.push_back(length == AudioOwnDspBufferLength
@@ -194,11 +196,10 @@ void OptionsAudio::RefreshDeviceControls()
                             : std::to_wstring(length) + L" " + std::wstring(text.bufferSamples));
     auto &buffer = ui_kit::DropdownOf(*bufferCombo_);
     buffer.SetItems(std::move(names));
-    // A saved length this device does not take opened another: the first row stands for it.
-    auto savedBuffer = std::ranges::find(bufferChoices_, saved.BufferLengthOf(Running().value));
-    if (savedBuffer == bufferChoices_.end())
-        savedBuffer = bufferChoices_.begin();
-    buffer.SetSelectedIndex(static_cast<std::size_t>(savedBuffer - bufferChoices_.begin()));
+    auto shownRow = std::ranges::find(bufferChoices_, shownBuffer);
+    if (shownRow == bufferChoices_.end())
+        shownRow = bufferChoices_.begin();
+    buffer.SetSelectedIndex(static_cast<std::size_t>(shownRow - bufferChoices_.begin()));
 
     names.clear();
     for (const auto &choice : MusicLoadingChoices)
@@ -278,10 +279,22 @@ void OptionsAudio::ShowLatency()
 // settles a moment later. Only a number that differs from the one shown is drawn again.
 void OptionsAudio::Update()
 {
-    if (context_.Audio().ActiveOutput() != shownOutput_ || OutputStandsIn() != shownStandIn_)
+    // While the game itself lets go of the device the rows stay those of the device as it is held: the shared output's
+    // buffers are not the ones a choice would open.
+    const bool outputChanged = context_.Audio().ActiveOutput() != shownOutput_ && !DeviceLetGo();
+    if (outputChanged || OutputStandsIn() != shownStandIn_)
         context_.RefreshTexts();
     if (Latency() != shownLatency_)
         ShowLatency();
+}
+
+bool OptionsAudio::DeviceLetGo() const noexcept
+{
+    auto &audio = context_.Audio();
+    const AudioOutputBackend saved = context_.Settings().Values().audioOutput;
+    if (saved != AudioOutputBackend::WasapiExclusive || audio.RequestedOutput() != saved)
+        return false;
+    return !audio.ExclusiveOutputHeld();
 }
 
 bool OptionsAudio::OutputStandsIn() const noexcept
@@ -292,10 +305,10 @@ bool OptionsAudio::OutputStandsIn() const noexcept
         return true;
     if (saved != AudioOutputBackend::WasapiExclusive)
         return false;
-    // While the game itself lets go of the device (its window is behind another program's) the shared output plays by
-    // the game's own choice and nothing new is known: the notice stays as it was, so that a device that cannot be held
-    // does not make it come and go with the window.
-    if (!audio.ExclusiveOutputHeld())
+    // While the game itself lets go of the device the shared output plays by the game's own choice and nothing new is
+    // known: the notice stays as it was, so that a device that cannot be held does not make it come and go with the
+    // window.
+    if (DeviceLetGo())
         return shownStandIn_;
     return audio.ActiveOutput() != AudioOutputBackend::WasapiExclusive;
 }
@@ -305,15 +318,36 @@ const AudioMiddlewareChoice &OptionsAudio::Running() const noexcept
     return ChoiceOf(context_.Settings().LoadedMiddleware());
 }
 
-std::vector<std::uint32_t> OptionsAudio::OfferedBuffers() const
+std::uint32_t OptionsAudio::ShownBuffer() const noexcept
+{
+    auto &audio = context_.Audio();
+    const std::uint32_t saved = context_.Settings().Values().BufferLengthOf(Running().value);
+    if (!BufferAppliesNow() || saved == AudioOwnDspBufferLength)
+        return saved;
+    const std::uint32_t playing = audio.DspBufferLength();
+    return playing == audio.DspBufferLengths().own ? AudioOwnDspBufferLength : playing;
+}
+
+std::vector<std::uint32_t> OptionsAudio::OfferedBuffers(const std::uint32_t shown) const
 {
     if (!Running().deviceBuffers)
         return {DspBufferLengths.begin(), DspBufferLengths.end()};
     const AudioBufferLengths lengths = context_.Audio().DspBufferLengths();
-    std::vector<std::uint32_t> offered{AudioOwnDspBufferLength};
-    for (auto length = DspBufferLengths.rbegin(); length != DspBufferLengths.rend(); ++length)
-        if (lengths.Opens(*length) && *length != lengths.own)
-            offered.push_back(*length);
+    std::vector<std::uint32_t> offered{shown};
+    for (const std::uint32_t length : DspBufferLengths)
+        if (lengths.Opens(length))
+            offered.push_back(length);
+    // An output that takes any length (no device plays) names no least of its own.
+    if (lengths.least != AudioBufferLengths{}.least)
+        offered.push_back(lengths.least);
+    // Longest first and each once, under the device's own, which is the Default row and no number.
+    std::erase_if(offered, [&lengths](const std::uint32_t length) {
+        return length == lengths.own || length == AudioOwnDspBufferLength;
+    });
+    std::ranges::sort(offered, std::greater{});
+    const auto repeated = std::ranges::unique(offered);
+    offered.erase(repeated.begin(), repeated.end());
+    offered.insert(offered.begin(), AudioOwnDspBufferLength);
     return offered;
 }
 

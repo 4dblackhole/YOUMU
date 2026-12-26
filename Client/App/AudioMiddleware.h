@@ -36,8 +36,8 @@ struct AudioMiddlewareChoice
     std::string_view bufferKey;
     std::uint32_t firstBufferLength;
     // The library opens the device's own buffer when none is asked for (PhantomCore::AudioOwnDspBufferLength) and tells
-    // the lengths the device takes: the options offer Default and those lengths only, and a choice plays at once.
-    // Without it every length of the list is offered and the choice waits for the next start.
+    // the lengths the device takes: the options offer Default, those lengths and the device's least, and a choice
+    // plays at once. Without it every length of the list is offered and the choice waits for the next start.
     bool deviceBuffers;
     std::span<const PhantomCore::AudioOutputBackend> outputs;
 };
