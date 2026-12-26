@@ -6,6 +6,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -48,6 +49,40 @@ namespace
         return !path.empty() && !songsRoot.empty() && inside;
     }
 
+    constexpr std::wstring_view PatternExtension = L".ymp";
+    // A file named as a chart, whatever the letter case. An entry whose kind cannot be read counts as one.
+    [[nodiscard]] bool IsPatternFile(const std::filesystem::directory_entry &entry)
+    {
+        std::wstring extension = entry.path().extension().wstring();
+        CharLowerBuffW(extension.data(), static_cast<DWORD>(extension.size()));
+        std::error_code error;
+        return extension == PatternExtension && !entry.is_directory(error);
+    }
+
+    // Whether a chart file the catalog does not list sits in folder: a YMP it could not read, so the YME that chart
+    // names is not known. A folder that is not there holds none. One that cannot be listed whole otherwise, or an
+    // entry that cannot be resolved, counts as one.
+    [[nodiscard]] bool HoldsUnlistedChart(const std::filesystem::path &folder, const SongCatalogEntry &song)
+    {
+        std::set<std::wstring> listed;
+        for (const auto &pattern : song.patterns)
+            if (const auto key = Key(pattern.patternPath))
+                listed.insert(*key);
+        std::error_code error;
+        std::filesystem::directory_iterator iterator(folder, error);
+        if (error == std::errc::no_such_file_or_directory)
+            return false;
+        for (const std::filesystem::directory_iterator end; !error && iterator != end; iterator.increment(error))
+        {
+            if (!IsPatternFile(*iterator))
+                continue;
+            const auto key = Key(iterator->path());
+            if (!key || !listed.contains(*key))
+                return true;
+        }
+        return static_cast<bool>(error);
+    }
+
     // The chart set folder replaces its files when nothing else is in it.
     void FoldIntoChartSet(SongDeletion &deletion)
     {
@@ -86,7 +121,8 @@ std::variant<SongDeletion, std::string> PlanDifficultyDeletion(const SongCatalog
             const bool otherChart = &other != &chosen;
             return otherChart && other.effectPath && Key(*other.effectPath) == effect;
         });
-        if (!shared)
+        // A chart beside it that the catalog could not read may name it too.
+        if (!shared && !HoldsUnlistedChart(chosen.patternPath.parent_path(), song))
             deletion.paths.push_back(*chosen.effectPath);
     }
     for (const auto &path : deletion.paths)

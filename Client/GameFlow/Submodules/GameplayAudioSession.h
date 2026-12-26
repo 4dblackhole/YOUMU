@@ -33,9 +33,11 @@ class GameplayAudioSession final
     void SetKnownCues(std::span<const AudioCueRequest> cues) noexcept { knownCues_ = cues; }
 
     // Registers mode hit sounds, chart samples, the optional metronome and the
-    // music track, then applies play options. Hit-sound registration failures are kept
-    // as Error(); resources fail to prepare until Register is called again. Music that does not load is not an error:
-    // the session plays on without it and MusicWarning says why (an unreadable file is like no file).
+    // music track, then applies play options. The buses start at the request's volumes, or at the ones SetVolumes
+    // took since: registering again (Retry after a failed load) keeps what the player set.
+    // Hit-sound registration failures are kept as Error(); resources fail to prepare until Register is called again.
+    // Music that does not load is not an error: the session plays on without it and MusicWarning says why (an
+    // unreadable file is like no file).
     void Register(PhantomCore::AudioSystem &audio, const PlaySession &session, const GameplayLaunchRequest &request);
     [[nodiscard]] bool Registered() const noexcept { return registered_; }
 
@@ -80,8 +82,13 @@ class GameplayAudioSession final
     {
         router_.ApplyAutomation(values, time);
     }
-    // Player volumes changed while playing (Alt+wheel); the automation keeps multiplying on top.
-    void SetVolumes(const AudioVolumes &volumes) { router_.SetVolumes(volumes.Music(), volumes.Effects()); }
+    // Player volumes changed while playing (Alt+wheel); the automation keeps multiplying on top. A later Register
+    // starts from them.
+    void SetVolumes(const AudioVolumes &volumes)
+    {
+        volumes_ = volumes;
+        router_.SetVolumes(volumes.Music(), volumes.Effects());
+    }
     void ResetAutomation() { router_.ResetAutomation(); }
     void SetMusicFade(float fade) { router_.SetMusicFade(fade); }
     // A replay's speed on top of Accelerate; the music takes it when it is prepared next.
@@ -119,6 +126,8 @@ class GameplayAudioSession final
     // none for a song without music.
     std::optional<std::filesystem::path> musicPath_;
     std::optional<std::string> musicWarning_;
+    // The volumes the player set during the play (SetVolumes); none until then, when the launch request's apply.
+    std::optional<AudioVolumes> volumes_;
     AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};
     TimelineCursor metronomeCursor_, knownCursor_;

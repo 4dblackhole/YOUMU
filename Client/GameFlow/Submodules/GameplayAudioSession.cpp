@@ -47,7 +47,9 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         return;
     }
     router_.SetVolumeOnVoices(!knownCues_.empty());
-    router_.SetVolumes(request.volumes.Music(), request.volumes.Effects());
+    // A volume the player changed during the play outlasts a registration that is made again.
+    const AudioVolumes &volumes = volumes_ ? *volumes_ : request.volumes;
+    router_.SetVolumes(volumes.Music(), volumes.Effects());
 
     std::optional<std::string> hitSoundError;
     if (const auto *presentation = FindModePresentation(session.InputLayout().modeId))

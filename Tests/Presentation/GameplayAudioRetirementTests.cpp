@@ -1,5 +1,7 @@
 #include "../TestFailureReporting.h"
 #include "Audio/GameplayAudioRouter.h"
+#include "GameFlow/Submodules/GameplayAudioSession.h"
+#include "TestAssets.h"
 #include "AudioResults.h"
 #include "TestAudioBackends.h"
 #include "GameFlow/PlayResultSlot.h"
@@ -253,6 +255,53 @@ namespace
         Check(!router.Initialize(audio) && busVolumes.at("Music") == 1 && busVolumes.at("TickSound") == .5F,
               "Buses created again keep the player's volume.");
         router.Shutdown();
+        audio.Shutdown();
+    }
+
+    // A play's audio that is registered again (Retry after a sound or the music did not load) keeps the volumes the
+    // player set during the play (Alt+wheel, the options), not the ones the play was launched with: the screen only
+    // hands over a volume when it changes, so nothing would set it again.
+    void TestRegisteringAgainKeepsVolumes()
+    {
+        busVolumes.clear();
+        AudioSystem audio;
+        std::string error;
+        Check(Done(audio.Initialize({}, &CreateBusBackend, &CreateClip), error), error.c_str());
+        AudioPlaybackManager playback;
+        const BuiltInAssets assets = InstallTestAssets();
+        const SkinSetSelection skin(assets);
+        GameplayAudioSession session(playback, skin);
+        // No mode, no chart sounds and no music: only the buses are made.
+        PlaySession play;
+        Check(!play.SetPlayOptions(PlayOptions{}, 120), "The default options play a 120 BPM chart.");
+        GameplayLaunchRequest request;
+        request.volumes.music = 50;
+        request.volumes.effects = 25;
+        const auto buses = [&](const AudioVolumes &volumes) {
+            return busVolumes.at("Music") == volumes.Music() && busVolumes.at("HitSound") == volumes.Effects() &&
+                   busVolumes.at("UI") == volumes.Effects();
+        };
+        session.Register(audio, play, request);
+        Check(buses(request.volumes), "A play starts at the volumes it was launched with.");
+        AudioVolumes changed = request.volumes;
+        changed.music = 80;
+        changed.effects = 10;
+        session.SetVolumes(changed);
+        Check(buses(changed), "A volume changed during the play reaches the buses.");
+        constexpr int Retries = 20;
+        for (int retry = 0; retry < Retries; ++retry)
+        {
+            session.Register(audio, play, request);
+            Check(buses(changed), "Registering again keeps the volumes set during the play.");
+        }
+        changed.music = 120;
+        session.SetVolumes(changed);
+        session.Register(audio, play, request);
+        Check(buses(changed), "Registering again keeps the latest of several changes.");
+        session.Shutdown();
+        session.Register(audio, play, request);
+        Check(buses(changed), "The volumes also outlast a shutdown of the play's audio.");
+        session.Shutdown();
         audio.Shutdown();
     }
 
@@ -909,6 +958,7 @@ int main()
         TestLoadFailureWithoutMessage();
         TestUserVolumes();
         TestFollowedVolumeSteps();
+        TestRegisteringAgainKeepsVolumes();
         std::cout << "PASS player volumes\n";
         TestMusicHandoff();
         TestMusicHandoffEnds();

@@ -311,6 +311,7 @@
   지울 경로(Songs 기준, 폴더는 끝에 `/`).
 - 왼쪽 끝 `Delete`만 지운다. `Cancel`·Enter·Esc는 아무것도 안 바꾼다. 다른 알림이 위에 뜨면 묻던 삭제는 버린다.
 - 난이도(`GameFlow/SongDeletion`의 `PlanDifficultyDeletion`): 그 YMP와, 같은 곡의 다른 차트가 안 쓰는 YME.
+  그 YMP의 폴더에 곡 목록에 없는 YMP(읽지 못한 차트)가 있으면 함께 쓰는지 알 수 없으므로 YME는 남긴다.
   차트 세트 폴더에 그 둘뿐이면 폴더째, 다른 파일이 있으면 그 파일과 폴더는 남긴다.
 - 곡(`PlanSongDeletion`): YMM이 있는 `Music`의 상위 곡 폴더 전체.
 - 지울 경로는 모두 Songs 폴더 안이어야 한다(대소문자 무시). Songs 자체나 그 밖은 거부하고 오류 알림.

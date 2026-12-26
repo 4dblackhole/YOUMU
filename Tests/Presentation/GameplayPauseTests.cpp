@@ -2039,10 +2039,10 @@ namespace
         {
             const ScopedTestFolder folder(std::filesystem::temp_directory_path(), L"YOUMU-real-replay");
             const auto chart = folder.Path() / "real.ymp", database = folder.Path() / "data" / "plays.sqlite3";
-            // 120 BPM: Don 0 s, Kat 0.5 s, a Don Buzz 1.0-2.0 s, Don 2.5 s, Kat 3.0 s.
+            // 120 BPM: Don 0 s, Kat 0.5 s, a Don Buzz 1.0-2.0 s with a tick every 31 ms, Don 2.5 s, Kat 3.0 s.
             std::ofstream(chart, std::ios::binary)
                 << "Version: 1\nPattern Name: Real\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n1/4,2,0\n1/2,"
-                << static_cast<int>(TaikoNoteType::Buzz) << ",1,,Action=Don,TickDivision=16\n--\n0/1,"
+                << static_cast<int>(TaikoNoteType::Buzz) << ",1,,Action=Don,TickDivision=64\n--\n0/1,"
                 << static_cast<int>(TaikoNoteType::Buzz) << ",2\n1/4,1,0\n1/2,2,0\n";
             GameplayLaunchRequest request{chart, {}, "probe-music.mp3", "Taiko"};
             request.globalOffsetMs = 7;

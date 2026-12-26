@@ -480,7 +480,8 @@ namespace
                     ++heard;
                 const double late = static_cast<double>(heard) / SoundRate - at;
                 std::printf("hit at %.3f s is heard %.1f ms after its time\n", hit, late * 1000);
-                Check(std::abs(late) < 0.020, "A hit is heard at its time.");
+                // The hits are scheduled; what is left is the tone's own rise over the threshold.
+                Check(std::abs(late) < 0.0005, "A hit is heard at its time.");
             }
             float loudest = 0;
             for (const float value : video.sound)
