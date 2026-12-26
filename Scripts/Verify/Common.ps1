@@ -5,6 +5,7 @@
 # - WinGet으로 설치한 ripgrep(rg)을 PATH에 더합니다(CheckArchitecture.ps1이 사용).
 # - 공유 잠금·테스트 음량·빌드 재시도 도우미는 서브모듈 엔진의 Scripts/Verify에 있습니다($script:EngineVerifyDir).
 #   엔진 검증(VerifyEngine.ps1)과 같은 잠금 폴더를 씁니다.
+# - 창·GPU·소리 시험 앞에서 부르는 Wait-UserApps를 둡니다.
 $script:RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $script:RepoRoot
 $script:VerifyLogDir = Join-Path $script:RepoRoot 'build\verify'
@@ -21,6 +22,20 @@ function Enter-YoumuDevShell {
     Import-Module (Join-Path $install 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
     Enter-VsDevShell -VsInstallPath $install -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64' | Out-Null
     Set-Location $script:RepoRoot
+}
+
+# 사용자가 데모나 EternalReturn을 하는 동안 창·GPU·소리 시험을 하지 않습니다. 조건은 엔진 VerifyEngine.ps1과 같습니다.
+# 둘 중 하나가 떠 있으면 30초마다 다시 보며 끝날 때까지 기다리고, 5분마다 한 줄 적습니다.
+function Wait-UserApps {
+    $notice = [datetime]::MinValue
+    while (Get-Process -ErrorAction SilentlyContinue | Where-Object { ($_.Path -like '*\Desktop\youmu-demo\*') -or ($_.ProcessName -like 'EternalReturn*') }) {
+        if (((Get-Date) - $notice).TotalMinutes -ge 5) {
+            # Write-Host: 부르는 스크립트의 결과 줄(파이프라인)에 섞이지 않습니다.
+            Write-Host "[$(Get-Date -Format HH:mm:ss)] waiting: the demo or EternalReturn is running"
+            $notice = Get-Date
+        }
+        Start-Sleep -Seconds 30
+    }
 }
 
 if (-not $env:FMOD_ROOT) {
