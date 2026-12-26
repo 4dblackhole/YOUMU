@@ -3,12 +3,14 @@
 // mouse or keyboard input is sent and no window comes to the front: the screen is driven with actions, as the
 // Presentation tests drive theirs.
 //
-//   ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png>
+//   ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]
 //
 // --screen   options-audio: the options drawer, open on its Audio section.
 // --options  the Option.ini the screen is made from. It is read and never written. The audio system starts on its
 //            middleware, output and buffer, as the game's does, on the real device; nothing is played.
 // --out      the PNG to write. A picture that is there already is replaced.
+// --open     a list of the screen to show open, by its node name (Options.Output.Combo). A press and a release at its
+//            middle go to the tool's own pointer router, as the Presentation tests open one; nothing is chosen.
 #include "App/AudioMiddleware.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
@@ -41,6 +43,8 @@ namespace
     constexpr double TimeoutSeconds = 30.0;
     // Longer than the drawer's slide, so one update shows it fully open.
     constexpr double OpenSeconds = 1.0;
+    // When --open's list is opened: the rows are laid out by then, and the picture is taken well after.
+    constexpr double OpenListSeconds = 1.0;
     constexpr std::string_view OptionsAudioScreen = "options-audio";
 
     struct Request
@@ -48,6 +52,8 @@ namespace
         std::string screen;
         std::filesystem::path options;
         std::filesystem::path out;
+        // The node name of a list to show open; empty: none.
+        std::string open;
     };
 
     // What the run left: the picture, or why there is none.
@@ -125,6 +131,8 @@ namespace
         bool Update(const UpdateContext &context) override
         {
             panel_->Update(context.deltaSeconds);
+            if (context.totalSeconds >= OpenListSeconds && !OpenList())
+                return false;
             settled_ = context.totalSeconds >= SettleSeconds;
             if (save_ != nullptr && save_->Finished())
             {
@@ -159,6 +167,32 @@ namespace
         }
 
       private:
+        // Opens --open's list, once. False when the screen has no such node; the outcome then says so.
+        [[nodiscard]] bool OpenList()
+        {
+            if (request_.open.empty() || listOpened_)
+                return true;
+            listOpened_ = true;
+            auto &canvas = ui_node::RequireCanvas(canvas_);
+            Visual2DNode *const list = Find(canvas.Root(), request_.open);
+            if (list == nullptr)
+            {
+                outcome_.failure = "the screen has no node named " + request_.open;
+                return false;
+            }
+            const auto bounds = list->BoundsInCanvas();
+            PointerInput pointer;
+            pointer.position = {bounds.x + bounds.width / 2, bounds.y + bounds.height / 2};
+            pointer.leftButtonDown = pointer.leftButtonPressed = true;
+            router_.Process(canvas, pointer);
+            pointer.leftButtonDown = pointer.leftButtonPressed = false;
+            pointer.leftButtonReleased = true;
+            router_.Process(canvas, pointer);
+            // Opening a list chooses nothing; what the press told is not the drawer's to act on.
+            static_cast<void>(canvas.TakeActions());
+            return true;
+        }
+
         const Request &request_;
         Outcome &outcome_;
         // The tool's own assets, fonts, theme, texts, skin and options, lent to the drawer; declared before it.
@@ -173,6 +207,9 @@ namespace
         std::optional<OptionsPanel> panel_;
         // Shared with the engine's writer thread (RenderContext::SaveImageFile).
         std::shared_ptr<const ImageFileSave> save_;
+        // The tool's own pointer router, for --open only; no pointer of the desktop reaches it.
+        Visual2DInputRouter router_;
+        bool listOpened_{};
         bool settled_{};
     };
 
@@ -188,6 +225,8 @@ namespace
                 request.options = argv[index + 1];
             else if (name == "--out")
                 request.out = argv[index + 1];
+            else if (name == "--open")
+                request.open = argv[index + 1];
             else
                 return std::nullopt;
         }
@@ -203,7 +242,8 @@ int main(const int argc, char **argv)
     const std::optional<Request> request = ParseRequest(argc, argv);
     if (!request)
     {
-        std::fputs("ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png>\n", stderr);
+        std::fputs("ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]\n",
+                   stderr);
         return 2;
     }
     try

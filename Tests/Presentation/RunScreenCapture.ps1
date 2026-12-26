@@ -2,7 +2,7 @@
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$BuildOnly,
-    # Passed to ScreenCapture.exe: --screen options-audio --options <Option.ini> --out <picture.png>
+    # Passed to ScreenCapture.exe: --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$CaptureArguments
 )
 # Capture tool, not a pass/fail test: draws one screen in a hidden window with the real renderer and saves the frame as

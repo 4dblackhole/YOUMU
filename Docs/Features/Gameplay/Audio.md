@@ -183,7 +183,7 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 
 | 옵션 | FMOD | PhantomAudio |
 | --- | --- | --- |
-| `Output` | `Automatic`, `WASAPI`, `ASIO` | `WASAPI` 하나(공유 모드) |
+| `Output` | `Automatic`, `WASAPI`, `ASIO` | `WASAPI`(공유 모드), `WASAPI Exclusive`(장치를 혼자 쥠) |
 | `Driver` | `Default`와 장치 이름. `Default`는 그때의 기본 장치로 가고, 그 뒤 Windows의 기본 장치가 바뀌어도 따라가지 않는다 | `Default`와 장치 이름. `Default`는 Windows의 기본 장치를 따라간다 |
 | `Audio buffer`의 목록 | 32·64·128·256·512·1024 샘플 | `Default`(장치의 기본 버퍼)와, 여섯 길이 가운데 장치가 그대로 여는 것. 긴 것부터 |
 | 버퍼를 고르면 | 저장하고 다음 시작부터 쓴다. 그때까지 안내 칸에 다시 시작 안내 | 바로 그 버퍼로 다시 열고 저장한다. 열지 못하면 이유를 보이고 저장하지 않는다 |
@@ -195,12 +195,29 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
   서랍이 보이는 동안 프레임마다 다시 읽고, 보이는 숫자가 달라질 때만 다시 그린다(버퍼·장치를 바꾼 직후에는 출력이 잠깐 옛 값을 알린다).
 - 저장한 버퍼를 지금 장치가 그대로 열지 못하면(다른 장치에서 고른 값) 가까운 길이로 열리고 목록은 첫 줄을 보인다.
 
+`WASAPI Exclusive`([AUDIO-02.11](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)):
+
+| 경우 | 동작 |
+| --- | --- |
+| 고름 | 바로 장치를 혼자 쥔다. 그 장치에서 다른 프로그램의 소리가 나지 않고, Windows 음량 믹서의 게임 음량이 듣지 않는다(게임 안의 음량만) |
+| 쥐지 못함 | 공유 모드로 소리를 내고 안내 칸에 출력 대체 안내와 지금 출력(`WASAPI`)이 나온다. 저장 값은 그대로다 |
+| 창이 뒤로 감 | `AudioDeviceHold`가 정한다: 채보가 진행 중이면 그대로 쥐고, 아니면 0.5초 뒤에 놓는다(공유 모드로 이어 냄). 창이 앞으로 오면 바로 다시 쥔다 |
+| 시작·Resume | 놓았던 장치를 먼저 쥐고 나서 두 시계를 읽는다(`GameplaySessionController::ScheduleGameplay`) |
+| 놓은 동안의 안내 | 놓기 전 그대로다(게임이 스스로 놓은 것은 대체가 아니다. 쥐지 못해 나온 안내는 창을 오가도 그대로 있다) |
+| 플레이 중 장치를 잃음 | 공유 모드로 기본 장치에 이어 내고 출력 대체 안내가 나온다. 다시 쥐는 때는 출력·장치를 다시 고를 때와, 게임이 장치를 놓았다가(창이 뒤로 감) 다시 쥘 때다 |
+
+- 채보가 진행 중인지는 플레이 화면이 프레임마다 알린다: 플레이 중, 시작 시각을 두 시계에 잡아 둔 때, 끝난 뒤 결과가 뜨기 전.
+  로딩과 일시정지는 아니다.
+- 게임의 시각·오프셋 계산은 어느 출력에서나 같다. 출력이 바뀌는 순간의 맞춤은 라이브러리가 한다
+  ([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioOutput.md)).
+
 `Option.ini`에 직접 쓴 값이 PhantomAudio에서 뜻하는 것:
 
 | 값 | PhantomAudio에서 |
 | --- | --- |
 | 출력 `Automatic`·`WASAPI` | 둘 다 WASAPI 공유다 |
 | 출력 `ASIO` | 열지 않는다. 고르면 이유를 보이고 앞의 출력으로 돌아간다. `Option.ini`에 있으면 WASAPI 공유로 시작하고 안내 칸이 바뀐 출력을 알린다 |
+| 출력 `WASAPIExclusive`(FMOD에서) | FMOD에는 없는 출력이다. WASAPI로 시작하고 안내 칸이 바뀐 출력을 알린다 |
 | `PhantomAudioBufferLength`의 길이 | 요청하는 블록 길이다. 장치가 공유 모드에서 여는 가장 짧은 주기보다 짧으면 그 주기로 열고(예: `32`·`64` → 128), 기본 주기(보통 10 ms) 이상이면 기본 버퍼로 연다(48 kHz 장치에서 `512`·`1024`는 `Default`와 같은 버퍼). 열린 길이는 시작 로그의 `playing on` 줄에 있다 |
 
 ## 어긋남 로그

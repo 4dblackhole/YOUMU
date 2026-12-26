@@ -30,6 +30,7 @@ struct OptionTextSet
     // The device's own choice in the driver and buffer lists, and the output latency beside the global offset.
     std::wstring_view deviceDefault, latency, latencyNone;
     std::wstring_view strictClockSync, switchOn, switchOff;
+    std::wstring_view outputWasapiExclusive;
 };
 
 [[nodiscard]] std::wstring_view InputBindingName(const TextCatalog &texts, std::string_view mode,

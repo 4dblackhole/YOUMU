@@ -73,6 +73,9 @@ class GameplaySessionController final : private IPlayStepReceiver
     {
         return state_;
     }
+    // The start is set on both clocks and only its reserve is left to pass (ScheduleGameplay); the state is still the
+    // one before it.
+    [[nodiscard]] bool StartScheduled() const noexcept { return playbackStart_.has_value(); }
     void OpenPauseMenu(const PhantomCore::UpdateContext &context);
     // true means the command was accepted once. CurrentState remains Pause
     // until background-music preparation and the shared start deadline finish.
