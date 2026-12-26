@@ -32,5 +32,6 @@ OptionTextSet Options(const TextCatalog &texts)
             texts.Get("Options.musicWholeFile"), texts.Get("Options.musicDoubleBuffer"),
             texts.Get("Options.deviceDefault"),  texts.Get("Options.latency"),
             texts.Get("Options.latencyNone"),    texts.Get("Options.strictClockSync"),
-            texts.Get("Options.switchOn"),       texts.Get("Options.switchOff")};
+            texts.Get("Options.switchOn"),       texts.Get("Options.switchOff"),
+            texts.Get("Options.outputWasapiExclusive")};
 }

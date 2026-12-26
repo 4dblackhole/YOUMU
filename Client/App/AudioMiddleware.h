@@ -18,7 +18,8 @@ enum class AudioMiddleware : std::uint8_t
 // The outputs the options offer on each library, in list order.
 inline constexpr std::array FmodOutputs{PhantomCore::AudioOutputBackend::Automatic, PhantomCore::AudioOutputBackend::Wasapi,
                                         PhantomCore::AudioOutputBackend::Asio};
-inline constexpr std::array PhantomAudioOutputs{PhantomCore::AudioOutputBackend::Wasapi};
+inline constexpr std::array PhantomAudioOutputs{PhantomCore::AudioOutputBackend::Wasapi,
+                                                PhantomCore::AudioOutputBackend::WasapiExclusive};
 
 // Everything that differs between the libraries, for Option.ini, the engine's start and the options panel.
 struct AudioMiddlewareChoice

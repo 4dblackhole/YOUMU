@@ -131,6 +131,8 @@ void OptionsAudio::OnVolumesChanged()
 
 void OptionsAudio::RefreshDeviceControls()
 {
+    shownOutput_ = context_.Audio().ActiveOutput();
+    shownStandIn_ = OutputStandsIn();
     const auto &text = Options(context_.Texts());
     auto &audio = context_.Audio();
     const std::array labels{std::pair{middlewareLabel_.Get(), text.middleware}, std::pair{outputLabel_.Get(),
@@ -276,8 +278,26 @@ void OptionsAudio::ShowLatency()
 // settles a moment later. Only a number that differs from the one shown is drawn again.
 void OptionsAudio::Update()
 {
+    if (context_.Audio().ActiveOutput() != shownOutput_ || OutputStandsIn() != shownStandIn_)
+        context_.RefreshTexts();
     if (Latency() != shownLatency_)
         ShowLatency();
+}
+
+bool OptionsAudio::OutputStandsIn() const noexcept
+{
+    auto &audio = context_.Audio();
+    const AudioOutputBackend saved = context_.Settings().Values().audioOutput;
+    if (audio.RequestedOutput() != saved)
+        return true;
+    if (saved != AudioOutputBackend::WasapiExclusive)
+        return false;
+    // While the game itself lets go of the device (its window is behind another program's) the shared output plays by
+    // the game's own choice and nothing new is known: the notice stays as it was, so that a device that cannot be held
+    // does not make it come and go with the window.
+    if (!audio.ExclusiveOutputHeld())
+        return shownStandIn_;
+    return audio.ActiveOutput() != AudioOutputBackend::WasapiExclusive;
 }
 
 const AudioMiddlewareChoice &OptionsAudio::Running() const noexcept
@@ -307,7 +327,7 @@ std::wstring OptionsAudio::Notice() const
     const auto &text = Options(context_.Texts());
     const auto &saved = context_.Settings().Values();
     auto &audio = context_.Audio();
-    if (audio.RequestedOutput() != saved.audioOutput)
+    if (OutputStandsIn())
         return std::wstring(text.outputFallback) + L" " + OutputName(audio.ActiveOutput(), text);
     if (!SavedDriverActive(saved.audioDriver))
         return std::wstring(text.driverUnavailable);

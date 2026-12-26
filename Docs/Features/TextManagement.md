@@ -391,7 +391,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `BackgroundBrightness` | `100` | 0(검정)~100(그림 그대로) % | 플레이·로딩 배경 |
 | | `RenderRate` | `double` | `display`, `double`, `unlimited` | 옵션의 "프레임 제한". 기본값은 값이 없을 때만 쓴다 |
 | `Audio` | `Middleware` | `FMOD` | `FMOD`, `PhantomAudio` | [소리 라이브러리](Gameplay/Audio.md#소리-라이브러리). 다음 시작부터 적용 |
-| | `Output` | `Automatic` | `Automatic`, `WASAPI`, `ASIO` | |
+| | `Output` | `Automatic` | `Automatic`, `WASAPI`, `ASIO`, `WASAPIExclusive` | `WASAPIExclusive`는 PhantomAudio의 [WASAPI Exclusive](Gameplay/Audio.md#phantomaudio에서-다른-것) |
 | | `DriverIndex` | `-1` | -1 이상 | 엔진이 보고한 장치 번호(0부터). `-1`은 기본 장치 |
 | | `DriverName` | 빈 값 | 한 줄 | |
 | | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~200 %(예전 최대 300 % 때 저장한 201~300은 경고 없이 200으로 읽음) | [음량](#음량) |

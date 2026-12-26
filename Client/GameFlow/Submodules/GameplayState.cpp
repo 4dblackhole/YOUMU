@@ -105,6 +105,11 @@ void GameplaySessionController::FailPlaybackPreparation()
 
 void GameplaySessionController::ScheduleGameplay(const UpdateContext &context)
 {
+    // A device the game asked for alone and let go of while its window was behind another program's is taken again
+    // before the clocks are read: the reserve below then runs on the stream that plays the chart, not across the gap of
+    // opening it. Its result is the audio system's to tell (the shared output plays on when the device cannot be held).
+    if (!context.audio.ExclusiveOutputHeld())
+        static_cast<void>(context.audio.SetExclusiveOutputHeld(true));
     audio_.ApplyAutomation(automation_->Evaluate(time_), time_);
     auto start = context.audio.CaptureClockSnapshot();
     // Reserve the same time on both clocks; a DSP-only lead makes music late.
