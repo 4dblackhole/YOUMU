@@ -62,6 +62,8 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
 
   private:
     void RestoreSavedAudioDriver(PhantomCore::AudioSystem &audio) const;
+    // Turns the saved Strict clock sync on, on an audio system that has it.
+    void ApplySavedClockCorrection(PhantomCore::AudioSystem &audio) const;
     void SaveDraggedWindowPosition();
     void RecordDiagnostics(const PhantomCore::UpdateContext &context, bool measured);
     void FailOnceForTest(const PhantomCore::UpdateContext &context);
