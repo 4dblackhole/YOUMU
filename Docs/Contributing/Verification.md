@@ -105,7 +105,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `count_expressions.py` | 위와 같음, `--exclude-from <파일>` | 조건 밖의 식(`return`, 초기화, 대입, 인자, `for` 조건, 삼항)에서 같은 것 |
 | `check_links.py` | `[파일…]`(비우면 추적하는 md 전부, `Dependencies` 제외) | 상대 링크와 제목 앵커. 깨지면 종료 코드 1 |
 
-- 러너 이름은 `Tests/Presentation/Run<이름>.ps1`의 `<이름>`이다. "전부"는 측정 하네스 `GameplayTimingProbe`를 뺀다.
+- 러너 이름은 `Tests/Presentation/Run<이름>.ps1`의 `<이름>`이다. "전부"는 통과/실패가 없는 도구(측정 하네스 `GameplayTimingProbe`, 화면 캡처 `ScreenCapture`)를 뺀다.
 - **오래된 오브젝트**: 러너는 `Tests/Presentation/ClientObjects.ps1`의 `Get-ClientObjects`로 링크할 Client 오브젝트를 받는다. 오브젝트가 없거나 MSBuild 빌드 기록(`YOUMU.Client.tlog`)에 적힌 입력(.cpp·헤더)보다 오래되면 링크 전에 `Build.ps1 -Configuration <구성>`을 안내하며 멈춘다. `Build.ps1 -Analyze`와 병합은 이 오브젝트를 새로 만들지 않는다.
   같은 검사가 라이브러리(`YOUMU.*.lib`, `PhantomCore.lib`)에도 걸린다. 빌드 기록이 있는 라이브러리 전부를, 링크하지 않는 것까지 본다. 라이브러리가 없거나, 그 오브젝트들이 읽은 .cpp·헤더보다 오래됐거나, 그 구성의 기록이 하나도 없으면 같은 안내와 함께 멈춘다(QA는 도메인 라이브러리로 Release 기록을 본다). `Get-ClientObjects`를 쓰지 않는 러너는 `Assert-LibrariesCurrent`를 직접 부른다.
   검사 자체는 `RunBuildRecordTests`가 가짜 빌드 폴더로 확인한다(컴파일 없음).
