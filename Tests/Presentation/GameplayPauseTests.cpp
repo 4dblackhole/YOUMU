@@ -27,6 +27,7 @@
 #include "TestAssets.h"
 #include "TestAudioBackends.h"
 #include "YOUMUAssets.h"
+#include "TestAudioMiddleware.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -272,6 +273,80 @@ namespace
     }
     // The rests SKIP may leave (PAUSE-01.12), from note times alone: the 4.5 s boundary, Accelerate, a long note's
     // tail, lanes that overlap, the end of the chart, several rests and the lookup's open ends.
+    // The drift log on its own: the difference of every update goes in, the line to write comes out.
+    void TestAudioDriftLog()
+    {
+        using std::chrono::microseconds;
+        using std::chrono::milliseconds;
+        constexpr microseconds Frame{1'000};
+        const RhythmTime chart{83'214'000};
+        // Longer than the hold, and too short for it.
+        constexpr microseconds Stays = 2 * AudioDriftLog::Hold, Passes = AudioDriftLog::Hold - 2 * Frame;
+        AudioDriftLog log;
+        microseconds clock{5'000'000};
+        // Gives the same difference for `duration`, an update every millisecond, and collects the lines.
+        const auto hold = [&](const microseconds ahead, const microseconds duration) {
+            std::vector<std::string> lines;
+            for (microseconds passed{}; passed <= duration; passed += Frame, clock += Frame)
+                if (auto line = log.Observe(ahead, chart, clock))
+                    lines.push_back(std::move(*line));
+            return lines;
+        };
+        // A drift is 10 ms that stays 2.5 s, longer than the two seconds the engine smooths its clock over.
+        static_assert(AudioDriftLog::Step == milliseconds{10} && AudioDriftLog::Hold == milliseconds{2'500});
+        static_assert(AudioDriftLog::MaxLines == 8);
+        Check(hold(microseconds{-9'999}, Stays).empty() && hold(microseconds{9'999}, Stays).empty(),
+              "A difference under 10 ms is not a drift, however long it stays.");
+        // One update that is off, and a spell shorter than the hold, with the clock back in place after each.
+        Check(hold(milliseconds{-50}, microseconds{0}).empty() && hold(milliseconds{0}, milliseconds{10}).empty(),
+              "One clock read that is off writes nothing.");
+        Check(hold(milliseconds{-50}, Passes).empty() && hold(milliseconds{0}, milliseconds{10}).empty(),
+              "A difference that goes away before the hold writes nothing.");
+        // What the smoothed clock does after a late wake: most of a wake off for two seconds, then back.
+        Check(hold(microseconds{-10'400}, milliseconds{2'000}).empty() && hold(microseconds{-1'300}, Stays).empty(),
+              "A clock that is 10 ms off for the two seconds the engine smooths over writes nothing.");
+        // The mixer fell 155 ms behind (the process stood still) and stays there.
+        Check(hold(milliseconds{-155}, Passes).empty(), "Nothing is written before the hold is over.");
+        auto lines = hold(milliseconds{-155}, Stays);
+        Check(lines.size() == 1 &&
+                  lines.front() == "audio drift: music and scheduled sounds are 155.0 ms behind chart time at 83.214 s",
+              "A drift that stays is written once, with how far and where in the chart.");
+        Check(hold(microseconds{-164'999}, Stays).empty() && hold(microseconds{-145'001}, Stays).empty(),
+              "Staying within 10 ms of what was written writes nothing more.");
+        // It falls behind again, comes back, then runs ahead.
+        lines = hold(milliseconds{-310}, Stays);
+        Check(lines.size() == 1 && lines.front().find("310.0 ms behind") != std::string::npos, "A second step is a second line.");
+        lines = hold(milliseconds{-3}, Stays);
+        Check(lines.size() == 1 && lines.front().find("3.0 ms behind") != std::string::npos, "Coming back is written too.");
+        lines = hold(microseconds{12'500}, Stays);
+        Check(lines.size() == 1 && lines.front().find("12.5 ms ahead of chart time") != std::string::npos,
+              "Sound ahead of the chart is told as ahead.");
+        // A clock that keeps wandering: the lines stop at the limit, and the last one says so.
+        std::size_t written = 4;
+        std::string last;
+        for (int step = 1; step <= 100; ++step)
+            for (auto &line : hold(milliseconds{step % 2 == 0 ? 0 : 40}, Stays))
+            {
+                ++written;
+                last = std::move(line);
+            }
+        Check(written == static_cast<std::size_t>(AudioDriftLog::MaxLines) &&
+                  last.ends_with("; later drift of this run of the clock is not written"),
+              "A drift that keeps changing stops at the line limit and says that it stops.");
+        // The clocks are tied anew (Resume, Rewind): the count and the difference start over.
+        log.Reset();
+        Check(hold(milliseconds{-3}, Stays).empty(), "After a new start a small difference writes nothing.");
+        lines = hold(milliseconds{-20}, Stays);
+        Check(lines.size() == 1 && !lines.front().ends_with("not written"), "After a new start a drift is written again.");
+        // Stress: ten million updates of a difference that flips every update never stays for the hold.
+        log.Reset();
+        std::size_t flipping{};
+        for (int update = 0; update < 10'000'000; ++update, clock += Frame)
+            flipping += log.Observe(milliseconds{update % 2 == 0 ? 60 : 0}, chart, clock).has_value() ? 1 : 0;
+        Check(flipping == 0, "A difference that flips every update is clock noise, not a drift.");
+        std::puts("The audio drift log writes a drift that stays, once per 10 ms step, up to its limit (10,000,000 flipping updates).");
+    }
+
     void TestSkipSpans()
     {
         constexpr auto us = [](const std::int64_t value) { return RhythmTime{value}; };
@@ -952,6 +1027,7 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -1199,6 +1275,7 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -1396,6 +1473,7 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -3851,7 +3929,7 @@ namespace
         AudioConfig config;
         config.preferredBackend = AudioOutputBackend::NoSound;
         std::string error;
-        Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
+        Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, TestAudioMiddleware().clips), error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
         error = router.Initialize(audio).value_or(std::string{});
@@ -4081,6 +4159,7 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -4428,6 +4507,7 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -4761,6 +4841,7 @@ namespace
             c.windowHeight = 720;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -4915,6 +4996,7 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -5256,6 +5338,7 @@ namespace
             EngineConfig c;
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
+            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -5435,6 +5518,7 @@ int main(int argc, char **argv)
         TestMenu();
         TestSkipButton();
         TestSkipSpans();
+        TestAudioDriftLog();
         TestSavedChoiceAndValueText();
         TestEmptyGameplayEntry();
         TestActualMusicSeek();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "App/AudioMiddleware.h"
 #include "App/SkinSetSelection.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "GameFlow/GameplaySessionController.h"
@@ -33,6 +34,8 @@ class OffscreenReplay final
         const UiTheme &theme;
         // The window's screens, whose image registry the off-screen ones share.
         PhantomCore::ScreenVisual2DManager &screens;
+        // The sound library the game runs on; the off-screen play is mixed by the same one.
+        AudioMiddleware middleware;
     };
 
     // launch: what the replay plays with (its volumes, offsets and look). result: the result screen's, which outlives

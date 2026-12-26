@@ -9,6 +9,8 @@
 | `Client/Presentation/ModePresentation.cpp` | 모드별 기본 타격음 파일 목록 |
 | `YOUMU.Modes/Taiko/Submodules/TaikoSoundPolicy.cpp`, `TaikoSoundIds.h` | 규칙별 소리 정책, 공통 SoundId |
 | `Client/App/MusicLoadMode.h` | 음악 로딩 방식 |
+| `Client/App/AudioMiddleware.h` | 소리 라이브러리의 이름과 엔진 factory |
+| `GameFlow/Submodules/AudioDriftLog.*` | 어긋남 로그 |
 | `Client/Records/LocalOffsetStore.h` | 개별 오프셋 저장 |
 
 ## 등록과 재생
@@ -125,7 +127,69 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 
 표시 배치·키빔·노트 이미지와 스킨 경로는 [Presentation](Presentation.md)이 소유한다.
 
+## 소리 라이브러리
+
+엔진의 오디오 API 아래에서 소리를 섞는 라이브러리는 둘이고 `Option.ini`의 `[Audio] Middleware`가 고른다
+([AUDIO-02](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)).
+
+| 값 | 라이브러리 |
+| --- | --- |
+| `FMOD`(기본) | FMOD |
+| `PhantomAudio` | 자체 믹서와 출력([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#phantomaudio-백엔드)) |
+
+- `AudioMiddleware.h`의 표 한 곳이 이름과 엔진 factory 한 쌍을 잇는다. 게임은 시작할 때 `EngineConfig`에 그 쌍을 넘기고,
+  MP4 내보내기의 화면 밖 재생(`OffscreenReplay`)도 같은 쌍으로 섞는다. 그 밖의 게임 코드는 라이브러리를 구별하지 않는다.
+- 모르는 이름은 `Option.ini`의 다른 잘못된 값과 같이 다룬다: 기본값(FMOD)으로 시작하고 게임 로그와 옵션 화면의 안내 칸에 남긴다.
+- 시작 로그의 `options:` 줄이 쓰는 라이브러리를 적는다.
+
+### PhantomAudio에서 다른 것
+
+게임에서 보이거나 들리는 것만 적는다. 라이브러리 안의 차이는 위 엔진 문서에 있다.
+
+| 항목 | FMOD | PhantomAudio |
+| --- | --- | --- |
+| 프로세스가 멈췄다 깨어난 뒤 | 음악과 예약한 소리가 멈춘 만큼 늦은 채로 이어진다. 멈출 때마다 쌓인다 | 출력이 비었던 만큼 건너뛰고 제자리에서 이어진다 |
+| 그때의 게임 로그 | [`audio drift:`](#어긋남-로그) | `engine: audio: audio: the output had nothing to play N times; M frames were skipped on the timeline`(1초에 한 줄까지) |
+| 시작할 때의 게임 로그 | 장치 줄이 없다 | `engine: audio: audio: playing on <장치> at <Hz> Hz, blocks of <n> frames, a buffer of <n> frames` |
+
+옵션 화면의 오디오 칸은 FMOD의 값으로 만들었고 PhantomAudio에서도 그대로 보인다.
+
+| 옵션 | PhantomAudio에서 |
+| --- | --- |
+| 미들웨어 | 목록은 `FMOD` 한 줄이고 바뀌지 않는다 |
+| 출력 `Automatic`·`WASAPI` | 둘 다 WASAPI 공유다 |
+| 출력 `ASIO` | 열지 않는다. 고르면 이유를 보이고 앞의 출력으로 돌아간다. `Option.ini`에 있으면 WASAPI 공유로 시작하고 안내 칸이 바뀐 출력을 알린다 |
+| 장치 | 같다(이름으로 다시 찾는다) |
+| 버퍼 | 섞는 블록 길이다. 장치의 기본 주기(보통 10 ms)보다 짧은 값만 작은 버퍼를 열고, 그 이상은 모두 기본 버퍼다. 48 kHz 장치에서 `512`와 `1024`는 같은 버퍼다 |
+| 버퍼의 다시 시작 안내 | 도는 블록 길이와 저장한 값을 비교하므로, 기본 버퍼로 열린 값에서는 다시 시작한 뒤에도 남는다 |
+| 음악 불러오기 | 같다 |
+
+## 어긋남 로그
+
+차트 시각은 QPC로 가고, 음악과 예약한 소리(메트로놈)는 믹서 clock으로 간다. 둘은 시작·Resume·Rewind·이동 때 한 번 잇는다
+([음악 시작과 재정렬](#음악-시작과-재정렬)). 그 뒤 믹서가 뒤처지면(프로세스가 멈췄다 깨어남) 뒤의 소리가 그만큼 늦게 들린다.
+`AudioDriftLog`가 이것을 게임 로그에 적는다. 시계는 고치지 않는다.
+
+- 재는 값: 플레이가 흐르는 update마다, 그 update의 clock snapshot으로 `믹서 clock이 가리키는 차트 시각 − 차트 시각`.
+  배속을 나눈 실제 시간이다. 음수면 소리가 늦다.
+- 줄: `audio drift: music and scheduled sounds are 155.0 ms behind chart time at 83.214 s`(이르면 `ahead of`).
+  끝의 시각은 줄을 적은 때의 차트 시각이다.
+
+| 규칙 | 값 |
+| --- | --- |
+| 적는 차이 | 10 ms 이상 |
+| 이어져야 하는 시간 | 2.5초 |
+| 다음 줄 | 적은 값에서 다시 10 ms 이상 움직였을 때(더 벌어지거나 돌아오거나) |
+| 줄 수 | 시계를 다시 이을 때까지 8줄. 여덟째 줄이 그 뒤는 적지 않는다고 알린다 |
+
+- 2.5초인 이유: 엔진이 다듬은 clock은 최근 2초의 mixer wake에 기대므로, mixer가 늦게 깬 뒤 2초 동안 한 wake 가까이 틀릴 수 있다.
+  그것은 어긋남이 아니다. 같은 이유로 멈춘 것은 2초 뒤에야 clock에 보이고, 줄은 멈춘 뒤 4~5초에 적힌다.
+- Debug 재생(시계를 손으로 움직임), 일시정지, MP4 내보내기(`Offline`은 QPC를 clock에서 계산한다)에서는 차이가 없어 줄도 없다.
+- PhantomAudio는 건너뛰므로 멈춘 뒤에도 이 줄이 나오지 않는다([PhantomAudio에서 다른 것](#phantomaudio에서-다른-것)).
+
 ## 검증
 
 `Tests/Rhythm/Submodules/SampleRestartGateTests.cpp`·`SoundPolicyTests.cpp`·`YmeEffectsTests.cpp`,
-`Tests/Presentation/GameplayAudioRetirementTests.cpp`·`GameplayPauseTests.cpp`, 측정은 `GameplayTimingProbe.cpp`.
+`Tests/Presentation/GameplayAudioRetirementTests.cpp`·`GameplayPauseTests.cpp`(`TestAudioDriftLog`),
+`OptionsPanelTests.cpp`(`TestMiddlewareEntries`), 측정은 `GameplayTimingProbe.cpp`.
+엔진 백엔드로 섞는 러너는 `Test.ps1 -AudioMiddleware PhantomAudio`로 PhantomAudio에서도 돌린다.

@@ -73,8 +73,9 @@ namespace
     {
         const OptionValues &values = options.Values();
         game_log::Write(
-            std::format("options: audio {} buffer {}, language {}, skin {}, songs {}, device removed data {}",
-                        Name(values.audioOutput), values.dspBufferLength, Name(values.language),
+            std::format("options: audio {} {} buffer {}, language {}, skin {}, songs {}, device removed data {}",
+                        ChoiceOf(values.audioMiddleware).name, Name(values.audioOutput), values.dspBufferLength,
+                        Name(values.language),
                         utf8::ToUtf8Lossy(values.skinSet), utf8::PathToUtf8Lossy(options.SongsRoot()),
                         deviceRemovedData ? "on" : "off"));
         // What Option.ini asks of the graphics device; the engine's own start record shows what it got.
@@ -205,6 +206,10 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     config.clearColor = {color.red, color.green, color.blue, color.alpha};
     config.releasedImages = KeptImages;
     config.renderRateMode = optionSettings_.Values().renderRate;
+    // The sound library is chosen in Option.ini and only read here, at start.
+    const AudioMiddlewareChoice &middleware = ChoiceOf(optionSettings_.Values().audioMiddleware);
+    config.audioBackendFactory = middleware.backend;
+    config.audioClipBackendFactory = middleware.clips;
     config.audio.preferredBackend = optionSettings_.Values().audioOutput;
     // The mixer buffer is chosen in the options and only read here, at start.
     config.audio.dspBufferLength = optionSettings_.Values().dspBufferLength;

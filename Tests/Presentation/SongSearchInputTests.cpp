@@ -7,6 +7,7 @@
 #include "Presentation/UiKit.h"
 #include "../SongSelectionEdits.h"
 #include "../CommandChecks.h"
+#include "TestAudioMiddleware.h"
 #include <Windows.h>
 #include <algorithm>
 #include <chrono>
@@ -57,6 +58,7 @@ namespace
             config.windowTitle = L"YOUMU.NativeSearch.Test";
             config.showWindow = false;
             config.audio.preferredBackend = AudioOutputBackend::NoSound;
+            UseTestAudioMiddleware(config);
             return config;
         }
         void Initialize(const EngineServices &services) override
