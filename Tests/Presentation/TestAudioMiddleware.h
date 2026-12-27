@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-// The sound library of the tests that mix through one of the engine's own backends: FMOD, or the one the environment
+// The sound library of the tests that mix through one of the engine's own backends: the game's default one, or the one the environment
 // variable YOUMU_TEST_AUDIO_MIDDLEWARE names by Option.ini's name (Test.ps1 -AudioMiddleware sets it). So one test
 // source checks the game on either library. A name Option.ini does not know ends the test: a run on another library
 // than the one asked for must not pass.
@@ -22,7 +22,7 @@ namespace test_audio_middleware
         std::array<char, 64> name{};
         std::size_t length{};
         const bool read = getenv_s(&length, name.data(), name.size(), "YOUMU_TEST_AUDIO_MIDDLEWARE") == 0;
-        const std::string_view asked = read && length == 0 ? ChoiceOf(AudioMiddleware::Fmod).name : std::string_view(name.data());
+        const std::string_view asked = read && length == 0 ? ChoiceOf(DefaultAudioMiddleware).name : std::string_view(name.data());
         const auto choice = std::ranges::find(AudioMiddlewareChoices, asked, &AudioMiddlewareChoice::name);
         if (!read || choice == AudioMiddlewareChoices.end())
         {

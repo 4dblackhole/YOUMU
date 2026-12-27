@@ -155,8 +155,8 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 
 | 값 | 라이브러리 |
 | --- | --- |
-| `FMOD`(기본) | FMOD |
-| `PhantomAudio` | 자체 믹서와 출력([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#phantomaudio-백엔드)) |
+| `PhantomAudio`(기본) | 자체 믹서와 출력([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#phantomaudio-백엔드)) |
+| `FMOD` | FMOD |
 
 - `AudioMiddleware.h`의 표 한 곳이 라이브러리마다 다른 것을 모두 담는다: `Option.ini`의 이름, 화면의 이름, 엔진 factory 한 쌍,
   버퍼의 키와 첫 값, 장치의 버퍼를 스스로 여는지, 옵션이 보이는 출력. 게임은 시작할 때 `EngineConfig`에 factory 쌍과 그 라이브러리의
@@ -164,7 +164,8 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
   라이브러리(`OptionSettings::LoadedMiddleware`)의 줄을 보인다. 그 밖의 게임 코드는 라이브러리를 구별하지 않는다.
 - 옵션 화면의 `Middleware`에서 고르면 저장하고 다음 시작부터 쓴다. 다시 시작하기 전까지 `Middleware`는 저장한 값을, 나머지 줄은
   돌고 있는 라이브러리의 값을 보이고, 안내 칸에 다시 시작 안내(`Options.audioRestart`)가 있다. FMOD의 버퍼와 같은 문장이다.
-- 모르는 이름은 `Option.ini`의 다른 잘못된 값과 같이 다룬다: 기본값(FMOD)으로 시작하고 게임 로그와 옵션 화면의 안내 칸에 남긴다.
+- 모르는 이름은 `Option.ini`의 다른 잘못된 값과 같이 다룬다: 기본값(PhantomAudio)으로 시작하고 게임 로그와 옵션 화면의 안내 칸에 남긴다.
+  `Middleware` 줄이 없는 파일도 PhantomAudio로 시작하고, 이때는 남기지 않는다.
 - 시작 로그의 `options:` 줄이 쓰는 라이브러리를 적는다.
 
 ### PhantomAudio에서 다른 것
@@ -276,4 +277,4 @@ PhantomAudio의 `Audio buffer` 목록([AUDIO-02.8](../../Design/Decisions.md#aud
 `Tests/Rhythm/Submodules/SampleRestartGateTests.cpp`·`TimelineCursorTests.cpp`·`ReplayTests.cpp`(`TestReplayCues`)·`SoundPolicyTests.cpp`·`YmeEffectsTests.cpp`,
 `Tests/Presentation/GameplayAudioRetirementTests.cpp`·`GameplayPauseTests.cpp`(`TestAudioDriftLog`),
 `OptionsPanelTests.cpp`(`TestMiddlewareEntries`), 측정은 `GameplayTimingProbe.cpp`.
-엔진 백엔드로 섞는 러너는 `Test.ps1 -AudioMiddleware PhantomAudio`로 PhantomAudio에서도 돌린다.
+엔진 백엔드로 섞는 러너는 PhantomAudio에서 돌고, `Test.ps1 -AudioMiddleware FMOD`로 FMOD에서도 돌린다.

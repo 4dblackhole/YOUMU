@@ -15,6 +15,9 @@ enum class AudioMiddleware : std::uint8_t
     PhantomAudio,
 };
 
+// The library of a first run, and of an Option.ini that names none or one the game does not know.
+inline constexpr AudioMiddleware DefaultAudioMiddleware = AudioMiddleware::PhantomAudio;
+
 // The outputs the options offer on each library, in list order.
 inline constexpr std::array FmodOutputs{PhantomCore::AudioOutputBackend::Automatic, PhantomCore::AudioOutputBackend::Wasapi,
                                         PhantomCore::AudioOutputBackend::Asio};

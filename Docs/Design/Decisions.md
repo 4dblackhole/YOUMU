@@ -646,12 +646,12 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 
 ### AUDIO-02 소리 라이브러리와 어긋남 로그
 
-구현: 일부(기본을 PhantomAudio로 바꾸는 것, ASIO는 미구현).
+구현: 일부(PhantomAudio의 ASIO는 미구현).
 이유: 자체 오디오 엔진(PhantomAudio)을 FMOD 옆에 두고 단계별로 옮긴다.
 
-- **AUDIO-02.1** 엔진 아래의 소리 라이브러리는 `Option.ini`의 `[Audio] Middleware`로 고른다. `FMOD`(기본)와 `PhantomAudio`다.
+- **AUDIO-02.1** 엔진 아래의 소리 라이브러리는 `Option.ini`의 `[Audio] Middleware`로 고른다. `PhantomAudio`(기본)와 `FMOD`다.
   게임을 시작할 때 읽는다. 옵션 화면의 `Middleware`에서 고르고 다음 시작부터 쓴다.
-- **AUDIO-02.2** 모르는 이름이면 FMOD로 시작하고 게임 로그에 남긴다(`Option.ini`의 다른 값은 그대로 읽는다).
+- **AUDIO-02.2** 이름이 없거나 모르는 이름이면 기본인 PhantomAudio로 시작한다. 모르는 이름은 게임 로그에 남긴다(`Option.ini`의 다른 값은 그대로 읽는다).
 - **AUDIO-02.3** 플레이 중 음악이 들리는 위치와 차트 시각이 10 ms 넘게 벌어지면 게임 로그에 한 줄을 남긴다. 적기만 하고 시계는 고치지 않는다.
   되풀이되어도 로그가 넘치지 않게 한다.
 - **AUDIO-02.4** (구현 선택) 줄은 2.5초 동안 이어진 차이만 적고, 적은 값에서 다시 10 ms 움직일 때마다 한 줄, 시계를 다시 이을
@@ -687,7 +687,7 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
   - 플레이 중 장치를 잃으면 공유 모드로 기본 장치에 이어 낸다. 그 플레이 동안 다시 쥐지 않는다.
 
 상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries, TestDeviceBufferEntries,
-TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestAudioDeviceHold), GameplayPauseTests(TestAudioDriftLog, Resume이 장치를 다시 쥠), `Test.ps1 -AudioMiddleware PhantomAudio`.
+TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestAudioDeviceHold), GameplayPauseTests(TestAudioDriftLog, Resume이 장치를 다시 쥠), `Test.ps1 -AudioMiddleware FMOD`.
 
 ## 5. 결과·기록
 
