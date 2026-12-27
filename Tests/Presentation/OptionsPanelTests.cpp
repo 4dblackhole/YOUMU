@@ -537,12 +537,21 @@ namespace
               "A height between two steps is refused and the one in use stays.");
     }
 
-    // Every name Option.ini knows for the sound library reads and is written back; another name keeps FMOD and says
-    // so, and the rest of that file still counts.
+    // Every name Option.ini knows for the sound library reads and is written back; another name keeps the
+    // default, PhantomAudio, and says so, and the rest of that file still counts.
     void TestMiddlewareEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
     {
         OptionSettings settings(path, assets);
-        Check(OptionValues{}.audioMiddleware == AudioMiddleware::Fmod, "FMOD is the middleware of a first run.");
+        Check(OptionValues{}.audioMiddleware == AudioMiddleware::PhantomAudio && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio,
+              "PhantomAudio is the middleware of a first run.");
+        // A file written before Option.ini named the library: the default, with the other values of the file.
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nOutput=WASAPI\nMusicVolume=40\nDspBufferLength=512\n"; }
+        Check(!settings.Load() && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio &&
+                  settings.LoadedBufferLength() == AudioOwnDspBufferLength,
+              "A file that names no middleware starts on PhantomAudio with the device's own buffer.");
+        Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512 && settings.Values().volumes.music == 40 &&
+                  settings.Values().audioOutput == AudioOutputBackend::Wasapi,
+              "FMOD's buffer and the other values of that file are kept.");
         for (const AudioMiddlewareChoice &choice : AudioMiddlewareChoices)
         {
             const std::string line = "Middleware=" + std::string(choice.name);
@@ -568,27 +577,28 @@ namespace
             const auto warning = settings.Load();
             Check(warning.has_value() && warning->find("Audio.Middleware") != std::string::npos,
                   "A middleware name Option.ini does not know is told in the load warning.");
-            Check(settings.Values().audioMiddleware == AudioMiddleware::Fmod && settings.Values().volumes.music == 40,
-                  "That name keeps FMOD, and the other values of the file are read.");
+            Check(settings.Values().audioMiddleware == AudioMiddleware::PhantomAudio && settings.Values().volumes.music == 40,
+                  "That name keeps PhantomAudio, and the other values of the file are read.");
         }
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=PhantomAudio\nMiddleware=Wwise\n"; }
-        Check(settings.Load().has_value() && settings.Values().audioMiddleware == AudioMiddleware::PhantomAudio,
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\nMiddleware=Wwise\n"; }
+        Check(settings.Load().has_value() && settings.Values().audioMiddleware == AudioMiddleware::Fmod,
               "A refused line leaves the middleware an earlier line named.");
     }
 
-    // [Audio] DspBufferLength: every length of the list reads and is written back, any other is refused with the
+    // [Audio] DspBufferLength, FMOD's: every length of the list reads and is written back, any other is refused with the
     // list, and the settings keep what the game started with apart from what was saved since.
     void TestBufferLengthEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
     {
         static_assert(DspBufferLengths.size() == 6 && DspBufferLengths[0] == 32 && DspBufferLengths[1] == 64);
         static_assert(DspBufferLengths[2] == 128 && DspBufferLengths[5] == 1024);
         OptionSettings settings(path, assets);
-        Check(OptionValues{}.BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256,
-              "A first run asks for 256 samples.");
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
+        Check(!settings.Load() && OptionValues{}.BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256,
+              "FMOD without a saved length asks for 256 samples.");
         for (const std::uint32_t length : DspBufferLengths)
         {
             const std::string line = "DspBufferLength=" + std::to_string(length);
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\n" << line << "\nMusicVolume=40\n"; }
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n" << line << "\nMusicVolume=40\n"; }
             Check(!settings.Load() && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == length &&
                       settings.LoadedBufferLength() == length,
                   "A buffer length of the list reads, and the game starts with it.");
@@ -605,7 +615,7 @@ namespace
         }
         for (const std::string text : {"0", "16", "48", "96", "300", "2048", "-64", "64.0", ""})
         {
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=" << text << "\nMusicVolume=40\n"; }
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\nDspBufferLength=" << text << "\nMusicVolume=40\n"; }
             const auto warning = settings.Load();
             Check(warning.has_value() && warning->find("Audio.DspBufferLength") != std::string::npos,
                   "A buffer length that is not in the list is told in the load warning.");
@@ -618,7 +628,7 @@ namespace
         Check(refusal.has_value() && refusal->find("must be 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos,
               "The refusal names every length of the list.");
         // The engine reads the buffer at start: a later save changes the saved value, not the one in use.
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=64\n"; }
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\nDspBufferLength=64\n"; }
         Check(!settings.Load(), "A file with 64 samples reads.");
         auto later = settings.Values();
         later.SetBufferLengthOf(AudioMiddleware::Fmod, 1024);
@@ -773,7 +783,7 @@ namespace
             Check(settings.Load().has_value() && settings.LoadWarning().has_value() &&
                       settings.Values().audioDriver == SavedAudioDriver{},
                   "Failed reloads must publish defaults and retain a visible warning.");
-            Check(settings.Values().audioMiddleware == AudioMiddleware::Fmod,
+            Check(settings.Values().audioMiddleware == DefaultAudioMiddleware,
                   "Failed reloads must publish defaults and retain a visible warning.");
             std::ifstream file(path);
             const std::string preserved{std::istreambuf_iterator<char>(file), {}};
@@ -978,6 +988,8 @@ namespace
         values = restored.Values();
         values.skinSet = L"Default Skin";
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
+        // This panel runs on FMOD, the library whose buffer waits for the next start; PhantomAudio's is another fixture.
+        values.audioMiddleware = AudioMiddleware::Fmod;
         error = settings.Save(values).value_or(std::string{});
         Check(error.empty(), error.c_str());
         TextCatalog texts{assets};
@@ -999,7 +1011,7 @@ namespace
         panel.Toggle();
         panel.Update(0.2);
         Check(panel.IsVisible(), "The panel must finish its slide animation.");
-        { std::ofstream file(settings.Path()); file << "[General]\nLanguage=zz\n"; }
+        { std::ofstream file(settings.Path()); file << "[General]\nLanguage=zz\n[Audio]\nMiddleware=FMOD\n"; }
         Check(settings.Load().has_value(), "Invalid language must trigger startup fallback.");
         panel.Update(0);
         Check(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text().find(L"Using defaults") != std::wstring::npos,
@@ -1722,6 +1734,8 @@ namespace
     void TestExtraOptions(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
+        // On FMOD: its buffer list has every length of the options and waits for the next start.
+        { std::ofstream file(folder / "Extra.ini", std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
         OptionSettings settings(folder / "Extra.ini", assets);
         std::string error;
         Check(!settings.Load(), "Create extra options fixture.");
@@ -2906,6 +2920,8 @@ namespace
     void TestSectionsAndJapanese(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
+        // On FMOD: the refused output of this test is ASIO, which only its list offers.
+        { std::ofstream file(folder / "Sections.ini", std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
         OptionSettings settings(folder / "Sections.ini", assets);
         std::string error;
         Check(!settings.Load(), "Create section settings fixture.");

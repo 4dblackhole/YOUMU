@@ -63,7 +63,7 @@ struct OptionValues
     Language language{Language::Korean};
     std::wstring skinSet{L"Default Skin"};
     // [Audio] Middleware. The engine starts on it, so a change applies from the next start.
-    AudioMiddleware audioMiddleware{AudioMiddleware::Fmod};
+    AudioMiddleware audioMiddleware{DefaultAudioMiddleware};
     PhantomCore::AudioOutputBackend audioOutput{PhantomCore::AudioOutputBackend::Automatic};
     SavedAudioDriver audioDriver;
     AudioVolumes volumes;

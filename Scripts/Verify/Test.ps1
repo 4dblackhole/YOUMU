@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [string[]]$Runners = @(), [switch]$AllRunners, [switch]$Core,
-      [switch]$Smoke, [switch]$NoBuildCache, [switch]$Asan, [ValidateSet('FMOD', 'PhantomAudio')][string]$AudioMiddleware = 'FMOD')
+      [switch]$Smoke, [switch]$NoBuildCache, [switch]$Asan, [ValidateSet('FMOD', 'PhantomAudio')][string]$AudioMiddleware = 'PhantomAudio')
 # 로직·카탈로그 테스트, smoke 4종(-Core), 이름을 준 Presentation 러너(-Runners A,B 또는 -AllRunners)를 차례로 돌립니다.
 # -Smoke는 로직 테스트 없이 smoke 4종만 돌립니다(QA: 도메인 라이브러리는 Release 빌드를 쓰므로 로직 테스트는 Release가 봅니다).
 # smoke는 Client 프로젝트가 만든 게임 exe(msbuild의 TargetPath)만 실행하고, 실행한 경로를 출력합니다. 없으면 실패합니다.
@@ -12,8 +12,8 @@ param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [
 # 테스트는 언제나 실행합니다. -NoBuildCache는 테스트 exe도 언제나 다시 빌드합니다.
 # -Asan은 러너의 테스트 소스를 AddressSanitizer로 빌드해 돌립니다(TestBuildCache.ps1). 보관한 exe를 쓰지 않고 늘 다시
 # 빌드하므로 링크한 PDB와 exe가 어긋나지 않습니다. 게임 exe·로직 테스트는 계측하지 않으므로 -Core와 함께 쓰지 않습니다.
-# -AudioMiddleware PhantomAudio는 러너의 테스트가 엔진의 백엔드로 섞는 소리를 FMOD 대신 PhantomAudio로 섞게 합니다(환경 변수
-# YOUMU_TEST_AUDIO_MIDDLEWARE, Tests/Presentation/TestAudioMiddleware.h). 로그 이름에 -PhantomAudio가 붙습니다. 게임 exe(smoke)는
+# -AudioMiddleware FMOD는 러너의 테스트가 엔진의 백엔드로 섞는 소리를 기본인 PhantomAudio 대신 FMOD로 섞게 합니다(환경 변수
+# YOUMU_TEST_AUDIO_MIDDLEWARE, Tests/Presentation/TestAudioMiddleware.h). 로그 이름에 -FMOD가 붙습니다. 게임 exe(smoke)는
 # Option.ini의 [Audio] Middleware를 읽으므로 이 인자와 상관없습니다.
 # 모르는 인자·러너 이름이나 아무 시험도 고르지 않은 실행(-Core·-Smoke·러너가 모두 없음)은 시험 없이 실패로 끝납니다.
 $ErrorActionPreference = 'Stop'
@@ -74,7 +74,7 @@ try {
     if ($NoBuildCache -or $Asan) { $env:YOUMU_TEST_BUILD_CACHE = '0' }
     if ($Asan) { $env:YOUMU_TEST_ASAN = '1' }
     $env:YOUMU_TEST_AUDIO_MIDDLEWARE = $AudioMiddleware
-    $middlewareSuffix = if ($AudioMiddleware -eq 'FMOD') { '' } else { "-$AudioMiddleware" }
+    $middlewareSuffix = if ($AudioMiddleware -eq 'PhantomAudio') { '' } else { "-$AudioMiddleware" }
     # try 블록은 새 범위를 만들지 않으므로 cl 래퍼는 스크립트 범위에 정의됩니다.
     . (Join-Path $PSScriptRoot 'TestBuildCache.ps1')
     Wait-UserApps
