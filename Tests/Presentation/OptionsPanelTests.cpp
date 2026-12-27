@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <set>
 #include <array>
@@ -148,6 +149,29 @@ namespace
         bool keepsSounds{};
         std::uint32_t buffer{BufferLength}, latencyFrames{};
         std::optional<std::string> bufferRefusal;
+        // The length asked for last. With `lengthsOf` set (the lengths of the output that plays on a device), the
+        // lengths and the buffer follow the output, the device and the hold, as a device's do: the length asked for
+        // stays, and each device opens what it has for it.
+        std::uint32_t asked{AudioOwnDspBufferLength};
+        std::function<AudioBufferLengths(AudioOutputBackend, int)> lengthsOf;
+        // What a device opens for a length asked of it (AudioBufferLengths).
+        [[nodiscard]] static std::uint32_t Opened(const AudioBufferLengths &device, const std::uint32_t length) noexcept
+        {
+            if (length == AudioOwnDspBufferLength || length > device.most)
+                return device.own;
+            if (length <= device.least)
+                return device.least;
+            const std::uint32_t past = (length - device.least) % device.step;
+            return past == 0 ? length : length + device.step - past;
+        }
+        void Reopen()
+        {
+            if (!lengthsOf)
+                return;
+            lengths = lengthsOf(ActiveOutput(), driver);
+            buffer = Opened(lengths, asked);
+            latencyFrames = buffer * 3;
+        }
         // Strict clock sync: whether the backend can correct its clock, whether it does, and a refusal to change it.
         bool supportsCorrection{}, corrects{};
         std::optional<std::string> correctionRefusal;
@@ -187,6 +211,7 @@ namespace
             if (holdRefusal)
                 return holdRefusal;
             held = value;
+            Reopen();
             return std::nullopt;
         }
         std::optional<std::string> SetOutputBackend(AudioOutputBackend value) override
@@ -196,6 +221,7 @@ namespace
                 return "ASIO device unavailable";
             }
             if (value != requested) { requested = value; SetDevices(); }
+            Reopen();
             return std::nullopt;
         }
         int DriverCount() const noexcept override { return 6; }
@@ -207,6 +233,7 @@ namespace
             {
                 if (entry.driverIndex != index) continue;
                 lastSetDriver = driver = index;
+                Reopen();
                 return std::nullopt;
             }
             return "Missing device";
@@ -215,6 +242,7 @@ namespace
         {
             usedDefault = true;
             driver = devices.front().driverIndex;
+            Reopen();
             return std::nullopt;
         }
         std::optional<int> RequestedSampleRate() const noexcept override { return std::nullopt; }
@@ -225,7 +253,8 @@ namespace
         {
             if (bufferRefusal)
                 return bufferRefusal;
-            buffer = length == AudioOwnDspBufferLength ? lengths.own : length;
+            asked = length;
+            buffer = Opened(lengths, length);
             // As the library does: what the device keeps ahead and one block.
             latencyFrames = buffer * 3;
             return std::nullopt;
@@ -607,8 +636,10 @@ namespace
         Check(OptionValues{}.BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength &&
                   OptionValues{}.BufferLengthOf(AudioMiddleware::Fmod) == 256,
               "A first run asks PhantomAudio for the device's own buffer and FMOD for 256 samples.");
+        // Every length of the options, the device's own, and the numbers a device's list may hold: a least of 144 or
+        // 576 samples, one above the longest length of the options, a length between two of them, and the two ends.
         std::vector<std::uint32_t> lengths(DspBufferLengths.begin(), DspBufferLengths.end());
-        lengths.push_back(AudioOwnDspBufferLength);
+        lengths.insert(lengths.end(), {AudioOwnDspBufferLength, 144, 576, 1152, 96, 160, 1, MaxDeviceBufferLength});
         for (const std::uint32_t length : lengths)
         {
             const std::string line = "PhantomAudioBufferLength=" + BufferLengthName(length);
@@ -631,19 +662,39 @@ namespace
         }
         Check(BufferLengthName(AudioOwnDspBufferLength) == "Default" && BufferLengthName(128) == "128",
               "The device's own buffer is written as Default.");
-        for (const std::string text : {"default", "0", "96", "2048", ""})
+        for (const std::string text : {"default", "0", "-1", "-144", "144.5", "abc", "144 samples", "65537", "999999",
+                                       "4294967295", "4294967296", "99999999999999999999", ""})
         {
             { std::ofstream file(path, std::ios::binary); file << "[Audio]\nPhantomAudioBufferLength=" << text << "\n"; }
             const auto warning = settings.Load();
             Check(warning.has_value() && warning->find("Audio.PhantomAudioBufferLength") != std::string::npos &&
                       settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
-                  "A buffer PhantomAudio does not have is told and leaves the device's own.");
+                  "A buffer no device has is told and leaves the device's own.");
         }
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nPhantomAudioBufferLength=96\n"; }
-        const auto refusal = settings.Load();
-        Check(refusal.has_value() &&
-                  refusal->find("PhantomAudioBufferLength must be Default, 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos,
-              "PhantomAudio's refusal names Default and every length.");
+        for (const std::string text : {"0", "65537", "4294967295"})
+        {
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nPhantomAudioBufferLength=" << text << "\n"; }
+            const auto refusal = settings.Load();
+            Check(refusal.has_value() &&
+                      refusal->find("PhantomAudioBufferLength must be Default or 1 to 65536 samples.") != std::string::npos,
+                  "PhantomAudio's refusal names Default and the lengths it reads.");
+        }
+        // A length that is not saved through Option.ini is not saved by the options either.
+        OptionValues tooLong = settings.Values();
+        tooLong.SetBufferLengthOf(AudioMiddleware::PhantomAudio, MaxDeviceBufferLength + 1);
+        Check(settings.Save(tooLong).has_value() &&
+                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
+              "A length past the longest one is not saved.");
+        // FMOD keeps its six lengths: a device's number is none of them.
+        for (const std::string text : {"144", "96", "1", "2048"})
+        {
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=" << text << "\n"; }
+            const auto refused = settings.Load();
+            Check(refused.has_value() &&
+                      refused->find("DspBufferLength must be 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos &&
+                      settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256,
+                  "FMOD refuses a length that is not one of its six.");
+        }
         // FMOD has no buffer of its own.
         { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=Default\n"; }
         const auto fmod = settings.Load();
@@ -1326,6 +1377,274 @@ namespace
         Check(backend->buffer == 128 && settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == 128,
               "After 2,001 choices the last one plays and is saved.");
         std::printf("Options device buffer stress: %d choices in %.4g ms.\n", Choices, spent.count());
+        panelOwner.reset();
+    }
+
+    // The buffer list of a middleware that opens the device's buffers: Default, the lengths of the options the device
+    // opens, and the device's least. Another output or device shows its own list, also when the audio system goes to
+    // it by itself. A saved length the device does not open stays saved: the list shows the length that plays, and
+    // the saved one plays again on a device that has it.
+    void TestDeviceBufferLists(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        const auto path = folder / "DeviceBufferLists.ini";
+        { std::ofstream file(path, std::ios::binary); file << "[General]\nLanguage=en\n[Audio]\nMiddleware=PhantomAudio\n"; }
+        OptionSettings settings(path, assets);
+        std::string error;
+        Check(!settings.Load() && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio, "Load the device buffer list fixture.");
+        AudioSystem audio;
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize the device buffer list audio fixture.");
+        // The two devices of the fixture (Speakers 0, Headphones 2), shared and held alone, at 48 kHz with a period of
+        // 480 frames. Shared: Speakers open 128 frames and every 32 more, Headphones 32 and every 16 more. Held alone:
+        // Speakers open any length from 144 (3 ms), Headphones their own period only.
+        constexpr int Speakers = 0;
+        constexpr AudioBufferLengths SharedSpeakers{480, 128, 480, 32}, SharedHeadphones{480, 32, 480, 16};
+        constexpr AudioBufferLengths AloneSpeakers{480, 144, 480, 1}, AloneHeadphones{480, 480, 480, 1};
+        const auto devices = [=](const AudioOutputBackend output, const int driver) {
+            if (output == AudioOutputBackend::WasapiExclusive)
+                return driver == Speakers ? AloneSpeakers : AloneHeadphones;
+            return driver == Speakers ? SharedSpeakers : SharedHeadphones;
+        };
+        backend->keepsSounds = true;
+        backend->lengthsOf = devices;
+        backend->Reopen();
+        TextCatalog texts{assets};
+        texts.SetLanguage(settings.Values().language);
+        Visual2DCanvas canvas;
+        TestWindow window;
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, *themeOwner, &window);
+        auto &panel = *panelOwner;
+        panel.Toggle();
+        panel.Update(.2);
+        Section(panel, canvas, "Audio");
+        using Rows = std::vector<std::wstring>;
+        const auto rows = [&] { return Combo(canvas, "Options.Buffer.Combo").Items(); };
+        const auto chosen = [&] { return rows()[Combo(canvas, "Options.Buffer.Combo").SelectedIndex()]; };
+        const auto saved = [&] { return settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio); };
+        // The three lengths at once: the one that plays, the saved one, and the row the list shows as chosen.
+        struct Lengths
+        {
+            std::uint32_t plays{};
+            std::uint32_t saved{};
+            std::wstring chosen;
+            bool operator==(const Lengths &) const = default;
+        };
+        const auto lengths = [&] { return Lengths{backend->buffer, saved(), chosen()}; };
+        const auto pick = [&](const std::string_view combo, const std::size_t row) { return panel.ProcessAction(Select(canvas, combo, row)); };
+        // Rows of the lists: Output is WASAPI, WASAPI Exclusive; Driver is Default, Speakers, Headphones.
+        constexpr std::size_t Shared = 0, Alone = 1, SpeakersRow = 1, HeadphonesRow = 2;
+        constexpr std::string_view Output = "Options.Output.Combo", Driver = "Options.Driver.Combo", Buffer = "Options.Buffer.Combo";
+        // Another device under the same output and device: what the list would be on it.
+        const auto listOn = [&](const AudioBufferLengths &device) {
+            backend->lengthsOf = [device](AudioOutputBackend, int) { return device; };
+            backend->Reopen();
+            panel.RefreshTexts();
+            return rows();
+        };
+
+        // The lists, with Default saved. Shared speakers: a least that is a length of the options is there once.
+        Check(rows() == Rows{L"Default", L"256 samples", L"128 samples"} && chosen() == L"Default" && backend->buffer == 480,
+              "Shared, a device with a least of 128 offers Default, 256 and 128.");
+        Check(listOn({480, 144, 480, 1}) == Rows{L"Default", L"256 samples", L"144 samples"},
+              "Held alone, a device with a least of 144 offers Default, 256 and its 144.");
+        Check(listOn({480, 32, 480, 16}) == (Rows{L"Default", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}),
+              "A device with a least of 32 offers every length of the options under its own.");
+        Check(listOn({480, 480, 480, 1}) == Rows{L"Default"}, "A device whose least is its own buffer offers Default alone.");
+        Check(listOn({256, 128, 256, 1}) == Rows{L"Default", L"128 samples"},
+              "A length of the options that is the device's own is the Default row and no row of its own.");
+        Check(listOn({1920, 576, 1920, 1}) == Rows{L"Default", L"1024 samples", L"576 samples"},
+              "At 192 kHz the least is 576 samples and stands under the lengths of the options that open.");
+        Check(listOn({3840, 1152, 3840, 1}) == Rows{L"Default", L"1152 samples"},
+              "A least above every length of the options is offered by itself.");
+        Check(listOn({441, 133, 441, 1}) == Rows{L"Default", L"256 samples", L"133 samples"},
+              "The least is the device's number, whatever it is.");
+        Check(listOn({512, 1, std::numeric_limits<std::uint32_t>::max(), 1}) ==
+                  (Rows{L"Default", L"1024 samples", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}),
+              "An output that takes any length (no device) offers the lengths of the options and no least.");
+        Check(chosen() == L"Default" && saved() == AudioOwnDspBufferLength, "Nothing was chosen meanwhile.");
+        backend->lengthsOf = devices;
+        backend->Reopen();
+        panel.RefreshTexts();
+
+        // The device changes while the output stays (Driver is Default: Windows has another default device, and the
+        // audio system follows it). The rows follow at the drawer's next frame; nothing is saved by it.
+        constexpr int Headphones = 2, Interface = 4;
+        backend->lengthsOf = [=](const AudioOutputBackend output, const int driver) {
+            return driver == Interface ? AudioBufferLengths{480, 144, 480, 1} : devices(output, driver);
+        };
+        const auto defaultDevice = [&](const int driver) {
+            backend->driver = driver;
+            backend->Reopen();
+        };
+        const auto driverSaved = [&] { return !std::holds_alternative<DefaultAudioDriver>(settings.Values().audioDriver); };
+        auto &bufferList = Combo(canvas, Buffer);
+        defaultDevice(Headphones);
+        Check(rows() == Rows{L"Default", L"256 samples", L"128 samples"}, "The rows are those of the last frame until the next one.");
+        panel.Update(0);
+        Check(rows() == (Rows{L"Default", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}) && chosen() == L"Default",
+              "Another default device with a least of 32 shows its list at the next frame, the output being the same.");
+        Check(Combo(canvas, Driver).SelectedIndex() == 0 && !driverSaved() && saved() == AudioOwnDspBufferLength,
+              "The driver row stays Default and nothing is saved.");
+        Check(pick(Buffer, 3) && lengths() == Lengths{64, 64, L"64 samples"}, "64 samples on that device.");
+        // A device that was not there is plugged in and becomes the default one: its name is in the driver list.
+        backend->devices.push_back({AudioOutputBackend::Wasapi, Interface, "Interface", 48000, 2});
+        defaultDevice(Interface);
+        panel.Update(0);
+        Check(rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples" && saved() == 64,
+              "A device with a least of 144 shows its list and the 144 that plays for the saved 64.");
+        Check(Combo(canvas, Driver).Items() == (Rows{L"Default", L"Speakers", L"Headphones", L"Interface"}) &&
+                  Combo(canvas, Driver).SelectedIndex() == 0 && !driverSaved(),
+              "The driver list has the new device, and the Default row stays chosen.");
+        // Nothing changes: nothing is drawn again. A list that is open stays open through the frames (new rows close it).
+        Check(bufferList.Open(canvas.Overlays()), "Open the buffer list.");
+        for (int frame = 0; frame < 300; ++frame)
+            panel.Update(0);
+        Check(bufferList.IsOpen() && rows() == Rows{L"Default", L"256 samples", L"144 samples"},
+              "While the device stays the rows are not made again.");
+        // The device changes under the open list: the list closes with the old rows, so no row of it can be chosen
+        // for a length of the new list.
+        defaultDevice(Speakers);
+        panel.Update(0);
+        Check(!bufferList.IsOpen() && rows() == Rows{L"Default", L"256 samples", L"128 samples"} && chosen() == L"128 samples",
+              "A device that changes under the open list closes it and shows its own rows.");
+        Check(saved() == 64 && backend->buffer == 128, "The saved length stays while the speakers play their least for it.");
+        // The drawer is closed while the device changes: it shows the device's rows when it opens.
+        panel.Toggle();
+        panel.Update(.2);
+        Check(!panel.IsVisible(), "The drawer is closed.");
+        defaultDevice(Headphones);
+        for (int frame = 0; frame < 3; ++frame)
+            panel.Update(0);
+        panel.Toggle();
+        panel.Update(.2);
+        Check(rows() == (Rows{L"Default", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}) && chosen() == L"64 samples",
+              "A drawer opened after the device changed shows that device's rows and the saved 64 that plays again.");
+        // The device changes while the game lets go of a device it holds alone: the rows stay until it is held again,
+        // then they are those of the device that is held.
+        Check(pick(Output, Alone) && rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples",
+              "Held alone, the speakers play 144 for the saved 64.");
+        Check(!audio.SetExclusiveOutputHeld(false), "The game lets go of the device.");
+        defaultDevice(Headphones);
+        for (int frame = 0; frame < 3; ++frame)
+            panel.Update(0);
+        Check(rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples" && backend->buffer == 64,
+              "While the game lets go of the device the rows stay, whatever the shared output plays on.");
+        Check(!audio.SetExclusiveOutputHeld(true), "The game takes the device again.");
+        panel.Update(0);
+        Check(rows() == Rows{L"Default"} && lengths() == Lengths{480, 64, L"Default"},
+              "Held again on the other device, the rows are that device's.");
+        Check(pick(Output, Shared) && pick(Buffer, 0), "Back to the shared speakers and their own buffer.");
+        Check(saved() == AudioOwnDspBufferLength && !driverSaved(), "Default is saved for the buffer, and still for the driver.");
+        backend->lengthsOf = devices;
+        backend->Reopen();
+        panel.RefreshTexts();
+
+        // The least of a device held alone is chosen, plays and is saved as its number; the next run reads it.
+        Check(pick(Output, Alone) && rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"Default",
+              "Another output shows the list of the device as that output opens it.");
+        Check(pick(Buffer, 2) && lengths() == Lengths{144, 144, L"144 samples"},
+              "The device's least is chosen, plays and is saved.");
+        const auto written = [&] {
+            Check(!settings.WriteFile(), "Write Option.ini.");
+            std::ifstream file(path, std::ios::binary);
+            return std::string{std::istreambuf_iterator<char>(file), {}};
+        };
+        Check(written().find("\r\nPhantomAudioBufferLength=144\r\n") != std::string::npos, "Option.ini has the least as its number.");
+        {
+            OptionSettings nextRun(path, assets);
+            Check(!nextRun.Load() && nextRun.LoadedBufferLength() == 144, "The next run starts with the saved least.");
+        }
+        // The same length on a device that has no such one: shared, 144 opens the next one up (128 + 32), which is no
+        // length of the list and gets a row. The saved length stays.
+        Check(pick(Output, Shared) && backend->buffer == 160 && saved() == 144,
+              "A device without the saved length opens the nearest it has, and the saved length stays.");
+        Check(rows() == (Rows{L"Default", L"256 samples", L"160 samples", L"128 samples"}) && chosen() == L"160 samples",
+              "The length that plays has a row and is the one shown.");
+        // A device that opens its own buffer for it: Default is shown, and still nothing is saved.
+        Check(pick(Output, Alone) && pick(Driver, HeadphonesRow) && lengths() == Lengths{480, 144, L"Default"},
+              "A device that has its own buffer alone plays it.");
+        Check(rows() == Rows{L"Default"} && chosen() == L"Default", "The device's own buffer is the Default row.");
+        Check(pick(Driver, SpeakersRow) && lengths() == Lengths{144, 144, L"144 samples"},
+              "Back on the device that has the saved length, it plays again.");
+
+        // 32 saved on a device that has it, then a device whose least is 144, then the first device again.
+        Check(pick(Output, Shared) && pick(Driver, HeadphonesRow) && lengths() == Lengths{144, 144, L"144 samples"},
+              "A device with a step of 16 opens the saved 144 as it is.");
+        Check(rows() == (Rows{L"Default", L"256 samples", L"144 samples", L"128 samples", L"64 samples", L"32 samples"}),
+              "It has its row between the lengths of the options.");
+        Check(pick(Buffer, 5) && lengths() == Lengths{32, 32, L"32 samples"},
+              "32 samples is chosen on the device that has it.");
+        Check(rows() == (Rows{L"Default", L"256 samples", L"128 samples", L"64 samples", L"32 samples"}),
+              "A length that no longer plays has no row any more.");
+        Check(pick(Output, Alone) && pick(Driver, SpeakersRow) && lengths() == Lengths{144, 32, L"144 samples"},
+              "A device whose least is 144 opens 144 for the saved 32.");
+        Check(rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples",
+              "The list shows 144, the length that plays, and not the first row.");
+        Check(written().find("\r\nPhantomAudioBufferLength=32\r\n") != std::string::npos, "Option.ini still has 32.");
+        Check(pick(Output, Shared) && lengths() == Lengths{128, 32, L"128 samples"},
+              "Shared, the same speakers open their least of 128 for it.");
+        Check(pick(Driver, HeadphonesRow) && lengths() == Lengths{32, 32, L"32 samples"},
+              "Back on the first device the saved 32 plays again.");
+        // The Default row on a device that plays another length for the saved one: its own buffer plays and is saved.
+        Check(pick(Output, Alone) && pick(Driver, SpeakersRow) && lengths() == Lengths{144, 32, L"144 samples"},
+              "144 plays for the saved 32 on the speakers held alone.");
+        Check(pick(Buffer, 0), "Default is chosen while 144 plays for the saved 32.");
+        Check(backend->buffer == 480 && saved() == AudioOwnDspBufferLength && chosen() == L"Default",
+              "Only a choice in the list changes what is saved.");
+        Check(pick(Buffer, 2) && saved() == 144 && backend->buffer == 144, "144 again, on the speakers held alone.");
+
+        // The game lets go of the device (its window is behind another program's): the shared output plays 160 for
+        // the saved 144 meanwhile, and the list stays the one of the device as it is held. Nothing is saved.
+        const auto standsIn = [&] {
+            return std::wstring(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text()).find(L"unavailable") !=
+                   std::wstring::npos;
+        };
+        for (int visit = 0; visit < 50; ++visit)
+        {
+            Check(!audio.SetExclusiveOutputHeld(visit % 2 != 0), "The game lets go of the device and takes it again.");
+            Check(backend->buffer == (visit % 2 != 0 ? 144U : 160U), "Shared plays the nearest length while the device is let go.");
+            panel.Update(0);
+            Check(rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples",
+                  "While the game lets go of the device the list stays that of the device held alone.");
+            Check(saved() == 144 && !standsIn(), "Letting go saves nothing and tells nothing.");
+        }
+        Check(backend->held && audio.ActiveOutput() == AudioOutputBackend::WasapiExclusive, "The device is held at the end.");
+        // The device cannot be held alone (another program has it): shared plays in its place, by no choice of the
+        // game, and the list is the shared one with the length that plays. The saved length stays; held again, it plays.
+        backend->cannotHold = true;
+        backend->Reopen();
+        panel.Update(0);
+        Check(standsIn() && rows() == (Rows{L"Default", L"256 samples", L"160 samples", L"128 samples"}) && chosen() == L"160 samples",
+              "A device that cannot be held shows the list of the output that plays in its place.");
+        Check(saved() == 144 && settings.Values().audioOutput == AudioOutputBackend::WasapiExclusive, "The saved output and length stay.");
+        backend->cannotHold = false;
+        backend->Reopen();
+        panel.Update(0);
+        Check(!standsIn() && rows() == Rows{L"Default", L"256 samples", L"144 samples"} && chosen() == L"144 samples" && saved() == 144,
+              "Held again, the device's list and the saved length are back.");
+
+        // Stress: 2,000 changes of output and device in turn with 32 saved. Every list is that of its device, the
+        // length that plays is shown, and the saved length never moves.
+        Check(pick(Output, Shared) && pick(Driver, HeadphonesRow), "The first device again, for the stress.");
+        Check(pick(Buffer, 5) && lengths() == Lengths{32, 32, L"32 samples"}, "32 again, for the stress.");
+        struct Stop { std::string_view combo; std::size_t row; std::uint32_t plays; std::size_t count; };
+        constexpr std::array<Stop, 4> Stops{Stop{Output, Alone, 144, 3}, Stop{Driver, HeadphonesRow, 480, 1},
+                                            Stop{Output, Shared, 128, 3}, Stop{Driver, HeadphonesRow, 32, 5}};
+        constexpr int Changes = 2000;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int round = 0; round < Changes; ++round)
+        {
+            const Stop &stop = Stops[static_cast<std::size_t>(round) % Stops.size()];
+            Check(pick(stop.combo, stop.row) && backend->buffer == stop.plays && rows().size() == stop.count,
+                  "Every change of output or device shows that device's list.");
+            Check(saved() == 32, "No change of output or device saves a buffer.");
+        }
+        const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+        Check(chosen() == L"32 samples" && backend->buffer == 32, "After 2,000 changes the saved length plays on its device.");
+        std::printf("Options device buffer list stress: %d changes in %.4g ms.\n", Changes, spent.count());
         panelOwner.reset();
     }
 
@@ -3234,6 +3553,7 @@ int main()
         TestOptions(folder);
         TestExtraOptions(folder);
         TestDeviceBufferOptions(folder);
+        TestDeviceBufferLists(folder);
         TestAudioDeviceHold();
         TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);

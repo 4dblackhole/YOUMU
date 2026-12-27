@@ -396,7 +396,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `DriverName` | 빈 값 | 한 줄 | |
 | | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~200 %(예전 최대 300 % 때 저장한 201~300은 경고 없이 200으로 읽음) | [음량](#음량) |
 | | `DspBufferLength` | `256` | `32`, `64`, `128`, `256`, `512`, `1024` 샘플 | FMOD의 버퍼. 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
-| | `PhantomAudioBufferLength` | `Default` | `Default`, `32`, `64`, `128`, `256`, `512`, `1024` 샘플 | PhantomAudio의 버퍼. `Default`는 장치의 기본 버퍼. 고르면 바로 적용 |
+| | `PhantomAudioBufferLength` | `Default` | `Default`, 1~65536 샘플 | PhantomAudio의 버퍼. `Default`는 장치의 기본 버퍼. 고르면 바로 적용 |
 | | `StrictClockSync` | `0` | `0`, `1` | 장치 시계가 밀어낸 소리를 제자리로 옮긴다(PhantomAudio만). 고르면 바로 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
 | `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7, 플레이 화면 키(로컬 오프셋 −/+, Debug 정지 F9) 불가 |
