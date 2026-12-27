@@ -12,5 +12,8 @@ namespace taiko_result_ui
     };
     GraphData BuildGraphs(const TaikoPlayResult &result, PhantomCore::Rect scatter,
                           PhantomCore::Rect histogram, float minimumBarWidth = 1.0F);
-    std::vector<PhantomCore::RectanglePrimitive> BuildHpCurve(const PlayResultSummary &result, PhantomCore::Rect plot);
+    // Two rectangles at most for each columnWidth of the plot (the Canvas length of one physical pixel), however long the
+    // recording is.
+    std::vector<PhantomCore::RectanglePrimitive> BuildHpCurve(const PlayResultSummary &result, PhantomCore::Rect plot,
+                                                              float columnWidth = 1.0F);
 } // namespace taiko_result_ui

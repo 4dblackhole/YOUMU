@@ -346,6 +346,37 @@ namespace
             Check(b.x + b.width <= 410.01F && b.y + b.height <= 120.01F,
                   "HP geometry stays finite and inside the original plot.");
         }
+        // A long play changes its HP many times inside one pixel. The wash still covers every pixel once, so it has one
+        // shade, and the geometry is as large as the plot, not as the recording.
+        PlayResultSummary dense;
+        dense.endTime = RhythmTime{130'000'000};
+        dense.hpGauges = {{75, true, true}};
+        dense.hpHistory.emplace();
+        constexpr int Changes = 20'000;
+        for (int change = 0; change < Changes; ++change)
+            dense.hpHistory->push_back({RhythmTime{change * 6'500LL}, 50.0 + 40.0 * std::sin(change * 0.01)});
+        for (const float column : {1.0F, 1.0F / 3.0F, 1.5F})
+        {
+            const auto rectangles = taiko_result_ui::BuildHpCurve(dense, plot, column);
+            Check(static_cast<float>(rectangles.size()) <= (plot.width / column + 1) * 2,
+                  "A curve has two rectangles for each pixel column at most.");
+            float washEnd = plot.x, lineEnd = plot.x, lineBottom = 0, lineTop = 0;
+            for (const auto &rectangle : rectangles)
+            {
+                const Rect b = rectangle.bounds;
+                const bool wash = rectangle.color.alpha == ui_colors::theme::CurveFill.alpha;
+                float &end = wash ? washEnd : lineEnd;
+                Check(b.x > end - .001F && (wash || b.x < end + .001F), "Each column begins where the one before it ends.");
+                end = b.x + b.width;
+                if (wash)
+                    continue;
+                Check(lineTop == 0 || (b.y <= lineTop + .01F && b.y + b.height >= lineBottom - .01F),
+                      "The line joins from column to column.");
+                lineBottom = b.y;
+                lineTop = b.y + b.height;
+            }
+            Check(std::abs(lineEnd - 410) < .01F, "The line reaches the end of the play.");
+        }
         summary.hpGauges.front().applicable = false;
         Check(taiko_result_ui::BuildHpCurve(summary, plot).empty(), "Empty/editor-only charts have no HP curve.");
     }
@@ -955,9 +986,9 @@ namespace
                               inside(primitive.bounds, ringBox),
                           "Graph samples, the HP clear line and ring slices must stay inside their plots.");
                 }
-        Check(std::ranges::count_if(packets, [](const auto &packet) { return PacketBatch(packet) != nullptr; }) == 2 &&
+        Check(std::ranges::count_if(packets, [](const auto &packet) { return PacketBatch(packet) != nullptr; }) == 3 &&
                   packets.size() < 260,
-              "Large result graphs use one batch and the judgement ring another, with constant widget count.");
+              "Without images the error graphs, the HP graph and the judgement ring are one batch each, with constant widget count.");
         InputState input;
         for (int i = 0; i < 20; ++i)
             Check(!view->Update(input, 0.0), "Idle result view must not leave the Scene.");
@@ -1660,6 +1691,13 @@ namespace
                 Check(background->GetComponent<SpriteVisualComponent>()->Style().normalImage.value ==
                           RequireImageLease(ScreenVisuals(), assets_.ResolveDefaultSkin(L"InGame/InputPanel.png")).Get().value,
                       "Actual Result rendering retains the played chart BG after gameplay Canvas destruction.");
+                for (const auto name : {"Result.RingSlices", "Result.HpGraph", "Result.Graphs"})
+                {
+                    const auto *graph = FindNode(canvas->Root(), name);
+                    const auto *sprite = graph ? graph->GetComponent<SpriteVisualComponent>() : nullptr;
+                    Check(sprite && sprite->Style().normalImage && !graph->GetComponent<taiko_result_ui::RectangleBatchVisual>(),
+                          "The ring and the graphs are images drawn once, not rectangles drawn every frame.");
+                }
                 const auto *retry = FindNode(canvas->Root(), "Result.Retry");
                 if (!retry)
                     throw std::runtime_error("The retry button must exist.");

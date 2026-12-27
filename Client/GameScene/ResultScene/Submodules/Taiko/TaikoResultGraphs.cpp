@@ -73,67 +73,91 @@ namespace taiko_result_ui
                 }
             }
         }
+
+        constexpr float HpLineThickness = 2;
+
+        // The recorded HP as a line through the plot, left to right: from 0% at the first time to where the gauge
+        // stopped counting.
+        std::vector<Point> HpLine(const PlayResultSummary &result, const Rect plot)
+        {
+            const auto firstControl = std::ranges::find_if(result.controls, [](const auto &control)
+                { return control.pauseMenuShown || control.type == PlayControlType::Rewind; });
+            const double stopped = static_cast<double>((firstControl == result.controls.end()
+                ? result.endTime : firstControl->from).count());
+            double first = std::min(static_cast<double>(result.initialTime.count()), stopped);
+            double last = std::max(static_cast<double>(result.endTime.count()), stopped);
+            for (const auto &point : *result.hpHistory)
+            {
+                first = std::min(first, static_cast<double>(point.time.count()));
+                last = std::max(last, static_cast<double>(point.time.count()));
+            }
+            last = std::max(first + 1'000.0, last);
+            const auto position = [&](double time, double percent)
+            {
+                return Point{plot.x + static_cast<float>(std::clamp((time - first) / (last - first), 0.0, 1.0)) * plot.width,
+                             plot.y + static_cast<float>(std::clamp(percent / 100.0, 0.0, 1.0)) * plot.height};
+            };
+            std::vector<Point> line{position(first, 0)};
+            line.reserve(result.hpHistory->size() + 2);
+            double percent = 0;
+            for (const auto &point : *result.hpHistory)
+            {
+                if (!std::isfinite(point.percent) || static_cast<double>(point.time.count()) > stopped)
+                    continue;
+                const auto next = position(static_cast<double>(point.time.count()), point.percent);
+                if (next.x < line.back().x)
+                    continue;
+                line.push_back(next);
+                percent = point.percent;
+            }
+            line.push_back(position(stopped, percent));
+            return line;
+        }
     } // namespace
-    std::vector<RectanglePrimitive> BuildHpCurve(const PlayResultSummary &result, Rect plot)
+    std::vector<RectanglePrimitive> BuildHpCurve(const PlayResultSummary &result, Rect plot, const float columnWidth)
     {
         std::vector<RectanglePrimitive> rectangles;
         if (!result.hpHistory || result.hpGauges.empty() || !result.hpGauges.front().applicable)
             return rectangles;
         if (plot.width <= 0 || plot.height <= 0)
             return rectangles;
-        const auto firstControl = std::ranges::find_if(result.controls, [](const auto &control)
-            { return control.pauseMenuShown || control.type == PlayControlType::Rewind; });
-        const double stopped = static_cast<double>((firstControl == result.controls.end()
-            ? result.endTime : firstControl->from).count());
-        double first = std::min(static_cast<double>(result.initialTime.count()), stopped);
-        double last = std::max(static_cast<double>(result.endTime.count()), stopped);
-        for (const auto &point : *result.hpHistory)
+        const auto line = HpLine(result, plot);
+        // One column of the plot after another, each as wide as a pixel: its wash under its part of the line. No two
+        // columns share a pixel, so the see-through wash has one shade however often the HP changed inside it.
+        const float thickness = std::min(HpLineThickness, plot.height);
+        const float left = line.front().x, right = std::max(line.back().x, std::min(left + columnWidth, plot.x + plot.width));
+        const auto columns = static_cast<std::size_t>(std::max(1.0F, std::ceil((right - left) / columnWidth)));
+        const auto edge = [&](const std::size_t column)
+        { return std::min(left + static_cast<float>(column) * columnWidth, right); };
+        rectangles.reserve(columns * 2);
+        std::size_t next = 1; // The first point past the column's left edge.
+        float entered = line.front().y;
+        for (std::size_t column = 0; column < columns; ++column)
         {
-            first = std::min(first, static_cast<double>(point.time.count()));
-            last = std::max(last, static_cast<double>(point.time.count()));
-        }
-        last = std::max(first + 1'000.0, last);
-        const auto position = [&](double time, double percent)
-        {
-            return Point{plot.x + static_cast<float>(std::clamp((time - first) / (last - first), 0.0, 1.0)) * plot.width,
-                         plot.y + static_cast<float>(std::clamp(percent / 100.0, 0.0, 1.0)) * plot.height};
-        };
-        const auto segment = [&](Point from, Point to)
-        {
-            const auto parts = static_cast<unsigned>(std::max(1.0F, std::ceil(to.x - from.x)));
-            for (unsigned part = 0; part < parts; ++part)
-            {
-                const float a = static_cast<float>(part) / static_cast<float>(parts);
-                const float b = static_cast<float>(part + 1) / static_cast<float>(parts);
-                const float x = from.x + (to.x - from.x) * a;
-                const float y0 = from.y + (to.y - from.y) * a;
-                const float y1 = from.y + (to.y - from.y) * b;
-                const float thickness = std::min(2.0F, plot.height);
-                const float left = std::clamp(x, plot.x, plot.x + std::max(plot.width - 1, 0.0F));
-                const float bottom = std::clamp(std::min(y0, y1), plot.y, plot.y + plot.height - thickness);
-                const float width = std::min(std::max((to.x - from.x) / static_cast<float>(parts), 1.0F),
-                                             plot.x + plot.width - left);
-                // A light wash under the line reads the area without hiding the grid.
-                if (bottom > plot.y)
-                    rectangles.push_back({{left, plot.y, width, bottom - plot.y}, ui_colors::theme::CurveFill, 0});
-                rectangles.push_back({{left, bottom, width,
-                                      std::min(std::max(std::abs(y1 - y0), thickness), plot.y + plot.height - bottom)},
-                                      ui_colors::theme::Curve, 0});
-            }
-        };
-        Point previous = position(first, 0);
-        double percent = 0;
-        for (const auto &point : *result.hpHistory)
-        {
-            if (!std::isfinite(point.percent) || static_cast<double>(point.time.count()) > stopped)
+            const float from = edge(column), to = edge(column + 1);
+            if (to <= from)
                 continue;
-            const auto next = position(static_cast<double>(point.time.count()), point.percent);
-            if (next.x < previous.x) continue;
-            segment(previous, next);
-            previous = next;
-            percent = point.percent;
+            float low = entered, high = entered;
+            for (; next < line.size() && line[next].x <= to; ++next)
+            {
+                low = std::min(low, line[next].y);
+                high = std::max(high, line[next].y);
+                entered = line[next].y;
+            }
+            if (next < line.size())
+            {
+                const Point &before = line[next - 1], &after = line[next];
+                entered = before.y + (after.y - before.y) * (to - before.x) / (after.x - before.x);
+                low = std::min(low, entered);
+                high = std::max(high, entered);
+            }
+            const float bottom = std::clamp(low, plot.y, plot.y + plot.height - thickness);
+            // A light wash under the line reads the area without hiding the grid.
+            if (bottom > plot.y)
+                rectangles.push_back({{from, plot.y, to - from, bottom - plot.y}, ui_colors::theme::CurveFill, 0});
+            const float height = std::min(std::max(high - low, thickness), plot.y + plot.height - bottom);
+            rectangles.push_back({{from, bottom, to - from, height}, ui_colors::theme::Curve, 0});
         }
-        segment(previous, position(stopped, percent));
         return rectangles;
     }
 

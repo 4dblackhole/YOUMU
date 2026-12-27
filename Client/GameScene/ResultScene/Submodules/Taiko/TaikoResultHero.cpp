@@ -1,7 +1,6 @@
 #include "Presentation/UiFonts.h"
 #include "Texts/PlayOptionMarks.h"
 #include "Taiko/TaikoModeOptions.h"
-#include "TaikoResultBatchVisual.h"
 #include "TaikoResultLayout.h"
 #include "TaikoResultView.h"
 #include "Contract/ContractFailure.h"
@@ -9,6 +8,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <utility>
 #include <vector>
 using namespace PhantomCore;
 
@@ -50,13 +50,12 @@ void TaikoResultView::BuildHero(Visual2DNode &root)
     for (std::size_t i = 0; i < counts.size(); ++i)
         counts[i] = judgements[i].count;
     // One row per physical pixel keeps the band edge as fine as the screen allows.
-    const float pixelsPerUnit = static_cast<float>(window_.Size().height) / Height * contentScale_;
+    const float pixelsPerUnit = PixelsPerUnit();
     ring_ = taiko_result_ui::BuildJudgementRing(counts, Markers, {centerX, Height - RingCenterY}, RingInnerRadius,
                                                 RingOuterRadius, pixelsPerUnit > 0 ? std::max(1.0F / pixelsPerUnit, 0.25F) : 1.0F);
-    auto &slices = root.CreateChild("Result.RingSlices");
-    slices.SetSize({columns_.width, Height});
-    // The batch keeps the geometry; ring_ keeps only the slices, for the pointer.
-    slices.AddComponent<taiko_result_ui::RectangleBatchVisual>(std::move(ring_.rectangles));
+    // ring_ keeps only the slices, for the pointer.
+    ShowDrawnOnce(root, {centerX - RingOuterRadius, Height - RingCenterY - RingOuterRadius, RingOuterRadius * 2,
+                         RingOuterRadius * 2}, std::exchange(ring_.rectangles, {}), "Result.RingSlices");
 
     constexpr Rect rankBox{-118, 260, 236, 118};
     const auto nativeSize = visuals_->GetImageSize(images_.rankImage.Get()).value_or(Size{});
