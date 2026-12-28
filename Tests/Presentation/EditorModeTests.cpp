@@ -3,6 +3,7 @@
 #include "DrawPacketQueries.h"
 #include "CanvasQueries.h"
 #include "EditorTestScreen.h"
+#include "Catalog/ChartHash.h"
 #include "Editing/ChartEditor.h"
 #include "EditorScene/Submodules/EditorPatternCreation.h"
 #include "EditorScene/Submodules/EditorFindReplace.h"
@@ -2966,7 +2967,7 @@ Dip: 1-3*u*(1-u)
         namespace fs = std::filesystem;
         const ScopedTestFolder fixture(fs::temp_directory_path() / L"youmu-editor-records", L"save");
         const auto chart = fixture.Path() / L"chart.ymp";
-        const auto database = fixture.Path() / L"plays.sqlite3";
+        auto database = fixture.Path() / L"plays.sqlite3";
         std::ofstream(chart, std::ios::binary) << "Version: 1\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
         auto parsed = ChartParser{}.ParsePatternFile(chart);
         const BuiltInAssets assets = InstallTestAssets();
@@ -2983,10 +2984,37 @@ Dip: 1-3*u*(1-u)
             record.patternPath = chart;
             record.mode = "Taiko";
             record.totalNotes = record.processedNotes = 1;
-            record.chartVersion = state.Document().SavedChartVersion().value();
+            const auto &effectFile = state.Document().Pattern().effectFile;
+            const auto effectHash = effectFile.empty() ? std::nullopt : TryChartFileHash(fixture.Path() / effectFile);
+            record.chartVersion = ChartVersionOf(TryChartFileHash(chart).value(), effectHash).value();
             record_results::Saved(PlayRecordStore(database), record);
         };
-        Check(!state.Save(), "The chart is saved in the editor's form.");
+        // The file is not as the editor would write it. A save without a change leaves it, and its records shown.
+        play();
+        play();
+        const auto opened = TryChartFileHash(chart);
+        const auto unchangedSave = [&](const char *const message)
+        {
+            const auto saves = state.Saves();
+            Check(state.RecordsDeletedBySave() == 0 && !state.Save(), message);
+            Check(state.Saves() == saves + 1 && !state.Document().Dirty(), "It is a save to the screen all the same.");
+            Check(TryChartFileHash(chart) == opened && shown() == 2 && !state.Request().effectPath, message);
+        };
+        unchangedSave("A save without an edit leaves the chart and its records.");
+        Accept(state.SetPatternOffset(10));
+        state.Undo();
+        unchangedSave("A save after an Undo to the opened chart leaves the chart and its records.");
+        Accept(state.SetPatternOffset(10));
+        Accept(state.SetPatternOffset(0));
+        Check(state.Document().Dirty(), "The old value typed again is an edit.");
+        unchangedSave("Saving the old value typed again leaves the chart and its records.");
+        Accept(state.SetPatternOffset(5));
+        Check(!state.Save() && shown() == 0, "A save of an edit hides the opened chart's records.");
+        Accept(state.SetPatternOffset(0));
+        // The chart is in the editor's form from here on, with records of its own.
+        database = fixture.Path() / L"plays-again.sqlite3";
+        state.UseRecords(database);
+        Check(!state.Save() && shown() == 0, "The chart is saved in the editor's form.");
         play();
         play();
         Check(shown() == 2 && state.RecordsDeletedBySave() == 0, "Saving the same bytes again deletes nothing.");
