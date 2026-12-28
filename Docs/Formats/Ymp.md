@@ -135,7 +135,7 @@ Floating이 아닌 Hard·Lunatic이 0%가 되면 남은 노트를 모두 MISS로
 - 일시정지 메뉴나 Rewind를 쓰면 그 시도의 HP가 꺼지고 Retry만 새로 시작한다
   ([Pause](../Features/Gameplay/Pause.md#hp리플레이와-기록의-연동-계약)). Floating의 네 게이지도 함께 꺼진다. Debug 전용 정지는
   예외이며, Debug 뒤로 탐색은 대상 시각까지 다시 적용해 값과 이력을 복원한다.
-- 표시는 스킨 부품 4개(`Hud.HpGauge.Frame/Fill/ClearMarker/Lock`)다([HP 게이지 표시](../Design/UI.md#hp-게이지-표시),
+- 표시는 스킨 부품 6개(`Hud.HpGauge.Frame/FillLow/FillClear/Fill/ClearMarker/Lock`)다([HP 게이지 표시](../Design/UI.md#hp-게이지-표시),
   `GameplayHpView`). 곡선은 [리절트](../Features/Gameplay/Results.md#hp-곡선과-사용-요약)에 나온다.
 
 소유(`YOUMU.Rhythm/Gauge`):

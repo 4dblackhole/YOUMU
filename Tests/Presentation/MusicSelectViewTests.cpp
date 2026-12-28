@@ -5054,7 +5054,7 @@ namespace
             const auto detail = box ? textOf(*box, "Text") : std::wstring{};
             const auto line = RankText(highest.accuracy, texts) + L" · " + ScoreText(highest.score) + L" · " +
                               AccuracyText(highest.accuracy);
-            const bool named = detail.starts_with(L"Delete fixture [Recorded]\n" + line + L"\nCleared\n");
+            const bool named = detail.starts_with(L"Delete fixture [Recorded]\n" + line + L"\nNormal clear\n"); // A record before today's gauges.
             Check(named && detail.ends_with(L" UTC"),
                   "The confirmation lists the chart, the rank, score and accuracy, the status and the play time.");
         }
