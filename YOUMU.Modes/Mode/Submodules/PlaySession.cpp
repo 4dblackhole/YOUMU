@@ -22,6 +22,15 @@ const ScrollGear &PlaySession::Gear() const noexcept
     return gear_;
 }
 
+bool PlaySession::HpFailed() const
+{
+    if (hp_ == nullptr || !CanUseHp())
+        return false;
+    const std::vector<HpGaugeState> states = hp_->States();
+    const HpGaugeState *const judged = JudgedHpGauge(states);
+    return judged != nullptr && judged->applicable && !judged->passed;
+}
+
 std::size_t PlaySession::PlayableNoteCount() const noexcept
 {
     std::size_t count = 0;

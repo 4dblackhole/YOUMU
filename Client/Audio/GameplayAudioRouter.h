@@ -94,6 +94,10 @@ public:
     void StopAllVoices() noexcept;
     // Preserve a live music voice; transient samples must never resume.
     void PauseMusicAndStopSamples();
+    // A play that failed (FAIL-01): every sample and scheduled sound stops now, and the Music bus goes silent over
+    // `seconds` on the mixer's clock, so the music does not end in a click. The music plays on unheard until it is
+    // paused or stopped; that, or its next start, ends the fade.
+    void FadeOutMusicAndStopSamples(double seconds);
     AudioResourceState PrepareMusicAt(RhythmTime position);
     // Unpauses the prepared voice so its prepared source position sounds at chart time `sourceStart`.
     bool StartPreparedMusic(RhythmTime sourceStart, const RhythmTimer &timer);
@@ -220,6 +224,12 @@ private:
     std::string musicError_; // MusicError.
     bool musicPositioned_{};
     bool musicPastEnd_{};
+    // The Music bus holds the fade points of FadeOutMusicAndStopSamples.
+    bool musicFadedOut_{};
+    // Takes those fade points away, so the bus is heard again.
+    void EndMusicFadeOut();
+    // Stops every voice but the music's and forgets them.
+    void StopSamples();
     // Aliased SoundIds share this entry by their common AudioClip address.
     // Sample playback therefore has at most one active native channel per
     // loaded sound resource.

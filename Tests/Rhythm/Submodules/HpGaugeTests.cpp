@@ -1,6 +1,7 @@
 #include "Gauge/HpGaugeSet.h"
 #include "Gauge/RuledHpGauges.h"
 #include "Mode/Replay/ReplayCheck.h"
+#include "Mode/Replay/ReplayPlayback.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "TestSupport.h"
 #include "ChartBuilder.h"
@@ -633,6 +634,7 @@ namespace tests
             Require(session.FinalizedNoteCount() == static_cast<std::size_t>(Notes),
                     "Every note left is settled when HP runs out.");
             const RhythmTime ranOutAt = *session.HpRanOutAt();
+            Require(session.HpFailed(), "A play whose chosen gauge ran out has failed, before its result is taken.");
             // The first note was hit: the thirteenth is the twelfth miss, half a second apart.
             Require(ranOutAt > RhythmTime{12 * NoteGap} && ranOutAt < RhythmTime{13 * NoteGap},
                     "HP runs out at the step that judged the twelfth miss.");
@@ -641,6 +643,7 @@ namespace tests
             const auto counts = result->JudgementCounts();
             Require(summary.endReason == PlayEndReason::Completed && summary.CanUseHp() && !summary.IsCleared(),
                     "A play its gauge ended is completed and not cleared.");
+            Require(summary.IsFailed() && summary.EndedByHp(), "It failed, where its gauge ended.");
             Require(summary.JudgedHp()->kind == HpGaugeKind::Hard && !summary.JudgedHp()->passed && Near(summary.JudgedHp()->percent, 0),
                     "Its result is the empty gauge's.");
             Require(summary.processedNotes + summary.unprocessedNotes == static_cast<std::size_t>(Notes) && summary.hpHistory &&
@@ -652,6 +655,11 @@ namespace tests
             const auto again = SessionWith(pattern, HpGaugeKind::Hard);
             const auto checked = RunCheckedReplay(*again, replay, *result);
             Require(std::holds_alternative<ReplayRun>(checked), "The replay of a play its gauge ended gives the same result.");
+            // What plays the replay counts no HP, so its script says that the play failed.
+            const auto scripted = SessionWith(pattern, HpGaugeKind::Hard);
+            auto run = RunCheckedReplay(*scripted, replay, *result);
+            Require(std::holds_alternative<ReplayRun>(run) && MakeReplayScript(summary, std::get<ReplayRun>(std::move(run))).failed,
+                    "The replay's script says the play failed.");
             Require(std::get<ReplayRun>(checked).hpRanOutAt == ranOutAt && again->HpRanOut(),
                     "The replay's gauge runs out at the same step.");
             Require(std::get<ReplayRun>(checked).hpShown.back().percent == 0, "The replay shows the gauge empty at the end.");
@@ -703,8 +711,10 @@ namespace tests
             MissEverything(session, Notes);
             Require(!session.HpRanOut() && !hp.RanOut() && Near(hp.Shown()->percent, 100),
                     "After the pause menu the gauge neither counts nor ends the play.");
+            Require(!session.HpFailed(), "A play whose HP is off does not fail.");
             const auto result = session.TakeResult(PlayEndReason::Completed, RhythmTime{9'000'000});
             Require(!result->Summary().CanUseHp() && !result->Summary().IsCleared(), "Such a play is neither cleared nor failed.");
+            Require(!result->Summary().IsFailed(), "Its result is not a failure.");
             session.SetHp(nullptr);
         }
         {
@@ -715,10 +725,19 @@ namespace tests
             session.SetHp(&hp);
             MissEverything(session, Notes);
             Require(!session.HpRanOut() && hp.Shown()->kind == HpGaugeKind::Normal, "Floating shows Normal and never ends the play.");
+            Require(session.HpFailed(), "With no gauge passed, a Floating play has failed once it is over.");
             const auto result = session.TakeResult(PlayEndReason::Completed, RhythmTime{9'000'000});
             const auto &summary = result->Summary();
             Require(summary.hpGauges.size() == 4 && summary.JudgedHp()->kind == HpGaugeKind::Easy && !summary.IsCleared(),
                     "When every gauge of Floating failed the result is Easy's.");
+            Require(summary.IsFailed() && !summary.EndedByHp(), "It failed at the chart's end, not where a gauge ended.");
+            // The same play left early is no failure, and neither is one that cleared.
+            PlayResultSummary left = summary;
+            left.endReason = PlayEndReason::Interrupted;
+            PlayResultSummary cleared = summary;
+            cleared.hpGauges.back().passed = true;
+            Require(!left.IsFailed() && !cleared.IsFailed() && cleared.IsCleared(),
+                    "A play left early and a play that cleared did not fail.");
             const auto again = SessionWith(pattern, HpGaugeKind::Floating);
             const auto checked = RunCheckedReplay(*again, *summary.replay, *result);
             Require(std::holds_alternative<ReplayRun>(checked), "A Floating play's replay gives the same four gauges.");

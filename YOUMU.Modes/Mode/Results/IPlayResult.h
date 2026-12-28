@@ -77,6 +77,14 @@ struct PlayResultSummary
         const bool passed = judged != nullptr && judged->applicable && judged->passed;
         return endReason == PlayEndReason::Completed && CanUseHp() && passed;
     }
+    // The play failed (FAIL-01): it went to its end, or to where its gauge ended, with HP counting, and the gauge that
+    // decides it did not pass. A play left early (Retire) and one whose HP was turned off are neither cleared nor failed.
+    [[nodiscard]] bool IsFailed() const noexcept
+    {
+        const HpGaugeState *const judged = JudgedHp();
+        const bool notPassed = judged != nullptr && judged->applicable && !judged->passed;
+        return endReason == PlayEndReason::Completed && CanUseHp() && notPassed;
+    }
 };
 
 // One judgement and how many times the play got it. key is the judgement's Judgements.* text key.

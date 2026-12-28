@@ -148,6 +148,22 @@ namespace
         return sum / static_cast<double>(left.size());
     }
 
+    // How bright the rows kept of a frame are on average, 0..255.
+    [[nodiscard]] double Brightness(const std::vector<BYTE> &rows)
+    {
+        double sum = 0;
+        for (const BYTE value : rows)
+            sum += value;
+        return rows.empty() ? 0.0 : sum / static_cast<double>(rows.size());
+    }
+
+    // The export of a play that failed (FAIL-01.8): the video ends with the failure and its sound. out: where to keep
+    // the video, for a look at it.
+    struct FailedPlay
+    {
+        std::optional<std::filesystem::path> out;
+    };
+
     class OtherScreen final : public GameScene
     {
       public:
@@ -181,7 +197,10 @@ namespace
     class ExportClient final : public IGameClient
     {
       public:
-        ExportClient(bool &verified, std::optional<Sample> sample) : verified_(verified), sample_(std::move(sample)) {}
+        ExportClient(bool &verified, std::optional<Sample> sample, std::optional<FailedPlay> failed = {})
+            : verified_(verified), sample_(std::move(sample)), failed_(std::move(failed))
+        {
+        }
         EngineConfig GetEngineConfig() const override
         {
             EngineConfig config;
@@ -213,6 +232,25 @@ namespace
                 request.songTitle = L"Sample";
                 request.patternTitle = L"Auto play";
             }
+            else if (failed_)
+            {
+                // Three measures of sixteenths, an eighth of a second apart: nothing is hit, so a chosen Lunatic gauge
+                // runs out at the sixth.
+                std::ofstream chart(Chart(), std::ios::binary);
+                chart << "Version: 1\nPattern Name: Export\nMode: Taiko\nBase BPM: 120\n[Pattern]\n";
+                constexpr int Measures = 3, Sixteenths = 16;
+                for (int measure = 0; measure < Measures; ++measure)
+                {
+                    for (int note = 0; note < Sixteenths; ++note)
+                        chart << note << "/" << Sixteenths << "," << (note % 3 == 2 ? 2 : 1) << ",0\n";
+                    if (measure + 1 < Measures)
+                        chart << "--\n";
+                }
+                request = {Chart(), {}, {}, "Taiko"};
+                request.playOptions.hpGauge = HpGaugeKind::Lunatic;
+                request.songTitle = L"Export: fixture";
+                request.patternTitle = L"Oni";
+            }
             else
             {
                 std::ofstream(Chart(), std::ios::binary) << "Version: 1\nPattern Name: Export\nMode: Taiko\nBase BPM: 120\n"
@@ -223,7 +261,13 @@ namespace
             }
             request.volumes.master = 10; // The video must not follow the speakers' volume.
             store_.Set(request);
-            result_ = sample_ ? AutoPlay() : Play();
+            if (failed_)
+            {
+                result_ = FailedResult();
+                failedAt_ = result_->Summary().endTime;
+            }
+            else
+                result_ = sample_ ? AutoPlay() : Play();
             Check(result_ != nullptr, "There is a play to export.");
             MakeSong();
             scenes_.Initialize(*services_);
@@ -250,6 +294,8 @@ namespace
             {
                 if (sample_)
                     MakeSample();
+                else if (failed_)
+                    ExportFailure();
                 else
                     Run();
             }
@@ -314,6 +360,29 @@ namespace
             }
             static_cast<void>(session.Update(End));
             return session.TakeResult(PlayEndReason::Completed, End, {});
+        }
+        // The failed fixture untouched: the clock moves on in small steps until its gauge has run out.
+        [[nodiscard]] std::unique_ptr<IPlayResult> FailedResult() const
+        {
+            PlaySessionOptions options;
+            options.play.hpGauge = HpGaugeKind::Lunatic;
+            const auto loaded = TaikoMode{options}.LoadSession(Chart());
+            Check(loaded.Succeeded(), "The failing chart loads.");
+            auto &session = *loaded.session;
+            HpGaugeSet gauge = CreateSessionHp(session);
+            session.SetHp(&gauge);
+            session.SetResultInitialTime(Start);
+            constexpr RhythmDuration Frame{4'000};
+            RhythmTime time{};
+            while (!session.HpRanOut())
+            {
+                Check(time < End, "A chosen Lunatic gauge runs out after six misses.");
+                time += Frame;
+                static_cast<void>(session.Update(time));
+            }
+            auto result = session.TakeResult(PlayEndReason::Completed, time, {});
+            Check(result->Summary().IsFailed() && result->Summary().EndedByHp(), "The fixture is a play that failed.");
+            return result;
         }
         [[nodiscard]] std::unique_ptr<IPlayResult> AutoPlay() const
         {
@@ -447,6 +516,57 @@ namespace
             std::printf("sample made in %.1f s, longest update %.1f ms, %.1f MB\n", now_ - began_, longestUpdate_ * 1000,
                         static_cast<double>(std::filesystem::file_size(sample_->out)) / 1e6);
             verified_ = true;
+        }
+
+        // The failed play's video: made once, checked, and kept when a place for it was given.
+        void ExportFailure()
+        {
+            if (phase_ == 0 && frames_ == 5)
+            {
+                Click("Result.Export");
+                began_ = now_;
+                Next();
+            }
+            if (phase_ != 1 || frames_ < 5 || scene_->Exporting())
+                return;
+            Check(NoImageBuffers(), "A finished export gives back its image buffers.");
+            const auto files = Files();
+            Check(files.size() == 1 && files.front().extension() == L".mp4", "The failed play's video is saved.");
+            VerifyFailure(ReadVideo(files.front()));
+            std::printf("failed play's video made in %.2f s\n", now_ - began_);
+            if (failed_->out)
+                std::filesystem::copy_file(files.front(), *failed_->out, std::filesystem::copy_options::overwrite_existing);
+            verified_ = true;
+        }
+        void VerifyFailure(const Video &video) const
+        {
+            constexpr double FailureSeconds = GameplaySessionController::FailingDuration, FramesPerSecond = 60;
+            const double playSeconds = std::chrono::duration<double>(failedAt_ - Start).count();
+            const double seconds = 0.8 + playSeconds + FailureSeconds;
+            const auto frames = static_cast<double>(video.times.size());
+            // The play may start earlier than the attempt did, never later.
+            Check(frames >= seconds * FramesPerSecond - 1 && frames < seconds * FramesPerSecond + 120,
+                  "The video lasts as long as the play and its failure: " + std::to_string(video.times.size()));
+            // Counted from the video's end, which is the failure's.
+            const auto fromEnd = [&video](const double secondsBeforeEnd) -> const std::vector<BYTE> &
+            { return video.rows[video.rows.size() - 1 - static_cast<std::size_t>(secondsBeforeEnd * FramesPerSecond)]; };
+            const auto &playing = fromEnd(FailureSeconds + 0.1), &cut = fromEnd(FailureSeconds - 1.0), &last = fromEnd(0.0);
+            Check(Brightness(playing) > 60, "The play shows until it fails.");
+            Check(Difference(playing, cut) > 10, "A second into the failure the screen is cut apart and the word stands on it.");
+            Check(Brightness(cut) < Brightness(playing) * 0.8, "The cut screen is darker than the play was.");
+            Check(Brightness(last) < 30, "The failure ends dark.");
+            // Nothing was hit and the fixture has no music: the only sound is the failure's, from where the play failed.
+            const auto failedAt = static_cast<std::size_t>((frames / FramesPerSecond - FailureSeconds) * SoundRate);
+            const auto loudest = [&video](const std::size_t from, const std::size_t until)
+            {
+                float most = 0;
+                for (std::size_t at = from; at < until && at < video.sound.size(); ++at)
+                    most = std::max(most, std::abs(video.sound[at]));
+                return most;
+            };
+            constexpr std::size_t Margin = SoundRate / 20;
+            Check(loudest(0, failedAt - Margin) < 0.005F, "The play itself is silent.");
+            Check(loudest(failedAt, failedAt + SoundRate / 2) > 0.05F, "The failure sound is heard where the play failed.");
         }
 
         void Run()
@@ -702,6 +822,8 @@ namespace
 
         bool &verified_;
         std::optional<Sample> sample_;
+        std::optional<FailedPlay> failed_;
+        RhythmTime failedAt_{}; // Where the failed fixture ended; the result itself goes to the result screen.
         // What MakeSample measures from the click to the saved file.
         bool measuring_{};
         int updates_{}, windowFrames_{};
@@ -754,10 +876,14 @@ int wmain(const int argc, wchar_t **argv)
             sample->height = static_cast<std::uint32_t>(std::wcstoul(argv[7], nullptr, 10));
         }
     }
+    // --failed [video.mp4]: the export of a play that failed, kept at the path when one is given.
+    std::optional<FailedPlay> failed;
+    if (argc >= 2 && std::wstring_view(argv[1]) == L"--failed")
+        failed = FailedPlay{argc > 2 ? std::optional<std::filesystem::path>{argv[2]} : std::nullopt};
     if (FAILED(MFStartup(MF_VERSION)))
         return 1;
     bool verified = false;
-    const int exitCode = PhantomCore::Run(std::make_unique<ExportClient>(verified, std::move(sample)));
+    const int exitCode = PhantomCore::Run(std::make_unique<ExportClient>(verified, std::move(sample), std::move(failed)));
     static_cast<void>(MFShutdown());
     if (exitCode != 0 || !verified)
     {

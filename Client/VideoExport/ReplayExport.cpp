@@ -91,7 +91,7 @@ std::optional<ReplayExportEnd> ReplayExport::Prepare()
         return ReplayExportFailed{*replay_->Failure()};
     if (!ready)
         return std::nullopt;
-    plan_.emplace(replay_->Length(), replay_->Rate());
+    plan_.emplace(replay_->Length(), replay_->Rate(), replay_->SecondsAfterPlay());
     resultPicture_ = replay_->DrawResult();
     // It stands in many frames before the next one is drawn, so it is completed now.
     services_.offscreen->Finish();

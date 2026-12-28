@@ -157,6 +157,9 @@ class PlaySession final
     {
         return hpRanOutAt_;
     }
+    // What PlayResultSummary::IsFailed will say of this attempt once it is completed: HP counts and the gauge that
+    // decides the result has not passed now. False without lent gauges (a playback, whose record says it).
+    [[nodiscard]] bool HpFailed() const;
     void SetResultCollector(std::unique_ptr<IPlayResultCollector> collector);
     void SetResultInitialTime(RhythmTime time) noexcept;
     // The steps the judgements come from now, in the order they ran. TakeResult lets go of them.

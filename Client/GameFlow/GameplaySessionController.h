@@ -37,6 +37,9 @@ enum class PlayState
     Loading,
     Gameplay,
     Pause,
+    // The play failed (FAIL-01): its notes, clock and result stand still while the screen shows the failure, then it
+    // goes on to Ending. The restart key starts the attempt over instead, and a recorded play may be moved elsewhere.
+    Failing,
     Ending
 };
 // Tables indexed by the state have this many entries, in the order above.
@@ -182,6 +185,13 @@ class GameplaySessionController final : private IPlayStepReceiver
     {
         return state_ == PlayState::Ending && result_ != nullptr;
     }
+    // Seconds since the play failed, which the failure on screen is drawn by; 0 in every other state.
+    [[nodiscard]] double FailingSeconds() const noexcept
+    {
+        return state_ == PlayState::Failing ? failingElapsed_ : 0.0;
+    }
+    // How long Failing lasts before the result, unless it is skipped (Esc, Enter).
+    static constexpr double FailingDuration = 1.8;
     // Transfer an already finalized Ending result once; never retain play objects.
     std::unique_ptr<IPlayResult> TakeResult();
     // The music a completed play left playing (not a retired one), taken once with the result.
@@ -224,6 +234,8 @@ class GameplaySessionController final : private IPlayStepReceiver
     void UpdateLoading(const PhantomCore::UpdateContext &context);
     void UpdateGameplay(const PhantomCore::UpdateContext &context);
     void UpdatePause(const PhantomCore::UpdateContext &context);
+    // Counts the failure's time; the restart key, and Esc or Enter to skip, are the only keys it takes.
+    void UpdateFailing(const PhantomCore::UpdateContext &context);
     // Ending takes no input: the Scene takes the result.
     void UpdateEnding(const PhantomCore::UpdateContext &) {}
     bool PrepareResources(const PhantomCore::UpdateContext &context);
@@ -233,6 +245,14 @@ class GameplaySessionController final : private IPlayStepReceiver
     // The scheduled start (startTicks, QPC) has come: the clock runs and input from then on is judged.
     void EnterGameplay(std::int64_t startTicks);
     void EnterEnding(PlayEndReason reason);
+    // The one place a play that went to its end, or to where its gauge ended, leaves Gameplay: a failed one (never a
+    // Debug play, which is stopped by hand) goes to Failing, any other to Ending.
+    void Finish(PlayEndReason reason, bool failed);
+    // The clock stops where the play failed, its sounds stop, the music fades out and the failure sound plays. The
+    // result is not taken yet (Ending takes it, with nothing changed since), so the restart key can start over.
+    void EnterFailing();
+    // A recorded play that is moved elsewhere leaves its failure: the play stands stopped, as after Stop.
+    void LeaveFailing();
     void PauseAt(std::int64_t ticks, bool menuShown);
     // Stops the running clock at ticks and enters Pause without a menu or a control record (PauseAt and SKIP).
     void StopClockAt(std::int64_t ticks);
@@ -266,9 +286,9 @@ class GameplaySessionController final : private IPlayStepReceiver
     // its last note (never in Debug).
     void UpdateCompletion(double deltaSeconds);
     // The one place a play leaves Gameplay because its chosen gauge ended (HP-01.11): the notes left are missed
-    // already (PlaySession::HpRanOut) and the play goes to Ending here, as a completed one whose result says it was
+    // already (PlaySession::HpRanOut) and the play fails here (Finish), as a completed one whose result says it was
     // ended by HP (PlayResultSummary::EndedByHp). True when it did.
-    [[nodiscard]] bool EndWhenHpRanOut();
+    [[nodiscard]] bool FailWhenHpRanOut();
     // How many of this frame's events come before ESC; all of them without an exit.
     [[nodiscard]] std::size_t EventsBeforeExit(const PhantomCore::InputState &input,
                                                std::optional<std::int64_t> exitTicks) const;
@@ -330,6 +350,7 @@ class GameplaySessionController final : private IPlayStepReceiver
     std::int64_t restartHoldIgnoreTicks_{};
     std::optional<double> retryFadeElapsed_; // Seconds since a pause-menu Retry was chosen.
     double completedElapsedSeconds_{};
+    double failingElapsed_{}; // Seconds in Failing.
     std::int32_t offsetChangeMs_{}; // Local offset change since the session was compiled.
     bool startHeld_{};
     std::uint64_t offsetRevision_{};

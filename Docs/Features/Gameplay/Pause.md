@@ -88,13 +88,14 @@
 
 ## 모든 모드의 실행 상태
 
-공통 `GameplaySessionController`(`Client/GameFlow`)가 네 상태를 실행한다. 모드는 세션과 화면·사운드 연결만 공급한다.
+공통 `GameplaySessionController`(`Client/GameFlow`)가 다섯 상태를 실행한다. 모드는 세션과 화면·사운드 연결만 공급한다.
 
 | 상태 | 반복 작업 / 전환 |
 | --- | --- |
 | Loading | 이미지·오디오 Clip·음악 seek 준비를 확인. 준비되면 Gameplay. Retry도 이 경로이고 로드한 자산은 재사용 |
-| Gameplay | 타이머·입력·노트·YME 갱신. ESC → 남은 타겟에 따라 Pause 또는 Ending. 전체 처리 뒤 3초 → Ending |
+| Gameplay | 타이머·입력·노트·YME 갱신. ESC → 남은 타겟에 따라 Pause 또는 끝. 전체 처리 뒤 3초 → 끝. 끝은 실패한 플레이면 Failing, 아니면 Ending(`Finish`) |
 | Pause | 게임 시각 고정, 메뉴 명령 접수, 필요한 범위의 판정·점수 복원. 음악 탐색·시작 예약까지 끝낸 뒤 Gameplay |
+| Failing | 실패한 플레이([FAIL-01](../../Design/Decisions.md#fail-01-실패-연출)). 시계·판정 정지, 음악을 0.05초에 줄여 끊고 실패 소리. 1.8초 뒤 또는 ESC·Enter → Ending. 재시작 키 → Loading. 리플레이는 막대를 옮기면 Pause를 거쳐 그 자리로 |
 | Ending | 입력·판정·오디오 중단, 모드 결과를 한 번 확정해 Result에 소유권을 넘김(`TakeResult`는 한 번만) |
 
 - Resume/Rewind는 명령을 한 번 받으면 메뉴를 닫는다. 음악 준비 중에도 상태는 Pause이고 시각·판정은 진행하지 않는다.

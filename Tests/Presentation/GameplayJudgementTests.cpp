@@ -1,5 +1,7 @@
 #include "App/AssetPaths.h"
 #include "YOUMUAssets.h"
+#include "CanvasQueries.h"
+#include "GameScene/RhythmTestScene/Submodules/GameplayFailView.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayJudgementView.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPresenter.h"
 #include "Presentation/Gameplay/PlayBackground.h"
@@ -133,8 +135,40 @@ namespace
                              const RenderContext &) override
         {
         }
+        // A Canvas drawn once into a picture: made only when a test asks, and then counted with what it was made of.
+        struct CanvasPicture
+        {
+            std::uint32_t width{}, height{};
+            std::size_t strips{}; // The Canvas's nodes named Strip (ScreenCut's).
+        };
+        bool makesCanvasImages{};
+        std::vector<CanvasPicture> canvasPictures;
+        std::size_t releasedCanvasPictures{};
+        std::variant<ImageHandle, std::string> CreateCanvasImage(const Visual2DCanvas &canvas, const std::uint32_t width,
+                                                                 const std::uint32_t height) override
+        {
+            if (!makesCanvasImages)
+                return ImageHandle{};
+            canvasPictures.push_back({width, height, StripsUnder(canvas.Root())});
+            const auto id = CanvasPictureBase + canvasPictures.size();
+            sizes_[id] = {static_cast<float>(width), static_cast<float>(height)};
+            return ImageHandle{id};
+        }
+        void ReleaseImage(const ImageHandle image) noexcept override
+        {
+            releasedCanvasPictures += image.value > CanvasPictureBase;
+        }
+        [[nodiscard]] static bool IsCanvasPicture(const ImageHandle image) noexcept { return image.value > CanvasPictureBase; }
 
       private:
+        static constexpr std::uint64_t CanvasPictureBase = 1'000'000;
+        [[nodiscard]] static std::size_t StripsUnder(const Visual2DNode &node)
+        {
+            std::size_t count = node.Name() == "Strip" ? 1 : 0;
+            for (const auto &child : node.Children())
+                count += StripsUnder(*child);
+            return count;
+        }
         std::map<std::uint64_t, Size> sizes_;
     };
     NoteEvent Event(const NoteEventType type, const JudgementGrade grade, const RhythmDuration error = {})
@@ -1703,6 +1737,152 @@ namespace
             number.push_back(static_cast<char>(character));
         return number;
     }
+    // The failure's view (FAIL-01): what it shows at each moment, with the screen's two halves and without them, and
+    // that showing and hiding it again and again leaves nothing behind.
+    void TestFailView()
+    {
+        const auto sprite = [](const Visual2DNode &node) { return node.GetComponent<SpriteVisualComponent>(); };
+        const auto alpha = [&sprite](const Visual2DNode &node) { return sprite(node)->Style().normal.alpha; };
+        for (const bool pictures : {true, false})
+        {
+            AssetRenderer renderer;
+            renderer.makesCanvasImages = pictures;
+            ScreenVisual2DManager visuals;
+            visuals.Initialize(renderer, {1280.0F, 720.0F});
+            const BuiltInAssets assets = InstallTestAssets();
+            const SkinSetSelection skin{assets};
+            // The play screen's stand-in: a Canvas of the window's size.
+            Visual2DCanvas screen{{1280.0F, 720.0F}};
+            screen.SetViewportSize({1280.0F, 720.0F});
+            GameplayFailView view(visuals, skin);
+            Check(FindOnCanvases(visuals, "Gameplay.Fail") == nullptr && visuals.CanvasCount() == 0,
+                  "A play that does not fail makes nothing for a failure.");
+            const auto node = [&visuals](const std::string_view name) -> const Visual2DNode &
+            {
+                const auto *found = FindOnCanvases(visuals, name);
+                if (found == nullptr)
+                    throw std::runtime_error("A node of the failure is missing: " + std::string(name));
+                return *found;
+            };
+            const auto shown = [&node](const std::string_view name)
+            {
+                for (const auto *at = &node(name); at != nullptr; at = at->Parent())
+                    if (!at->IsVisible())
+                        return false;
+                return true;
+            };
+            const auto bitsShown = [&visuals]
+            {
+                const auto &root = *FindOnCanvases(visuals, "Gameplay.Fail");
+                return std::ranges::count_if(root.Children(), [](const auto &child)
+                { return child->Name() == "Gameplay.Fail.Bit" && child->IsVisible(); });
+            };
+
+            view.Present(0.0);
+            const auto leases = visuals.LiveLeases();
+            Check(visuals.CanvasCount() == 1 && shown("Gameplay.Fail"), "The failure shows on a Canvas of its own.");
+            Check(!shown("Gameplay.Fail.Upper") && !shown("Gameplay.Fail.Slash") && !shown("Gameplay.Fail.WordUpper"),
+                  "At first only the screen itself shows.");
+            Check(alpha(node("Gameplay.Fail.Dim")) == 0.0F && alpha(node("Gameplay.Fail.Fade")) == 0.0F, "Nothing is dark yet.");
+            // The play screen shows the moment the play failed: its picture is taken once, and the halves follow at the
+            // next presentation.
+            view.Capture(screen);
+            view.Capture(screen);
+            Check(renderer.canvasPictures.size() == (pictures ? 1U : 0U), "The screen's picture is taken once.");
+            view.Present(0.05);
+            if (pictures)
+            {
+                constexpr std::size_t Strips = 1280 / ScreenCut::StripPixels;
+                Check(renderer.canvasPictures.size() == 3 && renderer.canvasPictures[0].width == 1280 &&
+                          renderer.canvasPictures[0].height == 720,
+                      "The screen's picture and its two halves are pictures of the window's size.");
+                // One strip for each two pixels across: every strip of a line through the middle has some height.
+                Check(renderer.canvasPictures[0].strips == 0 && renderer.canvasPictures[1].strips == Strips &&
+                          renderer.canvasPictures[2].strips == Strips,
+                      "Each half is the screen's picture in strips that end at the line.");
+                Check(shown("Gameplay.Fail.Upper") && shown("Gameplay.Fail.Lower") && shown("Gameplay.Fail.Behind"),
+                      "With its pictures made, the screen's halves take the screen's place.");
+                const auto upper = sprite(node("Gameplay.Fail.Upper"))->Style().normalImage, lower = sprite(node("Gameplay.Fail.Lower"))->Style().normalImage;
+                Check(AssetRenderer::IsCanvasPicture(upper) && AssetRenderer::IsCanvasPicture(lower) && upper.value != lower.value,
+                      "The halves show the two pictures.");
+                Check(alpha(node("Gameplay.Fail.Dim")) == 0.0F && sprite(node("Gameplay.Fail.Upper"))->Style().normal.red < 1.0F,
+                      "The halves themselves are dimmed.");
+            }
+            else
+                Check(!shown("Gameplay.Fail.Upper") && !shown("Gameplay.Fail.Behind") && alpha(node("Gameplay.Fail.Dim")) > 0.1F,
+                      "Without pictures the screen stays as it is, dimmed.");
+
+            view.Present(0.15);
+            Check(shown("Gameplay.Fail.Slash") && !shown("Gameplay.Fail.UpperLine") && bitsShown() == 0,
+                  "The streak crosses the screen before anything is cut.");
+            Check(alpha(node("Gameplay.Fail.Flash")) == 0.0F, "The flash has not come yet.");
+            view.Present(0.19);
+            Check(alpha(node("Gameplay.Fail.Flash")) > 0.05F && alpha(node("Gameplay.Fail.Flash")) <= 0.16F,
+                  "The whole screen lights up once, by a sixth at most.");
+            view.Present(0.30);
+            Check(shown("Gameplay.Fail.UpperLine") && shown("Gameplay.Fail.LowerLine") && shown("Gameplay.Fail.Slash"),
+                  "The line stays where the streak went.");
+            const auto place = [&node](const std::string_view name) { return node(name).Bounds(); };
+            if (pictures)
+                Check(std::abs(place("Gameplay.Fail.Upper").x + 640.0F) < 3.1F && std::abs(place("Gameplay.Fail.Upper").y + 360.0F) < 3.1F,
+                      "While the cut stands still the halves creep three units at most.");
+            view.Present(0.34);
+            Check(alpha(node("Gameplay.Fail.Flash")) == 0.0F, "The flash is over.");
+            view.Present(0.70);
+            Check(!shown("Gameplay.Fail.Slash") && bitsShown() > 0, "The streak is gone and bits fly off the line.");
+            // A turned part is its pivot and, under it, the picture.
+            const auto picture = [&node](const std::string_view name) -> const Visual2DNode &
+            { return *node(name).Children().front(); };
+            Check(shown("Gameplay.Fail.WordUpper") && alpha(picture("Gameplay.Fail.WordUpper")) < 0.5F, "The word begins to show.");
+            if (pictures)
+            {
+                const Rect upper = place("Gameplay.Fail.Upper"), lower = place("Gameplay.Fail.Lower");
+                Check(upper.y > lower.y + 50.0F && upper.x < lower.x - 100.0F,
+                      "The halves slide apart: the upper one up and back along the line, the lower one down and on.");
+            }
+            view.Present(1.30);
+            Check(bitsShown() == 0 && alpha(picture("Gameplay.Fail.WordUpper")) == 1.0F,
+                  "The bits are gone and the word stands whole.");
+            Check(alpha(picture("Gameplay.Fail.UpperLine")) == 0.0F, "The line has faded.");
+            if (pictures)
+            {
+                // Without the shake the two halves have moved the same way, mirrored.
+                const Rect upper = place("Gameplay.Fail.Upper"), lower = place("Gameplay.Fail.Lower");
+                Check(Near(upper.x + 640.0F, -(lower.x + 640.0F)) && Near(upper.y + 360.0F, -(lower.y + 360.0F)),
+                      "The halves move apart by the same way.");
+            }
+            Check(alpha(node("Gameplay.Fail.Fade")) == 0.0F, "It is not dark yet.");
+            view.Present(1.70);
+            Check(alpha(node("Gameplay.Fail.Fade")) > 0.5F && alpha(node("Gameplay.Fail.Fade")) < 1.0F, "At the end it goes dark.");
+            view.Present(9.0);
+            Check(alpha(node("Gameplay.Fail.Fade")) == 1.0F, "Past its end the failure stays dark.");
+
+            view.Hide();
+            Check(!shown("Gameplay.Fail") && visuals.LiveLeases() == leases, "Hidden, the failure lets the screen's pictures go.");
+            Check(renderer.releasedCanvasPictures == renderer.canvasPictures.size(), "Each of them is released.");
+            // Shown and hidden again and again: the same Canvas, nodes and leases, and no picture kept.
+            const auto nodes = NodeCount(*FindOnCanvases(visuals, "Gameplay.Fail"));
+            constexpr int Rounds = 300;
+            const auto begin = std::chrono::steady_clock::now();
+            for (int round = 0; round < Rounds; ++round)
+            {
+                view.Present(0.0);
+                view.Capture(screen);
+                for (const double seconds : {0.02, 0.25, 0.60, 1.00, 1.79})
+                    view.Present(seconds);
+                view.Hide();
+            }
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+            Check(visuals.CanvasCount() == 1 && visuals.LiveLeases() == leases, "Failing again and again makes no Canvas and keeps no lease.");
+            Check(NodeCount(*FindOnCanvases(visuals, "Gameplay.Fail")) == nodes, "It makes no node either.");
+            Check(renderer.releasedCanvasPictures == renderer.canvasPictures.size(), "Every picture made was released.");
+            std::printf("Failure view, %s: %d failures shown and hidden in %.1f ms (%zu pictures)\n",
+                        pictures ? "with pictures" : "without pictures", Rounds, spent.count(), renderer.canvasPictures.size());
+            view.Shutdown();
+            Check(visuals.CanvasCount() == 0 && visuals.LiveLeases() == 0, "Shutdown lets everything go.");
+        }
+    }
+
     void TestStatisticsHud()
     {
         AssetRenderer renderer;
@@ -2109,6 +2289,7 @@ int main()
         TestGameplayProgress();
         TestKeyPressFlashes();
         TestHpGauge();
+        TestFailView();
         TestStatisticsHud();
         TestSlowNotesDoNotExpandAllVisuals();
         TestMeasureLinesShareNoteMotion();

@@ -293,7 +293,9 @@ void RhythmTestScene::LeaveReplay(const ReplayStage::Leaving leaving, SceneManag
 bool RhythmTestScene::ChartRuns() const noexcept
 {
     const PlayState state = controller_.CurrentState();
-    return state == PlayState::Gameplay || state == PlayState::Ending || controller_.StartScheduled();
+    // A failure still sounds, and an ending hands its music on.
+    const bool over = state == PlayState::Failing || state == PlayState::Ending;
+    return state == PlayState::Gameplay || over || controller_.StartScheduled();
 }
 
 void RhythmTestScene::Update(const UpdateContext &context, SceneManager &scenes)

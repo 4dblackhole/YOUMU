@@ -41,6 +41,8 @@ struct ReplayScript
     std::vector<PlayControlEvent> controls;
     RhythmTime start{}, end{};
     PlayEndReason endReason{PlayEndReason::Completed};
+    // The recorded play failed (PlayResultSummary::IsFailed). The playback counts no HP, so the record says it.
+    bool failed{};
     // The offset the chart was compiled with: the record's (PlayResultSummary::globalOffset). The steps run at the times
     // it gave; the player's offsets of today line the music up instead (ReplayMusicLead).
     RhythmDuration recordedOffset{};

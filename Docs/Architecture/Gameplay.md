@@ -85,7 +85,11 @@ stateDiagram-v2
     Loading --> Gameplay: 음악과 타이머를 같은 미래 시각에 시작
     Loading --> Pause: ESC(세션 준비 후) · 오디오 준비 실패
     Gameplay --> Pause: ESC(남은 노트 있음)
-    Gameplay --> Ending: 모든 노트 처리 후 3초 · 남은 노트 없이 ESC
+    Gameplay --> Ending: 모든 노트 처리 후 3초 · 남은 노트 없이 ESC (실패가 아닐 때)
+    Gameplay --> Failing: 실패(게이지 0% · 끝에서 클리어하지 못함)
+    Failing --> Ending: 1.8초 뒤 · ESC · Enter
+    Failing --> Loading: 재시작 키 0.5초 유지
+    Failing --> Pause: 리플레이의 막대 이동
     Gameplay --> Loading: 재시작 키 0.5초 유지
     Pause --> Gameplay: Resume · Rewind(음악 준비 후)
     Pause --> RetryFade: Retry
