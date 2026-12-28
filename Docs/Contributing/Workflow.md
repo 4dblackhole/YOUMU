@@ -9,7 +9,7 @@
 
 | 폴더 | 내용 |
 | --- | --- |
-| `YOUMU` | 게임. 엔진은 서브모듈 `Dependencies/PhantomCore`에 고정본으로 들어 있다 |
+| `YOUMU` | 게임. 엔진은 서브모듈 `Dependencies/PhantomCore`, 난이도 측정은 서브모듈 `Dependencies/RhythmDifficulty`에 고정본으로 들어 있다 |
 | `PhantomCore` | 엔진 독립 저장소. 엔진 변경은 여기서 한다 |
 | `OsuTaikoConverter` | `.osu` 변환기 독립 저장소 |
 | `w/<세션>/` | 세션별 워크트리 |
@@ -51,7 +51,7 @@ git -C ..\..\..\OsuTaikoConverter worktree add --detach ..\w\o2\OsuTaikoConverte
 ```
 
 - 다음 일을 시작하기 전에 `Scripts/SyncWorkerCheckouts.ps1 [-Root w\<세션>]`으로 작업 폴더의 YOUMU·엔진·변환기 워크트리를
-  origin/main에 detached로 맞추고 서브모듈(YOUMU의 엔진과 그 안의 PhantomAudio, 엔진 워크트리의 PhantomAudio)을 gitlink로 맞춘다.
+  origin/main에 detached로 맞추고 서브모듈(YOUMU의 난이도 모듈·엔진과 그 안의 PhantomAudio, 엔진 워크트리의 PhantomAudio)을 gitlink로 맞춘다.
   커밋하지 않은 변경(서브모듈 안 포함), origin/main에 없는 커밋, 주 체크아웃이 하나라도 있으면 아무것도 바꾸지 않고 이유를 적은 뒤
   실패한다. `submodule deinit`은 쓰지 않는다.
 - 다른 세션의 폴더·브랜치·잠금 파일을 건드리지 않는다.

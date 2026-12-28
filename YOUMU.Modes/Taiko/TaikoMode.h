@@ -23,6 +23,7 @@ class TaikoMode final : public IPlayGameMode
         const PatternDocument &pattern,
         const EffectDocument &effects = {},
         std::stop_token stop = {}) const override;
+    [[nodiscard]] std::optional<std::vector<PlayedNote>> PlayedNotes(const PatternDocument &pattern) const override;
     [[nodiscard]] PlayResultLoad LoadResult(PlayResultSummary summary, std::string_view detail) const override;
     [[nodiscard]] std::optional<AttemptReplay> CreateAutoPlay(const PlaySession &session) const override;
     [[nodiscard]] bool CanAutoPlay() const noexcept override { return true; }

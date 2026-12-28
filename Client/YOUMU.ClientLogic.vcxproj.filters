@@ -2,6 +2,7 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="App" />
+    <Filter Include="Difficulty" />
     <Filter Include="EditorScene" />
     <Filter Include="EditorScene\Submodules" />
     <Filter Include="GameFlow" />
@@ -44,6 +45,12 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\JsonReader.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\JsonReader.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClInclude Include="App\FileAccess.h"><Filter>App</Filter></ClInclude>
+    <ClInclude Include="App\SqliteAccess.h"><Filter>App</Filter></ClInclude>
+    <ClCompile Include="App\SqliteAccess.cpp"><Filter>App</Filter></ClCompile>
+    <ClInclude Include="Difficulty\ChartDifficulties.h"><Filter>Difficulty</Filter></ClInclude>
+    <ClCompile Include="Difficulty\ChartDifficulties.cpp"><Filter>Difficulty</Filter></ClCompile>
+    <ClInclude Include="Difficulty\DifficultyStore.h"><Filter>Difficulty</Filter></ClInclude>
+    <ClCompile Include="Difficulty\DifficultyStore.cpp"><Filter>Difficulty</Filter></ClCompile>
     <ClCompile Include="App\FileAccess.cpp"><Filter>App</Filter></ClCompile>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongFilter.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectionState.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>

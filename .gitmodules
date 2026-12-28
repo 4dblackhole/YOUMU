@@ -1,3 +1,6 @@
 [submodule "Dependencies/PhantomCore"]
 	path = Dependencies/PhantomCore
 	url = https://github.com/4dblackhole/PhantomCore.git
+[submodule "Dependencies/RhythmDifficulty"]
+	path = Dependencies/RhythmDifficulty
+	url = https://github.com/4dblackhole/RhythmDifficulty.git

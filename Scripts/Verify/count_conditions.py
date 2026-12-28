@@ -10,7 +10,7 @@ import os, re, sys
 # 인자로 폴더를 주지 않으면 저장소 루트 기준 기본 폴더를 봅니다.
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-DEFAULT_DIRS = ['Client', 'YOUMU.Rhythm', 'YOUMU.Chart', 'YOUMU.Modes', 'YOUMU.Editor', 'YOUMU.Assets', 'Tests']
+DEFAULT_DIRS = ['Client', 'YOUMU.Rhythm', 'YOUMU.Chart', 'YOUMU.Modes', 'YOUMU.Difficulty', 'YOUMU.Editor', 'YOUMU.Assets', 'Tests']
 SKIP_PARTS = ('\\Assets\\', '/Assets/', '\\build\\', '/build/', '\\bin\\', '/bin/', 'Dependencies')
 
 def strip(code):

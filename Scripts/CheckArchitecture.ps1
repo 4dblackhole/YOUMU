@@ -14,6 +14,11 @@ foreach ($name in 'OsuTaikoConverter.Core', 'OsuTaikoConverter', 'YmpToOsuConver
     elseif ($allowAbsentConverter) { Write-Warning "Missing converter project: $projectPath (allowed without sibling repository)." }
     else { $problems.Add("Missing converter project: $projectPath (clone the sibling repository).") }
 }
+$modulePrograms = @((Join-Path $repoRoot 'Client\YOUMU.Client.vcxproj'), (Join-Path $domainTestsRoot 'YOUMU.Rhythm.Tests.vcxproj'))
+$modulePath = Join-Path $repoRoot 'Dependencies\RhythmDifficulty\RhythmDifficulty.Core.vcxproj'
+if ((Test-Path -LiteralPath $modulePath) -and (Get-Content -Raw -LiteralPath $modulePath) -match '<ProjectReference') {
+    $problems.Add("RhythmDifficulty.Core references another project: $modulePath")
+}
 $edges = @{}
 foreach ($projectPath in $projectPaths) {
     $directory = Split-Path -Parent $projectPath
@@ -47,7 +52,14 @@ foreach ($projectPath in $projectPaths) {
             }
             else { $problems.Add("Missing project reference: $reference") }
         }
-        if ($directory -match 'YOUMU\.(Rhythm|Chart|Modes|Editor)$' -and $reference -match '[\\/](Client|Dependencies)[\\/]') {
+        # The difficulty module is a leaf library: YOUMU.Difficulty is its only door, and the programs link it.
+        if ($reference -match '[\\/]Dependencies[\\/]RhythmDifficulty[\\/]') {
+            if ($directory -notmatch '[\\/]YOUMU\.Difficulty$' -and $projectPath -notin $modulePrograms) {
+                $problems.Add("Only YOUMU.Difficulty and the programs reference RhythmDifficulty: $projectPath")
+            }
+            continue
+        }
+        if ($directory -match 'YOUMU\.(Rhythm|Chart|Modes|Difficulty|Editor)$' -and $reference -match '[\\/](Client|Dependencies)[\\/]') {
             $problems.Add("Domain depends on Client/engine: $projectPath -> $reference")
         }
         if ($directory -eq $converterRoot -and $reference -match '[\\/](Client|Dependencies)[\\/]') {
@@ -74,7 +86,10 @@ if (Test-Path -LiteralPath $converterRoot) {
 foreach ($source in $sources) {
     $body = Get-Content -Raw -LiteralPath $source
     if ($body -match '#include\s*[<"][^">]+\.cpp[">]') { $problems.Add("Implementation include: $source") }
-    if ($source -match '[\\/]YOUMU\.(Rhythm|Chart|Modes|Editor)[\\/]' -and
+    if ($source -notmatch '[\\/]YOUMU\.Difficulty[\\/]' -and $body -match '#include\s*[<"][^">]*RhythmDifficulty/') {
+        $problems.Add("Only YOUMU.Difficulty includes the RhythmDifficulty module: $source")
+    }
+    if ($source -match '[\\/]YOUMU\.(Rhythm|Chart|Modes|Difficulty|Editor)[\\/]' -and
         $body -match '#include\s*[<"](?:PhantomCore|.*(?:Client/|Client\\|Dependencies/|Engine/))') {
         $problems.Add("Domain includes Client/engine: $source")
     }
@@ -87,7 +102,7 @@ foreach ($source in $sources) {
     if ($source -match '[\\/]YOUMU\.Diagnostics[\\/]GameLog[\\/]' -and $body -match '#include\s*(?:"(?!GameLog\.h"|Utf8/Utf8\.h")|<PhantomCore\.h>)') {
         $problems.Add("YOUMU.Diagnostics/GameLog includes more than the standard library and Win32: $source")
     }
-    if ($source -match '[\\/]YOUMU\.(Rhythm|Chart|Modes|Editor|Assets)[\\/]' -and $body -match '#include\s*"GameLog/') {
+    if ($source -match '[\\/]YOUMU\.(Rhythm|Chart|Modes|Difficulty|Editor|Assets)[\\/]' -and $body -match '#include\s*"GameLog/') {
         $problems.Add("Domain uses the game log: $source")
     }
     if ($source -match '[\\/]Client[\\/]' -and

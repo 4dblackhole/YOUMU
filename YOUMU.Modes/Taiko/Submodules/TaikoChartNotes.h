@@ -1,4 +1,5 @@
 #pragma once
+#include "Mode/PlayedNote.h"
 #include "Model/Submodules/CompiledChart.h"
 #include "Model/Submodules/LongNotePairing.h"
 #include <cstdint>
@@ -36,6 +37,10 @@ struct TaikoResolvedNotes
 // Long notes whose ticks the timeline cannot compute exactly (ITaikoNoteKind::TicksComputable) are Uncomputable.
 [[nodiscard]] TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes,
                                                    const MusicalTimeline &timeline);
+
+// The notes a session builds from `chart` (TaikoSessionBuilder): the ordinary notes that do not lie inside a long note
+// and one note per Played long note. In time order; notes of one time keep their authored order.
+[[nodiscard]] std::vector<PlayedNote> PlayedTaikoNotes(const TaikoResolvedNotes &chart);
 
 // The AtEnd notes by source ID and time, sorted. An edit makes a new one exactly when its result has an entry that the
 // chart before it lacks.

@@ -133,6 +133,26 @@ TaikoResolvedNotes ResolveTaikoNotes(std::vector<CompiledPatternNote> notes, con
     return Resolve(std::move(notes), timeline);
 }
 
+std::vector<PlayedNote> PlayedTaikoNotes(const TaikoResolvedNotes &chart)
+{
+    std::vector<PlayedNote> played;
+    played.reserve(chart.notes.size());
+    for (std::size_t i = 0; i < chart.notes.size(); ++i)
+    {
+        const auto &note = chart.notes[i].note;
+        const auto time = chart.notes[i].timing;
+        const auto &role = chart.roles[i];
+        const bool tap = note.actionType == static_cast<int>(TaikoPatternAction::Down);
+        if (tap && chart.places[i] != LongNotePlace::Inside)
+            played.push_back({time, note.keyType, std::nullopt});
+        else if (role.fate == LongNoteFate::Played && EndpointOf(note) == LongNoteEndpoint::Head)
+            played.push_back({time, note.keyType, chart.notes[*role.partner].timing});
+    }
+    // A negative delay may move a note before the ones written ahead of it.
+    std::ranges::stable_sort(played, {}, &PlayedNote::time);
+    return played;
+}
+
 LongNoteEndNotes NotesAtLongNoteEnds(const TaikoResolvedNotes &chart)
 {
     LongNoteEndNotes found;
