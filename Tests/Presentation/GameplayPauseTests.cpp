@@ -5242,16 +5242,17 @@ namespace
                     }
                     return;
                 }
-                // The frame that just ended is the one the play failed in: the failure's nodes and the screen's picture.
-                failFrames_[0] = frame;
+                // The frame that just ended is the one the play failed in: the failure's nodes are made in it.
+                longestStart_ = frame;
                 began_ = now;
                 phase_ = 1;
                 return;
             }
-            if (static_cast<std::size_t>(framesFailing_ + 1) < failFrames_.size())
-                failFrames_[static_cast<std::size_t>(framesFailing_ + 1)] = frame;
             ++framesFailing_;
             const double seconds = std::chrono::duration<double>(now - began_).count();
+            // The start of the failure makes its nodes, the screen's picture and the two halves; the rest only moves them.
+            double &longest = seconds < StartSeconds ? longestStart_ : longestRest_;
+            longest = std::max(longest, frame);
             // The screen's picture is taken with the frame the play failed in and the halves follow at once: long before
             // the cut needs them (the halves first move 0.20 s into the failure).
             const bool cut = Shown("Gameplay.Fail.Upper") && Shown("Gameplay.Fail.Lower");
@@ -5273,10 +5274,9 @@ namespace
             std::printf("Failure on the play Scene: halves shown %.1f ms after it began (%d frames), %d frames in %.2f s\n",
                         cutAfter_ * 1000.0, cutFrames_, framesFailing_, seconds);
             const int counted = std::max(playFrames_ - WarmUpFrames, 1);
-            std::printf("window %ux%u: a frame of the play %.2f ms on average, %.2f ms at most; the frame it failed in %.2f ms, "
-                        "the next ones %.2f, %.2f and %.2f ms\n",
-                        size_.width, size_.height, playSum_ / counted, longestPlay_, failFrames_[0], failFrames_[1],
-                        failFrames_[2], failFrames_[3]);
+            std::printf("window %ux%u: a frame of the play %.2f ms on average, %.2f ms at most; the longest frame of the failure "
+                        "%.2f ms in its first %.2f s, %.2f ms after that\n",
+                        size_.width, size_.height, playSum_ / counted, longestPlay_, longestStart_, StartSeconds, longestRest_);
             verified_ = true;
         }
         void Rendered(const RenderContext &context) override
@@ -5307,12 +5307,12 @@ namespace
         std::size_t captured_{};
         int framesFailing_{}, cutFrames_{};
         double cutAfter_{};
-        // Frame times in milliseconds: of the play, and of the frame the play failed in and the three after it.
+        // Frame times in milliseconds: of the play, and the longest of the failure's start and of the rest of it.
         static constexpr int WarmUpFrames = 30;
+        static constexpr double StartSeconds = 0.25;
         WindowResolution size_;
         int playFrames_{};
-        double playSum_{}, longestPlay_{};
-        std::array<double, 4> failFrames_{};
+        double playSum_{}, longestPlay_{}, longestStart_{}, longestRest_{};
     };
     // Before a late first note: SKIP shows, hides under the menu, loses to ESC in one frame and skips once on a click.
     class SkipSceneClient final : public PlaySceneClient
