@@ -5,9 +5,8 @@
 #include <vector>
 namespace taiko_result_ui
 {
-    // Immutable rectangle geometry shared with the draw packets. Result graphs
-    // and the judgement ring are built on entry, resize and language changes, so
-    // the node count stays constant however many inputs were recorded.
+    // Immutable rectangle geometry shared with the draw packets, in one node however many rectangles there are. The
+    // result graphs and the judgement ring are drawn with it into their images (TaikoResultView::ShowDrawnOnce).
     class RectangleBatchVisual final : public PhantomCore::Visual2DComponent
     {
       public:

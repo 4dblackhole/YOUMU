@@ -1,4 +1,3 @@
-#include "TaikoResultBatchVisual.h"
 #include "TaikoResultGraphs.h"
 #include "TaikoResultLayout.h"
 #include "TaikoResultView.h"
@@ -6,6 +5,8 @@
 #include "Presentation/DisplayText.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 using namespace PhantomCore;
 
@@ -38,22 +39,25 @@ void TaikoResultView::BuildGraphs(Visual2DNode &root)
         Fill(root, {scatter.x, scatter.y + scatter.height * static_cast<float>(line) / 4, scatter.width, 1},
              ui_colors::theme::Grid);
     // A one-pixel minimum keeps isolated 1ms bins visible without merging their counts.
-    const float pixelsPerUnit = static_cast<float>(window_.Size().height) / Height * contentScale_;
+    const float pixelsPerUnit = PixelsPerUnit();
     const float pixel = pixelsPerUnit > 0 ? 1.0F / pixelsPerUnit : 1.0F;
     auto data = taiko_result_ui::BuildGraphs(result_, Bounds(scatter), Bounds(histogram), pixel);
+    // Both plots in one image: they stand over each other, as wide as each other.
+    const Rect upper = Bounds(histogram), lower = Bounds(scatter);
+    ShowDrawnOnce(root, {lower.x, lower.y, lower.width, upper.y + upper.height - lower.y},
+                  std::exchange(data.rectangles, {}), "Result.Graphs");
     // HP: dashed clear line under the recorded curve.
     const auto &summary = result_.summary;
     const double clearPercent = summary.hpGauges.empty() ? 60.0 : summary.hpGauges.front().clearPercent;
     const auto hpPlot = Bounds(HpPlot);
     const float clearY = hpPlot.y + hpPlot.height * static_cast<float>(std::clamp(clearPercent / 100.0, 0.0, 1.0));
+    std::vector<RectanglePrimitive> hpGraph;
     for (float x = 0; x < hpPlot.width; x += 9)
-        data.rectangles.push_back({{hpPlot.x + x, clearY - 0.75F, std::min(5.0F, hpPlot.width - x), 1.5F},
-                                   ui_colors::theme::ClearLine, 0});
-    const auto hp = taiko_result_ui::BuildHpCurve(summary, hpPlot);
-    data.rectangles.insert(data.rectangles.end(), hp.begin(), hp.end());
-    auto &graphs = root.CreateChild("Result.Graphs");
-    graphs.SetSize({c.width, Height});
-    graphs.AddComponent<taiko_result_ui::RectangleBatchVisual>(std::move(data.rectangles));
+        hpGraph.push_back({{hpPlot.x + x, clearY - 0.75F, std::min(5.0F, hpPlot.width - x), 1.5F},
+                           ui_colors::theme::ClearLine, 0});
+    const auto hp = taiko_result_ui::BuildHpCurve(summary, hpPlot, pixel);
+    hpGraph.insert(hpGraph.end(), hp.begin(), hp.end());
+    ShowDrawnOnce(root, hpPlot, std::move(hpGraph), "Result.HpGraph");
     BuildGraphLabels(root, data);
     if (result_.timingErrors.empty())
         for (const auto &plot : {histogram, scatter})

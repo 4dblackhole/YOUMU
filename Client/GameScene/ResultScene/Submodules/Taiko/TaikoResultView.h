@@ -8,6 +8,8 @@
 #include "App/SkinSetSelection.h"
 #include "Presentation/UiKit.h"
 #include "Texts/TextCatalog.h"
+#include <string>
+#include <vector>
 namespace taiko_result_ui
 {
     struct GraphData;
@@ -49,6 +51,13 @@ class TaikoResultView final : public IResultView
     void BuildOptions(PhantomCore::Visual2DNode &root);
     void BuildGraphs(PhantomCore::Visual2DNode &root);
     void BuildTimingStatistics(PhantomCore::Visual2DNode &root);
+    // Shows rectangles that stay as they are (a graph, the judgement ring) as one image, drawn once: they are thousands,
+    // and the screen draws every frame. `area` is the part of the content root (Y up) they lie in. Without an image (no
+    // texture for it) the node draws the rectangles themselves.
+    void ShowDrawnOnce(PhantomCore::Visual2DNode &root, PhantomCore::Rect area,
+                       std::vector<PhantomCore::RectanglePrimitive> rectangles, std::string name);
+    // Physical pixels of one unit of the content root.
+    [[nodiscard]] float PixelsPerUnit() const noexcept;
     void BuildGraphLabels(PhantomCore::Visual2DNode &root, const taiko_result_ui::GraphData &data);
     void BuildActions(PhantomCore::Visual2DNode &root);
     // The export button and, in its place while a video is made, how far it is and the cancel button.
@@ -98,6 +107,7 @@ class TaikoResultView final : public IResultView
         OptionImages options;
         PhantomCore::ImageLease backIcon, exportIcon, cancelIcon, replayIcon, retryIcon, creatorIcon;
         PhantomCore::ImageLease chartBackground; // The chart's own background; empty when it does not load.
+        std::vector<PhantomCore::ImageLease> drawnOnce; // ShowDrawnOnce's, made again by each Build.
     };
     Images images_;
     std::optional<PhantomCore::Size> chartBackgroundSize_; // None without a chart BG.
