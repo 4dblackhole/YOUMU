@@ -276,6 +276,12 @@ ChartDifficulties::News ChartDifficulties::Poll()
     return news;
 }
 
+std::optional<DifficultyKey> ChartDifficulties::Measuring() const
+{
+    const std::scoped_lock lock(state_->mutex);
+    return state_->running;
+}
+
 const ChartDifficulty *ChartDifficulties::Find(const DifficultyKey &key) const
 {
     const auto found = values_.find(key);

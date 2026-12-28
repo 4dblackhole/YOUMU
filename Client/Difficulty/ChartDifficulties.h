@@ -61,6 +61,8 @@ class ChartDifficulties final
         std::optional<std::string> problem;
     };
     [[nodiscard]] News Poll();
+    // The chart being measured right now; none before the first, between two and after a Stop has taken effect.
+    [[nodiscard]] std::optional<DifficultyKey> Measuring() const;
     // The value of a chart as of the last Poll; null while it has none. It lives until the next Poll.
     [[nodiscard]] const ChartDifficulty *Find(const DifficultyKey &key) const;
     [[nodiscard]] const DifficultyRules &Rules() const noexcept;

@@ -17,6 +17,8 @@ namespace tests
 {
     namespace
     {
+        // How long a test waits for the next value. No test passes or fails by how fast the computer or its timer is: it
+        // waits for what happens (a value, a measurement that began or ended), and this only ends one that hangs.
         constexpr auto Patience = std::chrono::seconds{60};
         constexpr double Frame = 1.0 / 60.0;
 
@@ -60,7 +62,8 @@ namespace tests
             return DifficultyRules::Read(parameters);
         }
 
-        // Polls like a frame does until `done`, keeping the order the values came in.
+        // Polls like a frame does, keeping the order the values came in. Values of one Poll have no order among them, so a
+        // test lists its charts in the order it expects and asks for InOrder.
         class Watcher final
         {
           public:
@@ -68,11 +71,14 @@ namespace tests
                 : difficulties_(difficulties), charts_(std::move(charts)) {}
             template <class Done> void Until(const std::string &what, const Done done)
             {
-                const auto deadline = std::chrono::steady_clock::now() + Patience;
+                auto deadline = std::chrono::steady_clock::now() + Patience;
                 while (!done())
                 {
                     Require(std::chrono::steady_clock::now() < deadline, what + ": it does not come.");
+                    const auto before = order.size();
                     Look();
+                    if (order.size() != before)
+                        deadline = std::chrono::steady_clock::now() + Patience;
                     std::this_thread::sleep_for(std::chrono::milliseconds{1});
                 }
             }
@@ -85,6 +91,18 @@ namespace tests
                 for (std::size_t i = 0; !news.charts.empty() && i < charts_.size(); ++i)
                     if (Has(i) && std::ranges::find(order, i) == order.end())
                         order.push_back(i);
+            }
+            [[nodiscard]] bool InOrder() const
+            {
+                return order.size() == charts_.size() && std::ranges::is_sorted(order);
+            }
+            [[nodiscard]] bool Measures(const std::size_t chart) const
+            {
+                return difficulties_.Measuring() == charts_[chart].key;
+            }
+            void UntilMeasuring(const std::size_t chart)
+            {
+                Until("the measurement", [&] { return Measures(chart); });
             }
             [[nodiscard]] bool Has(const std::size_t chart) const
             {
@@ -303,20 +321,19 @@ namespace tests
         const TemporaryDirectory folder("youmu-difficulty-queue");
         const auto file = folder.Path() / "Difficulty.sqlite3";
         std::vector<DifficultyChart> charts;
-        // Chart 0 is by far the longest.
-        for (const std::size_t notes : {std::size_t{300}, std::size_t{48}, std::size_t{16}, std::size_t{32}})
+        for (const std::size_t notes : {std::size_t{16}, std::size_t{32}, std::size_t{48}, std::size_t{300}})
             charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", charts.size()), ChartText(notes, charts.size())));
         const DifficultyRules rules;
         {
             ChartDifficulties difficulties(file, DifficultyRules{});
             Watcher watcher(difficulties, charts);
-            difficulties.SetCharts(charts);
+            difficulties.SetCharts({charts.rbegin(), charts.rend()});
             std::this_thread::sleep_for(std::chrono::milliseconds{50});
             watcher.Look();
             Require(watcher.order.empty(), "Nothing is measured before the screen starts it.");
             difficulties.Start();
             watcher.UntilAll();
-            Require(watcher.order == std::vector<std::size_t>{2, 3, 1, 0}, "The fewest notes come first.");
+            Require(watcher.InOrder(), "The fewest notes come first.");
             watcher.Until("the end", [&] { return watcher.settled == 2; });
             Require(watcher.problems.empty(), "Nothing went wrong.");
             for (const auto &chart : charts)
@@ -339,40 +356,41 @@ namespace tests
     {
         const TemporaryDirectory folder("youmu-difficulty-choice");
         std::vector<DifficultyChart> charts;
-        for (const std::size_t notes : {std::size_t{520}, std::size_t{440}, std::size_t{16}, std::size_t{24}, std::size_t{480}})
+        // Chart 1 is the longest.
+        for (const std::size_t notes : {std::size_t{24}, std::size_t{520}, std::size_t{16}, std::size_t{440}, std::size_t{480}})
             charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", charts.size()), ChartText(notes, charts.size())));
-        const std::vector<DifficultyChart> longOnes{charts[0], charts[1], charts[4]};
+        const std::vector<DifficultyChart> longOnes{charts[3], charts[4], charts[1]};
+        auto whole = std::chrono::steady_clock::duration::zero(); // What measuring the longest to its end takes here.
         {
             // Without a store: values stay in memory.
             ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
             Watcher watcher(difficulties, charts);
-            watcher.Rest(0);
+            watcher.Rest(1);
             difficulties.SetCharts(charts);
             difficulties.Start();
-            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            watcher.UntilMeasuring(1);
             difficulties.Choose(charts[2].key, Frame);
-            difficulties.Choose(charts[0].key, Frame); // A chart passed by does not stop the chosen one.
-            watcher.Rest(3);
-            watcher.Until("the newly chosen chart", [&] { return watcher.Has(3); });
-            Require(!watcher.Has(0) && !watcher.Has(2), "The chart being measured was given up for the chosen one.");
-            // The one given up comes first again, before shorter ones.
-            watcher.Until("the chart given up", [&] { return watcher.Has(0); });
-            Require(!watcher.Has(2) && !watcher.Has(1), "A chart given up once is next.");
+            difficulties.Choose(charts[1].key, Frame); // A chart passed by does not stop the chosen one.
+            watcher.Rest(0);
+            watcher.Until("the newly chosen chart", [&] { return watcher.Has(0); });
+            const auto again = std::chrono::steady_clock::now();
+            watcher.Until("the chart given up", [&] { return watcher.Has(1); });
+            whole = std::chrono::steady_clock::now() - again;
             watcher.UntilAll();
-            Require(watcher.order == std::vector<std::size_t>{3, 0, 2, 1, 4}, "Then the fewest notes.");
+            Require(watcher.InOrder(), "The chosen chart comes first, then the one given up for it, then the fewest notes.");
         }
         {
             // Given up again and again: it waits for the shorter ones and is measured all the same.
             ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
             Watcher watcher(difficulties, longOnes);
-            watcher.Rest(0);
+            watcher.Rest(2);
             difficulties.SetCharts(longOnes);
             for (int visit = 0; visit < 5; ++visit)
             {
                 difficulties.Start();
-                std::this_thread::sleep_for(std::chrono::milliseconds{10});
+                watcher.UntilMeasuring(2);
                 difficulties.Stop();
-                std::this_thread::sleep_for(std::chrono::milliseconds{10});
+                watcher.Until("the end of the visit", [&] { return !difficulties.Measuring(); });
             }
             difficulties.Choose(std::nullopt, Frame);
             for (int frame = 0; frame < 30; ++frame)
@@ -381,35 +399,39 @@ namespace tests
             Require(watcher.order.empty(), "No visit was long enough.");
             difficulties.Start();
             watcher.UntilAll();
-            Require(watcher.order == std::vector<std::size_t>{1, 2, 0}, "The longest is last, and is measured.");
+            Require(watcher.InOrder(), "The longest is last, and is measured.");
         }
         {
             // Two long charts chosen in turn give each other up twice each at most; then both are measured.
-            const std::vector<DifficultyChart> pair{charts[0], charts[4]};
+            const std::vector<DifficultyChart> pair{charts[1], charts[4]};
             ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
             Watcher watcher(difficulties, pair);
             difficulties.SetCharts(pair);
             difficulties.Start();
-            for (std::size_t turn = 0; watcher.order.size() < pair.size(); ++turn)
-            {
-                Require(turn < 4000, "Choosing in turn does not keep the charts from being measured.");
-                watcher.Rest(turn % 2);
-                std::this_thread::sleep_for(std::chrono::milliseconds{15});
-                watcher.Look();
-            }
+            std::size_t turn = 0;
+            watcher.Until("both values while choosing in turn", [&] {
+                watcher.Rest(turn++ % pair.size());
+                return watcher.order.size() == pair.size();
+            });
         }
         {
-            // Closing the game in the middle of a long chart.
+            // Closing the game in the middle of a long chart: neither that nor any call before it waits for its end.
+            const std::vector<DifficultyChart> one{charts[1]};
+            auto difficulties = std::make_unique<ChartDifficulties>(std::nullopt, DifficultyRules{});
+            Watcher watcher(*difficulties, one);
+            difficulties->SetCharts(one);
+            difficulties->Start();
+            watcher.UntilMeasuring(0);
+            difficulties->SetCharts(charts);
+            watcher.Rest(0);
+            difficulties->Start();
+            watcher.Look();
+            Require(watcher.Measures(0) && watcher.order.empty(), "The calls return while the chart is being measured.");
             const auto began = std::chrono::steady_clock::now();
-            {
-                ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-                difficulties.SetCharts(longOnes);
-                difficulties.Start();
-                std::this_thread::sleep_for(std::chrono::milliseconds{30});
-            }
+            difficulties.reset();
             const auto took = std::chrono::steady_clock::now() - began;
-            Require(took < std::chrono::seconds{1}, std::format("Closing takes {} ms.",
-                    std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+            const auto milliseconds = [](const auto time) { return std::chrono::duration_cast<std::chrono::milliseconds>(time).count(); };
+            Require(took < whole / 2, std::format("Closing takes {} ms, the whole chart {} ms.", milliseconds(took), milliseconds(whole)));
         }
     }
 
@@ -499,27 +521,40 @@ namespace tests
             std::vector<DifficultyChart> listed(charts.begin(), charts.begin() + static_cast<std::ptrdiff_t>(count));
             listed.insert(listed.end(), charts.begin(), charts.begin() + static_cast<std::ptrdiff_t>(count / 10));
             ChartDifficulties difficulties(file, DifficultyRules{});
-            std::size_t known = 0;
+            std::size_t known = 0, turns = 0;
             auto longest = std::chrono::steady_clock::duration::zero();
             const auto start = std::chrono::steady_clock::now();
-            // Leaving and entering, new lists and choices while it runs: no call waits for the thread's work.
-            for (std::size_t frame = 0; known < count; ++frame)
+            auto progress = start;
+            difficulties.SetCharts(listed);
+            difficulties.Start();
+            // Leaving and entering, new lists and choices while it runs, each after some more values and so as often on a
+            // slow computer as on a fast one: no call waits for the thread's work, and every chart is measured.
+            while (known < count)
             {
-                Require(std::chrono::steady_clock::now() - start < Patience, std::format("Only {} charts are measured.", known));
                 const auto began = std::chrono::steady_clock::now();
-                if (frame % 40 == 0)
-                    difficulties.SetCharts(listed);
-                if (frame % 7 == 0)
-                    difficulties.Stop();
-                difficulties.Start();
-                difficulties.Choose(charts[frame / 30 * 37 % count].key, Frame);
-                known += difficulties.Poll().charts.size();
+                Require(began - progress < Patience, std::format("Only {} charts are measured.", known));
+                if (const auto news = difficulties.Poll().charts.size(); news > 0)
+                {
+                    known += news;
+                    progress = began;
+                    ++turns;
+                    if (turns % 2 == 0)
+                    {
+                        difficulties.Stop();
+                        difficulties.Start();
+                    }
+                    if (turns % 5 == 0)
+                        difficulties.SetCharts(listed);
+                    const auto &chosen = charts[turns * 37 % count].key;
+                    difficulties.Choose(chosen, 0);
+                    difficulties.Choose(chosen, ChartDifficulties::ChoiceRestSeconds);
+                }
                 longest = std::max(longest, std::chrono::steady_clock::now() - began);
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
             }
             for (std::size_t chart = 0; chart < count; ++chart)
                 Require(difficulties.Find(charts[chart].key) != nullptr, "Every chart has a value.");
-            std::cout << std::format("  difficulty queue: {} charts{} in {} ms, longest frame {} us\n", count, file ? " kept" : "",
+            std::cout << std::format("  difficulty queue: {} charts{} stopped {} times in {} ms, longest frame {} us\n", count, file ? " kept" : "", turns / 2,
                                      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count(),
                                      std::chrono::duration_cast<std::chrono::microseconds>(longest).count());
         };
