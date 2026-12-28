@@ -24,8 +24,22 @@ void GameplayInputView::Initialize(
 
     keyLight_ = LeaseSkinImage(visuals, skin, InGameSkinAssetPath(skin, L"KeyLight"));
     keyPressFlash_ = LeaseSkinImage(visuals, skin, InGameSkinAssetPath(skin, L"KeyPressFlash"));
+    keySubPressFlash_ = LeaseSkinImage(visuals, skin, InGameSkinAssetPath(skin, L"KeySubPressFlash"));
     const auto lightSize = ScaledImageSize(visuals, keyLight_.Get());
     const auto pressFlashSize = ScaledImageSize(visuals, keyPressFlash_.Get());
+    const auto subPressFlashSize = ScaledImageSize(visuals, keySubPressFlash_.Get());
+    // A flash is centred on its key and hidden until a press.
+    const auto createFlash = [&inputPanel](const Rect &key, const Size size, const ImageHandle image,
+                                           const char *const name, const int zIndex) -> Visual2DNode & {
+        auto &flash = CreateSprite(inputPanel,
+                                   {key.x - (size.width - key.width) * 0.5F, key.y - (size.height - key.height) * 0.5F,
+                                    size.width, size.height},
+                                   image, name);
+        RequireComponent<SpriteVisualComponent>(flash).SetTint(KeyPressFlashColor);
+        flash.SetVisible(false);
+        flash.SetZIndex(zIndex);
+        return flash;
+    };
     for (std::size_t index = 0; index < keys.size(); ++index)
     {
         const Rect bounds{
@@ -48,15 +62,10 @@ void GameplayInputView::Initialize(
         face.SetZIndex(2);
         keyIndicators_[index] = face;
 
-        auto &pressFlash = CreateSprite(inputPanel,
-                                                       {bounds.x - (pressFlashSize.width - bounds.width) * 0.5F,
-                                                        bounds.y - (pressFlashSize.height - bounds.height) * 0.5F,
-                                                        pressFlashSize.width, pressFlashSize.height},
-                                                       keyPressFlash_.Get(), "Input.Key.PressFlash");
-        RequireComponent<SpriteVisualComponent>(pressFlash).SetTint(KeyPressFlashColor);
-        pressFlash.SetVisible(false);
-        pressFlash.SetZIndex(3);
-        keyPressFlashes_[index] = pressFlash;
+        keySubPressFlashes_[index].node =
+            createFlash(bounds, subPressFlashSize, keySubPressFlash_.Get(), "Input.Key.SubPressFlash", 3);
+        keyPressFlashes_[index].node =
+            createFlash(bounds, pressFlashSize, keyPressFlash_.Get(), "Input.Key.PressFlash", 4);
     }
 }
 
@@ -75,9 +84,12 @@ void GameplayInputView::Update(
         const bool primaryPressed = primary != 0 && state.held.Contains(primary);
         const bool secondaryPressed =
             std::ranges::any_of(auxiliary, [&state](auto key) { return key != 0 && state.held.Contains(key); });
-        // Every assigned key lights the key identically; only the first assigned key adds the cross-shaped flash.
+        // Every assigned key lights the key identically. A press adds a flash: the first assigned key the
+        // cross, any other the smaller light.
         const bool anyPressed = primaryPressed || secondaryPressed;
         const bool primaryPressedThisFrame = primary != 0 && state.pressed.Contains(primary);
+        const bool secondaryPressedThisFrame =
+            std::ranges::any_of(auxiliary, [&state](auto key) { return key != 0 && state.pressed.Contains(key); });
         const Color &faceColor = anyPressed ? InputKeyPressedColors[index] : InputKeyBaseColors[index];
         if (keyIndicators_[index] != nullptr)
         {
@@ -89,24 +101,21 @@ void GameplayInputView::Update(
             glow.SetTint(InputKeyGlowColors[index]);
             keyGlows_[index]->SetVisible(anyPressed);
         }
-        if (keyPressFlashes_[index] != nullptr)
-        {
-            double &remaining = keyPressFlashRemainingSeconds_[index];
-            if (primaryPressedThisFrame)
-            {
-                remaining = KeyPressFlashDurationSeconds;
-            }
-            else
-            {
-                remaining = std::max(0.0, remaining - std::max(deltaSeconds, 0.0));
-            }
-            auto &flash = RequireComponent<SpriteVisualComponent>(*keyPressFlashes_[index]);
-            auto color = KeyPressFlashColor;
-            color.alpha = static_cast<float>(remaining / KeyPressFlashDurationSeconds);
-            flash.SetTint(color);
-            keyPressFlashes_[index]->SetVisible(remaining > 0.0);
-        }
+        UpdateFlash(keyPressFlashes_[index], primaryPressedThisFrame, deltaSeconds);
+        UpdateFlash(keySubPressFlashes_[index], secondaryPressedThisFrame, deltaSeconds);
     }
+}
+
+void GameplayInputView::UpdateFlash(KeyFlash &flash, const bool pressedNow, const double deltaSeconds)
+{
+    if (flash.node == nullptr)
+        return;
+    flash.remainingSeconds = pressedNow ? KeyPressFlashDurationSeconds
+                                        : std::max(0.0, flash.remainingSeconds - std::max(deltaSeconds, 0.0));
+    auto color = KeyPressFlashColor;
+    color.alpha = static_cast<float>(flash.remainingSeconds / KeyPressFlashDurationSeconds);
+    RequireComponent<SpriteVisualComponent>(*flash.node).SetTint(color);
+    flash.node->SetVisible(flash.remainingSeconds > 0.0);
 }
 
 void GameplayInputView::Shutdown() noexcept
@@ -114,5 +123,5 @@ void GameplayInputView::Shutdown() noexcept
     keyIndicators_.fill({});
     keyGlows_.fill({});
     keyPressFlashes_.fill({});
-    keyPressFlashRemainingSeconds_.fill(0.0);
+    keySubPressFlashes_.fill({});
 }
