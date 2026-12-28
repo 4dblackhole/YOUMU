@@ -18,6 +18,7 @@ param([ValidateSet('Debug', 'Release', 'QA')][string]$Configuration = 'Debug', [
 # 모르는 인자·러너 이름이나 아무 시험도 고르지 않은 실행(-Core·-Smoke·러너가 모두 없음)은 시험 없이 실패로 끝납니다.
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
+. (Join-Path $PSScriptRoot 'TestRunner.ps1')
 Enter-YoumuDevShell
 if (-not $env:FMOD_ROOT) { throw 'FMOD_ROOT를 설정하세요(Presentation 러너가 FMOD import library를 링크합니다).' }
 if ($Asan -and ($Core -or $Smoke)) { throw '-Asan은 러너만 계측합니다. -Core·-Smoke 없이 실행하세요.' }
@@ -123,10 +124,7 @@ try {
         Wait-UserApps
         $log = Join-Path $script:VerifyLogDir "$runner-$Configuration$middlewareSuffix.log"
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        $ok = $true
-        try { & "./Tests/Presentation/Run$runner.ps1" -Configuration $Configuration *> $log; if ($LASTEXITCODE -ne 0) { $ok = $false } }
-        catch { $ok = $false; $_ | Out-File $log -Append }
-        if ($ok) { "PASS $runner$middlewareSuffix ($([int]$watch.Elapsed.TotalSeconds)s)" }
+        if (Invoke-TestRunner "./Tests/Presentation/Run$runner.ps1" $Configuration $log) { "PASS $runner$middlewareSuffix ($([int]$watch.Elapsed.TotalSeconds)s)" }
         else { $failed += $runner; "FAIL $runner$middlewareSuffix ($([int]$watch.Elapsed.TotalSeconds)s)"; Get-Content $log -Tail 12 }
     }
 }
