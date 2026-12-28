@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -152,6 +153,9 @@ class SongSelectionState final
     [[nodiscard]] std::optional<std::string> SaveFavorites(SongFavoritesValues values);
 
     void RebuildVisibleSongs();
+    // Changes what the client calculated for each chart (SongCatalogPattern::calculatedDifficulty) in place. The list
+    // keeps its songs and order until RebuildVisibleSongs.
+    void UpdateCharts(const std::function<void(SongCatalogPattern &)> &update);
     void SetCatalogLoading(bool loading) noexcept { catalogLoading_ = loading; }
     void MergeCatalogProgress(std::vector<SongCatalogEntry> entries);
     void FinishCatalog(SongCatalogLoadResult catalog);
@@ -181,6 +185,9 @@ class SongSelectionState final
     // The three steps of RebuildVisibleSongs.
     void FilterVisibleSongs();
     void SortVisibleSongs();
+    // What the Difficulty and BaseBpm sorts order a catalog song by; infinite, so last, for a song without it.
+    [[nodiscard]] double LowestDifficulty(std::size_t catalogIndex) const;
+    [[nodiscard]] double FirstBaseBpm(std::size_t catalogIndex) const;
     // Focuses the song that had the focus if it is still listed, and keeps its chart when that is still shown.
     void RestoreFocus(std::optional<std::size_t> previousCatalogIndex, std::size_t previousPatternIndex);
     // The focused song and chart by path, and where they stood (the visible position and the chart's row), for a

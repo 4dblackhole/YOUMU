@@ -20,8 +20,9 @@ $units = @($project.Project.ItemGroup.ClCompile | Where-Object { $_.Include } | 
     [IO.Path]::GetFileNameWithoutExtension($(if ($named) { $named } else { $_.Include }))
 } | Where-Object { $_ -ne 'Main' })
 $objects = Get-ClientObjects $Configuration $units
-$libraries = @('Editor', 'Modes', 'Chart', 'Rhythm', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
-& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Editor `
+$libraries = @('Editor', 'Difficulty', 'Modes', 'Chart', 'Rhythm', 'ClientLogic', 'Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
+$libraries += "Dependencies/RhythmDifficulty/bin/x64/$Configuration/RhythmDifficulty.Core.lib" # Behind YOUMU.Difficulty.
+& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Difficulty /IYOUMU.Rhythm /IYOUMU.Chart /IYOUMU.Editor `
     /IDependencies/PhantomCore/Engine/SDK /ITests/Presentation Tests/Presentation/ScreenCapture.cpp Tests/Presentation/ScreenCaptureHp.cpp @objects @libraries `
     "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$objectDirectory/" "/Febin/x64/$Configuration/ScreenCapture.exe" /link /OPT:NOICF /OPT:NOREF `

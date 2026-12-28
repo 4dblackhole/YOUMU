@@ -12,6 +12,16 @@ namespace tests
     void TestJsonReader();
     void TestSongFavoriteSelection();
     void TestSongDeletionPlan();
+    void TestPlayedNotes();
+    void TestDifficultyMeasure();
+    void TestDifficultyStore();
+    void TestDifficultyQueue();
+    void TestDifficultyQueueChoice();
+    void TestDifficultyRemeasure();
+    void TestDifficultySort();
+    void TestSongDifficulties();
+    void TestDifficultyStoreHeld();
+    void TestDifficultyManyCharts();
     void TestHpFormat();
     void TestHpTimingRecovery();
     void TestHpCompositeSettlements();

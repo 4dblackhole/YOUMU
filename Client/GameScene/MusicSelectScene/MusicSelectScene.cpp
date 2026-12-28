@@ -63,6 +63,7 @@ void MusicSelectScene::BeginScene()
     if (!firstEntry_)
         library_->CheckSongsFolder();
     firstEntry_ = false;
+    library_->EnterDifficulties();
     view_.RebuildVisibleSongs();
     active_ = true;
     keepPlaybackOnExit_ = false;
@@ -85,6 +86,7 @@ void MusicSelectScene::BeginScene()
 void MusicSelectScene::EndScene() noexcept
 {
     active_ = false;
+    library_->LeaveDifficulties();
     CancelLaunches();
     export_.Stop();
     if (!keepPlaybackOnExit_)
@@ -105,6 +107,8 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
     PollOsuImport();
     if (library_->PollCatalog())
         view_.RefreshCatalogPresentation();
+    // A play or an editor being opened has the PC to itself.
+    ShowDifficulties(library_->UpdateDifficulties(context.deltaSeconds, !LaunchBusy()));
     export_.Update();
     view_.ShowExport(export_.Progress());
     // Under the question the screen goes on but takes no input.
@@ -127,6 +131,13 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
     if (PollPatternLoad(scenes) || PollEditorLoad(scenes))
         return;
     static_cast<void>(PollRecordOpen(scenes));
+}
+void MusicSelectScene::ShowDifficulties(const SongDifficulties::Change change)
+{
+    if (change == SongDifficulties::Change::List)
+        view_.RelistInPlace();
+    if (change != SongDifficulties::Change::None)
+        view_.RefreshDifficulties();
 }
 bool MusicSelectScene::Perform(SongSelectCommand::Any command, SceneManager &scenes)
 {

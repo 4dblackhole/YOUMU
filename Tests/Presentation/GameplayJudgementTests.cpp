@@ -4,6 +4,7 @@
 #include "GameScene/RhythmTestScene/Submodules/GameplayPresenter.h"
 #include "Presentation/Gameplay/PlayBackground.h"
 #include "Presentation/BackgroundLayout.h"
+#include "Presentation/Gameplay/GameplayInputView.h"
 #include "Presentation/HpGaugeColors.h"
 #include "TestAssets.h"
 #include "DrawPacketQueries.h"
@@ -412,6 +413,93 @@ namespace
               "Screen HUD must stay independent of the gear transform.");
         gear.SetPosition(position);
     }
+    std::size_t VisibleChildren(const Visual2DNode &panel, const std::string_view name)
+    {
+        std::size_t count = 0;
+        for (const auto &child : panel.Children())
+            if (child->Name() == name)
+                count += child->IsVisible() ? 1 : 0;
+        return count;
+    }
+    // The lights a press adds on a key: the primary key's cross (Input.Key.PressFlash) and the auxiliary keys' smaller
+    // light under it (Input.Key.SubPressFlash). The nodes looked at are Left Kat's, the first of each name.
+    void TestKeyPressFlashes()
+    {
+        AssetRenderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        const auto canvasOwner = std::make_unique<Visual2DCanvas>();
+        auto &panel = CreateSprite(canvasOwner->Root(), {0.0F, 0.0F, 152.0F, 152.0F}, {}, "Input.Panel");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection skin{assets};
+        GameplayInputView view;
+        view.Initialize(visuals, skin, panel);
+        ModeInputLayout layout = TaikoMode{}.InputLayout();
+        layout.bindings[0].keys = {'D', 'F', 'G', 0};
+        auto &cross = Node(panel, "Input.Key.PressFlash");
+        auto &light = Node(panel, "Input.Key.SubPressFlash");
+        auto &glow = Node(panel, "Input.Key.Glow");
+        const auto update = [&](const std::initializer_list<std::uint16_t> held,
+                                const std::initializer_list<std::uint16_t> pressed, const double seconds) {
+            PlayKeyState state;
+            for (const auto key : held)
+                state.held.Insert(key);
+            for (const auto key : pressed)
+                state.pressed.Insert(key);
+            view.Update(layout, state, seconds);
+        };
+        const auto shows = [](Visual2DNode &node, const float alpha) {
+            return node.IsVisible() && Near(Tint(node).alpha, alpha);
+        };
+        Check(!cross.IsVisible() && !light.IsVisible(), "No flash shows before a press.");
+        const auto lightBounds = light.Bounds();
+        const auto crossBounds = cross.Bounds();
+        Check(Near(lightBounds.x + lightBounds.width * 0.5F, crossBounds.x + crossBounds.width * 0.5F) &&
+                  Near(lightBounds.y + lightBounds.height * 0.5F, crossBounds.y + crossBounds.height * 0.5F),
+              "Both flashes are centred on the key.");
+
+        update({'D'}, {'D'}, 0.0);
+        Check(shows(cross, 1.0F) && !light.IsVisible(), "The primary key alone shows only the cross.");
+        update({}, {}, 1.0);
+        Check(!cross.IsVisible() && !glow.IsVisible(), "A released key keeps no light once its flash has faded.");
+
+        update({'F'}, {'F'}, 0.0);
+        Check(shows(light, 1.0F) && !cross.IsVisible() && glow.IsVisible(),
+              "An auxiliary key alone shows only the smaller light over the lit key.");
+        update({'F'}, {}, 0.05);
+        Check(shows(light, 0.5F), "The smaller light fades linearly over the cross's duration.");
+        update({'F', 'G'}, {'G'}, 0.0);
+        Check(shows(light, 1.0F), "Another auxiliary key pressed while one is held turns the light on again.");
+        update({'F', 'G'}, {}, 0.2);
+        Check(!light.IsVisible() && glow.IsVisible(), "A held key stays lit after the flash has faded.");
+
+        update({'D', 'F'}, {'D', 'F'}, 0.0);
+        Check(shows(cross, 1.0F) && shows(light, 1.0F), "Presses of one frame show both flashes.");
+        Check(cross.ZIndex() > light.ZIndex(), "The cross lies over the smaller light.");
+        Check(VisibleChildren(panel, "Input.Key.PressFlash") == 1 &&
+                  VisibleChildren(panel, "Input.Key.SubPressFlash") == 1,
+              "A press flashes only its own key.");
+        update({}, {}, 1.0);
+
+        const auto nodes = NodeCount(panel);
+        for (int press = 0; press < 10'000; ++press)
+        {
+            const std::uint16_t key = press % 2 == 0 ? 'F' : 'G';
+            update({key}, {key}, 0.008);
+            Check(shows(light, 1.0F), "Each of quickly repeated presses turns the light on fully.");
+            update({}, {}, 0.008);
+            Check(shows(light, 0.92F), "The light keeps fading after the release.");
+        }
+        Check(NodeCount(panel) == nodes, "Repeated presses make no node.");
+
+        update({}, {}, 1.0);
+        layout.bindings[0].keys = {0, 'F', 0, 0};
+        update({'F'}, {'F'}, 0.0);
+        Check(shows(light, 1.0F) && !cross.IsVisible(),
+              "With no primary key an auxiliary key still shows the smaller light.");
+        view.Shutdown();
+        update({'F'}, {'F'}, 0.0);
+    }
     void TestGameplayProgress()
     {
         AssetRenderer renderer;
@@ -466,7 +554,8 @@ namespace
             ++keyIndex;
         }
         Check(keyIndex == 4, "All four key flashes must exist.");
-        // Left Kat: the first assigned key (D) shows KeyLight and the flash; another assigned key (C) only KeyLight.
+        // Left Kat: the first assigned key (D) shows KeyLight and the cross; another assigned key (F) KeyLight without
+        // the cross (TestKeyPressFlashes has its smaller light).
         const auto firstChild = [&](const std::string_view name) -> Visual2DNode & {
             for (const auto &child : inputPanel.Children())
                 if (child->Name() == name)
@@ -484,7 +573,7 @@ namespace
         auto &leftKatFace = firstChild("Input.Key.Face");
         pressOnly('F');
         Check(leftKatGlow.IsVisible(), "Another assigned key must show KeyLight.");
-        Check(!leftKatFlash.IsVisible(), "Another assigned key must not show the key press flash.");
+        Check(!leftKatFlash.IsVisible(), "Another assigned key must not show the primary key's cross.");
         const auto auxiliaryGlow = Tint(leftKatGlow);
         const auto auxiliaryFace = Tint(leftKatFace);
         pressOnly('D');
@@ -2008,6 +2097,7 @@ int main()
     {
         TestGuideAndOverlays();
         TestGameplayProgress();
+        TestKeyPressFlashes();
         TestHpGauge();
         TestStatisticsHud();
         TestSlowNotesDoNotExpandAllVisuals();

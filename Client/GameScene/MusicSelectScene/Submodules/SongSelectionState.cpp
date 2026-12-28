@@ -229,26 +229,45 @@ void SongSelectionState::FilterVisibleSongs()
     }
 }
 
+void SongSelectionState::UpdateCharts(const std::function<void(SongCatalogPattern &)> &update)
+{
+    for (auto &song : catalog_.songs)
+        for (auto &pattern : song.patterns)
+            update(pattern);
+}
+
+double SongSelectionState::LowestDifficulty(const std::size_t catalogIndex) const
+{
+    // Only the charts the song shows count, so a filtered song stands where its listed charts belong.
+    double lowest = std::numeric_limits<double>::infinity();
+    const auto shown = VisiblePatterns(catalogIndex);
+    for (std::size_t position = 0; position < shown.size(); ++position)
+    {
+        const auto &difficulty = catalog_.songs[catalogIndex].patterns[shown[position]].calculatedDifficulty;
+        if (difficulty && std::isfinite(*difficulty))
+            lowest = std::min(lowest, *difficulty);
+    }
+    return lowest;
+}
+
+double SongSelectionState::FirstBaseBpm(const std::size_t catalogIndex) const
+{
+    const auto &patterns = catalog_.songs[catalogIndex].patterns;
+    const double bpm = patterns.empty() ? 0.0 : patterns.front().pattern.baseBpm;
+    return std::isfinite(bpm) && bpm > 0 ? bpm : std::numeric_limits<double>::infinity();
+}
+
 void SongSelectionState::SortVisibleSongs()
 {
-    // Runtime difficulty is uncalculated. Preserve catalog order until its
-    // calculation is defined rather than deriving it from note count or JudgeLevel.
-    if (sortMode_ == SortMode::BaseBpm)
+    if (sortMode_ == SortMode::BaseBpm || sortMode_ == SortMode::Difficulty)
     {
-        std::vector<double> keys(catalog_.songs.size(), std::numeric_limits<double>::infinity());
+        const bool byBpm = sortMode_ == SortMode::BaseBpm;
+        std::vector<double> keys(catalog_.songs.size());
         for (const auto index : visibleSongIndices_)
-        {
-            const auto &patterns = catalog_.songs[index].patterns;
-            if (!patterns.empty())
-            {
-                const double bpm = patterns.front().pattern.baseBpm;
-                if (std::isfinite(bpm) && bpm > 0) keys[index] = bpm;
-            }
-        }
-        std::stable_sort(visibleSongIndices_.begin(), visibleSongIndices_.end(),
-                         [&keys](const auto left, const auto right) { return keys[left] < keys[right]; });
+            keys[index] = byBpm ? FirstBaseBpm(index) : LowestDifficulty(index);
+        std::ranges::stable_sort(visibleSongIndices_, {}, [&keys](const std::size_t index) { return keys[index]; });
     }
-    else if (sortMode_ != SortMode::Difficulty)
+    else
     {
         const bool byArtist = sortMode_ == SortMode::Artist;
         const auto key = [this, byArtist](const std::size_t index) -> const std::wstring & {

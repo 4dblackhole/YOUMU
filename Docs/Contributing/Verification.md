@@ -106,6 +106,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `check_links.py` | `[파일…]`(비우면 추적하는 md 전부, `Dependencies` 제외) | 상대 링크와 제목 앵커. 깨지면 종료 코드 1 |
 
 - 러너 이름은 `Tests/Presentation/Run<이름>.ps1`의 `<이름>`이다. "전부"는 통과/실패가 없는 도구(측정 하네스 `GameplayTimingProbe`, 화면 캡처 `ScreenCapture`)를 뺀다.
+- **러너의 통과와 실패**: 러너는 실패를 예외로 알린다. 예외가 없어도 러너가 실행한 마지막 프로그램의 종료 코드가 0이 아니면 실패다.
+  프로그램을 실행하지 않는 러너는 예외로만 실패한다. 앞 러너의 결과는 영향을 주지 않는다(`TestRunner.ps1`의 `Invoke-TestRunner`, `RunTestRunnerTests`).
 - **오래된 오브젝트**: 러너는 `Tests/Presentation/ClientObjects.ps1`의 `Get-ClientObjects`로 링크할 Client 오브젝트를 받는다. 오브젝트가 없거나 MSBuild 빌드 기록(`YOUMU.Client.tlog`)에 적힌 입력(.cpp·헤더)보다 오래되면 링크 전에 `Build.ps1 -Configuration <구성>`을 안내하며 멈춘다. `Build.ps1 -Analyze`와 병합은 이 오브젝트를 새로 만들지 않는다.
   같은 검사가 라이브러리(`YOUMU.*.lib`, `PhantomCore.lib`)에도 걸린다. 빌드 기록이 있는 라이브러리 전부를, 링크하지 않는 것까지 본다. 라이브러리가 없거나, 그 오브젝트들이 읽은 .cpp·헤더보다 오래됐거나, 그 구성의 기록이 하나도 없으면 같은 안내와 함께 멈춘다(QA는 도메인 라이브러리로 Release 기록을 본다). `Get-ClientObjects`를 쓰지 않는 러너는 `Assert-LibrariesCurrent`를 직접 부른다.
   검사 자체는 `RunBuildRecordTests`가 가짜 빌드 폴더로 확인한다(컴파일 없음).
@@ -223,7 +225,7 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 | 작업 | 하는 일 | 하지 않는 것 |
 | --- | --- | --- |
 | `domain` | Debug/Release로 `Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`를 빌드하고 로직 테스트 실행 | 엔진 checkout, FMOD SDK. 곡이 Git에 없어 `--catalog-root` 테스트(곡 목록·판정 회귀·YME·전체 노트 재생)는 개발 PC의 `Test.ps1`만 돌린다. QA는 도메인 라이브러리의 Release를 쓰므로 따로 없다(QA 빌드는 엔진 CPU CI와 `VerifyAll.ps1`) |
-| `architecture` | 엔진 서브모듈 checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 스타일 self-test와 스타일 검사 | 엔진 빌드, FMOD 설치 |
+| `architecture` | 서브모듈(엔진, 난이도 모듈) checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 스타일 self-test와 스타일 검사 | 엔진 빌드, FMOD 설치 |
 
 - `-AllowMissingConverter`는 변환기 형제 저장소가 없을 때만 변환기 프로젝트 네 개와 그 저장소 아래의 누락 참조를 경고로
   낮춘다. 다른 검사(누락 참조·도메인 경계·순환 참조·소스/filter)는 유지한다. 변환기 저장소가 일부만 있거나 스위치를

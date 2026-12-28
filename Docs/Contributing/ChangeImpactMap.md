@@ -20,6 +20,8 @@
 | --- | --- | --- |
 | 곡 카드·검색·정렬·이동 | MusicSelectView, SongSelectInput.cpp, SongListView, SongBrowserPanel, SongSearchBar, SongSelectionState(`SongTexts`) | SceneStateTests(TestSongSelectionScale), RunMusicSelectViewTests |
 | 게임/에디터 곡 선택의 차이·진입 로딩 | SongSelectRole, SongSelectPurpose, SongSelectUi, PendingLaunch, RecordLaunch, EditorDocumentLoader, `GameFlow/PlaySessionLoader`, MusicSelectScene | RunMusicSelectViewTests, EditorModeTests, RunSkinTests |
+| 난이도 재기·저장 | `YOUMU.Difficulty`(DifficultyRules), `Difficulty/ChartDifficulties`, `Difficulty/DifficultyStore`, `Difficulty/SongDifficulties`, `App/SqliteAccess`, `IPlayGameMode::PlayedNotes`(`Modes/Taiko/Submodules/TaikoChartNotes`), 서브모듈 RhythmDifficulty | DifficultyTests |
+| 난이도 표시(목록·정보·툴팁·로딩·결과, 단위와 기준) | `App/DifficultyDisplay`, DifficultyHint, SongListView, SongInformationPanel, SongSelectionState, OptionsDisplay, `DisplayText.h`, `GameplayLaunchRequest` | TestDifficultySort, TestSongDifficulties, RunMusicSelectViewTests(TestDifficultyView), RunOptionsPanelTests |
 | 곡 필터 | SongFilter, SongFilterPanel; 채보 길이는 `Chart/Catalog/SongCatalogIndex` | TestSongFilters, TestSongFilterRows, TestSongCatalogChartLength, RunMusicSelectViewTests |
 | 컬렉션(즐겨찾기) | SongFavorites/Json, JsonReader, `App/FileAccess`, SongFavoriteTabs, SongFavoritesPanel, SongSelectFavorites.cpp, `Chart/Catalog/ChartHash` | SongFavoritesTests, TestJsonReader, TestSongCatalogIndex, RunMusicSelectViewTests |
 | 화면 틀·곡 정보·기록 줄·하단 띠 | SongSelectLayout.h, SongSelectBoard, SongInformationPanel, SongSelectFooter, SongRecordView, `Presentation/RankName.h` | RunMusicSelectViewTests, RunSkinTests, ResultPresentationTests |
@@ -59,6 +61,7 @@
 | 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
 | UTF-8·경로 변환 | `YOUMU.Text/Utf8/Utf8.h`, Client `Texts/Utf8Text.h` | RunUtf8Tests, RunResultPresentationTests |
 | 계약 위반(`FailContract`)·게임 로그 | 엔진 `Shared/Contract/ContractFailure.h`, `YOUMU.Diagnostics/GameLog`, `Diagnostics/ContractFailureReport.cpp`, `Tests/Rhythm/Submodules/ContractFailureReport.cpp`, `Tests/Presentation/ClientObjects.ps1`(러너마다 게임 로그·보고 함수 링크) | TestContractReport, RunCrashDiagnosticsTests(`contract`, 로그 글) |
+| `Test.ps1`이 러너의 통과·실패를 세는 방법 | `Scripts/Verify/TestRunner.ps1`(`Invoke-TestRunner`) | RunTestRunnerTests |
 | 러너가 링크하는 오브젝트·라이브러리의 오래됨 검사 | `Tests/Presentation/ClientObjects.ps1`(`Get-ClientObjects`, `Assert-LibrariesCurrent`) | RunBuildRecordTests |
 | 시작·Scene 수명·launch snapshot | `Client/App`, `Client/GameFlow`, 각 Scene 주 파일 | SceneStateTests, ResultPresentationTests, smoke |
 | 엔진 API·GPU·장치 수명 | PhantomCore 저장소([EngineOverview](../../Dependencies/PhantomCore/Docs/EngineOverview.md)) | 엔진 저장소 회귀 |

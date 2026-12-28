@@ -14,27 +14,32 @@ flowchart LR
         Modes["YOUMU.Modes"]
         Chart["YOUMU.Chart"]
         Rhythm["YOUMU.Rhythm"]
+        Difficulty["YOUMU.Difficulty"]
         Editor["YOUMU.Editor"]
         Assets["YOUMU.Assets"]
         Tests["YOUMU.Rhythm.Tests (exe)"]
     end
     PC["PhantomCore (서브모듈)"]
+    RD["RhythmDifficulty.Core (서브모듈)"]
     subgraph V["OsuTaikoConverter 저장소 (형제 폴더)"]
         Core["OsuTaikoConverter.Core"]
         Cli["OsuTaikoConverter.exe<br/>YmpToOsuConverter.exe"]
     end
-    Client --> PC & Logic & Modes & Chart & Rhythm & Editor & Assets
+    Client --> PC & Logic & Difficulty & RD & Modes & Chart & Rhythm & Editor & Assets
     Client -. 빌드 순서 · exe 복사 .-> Cli
     Logic --> Rhythm & Chart
     Modes --> Rhythm & Chart
+    Difficulty --> RD & Modes & Chart & Rhythm
     Chart --> Rhythm
-    Tests --> Logic & Modes & Editor & Chart & Rhythm
+    Tests --> Logic & Difficulty & RD & Modes & Editor & Chart & Rhythm
     Cli --> Core --> Chart & Rhythm
 ```
 
 화살표는 `.vcxproj`의 `ProjectReference`다. exe 표시가 없는 프로젝트는 정적 라이브러리다.
 
-- 아래 층은 위 층을 모른다: `Rhythm` ← `Chart` ← `Modes` ← Client. `Rhythm`·`Editor`·`Assets`는 아무것도 참조하지 않는다.
+- 아래 층은 위 층을 모른다: `Rhythm` ← `Chart` ← `Modes` ← `Difficulty` ← Client. `Rhythm`·`Editor`·`Assets`·`RhythmDifficulty.Core`는
+  아무것도 참조하지 않는다.
+- RhythmDifficulty의 헤더는 `YOUMU.Difficulty`만 include한다. 실행 파일(Client, 로직 테스트)은 그 라이브러리를 링크만 한다.
 - `YOUMU.Text/`와 `YOUMU.Diagnostics/`는 프로젝트가 아닌 폴더다. `YOUMU.Text/Utf8/Utf8.h`는 UTF-8·UTF-16·경로 변환이고
   표준 라이브러리만 include한다([ARC-01.9](../Design/Decisions.md#arc-01-구조와-소유권)).
 - 계약 위반 처리 `FailContract`는 엔진 기능의 일부인 엔진의 `Shared/Contract/ContractFailure.h`다.
@@ -48,7 +53,7 @@ flowchart LR
 - 엔진은 Client만 쓴다(`PhantomCore.h` include, `PhantomCore.vcxproj` 참조, 예외는 위의 `Shared` 헤더). 도메인 라이브러리는 엔진 없이 빌드되므로
   도메인 CI는 FMOD 없이 돈다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,
-  음악 플레이어 상태, 목록 로딩 작업, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
+  음악 플레이어 상태, 목록 로딩 작업, 난이도 재기 큐와 저장, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
 - Client는 변환기를 링크하지 않는다. `OsuTaikoConverter.exe`와 `YmpToOsuConverter.exe`를 자산 루트의 `Submodules/`에 복사한다.
   `.osu` 가져오기(`EditorOsuImport`)가 앞의 것을 별도 프로세스로 실행한다. 뒤의 것은 아직 게임이 실행하지 않는다.
   변환기는 YOUMU를 형제 폴더 `../YOUMU/`로 찾는다.
@@ -64,9 +69,11 @@ flowchart LR
 | `YOUMU.Rhythm` | `RhythmTimer`·`AccuracyRange`·`INote`/`INoteRule`·`Lane`·`ScrollGear`·`IHpGauge` | 엔진·UI·파일 형식을 모르는 시간·판정·이벤트 값 |
 | `YOUMU.Chart` | YMM/YMP/YME 파서·타이밍 컴파일(`MusicalTimeline`)·`SongCatalog`·`ChartEditor`(편집 원본·곡 YMM을 함께 저장) | 모드별 노트 의미와 화면·장치를 모른다 |
 | `YOUMU.Modes` | `IPlayGameMode`·`PlaySession`·Taiko 노트 구성·사운드 정책·결과·리플레이 로그와 형식·오토플레이·세션의 HP 게이지 생성(`CreateSessionHpGauge`) | 채보를 모드 노트로 만든다. 순수 세션 상태만 소유 |
+| `YOUMU.Difficulty` | 채보 난이도의 값(`ChartDifficulty`)과 재는 규칙(`DifficultyRules`) | 계산은 RhythmDifficulty 저장소가 소유한다. 언제 재고 어디에 두는지는 모른다 |
 | `YOUMU.Editor` | 주입받은 PCM의 파형·FFT 분석 | 엔진 디코더·Scene·UI를 모른다 |
 | Client | App·Scene·Controller·Presenter·옵션·기록·자산 연결 | 엔진은 `PhantomCore.h`/`PhantomCore.vcxproj`로만 쓴다 |
 | `YOUMU.Assets` | 기본 스킨·글꼴·라이선스·기본 제공곡 | 사용자 편집본·개인 곡·설정·기록과 분리 |
+| RhythmDifficulty | 타법별 난이도 계산과 그 설정값, 단위(급·레벨·SR 스케일) | 독립 저장소. 게임을 모르고 표준 라이브러리만 쓴다. 고칠 것은 그 저장소에서 고친다 |
 | OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로, YMP 하나를 `.osu`로 변환(방향마다 exe 하나) | 형식·노트 계약만 쓴다. Songs 배치·음원/배경 복사·플레이 검증은 Client |
 
 소스·테스트 소유는 [ChangeImpactMap](../Contributing/ChangeImpactMap.md), 변환 경계는

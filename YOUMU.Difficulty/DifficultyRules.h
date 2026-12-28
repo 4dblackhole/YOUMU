@@ -1,0 +1,74 @@
+#pragma once
+#include "ChartDifficulty.h"
+#include "Common/RhythmTypes.h"
+#include "Judgement/JudgeLevel.h"
+#include "Mode/PlayOptions.h"
+#include "Model/Submodules/PatternDocument.h"
+#include <compare>
+#include <cstdint>
+#include <filesystem>
+#include <istream>
+#include <memory>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <string_view>
+#include <variant>
+
+// The judgement windows a chart is measured with: the half widths of GREAT and GOOD at its own JudgeLevel.
+struct DifficultyWindows
+{
+    RhythmDuration great{}, good{};
+
+    [[nodiscard]] static DifficultyWindows At(JudgeLevel level);
+    auto operator<=>(const DifficultyWindows &) const = default;
+};
+
+// The measurement was asked to stop before its end; there is no value.
+struct DifficultyStopped
+{
+};
+// The chart has no difficulty: it cannot be read or played, it has no notes, or its mode is not measured.
+struct DifficultyUnknown
+{
+};
+using DifficultyMeasurement = std::variant<ChartDifficulty, DifficultyStopped, DifficultyUnknown>;
+
+// Counts the changes to which notes the game gives the measurement (IPlayGameMode::PlayedNotes and the parsing before
+// it). Raise it with a change that gives a chart file other notes; every chart is then measured again.
+inline constexpr std::uint32_t DifficultyNotesRevision = 1;
+
+// How charts are measured: the only door to the RhythmDifficulty module (Dependencies/RhythmDifficulty), which owns the
+// calculation. It does not change once made, and any number of threads may use one at the same time.
+class DifficultyRules final
+{
+  public:
+    // The module's built-in numbers.
+    DifficultyRules();
+    // The numbers of a parameter file's text, the built-in ones for what it does not set.
+    [[nodiscard]] static DifficultyRules Read(std::istream &parameters);
+    ~DifficultyRules();
+    DifficultyRules(DifficultyRules &&) noexcept;
+    DifficultyRules &operator=(DifficultyRules &&) noexcept;
+
+    // Two rules of the same text give every chart file the same difficulty: the module's version, the game's
+    // DifficultyNotesRevision and every number.
+    [[nodiscard]] const std::string &Text() const noexcept;
+
+    // Measures the chart at rate 1 with its own JudgeLevel. Takes seconds for a long chart; `stop` ends it early.
+    [[nodiscard]] DifficultyMeasurement Measure(const PatternDocument &pattern, std::stop_token stop) const;
+    // The same for a chart file, as long as its bytes are still the ones `chartHash` (ChartBytesHash) names.
+    [[nodiscard]] DifficultyMeasurement MeasureFile(const std::filesystem::path &pattern, std::string_view chartHash,
+                                                    std::stop_token stop) const;
+
+    // The number a grade is shown as; nothing for a goal no skill reaches.
+    [[nodiscard]] std::optional<double> Shown(double grade, DifficultyScale scale) const noexcept;
+
+  private:
+    struct State;
+    explicit DifficultyRules(std::unique_ptr<const State> state) noexcept;
+    std::unique_ptr<const State> state_;
+};
+
+// The strokes the difficulty assumes for the chosen options: one for Max Stroke 1, two for more.
+[[nodiscard]] DifficultyStrokes DifficultyStrokesFor(const PlayOptions &options);

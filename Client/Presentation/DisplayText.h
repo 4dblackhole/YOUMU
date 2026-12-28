@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -15,6 +16,11 @@ namespace display_text
     inline constexpr std::wstring_view NoValue = L"—";
     // The signs of signed values: an explicit plus for later or more, a typographic minus for earlier or less.
     inline constexpr std::wstring_view Plus = L"+", Minus = L"−", PlusMinus = L"±";
+    // A chart's difficulty, on every screen that shows it: two decimals, NoValue without one.
+    [[nodiscard]] inline std::wstring Difficulty(const std::optional<double> value)
+    {
+        return value ? std::format(L"{:.2f}", *value) : std::wstring(NoValue);
+    }
     // Between a departure and an arrival.
     inline constexpr std::wstring_view To = L" → ";
     // Between the ends of a range, and before how many times.

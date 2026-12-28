@@ -364,7 +364,7 @@ namespace
             for (const auto &rectangle : rectangles)
             {
                 const Rect b = rectangle.bounds;
-                const bool wash = rectangle.color.alpha == ui_colors::theme::CurveFill.alpha;
+                const bool wash = rectangle.color.alpha < 1.0F; // The wash under the curve is see-through.
                 float &end = wash ? washEnd : lineEnd;
                 Check(b.x > end - .001F && (wash || b.x < end + .001F), "Each column begins where the one before it ends.");
                 end = b.x + b.width;

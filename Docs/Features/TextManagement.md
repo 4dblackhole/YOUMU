@@ -108,7 +108,7 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 | 섹션 | 항목 | 클래스 |
 | --- | --- | --- |
 | General | 설명 언어, Songs 폴더(경로 상자·`Browse…`는 OS 폴더 선택 창, `Use default folder`) | `OptionsGeneral` |
-| Display | 스킨, 해상도, 창 모드, 화면 위치, `Song text`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
+| Display | 스킨, 해상도, 창 모드, 화면 위치, `Song text`, `Difficulty scale`, `Difficulty goal`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
 | Audio | 음량 셋, 미들웨어, 출력 방식, 드라이버, 오디오 버퍼, `Strict clock sync` 스위치, 음악 불러오기, 글로벌 오프셋과 그 옆의 출력 지연(`Latency`, 숫자만) | `OptionsAudio` |
 | Input | 재시작 키, 모드별 키 줄·키 카드와 키 설정 창 | `OptionsInput` |
 
@@ -387,6 +387,8 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `WindowMode` | `windowed` | `windowed`, `borderless` | |
 | | `WindowX`, `WindowY` | 없음 | 정수 px | 없으면 모드의 기본 배치. 기본 파일에는 쓰지 않는다 |
 | | `Notation` | `first` | `first`, `romanized` | 옵션의 `Song text` |
+| | `DifficultyScale` | `level` | `level`, `sr` | 보이는 난이도의 단위([난이도](SongSelect.md#난이도)) |
+| | `DifficultyGoal` | `96` | `perfect`, `fullcombo`, `99`, `96`, `90`, `85` | 보이는 난이도의 기준 |
 | | `KeyBeamOpacity` | `100` | 0~100 % | 모든 모드의 키빔 |
 | | `BackgroundBrightness` | `100` | 0(검정)~100(그림 그대로) % | 플레이·로딩 배경 |
 | | `RenderRate` | `double` | `display`, `double`, `unlimited` | 옵션의 "프레임 제한". 기본값은 값이 없을 때만 쓴다 |

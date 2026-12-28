@@ -1,5 +1,6 @@
 #include "PlayRecordStore.h"
 #include "App/FileAccess.h"
+#include "App/SqliteAccess.h"
 #include "RecordCondition.h"
 #include "Mode/Replay/ReplayFormat.h"
 #include "Mode/PlayGameModeFactory.h"
@@ -17,126 +18,13 @@
 #include <ranges>
 #include <string_view>
 #include <utility>
-#include <winsqlite/winsqlite3.h>
-#pragma comment(lib, "winsqlite3.lib")
+
+using namespace sqlite_access;
 
 namespace
 {
-    using Database = std::unique_ptr<sqlite3, decltype(&sqlite3_close_v2)>;
-    using Statement = std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>;
-    constexpr int BusyTimeoutMilliseconds = 2000;
     constexpr std::size_t MaximumPageSize = 100;
 
-    // The first failure of one store call: a SQLite error's message or the store's own text. Once it is set, the
-    // helpers below do nothing, so a call runs its statements in order and reports once at the end; an open
-    // Transaction then rolls back instead of committing.
-    class Failure final
-    {
-      public:
-        // True while nothing failed; a SQLite status other than OK, DONE or ROW becomes the failure.
-        bool Check(sqlite3 *database, const int status)
-        {
-            const bool succeeded = status == SQLITE_OK || status == SQLITE_DONE || status == SQLITE_ROW;
-            if (!succeeded)
-                Set(database != nullptr ? sqlite3_errmsg(database) : "Could not allocate the record database.");
-            return !problem_;
-        }
-        void Set(std::string message)
-        {
-            if (!problem_)
-                problem_ = std::move(message);
-        }
-        [[nodiscard]] bool Failed() const noexcept
-        {
-            return problem_.has_value();
-        }
-        [[nodiscard]] std::optional<std::string> Take() noexcept
-        {
-            return std::exchange(problem_, std::nullopt);
-        }
-
-      private:
-        std::optional<std::string> problem_;
-    };
-    // Null after a failure; SQLite treats a null statement as a misuse and does nothing with it.
-    Statement Prepare(sqlite3 *db, const std::string &sql, Failure &failure)
-    {
-        sqlite3_stmt *raw{};
-        if (failure.Failed())
-            return Statement(nullptr, sqlite3_finalize);
-        const int status = sqlite3_prepare_v2(db, sql.c_str(), -1, &raw, nullptr);
-        Statement statement(raw, sqlite3_finalize);
-        if (!failure.Check(db, status))
-            statement.reset();
-        return statement;
-    }
-    void Execute(sqlite3 *db, const char *sql, Failure &failure)
-    {
-        if (!failure.Failed())
-            failure.Check(db, sqlite3_exec(db, sql, nullptr, nullptr, nullptr));
-    }
-    // BEGIN IMMEDIATE until Commit; a failure in between rolls the transaction back here instead of leaving it to
-    // the connection's close.
-    class Transaction final
-    {
-      public:
-        Transaction(sqlite3 *db, Failure &failure) : db_(db), failure_(failure)
-        {
-            Execute(db_, "BEGIN IMMEDIATE", failure_);
-            begun_ = !failure_.Failed();
-        }
-        ~Transaction()
-        {
-            if (begun_ && !committed_)
-                static_cast<void>(sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, nullptr));
-        }
-        Transaction(const Transaction &) = delete;
-        Transaction &operator=(const Transaction &) = delete;
-        // Commits unless something failed since BEGIN.
-        void Commit()
-        {
-            Execute(db_, "COMMIT", failure_);
-            committed_ = !failure_.Failed();
-        }
-
-      private:
-        // style-allow(raw-pointer-member): one call
-        sqlite3 *db_; // Borrowed for one scope; the function that opened the connection owns it.
-        Failure &failure_; // The call's, declared before this guard.
-        bool begun_{}, committed_{};
-    };
-    Database Connect(const std::filesystem::path &path, Failure &failure)
-    {
-        Database db(nullptr, sqlite3_close_v2);
-        if (failure.Failed())
-            return db;
-        std::error_code error;
-        std::filesystem::create_directories(path.parent_path(), error);
-        if (error)
-        {
-            failure.Set(FileSystemProblem(error, path.parent_path()));
-            return db;
-        }
-        sqlite3 *raw{};
-        const int status = sqlite3_open16(path.c_str(), &raw);
-        db.reset(raw);
-        failure.Check(raw, status);
-        if (raw != nullptr)
-            failure.Check(raw, sqlite3_busy_timeout(raw, BusyTimeoutMilliseconds));
-        if (failure.Failed())
-            db.reset();
-        return db;
-    }
-    // The database's schema version; 0 after a failure.
-    int SchemaOf(sqlite3 *db, Failure &failure)
-    {
-        auto version = Prepare(db, "PRAGMA user_version", failure);
-        if (!version || !failure.Check(db, sqlite3_step(version.get())))
-            return 0;
-        return sqlite3_column_int(version.get(), 0);
-    }
-    // A database file and the SQLite files that can sit beside it.
-    constexpr std::array<std::wstring_view, 4> DatabaseFileSuffixes{L"", L"-journal", L"-wal", L"-shm"};
     bool TakePrefix(std::wstring_view &text, std::wstring_view prefix)
     {
         if (!text.starts_with(prefix))
@@ -266,10 +154,6 @@ namespace
         Execute(db, CreatePlayVersionsIndex, failure);
         Execute(db, CreateVisiblePlaysView, failure);
     }
-    void SetSchema(sqlite3 *db, const int version, Failure &failure)
-    {
-        Execute(db, std::format("PRAGMA user_version={}", version).c_str(), failure);
-    }
     void CreateSchema(sqlite3 *db, Failure &failure)
     {
         Transaction transaction(db, failure);
@@ -340,22 +224,6 @@ namespace
             ch = static_cast<wchar_t>(std::towlower(ch));
         return utf8::ToUtf8Lossy(normalized);
     }
-    void Text(sqlite3 *db, sqlite3_stmt *statement, int column, std::string_view value, Failure &failure)
-    {
-        if (!failure.Failed())
-            failure.Check(db, sqlite3_bind_text(statement, column, value.data(), static_cast<int>(value.size()),
-                                                SQLITE_TRANSIENT));
-    }
-    void Integer(sqlite3 *db, sqlite3_stmt *statement, int column, std::int64_t value, Failure &failure)
-    {
-        if (!failure.Failed())
-            failure.Check(db, sqlite3_bind_int64(statement, column, value));
-    }
-    void Step(sqlite3 *db, sqlite3_stmt *statement, Failure &failure)
-    {
-        if (!failure.Failed())
-            failure.Check(db, sqlite3_step(statement));
-    }
     // Deletes the rows `sql` (DELETE ... WHERE <id column>=?) names; true when there were any.
     bool DeleteRows(sqlite3 *db, const char *sql, const std::int64_t id, Failure &failure)
     {
@@ -398,13 +266,6 @@ namespace
         for (const auto &count : counts)
             judgements.push_back({std::string(count.key), count.count});
         return judgements;
-    }
-    std::string ReadText(sqlite3_stmt *s, int column)
-    {
-        const auto *text = sqlite3_column_text(s, column);
-        return text ? std::string(reinterpret_cast<const char *>(text),
-                                  static_cast<std::size_t>(sqlite3_column_bytes(s, column)))
-                    : std::string{};
     }
     // Play `id`'s option rows through `statement` (SELECT Key, Value ... WHERE PlayId=?), which is reset and reused
     // for each play of a page.
@@ -651,10 +512,7 @@ std::variant<std::int64_t, std::string> PlayRecordStore::Save(const PlayRecord &
         auto s = Prepare(d, "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          failure);
         const auto integer = [&](int index, std::int64_t value) { Integer(d, s.get(), index, value, failure); };
-        const auto number = [&](int index, double value) {
-            if (!failure.Failed())
-                failure.Check(d, sqlite3_bind_double(s.get(), index, value));
-        };
+        const auto number = [&](int index, double value) { Real(d, s.get(), index, value, failure); };
         integer(1, r.playedAtMilliseconds);
         Text(d, s.get(), 2, pattern, failure);
         Text(d, s.get(), 3, r.mode, failure);
@@ -793,8 +651,7 @@ namespace
     }
     void Bind(sqlite3 *db, sqlite3_stmt *statement, const int column, const double value, Failure &failure)
     {
-        if (!failure.Failed())
-            failure.Check(db, sqlite3_bind_double(statement, column, value));
+        Real(db, statement, column, value, failure);
     }
     // The records a list shows: a pattern's (?2) of a mode (?3) that the condition lets through.
     std::string ListedRecords(const RecordCondition &condition)

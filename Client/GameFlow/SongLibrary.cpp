@@ -7,8 +7,8 @@
 using namespace PhantomCore;
 
 SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &options, const BuiltInAssets &assets,
-                         ChartLoadWorkers &workers)
-    : options_(options), player_(playback),
+                         ChartLoadWorkers &workers, ChartDifficulties &difficulties)
+    : options_(options), difficulties_(difficulties, selection_), player_(playback),
       catalogLoader_(workers, PlayRecordDatabasePath(assets.ExecutableDirectory()))
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.
@@ -60,13 +60,16 @@ bool SongLibrary::PollCatalog()
     bool changed = false;
     if (auto entries = catalogLoader_.PollProgress(); !entries.empty())
     {
+        difficulties_.Fill(entries);
         selection_.MergeCatalogProgress(std::move(entries));
         changed = true;
     }
     if (auto catalog = catalogLoader_.Poll())
     {
         // The song keeps playing: the player follows its audio path, not a catalog index.
+        difficulties_.Fill(catalog->songs);
         selection_.FinishCatalog(std::move(*catalog));
+        difficulties_.CatalogFinished();
         catalogStamp_ = catalogLoader_.TakeScanStamp();
         StopVanishedTrack();
         selection_.ClearLaunchError();
@@ -77,6 +80,30 @@ bool SongLibrary::PollCatalog()
         changed = true;
     }
     return changed;
+}
+
+DifficultyView SongLibrary::CurrentDifficultyView() const
+{
+    const auto &values = options_->Values();
+    return {values.difficultyScale, values.difficultyGoal, DifficultyStrokesFor(selection_.CurrentPlayOptions())};
+}
+
+void SongLibrary::EnterDifficulties()
+{
+    difficulties_.Enter(CurrentDifficultyView());
+}
+
+void SongLibrary::LeaveDifficulties() noexcept
+{
+    difficulties_.Leave();
+}
+
+SongDifficulties::Change SongLibrary::UpdateDifficulties(const double deltaSeconds, const bool measures)
+{
+    const auto change = difficulties_.Update(CurrentDifficultyView(), deltaSeconds, measures);
+    if (const auto problem = difficulties_.TakeProblem())
+        game_log::Write("difficulty: " + *problem);
+    return change;
 }
 
 void SongLibrary::CheckSongsFolder()
@@ -215,6 +242,7 @@ void SongLibrary::CloseSongFiles()
 
 void SongLibrary::Shutdown() noexcept
 {
+    difficulties_.Leave();
     catalogLoader_.Cancel();
     player_.Shutdown();
     selection_.DropSongs();

@@ -2681,7 +2681,8 @@ namespace
         OptionSettings options("build/preview-start-unused.ini", assets);
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
-        SongLibrary library(playback, options, assets, workers);
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        SongLibrary library(playback, options, assets, workers, difficulties);
         Check(library.StartFor(SongLibrary::Screen::SongSelect) == 0, "Without a song every screen starts at 0.");
         SongCatalogEntry song;
         song.music.names = {"Preview start"};
@@ -2697,6 +2698,133 @@ namespace
               "A chart without a Preview Time starts at the beginning.");
         library.Shutdown();
     }
+    // A chart's measured difficulty in the list and the song's information, with every goal's number under the pointer;
+    // a list ordered by it keeps the focused card in place when the numbers change the order.
+    void TestDifficultyView()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        TextCatalog texts("Client/Texts/Languages");
+        texts.SetLanguage(Language::English);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/difficulty-view-unused.ini", assets);
+        SongSelectionState state;
+        constexpr std::size_t Songs = 30;
+        EditCatalog(state, [](auto &catalog) {
+            for (std::size_t index = 0; index < Songs; ++index)
+            {
+                SongCatalogEntry song;
+                song.metadataPath = std::format("{}.ymm", index);
+                song.music.names = {std::format("Song {}", index)};
+                song.patterns.resize(2);
+                catalog.songs.push_back(std::move(song));
+            }
+        });
+        // Each chart of a song at `base` and 10 above, with the goals around it.
+        const auto measure = [&state](const auto &baseOf) {
+            state.UpdateCharts([&](SongCatalogPattern &pattern) {
+                for (std::size_t song = 0; song < Songs; ++song)
+                    for (std::size_t chart = 0; chart < 2; ++chart)
+                        if (&state.Catalog().songs[song].patterns[chart] == &pattern)
+                        {
+                            const double base = baseOf(song) + 10.0 * static_cast<double>(chart);
+                            pattern.calculatedDifficulty = base;
+                            pattern.difficultyGoals = {base + 3, base + 2, base + 1, base, std::nullopt, base - 1};
+                        }
+            });
+        };
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection, *themeOwner,
+            PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        auto &view = *viewOwner;
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
+        auto *canvas = visuals.FindCanvas(1);
+        if (!canvas) throw std::runtime_error("Difficulty Canvas missing.");
+        const auto &root = canvas->Root();
+        const auto level = [&](const char *chart) -> Visual2DNode & {
+            return Need(Find(Need(Find(canvas->Root(), chart), "The focused card lists its charts."), "Level"), "A chart shows its level.");
+        };
+        const auto text = [&](Visual2DNode &node) { return std::wstring(TextOf(node).Text()); };
+        auto &badge = Need(Find(canvas->Root(), "SelectedLevel"), "The information shows the level.");
+        InputState input;
+        Check(text(level("Difficulty.0")) == L"—" && text(badge) == L"—", "A chart without a value shows a dash.");
+        Rest(view, input, Centre(badge));
+        Check(ShownTooltip(canvas->Root()) == nullptr, "A dash has no hint.");
+
+        // Song 0 the hardest: the list's order turns around.
+        const auto falling = [](const std::size_t song) { return 72.314 - static_cast<double>(song); };
+        measure(falling);
+        view.RefreshDifficulties();
+        Check(text(level("Difficulty.0")) == L"72.31" && text(level("Difficulty.1")) == L"82.31" && text(badge) == L"72.31",
+              "Measured numbers appear with two decimals, without a new list.");
+        Check(state.VisibleSongs().front() == 0 && state.FocusedPosition() == 0, "New numbers move no song.");
+        const std::wstring goals = L"Perfect  75.31\nFull combo  74.31\n99%  73.31\n96%  72.31\n90%  —\n85%  71.31";
+        Rest(view, input, Centre(badge));
+        const auto *tip = ShownTooltip(canvas->Root());
+        Check(tip != nullptr && tip->Text() == goals, "Resting on the level shows every goal's number.");
+        Rest(view, input, Centre(level("Difficulty.0")));
+        tip = ShownTooltip(canvas->Root());
+        Check(tip != nullptr && tip->Text() == goals, "The list's level shows them too.");
+        Rest(view, input, Centre(level("Difficulty.1")));
+        tip = ShownTooltip(canvas->Root());
+        Check(tip != nullptr && tip->Text().starts_with(L"Perfect  85.31"), "Each chart has its own.");
+        Rest(view, input, {4, 4});
+
+        const auto top = [&](const std::size_t position) {
+            return Need(Find(canvas->Root(), std::format("Song.{}", position)), "The card must be shown.").BoundsInCanvas().y;
+        };
+        view.RelistInPlace();
+        Check(state.VisibleSongs().front() == Songs - 1 && state.VisibleSongs().back() == 0 && state.FocusedPosition() == Songs - 1,
+              "The easiest song comes first and the focused song keeps the focus.");
+        const auto &moved = Need(Find(canvas->Root(), std::format("Song.{}", Songs - 1)), "The focused card stays on the screen.");
+        const auto viewport = Need(Find(canvas->Root(), "SongViewport"), "The list must exist.").BoundsInCanvas();
+        const auto card = moved.BoundsInCanvas();
+        Check(card.y >= viewport.y && card.y + card.height <= viewport.y + viewport.height,
+              "The focused card stays inside the list at its end.");
+        // In the middle of the list there is room on both sides: the card does not move at all.
+        state.SelectVisibleSong(Songs / 2);
+        view.RefreshCatalogPresentation();
+        const auto focused = state.VisibleSongs()[state.FocusedPosition()];
+        const float middle = top(state.FocusedPosition());
+        measure([&](const std::size_t song) { return song == focused ? 50.5 : static_cast<double>(song * 7 % Songs) * 2.0 + 20.0; });
+        const auto place = state.FocusedPosition();
+        view.RelistInPlace();
+        view.RefreshDifficulties();
+        Check(state.VisibleSongs()[state.FocusedPosition()] == focused && state.FocusedPosition() != place + Songs,
+              "The same song keeps the focus.");
+        Check(std::abs(top(state.FocusedPosition()) - middle) < .01F, "The focused card stays at its place on the screen.");
+        // Scrolled away from the focused card: the list stays where the player looks.
+        for (int turn = 0; turn < 100 && !HasCard(root, 0); ++turn)
+            Wheel(view, input, Centre(Need(Find(canvas->Root(), "SongViewport"), "The list must exist.")), 1.0F);
+        Check(HasCard(root, 0) && !HasCard(root, state.FocusedPosition()), "The list is at its top, away from the focus.");
+        measure(falling);
+        view.RelistInPlace();
+        Check(HasCard(root, 0) && !HasCard(root, state.FocusedPosition()), "A new order does not scroll to the focus.");
+
+        // Filling 5000 numbers and ordering by them again stays short.
+        EditCatalog(state, [](auto &catalog) {
+            const auto song = catalog.songs.front();
+            for (std::size_t index = catalog.songs.size(); index < 5000; ++index)
+                catalog.songs.push_back(song);
+        });
+        std::size_t next = 0;
+        const auto began = std::chrono::steady_clock::now();
+        state.UpdateCharts([&next](SongCatalogPattern &pattern) {
+            pattern.calculatedDifficulty = static_cast<double>(next++ * 7919 % 10007) / 100.0;
+        });
+        view.RelistInPlace();
+        view.RefreshDifficulties();
+        std::cout << "Ordering 5000 songs by new difficulties: "
+                  << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() << " ms.\n";
+        view.Shutdown();
+    }
     // The song library borrows the audio system for its preview from Initialize to Shutdown, and a library shut down
     // and initialized again borrows it again (Shutdown does not leave it half initialized).
     void TestSongLibraryInitializeAgain()
@@ -2707,7 +2835,8 @@ namespace
         AudioSystem audio;
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
-        SongLibrary library(playback, options, assets, workers);
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        SongLibrary library(playback, options, assets, workers, difficulties);
         for (int round = 0; round < 3; ++round)
         {
             library.Initialize(audio);
@@ -2747,7 +2876,8 @@ namespace
         AudioSystem audio;
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
-        SongLibrary library(playback, options, assets, workers);
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        SongLibrary library(playback, options, assets, workers, difficulties);
         library.CheckSongsFolder();
         Check(!library.CheckingSongsFolder() && !library.PollSongsFolderCheck(), "Before Initialize nothing is checked.");
         library.Initialize(audio);
@@ -5544,6 +5674,7 @@ int main()
         TestConverterProcess();
         TestMetadataLines();
         TestBaseBpmSortView();
+        TestDifficultyView();
         TestFilterProjection();
         TestFavoriteFolders();
         TestHpInformation();

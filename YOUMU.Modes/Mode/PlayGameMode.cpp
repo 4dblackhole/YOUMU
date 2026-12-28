@@ -16,6 +16,11 @@ std::string ModeLoadResult::Problem() const
     return diagnostics.empty() ? std::string("Unknown chart error.") : diagnostics.front().message;
 }
 
+std::optional<std::vector<PlayedNote>> IPlayGameMode::PlayedNotes(const PatternDocument &) const
+{
+    return std::nullopt;
+}
+
 PlayResultLoad IPlayGameMode::LoadResult(PlayResultSummary, std::string_view) const
 {
     return {nullptr, "This game mode keeps no result detail."};

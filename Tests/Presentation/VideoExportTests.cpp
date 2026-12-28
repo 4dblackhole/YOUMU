@@ -720,7 +720,8 @@ namespace
         ToastStack toasts_{fonts_, skins_, folders_};
         GameplayLaunchStore store_;
         OptionSettings options_{folder_.Path() / "Option.ini", assets_};
-        SongLibrary library_{playback_, options_, assets_, workers_};
+        ChartDifficulties difficulties_{std::nullopt, DifficultyRules{}};
+        SongLibrary library_{playback_, options_, assets_, workers_, difficulties_};
         PlayResultSlot results_;
         std::optional<EngineServices> services_;
         std::unique_ptr<IPlayResult> result_;

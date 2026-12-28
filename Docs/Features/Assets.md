@@ -168,7 +168,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | 섹션 | 이미지 항목 |
 | --- | --- |
 | `Logo` | `Background`, `Sky.Feather`, `Menu.Button`, `Menu.ButtonSelected`, `SelectionCursor`, `Player.ArtFrame`·`PlayButton`·`SeekTrack`·`SeekFill`·`SeekKnob` |
-| `InGame` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛, `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Progress.*`, `Hud.HpGauge.Frame/Fill/ClearMarker/Lock`, `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `Highlight.Glow/Ring`, `PauseBackdrop`, `Pause.*`, `Skip`, `Skip.Hovered` |
+| `InGame` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛(주 키의 `KeyPressFlash`, 보조 키의 `KeySubPressFlash`), `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Progress.*`, `Hud.HpGauge.Frame/FillLow/FillClear/Fill/ClearMarker/Lock`, `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `Highlight.Glow/Ring`, `PauseBackdrop`, `Pause.*`, `Skip`, `Skip.Hovered` |
 | `MusicSelect` | `Background`, `Panels.*`, `Detail.*`, `Records.*`, 탭·검색·정렬·곡 카드·난이도 행, 하단 띠(`Back`, `ModeSelector`, `PlayOptions`, `OptionSelect`, `Go`, `GoError`) |
 | `Result` | `Background.Sky`, `Panels.*`, `Banner`, `BottomBar`, `ModeBadge`, `Mode.Taiko`, `Rank.*`, `Options.*`, 버튼 셋 |
 | `Loading` | `Card`, `BarTrack`, `BarFill` |

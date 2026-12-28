@@ -135,9 +135,9 @@ void RhythmTestScene::Initialize(const EngineServices &services)
     auto &card = *loadingCard_;
     static_cast<void>(CreateSprite(card, {-2000, -80, 4000, 160}, loadingImages_.card.Get(), "Loading.TitlePlate"));
     auto &title = CreateLabel(card, {-608, 6, 1216, 40}, launch_.songTitle, "Loading.Song");
-    // Chart line: name, difficulty value (a dash until a formula exists) and the chart creator.
+    // Chart line: name, difficulty value and the chart creator.
     auto patternLine = launch_.patternTitle.empty() ? launch_.patternPath.stem().wstring() : launch_.patternTitle;
-    patternLine += L" · " + std::wstring(display_text::NoValue);
+    patternLine += L" · " + display_text::Difficulty(launch_.difficulty);
     if (!launch_.patternCreator.empty())
         patternLine += L" · " + std::wstring(texts_->Get("Tooltips.chartBy")) + L" " + launch_.patternCreator;
     auto &pattern = CreateLabel(card, {-608, -22, 1216, 24}, patternLine, "Loading.Pattern");

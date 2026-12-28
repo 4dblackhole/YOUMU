@@ -1,4 +1,5 @@
 #include "SongListView.h"
+#include "DifficultyHint.h"
 #include "SongSelectLayout.h"
 #include "SongSelectionText.h"
 #include "Presentation/UiKit.h"
@@ -80,6 +81,15 @@ namespace
         return mark;
     }
 
+    // The number at the right of a difficulty button.
+    [[nodiscard]] Visual2DNode *LevelOf(const Visual2DNode &button) noexcept
+    {
+        for (const auto &child : button.Children())
+            if (child->Name() == "Level")
+                return child.get();
+        return nullptr;
+    }
+
     void StyleDifficulty(Visual2DNode &button, ScreenVisual2DManager &visuals, const SkinSetSelection &skin,
                          const bool selected)
     {
@@ -87,9 +97,8 @@ namespace
                       selected ? PureWhite : TranslucentRow);
         const Color color = selected ? theme::Brand : PureWhite;
         RequireComponent<TextVisualComponent>(button).SetTextColor(color);
-        for (const auto &child : button.Children())
-            if (child->Name() == "Level")
-                RequireComponent<TextVisualComponent>(*child).SetTextColor(color);
+        if (auto *const level = LevelOf(button))
+            RequireComponent<TextVisualComponent>(*level).SetTextColor(color);
     }
 } // namespace
 
@@ -151,6 +160,44 @@ void SongListView::Rebuild()
     EnsureFocusedVisible();
 }
 
+void SongListView::RebuildInPlace()
+{
+    // The rows still hold the order before; the focused song's card is the only open one.
+    const auto open = std::ranges::find_if(rows_, [](const SongCard &row) { return row.height != layout::SongHeight; });
+    const std::optional<SongCard> before = open != rows_.end() ? std::optional{*open} : std::nullopt;
+    const float offset = ScrollOffset();
+    Rebuild();
+    auto *const view = View();
+    const auto focused = selection_.FocusedPosition();
+    const bool kept = before && focused < rows_.size() && rows_[focused].catalogIndex == before->catalogIndex;
+    // Another song took the focus (the filter let the old one go): Rebuild has scrolled to it.
+    if (view == nullptr || !kept)
+        return;
+    const bool shown = before->top + before->height > offset && before->top < offset + VisibleBottom();
+    static_cast<void>(view->SetOffset(shown ? offset + rows_[focused].top - before->top : offset));
+    FollowScroll();
+}
+
+void SongListView::RefreshDifficulties()
+{
+    if (!canvas_)
+        return;
+    const auto &songs = selection_.Catalog().songs;
+    for (const auto &card : cards_)
+        for (const auto &[id, index] : card.difficulties)
+        {
+            const auto *const button = canvas_->FindNode(id);
+            auto *const level = button != nullptr ? LevelOf(*button) : nullptr;
+            const bool listed = card.catalogIndex < songs.size() && index < songs[card.catalogIndex].patterns.size();
+            if (level == nullptr || !listed)
+                continue;
+            const auto &pattern = songs[card.catalogIndex].patterns[index];
+            RequireComponent<TextVisualComponent>(*level).SetText(display_text::Difficulty(pattern.calculatedDifficulty));
+            if (tooltip_ != nullptr)
+                tooltip_->SetLine(*level, DifficultyHint(pattern, *texts_));
+        }
+}
+
 void SongListView::UpdateVisibleCards()
 {
     if (!content_ || !canvas_)
@@ -203,7 +250,7 @@ void SongListView::RemoveCardsOutside(const std::size_t first, const std::size_t
             ++card;
             continue;
         }
-        ClearNameHints(*card);
+        ClearHints(*card);
         // The card ends its borrows before its node goes.
         const NodeId id = card->button->Id();
         card = cards_.erase(card);
@@ -266,12 +313,11 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
             auto &difficultyText = RequireComponent<TextVisualComponent>(difficulty);
             StyleText(theme_->Fonts(), difficultyText, 13.0F, 800, PureWhite);
             difficultyText.SetContentBounds({20.0F, 0.0F, layout::DifficultyWidth - 20.0F - (layout::DifficultyLevelInset + 48.0F), layout::DifficultyHeight});
-            // A chart without a calculated difficulty shows a dash.
-            const auto &level = song.patterns[index].calculatedDifficulty;
-            static_cast<void>(CreateNumber(theme_->Fonts(), difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
-                                           level ? std::format(L"{:.2f}",
-                                               *level) : std::wstring(display_text::NoValue), 14.0F, 800,
-                                           PureWhite, "Level", TextAlignment::Trailing));
+            const auto &level = CreateNumber(theme_->Fonts(), difficulty, {layout::DifficultyWidth - layout::DifficultyLevelInset - 48.0F, 0.0F, 48.0F, layout::DifficultyHeight},
+                                             display_text::Difficulty(song.patterns[index].calculatedDifficulty), 14.0F,
+                                             800, PureWhite, "Level", TextAlignment::Trailing);
+            if (tooltip_ != nullptr)
+                tooltip_->SetLine(level, DifficultyHint(song.patterns[index], *texts_));
             StyleDifficulty(difficulty, *visuals_, *skin_, index == selection_.PatternIndex());
             difficulties.push_back({difficulty.Id(), index});
         }
@@ -348,10 +394,14 @@ void SongListView::HintName(Visual2DNode &line, const std::vector<std::string> &
     tooltip_->SetLine(line, {all.empty() ? std::wstring(text.Text()) : std::move(all)});
 }
 
-void SongListView::ClearNameHints(SongCard &card)
+void SongListView::ClearHints(SongCard &card)
 {
     if (tooltip_ == nullptr)
         return;
+    for (const auto &[id, pattern] : card.difficulties)
+        if (const auto *const button = canvas_->FindNode(id))
+            if (const auto *const level = LevelOf(*button))
+                tooltip_->Set(*level, {});
     // Only lines that were hinted are registered; the rest need no call.
     if (card.titleHinted)
         tooltip_->Set(*card.title, {});
