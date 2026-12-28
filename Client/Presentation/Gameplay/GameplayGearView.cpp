@@ -11,7 +11,8 @@ void GameplayGearView::AppendImagePaths(const SkinSetSelection &skin, std::vecto
     GameplayNoteView::AppendImagePaths(skin, paths);
     for (const auto file : {L"Gear.Band", L"InputPanel", L"LaneLight", L"JudgementCircle", L"Highlight.Glow",
                             L"Highlight.Ring", L"Lane", L"KeyButtonLeftKat", L"KeyButtonLeftDon", L"KeyButtonRightDon",
-                            L"KeyButtonRightKat", L"KeyLight", L"KeyPressFlash"})
+                            L"KeyButtonRightKat", L"KeyLight", L"KeyPressFlash",
+                            L"KeySubPressFlash"})
         paths.push_back(InGameSkinAssetPath(skin, file));
 }
 

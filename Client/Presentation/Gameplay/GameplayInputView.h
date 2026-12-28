@@ -18,11 +18,19 @@ public:
     void Shutdown() noexcept;
 
 private:
+    // A white light over one key: a press turns it on and it fades out in KeyPressFlashDurationSeconds.
+    struct KeyFlash
+    {
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> node;
+        double remainingSeconds{};
+    };
+    static void UpdateFlash(KeyFlash& flash, bool pressedNow, double deltaSeconds);
+
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 4> keyIndicators_{};
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 4> keyGlows_{};
-    std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, 4> keyPressFlashes_{};
-    std::array<double, 4> keyPressFlashRemainingSeconds_{};
+    std::array<KeyFlash, 4> keyPressFlashes_{};    // The primary key's cross.
+    std::array<KeyFlash, 4> keySubPressFlashes_{}; // The auxiliary keys' smaller light, under the cross.
     // The images the nodes draw; Shutdown keeps them (see GameplayPresenter).
-    PhantomCore::ImageLease keyLight_, keyPressFlash_;
+    PhantomCore::ImageLease keyLight_, keyPressFlash_, keySubPressFlash_;
     std::array<PhantomCore::ImageLease, 4> keyFaces_;
 };
