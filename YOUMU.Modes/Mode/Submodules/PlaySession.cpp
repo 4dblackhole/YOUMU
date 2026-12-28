@@ -29,11 +29,6 @@ std::size_t PlaySession::PlayableNoteCount() const noexcept
     return count;
 }
 
-void PlaySession::SetHpGauges(std::span<const std::reference_wrapper<IHpGauge>> gauges)
-{
-    hpGauges_.assign(gauges.begin(), gauges.end());
-}
-
 void PlaySession::SetTimeline(MusicalTimeline timeline)
 {
     timeline_.emplace(std::move(timeline));
@@ -237,7 +232,9 @@ NoteProcessResult PlaySession::JudgeInput(const AttemptInput &edgeInput, const s
     const auto [time, physicalKey, edge] = edgeInput;
     NoteProcessResult result;
     const auto mapping = inputMapping_.find(physicalKey);
-    if (mapping == inputMapping_.end() || gear_.LaneCount() == 0)
+    const bool unknown = mapping == inputMapping_.end() || gear_.LaneCount() == 0;
+    // The play is over once HP ran out: nothing after that step is judged or logged.
+    if (unknown || hpRanOutAt_)
     {
         return result;
     }
@@ -249,7 +246,7 @@ NoteProcessResult PlaySession::JudgeInput(const AttemptInput &edgeInput, const s
     judgementHistory_.push_back({attempt_.Add(AttemptInput{time, physicalKey, edge}), actionHeld});
     result = RouteLaneInput(input);
     RefreshHeldActions();
-    AccumulateAccuracy(result, edge == InputEdge::Pressed);
+    AccumulateAccuracy(result, time, edge == InputEdge::Pressed);
 
     // Free-input feedback is deliberately separate from note-owned cues.
     // Therefore an early/out-of-range big note can play a normal Don/Kat
@@ -301,13 +298,15 @@ NoteProcessResult PlaySession::UpdateHolding(const RhythmTime time, const Physic
 
 NoteProcessResult PlaySession::UpdateNotes(const RhythmTime time, const PhysicalKeySet &heldBefore)
 {
+    if (hpRanOutAt_)
+        return {};
     NoteProcessResult result = gear_.Update(time, heldActions_);
     // Do not record every unlimited-loop update. Keep only the ones that judged something or whose held keys the
     // steps before do not give, which is enough to judge the attempt again, long-note ticks included.
     const auto held = HeldKeySet();
     if (!result.events.empty() || !result.finalizedAccuracies.empty() || held != heldBefore)
         judgementHistory_.push_back({attempt_.Add(AttemptClock{time, held})});
-    AccumulateAccuracy(result);
+    AccumulateAccuracy(result, time);
     ResolveSoundOverrides(result);
     return result;
 }
@@ -367,7 +366,11 @@ void PlaySession::Reset() noexcept
 void PlaySession::ResetNoteState(bool resetHp) noexcept
 {
     if (resetHp)
-        for (IHpGauge &gauge : hpGauges_) gauge.Reset();
+    {
+        if (hp_ != nullptr)
+            hp_->Reset();
+        hpRanOutAt_.reset();
+    }
     gear_.Reset();
     heldPhysicalKeys_.clear();
     heldActions_.clear();
@@ -377,10 +380,11 @@ void PlaySession::ResetNoteState(bool resetHp) noexcept
     ++automationRevision_;
 }
 
-void PlaySession::AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed)
+void PlaySession::AccumulateAccuracy(const NoteProcessResult &result, const RhythmTime time, bool keyPressed)
 {
-    if (!hpDisabled_)
-        for (IHpGauge &gauge : hpGauges_) gauge.Consume(result, keyPressed);
+    const bool countsHp = hp_ != nullptr && !hpDisabled_;
+    if (countsHp)
+        hp_->Consume(result, keyPressed);
     if (resultCollector_) resultCollector_->Consume(result, keyPressed);
     for (const NoteAccuracy &accuracy : result.finalizedAccuracies)
     {
@@ -388,6 +392,11 @@ void PlaySession::AccumulateAccuracy(const NoteProcessResult &result, bool keyPr
         ++finalizedNoteCount_;
         lastNoteAccuracy_ = accuracy;
     }
+    // The chosen gauge ended with this step: the notes left are missed here and the play is over (HP-01).
+    if (!countsHp || hpRanOutAt_ || !hp_->RanOut())
+        return;
+    hpRanOutAt_ = time;
+    RetireNotes(time);
 }
 
 std::optional<double> PlaySession::AccuracyRate() const noexcept
@@ -439,11 +448,20 @@ std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason,
     if (!resultCollector_)
         FailContract("The mode has no result collector.");
     PlayOutcome outcome{.endReason = reason, .endTime = time, .score = Score(), .controls = attempt_.Controls()};
-    outcome.hpGauges.reserve(hpGauges_.size());
-    for (const IHpGauge &gauge : hpGauges_) outcome.hpGauges.push_back(gauge.State());
-    if (!hpGauges_.empty())
-        if (const auto points = hpGauges_.front().get().History())
-            outcome.hpHistory.emplace(points->begin(), points->end());
+    if (hp_ != nullptr)
+        outcome.hpGauges = hp_->States();
+    // The curve of the gauge that decides the result.
+    if (!outcome.hpGauges.empty())
+    {
+        const std::span<const HpHistoryPoint> points = hp_->JudgedHistory();
+        outcome.hpHistory.emplace(points.begin(), points.end());
+    }
+    else if (recordedHp_)
+    {
+        outcome.hpGauges = std::move(recordedHp_->gauges);
+        outcome.hpHistory = std::move(recordedHp_->history);
+        recordedHp_.reset();
+    }
     // The history names steps of the log that leaves here.
     judgementHistory_.clear();
     AttemptLog log = std::exchange(attempt_, {});

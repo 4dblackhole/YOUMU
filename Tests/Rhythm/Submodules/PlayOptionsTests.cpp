@@ -3,6 +3,9 @@
 #include "Records/RecordFilter.h"
 #include "Records/RecordJudgements.h"
 #include "Records/RecordOptionText.h"
+#include "Records/RecordReplayCheck.h"
+#include "Mode/PlayGameModeFactory.h"
+#include "Mode/Replay/ReplayFormat.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/Results/TaikoResultArchive.h"
 #include "Taiko/TaikoModeOptions.h"
@@ -12,10 +15,13 @@
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <format>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <winsqlite/winsqlite3.h>
@@ -80,13 +86,15 @@ namespace tests
     }
     void TestTaikoPlayOptions()
     {
-        // HP gauge choice (UI-02 Play options): only the default gauge exists and owns the 60% clear criterion.
+        // HP gauge choice (UI-02 Play options): Floating first, then the four gauges.
         PlayOptions gauge;
-        Require(gauge.hpGauge == HpGaugeKind::Default && HpGauges.size() == 1 &&
-                    FindHpGauge(HpGaugeKind::Default)->clearPercent == 60.0,
-                "Play options start with the default HP gauge and its 60% clear criterion.");
+        Require(gauge.hpGauge == HpGaugeKind::Floating && HpGauges.size() == 5 && HpGauges.back() == HpGaugeKind::Lunatic,
+                "Play options start with Floating and offer five gauges.");
         gauge.hpGauge = static_cast<HpGaugeKind>(7);
         Require(gauge.Problem().has_value(), "An unknown HP gauge is not a valid play option.");
+        gauge.hpGauge = HpGaugeKind::Legacy;
+        Require(!gauge.Problem().has_value() && std::ranges::find(HpGauges, HpGaugeKind::Legacy) == HpGauges.end(),
+                "The gauge of the old records is read, and cannot be chosen.");
         PatternDocument pattern;
         pattern.mode = "Taiko";
         pattern.baseBpm = 120;
@@ -532,7 +540,7 @@ namespace tests
                 "The current database keeps its record.");
         // A database of the schema before this one, with a record judged by its rules (a PERFECT under 100%), goes the
         // same way with everything beside the record.
-        for (int schema = 4; schema < PlayRecordStore::SchemaVersion; ++schema)
+        for (int schema = 4; schema < PlayRecordStore::KeptSchemaVersion; ++schema)
         {
             run(database, "PRAGMA user_version=" + std::to_string(schema));
             std::ofstream(directory.Path() / "plays.sqlite3-journal") << "";
@@ -547,7 +555,7 @@ namespace tests
                     "The new database takes new records, and opening it again keeps them.");
         }
         // Another program holds an earlier database open: it cannot be deleted, which is reported, and stays.
-        run(database, "PRAGMA user_version=" + std::to_string(PlayRecordStore::SchemaVersion - 1));
+        run(database, "PRAGMA user_version=" + std::to_string(PlayRecordStore::KeptSchemaVersion - 1));
         {
             sqlite3 *held{};
             Require(sqlite3_open16(database.c_str(), &held) == SQLITE_OK &&
@@ -646,6 +654,29 @@ namespace tests
                 "Records read again once the stored value is in range.");
     }
 
+    namespace
+    {
+        // A detail of today as a build before the gauges had kinds wrote it (versions 2 and 3): its version, and each
+        // gauge with its clear line instead of its kind.
+        [[nodiscard]] std::string AsOlderDetail(std::string detail, const int version)
+        {
+            constexpr std::string_view Header = "taiko-result 4", Gauges = "\ngauges ";
+            detail.replace(detail.find(Header), Header.size(), "taiko-result " + std::to_string(version));
+            const auto line = detail.find(Gauges) + 1, end = detail.find('\n', line);
+            std::istringstream words(detail.substr(line, end - line));
+            std::string word, kind, percent, applicable, passed, older;
+            std::size_t count = 0;
+            words >> word >> count;
+            older = word + " " + std::to_string(count);
+            for (std::size_t gauge = 0; gauge < count; ++gauge)
+            {
+                words >> kind >> percent >> applicable >> passed;
+                older += " " + percent + " " + applicable + " " + passed + " 60";
+            }
+            return detail.replace(line, end - line, older);
+        }
+    } // namespace
+
     void TestRecordResultDetail()
     {
         TemporaryDirectory directory("youmu-record-detail");
@@ -672,7 +703,7 @@ namespace tests
         s.controls = {{PlayControlType::Pause, RhythmTime{5'000}, RhythmTime{5'000}, 3, true},
                       {PlayControlType::Resume, RhythmTime{5'000}, RhythmTime{4'000}, 3, false},
                       {PlayControlType::Skip, RhythmTime{-1'000'000}, RhythmTime{8'000'000}, 3, false}};
-        s.hpGauges = {{83.25, true, true, 60.0}};
+        s.hpGauges = {{HpGaugeKind::Normal, 83.25, true, true}};
         s.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{0}, 0.0}, {RhythmTime{1'500'000}, 12.5}};
         result.judgements = {302, 62, 30, 2, 0, 6};
         result.okCount = 12;
@@ -716,24 +747,33 @@ namespace tests
         Require(r.controls.size() == 3 && r.controls[1].to == RhythmTime{4'000}, "Control markers survive the record.");
         Require(r.controls[2].type == PlayControlType::Skip && r.controls[2].to == RhythmTime{8'000'000},
                 "A Skip marker survives the record.");
-        // Details are written as version 3. A version 2 detail (before Skip) still reads; one that names a Skip control
+        // Details are written as version 4. A version 2 detail (before Skip) still reads; one that names a Skip control
         // is refused, as an older build refuses version 3 by its version.
-        Require(record.detail.starts_with("taiko-result 3"), "Result details are written as version 3.");
-        auto version2 = record.detail;
-        version2.replace(0, std::string_view("taiko-result 3").size(), "taiko-result 2");
+        Require(record.detail.starts_with("taiko-result 4"), "Result details are written as version 4.");
+        // A version 3 detail (before the gauges had kinds) reads as the one gauge of that time.
+        const auto version3Load = LoadTaikoResultDetail(s, AsOlderDetail(record.detail, 3));
+        const auto *version3 = std::get_if<std::unique_ptr<TaikoPlayResult>>(&version3Load);
+        Require(version3 != nullptr && (*version3)->summary.hpGauges.size() == 1, "A version 3 detail still reads.");
+        const HpGaugeState &oldGauge = (*version3)->summary.hpGauges.front();
+        Require(oldGauge.kind == HpGaugeKind::Legacy && oldGauge.percent == 83.25 && oldGauge.passed,
+                "Its gauge is the old one, with the HP and the clear it had.");
+        Require((*version3)->summary.hpHistory->size() == 2 && (*version3)->summary.IsCleared() == s.IsCleared(),
+                "Its curve and its clear are kept.");
+        const auto version2 = AsOlderDetail(record.detail, 2);
         const auto skipInVersion2 = LoadTaikoResultDetail(s, version2);
         Require(std::holds_alternative<std::string>(skipInVersion2) &&
                     std::get<std::string>(skipInVersion2) == "Damaged result detail.",
                 "A version 2 detail cannot name a Skip control.");
         auto withoutSkip = result;
         withoutSkip.summary.controls.pop_back();
-        auto version2WithoutSkip = SaveTaikoResultDetail(withoutSkip);
-        version2WithoutSkip.replace(0, std::string_view("taiko-result 3").size(), "taiko-result 2");
+        const auto version2WithoutSkip = AsOlderDetail(SaveTaikoResultDetail(withoutSkip), 2);
         const auto oldLoad = LoadTaikoResultDetail(withoutSkip.summary, version2WithoutSkip);
         const auto *old = std::get_if<std::unique_ptr<TaikoPlayResult>>(&oldLoad);
         Require(old != nullptr && (*old)->summary.controls.size() == 2, "A version 2 detail still reads.");
         Require(r.controls[0].pauseMenuShown && r.controls[0].inputIndex == 3, "Control marker fields survive the record.");
-        Require(r.hpGauges.size() == 1 && r.hpGauges[0].percent == 83.25, "HP gauges survive the record.");
+        Require(r.hpGauges.size() == 1 && r.hpGauges[0].percent == 83.25 && r.hpGauges[0].kind == HpGaugeKind::Normal,
+                "HP gauges survive the record with their kind.");
+        Require(stored[0].judgedGauge == HpGaugeKind::Normal, "The record keeps the gauge that decided it.");
         Require(r.hpGauges[0].passed && r.hpHistory.has_value(), "The gauge clear and the HP curve survive the record.");
         Require(r.hpHistory->size() == 2 && r.hpHistory->back().percent == 12.5, "HP curve points survive the record.");
         Require(taiko->judgements == result.judgements && taiko->okCount == 12, "Judgement counts survive the record.");
@@ -775,12 +815,287 @@ namespace tests
         badGrade.replace(badGrade.find(" 4 0\n"), 5, " 9 0\n");
         Require(rejects("") && rejects(record.detail.substr(0, record.detail.size() / 2)),
                 "A missing or cut detail is rejected.");
-        Require(rejects(record.detail + "1") && rejects("taiko-result 4\n"), "A padded or newer detail is rejected.");
+        Require(rejects(record.detail + "1") && rejects("taiko-result 5\n"), "A padded or newer detail is rejected.");
         // Version 1 details lived only in record databases before schema 4, which are set aside unread.
         auto first = record.detail;
-        first.replace(first.find("taiko-result 3"), 14, "taiko-result 1");
+        first.replace(first.find("taiko-result 4"), 14, "taiko-result 1");
         Require(rejects(first), "A version 1 detail is no longer read.");
         Require(rejects(badGrade), "An out-of-range value is rejected.");
+    }
+
+    namespace
+    {
+        // The tables of schema 9 as that build made them: Plays without the gauge that decided a play.
+        constexpr const char *SchemaNine =
+            "CREATE TABLE Plays (Id INTEGER PRIMARY KEY, PlayedAt INTEGER NOT NULL, Pattern TEXT NOT NULL, "
+            "Mode TEXT NOT NULL, Accuracy INTEGER NOT NULL, TotalNotes INTEGER NOT NULL, ProcessedNotes INTEGER NOT NULL, "
+            "Completed INTEGER NOT NULL, Cleared INTEGER NOT NULL, PauseMenuUsed INTEGER NOT NULL, JudgeLevel REAL NOT "
+            "NULL, ScrollSpeed REAL NOT NULL, ScrollUnit INTEGER NOT NULL, IgnoreScrollEffects INTEGER NOT NULL, Metronome "
+            "INTEGER NOT NULL, Mirror INTEGER NOT NULL, Random INTEGER NOT NULL, RandomSeed TEXT NOT NULL, "
+            "RandomProbability REAL NOT NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, "
+            "PreserveHitSoundPitch INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, "
+            "Score INTEGER NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL, "
+            "ChartVersion TEXT NOT NULL);"
+            "CREATE TABLE PlayModeOptions (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
+            "Key TEXT NOT NULL, Value INTEGER NOT NULL, PRIMARY KEY(PlayId, Key));"
+            "CREATE TABLE Replays (PlayId INTEGER PRIMARY KEY REFERENCES Plays(Id) ON DELETE CASCADE, "
+            "ChartHash TEXT NOT NULL, Data BLOB NOT NULL);"
+            "CREATE TABLE PlayJudgements (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
+            "Position INTEGER NOT NULL, Key TEXT NOT NULL, Count INTEGER NOT NULL, PRIMARY KEY(PlayId, Position));"
+            "CREATE TABLE PatternVersions (Pattern TEXT PRIMARY KEY, CurrentVersion TEXT NOT NULL, PreviousVersion TEXT);"
+            "CREATE INDEX PlayVersions ON Plays(Pattern, ChartVersion);"
+            "CREATE VIEW VisiblePlays AS SELECT Plays.* FROM Plays JOIN PatternVersions ON "
+            "PatternVersions.Pattern = Plays.Pattern AND PatternVersions.CurrentVersion = Plays.ChartVersion;";
+        constexpr const char *PlayColumnsOfNine =
+            "Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, PauseMenuUsed, "
+            "JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, RandomSeed, "
+            "RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, GlobalOffset, Score, "
+            "MaximumCombo, HpGauge, Detail, ChartVersion";
+        constexpr std::array<const char *, 4> TablesBesidePlays{"PlayModeOptions", "PlayJudgements", "Replays",
+                                                                "PatternVersions"};
+
+        // Every row of a table in rowid order, each value as its bytes in hexadecimal.
+        [[nodiscard]] std::string RowsOf(const std::filesystem::path &file, const std::string &table, const std::string &columns)
+        {
+            sqlite3 *raw{};
+            sqlite3_stmt *statement{};
+            std::string rows;
+            Require(sqlite3_open16(file.c_str(), &raw) == SQLITE_OK, "The record database opens.");
+            const std::string sql = "SELECT " + columns + " FROM " + table + " ORDER BY rowid";
+            const bool prepared = sqlite3_prepare_v2(raw, sql.c_str(), -1, &statement, nullptr) == SQLITE_OK;
+            while (prepared && sqlite3_step(statement) == SQLITE_ROW)
+            {
+                for (int column = 0; column < sqlite3_column_count(statement); ++column)
+                {
+                    const auto *bytes = static_cast<const unsigned char *>(sqlite3_column_blob(statement, column));
+                    const int size = sqlite3_column_bytes(statement, column);
+                    rows += std::to_string(sqlite3_column_type(statement, column)) + ":";
+                    for (int at = 0; at < size; ++at)
+                        rows += std::format("{:02x}", bytes[at]);
+                    rows += '|';
+                }
+                rows += '\n';
+            }
+            sqlite3_finalize(statement);
+            sqlite3_close_v2(raw);
+            Require(prepared, "The table reads: " + table);
+            return rows;
+        }
+        // Everything a schema 9 database holds.
+        [[nodiscard]] std::vector<std::string> ContentOfNine(const std::filesystem::path &file)
+        {
+            std::vector<std::string> content{RowsOf(file, "Plays", PlayColumnsOfNine)};
+            for (const char *table : TablesBesidePlays)
+                content.push_back(RowsOf(file, table, "*"));
+            return content;
+        }
+        // Opens a schema 9 database with the store, twice, and requires every row and every result detail as it was.
+        void RequireUpgradeKeepsEverything(const std::filesystem::path &database, const std::string &name)
+        {
+            Require(ScalarOf(database, "PRAGMA user_version") == PlayRecordStore::KeptSchemaVersion,
+                    name + ": the fixture is a schema 9 database.");
+            const auto before = ContentOfNine(database);
+            const auto plays = ScalarOf(database, "SELECT COUNT(*) FROM Plays");
+            for (int open = 0; open < 2; ++open)
+            {
+                const auto read = PlayRecordStore(database).Query(database.parent_path() / "no such pattern.ymp", "Taiko", "", 0, 10);
+                Require(record_results::RecordProblem(read).empty(), name + ": the database opens: " + record_results::RecordProblem(read));
+                Require(ScalarOf(database, "PRAGMA user_version") == PlayRecordStore::SchemaVersion,
+                        name + ": it is brought to today's schema.");
+                Require(ContentOfNine(database) == before && ScalarOf(database, "SELECT COUNT(*) FROM Plays") == plays,
+                        name + ": every row and every result detail is as it was.");
+                Require(ScalarOf(database, "SELECT COUNT(*) FROM Plays WHERE JudgedHpGauge<>0") == 0 &&
+                            ScalarOf(database, "SELECT COUNT(*) FROM VisiblePlays WHERE JudgedHpGauge=0") ==
+                                ScalarOf(database, "SELECT COUNT(*) FROM VisiblePlays"),
+                        name + ": the old plays have the old gauge, also through the view.");
+            }
+        }
+    } // namespace
+
+    namespace
+    {
+        // The first column of every row of a query, as text.
+        [[nodiscard]] std::vector<std::string> TextsOf(const std::filesystem::path &file, const char *sql)
+        {
+            sqlite3 *raw{};
+            sqlite3_stmt *statement{};
+            std::vector<std::string> texts;
+            const bool opened = sqlite3_open16(file.c_str(), &raw) == SQLITE_OK;
+            if (opened && sqlite3_prepare_v2(raw, sql, -1, &statement, nullptr) == SQLITE_OK)
+                while (sqlite3_step(statement) == SQLITE_ROW)
+                    texts.emplace_back(reinterpret_cast<const char *>(sqlite3_column_text(statement, 0)));
+            sqlite3_finalize(statement);
+            sqlite3_close_v2(raw);
+            return texts;
+        }
+        // For the plays of a real database whose charts are still on this computer: the old replay must pass its check
+        // with the HP its record kept, and judged again with Floating it tells what each of today's gauges gives.
+        void ReportOldPlaysOnTodaysGauges(const std::filesystem::path &database)
+        {
+            const PlayRecordStore store(database);
+            for (const std::string &pattern : TextsOf(database, "SELECT DISTINCT Pattern FROM VisiblePlays ORDER BY Pattern"))
+                for (PlayRecord record : record_results::Records(store.Query(std::filesystem::path(std::u8string(pattern.begin(), pattern.end())), "Taiko", "", 0, 100)))
+                {
+                    const auto replay = record_results::Replay(store.LoadReplay(record.id));
+                    record.detail = record_results::Detail(store.LoadDetail(record.id));
+                    const std::string name = record.patternPath.filename().string() + " #" + std::to_string(record.id);
+                    if (!replay || record.pauseMenuUsed || !record.completed)
+                        continue;
+                    const auto problem = CheckRecordReplay(record, *replay);
+                    if (problem == ReplayProblem::ChartChanged || problem == ReplayProblem::ChartNotOpened)
+                    {
+                        std::cout << name << ": its chart is not here as it was played.\n";
+                        continue;
+                    }
+                    Require(!problem, name + ": an old play's replay must still pass its check.");
+                    auto options = record.options;
+                    options.hpGauge = HpGaugeKind::Floating;
+                    const auto mode = TryCreatePlayGameMode(record.mode, {record.globalOffset, {}, options});
+                    const auto loaded = mode->LoadSession(record.patternPath);
+                    const auto decoded = DecodeReplay(replay->data);
+                    const auto recorded = record.LoadKeptResult();
+                    Require(loaded.Succeeded() && std::holds_alternative<AttemptReplay>(decoded) && recorded.Succeeded(),
+                            name + ": the play is judged again.");
+                    const auto run = RunReplay(*loaded.session, std::get<AttemptReplay>(decoded), recorded.result->Summary());
+                    const auto &summary = std::get<ReplayRun>(run).result->Summary();
+                    std::string line = std::format("{}: accuracy {:.2f}%, old gauge {:.1f}% {}", name,
+                                                   record.accuracy.Units() / 1'000'000.0,
+                                                   recorded.result->Summary().JudgedHp()->percent, record.cleared ? "cleared" : "failed");
+                    for (const HpGaugeState &gauge : summary.hpGauges)
+                        line += std::format(" | {} {:.1f}% {}", FindHpGauge(gauge.kind)->name, gauge.percent, gauge.passed ? "O" : "X");
+                    line += std::format(" | result: {}{}", FindHpGauge(summary.JudgedHp()->kind)->name, summary.IsCleared() ? "" : " failed");
+                    std::cout << line << '\n';
+                }
+        }
+    } // namespace
+
+    // A schema 9 database is brought to schema 10 with every record kept (the gauge that decided a play is new).
+    void TestRecordSchemaUpgrade()
+    {
+        TemporaryDirectory directory("youmu-record-upgrade");
+        const auto made = directory.Path() / "made.sqlite3", database = directory.Path() / "plays.sqlite3";
+        const auto kept = directory.Path() / "nine.sqlite3";
+        const auto pattern = directory.Path() / "pattern.ymp";
+        std::ofstream(pattern) << "fixture";
+        // Three plays of today, then the same rows as a schema 9 database held them: the old gauge, version 3 details.
+        TaikoPlayResult result;
+        auto &s = result.summary;
+        s.patternPath = pattern;
+        s.chartVersion = record_results::TestChartVersion;
+        s.totalNotes = s.processedNotes = 400;
+        s.maximumCombo = 175;
+        s.judgementLevel = 70;
+        s.endReason = PlayEndReason::Completed;
+        s.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{0}, 30.0}, {RhythmTime{1'500'000}, 61.5}};
+        result.judgements = {302, 62, 30, 2, 0, 4};
+        const std::array<std::pair<double, bool>, 3> plays{{{83.25, true}, {41.0, false}, {12.5, false}}};
+        for (const auto [percent, passed] : plays)
+        {
+            s.accuracy = AccuracyScore::FromUnits(static_cast<std::uint32_t>(percent * 1'000'000));
+            s.score = s.accuracy.Units();
+            s.hpGauges = {{HpGaugeKind::Normal, percent, true, passed}};
+            record_results::Saved(PlayRecordStore(made), PlayRecord::From(result));
+        }
+        RunSql(database, SchemaNine);
+        RunSql(database, "ATTACH '" + made.string() + "' AS made; INSERT INTO Plays SELECT " + std::string(PlayColumnsOfNine) +
+                             " FROM made.Plays; INSERT INTO PlayModeOptions SELECT * FROM made.PlayModeOptions;"
+                             "INSERT INTO PlayJudgements SELECT * FROM made.PlayJudgements;"
+                             "INSERT INTO Replays SELECT * FROM made.Replays;"
+                             "INSERT INTO PatternVersions SELECT * FROM made.PatternVersions; DETACH made;"
+                             "UPDATE Plays SET HpGauge=0; PRAGMA user_version=9");
+        for (std::int64_t id = 1; id <= 3; ++id)
+        {
+            const std::string detail = record_results::Detail(PlayRecordStore(made).LoadDetail(id));
+            RunSql(database, "UPDATE Plays SET Detail='" + AsOlderDetail(detail, 3) + "' WHERE Id=" + std::to_string(id));
+        }
+        std::filesystem::copy_file(database, kept);
+
+        RequireUpgradeKeepsEverything(database, "fixture");
+        const auto records = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        Require(records.size() == 3, "The three old plays are read.");
+        for (const PlayRecord &record : records)
+            Require(record.judgedGauge == HpGaugeKind::Legacy && record.options.hpGauge == HpGaugeKind::Legacy,
+                    "An old play has the old gauge as its option and as the one that decided it.");
+        Require(records[0].cleared && !records[1].cleared && !records[2].cleared, "Each keeps the clear it was saved with.");
+        auto old = records[0];
+        old.detail = record_results::Detail(PlayRecordStore(database).LoadDetail(old.id));
+        const auto restored = old.LoadKeptResult();
+        Require(restored.Succeeded() && restored.result->Summary().IsCleared(), "Its result screen is made again from the old detail.");
+        const HpGaugeState &oldGauge = *restored.result->Summary().JudgedHp();
+        Require(oldGauge.kind == HpGaugeKind::Legacy && oldGauge.percent == 83.25, "With the old gauge and the HP it had.");
+        // A play of today beside them keeps its own gauge; the old rows stay as they were.
+        const auto before = RowsOf(database, "Plays", PlayColumnsOfNine);
+        s.hpGauges = {{HpGaugeKind::Lunatic, 0.0, true, false}, {HpGaugeKind::Hard, 37.0, true, true},
+                      {HpGaugeKind::Normal, 80.0, true, true}, {HpGaugeKind::Easy, 100.0, true, true}};
+        s.playOptions.hpGauge = HpGaugeKind::Floating;
+        const auto added = record_results::Saved(PlayRecordStore(database), PlayRecord::From(result));
+        Require(ScalarOf(database, ("SELECT JudgedHpGauge FROM Plays WHERE Id=" + std::to_string(added)).c_str()) ==
+                        static_cast<int>(HpGaugeKind::Hard) &&
+                    ScalarOf(database, ("SELECT HpGauge FROM Plays WHERE Id=" + std::to_string(added)).c_str()) ==
+                        static_cast<int>(HpGaugeKind::Floating),
+                "A Floating play is saved with the highest gauge that passed.");
+        Require(RowsOf(database, "Plays", PlayColumnsOfNine).starts_with(before), "The old rows are not touched by a new one.");
+        const auto withNew = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        Require(std::ranges::count(withNew, HpGaugeKind::Hard, &PlayRecord::judgedGauge) == 1 &&
+                    std::ranges::count(withNew, HpGaugeKind::Legacy, &PlayRecord::judgedGauge) == 3,
+                "Old and new plays are read together.");
+
+        // Another program holds the database while it should be upgraded: nothing changes, and it is reported.
+        const auto fresh = [&](const char *name) {
+            const auto copy = directory.Path() / name;
+            std::filesystem::copy_file(kept, copy);
+            return copy;
+        };
+        const auto nine = ContentOfNine(kept);
+        {
+            const auto held = fresh("held.sqlite3");
+            sqlite3 *other{};
+            Require(sqlite3_open16(held.c_str(), &other) == SQLITE_OK &&
+                        sqlite3_exec(other, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK,
+                    "Another connection holds the database.");
+            const auto refused = PlayRecordStore(held).Query(pattern, "Taiko", "", 0, 10);
+            Require(!record_results::RecordProblem(refused).empty(), "An upgrade that cannot start is reported.");
+            sqlite3_close_v2(other);
+            Require(ScalarOf(held, "PRAGMA user_version") == PlayRecordStore::KeptSchemaVersion && ContentOfNine(held) == nine,
+                    "The database is still schema 9 with every record.");
+            RequireUpgradeKeepsEverything(held, "after another program let go");
+        }
+        {
+            // An upgrade that stopped before its commit (the program ended there) left nothing behind.
+            const auto stopped = fresh("stopped.sqlite3");
+            sqlite3 *other{};
+            Require(sqlite3_open16(stopped.c_str(), &other) == SQLITE_OK &&
+                        sqlite3_exec(other,
+                                     "BEGIN IMMEDIATE; ALTER TABLE Plays ADD COLUMN JudgedHpGauge INTEGER NOT NULL DEFAULT 0;"
+                                     "PRAGMA user_version=10",
+                                     nullptr, nullptr, nullptr) == SQLITE_OK,
+                    "The upgrade's steps run without a commit.");
+            sqlite3_close_v2(other);
+            RequireUpgradeKeepsEverything(stopped, "after an upgrade that stopped half way");
+        }
+        {
+            // A step that fails (here the column is there already) changes nothing and deletes nothing.
+            const auto failing = fresh("failing.sqlite3");
+            RunSql(failing, "ALTER TABLE Plays ADD COLUMN JudgedHpGauge INTEGER NOT NULL DEFAULT 0");
+            const auto refused = PlayRecordStore(failing).Query(pattern, "Taiko", "", 0, 10);
+            Require(!record_results::RecordProblem(refused).empty(), "An upgrade whose step fails is reported.");
+            Require(ScalarOf(failing, "PRAGMA user_version") == PlayRecordStore::KeptSchemaVersion && ContentOfNine(failing) == nine,
+                    "The database is still schema 9 with every record.");
+        }
+        // A copy of a real schema 9 database, when one is named: YOUMU_TEST_RECORDS_COPY. The copy is copied again, so
+        // the named file is only read.
+        char *named = nullptr;
+        std::size_t length = 0;
+        if (_dupenv_s(&named, &length, "YOUMU_TEST_RECORDS_COPY") == 0 && named != nullptr)
+        {
+            const auto real = directory.Path() / "real.sqlite3";
+            std::filesystem::copy_file(named, real);
+            std::free(named);
+            const auto count = ScalarOf(real, "SELECT COUNT(*) FROM Plays");
+            RequireUpgradeKeepsEverything(real, "the named copy");
+            std::cout << "Record schema upgrade: " << count << " plays of the named copy kept.\n";
+            ReportOldPlaysOnTodaysGauges(real);
+        }
     }
 
     namespace

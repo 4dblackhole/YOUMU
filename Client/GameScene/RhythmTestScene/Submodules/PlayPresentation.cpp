@@ -1,6 +1,5 @@
 #include "PlayPresentation.h"
 
-#include "Mode/Submodules/SessionHpGauge.h"
 
 #include <functional>
 
@@ -26,15 +25,9 @@ bool PrepareResources(GameplaySessionController &controller, const PlayBackgroun
     return images && audio != AudioResourceState::Loading;
 }
 
-void CreateScreen(GameplaySessionController &controller, GameplayPresenter &view,
-                  std::vector<std::unique_ptr<IHpGauge>> &gauges, const EngineServices &services)
+void CreateScreen(GameplaySessionController &controller, GameplayPresenter &view, const EngineServices &services)
 {
     view.Initialize(services, controller.Session());
-    gauges.push_back(CreateSessionHpGauge(controller.Session()));
-    std::vector<std::reference_wrapper<IHpGauge>> borrowed;
-    for (const auto &gauge : gauges)
-        borrowed.push_back(*gauge);
-    controller.SetHpGauges(borrowed);
 }
 
 void PresentStep(const GameplaySessionController &controller, GameplayPresenter &view, const double deltaSeconds,
@@ -53,6 +46,7 @@ void PresentStep(const GameplaySessionController &controller, GameplayPresenter 
 
 GameplayHpState RecordedHpState(const RecordedHp &hp, const RhythmTime time)
 {
-    return {hp.PercentAt(time), hp.ClearPercent(), hp.OffAt(time)};
+    const HpShownPoint shown = hp.At(time);
+    return {shown.percent, shown.kind, hp.OffAt(time)};
 }
 } // namespace play_presentation

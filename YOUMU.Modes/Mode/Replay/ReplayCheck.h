@@ -21,6 +21,11 @@ struct ReplayRun
 {
     std::unique_ptr<IPlayResult> result;
     std::vector<AttemptJudgedStep> steps;
+    // What the attempt showed of its HP (HpGaugeSet::ShownHistory); empty when its gauge is not counted any more
+    // (HpGaugeKind::Legacy).
+    std::vector<HpShownPoint> hpShown;
+    // The time of the step the chosen gauge ended at (PlaySession::HpRanOutAt), which ended the attempt.
+    std::optional<RhythmTime> hpRanOutAt;
 };
 
 // Plays `replay` from start to end on `session`, a new one of the same chart and options; `recorded` gives only when the

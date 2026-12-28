@@ -1,15 +1,17 @@
 #pragma once
 #include "PhantomCore.h"
 #include "App/SkinSetSelection.h"
+#include "Gauge/HpGaugeKind.h"
 
-// HP gauge of the redesign (UI-02), five skin parts: a constant frame, a fill
-// that switches from Low to Clear at the gauge's clear threshold, a clear marker
-// at that threshold and a lock shown once the attempt's HP has been disabled.
+// HP gauge of the redesign (UI-02), six skin parts: a constant frame, a fill, a clear marker at the gauge's clear line
+// when it has one, and a lock shown once the attempt's HP has been disabled. HpGaugeFillOf says how the gauge on screen
+// is filled below its clear line and from it: the plain picture in a colour, or the skin's Low and Clear pictures.
 // No number is displayed; the gauge rules stay in the domain.
 struct GameplayHpState
 {
     double percent{};
-    double clearPercent{60.0};
+    // The gauge on screen, which Floating changes during a play.
+    HpGaugeKind kind{HpGaugeKind::Legacy};
     // Set after the pause menu or Rewind disabled HP for this attempt.
     bool locked{};
 };
@@ -34,10 +36,10 @@ class GameplayHpView final
     void Apply();
     // Nodes of GameplayPresenter's Canvas, which owns them; the presenter calls Shutdown before releasing it.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> frame_, fill_, clearMarker_, lock_;
-    // The gauge's images; Shutdown keeps them (see GameplayPresenter). The fill shows low or clear.
+    // The gauge's images; Shutdown keeps them (see GameplayPresenter).
     struct Images
     {
-        PhantomCore::ImageLease low, clear, frame, clearMarker, lock;
+        PhantomCore::ImageLease low, clear, plain, frame, clearMarker, lock;
     };
     Images images_;
     GameplayHpState state_{};

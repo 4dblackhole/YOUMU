@@ -5,6 +5,7 @@
 #include "Presentation/Gameplay/PlayBackground.h"
 #include "Presentation/BackgroundLayout.h"
 #include "Presentation/Gameplay/GameplayInputView.h"
+#include "Presentation/HpGaugeColors.h"
 #include "TestAssets.h"
 #include "DrawPacketQueries.h"
 #include "Mode/Results/IPlayResultCollector.h"
@@ -1815,26 +1816,55 @@ namespace
         Check(Near(frame.Bounds().x, -640) && Near(frame.Bounds().y, 176) && Near(frame.Bounds().width, 490),
               "The HP frame starts at the left screen edge, 16 above the gear.");
         Check(Near(frame.Bounds().height, 24), "The HP frame starts at the left screen edge, 16 above the gear.");
-        Check(!fill.IsVisible() && !lock.IsVisible(), "Starting HP is zero and unlocked.");
+        Check(!fill.IsVisible() && !lock.IsVisible(), "A gauge without a value shows no fill and no lock.");
         const auto image = [&](Visual2DNode &node)
         { return renderer.paths.at(node.GetComponent<SpriteVisualComponent>()->Style().normalImage.value).filename().wstring(); };
         const auto nodes = NodeCount(canvas.Root());
-        for (const auto percent : {30.0, 59.9, 60.0, 100.0, 0.0})
+        const auto tint = [&] { return fill.GetComponent<SpriteVisualComponent>()->Style().normal; };
+        const auto sameColour = [](const Color &left, const Color &right) {
+            return Near(left.red, right.red) && Near(left.green, right.green) && Near(left.blue, right.blue);
+        };
+        // Gauges with a clear line: below it Easy is the plain picture in green, Normal and the gauge of an old record
+        // the skin's Low picture; from it all three are the skin's Clear picture.
+        for (const HpGaugeKind kind : {HpGaugeKind::Easy, HpGaugeKind::Normal, HpGaugeKind::Legacy})
+            for (const auto percent : {30.0, 59.9, 60.0, 100.0, 0.0})
+            {
+                view.Update({percent, kind, false});
+                const auto *sprite = fill.GetComponent<SpriteVisualComponent>();
+                Check(Near(fill.Bounds().x, 32) && Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)) &&
+                          Near(sprite->UvScale().x, static_cast<float>(percent / 100)),
+                      "The fill is cropped from the left to the live gauge value, never stretched.");
+                const bool easyBelow = kind == HpGaugeKind::Easy && percent < 60.0;
+                const std::wstring picture = percent >= 60.0 ? L"FillClear.png" : easyBelow ? L"Fill.png" : L"FillLow.png";
+                Check(percent == 0 || image(fill) == picture, "The fill changes at the clear line.");
+                Check(sameColour(tint(), easyBelow ? ui_colors::theme::EasyGauge : ui_colors::White),
+                      "Only Easy below its clear line has a colour put on the fill.");
+                Check(marker.IsVisible() && Near(marker.Bounds().x + marker.Bounds().width / 2, 32 + 454 * .6F),
+                      "The clear marker sits at the gauge's clear line.");
+            }
+        // Hard and Lunatic: the plain picture in the gauge's colour, and no clear line.
+        for (const HpGaugeKind kind : {HpGaugeKind::Hard, HpGaugeKind::Lunatic})
+            for (const auto percent : {10.0, 64.0, 100.0})
+            {
+                view.Update({percent, kind, false});
+                Check(image(fill) == L"Fill.png" && sameColour(tint(), HpGaugeColor(kind)),
+                      "Hard and Lunatic show the plain fill in their colour.");
+                Check(!marker.IsVisible() && Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)),
+                      "They have no clear marker.");
+            }
         {
-            view.Update({percent, 60.0, false});
-            const auto *sprite = fill.GetComponent<SpriteVisualComponent>();
-            Check(Near(fill.Bounds().x, 32) && Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)) &&
-                      Near(sprite->UvScale().x, static_cast<float>(percent / 100)),
-                  "The fill is cropped from the left to the live gauge value, never stretched.");
-            Check(percent == 0 || image(fill) == (percent >= 60.0 ? L"FillClear.png" : L"FillLow.png"),
-                  "The fill switches to the Clear picture at the clear threshold.");
+            namespace theme = ui_colors::theme;
+            const auto colour = [](const HpGaugeKind kind) { return HpGaugeColor(kind); };
+            Check(sameColour(colour(HpGaugeKind::Hard), theme::HardGauge) && sameColour(colour(HpGaugeKind::Lunatic), theme::LunaticGauge),
+                  "Hard is red and Lunatic purple.");
+            Check(sameColour(colour(HpGaugeKind::Easy), theme::EasyGauge) && sameColour(colour(HpGaugeKind::Normal), theme::Curve),
+                  "On the result screen Easy's curve is green and Normal's the graph's own colour.");
+            Check(!sameColour(theme::EasyGauge, theme::HardGauge) && !sameColour(theme::EasyGauge, theme::LunaticGauge),
+                  "The gauges' colours differ.");
         }
-        Check(Near(marker.Bounds().x + marker.Bounds().width / 2, 32 + 454 * .6F),
-              "The clear marker sits at the gauge's clear threshold.");
-        view.Update({60, 80.0, true});
-        Check(Near(marker.Bounds().x + marker.Bounds().width / 2, 32 + 454 * .8F) && image(fill) == L"FillLow.png" &&
-                  lock.IsVisible(),
-              "Another gauge threshold moves the marker; the lock appears once HP is disabled.");
+        view.Update({60, HpGaugeKind::Normal, true});
+        Check(marker.IsVisible() && image(fill) == L"FillClear.png" && lock.IsVisible(),
+              "The lock appears once HP is disabled.");
         view.SetLayout(800, 160);
         Check(Near(frame.Bounds().x, -400) && Near(fill.Bounds().width, 454 * .6F) && lock.IsVisible(),
               "Resizing preserves HP and the lock without allocating new nodes.");

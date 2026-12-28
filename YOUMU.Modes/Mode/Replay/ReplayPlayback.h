@@ -6,21 +6,22 @@
 #include <variant>
 #include <vector>
 
-// HP while a replay plays: the attempt's own curve, not judged again. HP stopped at the first pause menu or Rewind and
-// counted what a Rewind undid later, which the steps that still count cannot give.
+// HP while a replay plays: what the attempt showed, not judged again as it plays. HP stopped at the first pause menu or
+// Rewind and counted what a Rewind undid later, which the steps that still count cannot give.
 class RecordedHp final
 {
   public:
     RecordedHp() = default;
-    explicit RecordedHp(const PlayResultSummary &summary);
-    [[nodiscard]] double PercentAt(RhythmTime time) const noexcept;
-    [[nodiscard]] double ClearPercent() const noexcept { return clearPercent_; }
+    // shown: what the whole attempt showed when it was judged again (ReplayRun::hpShown). Empty for an attempt whose
+    // gauge is not counted any more (HpGaugeKind::Legacy): it shows the curve its record kept.
+    RecordedHp(const PlayResultSummary &summary, std::vector<HpShownPoint> shown);
+    // The gauge on screen at `time` and its percent.
+    [[nodiscard]] HpShownPoint At(RhythmTime time) const noexcept;
     // Whether the attempt had turned HP off by then.
     [[nodiscard]] bool OffAt(RhythmTime time) const noexcept { return offFrom_ && time >= *offFrom_; }
 
   private:
-    double clearPercent_{HpGaugeState{}.clearPercent};
-    std::vector<HpHistoryPoint> curve_; // In time order.
+    std::vector<HpShownPoint> curve_; // In time order, from where the gauge started.
     std::optional<RhythmTime> offFrom_;
 };
 
@@ -49,7 +50,7 @@ struct ReplayScript
 };
 
 // The script of a replay that was played to its end: the run's result and the steps it gave.
-[[nodiscard]] ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<AttemptJudgedStep> steps);
+[[nodiscard]] ReplayScript MakeReplayScript(const PlayResultSummary &played, ReplayRun run);
 
 // The sounds `steps` make on `session`, a new one with the replay's keys, in the order of their times (each cue's
 // timelineTime: a held note's tick sounds at the tick, not at the clock step that judged it). A step that plays late

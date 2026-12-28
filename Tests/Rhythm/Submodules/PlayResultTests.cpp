@@ -1,4 +1,5 @@
-#include "Gauge/BasicHpGauge.h"
+#include "Gauge/HpGaugeSet.h"
+#include "Mode/Submodules/SessionHpGauge.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/Results/TaikoResultCollector.h"
 #include "TestSupport.h"
@@ -244,12 +245,13 @@ namespace tests
     {
         constexpr std::size_t Max = 0, Perfect = 1, Great = 2, Good = 3, Notes = 4;
         constexpr std::int64_t NoteStep = 1'000'000;
-        constexpr double HpUnit = 120.0 / Notes;
+        // The Normal gauge after one whole note of the four: its start and a quarter of its recovery.
+        constexpr double HpAfterOneNote = 30.0 + 180.0 / Notes;
         constexpr std::uint32_t Full = AccuracyScore::MaximumUnits;
         struct Play
         {
             std::unique_ptr<PlaySession> session;
-            std::unique_ptr<BasicHpGauge> gauge;
+            std::unique_ptr<HpGaugeSet> gauge;
             char secondKey{};
         };
         const auto load = [](const TaikoNoteType type) {
@@ -261,17 +263,14 @@ namespace tests
             for (std::size_t i = 0; i < Notes; ++i)
                 pattern.notes.push_back({.position = {static_cast<int>(i / 2), Rational{static_cast<int>(i % 2), 2}},
                                          .keyType = static_cast<int>(type), .sourceOrder = i});
-            auto loaded = TaikoMode{}.CreateSession(pattern);
+            PlaySessionOptions options;
+            options.play.hpGauge = HpGaugeKind::Normal;
+            auto loaded = TaikoMode{options}.CreateSession(pattern);
             Require(loaded.Succeeded(), "The PERFECT fixture must load.");
             Play play{std::move(loaded.session), nullptr, type == TaikoNoteType::Purple ? 'D' : 'M'};
-            std::vector<HpNoteDefinition> notes;
-            for (const auto &lane : play.session->Gear().Lanes())
-                for (const auto &note : lane.Notes())
-                    notes.push_back({note.Id(), note.Accuracy().target, note.Profile().HalfWindow(JudgementGrade::Great),
-                                     note.Profile().HalfWindow(JudgementGrade::Good)});
-            play.gauge = std::make_unique<BasicHpGauge>(play.session->HealthLevel(), notes);
-            const std::array<std::reference_wrapper<IHpGauge>, 1> gauges{*play.gauge};
-            play.session->SetHpGauges(gauges);
+            // On the heap: the session borrows it and the play is moved.
+            play.gauge = std::make_unique<HpGaugeSet>(CreateSessionHp(*play.session));
+            play.session->SetHp(play.gauge.get());
             return play;
         };
         const auto hit = [](Play &play, const std::size_t note, const std::span<const std::int64_t> errors) {
@@ -331,8 +330,8 @@ namespace tests
                 Require(statistics.combo == 1 && statistics.timingErrorCount == item.errors.size(),
                         name + "one combo, and every hit is a timing sample.");
                 const bool fullRecovery = std::ranges::all_of(item.errors, [](const auto e) { return std::abs(e) <= 23'500; });
-                const double hp = play.gauge->State().percent;
-                Require(fullRecovery ? std::abs(hp - HpUnit) < 1e-9 : hp < HpUnit,
+                const double hp = play.gauge->Shown()->percent;
+                Require(fullRecovery ? std::abs(hp - HpAfterOneNote) < 1e-9 : hp < HpAfterOneNote,
                         name + "HP goes by the grade, not by the accuracy: MAX, PERFECT and GREAT recover the same.");
             }
         };
@@ -361,7 +360,7 @@ namespace tests
                 Require(summary.accuracy.Units() == (great ? (Full * std::uint64_t{3} + GreatStart) / Notes : Full) &&
                             summary.score == summary.accuracy.Units(),
                         "All PERFECT is a full accuracy and score; a GREAT is not.");
-                Require(summary.maximumCombo == Notes && play.gauge->State().percent == 100.0,
+                Require(summary.maximumCombo == Notes && play.gauge->Shown()->percent == 100.0,
                         "The combo and HP are those of a clean play.");
             }
     }

@@ -100,11 +100,11 @@ namespace
         for (const auto &file : found)
             RemoveFile(file, failure);
     }
-    // Every earlier schema holds records judged by earlier rules, whose accuracy and score cannot be compared with
-    // today's (user decision: drop them all). The file is deleted and a fresh one starts.
+    // Every schema before KeptSchemaVersion holds records judged by earlier rules, whose accuracy and score cannot be
+    // compared with today's (user decision: drop them all). The file is deleted and a fresh one starts.
     [[nodiscard]] bool IsOldSchema(int schema) noexcept
     {
-        return schema > 0 && schema < PlayRecordStore::SchemaVersion;
+        return schema > 0 && schema < PlayRecordStore::KeptSchemaVersion;
     }
     // ChartVersion is the version a play was played on (DATA-01.15).
     constexpr const char *CreatePlaysTable =
@@ -116,7 +116,10 @@ namespace
         "RandomProbability REAL NOT NULL, Accelerate REAL NOT NULL, PreserveMusicPitch INTEGER NOT NULL, "
         "PreserveHitSoundPitch INTEGER NOT NULL, JudgeOverride INTEGER NOT NULL, GlobalOffset INTEGER NOT NULL, "
         "Score INTEGER NOT NULL, MaximumCombo INTEGER NOT NULL, HpGauge INTEGER NOT NULL, Detail TEXT NOT NULL, "
-        "ChartVersion TEXT NOT NULL)";
+        "ChartVersion TEXT NOT NULL, JudgedHpGauge INTEGER NOT NULL DEFAULT 0)";
+    // Schema 10 added the gauge that decided a play (HpGaugeKind), last as a new table has it. The plays of schema 9
+    // were played with the gauge before today's: 0, HpGaugeKind::Legacy.
+    constexpr const char *AddJudgedHpGauge = "ALTER TABLE Plays ADD COLUMN JudgedHpGauge INTEGER NOT NULL DEFAULT 0";
     // One row per option a play's mode declares. The store never turns foreign keys on, so the cascade is not
     // relied on: Delete removes a play's rows itself.
     constexpr const char *CreatePlayModeOptionsTable =
@@ -165,6 +168,18 @@ namespace
         SetSchema(db, PlayRecordStore::SchemaVersion, failure);
         transaction.Commit();
     }
+    // Brings a database of KeptSchemaVersion to today's schema with every record as it is. One transaction: when a
+    // step fails nothing has changed and the database is still of that version.
+    void UpgradeSchema(sqlite3 *db, Failure &failure)
+    {
+        Transaction transaction(db, failure);
+        // Another connection may have upgraded it while this one waited for the write lock.
+        if (SchemaOf(db, failure) != PlayRecordStore::KeptSchemaVersion || failure.Failed())
+            return;
+        Execute(db, AddJudgedHpGauge, failure);
+        SetSchema(db, PlayRecordStore::SchemaVersion, failure);
+        transaction.Commit();
+    }
     // The open database at the current schema; null after a failure.
     Database Open(const std::filesystem::path &path, Failure &failure)
     {
@@ -177,6 +192,11 @@ namespace
             db.reset();
             DeleteOldDatabase(path, failure);
             db = Connect(path, failure);
+            schema = SchemaOf(db.get(), failure);
+        }
+        if (schema == PlayRecordStore::KeptSchemaVersion)
+        {
+            UpgradeSchema(db.get(), failure);
             schema = SchemaOf(db.get(), failure);
         }
         if (schema != 0 && schema != PlayRecordStore::SchemaVersion)
@@ -416,6 +436,8 @@ PlayRecord PlayRecord::From(const IPlayResult &result)
     r.maximumCombo = s.maximumCombo;
     r.completed = s.endReason == PlayEndReason::Completed;
     r.cleared = s.IsCleared();
+    if (const HpGaugeState *const judged = s.JudgedHp())
+        r.judgedGauge = judged->kind;
     r.pauseMenuUsed = s.pauseMenuUsed;
     r.judgeLevel = s.judgementLevel;
     r.options = s.playOptions;
@@ -487,7 +509,7 @@ std::variant<std::int64_t, std::string> PlayRecordStore::Save(const PlayRecord &
             Text(d, first.get(), 2, r.chartVersion, failure);
             Step(d, first.get(), failure);
         }
-        auto s = Prepare(d, "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        auto s = Prepare(d, "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          failure);
         const auto integer = [&](int index, std::int64_t value) { Integer(d, s.get(), index, value, failure); };
         const auto number = [&](int index, double value) { Real(d, s.get(), index, value, failure); };
@@ -520,6 +542,7 @@ std::variant<std::int64_t, std::string> PlayRecordStore::Save(const PlayRecord &
         integer(26, static_cast<std::int64_t>(o.hpGauge));
         Text(d, s.get(), 27, r.detail, failure);
         Text(d, s.get(), 28, r.chartVersion, failure);
+        integer(29, static_cast<std::int64_t>(r.judgedGauge));
         Step(d, s.get(), failure);
         playId = failure.Failed() ? std::int64_t{} : sqlite3_last_insert_rowid(d);
         auto option = Prepare(d, "INSERT INTO PlayModeOptions (PlayId, Key, Value) VALUES (?, ?, ?)", failure);
@@ -555,6 +578,13 @@ std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condi
 namespace
 {
     // The record of the current row of a page query (every Plays column but the detail), or nothing when a stored
+    // A stored gauge number as its kind; a number no kind has becomes one past the last, which PlayOptions::Problem
+    // refuses.
+    [[nodiscard]] HpGaugeKind StoredHpGauge(const std::int64_t stored) noexcept
+    {
+        const auto unknown = static_cast<std::int64_t>(HpGaugeDescriptions.size());
+        return static_cast<HpGaugeKind>(std::clamp<std::int64_t>(stored, 0, unknown));
+    }
     // value is out of range (failure says which).
     std::optional<PlayRecord> ReadRecord(sqlite3_stmt *s, Failure &failure)
     {
@@ -607,7 +637,7 @@ namespace
         r.globalOffset = RhythmDuration{integer(23)};
         r.score = static_cast<std::uint32_t>(integer(24));
         r.maximumCombo = static_cast<std::size_t>(integer(25));
-        o.hpGauge = static_cast<HpGaugeKind>(std::min<std::int64_t>(integer(26), 255));
+        o.hpGauge = StoredHpGauge(integer(26));
         return r;
     }
     // The one comparison of two records (GAME-02.15): the higher record first. ?1 is the key of the judgement that
@@ -678,7 +708,7 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
                      "SELECT Id, PlayedAt, Pattern, Mode, Accuracy, TotalNotes, ProcessedNotes, Completed, Cleared, "
                      "PauseMenuUsed, JudgeLevel, ScrollSpeed, ScrollUnit, IgnoreScrollEffects, Metronome, Mirror, Random, "
                      "RandomSeed, RandomProbability, Accelerate, PreserveMusicPitch, PreserveHitSoundPitch, JudgeOverride, "
-                     "GlobalOffset, Score, MaximumCombo, HpGauge, ChartVersion" +
+                     "GlobalOffset, Score, MaximumCombo, HpGauge, ChartVersion, JudgedHpGauge" +
                          ListedRecords(expression) + " ORDER BY " + HighestFirst + " LIMIT ? OFFSET ?",
                      failure);
     const int next = BindList(d, s.get(), key, mode, expression, failure);
@@ -695,6 +725,7 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
             break;
         r->patternPath = pattern;
         r->chartVersion = ReadText(s.get(), 27); // After the Plays columns ReadRecord reads.
+        r->judgedGauge = StoredHpGauge(sqlite3_column_int64(s.get(), 28));
         r->mode = mode;
         auto &o = r->options;
         o.modeOptions = ReadModeOptions(d, options.get(), r->id, failure);

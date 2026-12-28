@@ -1,4 +1,5 @@
-#include "Gauge/BasicHpGauge.h"
+#include "Gauge/HpGaugeSet.h"
+#include "Mode/Submodules/SessionHpGauge.h"
 #include "Mode/Submodules/AutomationPlayback.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/TaikoModeOptions.h"
@@ -108,7 +109,7 @@ namespace tests
                 TraceAccuracy(trace, "A", accuracy);
         }
 
-        void TraceSessionState(JudgementTrace &trace, const PlaySession &session, const IHpGauge &gauge)
+        void TraceSessionState(JudgementTrace &trace, const PlaySession &session, const HpGaugeSet &gauges)
         {
             const auto statistics = session.Statistics();
             const auto rate = session.AccuracyRate();
@@ -119,11 +120,12 @@ namespace tests
                        statistics.timingErrorSum.count(), statistics.timingErrorCount, session.FinalizedNoteCount());
             if (const auto &last = session.LastNoteAccuracy())
                 TraceAccuracy(trace, "L", *last);
-            const auto hp = gauge.State();
-            const auto history = gauge.History();
-            trace.Line("H {} {} {} {} {} {} {}", hp.percent, hp.applicable, hp.passed, hp.clearPercent,
-                       history ? static_cast<std::int64_t>(history->size()) : -1, session.CanUseHp(),
-                       session.HpDisabled());
+            // The gauge on screen, then every gauge the play counts.
+            const HpGaugeState hp = gauges.Shown().value_or(HpGaugeState{});
+            trace.Line("H {} {} {} {} {} {} {} {}", static_cast<int>(hp.kind), hp.percent, hp.applicable, hp.passed,
+                       gauges.JudgedHistory().size(), session.CanUseHp(), session.HpDisabled(), session.HpRanOut());
+            for (const HpGaugeState &state : gauges.States())
+                trace.Line("G {} {} {}", static_cast<int>(state.kind), state.percent, state.passed);
         }
 
         void TraceFrame(JudgementTrace &trace, const PlaySession &session, AutomationPlayback &automation,
@@ -142,7 +144,7 @@ namespace tests
         {
           public:
             // Both are borrowed for one case; the case owns them and outlives this player.
-            ScriptedPlay(PlaySession &session, const IHpGauge &gauge, JudgementTrace &trace)
+            ScriptedPlay(PlaySession &session, const HpGaugeSet &gauge, JudgementTrace &trace)
                 : session_(session), automation_(session), gauge_(gauge), trace_(trace)
             {
             }
@@ -191,7 +193,7 @@ namespace tests
 
             PlaySession &session_;
             AutomationPlayback automation_;
-            const IHpGauge &gauge_;
+            const HpGaugeSet &gauge_;
             JudgementTrace &trace_;
             std::vector<PhysicalKey> held_;
         };
@@ -519,22 +521,24 @@ DipNearThird: (u-0.30078)^2-0.000008
             { return [path = charts / relative](const TaikoMode &mode) { return mode.LoadSession(path); }; };
             // Hashes of the current rules, the same in Debug and Release. Never update them to make a refactor pass:
             // a different hash means a judgement, accuracy, score, HP, hit-sound or result change.
+            // The four HP gauges (HP-01) changed every hash: the traced HP lines are those of Floating's four gauges and
+            // the result detail names each gauge's kind. Every other line stayed as it was.
             return {
-                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x8e476f81392727c0},
+                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x07e5a77da8ff1a09},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),
-                 0x5669330451ee979a},
-                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x24018d049745a247},
+                 0x41c20b89d38999ab},
+                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0xa460bf450b5aa890},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
-                 0xf75f74b8cb5198ae},
+                 0xd9881601c274e01b},
                 // effects and broken-automation: the speed effects lost their Whole/Separate targets (FMT-01.21), so
                 // the traced automation lines read "0:=" and "[]" where they read "0:Whole=" and "[Whole]".
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0x5b51f518a1491b00},
+                 0x1c54e367ff35aac5},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
-                 0xcb8d48017b2d38cc},
+                 0xe2eda204c9ff3092},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0xef084ea280bb3a91},
+                 0x70dfa5b58dc98d1f},
             };
         }
 
@@ -565,7 +569,7 @@ DipNearThird: (u-0.30078)^2-0.000008
                 trace.Line("RK {} {} {} {} {}", static_cast<int>(control.type), control.from.count(),
                            control.to.count(), control.inputIndex, control.pauseMenuShown);
             for (const auto &hp : summary.hpGauges)
-                trace.Line("RG {} {} {} {}", hp.percent, hp.applicable, hp.passed, hp.clearPercent);
+                trace.Line("RG {} {} {} {}", static_cast<int>(hp.kind), hp.percent, hp.applicable, hp.passed);
             if (summary.hpHistory)
                 for (const auto &point : *summary.hpHistory)
                     trace.Line("RP {} {}", point.time.count(), point.percent);
@@ -590,16 +594,10 @@ DipNearThird: (u-0.30078)^2-0.000008
             auto loaded = chart.load(mode);
             Require(loaded.Succeeded(), "Regression chart " + chart.name + " must load.");
             auto &session = *loaded.session;
-            std::vector<HpNoteDefinition> hpNotes;
-            for (const auto &lane : session.Gear().Lanes())
-                for (const auto &note : lane.Notes())
-                    hpNotes.push_back({note.Id(), note.Accuracy().target,
-                                       note.Profile().HalfWindow(JudgementGrade::Great),
-                                       note.Profile().HalfWindow(JudgementGrade::Good)});
-            // The session borrows the gauge for this case only; both end with it, the gauge first.
-            BasicHpGauge gauge(session.HealthLevel(), hpNotes);
-            const std::array<std::reference_wrapper<IHpGauge>, 1> gauges{gauge};
-            session.SetHpGauges(gauges);
+            // The session borrows its HP for this case only; both end with it. The options' default gauge, Floating,
+            // counts all four.
+            HpGaugeSet gauge = CreateSessionHp(session);
+            session.SetHp(&gauge);
 
             const auto notes = ScriptNotes(session);
             Require(!notes.empty(), "Regression chart " + chart.name + " must have notes.");

@@ -1,3 +1,4 @@
+#include "Presentation/HpGaugeColors.h"
 #include "TaikoResultLayout.h"
 #include "TaikoResultView.h"
 #include "Texts/GameScene/ResultScene/ResultTexts.h"
@@ -68,19 +69,32 @@ void TaikoResultView::BuildHpGraph(Visual2DNode &root)
 {
     const auto &text = Result(*texts_);
     const auto &summary = result_.summary;
-    const bool applicable = !summary.hpGauges.empty() && summary.hpGauges.front().applicable;
-    const double clearPercent = summary.hpGauges.empty() ? 60.0 : summary.hpGauges.front().clearPercent;
-    // The title row carries the failure mark and the pause/Rewind usage so
+    // The gauge that decided the result: its curve, its clear line when it has one, and its name in its colour.
+    const HpGaugeState *const judged = summary.JudgedHp();
+    const bool applicable = judged != nullptr && judged->applicable;
+    const std::optional<double> clearPercent =
+        judged == nullptr ? std::optional(LegacyHpClearPercent) : HpClearPercentOf(judged->kind);
+    // The title row carries the gauge's name, the failure mark and the pause/Rewind usage so
     // nothing is written over the curve.
     Label(root, {Margin, 107, 24, 16}, std::wstring(texts_->Get("Result.hp")), {13, 700, Caption});
+    float titleEnd = Margin + 28;
+    // A record played before today's gauges has no gauge to name.
+    if (applicable && judged->kind != HpGaugeKind::Legacy)
+    {
+        const std::wstring name(texts_->Get(std::string("HpGauge.") + std::string(FindHpGauge(judged->kind)->name)));
+        const float width = taiko_result_ui::layout::EstimateTextWidth(name, 12) + 8;
+        auto &label = Label(root, {titleEnd, 105, width, 20}, name, {12, 800, HpGaugeColor(judged->kind)});
+        label.SetName("Result.HpGauge");
+        titleEnd += width;
+    }
     const bool failedCompletedPlay =
         summary.endReason == PlayEndReason::Completed && summary.CanUseHp() && !summary.IsCleared();
     if (failedCompletedPlay && std::ranges::any_of(summary.hpGauges, [](const auto &hp) { return hp.applicable; }))
     {
         const std::wstring failed(text.failed);
         const float chipWidth = taiko_result_ui::layout::EstimateTextWidth(failed, 12) + 16;
-        Fill(root, {Margin + 28, 105, chipWidth, 20}, ui_colors::theme::DangerSurface, "Result.FailureChip");
-        auto &label = Label(root, {Margin + 28, 105, chipWidth, 20}, failed,
+        Fill(root, {titleEnd, 105, chipWidth, 20}, ui_colors::theme::DangerSurface, "Result.FailureChip");
+        auto &label = Label(root, {titleEnd, 105, chipWidth, 20}, failed,
                             {12, 800, ui_colors::theme::Danger, TextAlignment::Center});
         label.SetName("Result.Failure");
     }
@@ -112,7 +126,8 @@ void TaikoResultView::BuildHpGraph(Visual2DNode &root)
               {12, 700, color, TextAlignment::Trailing});
     };
     axisLabel(100, ResultColor(0x4A6C9C));
-    axisLabel(clearPercent, ui_colors::theme::Brand);
+    if (clearPercent)
+        axisLabel(*clearPercent, ui_colors::theme::Brand);
     axisLabel(0, ResultColor(0x4A6C9C));
     if (!summary.hpHistory || !applicable)
         Label(root, {HpPlot.x, HpPlot.y + HpPlot.height * 0.72F - 10, HpPlot.width, 20}, std::wstring(text.noHpData),

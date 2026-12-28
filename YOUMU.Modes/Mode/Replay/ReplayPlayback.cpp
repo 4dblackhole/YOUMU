@@ -35,12 +35,15 @@ namespace
     }
 } // namespace
 
-RecordedHp::RecordedHp(const PlayResultSummary &summary)
+RecordedHp::RecordedHp(const PlayResultSummary &summary, std::vector<HpShownPoint> shown) : curve_(std::move(shown))
 {
-    if (!summary.hpGauges.empty())
-        clearPercent_ = summary.hpGauges.front().clearPercent;
-    if (summary.hpHistory)
-        curve_ = *summary.hpHistory;
+    if (curve_.empty())
+    {
+        curve_.push_back({RhythmTime::min(), HpGaugeKind::Legacy, HpStartPercentOf(HpGaugeKind::Legacy)});
+        if (summary.hpHistory)
+            for (const HpHistoryPoint &point : *summary.hpHistory)
+                curve_.push_back({point.time, HpGaugeKind::Legacy, point.percent});
+    }
     // A local offset change moves the clock back, and a point may then be earlier than the one before it.
     for (std::size_t i = 1; i < curve_.size(); ++i)
         curve_[i].time = std::max(curve_[i].time, curve_[i - 1].time);
@@ -49,17 +52,17 @@ RecordedHp::RecordedHp(const PlayResultSummary &summary)
         offFrom_ = off->from;
 }
 
-double RecordedHp::PercentAt(const RhythmTime time) const noexcept
+HpShownPoint RecordedHp::At(const RhythmTime time) const noexcept
 {
-    const auto next = std::ranges::upper_bound(curve_, time, {}, &HpHistoryPoint::time);
-    return next == curve_.begin() ? 0.0 : std::prev(next)->percent;
+    const auto next = std::ranges::upper_bound(curve_, time, {}, &HpShownPoint::time);
+    return next == curve_.begin() ? HpShownPoint{} : *std::prev(next);
 }
 
-ReplayScript MakeReplayScript(const PlayResultSummary &played, std::vector<AttemptJudgedStep> steps)
+ReplayScript MakeReplayScript(const PlayResultSummary &played, ReplayRun run)
 {
     ReplayScript script;
-    script.steps = InPlayOrder(std::move(steps));
-    script.hp = RecordedHp(played);
+    script.steps = InPlayOrder(std::move(run.steps));
+    script.hp = RecordedHp(played, std::move(run.hpShown));
     script.controls = played.controls;
     script.start = played.initialTime;
     // Retire after a Resume ends the attempt before the latest time it reached.
@@ -87,7 +90,9 @@ std::variant<ReplayScript, ReplayProblem> OpenReplay(PlaySession &session, const
     if (const auto *problem = std::get_if<ReplayProblem>(&run))
         return *problem;
     auto &played = std::get<ReplayRun>(run);
-    return MakeReplayScript(played.result->Summary(), std::move(played.steps));
+    // Read before the run moves: the summary is the result's, which the script does not keep.
+    const std::unique_ptr<IPlayResult> result = std::move(played.result);
+    return MakeReplayScript(result->Summary(), std::move(played));
 }
 
 std::optional<ReplayPlayback::Played> ReplayPlayback::Next(PlaySession &session, const RhythmTime time)

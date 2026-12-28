@@ -1,4 +1,5 @@
-#include "Gauge/BasicHpGauge.h"
+#include "Gauge/HpGaugeSet.h"
+#include "Mode/Submodules/SessionHpGauge.h"
 #include "TestSupport.h"
 
 namespace tests
@@ -6,11 +7,12 @@ namespace tests
     namespace
     {
         constexpr std::size_t Max = 0, Bad = 4, Miss = 5;
-        // Four notes worth one quarter each, HP 1.00: a clean note adds 30%p and a BAD, POOR or MISS takes 30%p.
+        // Four notes worth one quarter each, on the Hard gauge: it starts full, a clean note adds 0.225%p and a BAD,
+        // POOR or MISS takes 9%p, whatever the chart's length.
         constexpr std::size_t NoteCount = 4;
         constexpr std::int64_t FirstNote = 0, SecondNote = 500'000, TargetNote = 1'000'000, LastNote = 2'000'000;
         constexpr std::int64_t BeforeTarget = 900'000, AfterTarget = 1'700'000;
-        constexpr double HpUnit = 120.0 / NoteCount;
+        constexpr double HpFull = 100.0, HpRecovery = 0.225, HpDecrease = 9.0;
         constexpr std::uint32_t FullScore = 100'000'000;
 
         // One key press, as microseconds from the target note. Held keys are released only after the target ended.
@@ -42,7 +44,7 @@ namespace tests
             std::size_t bad{}, poor{}, miss{};
             std::size_t combo{}, maximumCombo{};
             double targetScore{}; // Part of the note's score the target keeps.
-            double hp{};          // Percent after the target, before the cap.
+            double hp{};          // Percent after the target.
         };
 
         Expected ExpectedOf(const Sequence &sequence)
@@ -53,7 +55,7 @@ namespace tests
             {
                 expected.combo = expected.maximumCombo = 3;
                 expected.targetScore = 1.0;
-                expected.hp = 3 * HpUnit;
+                expected.hp = HpFull;
                 return expected;
             }
             expected.bad = sequence.outcome == Outcome::Bad ? 1 : 0;
@@ -62,7 +64,8 @@ namespace tests
             expected.maximumCombo = 2;
             // A Buzz loses only its head half; the body held to the end keeps its half (GAME-03, GAME-04).
             expected.targetScore = buzz ? 0.5 : 0.0;
-            expected.hp = buzz ? 2 * HpUnit : HpUnit;
+            // The Buzz loses its head's half, then its body recovers the other half.
+            expected.hp = buzz ? HpFull - HpDecrease / 2 + HpRecovery / 2 : HpFull - HpDecrease;
             return expected;
         }
 
@@ -98,18 +101,14 @@ namespace tests
           public:
             explicit SequencePlay(const Sequence &sequence) : sequence_(sequence)
             {
-                auto loaded = TaikoMode{}.CreateSession(PatternFor(sequence.keyType));
+                PlaySessionOptions options;
+                options.play.hpGauge = HpGaugeKind::Hard;
+                auto loaded = TaikoMode{options}.CreateSession(PatternFor(sequence.keyType));
                 Require(loaded.Succeeded(), Name("the fixture must load."));
                 session_ = std::move(loaded.session);
                 Require(session_->PlayableNoteCount() == NoteCount, Name("the fixture has four notes."));
-                std::vector<HpNoteDefinition> notes;
-                for (const auto &lane : session_->Gear().Lanes())
-                    for (const auto &note : lane.Notes())
-                        notes.push_back({note.Id(), note.Accuracy().target, note.Profile().HalfWindow(JudgementGrade::Great),
-                                         note.Profile().HalfWindow(JudgementGrade::Good)});
-                gauge_.emplace(session_->HealthLevel(), notes);
-                const std::array<std::reference_wrapper<IHpGauge>, 1> gauges{*gauge_};
-                session_->SetHpGauges(gauges);
+                gauge_.emplace(CreateSessionHp(*session_));
+                session_->SetHp(&*gauge_);
             }
             SequencePlay(const SequencePlay &) = delete;
             SequencePlay &operator=(const SequencePlay &) = delete;
@@ -130,7 +129,7 @@ namespace tests
                 Require(session_->Score() == FullScore / 2, Name(when + ": the score stays at two of four notes."));
                 Require(session_->Accuracy() == AccuracyScore::FromUnits(AccuracyScore::MaximumUnits),
                         Name(when + ": the accuracy stays 100%."));
-                CheckHp(2 * HpUnit, when);
+                CheckHp(HpFull, when);
             }
             void PlayTarget()
             {
@@ -159,7 +158,7 @@ namespace tests
                 auto expected = ExpectedOf(sequence_);
                 ++expected.combo;
                 expected.maximumCombo = (std::max)(expected.maximumCombo, expected.combo);
-                expected.hp += HpUnit;
+                expected.hp += HpRecovery;
                 Check(expected, 4, "after the next clean note");
             }
             void RewindBeforeTarget()
@@ -171,7 +170,7 @@ namespace tests
             void Retry()
             {
                 session_->Reset();
-                CheckHp(0.0, "after Retry");
+                CheckHp(HpFull, "after Retry");
                 Require(session_->Score() == 0 && !session_->Accuracy(), Name("Retry clears the score and accuracy."));
             }
 
@@ -187,9 +186,9 @@ namespace tests
             }
             void CheckHp(const double percent, const std::string &when) const
             {
-                const double expected = (std::min)(percent, 100.0);
-                Require(std::abs(gauge_->State().percent - expected) < 1e-6,
-                        Name(when + ": HP is " + std::to_string(gauge_->State().percent) + ", expected " + std::to_string(expected)));
+                const double expected = (std::min)(percent, HpFull), shown = gauge_->Shown()->percent;
+                Require(std::abs(shown - expected) < 1e-6,
+                        Name(when + ": HP is " + std::to_string(shown) + ", expected " + std::to_string(expected)));
             }
             // `finished` notes are over: the clean ones count fully and the target keeps its part.
             void Check(const Expected &expected, const std::size_t finished, const std::string &when) const
@@ -217,7 +216,7 @@ namespace tests
 
             const Sequence &sequence_;
             std::unique_ptr<PlaySession> session_;
-            std::optional<BasicHpGauge> gauge_; // The session borrows it, so it stays until the play is destroyed.
+            std::optional<HpGaugeSet> gauge_; // The session borrows it, so it stays until the play is destroyed.
         };
 
         void Run(const Sequence &sequence)

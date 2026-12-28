@@ -58,8 +58,12 @@
     <Filter Include="Gauge" />
     <ClInclude Include="Gauge\IHpGauge.h"><Filter>Gauge</Filter></ClInclude>
     <ClInclude Include="Gauge\HpGaugeKind.h"><Filter>Gauge</Filter></ClInclude>
-    <ClInclude Include="Gauge\BasicHpGauge.h"><Filter>Gauge</Filter></ClInclude>
-    <ClCompile Include="Gauge\BasicHpGauge.cpp"><Filter>Gauge</Filter></ClCompile>
+    <ClInclude Include="Gauge\RuledHpGauges.h"><Filter>Gauge</Filter></ClInclude>
+    <ClCompile Include="Gauge\RuledHpGauges.cpp"><Filter>Gauge</Filter></ClCompile>
+    <ClInclude Include="Gauge\HpGaugeSet.h"><Filter>Gauge</Filter></ClInclude>
+    <ClCompile Include="Gauge\HpGaugeSet.cpp"><Filter>Gauge</Filter></ClCompile>
+    <ClInclude Include="Gauge\HpNoteShares.h"><Filter>Gauge</Filter></ClInclude>
+    <ClCompile Include="Gauge\HpNoteShares.cpp"><Filter>Gauge</Filter></ClCompile>
     <ClInclude Include="Gauge\HpNoteKinds.h"><Filter>Gauge</Filter></ClInclude>
     <ClCompile Include="Gauge\HpNoteKinds.cpp"><Filter>Gauge</Filter></ClCompile>
   </ItemGroup>

@@ -199,7 +199,8 @@ namespace tests
             OptionChange{"Random off", [](PlayOptions &o) { o.random.enabled = false; }},
             OptionChange{"Random probability", [](PlayOptions &o) { o.random.attemptProbability = .08; }},
             OptionChange{"Random seed", [](PlayOptions &o) { --o.random.seed; }},
-            OptionChange{"Max strokes", [](PlayOptions &o) { SetTaikoMaxStrokes(o, 2); }}};
+            OptionChange{"Max strokes", [](PlayOptions &o) { SetTaikoMaxStrokes(o, 2); }},
+            OptionChange{"HP gauge", [](PlayOptions &o) { o.hpGauge = HpGaugeKind::Hard; }}};
         // Different in these alone, it still shows.
         const std::array ignored{
             OptionChange{"Overall Speed", [](PlayOptions &o) { o.scrollSpeed = 2.5; }},
@@ -232,13 +233,14 @@ namespace tests
         const auto off = list.Shown(plain, BaseBpm);
         plain.random = {false, 2, .9};
         Require(off.size() == 1 && list.Shown(plain, BaseBpm) == off, "Without Random its seed and probability do not count.");
-        // There is one HP gauge today, so another one is only written as a condition.
+        // The gauge is a number in a condition: 1 is Floating, the default; 4 is Hard; 0 is a record before the gauges.
         const auto gauge = [&](const char *condition)
         { return record_results::Records(list.store.Query(list.pattern, "Taiko", condition, 0, 100)).size(); };
-        Require(gauge("HpGauge = 0") == compared.size() + 1 && gauge("HpGauge = 1") == 0, "The HP gauge is compared.");
+        Require(gauge("HpGauge = 1") == compared.size() && gauge("HpGauge = 4") == 1 && gauge("HpGauge = 0") == 0,
+                "The HP gauge is compared.");
         RecordFilter filter;
         filter.currentOptions = true;
-        Require(filter.Condition(chosen, BaseBpm, list.definitions).find("(HpGauge = 0)") != std::string::npos, "The HP gauge is compared.");
+        Require(filter.Condition(chosen, BaseBpm, list.definitions).find("(HpGauge = 1)") != std::string::npos, "The HP gauge is compared.");
         Require(filter.Limits() && !RecordFilter{}.Limits(), "The switch alone limits the records.");
     }
 

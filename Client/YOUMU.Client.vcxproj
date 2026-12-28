@@ -697,6 +697,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectRecords.cpp" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\RecordPerfectLamp.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\RecordPerfectLamp.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongRecordView.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongRecordView.h" />
     <ClCompile Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultHero.cpp" />

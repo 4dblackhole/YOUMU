@@ -1,5 +1,6 @@
 #include "TaikoResultGraphs.h"
 #include "Judgement/AccuracyRange.h"
+#include "Presentation/HpGaugeColors.h"
 #include "Presentation/LineGraph.h"
 #include "TaikoResultLayout.h"
 #include <algorithm>
@@ -76,9 +77,11 @@ namespace taiko_result_ui
         }
 
         constexpr float HpLineThickness = 2;
+        // How much of the gauge's colour the wash under its curve has.
+        constexpr float HpWashOpacity = 0.16F;
 
-        // The recorded HP as a line through the plot, left to right: from 0% at the first time to where the gauge
-        // stopped counting.
+        // The recorded HP as a line through the plot, left to right: from where the gauge starts at the first time to
+        // where it stopped counting.
         std::vector<Point> HpLine(const PlayResultSummary &result, const Rect plot)
         {
             const auto firstControl = std::ranges::find_if(result.controls, [](const auto &control)
@@ -98,9 +101,10 @@ namespace taiko_result_ui
                 return Point{plot.x + static_cast<float>(std::clamp((time - first) / (last - first), 0.0, 1.0)) * plot.width,
                              plot.y + static_cast<float>(std::clamp(percent / 100.0, 0.0, 1.0)) * plot.height};
             };
-            std::vector<Point> line{position(first, 0)};
+            const HpGaugeState *const judged = result.JudgedHp();
+            double percent = judged == nullptr ? 0.0 : HpStartPercentOf(judged->kind);
+            std::vector<Point> line{position(first, percent)};
             line.reserve(result.hpHistory->size() + 2);
-            double percent = 0;
             for (const auto &point : *result.hpHistory)
             {
                 if (!std::isfinite(point.percent) || static_cast<double>(point.time.count()) > stopped)
@@ -118,8 +122,11 @@ namespace taiko_result_ui
     std::vector<RectanglePrimitive> BuildHpCurve(const PlayResultSummary &result, Rect plot, const float columnWidth)
     {
         std::vector<RectanglePrimitive> rectangles;
-        if (!result.hpHistory || result.hpGauges.empty() || !result.hpGauges.front().applicable)
+        const HpGaugeState *const judged = result.JudgedHp();
+        if (!result.hpHistory || judged == nullptr || !judged->applicable)
             return rectangles;
+        // The curve has its gauge's colour, over a light wash of it.
+        const Color curve = HpGaugeColor(judged->kind), wash = ui_colors::Faded(curve, HpWashOpacity);
         if (plot.width <= 0 || plot.height <= 0)
             return rectangles;
         const auto line = HpLine(result, plot);
@@ -131,8 +138,8 @@ namespace taiko_result_ui
             const Rect drawn = line_graph::LineIn(column, thickness, plot);
             // A light wash under the line reads the area without hiding the grid.
             if (drawn.y > plot.y)
-                rectangles.push_back({{drawn.x, plot.y, drawn.width, drawn.y - plot.y}, ui_colors::theme::CurveFill, 0});
-            rectangles.push_back({drawn, ui_colors::theme::Curve, 0});
+                rectangles.push_back({{drawn.x, plot.y, drawn.width, drawn.y - plot.y}, wash, 0});
+            rectangles.push_back({drawn, curve, 0});
         }
         return rectangles;
     }

@@ -47,7 +47,7 @@ HP: 9.00
 | `Base BPM` | 최초 BPM. 0보다 커야 한다 | 120 |
 | `Mode` | 플레이·에디터 진입에 필요한 모드. 지금은 `Taiko`뿐. 빈 값을 Taiko로 보지 않는다 | 없음 |
 | `JudgeLevel` | 판정 폭 레벨 1.00~100.00, 0.01 단위. 클수록 판정이 좁다 | 50.00 |
-| `HP` | 체력 감소 배율 1.00~100.00, 0.01 단위. `JudgeLevel` 바로 아래에 쓴다 | 9.00 |
+| `HP` | 1.00~100.00, 0.01 단위. `JudgeLevel` 바로 아래에 쓴다. [HP 게이지](#hp-게이지)에 쓰지 않는다 | 9.00 |
 
 - `Preview Time`이 음수이거나 정수가 아니면 Warning이고, 그 패턴은 위치 없이 읽는다(catalog에서 빠지지 않음).
   빈 값은 없음과 같다. 여러 줄이면 마지막 줄이 정한다(잘못된·빈 줄이면 위치 없음).
@@ -77,35 +77,51 @@ HP: 9.00
 
 ### HP 게이지
 
-결정: [HP-01](../Design/Decisions.md#hp-01-기본-hp-설계), [HP-02](../Design/Decisions.md#hp-02-hp-구조와-미정점).
-기본 게이지만 구현되어 있다. 추가 게이지·플로팅 게이지(여러 게이지 가운데 달성한 가장 높은 등급으로 판정)·등급 순서는 미정이다.
+결정: [HP-01](../Design/Decisions.md#hp-01-hp-게이지), [HP-02](../Design/Decisions.md#hp-02-hp-구조).
 
-`HP`는 감소 배율이며 `JudgeLevel`과 별개다. osu! 변환 결과는 항상 `HP: 9.00`이다.
+게이지는 네 가지이고 [Play options](../Features/Gameplay/PlayOptions.md)에서 고른다. 기본은 Floating이다.
+`HP:` 줄은 게이지에 쓰지 않는다.
 
-| 항목 | 값 |
+| | Easy | Normal | Hard | Lunatic |
+| --- | --- | --- | --- | --- |
+| 시작 | 30% | 30% | 100% | 100% |
+| 노트 하나의 회복 | `180%p / N` | `180%p / N` | 0.225%p | 0.18%p |
+| 노트 하나의 감소 | `1695%p / N` | `2820%p / N` | 9%p | 18%p |
+| 성공 | 끝났을 때 60% 이상 | 끝났을 때 60% 이상 | 0%가 되지 않음 | 0%가 되지 않음 |
+| 0%가 되면 | 계속하고 회복할 수 있다 | 계속하고 회복할 수 있다 | 끝난다. 회복하지 않는다 | 끝난다. 회복하지 않는다 |
+
+- `N`은 필터링 뒤 실제 세션에 만들어진 논리 노트 수다. HP는 0~100%로 제한한다.
+- Easy·Normal은 노트 수로 나누므로 고르게 놓친 비율이 같으면 채보 길이와 상관없이 결과가 같다. Normal은 5%, Easy는 8%까지 성공한다
+  (노트 1200개에서 Normal 60개, Easy 96개).
+- Hard·Lunatic은 노트 수와 상관없다. 놓친 노트 하나를 Hard는 40개, Lunatic은 100개로 회복한다.
+- 30% 이하에서 감소를 줄이는 규칙은 없다.
+
+Floating은 네 게이지를 함께 계산한다.
+
+| 때 | 동작 |
 | --- | --- |
-| 시작·범위 | 0%에서 시작, 0~100%로 제한. 0%가 되어도 곡은 계속되고 회복할 수 있다 |
-| 합격 | 곡 종료 시 60% 이상 |
-| TOTAL | 120%p. 모든 노트가 최대로 회복할 때의 이론 합계이며 HP 상한이 아니다 |
-| `N` | 필터링 뒤 실제 세션에 만들어진 논리 노트 수 |
-| 기본 증가량 | `120%p / N` |
-| 기본 감소량 | 기본 증가량 × `HP` 레벨 |
+| 플레이 중 | Lunatic을 보인다. 0%가 되면 Hard, Hard도 0%가 되면 Normal을 보인다. 바뀐 뒤의 값은 처음부터 계산해 온 그 게이지의 값이다. Easy는 보이지 않는다 |
+| 끝났을 때 | 성공한 것 가운데 가장 높은 게이지(Lunatic > Hard > Normal > Easy)가 결과다. 모두 실패하면 Easy의 실패다 |
+| 결과 화면·기록 | 결과가 된 게이지의 값과 곡선, 그 게이지의 램프 |
 
-판정별 증감(`w`는 그 입력이 노트에서 차지하는 가중치):
+Floating이 아닌 Hard·Lunatic이 0%가 되면 남은 노트를 모두 MISS로 확정하고 그 자리에서 끝낸다. 결과 화면으로 가고 실패로 기록한다
+(`Completed`이고 `Cleared`가 아님). 음악은 그 자리에서 멈춘다. 일시정지 메뉴나 Rewind로 HP가 꺼진 플레이는 끝내지 않는다.
+
+판정별 증감은 모든 게이지가 같은 몫을 쓴다(`w`는 그 입력이 노트에서 차지하는 가중치, 회복·감소는 위 표의 값):
 
 | 판정 | 변화 |
 | --- | --- |
-| MAX·PERFECT·GREAT, 등급 없는 성공 입력·틱 | `+ 기본 증가량 × w` |
-| GOOD | `+ 기본 증가량 × w × H`, `H = clamp((tB - \|오차\|) / (tB - tG), 0, 1)` |
-| BAD·POOR·MISS | `- 기본 감소량 × w` |
+| MAX·PERFECT·GREAT, 등급 없는 성공 입력·틱 | `+ 회복 × w` |
+| GOOD | `+ 회복 × w × H`, `H = clamp((tB - \|오차\|) / (tB - tG), 0, 1)` |
+| BAD·POOR·MISS | `- 감소 × w` |
 | 처리하지 못한 연타·틱 | 변화 없음 |
 
 - `tG`·`tB`는 GREAT·GOOD의 바깥 경계다(레벨 50에서 23.5·54.5ms). 빠른 타격과 늦은 타격이 같다.
 - 가중치는 [노트별 정확도](../Features/Gameplay/Rules.md#노트별-정확도와-세션-집계)와 같고 논리 노트마다 합이 1이다.
   - 큰 노트: 두 입력이 1/2씩. 한쪽을 놓치면 MISS만큼 감소한다.
-  - Roll·BigRoll·Balloon·DengDeng: 기본 증가량 × (인정 입력 / 목표 입력, 최대 1).
+  - Roll·BigRoll·Balloon·DengDeng: 회복 × (인정 입력 / 목표 입력, 최대 1).
   - 틱형 노트: 틱마다 그 노트 정확도의 몫.
-  - Buzz: 헤드 1/2, 몸통 틱 전체 1/2(몸통 틱이 없으면 헤드만). 회복량은 기본 증가량 × `(0.5 × H + 0.5 × T)`이고
+  - Buzz: 헤드 1/2, 몸통 틱 전체 1/2(몸통 틱이 없으면 헤드만). 회복량은 회복 × `(0.5 × H + 0.5 × T)`이고
     `T`는 몸통 틱 성공 비율이다. 예: 헤드 MAX, 9틱 중 6틱 성공이면 `0.5 × 1.0 + 0.5 × (6 / 9)`.
 - 반영 시점: 큰 노트와 롤은 노트가 끝난 뒤, 틱은 결과가 확정될 때마다.
 - POOR와 early BAD는 발생한 순간에는 HP를 바꾸지 않는다. 타이밍 판정 노트에 POOR·early BAD·늦은 BAD가 있었으면 뒤에
@@ -117,13 +133,21 @@ HP: 9.00
   놓으면 이후 틱은 다시 처리된다.
 - 유효 노트가 없는 채보는 일반 플레이 진입을 막고(에디터 미리보기·테스트만 허용) HP를 계산하지 않는다.
 - 일시정지 메뉴나 Rewind를 쓰면 그 시도의 HP가 꺼지고 Retry만 새로 시작한다
-  ([Pause](../Features/Gameplay/Pause.md#hp리플레이와-기록의-연동-계약)). Debug 전용 정지는 예외이며, Debug 뒤로 탐색은
-  대상 시각까지 다시 적용해 값과 이력을 복원한다.
-- 표시는 스킨 부품 5개(`Hud.HpGauge.Frame/FillLow/FillClear/ClearMarker/Lock`)다([HP 게이지 표시](../Design/UI.md#hp-게이지-표시),
+  ([Pause](../Features/Gameplay/Pause.md#hp리플레이와-기록의-연동-계약)). Floating의 네 게이지도 함께 꺼진다. Debug 전용 정지는
+  예외이며, Debug 뒤로 탐색은 대상 시각까지 다시 적용해 값과 이력을 복원한다.
+- 표시는 스킨 부품 6개(`Hud.HpGauge.Frame/FillLow/FillClear/Fill/ClearMarker/Lock`)다([HP 게이지 표시](../Design/UI.md#hp-게이지-표시),
   `GameplayHpView`). 곡선은 [리절트](../Features/Gameplay/Results.md#hp-곡선과-사용-요약)에 나온다.
 
-소유: 플레이 Scene이 `IHpGauge`(`YOUMU.Rhythm/Gauge`)를 소유하고 세션이 빌려 판정 결과를 넘긴다. 게이지 종류는 Play
-options에서 고른다(지금은 기본 게이지뿐).
+소유(`YOUMU.Rhythm/Gauge`):
+
+| 부품 | 책임 |
+| --- | --- |
+| `HpNoteShares` | 노트마다 회복·감소의 몫(위 표의 `w`·`H`)을 한 번만 계산한다 |
+| `IHpGauge`: `ClearLineHpGauge`(Easy·Normal), `LastingHpGauge`(Hard·Lunatic) | 몫을 받아 자기 퍼센트와 곡선만 바꾼다. 숫자는 `HpGaugeDescriptions` 표 한 곳에 있다 |
+| `HpGaugeSet` | 한 플레이의 게이지 묶음. 보일 게이지(`Shown`)와 결과가 될 게이지(`JudgedHpGauge`)를 이 한 곳에서 고른다 |
+
+플레이 Scene이 `HpGaugeSet`을 소유하고 세션이 빌려 판정 결과를 넘긴다(`PlaySession::SetHp`).
+게이지를 계산하기 전의 기록은 `HpGaugeKind::Legacy`(시작 0%, 60% 이상 성공)로 읽고 다시 계산하지 않는다.
 검증: `Tests/Rhythm/Submodules/HpGaugeTests.cpp`, `SongCatalogTests.cpp`, `Tests/Presentation/GameplayJudgementTests.cpp`,
 `GameplayPauseTests.cpp`.
 

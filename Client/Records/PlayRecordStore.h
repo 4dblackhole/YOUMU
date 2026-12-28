@@ -39,6 +39,9 @@ struct PlayRecord
     std::uint32_t score{};
     std::size_t totalNotes{}, processedNotes{}, maximumCombo{};
     bool completed{}, cleared{}, pauseMenuUsed{};
+    // The gauge that decided the play (PlayResultSummary::JudgedHp): with Floating the highest that passed. Legacy
+    // for a play before today's gauges and for one that counted none.
+    HpGaugeKind judgedGauge{HpGaugeKind::Legacy};
     JudgeLevel judgeLevel;
     PlayOptions options;
     RhythmDuration globalOffset{};
@@ -69,17 +72,20 @@ class PlayRecordStore final
     // read back (VisiblePlays); the records of one previous version stay hidden so that going back to it shows them
     // again, and older ones are deleted (DATA-01.15). PatternVersions keeps each pattern's current and previous
     // version; a pattern gets a row with its first record.
-    // Schema 9 keeps the score, maximum combo, HP gauge, the mode's result detail and the chart version of plays
-    // judged by today's rules (GAME-02, GAME-05) in Plays, each play's mode options (ModeOptionDefinition, such as
+    // Schema 10 keeps the score, maximum combo, HP gauge, the gauge that decided the play, the mode's result detail and
+    // the chart version of plays judged by today's rules (GAME-02, GAME-05) in Plays, each play's mode options (ModeOptionDefinition, such as
     // Taiko's max strokes) as key/value rows in PlayModeOptions, its judgement counts as ordered key/count rows in
-    // PlayJudgements, its replay in Replays and each pattern's versions in PatternVersions. An earlier schema holds
-    // records of earlier rules: the database is deleted on open with its -journal/-wal/-shm files and the store starts
+    // PlayJudgements, its replay in Replays and each pattern's versions in PatternVersions. A schema 9 database
+    // has the same plays without the deciding gauge and is upgraded on open with every record kept. An earlier schema
+    // holds records of earlier rules: the database is deleted on open with its -journal/-wal/-shm files and the store starts
     // empty (user decision: drop them all). Databases earlier builds set aside beside it, named exactly
     // `<name>.v<digits>[ (<digits>)].sqlite3` (and their -journal/-wal/-shm files), are deleted as well.
     // A failed deletion leaves the files and fails the call. Per-pattern offsets live in their own file and are not
     // touched. Every call returns its failure (a SQLite or file error, a damaged record; UTF-8, shown to the player)
     // instead of throwing.
-    static constexpr int SchemaVersion = 9;
+    // A database of KeptSchemaVersion is brought to SchemaVersion on open with every record as it is, in one
+    // transaction (schema 10 added the gauge that decided a play).
+    static constexpr int SchemaVersion = 10, KeptSchemaVersion = 9;
     explicit PlayRecordStore(std::filesystem::path database) : path_(std::move(database))
     {
     }

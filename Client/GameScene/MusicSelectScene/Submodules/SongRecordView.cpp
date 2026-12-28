@@ -1,4 +1,5 @@
 #include "SongRecordView.h"
+#include <cmath>
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include "App/SkinSetSelection.h"
@@ -46,7 +47,11 @@ namespace
     {
         Failed,
         Practice,
-        Cleared,
+        // Cleared, by the gauge that decided the play (HpGaugeKind); a play before today's gauges counts as Normal.
+        ClearedEasy,
+        ClearedNormal,
+        ClearedHard,
+        ClearedLunatic,
         FullCombo,
         Perfect
     };
@@ -56,11 +61,21 @@ namespace
         Color color;
     };
     // Indexed by RecordStatus: the name the tooltip starts with and the colour of the band.
-    constexpr std::array<RecordStatusStyle, 5> StatusStyles{{{"Records.failed", theme::Danger},
-                                                              {"Records.practice", theme::InkSoft},
-                                                              {"Records.cleared", theme::Ok},
-                                                              {"Records.fullCombo", theme::FullCombo},
-                                                              {"Records.perfect", theme::PerfectPlay}}};
+    // The band of a 100% play is the edge of its lamp (RecordPerfectLamp), which is built over it.
+    constexpr std::array<RecordStatusStyle, 8> StatusStyles{
+        {{"Records.failed", theme::Danger},
+         {"Records.practice", theme::InkSoft},
+         {"Records.clearedEasy", theme::ClearedEasy},
+         {"Records.clearedNormal", theme::ClearedNormal},
+         {"Records.clearedHard", theme::ClearedHard},
+         {"Records.clearedLunatic", theme::ClearedLunatic},
+         {"Records.fullCombo", theme::FullCombo},
+         {"Records.perfect", theme::PerfectEdge}}};
+    // The clear of each gauge, in HpGaugeKind order. A play before today's gauges counts as a Normal clear, and
+    // Floating is never the gauge that decided a play.
+    constexpr std::array<RecordStatus, HpGaugeDescriptions.size()> ClearStatuses{
+        RecordStatus::ClearedNormal, RecordStatus::ClearedNormal, RecordStatus::ClearedEasy,
+        RecordStatus::ClearedNormal, RecordStatus::ClearedHard,   RecordStatus::ClearedLunatic};
     // The first that fits: left early, pause menu used, below the clear line, then the clear's grade.
     [[nodiscard]] RecordStatus StatusOf(const PlayRecord &record) noexcept
     {
@@ -72,7 +87,10 @@ namespace
             return RecordStatus::Failed;
         if (record.accuracy.Units() >= AccuracyScore::MaximumUnits)
             return RecordStatus::Perfect;
-        return record.maximumCombo == record.totalNotes ? RecordStatus::FullCombo : RecordStatus::Cleared;
+        if (record.maximumCombo == record.totalNotes)
+            return RecordStatus::FullCombo;
+        const auto gauge = static_cast<std::size_t>(record.judgedGauge);
+        return gauge < ClearStatuses.size() ? ClearStatuses[gauge] : RecordStatus::ClearedNormal;
     }
     [[nodiscard]] std::string_view StatusKey(const PlayRecord &record) noexcept
     {
@@ -281,6 +299,18 @@ void SongRecordView::RefreshCondition(const SongCatalogPattern &selected, const 
     ++revision_;
 }
 
+float SongRecordView::LampTurn() const noexcept
+{
+    return static_cast<float>(lampSeconds_ / RecordPerfectLamp::CycleSeconds);
+}
+
+void SongRecordView::AnimateLamps(const double deltaSeconds)
+{
+    lampSeconds_ = std::fmod(lampSeconds_ + deltaSeconds, RecordPerfectLamp::CycleSeconds);
+    for (RecordPerfectLamp &lamp : perfectLamps_)
+        lamp.Show(LampTurn());
+}
+
 void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOptions &options)
 {
     if (!rows_)
@@ -315,9 +345,10 @@ void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOption
         displayRevision_ = revision_;
         next_ = false;
         ShowPager(false);
-        // The option lines end their borrows before their rows go.
+        // The option lines and the lamps end their borrows before their rows go.
         shownRecords_.clear();
         optionLines_.clear();
+        perfectLamps_.clear();
         std::vector<NodeId> ids;
         for (const auto &child : rows_->Children())
         {
@@ -474,6 +505,8 @@ void SongRecordView::Show(const std::vector<PlayRecord> &records)
         // (user decision 2026-11-22); the tooltip's first line names it.
         auto &band = CreateSprite(row, {0.0F, 0.0F, RowWidth, RowHeight}, statusBand_.Get(), "Status");
         RequireComponent<SpriteVisualComponent>(band).SetTint(StatusColor(r));
+        if (StatusOf(r) == RecordStatus::Perfect)
+            perfectLamps_.emplace_back(row, statusBand_.Get(), Float2{RowWidth, RowHeight}).Show(LampTurn());
 
         // Top line: the score, then the options that change the play at the right end. Options that do
         // not fit beside the score go, last first, with "…" (FitOptions).
@@ -609,6 +642,7 @@ void SongRecordView::Shutdown() noexcept
     rows_.Reset();
     shownRecords_.clear();
     optionLines_.clear();
+    perfectLamps_.clear();
     // The mode option icons are chosen again (UseModeOptions) when a selection reaches the next content.
     mode_.clear();
     modeOptions_.clear();

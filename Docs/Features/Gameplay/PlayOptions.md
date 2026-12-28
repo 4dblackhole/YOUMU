@@ -41,8 +41,8 @@
 - Auto 카드의 `Export Auto MP4`는 패널에 지금 보이는 옵션으로 고른 채보의 오토플레이를 MP4로 만든다([MP4 내보내기](VideoExport.md)). 패널은
   열려 있고 옵션은 적용되지 않는다. Seed가 잘못됐으면 Done처럼 그 칸을 가리킨다.
 - 꺼진 JudgeLevel·Random의 값은 그 자리에 흐리게 남고(비활성) 켜면 쓸 수 있다. 펼치고 접는 줄은 없다.
-- HP는 `HpGauges`(`Gauge/HpGaugeKind.h`) 드롭다운이고 항목은 이름과 클리어 기준(`Default · 60%`)이다.
-  지금 Default 하나, 추가 게이지는 미정([HP-02](../../Design/Decisions.md#hp-02-hp-구조와-미정점)).
+- HP는 `HpGauges`(`Gauge/HpGaugeKind.h`) 드롭다운이고 항목은 이름뿐이다: Floating(기본), Easy, Normal, Hard, Lunatic
+  ([HP 게이지](../../Formats/Ymp.md#hp-게이지)). 이름은 텍스트 표 `[HpGauge]`가 소유한다.
 - 항목명·버튼은 영어 한두 단어, 안내·오류 접두사는 EN/KO/JA 설명 언어다.
 - 아이콘은 스킨 `Common/Icons`(speed, rate, judge, heart, metronome, keys, mirror, random, sliders, drum)다.
 
@@ -69,7 +69,7 @@
 | Accelerate | 0.5..2.0x 배수 또는 목표 BPM(양수) | 1.0 |
 | BGM / HIT 음정 유지 | 서로 독립 | BGM 끔(배속만큼 음높이 변함), HIT 켬 |
 | JudgeLevel 덮어쓰기 | 1.00..100.00, 0.01 간격 | 없음(채보 값) |
-| HP gauge | `HpGauges` | Default |
+| HP gauge | `HpGauges` | Floating |
 | Mirror, NSV(ignore scroll effects), Metronome, Auto | 켬·끔 | 끔 |
 | Random | 시드 uint64, 시도 확률 0..100% | 끔, 시드 0, 100% |
 | Max Stroke(Taiko) | 1..4 | 2 |
@@ -119,7 +119,7 @@
 - 실제 패턴의 결과 화면에 들어갈 때마다 한 번 저장한다. 디버그·스모크 결과, [오토플레이](AutoPlay.md#시작과-끝)의 결과, Pause Retry로 결과 없이
   초기화한 중간 시도는 저장하지 않는다.
 - 완료·연습·중단을 구분하고 `pauseMenuUsed` 클리어 자격([Pause](Pause.md#hp리플레이와-기록의-연동-계약))을 따른다.
-- 저장 내용: 옵션 스냅샷, 정확도(0.000001% 정수 단위), SCORE, 최대 콤보, 게이지 종류, 모드의 결과 상세.
+- 저장 내용: 옵션 스냅샷, 정확도(0.000001% 정수 단위), SCORE, 최대 콤보, 고른 게이지와 결과가 된 게이지, 모드의 결과 상세.
 - 결과 상세는 `IPlayResult::SaveDetail`이 만든다. Taiko는 `TaikoResultArchive`: 판정·틱 개수, 노트 그룹 정확도, 타이밍 표본과
   통계, HP 게이지와 곡선, 종료 사유·시각, 제어 표지. 이것으로 결과 화면을 다시 만든다(`PlayRecord::LoadResult`).
 - 기록마다 친 [채보 버전](#채보-버전)을 저장한다. 기록되는 플레이는 Retire를 포함해 모두 [리플레이](Replay.md)(입력·제어
@@ -133,7 +133,7 @@
   오래된 버전의 기록과 옛 스키마의 기록뿐이다. 그 밖에는 사용자가 곡 선택에서 확인한 기록 하나만 `PlayRecordStore::Delete`로 지운다
   ([기록 삭제](../SongSelect.md#기록-삭제)).
 - 기록 옵션 스냅샷과 스키마는 차트 문법과 독립이다. 기록 필드의 뜻이나 배치, 점수 규칙을 바꾸면
-  스키마를 올리고, 그 전 스키마의 기록은 옮기지 않고 리플레이와 함께 지운다(DATA-01.16).
+  스키마를 올리고, 그 전 스키마의 기록은 옮기지 않고 리플레이와 함께 지운다(DATA-01.16). 스키마 9만 예외로 그대로 올린다.
 
 ### 채보 버전
 
@@ -174,9 +174,10 @@
 
 - 게임 폴더(EXE 옆) `Data/Result/plays.sqlite3`(사용자가 찾기 쉽게). 개발 빌드는 `bin/x64/<구성>/Data/Result/`.
   테스트는 각자의 임시 DB 경로를 넘긴다.
-- Windows 내장 SQLite, `user_version=9`(`PlayRecordStore::SchemaVersion`).
-- `Plays`: 지금 [판정·점수 규칙](Rules.md#판정과-점수)의 기록. 모드별 열이 없다. 마지막 열 `ChartVersion TEXT NOT NULL`은 기록의
-  채보 버전이다.
+- Windows 내장 SQLite, `user_version=10`(`PlayRecordStore::SchemaVersion`).
+- `Plays`: 지금 [판정·점수 규칙](Rules.md#판정과-점수)의 기록. 모드별 열이 없다. `ChartVersion TEXT NOT NULL`은 기록의
+  채보 버전이다. 마지막 열 `JudgedHpGauge INTEGER NOT NULL DEFAULT 0`은 결과가 된 게이지의 번호(`HpGauge`와 같은 번호)다.
+  Floating으로 친 플레이는 성공한 가장 높은 게이지, 모두 실패하면 Easy다.
 - `PatternVersions(Pattern TEXT PRIMARY KEY, CurrentVersion TEXT NOT NULL, PreviousVersion TEXT)`: 패턴(기록칸과 같은 키)의
   지금·이전 버전. 색인 `PlayVersions ON Plays(Pattern, ChartVersion)`.
 - `VisiblePlays`: `Plays` 중 그 패턴의 지금 버전인 기록만 보이는 view. 조회·상세·리플레이 읽기는 이것만 읽는다.
@@ -195,10 +196,11 @@
 
 | 연 DB | 처리 |
 | --- | --- |
-| 스키마 1~8 | 파일과 딸린 `-journal`·`-wal`·`-shm`을 지우고 빈 스키마 9로 시작(예전 규칙의 기록은 이어받지 않음) |
-| 스키마 10 이상 | 오류 표시, 그 폴더의 파일을 지우지 않음 |
+| 스키마 1~8 | 파일과 딸린 `-journal`·`-wal`·`-shm`을 지우고 빈 스키마 10으로 시작(예전 규칙의 기록은 이어받지 않음) |
+| 스키마 9 | 한 트랜잭션으로 `JudgedHpGauge` 열을 더하고 스키마 10으로 올린다. 모든 기록·상세·리플레이는 그대로이고 옛 기록의 값은 0이다. 실패하면 9인 채로 남고 오류를 표시한다 |
+| 스키마 11 이상 | 오류 표시, 그 폴더의 파일을 지우지 않음 |
 | 그 밖의 미지원 버전·손상 | 오류 표시, 보존 |
-| 스키마 9를 그 전 빌드가 엶 | 미지원 버전 오류, 파일 그대로 |
+| 스키마 10을 그 전 빌드가 엶 | 미지원 버전 오류, 파일 그대로 |
 
 - 열 때 같은 폴더에서 이전 빌드가 옆에 둔 파일도 지운다. 이름이 정확히 `plays.v<숫자>.sqlite3` 또는
   `plays.v<숫자> (<숫자>).sqlite3`, 또는 거기에 `-journal`·`-wal`·`-shm`이 붙은 것만이다. 다른 이름(예 `plays.backup.sqlite3`)은 둔다.
@@ -268,7 +270,7 @@
 | JudgeLevel | 채보 기본값 또는 실제 덮어쓴 값 |
 | Accelerate | 0.5..2.0 배속(목표 BPM이면 그 채보에 맞춰 바꾼 배수) |
 | ScrollSpeed, ScrollUnit, ScrollBPM | 입력한 값 / 0=x, 1=BPM / BPM 입력 때만 값, x 입력은 NULL |
-| HpGauge | HP gauge 종류의 번호(`HpGaugeKind`) |
+| HpGauge | 고른 HP gauge의 번호(`HpGaugeKind`): 1 Floating, 2 Easy, 3 Normal, 4 Hard, 5 Lunatic. 0은 이 게이지들 이전의 기록 |
 | RandomProbability | 재배치 시도 확률, 0..100 |
 | RandomSeed | 0..18446744073709551615 정수, 정확한 동등 비교 |
 | 모드 옵션 키(Taiko `maxStrokes`) | 그 기록의 `PlayModeOptions` 값 |

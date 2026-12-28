@@ -2060,8 +2060,8 @@ namespace
             GameplaySessionController controller(request, playback_, skins_, workers_, false);
             controller.InitializeSession();
             Check(controller.SessionReady(), "The replay chart must open from its file.");
-            const auto gauge = CreateSessionHpGauge(controller.Session());
-            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            controller.SetHp(&gauge);
             constexpr std::uint16_t Don = 'C', OtherDon = 'M', Kat = 'D';
             InputState input;
             const auto now = [&] { return ctx.audio.CaptureClockSnapshot().performanceCounterTicks; };
@@ -2189,8 +2189,8 @@ namespace
                 request, playback_, skins_, workers_, false, std::move(opened.session),
                 MakeReplayInput(opened.script));
             controller.InitializeSession();
-            const auto gauge = CreateSessionHpGauge(controller.Session());
-            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            controller.SetHp(&gauge);
             controller.SetMusicLead(ReplayMusicLead(request, opened.script));
             const InputState none;
             const auto frame = [&]
@@ -2305,8 +2305,8 @@ namespace
             GameplaySessionController controller(launch, playback_, skins_, workers_, false, std::move(replay.session),
                                                  MakeReplayInput(replay.script));
             controller.InitializeSession();
-            const auto gauge = CreateSessionHpGauge(controller.Session());
-            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            controller.SetHp(&gauge);
             const InputState none;
             const auto runUntil = [&](const RhythmTime until)
             {
@@ -2480,8 +2480,8 @@ namespace
                 now, playback_, skins_, workers_, false, std::move(replay.session),
                 MakeReplayInput(replay.script));
             controller.InitializeSession();
-            const auto gauge = CreateSessionHpGauge(controller.Session());
-            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            controller.SetHp(&gauge);
             controller.SetMusicLead(musicLead);
             Check(controller.MusicLead() == lead, "The replay's music is lined up with the offsets of now.");
             InputState input;
@@ -2779,8 +2779,8 @@ namespace
             constexpr RhythmTime intro{2'000'000}, first{10'000'000}, second{18'000'000}, note{12'000'000};
             auto owned = RunningWithNotesAt(ctx, {{2, {}}, {6, {}}, {10, {}}, {10, {1, 2}}}, RhythmTime{-100'000});
             auto &controller = *owned;
-            const auto gauge = CreateSessionHpGauge(controller.Session());
-            controller.SetHpGauges(std::array{std::ref(*gauge)});
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            controller.SetHp(&gauge);
             SkipKeyDriver driver{controller, ctx};
             Check(controller.SkipTarget() == intro, "The intro offers SKIP to 2 s before the first note.");
             driver.Press();
@@ -2796,7 +2796,7 @@ namespace
                   "The key held since the first SKIP fills nothing in the rest.");
             driver.Release();
             const auto finalized = controller.Session().FinalizedNoteCount();
-            const auto hp = gauge->State().percent;
+            const auto hp = gauge.Shown()->percent;
             Check(finalized == 1, "The first note was judged before the rest.");
             driver.Tap(std::chrono::milliseconds{490});
             driver.Idle();
@@ -2821,7 +2821,7 @@ namespace
                       musicResumes == resumes + 1,
                   "The music starts once, at the target.");
             CheckClockAlignment(ctx, first, controller);
-            Check(controller.Session().FinalizedNoteCount() == finalized && gauge->State().percent == hp,
+            Check(controller.Session().FinalizedNoteCount() == finalized && gauge.Shown()->percent == hp,
                   "A rest skip judges nothing and leaves HP where it was.");
             Check(controller.Session().CanUseHp() && !controller.HpDisabled(), "A rest skip keeps HP and records usable.");
             // The key is still down at the target: nothing more to skip, and it starts no hold later either.

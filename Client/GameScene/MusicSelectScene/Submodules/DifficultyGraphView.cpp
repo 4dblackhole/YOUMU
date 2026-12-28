@@ -37,7 +37,7 @@ namespace
     };
     constexpr std::array<Line, DifficultyGraphView::LineCount> Lines{{
         {"Difficulty.physical", &DifficultyGraph::Hit::physical, theme::Sun, 1.5F},
-        {"Difficulty.reading", &DifficultyGraph::Hit::reading, theme::FullCombo, 1.5F},
+        {"Difficulty.reading", &DifficultyGraph::Hit::reading, theme::Sky, 1.5F},
         {"Difficulty.total", &DifficultyGraph::Hit::total, theme::Brand, 2.0F},
     }};
 

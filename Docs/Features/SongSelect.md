@@ -67,9 +67,18 @@
   | 끝까지 치지 않음(`Completed` 아님) | Failed | 빨강 `theme::Danger` |
   | 일시정지 메뉴를 씀 | Practice | 남색 `theme::InkSoft` |
   | 끝까지 쳤지만 HP 부족(`Cleared` 아님) | Failed | 빨강 |
-  | 정확도 100% | 100% | 금색 `theme::PerfectPlay` |
-  | 최대 콤보 = 노트 수 | Full combo | 하늘색 `theme::FullCombo` |
-  | 그 밖의 `Cleared` | Cleared | 초록 `theme::Ok` |
+  | 정확도 100% | 100% | 흰빛 띠에 옅은 무지갯빛이 흐르고 흰 빛줄기가 지나간다(아래) |
+  | 최대 콤보 = 노트 수 | Full combo | 노랑 `theme::FullCombo` |
+  | 그 밖의 `Cleared` | 결과가 된 게이지의 클리어 | Easy 짙은 초록, Normal 초록, Hard 파랑, Lunatic 보라(`theme::ClearedEasy`~`ClearedLunatic`). 게이지 이전의 기록은 Normal 클리어다 |
+
+  100% 램프(`RecordPerfectLamp`)는 흰 판 위에서도 보이도록 얇은 테두리(`theme::PerfectEdge`, 양쪽 1 px) 안에 있다.
+
+  | 항목 | 값 |
+  | --- | --- |
+  | 한 바퀴 | 1.2초. 시작점과 끝점의 색이 같다 |
+  | 색 | 띠 위에서 아래로 무지개의 0.9바퀴가 늘어서고 위로 흐른다. 채도 0.38, 명도 1 |
+  | 흰 빛줄기 | 한 바퀴에 두 번 위로 지나간다. 가운데가 흰색이고 띠 높이의 ±16% 안에서 옅어진다 |
+  | 그리는 법 | `Records.Band` 그림을 위에서 아래로 26조각으로 나눠 조각마다 색을 입힌다 |
 
   색만으로 구분하지 않도록 툴팁 첫 줄에 상태 이름을 적는다. 이름은 텍스트 표 `[Records]`가 소유한다.
 - 클릭: worker가 결과 상세를 읽어 결과 화면을 연다. 다시 저장하지 않고(기록 저장 줄 없음),

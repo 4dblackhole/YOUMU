@@ -1,8 +1,6 @@
 #include "ReplayCheck.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "Mode/Submodules/SessionHpGauge.h"
-#include <array>
-#include <functional>
 #include <tuple>
 
 namespace
@@ -73,15 +71,20 @@ std::variant<ReplayRun, ReplayProblem> RunReplay(PlaySession &session, const Att
 {
     if (!UseReplayKeys(session, replay))
         return ReplayProblem::Damaged;
-    const auto gauge = CreateSessionHpGauge(session);
-    session.SetHpGauges(std::array{std::ref(*gauge)});
+    HpGaugeSet hp = CreateSessionHp(session);
+    session.SetHp(&hp);
+    // The gauge of a record played before today's gauges is not counted any more: its result keeps the HP it had.
+    if (session.Options().hpGauge == HpGaugeKind::Legacy)
+        session.KeepRecordedHp({recorded.hpGauges, recorded.hpHistory});
     session.SetResultInitialTime(recorded.initialTime);
     for (const auto &step : replay.log.Steps())
         RunAttemptStep(session, step);
     ReplayRun run;
     run.steps = session.JudgedSteps();
     run.result = session.TakeResult(recorded.endReason, recorded.endTime, replay.localOffsetChange);
-    session.SetHpGauges({}); // The session must not keep the gauge that ends here.
+    run.hpShown.assign(hp.ShownHistory().begin(), hp.ShownHistory().end());
+    run.hpRanOutAt = session.HpRanOutAt();
+    session.SetHp(nullptr); // The session must not keep the HP that ends here.
     return run;
 }
 
@@ -96,6 +99,10 @@ std::variant<ReplayRun, ReplayProblem> RunCheckedReplay(PlaySession &session, co
     const bool same = JudgedColumns(played.Summary()) == JudgedColumns(recorded.Summary()) &&
                       played.SaveDetail() == recorded.SaveDetail();
     if (!same)
+        return ReplayProblem::ResultDiffers;
+    // An attempt its gauge ended stopped at that step: the log's last step is the one HP ran out at when judged again.
+    const auto steps = replay.log.Steps();
+    if (whole->hpRanOutAt && (steps.empty() || StepTime(steps.back()) != *whole->hpRanOutAt))
         return ReplayProblem::ResultDiffers;
     return run;
 }

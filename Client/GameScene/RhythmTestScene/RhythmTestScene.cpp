@@ -14,6 +14,7 @@
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameFlow/GameplaySessionController.h"
 #include "GameFlow/Submodules/ReplayInputSource.h"
+#include "Mode/Submodules/SessionHpGauge.h"
 #include "Submodules/GameplayPauseMenu.h"
 #include "Submodules/GameplayPresenter.h"
 #include "Submodules/PlayPresentation.h"
@@ -192,7 +193,13 @@ bool RhythmTestScene::PreparePresentation()
         return false;
     if (!play_presentation::PrepareResources(controller_, background_, view_, *services_))
         return false;
-    play_presentation::CreateScreen(controller_, view_, hpGauges_, *services_);
+    play_presentation::CreateScreen(controller_, view_, *services_);
+    // A replay shows what its attempt showed (ReplayStage::Hp); only a live play counts HP.
+    if (!replay_)
+    {
+        hp_.emplace(CreateSessionHp(controller_.Session()));
+        controller_.SetHp(&*hp_);
+    }
     const auto start = view_.InitialTimelineTime();
     controller_.Start(*services_, replay_ ? replay_->StartBy(start) : start);
     view_.SetProgressVisible(!replay_); // The replay's own bar stands in its place.
@@ -642,8 +649,8 @@ void RhythmTestScene::Render(const RenderContext &)
             view_.UpdateHp(play_presentation::RecordedHpState(replay_->Hp(), time));
         else
         {
-            const auto hp = hpGauges_.front()->State();
-            view_.UpdateHp({hp.percent, hp.clearPercent, controller_.HpDisabled()});
+            const HpGaugeState shown = hp_ ? hp_->Shown().value_or(HpGaugeState{}) : HpGaugeState{};
+            view_.UpdateHp({shown.percent, shown.kind, controller_.HpDisabled()});
         }
         view_.UpdatePresentation(time, controller_.Automation());
     }
@@ -687,7 +694,7 @@ void RhythmTestScene::Shutdown() noexcept
     // Both screens that drew the chart BG are gone, so its lease ends now.
     background_.Reset();
     controller_.Shutdown();
-    hpGauges_.clear();
+    hp_.reset();
     services_.reset();
     presentationReady_ = false;
     nextPreparationPoll_ = 0;

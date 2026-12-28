@@ -12,7 +12,9 @@ namespace
     // Version 2 adds each group's combo-counted notes. Version 1 details lived only in record databases
     // before schema 4, which are set aside unread, so they are not read. Version 3 adds the Skip control; a version 2
     // detail still reads, with its controls up to Retire. An older build refuses a version 3 detail by its version.
-    constexpr std::uint64_t Version = 3, OldestVersion = 2, SkipVersion = 3;
+    // From GaugeVersion on a gauge is saved with its kind; before it a result had the one Legacy gauge, saved with its
+    // clear line.
+    constexpr std::uint64_t Version = 4, OldestVersion = 2, SkipVersion = 3, GaugeVersion = 4;
     // Bounds every stored list so a damaged count fails instead of asking for huge memory.
     constexpr std::uint64_t MaximumItems = 50'000'000;
     constexpr std::string_view DamagedDetail = "Damaged result detail.";
@@ -203,7 +205,10 @@ std::string SaveTaikoResultDetail(const TaikoPlayResult &result)
     w.EndLine();
     w.Word("gauges").Count(s.hpGauges.size());
     for (const auto &gauge : s.hpGauges)
-        w.Number(gauge.percent).Count(gauge.applicable).Count(gauge.passed).Number(gauge.clearPercent);
+    {
+        w.Count(static_cast<std::uint64_t>(gauge.kind));
+        w.Number(gauge.percent).Count(gauge.applicable).Count(gauge.passed);
+    }
     w.EndLine();
     w.Word("history");
     if (s.hpHistory)
@@ -281,10 +286,13 @@ std::variant<std::unique_ptr<TaikoPlayResult>, std::string> LoadTaikoResultDetai
     for (auto count = r.Count(); count > 0 && !r.Failed(); --count)
     {
         HpGaugeState gauge;
+        if (version >= GaugeVersion)
+            gauge.kind = static_cast<HpGaugeKind>(r.Count(static_cast<std::uint64_t>(HpGaugeDescriptions.back().kind)));
         gauge.percent = r.Number();
         gauge.applicable = r.Flag();
         gauge.passed = r.Flag();
-        gauge.clearPercent = r.Number();
+        if (version < GaugeVersion)
+            static_cast<void>(r.Number()); // The Legacy gauge's clear line, which its kind gives now.
         s.hpGauges.push_back(gauge);
     }
     r.Expect("history");
