@@ -81,7 +81,7 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         }
     }
     // Read with the other sounds, before the play starts: nothing is read at the moment the play fails.
-    if (auto failed = router_.RegisterSound("Gameplay.Fail", PlaySound(*skin_, L"Fail.wav"), AudioLoadMode::SampleAsync,
+    if (auto failed = router_.RegisterSound("Gameplay.Fail", PlayScreenSound(*skin_, L"Fail.wav"), AudioLoadMode::SampleAsync,
                                             false))
         if (!hitSoundError)
             hitSoundError = std::move(failed);

@@ -32,7 +32,7 @@
 }
 
 // The sounds of the play screen itself, which no chart and no mode names (the failure sound).
-[[nodiscard]] inline std::filesystem::path PlaySound(const SkinSetSelection &skin, const std::filesystem::path &file)
+[[nodiscard]] inline std::filesystem::path PlayScreenSound(const SkinSetSelection &skin, const std::filesystem::path &file)
 {
     return skin.Resolve(std::filesystem::path(L"InGame") / L"Sounds" / file);
 }
