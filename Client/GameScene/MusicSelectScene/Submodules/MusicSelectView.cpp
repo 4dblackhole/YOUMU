@@ -107,6 +107,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     SynchronizeSearchText();
     FollowTextsAndNotation();
     UpdateRecords();
+    records_.AnimateLamps(deltaSeconds);
     options_->Update(deltaSeconds);
     if (parts_->board.SetShift(options_->ScreenShift()))
         inputRouter_.InvalidateHitTest();

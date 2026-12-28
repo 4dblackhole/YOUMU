@@ -146,7 +146,7 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 - 값을 넣는 줄은 이름, 스위치, 값의 순서다.
 - Play options: 왼쪽 세로 탭(General, 고른 모드 이름)과 두 열의 카드. 숫자는 숫자 상자(엔진 `NumberBox`, 사각형 안 숫자만:
   끌기·클릭 입력·휠)다. 간격은 8 단위(카드 안 여백 12·14, 줄 사이 10, 카드 사이 12, 열 사이 16), 본문 높이는 두 탭이 같다.
-  HP는 게이지 이름과 클리어 기준(`Default · 60%`)의 드롭다운이고 지금은 Default 하나다([HP-02](Decisions.md#hp-02-hp-구조와-미정점)).
+  HP는 게이지 이름의 드롭다운이다: Floating(기본), Easy, Normal, Hard, Lunatic([HP-01](Decisions.md#hp-01-hp-게이지)).
   Auto 카드에는 스위치 왼쪽에 `Export Auto MP4`(124×28)가 있고, 만드는 동안 그 자리에 진행률·막대·✕를 보인다.
 - 키 설정 창: 열 머리는 플레이 입력 패널의 키 그림, 첫 칸은 메인(크게), 아래 세 칸은 보조다.
 
@@ -192,15 +192,14 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 
 ### HP 게이지 표시
 
-계약: [Presentation](../Features/Gameplay/Presentation.md#노트-스크롤과-자산). 규칙은 [HP-01](Decisions.md#hp-01-기본-hp-설계)·HP-02
+계약: [Presentation](../Features/Gameplay/Presentation.md#노트-스크롤과-자산). 규칙은 [HP-01](Decisions.md#hp-01-hp-게이지)·HP-02
 그대로다. 배치값은 `GameplayHpView`다.
 
 | 스킨 부품(skin.ini 키) | 뜻 |
 | --- | --- |
 | `Hud.HpGauge.Frame` | 틀. 화면 왼쪽 끝, 기어 위. 왼쪽은 자물쇠 받침, 오른쪽은 10% 눈금이 있는 칸 |
-| `Hud.HpGauge.FillLow` | 클리어 기준 미만의 채움(코발트와 결) |
-| `Hud.HpGauge.FillClear` | 기준 이상의 채움(새벽 금빛과 밝은 결) |
-| `Hud.HpGauge.ClearMarker` | 게이지 종류의 기준 자리에 남색 선과 틀 위로 나온 역삼각 |
+| `Hud.HpGauge.Fill` | 채움. 밝기만 있는 결이고, 지금 보이는 게이지의 색을 입힌다(Easy 짙은 초록, Normal 초록, Hard 파랑, Lunatic 보라). 클리어 선 아래에서는 옅다 |
+| `Hud.HpGauge.ClearMarker` | 클리어 선(Easy·Normal 60%) 자리에 남색 선과 틀 위로 나온 역삼각. 선이 없는 Hard·Lunatic에서는 숨긴다 |
 | `Hud.HpGauge.Lock` | 자물쇠 |
 
 - 채움은 칸과 같은 크기의 그림을 HP만큼 왼쪽부터 잘라 보인다(늘이지 않는다). 숫자는 표시하지 않는다.
@@ -291,6 +290,5 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 
 - 난이도 계산식과 척도. 정해질 때까지 모든 자리에 `—`를 보이고 Difficulty 정렬은 catalog 순서, Difficulty 범위 필터는
   어떤 범위에도 맞지 않는다.
-- 추가 HP 게이지의 종류·규칙·등급 순서([HP-02](Decisions.md#hp-02-hp-구조와-미정점)).
 - 영어·일본어 문구 길이에 따른 칸 폭.
 - 새 부품의 skin.ini 키 이름(파일 경로를 따른다)과 9-slice 여부. 그 묶음을 구현할 때 정한다.

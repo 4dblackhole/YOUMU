@@ -31,6 +31,7 @@ bool GameplayPresenter::PrepareAssets()
                                 L"Hud.HpGauge.Frame",
                                 L"Hud.HpGauge.FillLow",
                                 L"Hud.HpGauge.FillClear",
+                                L"Hud.HpGauge.Fill",
                                 L"Hud.HpGauge.ClearMarker",
                                 L"Hud.HpGauge.Lock",
                                 L"Judgements.MAX",

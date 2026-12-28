@@ -2,7 +2,7 @@
 
 #include "Judgement/AccuracyScore.h"
 #include "Judgement/JudgeLevel.h"
-#include "Gauge/IHpGauge.h"
+#include "Gauge/HpGaugeSet.h"
 #include <algorithm>
 #include "Mode/PlayOptions.h"
 #include "Mode/Replay/AttemptLog.h"
@@ -45,17 +45,37 @@ struct PlayResultSummary
     // session was not made from files.
     std::optional<std::string> chartVersion;
     bool pauseMenuUsed{};
+    // The gauges the play counted, the highest first: one, Floating's four, or the one a record played before today's
+    // gauges kept (HpGaugeKind::Legacy).
     std::vector<HpGaugeState> hpGauges;
+    // The curve of the gauge that decides the result (JudgedHp).
     std::optional<std::vector<HpHistoryPoint>> hpHistory;
+    // The gauge that decides the result (JudgedHpGauge); null when the play counted none.
+    [[nodiscard]] const HpGaugeState *JudgedHp() const noexcept
+    {
+        return JudgedHpGauge(hpGauges);
+    }
     bool CanUseHp() const noexcept
     {
         return !pauseMenuUsed && totalNotes != 0 &&
             !std::ranges::any_of(controls, [](const auto &control) { return control.type == PlayControlType::Rewind; });
     }
+    // The play ended where its chosen gauge did (HP-01.11), not at the chart's end: it is completed, HP counted, and
+    // the gauge that decides it is one that ends when empty and is empty. Floating never ends a play this way.
+    [[nodiscard]] bool EndedByHp() const noexcept
+    {
+        const HpGaugeState *const judged = JudgedHp();
+        const bool ranOut = judged != nullptr && judged->applicable && !judged->passed;
+        if (endReason != PlayEndReason::Completed || !CanUseHp() || !ranOut)
+            return false;
+        const std::optional<HpGaugeRule> rule = HpRuleOf(judged->kind);
+        return rule && rule->endsWhenEmpty;
+    }
     bool IsCleared() const noexcept
     {
-        return endReason == PlayEndReason::Completed && CanUseHp() &&
-            std::ranges::any_of(hpGauges, [](const auto &hp) { return hp.applicable && hp.passed; });
+        const HpGaugeState *const judged = JudgedHp();
+        const bool passed = judged != nullptr && judged->applicable && judged->passed;
+        return endReason == PlayEndReason::Completed && CanUseHp() && passed;
     }
 };
 

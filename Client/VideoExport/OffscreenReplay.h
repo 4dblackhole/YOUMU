@@ -91,7 +91,6 @@ class OffscreenReplay final
     PhantomCore::EngineServices services_;
     RecordedHp hp_;
     RhythmTime start_{}, end_{};
-    std::vector<std::unique_ptr<IHpGauge>> hpGauges_; // Lent to controller_'s session.
     PlayBackground background_;
     GameplaySessionController controller_;
     GameplayPresenter view_;

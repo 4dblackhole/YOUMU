@@ -579,8 +579,8 @@ namespace
         f.texts.SetLanguage(Language::Japanese);
         panel.RefreshTexts();
         panel.Open({}, Taiko());
-        Check(ui_kit::DropdownOf(Find(canvas.Root(), "PlayOptions.HpGauge")).Items() == std::vector<std::wstring>{L"Default · 60%"},
-              "HP offers the default gauge with its clear criterion.");
+        Check(ui_kit::DropdownOf(Find(canvas.Root(), "PlayOptions.HpGauge")).Items() == std::vector<std::wstring>{L"Floating", L"Easy", L"Normal", L"Hard", L"Lunatic"},
+              "HP offers Floating and the four gauges by name.");
         for (std::size_t i = 0; i < 4; ++i)
             Check(Box(canvas, i).Style().field.text.fonts.base == f.fonts.NumberMedium(),
                   "Play option boxes use the Barlow number face.");
@@ -611,7 +611,7 @@ namespace
               "Done applies the Random details with uint64 precision.");
         Check(applied->accelerate == 1.5 && applied->preserveMusicPitch && applied->preserveHitSoundPitch,
               "Done applies Accelerate and its pitch switches.");
-        Check(applied->judgeLevel == JudgeLevel{60} && applied->hpGauge == HpGaugeKind::Default,
+        Check(applied->judgeLevel == JudgeLevel{60} && applied->hpGauge == HpGaugeKind::Floating,
               "Done applies the JudgeLevel override and the gauge.");
         Check(TaikoMaxStrokes(*applied) == 3, "Done applies the chosen Max Stroke.");
         Check(ChangedPlayOptionCount(*applied, TaikoOptionDefinitions()) == 9 &&

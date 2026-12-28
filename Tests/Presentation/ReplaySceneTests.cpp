@@ -237,8 +237,8 @@ namespace
             const auto loaded = TaikoMode{}.LoadSession(chart_);
             Check(loaded.Succeeded(), "The replay chart loads.");
             auto &session = *loaded.session;
-            const auto gauge = CreateSessionHpGauge(session);
-            session.SetHpGauges(std::array{std::ref(*gauge)});
+            HpGaugeSet gauge = CreateSessionHp(session);
+            session.SetHp(&gauge);
             constexpr RhythmTime Start{-1'000'000}, Paused{800'000}, Rewound{300'000}, End{2'500'000};
             session.SetResultInitialTime(Start);
             const auto tap = [&session](const PhysicalKey key, const RhythmTime at)

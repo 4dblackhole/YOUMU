@@ -147,7 +147,7 @@ class GameplaySessionController final : private IPlayStepReceiver
     // The session's effects in this attempt; the views borrow it while they draw.
     [[nodiscard]] AutomationPlayback &Automation() { return *automation_; }
     [[nodiscard]] const AutomationPlayback &Automation() const { return *automation_; }
-    void SetHpGauges(std::span<const std::reference_wrapper<IHpGauge>> gauges) { session_->SetHpGauges(gauges); }
+    void SetHp(HpGaugeSet *hp) noexcept { session_->SetHp(hp); }
     // True once the pause menu or Rewind disabled HP for this attempt.
     [[nodiscard]] bool HpDisabled() const noexcept { return session_ && session_->HpDisabled(); }
     RhythmTime Time() const noexcept
@@ -265,6 +265,10 @@ class GameplaySessionController final : private IPlayStepReceiver
     // Ends a running attempt at its known end (IPlayInputSource::End), or PlaySession::CompletionDelay after
     // its last note (never in Debug).
     void UpdateCompletion(double deltaSeconds);
+    // The one place a play leaves Gameplay because its chosen gauge ended (HP-01.11): the notes left are missed
+    // already (PlaySession::HpRanOut) and the play goes to Ending here, as a completed one whose result says it was
+    // ended by HP (PlayResultSummary::EndedByHp). True when it did.
+    [[nodiscard]] bool EndWhenHpRanOut();
     // How many of this frame's events come before ESC; all of them without an exit.
     [[nodiscard]] std::size_t EventsBeforeExit(const PhantomCore::InputState &input,
                                                std::optional<std::int64_t> exitTicks) const;

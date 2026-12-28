@@ -21,16 +21,16 @@ void Configure(GameplayPresenter &view, const GameplayLaunchRequest &launch);
 [[nodiscard]] bool PrepareResources(GameplaySessionController &controller, const PlayBackground &background,
                                     GameplayPresenter &view, const PhantomCore::EngineServices &services);
 
-// Makes the play screen and lends the session its HP gauges, which `gauges` keeps. The attempt then starts with
-// GameplaySessionController::Start.
+// Makes the play screen. The attempt then starts with GameplaySessionController::Start. A live play lends its session
+// its HP before that (CreateSessionHp); a replay's session counts none, since it shows what the attempt showed.
 void CreateScreen(GameplaySessionController &controller, GameplayPresenter &view,
-                  std::vector<std::unique_ptr<IHpGauge>> &gauges, const PhantomCore::EngineServices &services);
+                  const PhantomCore::EngineServices &services);
 
 // Hands what the controller judged in its last Update, and the keys to light, to the screen. recorded: the play is a
 // replay, whose held keys stay lit while it is stopped.
 void PresentStep(const GameplaySessionController &controller, GameplayPresenter &view, double deltaSeconds,
                  bool recorded);
 
-// A replay's HP at `time`: the recorded curve, not the session's gauge.
+// A replay's HP at `time`: what the attempt showed, not the session's gauge.
 [[nodiscard]] GameplayHpState RecordedHpState(const RecordedHp &hp, RhythmTime time);
 } // namespace play_presentation

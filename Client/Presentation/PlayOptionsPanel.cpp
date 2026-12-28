@@ -74,7 +74,7 @@ namespace
     }
     [[nodiscard]] std::size_t GaugeIndex(const HpGaugeKind kind) noexcept
     {
-        const auto found = std::ranges::find(HpGauges, kind, &HpGaugeDescription::kind);
+        const auto found = std::ranges::find(HpGauges, kind);
         return found == HpGauges.end() ? 0 : static_cast<std::size_t>(found - HpGauges.begin());
     }
     // A known base BPM, or none.
@@ -155,9 +155,8 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     seedLabel_ = Borrowed<Visual2DNode>(CreateText(fonts, body, "PlayOptions.seed.Label", 12, 600, Caption));
     seed_ = Borrowed<Visual2DNode>(CreateField(*theme_, body, "PlayOptions.seed.Field", true));
 
-    std::vector<std::wstring> gauges;
-    for (const auto &gauge : HpGauges)
-        gauges.push_back(Wide(gauge.name));
+    // Named by ApplyTexts.
+    std::vector<std::wstring> gauges(HpGauges.size());
     gauge_ = Borrowed<Visual2DNode>(ui_kit::Dropdown(theme_->FormDropdown(), body, {}, std::move(gauges),
                                                      "PlayOptions.HpGauge"));
     gauge_->SetZIndex(20);
@@ -515,11 +514,10 @@ void PlayOptionsPanel::RefreshTexts()
         }
     }
     SetText(fonts, *seedLabel_, get("seed"));
-    // Each gauge with its clear criterion ("Default · 60%").
+    // Each gauge by its name.
     std::vector<std::wstring> gauges;
-    for (const auto &gauge : HpGauges)
-        gauges.push_back(texts_->Format("PlayOptions.hpGaugeItem", Wide(gauge.name),
-                                        FormatPercent(gauge.clearPercent, units)));
+    for (const HpGaugeKind kind : HpGauges)
+        gauges.emplace_back(texts_->Get(std::string("HpGauge.") + std::string(FindHpGauge(kind)->name)));
     auto &dropdown = ui_kit::DropdownOf(*gauge_);
     if (dropdown.Items() != gauges)
         dropdown.SetItems(std::move(gauges));
@@ -549,7 +547,7 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     if (const auto selected = action.SelectedIndex(); selected && action.source == gauge_->Id())
     {
         if (*selected < HpGauges.size())
-            draft_.hpGauge = HpGauges[*selected].kind;
+            draft_.hpGauge = HpGauges[*selected];
         return true;
     }
     if (ProcessChoice(action))

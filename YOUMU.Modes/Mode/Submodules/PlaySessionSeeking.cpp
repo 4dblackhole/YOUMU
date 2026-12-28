@@ -46,12 +46,12 @@ class PlaySession::HistoryStep final
         const auto result = session_.RouteLaneInput(event);
         session_.ApplyPhysicalInput(input.key, input.edge);
         session_.RefreshHeldActions();
-        session_.AccumulateAccuracy(result, input.edge == InputEdge::Pressed);
+        session_.AccumulateAccuracy(result, input.time, input.edge == InputEdge::Pressed);
     }
     void operator()(const AttemptClock &clock) const
     {
         session_.ResolveHeldActions(clock.heldKeys);
-        session_.AccumulateAccuracy(session_.gear_.Update(clock.time, session_.heldActions_));
+        session_.AccumulateAccuracy(session_.gear_.Update(clock.time, session_.heldActions_), clock.time);
     }
     // The history holds input and clock steps only.
     template <class Control> void operator()(const Control &) const noexcept {}
@@ -113,10 +113,14 @@ void PlaySession::RewindJudgements(RhythmTime target)
 void PlaySession::RetireRemaining(RhythmTime time)
 {
     attempt_.Add(AttemptRetire{time});
+    RetireNotes(time);
+}
+void PlaySession::RetireNotes(const RhythmTime time)
+{
     gear_.RetireRemaining(time, [this](const NoteProcessResult &result)
     {
-        if (!hpDisabled_)
-            for (IHpGauge &gauge : hpGauges_) gauge.Consume(result, false);
+        if (hp_ != nullptr && !hpDisabled_)
+            hp_->Consume(result, false);
         for (const auto &accuracy : result.finalizedAccuracies)
         {
             if (resultCollector_)

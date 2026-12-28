@@ -2,7 +2,7 @@
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
 #include "Gauge/HpLevel.h"
-#include "Gauge/IHpGauge.h"
+#include "Gauge/HpGaugeSet.h"
 #include "Timing/MetronomeBeats.h"
 #include "Mode/ModeInputLayout.h"
 #include "Mode/Replay/AttemptLog.h"
@@ -45,7 +45,16 @@ class PlaySession final
     std::size_t PlayableNoteCount() const noexcept;
     // Empty documents remain valid for editor preview, but cannot enter gameplay.
     bool CanEnterGameplay() const noexcept { return PlayableNoteCount() != 0; }
-    void SetHpGauges(std::span<const std::reference_wrapper<IHpGauge>> gauges);
+    // Lends the play's HP, which takes every judgement from now on; null lends none. The owner keeps it at least as
+    // long as it is lent.
+    void SetHp(HpGaugeSet *hp) noexcept { hp_ = hp; }
+    // The HP of a recorded attempt whose gauge is not counted any more: TakeResult gives it back as it was.
+    struct RecordedHpResult
+    {
+        std::vector<HpGaugeState> gauges;
+        std::optional<std::vector<HpHistoryPoint>> history;
+    };
+    void KeepRecordedHp(RecordedHpResult hp) { recordedHp_ = std::move(hp); }
     // Keeps a judgement range for the notes this session's gear will hold; they borrow the returned reference.
     const AccuracyRange &AddAccuracyRange(AccuracyRange range);
     ScrollGear &Gear() noexcept;
@@ -137,6 +146,17 @@ class PlaySession final
     {
         return hpDisabled_;
     }
+    // The chosen gauge ended (HpGaugeSet::RanOut) while HP counted: every note left was settled as a MISS at that
+    // step, and the play is over. Steps after it are not taken, so it is the last of the attempt's log.
+    [[nodiscard]] bool HpRanOut() const noexcept
+    {
+        return hpRanOutAt_.has_value();
+    }
+    // The time of the step it ran out at.
+    [[nodiscard]] std::optional<RhythmTime> HpRanOutAt() const noexcept
+    {
+        return hpRanOutAt_;
+    }
     void SetResultCollector(std::unique_ptr<IPlayResultCollector> collector);
     void SetResultInitialTime(RhythmTime time) noexcept;
     // The steps the judgements come from now, in the order they ran. TakeResult lets go of them.
@@ -181,12 +201,18 @@ class PlaySession final
     std::optional<std::string> chartVersion_;
     bool keepsReplay_{true};
     bool hpDisabled_{};
-    void AccumulateAccuracy(const NoteProcessResult &result, bool keyPressed = false);
+    std::optional<RhythmTime> hpRanOutAt_;
+    // time: the step's, at which the notes left are settled when HP runs out with this result.
+    void AccumulateAccuracy(const NoteProcessResult &result, RhythmTime time, bool keyPressed = false);
+    // Settles every unfinished note as a MISS.
+    void RetireNotes(RhythmTime time);
     void ResolveSoundOverrides(NoteProcessResult &result) const;
 
     PlayOptions playOptions_;
     HpLevel hpLevel_;
-    std::vector<std::reference_wrapper<IHpGauge>> hpGauges_; // Borrowed from the owning Scene.
+    // style-allow(raw-pointer-member): domain library: no engine dependency
+    HpGaugeSet *hp_{}; // Borrowed from the play's owner (SetHp).
+    std::optional<RecordedHpResult> recordedHp_;
     double scrollMultiplier_{1.0};
     ModeInputLayout inputLayout_;
     std::map<NoteAction, std::size_t> actionLanes_;

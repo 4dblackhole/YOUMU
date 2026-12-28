@@ -183,13 +183,13 @@ namespace
             bool paused{}, rewound{}, showFailure{}, hpAvailable{true};
         };
         const std::array cases{
-            Case{PlayEndReason::Completed, {60, true, true}},
-            Case{PlayEndReason::Completed, {59.999999, true, false}, false, false, true},
-            Case{PlayEndReason::Interrupted, {90, true, true}},
-            Case{PlayEndReason::Interrupted, {0, true, false}},
-            Case{PlayEndReason::Completed, {30, true, false}, true},
-            Case{PlayEndReason::Completed, {30, true, false}, false, true},
-            Case{PlayEndReason::Completed, {0, false, false}},
+            Case{PlayEndReason::Completed, {HpGaugeKind::Normal, 60, true, true}},
+            Case{PlayEndReason::Completed, {HpGaugeKind::Normal, 59.999999, true, false}, false, false, true},
+            Case{PlayEndReason::Interrupted, {HpGaugeKind::Normal, 90, true, true}},
+            Case{PlayEndReason::Interrupted, {HpGaugeKind::Normal, 0, true, false}},
+            Case{PlayEndReason::Completed, {HpGaugeKind::Normal, 30, true, false}, true},
+            Case{PlayEndReason::Completed, {HpGaugeKind::Normal, 30, true, false}, false, true},
+            Case{PlayEndReason::Completed, {HpGaugeKind::Normal, 0, false, false}},
             Case{PlayEndReason::Completed, {}, false, false, false, false},
         };
         for (const auto &fixture : cases)
@@ -262,7 +262,7 @@ namespace
             TaikoPlayResult result;
             result.summary.pauseMenuUsed = (mask & 1U) != 0;
             result.summary.endTime = RhythmTime{4'000'000};
-            result.summary.hpGauges = {{60, true, true}};
+            result.summary.hpGauges = {{HpGaugeKind::Normal, 60, true, true}};
             result.summary.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{500'000}, 30}, {RhythmTime{1'000'000}, 60}};
             if ((mask & 1U) != 0)
                 result.summary.controls.push_back({PlayControlType::Pause, RhythmTime{1'500'000}, RhythmTime{1'500'000}, 0, true});
@@ -317,7 +317,7 @@ namespace
     {
         PlayResultSummary summary;
         summary.endTime = RhythmTime{4'000'000};
-        summary.hpGauges = {{75, true, true}};
+        summary.hpGauges = {{HpGaugeKind::Normal, 75, true, true}};
         const Rect plot{10, 20, 400, 100};
         Check(taiko_result_ui::BuildHpCurve(summary, plot).empty(), "Unavailable HP history is never invented.");
         summary.hpHistory.emplace();
@@ -350,7 +350,7 @@ namespace
         // shade, and the geometry is as large as the plot, not as the recording.
         PlayResultSummary dense;
         dense.endTime = RhythmTime{130'000'000};
-        dense.hpGauges = {{75, true, true}};
+        dense.hpGauges = {{HpGaugeKind::Normal, 75, true, true}};
         dense.hpHistory.emplace();
         constexpr int Changes = 20'000;
         for (int change = 0; change < Changes; ++change)
@@ -1772,7 +1772,10 @@ namespace
             pattern.name = "Automatic completion regression";
             pattern.mode = "Taiko";
             pattern.notes.push_back({.keyType = 1});
-            auto loaded = TaikoMode{}.CreateSession(pattern);
+            // Normal alone: with Floating one MISS of a one-note chart would still leave Hard and Lunatic.
+            PlaySessionOptions options;
+            options.play.hpGauge = HpGaugeKind::Normal;
+            auto loaded = TaikoMode{options}.CreateSession(pattern);
             Check(loaded.Succeeded(), "Transition fixture must load.");
             GameplayLaunchRequest request;
             request.backgroundPath = assets_.ResolveDefaultSkin(L"InGame/InputPanel.png");

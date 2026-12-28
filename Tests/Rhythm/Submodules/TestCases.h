@@ -15,6 +15,9 @@ namespace tests
     void TestHpFormat();
     void TestHpTimingRecovery();
     void TestHpCompositeSettlements();
+    void TestHpGaugeRules();
+    void TestHpFloating();
+    void TestHpRunOut();
     void TestHpSessionReplayAndClear();
     void TestHpLongRuntime();
     void TestEmptyHpEligibility();
@@ -28,6 +31,7 @@ namespace tests
     void TestRecordOldRulesDeleted();
     void TestRecordModeOptions();
     void TestRecordResultDetail();
+    void TestRecordSchemaUpgrade();
     void TestRecordPageReads();
     void TestRecordJudgementsKept();
     void TestRecordOrder();

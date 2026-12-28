@@ -136,7 +136,7 @@
 [로컬 기록](PlayOptions.md#로컬-기록)은 아래 계약을 따른다.
 
 - 일시정지 메뉴 또는 Rewind를 처음 쓴 시점부터 그 시도의 HP를 끈다. 현재 HP 값과 이전 이력은 보존한다.
-  Resume·Rewind·Retire에서도 HP를 누적하거나 다시 계산하지 않는다. Retry만 HP 0%·빈 이력·활성 상태로 시작한다.
+  Resume·Rewind·Retire에서도 HP를 누적하거나 다시 계산하지 않는다. Retry만 시작 값·빈 이력·활성 상태로 시작한다. HP가 꺼진 시도는 Hard·Lunatic이 0%가 되어도 끝나지 않는다.
   표시는 [HP 곡선과 사용 요약](Results.md#hp-곡선과-사용-요약).
 - 메뉴가 한 번이라도 나타나면 그 시도의 `pauseMenuUsed`는 계속 true다. Completed로 끝나도
   `PlayResultSummary::IsCleared()`는 false다. 클리어·기록 저장은 종료 사유가 아니라 이 함수로 판단한다.

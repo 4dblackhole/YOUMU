@@ -198,10 +198,12 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
     if (const int strokes = TaikoMaxStrokes(o); strokes != TaikoDefaultStrokes)
         tiles.push_back({"maxStrokes", images_.options.maxStrokes.Get(), std::to_wstring(strokes),
                          {option("maxStrokes"), {}, std::to_wstring(strokes)}});
-    // The default gauge is a plain play; another chosen gauge shows its name (HP-02 has none yet).
-    if (const auto *gauge = FindHpGauge(o.hpGauge); gauge && o.hpGauge != HpGaugeKind::Default)
-        tiles.push_back({"hpGauge", {}, std::wstring(gauge->name.begin(), gauge->name.end()), {option("hpGauge")},
-                         Brand, White, text("Result.hp")});
+    // The default gauge is a plain play, and a record played before today's gauges chose none; another chosen gauge
+    // shows its name.
+    const bool chosen = o.hpGauge != HpGauges.front() && o.hpGauge != HpGaugeKind::Legacy;
+    if (const auto *gauge = FindHpGauge(o.hpGauge); gauge && chosen)
+        tiles.push_back({"hpGauge", {}, std::wstring(texts_->Get(std::string("HpGauge.") + std::string(gauge->name))),
+                         {option("hpGauge")}, Brand, White, text("Result.hp")});
 
     // Rows of up to eight tiles fit the 448-wide middle of the centre column; each row is centred.
     constexpr float tileWidth = 46, tileHeight = 50, gap = 6, top = 525, iconSize = 24, captionSize = 11;

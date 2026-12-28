@@ -46,13 +46,16 @@ void TaikoResultView::BuildGraphs(Visual2DNode &root)
     const Rect upper = Bounds(histogram), lower = Bounds(scatter);
     ShowDrawnOnce(root, {lower.x, lower.y, lower.width, upper.y + upper.height - lower.y},
                   std::exchange(data.rectangles, {}), "Result.Graphs");
-    // HP: dashed clear line under the recorded curve.
+    // HP: the dashed clear line, when the judged gauge has one, under the recorded curve.
     const auto &summary = result_.summary;
-    const double clearPercent = summary.hpGauges.empty() ? 60.0 : summary.hpGauges.front().clearPercent;
+    const HpGaugeState *const judged = summary.JudgedHp();
+    const std::optional<double> clearPercent =
+        judged == nullptr ? std::optional(LegacyHpClearPercent) : HpClearPercentOf(judged->kind);
     const auto hpPlot = Bounds(HpPlot);
-    const float clearY = hpPlot.y + hpPlot.height * static_cast<float>(std::clamp(clearPercent / 100.0, 0.0, 1.0));
+    const float clearY =
+        hpPlot.y + hpPlot.height * static_cast<float>(std::clamp(clearPercent.value_or(0.0) / 100.0, 0.0, 1.0));
     std::vector<RectanglePrimitive> hpGraph;
-    for (float x = 0; x < hpPlot.width; x += 9)
+    for (float x = 0; clearPercent && x < hpPlot.width; x += 9)
         hpGraph.push_back({{hpPlot.x + x, clearY - 0.75F, std::min(5.0F, hpPlot.width - x), 1.5F},
                            ui_colors::theme::ClearLine, 0});
     const auto hp = taiko_result_ui::BuildHpCurve(summary, hpPlot, pixel);

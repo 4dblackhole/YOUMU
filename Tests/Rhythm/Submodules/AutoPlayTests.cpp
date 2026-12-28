@@ -436,7 +436,9 @@ namespace tests
             Require(std::ranges::equal(script.steps, expected.steps, {}, &ReplayStep::playsAt, &ReplayStep::playsAt) &&
                         script.start == expected.start && script.end == expected.end,
                     name + ": the script is the one the check would give.");
-            Require(script.hp.PercentAt(script.end) == expected.hp.PercentAt(script.end), name + ": with the same HP.");
+            Require(script.hp.At(script.end).percent == expected.hp.At(script.end).percent &&
+                        script.hp.At(script.end).kind == expected.hp.At(script.end).kind,
+                    name + ": with the same HP on the same gauge.");
             Require(!script.cues.empty() && std::ranges::is_sorted(script.cues, {}, &AudioCueRequest::timelineTime),
                     name + ": its sounds are known beforehand.");
 

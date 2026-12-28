@@ -607,14 +607,12 @@ namespace tests
         }
     }
 
-    // HP of a replay is the attempt's own curve: nothing before the first point, each point from its time on, and off
-    // from the first pause menu or Rewind.
+    // HP of a replay is what the attempt showed: where the gauge started before the first point, each point from its
+    // time on, and off from the first pause menu or Rewind. A record before today's gauges shows the curve it kept.
     void TestRecordedHp()
     {
         PlayResultSummary summary;
-        HpGaugeState gauge;
-        gauge.clearPercent = 70.0;
-        summary.hpGauges.push_back(gauge);
+        summary.hpGauges.push_back(HpGaugeState{});
         summary.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{100}, 1.0}, {RhythmTime{300}, 3.0},
                                                         {RhythmTime{200}, 2.0}, {RhythmTime{400}, 4.0}};
         const auto control = [](const PlayControlType type, const std::int64_t at, const bool menu)
@@ -626,19 +624,30 @@ namespace tests
             return event;
         };
         summary.controls = {control(PlayControlType::Skip, 50, false), control(PlayControlType::Pause, 350, true)};
-        const RecordedHp hp(summary);
-        Require(hp.ClearPercent() == 70.0 && hp.PercentAt(RhythmTime{99}) == 0.0, "HP starts empty.");
-        Require(hp.PercentAt(RhythmTime{100}) == 1.0 && hp.PercentAt(RhythmTime{299}) == 1.0,
+        const RecordedHp hp(summary, {});
+        Require(hp.At(RhythmTime{99}).kind == HpGaugeKind::Legacy && hp.At(RhythmTime{99}).percent == 0.0,
+                "The old gauge starts empty.");
+        Require(hp.At(RhythmTime{100}).percent == 1.0 && hp.At(RhythmTime{299}).percent == 1.0,
                 "A point holds until the next.");
-        Require(hp.PercentAt(RhythmTime{300}) == 2.0, "A point the clock went back for counts with the one before it.");
-        Require(hp.PercentAt(RhythmTime{1'000}) == 4.0, "The last point stays.");
+        Require(hp.At(RhythmTime{300}).percent == 2.0, "A point the clock went back for counts with the one before it.");
+        Require(hp.At(RhythmTime{1'000}).percent == 4.0, "The last point stays.");
+        // A play of today's gauges shows what it was judged to show again, gauge by gauge.
+        const RecordedHp shown(summary, {{RhythmTime::min(), HpGaugeKind::Lunatic, 100.0},
+                                         {RhythmTime{100}, HpGaugeKind::Lunatic, 82.0},
+                                         {RhythmTime{200}, HpGaugeKind::Hard, 55.0}});
+        Require(shown.At(RhythmTime{-5'000'000}).kind == HpGaugeKind::Lunatic && shown.At(RhythmTime{-5'000'000}).percent == 100.0,
+                "Before its first change the gauge shows where it started.");
+        Require(shown.At(RhythmTime{199}).kind == HpGaugeKind::Lunatic && shown.At(RhythmTime{199}).percent == 82.0,
+                "The gauge on screen holds until it changes.");
+        Require(shown.At(RhythmTime{200}).kind == HpGaugeKind::Hard && shown.At(RhythmTime{900}).percent == 55.0,
+                "The next gauge shows from the time the one above it ended.");
         Require(!hp.OffAt(RhythmTime{349}) && hp.OffAt(RhythmTime{350}),
                 "The first pause menu turns HP off; SKIP does not.");
         summary.controls = {control(PlayControlType::Rewind, 500, false)};
-        Require(RecordedHp(summary).OffAt(RhythmTime{500}), "So does a Rewind.");
+        Require(RecordedHp(summary, {}).OffAt(RhythmTime{500}), "So does a Rewind.");
         summary.controls.clear();
-        Require(!RecordedHp(summary).OffAt(FarthestTime), "Without one HP stays on.");
-        Require(RecordedHp(PlayResultSummary{}).PercentAt({}) == 0.0, "A result without HP shows none.");
+        Require(!RecordedHp(summary, {}).OffAt(FarthestTime), "Without one HP stays on.");
+        Require(RecordedHp(PlayResultSummary{}, {}).At({}).percent == 0.0, "A result without HP shows none.");
     }
 
     // A new attempt of the same session starts a new log, and a play whose clock a Debug seek moved keeps none.

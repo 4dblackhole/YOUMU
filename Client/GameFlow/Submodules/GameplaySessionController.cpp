@@ -158,6 +158,8 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
         WatchAudioDrift(clock);
     // At an exit the held keys are the ones before ESC, so later releases cannot fail a Buzz tick at the exit time.
     JudgeInput(input, judged, end, time_);
+    if (EndWhenHpRanOut())
+        return;
     audio_.ApplyAutomation(automation_->Evaluate(time_), time_);
     if (!exitTicks && timer_.CurrentState() == RhythmTimer::State::Running)
         ScheduleSounds();
@@ -206,6 +208,15 @@ std::optional<std::int64_t> GameplaySessionController::ExitTicks(const InputStat
         if (IsEscapePress(event) && event.performanceCounterTicks >= gameplayStartTicks_)
             return event.performanceCounterTicks;
     return std::nullopt;
+}
+bool GameplaySessionController::EndWhenHpRanOut()
+{
+    // A Debug play is stopped by hand only.
+    if (debugMode_ || !session_->HpRanOut())
+        return false;
+    // Where the chosen gauge ended, at once: no wait after the last note, and no ESC or SKIP of this Update.
+    EnterEnding(PlayEndReason::Completed);
+    return true;
 }
 void GameplaySessionController::UpdateCompletion(const double deltaSeconds)
 {

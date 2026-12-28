@@ -9,14 +9,13 @@
 namespace
 {
 // MAX to GREAT recover fully; GOOD recovers by where it lands, 100% at the GREAT edge down to 0% at BAD.
-[[nodiscard]] double TimingRate(const HpNoteState &state, const JudgementResult &judgement,
-                                const double level) noexcept
+[[nodiscard]] double TimingRate(const HpNoteState &state, const JudgementResult &judgement) noexcept
 {
     constexpr std::array FullRecovery{JudgementGrade::Max, JudgementGrade::Perfect, JudgementGrade::Great};
     if (std::ranges::find(FullRecovery, judgement.grade) != FullRecovery.end())
         return 1;
     if (judgement.grade != JudgementGrade::Good)
-        return -level;
+        return -1;
     const auto great = static_cast<long double>(state.definition.greatWindow.count());
     const auto good = static_cast<long double>(state.definition.goodWindow.count());
     if (good <= great)
@@ -42,19 +41,17 @@ class TimingHitsHp final : public IHpNoteKind
 {
   public:
     bool JudgesTiming(const HpNoteState &) const noexcept override { return true; }
-    std::optional<double> HitAccepted(HpNoteState &state, const NoteEvent &event,
-                                      const double level) const noexcept override
+    std::optional<double> HitAccepted(HpNoteState &state, const NoteEvent &event) const noexcept override
     {
         if (event.hitIndex < state.hits.size())
-            state.hits[event.hitIndex] = TimingRate(state, event.judgement, level);
+            state.hits[event.hitIndex] = TimingRate(state, event.judgement);
         return std::nullopt;
     }
     std::optional<double> Tick(HpNoteState &, const NoteEvent &) const noexcept override { return std::nullopt; }
     // A missed timing note decreases like a MISS, a big note hit on one side only too (user decision).
-    std::optional<double> Settle(const HpNoteState &state, const bool decreases,
-                                 const double level) const noexcept override
+    std::optional<double> Settle(const HpNoteState &state, const bool decreases) const noexcept override
     {
-        return decreases            ? -level
+        return decreases            ? -1
                : state.hits.empty() ? 0
                                     : std::accumulate(state.hits.begin(), state.hits.end(), 0.0) /
                                           static_cast<double>(state.hits.size());
@@ -66,7 +63,7 @@ class HitCountHp final : public IHpNoteKind
 {
   public:
     bool JudgesTiming(const HpNoteState &) const noexcept override { return false; }
-    std::optional<double> HitAccepted(HpNoteState &state, const NoteEvent &, double) const noexcept override
+    std::optional<double> HitAccepted(HpNoteState &state, const NoteEvent &) const noexcept override
     {
         ++state.accepted;
         return std::nullopt;
@@ -77,7 +74,7 @@ class HitCountHp final : public IHpNoteKind
             ++state.accepted;
         return std::nullopt;
     }
-    std::optional<double> Settle(const HpNoteState &state, bool, double) const noexcept override
+    std::optional<double> Settle(const HpNoteState &state, bool) const noexcept override
     {
         const std::size_t hits = state.definition.target.hits;
         if (hits == 0)
@@ -91,7 +88,7 @@ class TicksHp final : public IHpNoteKind
 {
   public:
     bool JudgesTiming(const HpNoteState &) const noexcept override { return false; }
-    std::optional<double> HitAccepted(HpNoteState &, const NoteEvent &, double) const noexcept override
+    std::optional<double> HitAccepted(HpNoteState &, const NoteEvent &) const noexcept override
     {
         return std::nullopt;
     }
@@ -99,7 +96,7 @@ class TicksHp final : public IHpNoteKind
     {
         return SettleTick(state, event, 1.0);
     }
-    std::optional<double> Settle(const HpNoteState &, bool, double) const noexcept override { return std::nullopt; }
+    std::optional<double> Settle(const HpNoteState &, bool) const noexcept override { return std::nullopt; }
 };
 
 // A Buzz: the head settles at once with its weight, the body ticks share the rest.
@@ -107,12 +104,11 @@ class HoldHp final : public IHpNoteKind
 {
   public:
     bool JudgesTiming(const HpNoteState &state) const noexcept override { return !state.headSettled; }
-    std::optional<double> HitAccepted(HpNoteState &state, const NoteEvent &event,
-                                      const double level) const noexcept override
+    std::optional<double> HitAccepted(HpNoteState &state, const NoteEvent &event) const noexcept override
     {
         if (state.headSettled)
             return std::nullopt;
-        const double rate = HeadWeight(state) * (state.rejected ? -level : TimingRate(state, event.judgement, level));
+        const double rate = HeadWeight(state) * (state.rejected ? -1 : TimingRate(state, event.judgement));
         state.headSettled = true;
         return rate;
     }
@@ -120,12 +116,12 @@ class HoldHp final : public IHpNoteKind
     {
         return SettleTick(state, event, .5);
     }
-    std::optional<double> Settle(const HpNoteState &state, bool, const double level) const noexcept override
+    std::optional<double> Settle(const HpNoteState &state, bool) const noexcept override
     {
         if (!state.headSettled)
-            return -level * HeadWeight(state);
+            return -HeadWeight(state);
         if (BodyMissed(state))
-            return -level * (1.0 - HeadWeight(state)); // A Buzz body that took no tick decreases like a MISS.
+            return -(1.0 - HeadWeight(state)); // A Buzz body that took no tick decreases like a MISS.
         return std::nullopt;
     }
 

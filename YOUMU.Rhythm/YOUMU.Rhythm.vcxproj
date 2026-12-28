@@ -67,8 +67,12 @@
   <ItemGroup>
     <ClInclude Include="Gauge\IHpGauge.h" />
     <ClInclude Include="Gauge\HpGaugeKind.h" />
-    <ClInclude Include="Gauge\BasicHpGauge.h" />
-    <ClCompile Include="Gauge\BasicHpGauge.cpp" />
+    <ClInclude Include="Gauge\RuledHpGauges.h" />
+    <ClCompile Include="Gauge\RuledHpGauges.cpp" />
+    <ClInclude Include="Gauge\HpGaugeSet.h" />
+    <ClCompile Include="Gauge\HpGaugeSet.cpp" />
+    <ClInclude Include="Gauge\HpNoteShares.h" />
+    <ClCompile Include="Gauge\HpNoteShares.cpp" />
     <ClInclude Include="Gauge\HpNoteKinds.h" />
     <ClCompile Include="Gauge\HpNoteKinds.cpp" />
   </ItemGroup>

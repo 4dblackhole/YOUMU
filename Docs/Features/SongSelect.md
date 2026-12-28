@@ -69,7 +69,7 @@
   | 끝까지 쳤지만 HP 부족(`Cleared` 아님) | Failed | 빨강 |
   | 정확도 100% | 100% | 금색 `theme::PerfectPlay` |
   | 최대 콤보 = 노트 수 | Full combo | 하늘색 `theme::FullCombo` |
-  | 그 밖의 `Cleared` | Cleared | 초록 `theme::Ok` |
+  | 그 밖의 `Cleared` | 결과가 된 게이지의 클리어 | Easy 짙은 초록, Normal 초록, Hard 파랑, Lunatic 보라(`HpGaugeColor`). 게이지 이전의 기록은 Normal과 같은 초록 |
 
   색만으로 구분하지 않도록 툴팁 첫 줄에 상태 이름을 적는다. 이름은 텍스트 표 `[Records]`가 소유한다.
 - 클릭: worker가 결과 상세를 읽어 결과 화면을 연다. 다시 저장하지 않고(기록 저장 줄 없음),

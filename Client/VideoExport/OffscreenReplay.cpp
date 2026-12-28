@@ -76,7 +76,6 @@ OffscreenReplay::~OffscreenReplay()
     view_.Shutdown(); // Release session observers before the session.
     background_.Reset();
     controller_.Shutdown();
-    hpGauges_.clear();
     playback_.StopAll();
     screens_.Shutdown();
     audio_.Shutdown();
@@ -111,7 +110,7 @@ bool OffscreenReplay::Prepare()
             audio_.Update();
             return false;
         }
-        play_presentation::CreateScreen(controller_, view_, hpGauges_, services_);
+        play_presentation::CreateScreen(controller_, view_, services_);
         // Every picture of the video is whole: the result screen (made with this replay) and whatever the play
         // screen's views leased just now are read here, before the first frame is drawn.
         services_.visual2DRendering.FinishImageLoads();

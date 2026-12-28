@@ -177,7 +177,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     PlayBackground background_;
     // Lent to controller_'s session by reference. Declared before controller_ so they outlive it, and
     // Shutdown releases the session before clearing them.
-    std::vector<std::unique_ptr<IHpGauge>> hpGauges_;
+    // The live play's HP, lent to controller_'s session; none while a replay plays.
+    std::optional<HpGaugeSet> hp_;
     GameplaySessionController controller_;
     GameplayPresenter view_;
     GameplayPauseMenu pauseMenu_;

@@ -14,17 +14,18 @@ std::optional<ReplayLaunch> OpenAutoPlay(const IPlayGameMode &mode, PlaySession 
     auto run = RunAutoPlay(mode, judged, Start);
     if (!run)
         return std::nullopt;
-    const auto &summary = run->result->Summary();
+    auto result = std::move(run->result);
+    const auto &summary = result->Summary();
     // The keys on screen are the ones the play presses: the mode's own, not the player's.
     if (!summary.replay || !UseReplayKeys(*playing, *summary.replay))
         return std::nullopt;
-    auto script = MakeReplayScript(summary, std::move(run->steps));
+    auto script = MakeReplayScript(summary, std::move(*run));
     script.cues = CollectCues(*playing, script.steps);
     ReplayLaunch launch{{std::move(script), std::move(playing)},
                         "Replay.autoPlay",
                         nullptr,
                         std::nullopt,
                         false};
-    launch.result = std::move(run->result);
+    launch.result = std::move(result);
     return launch;
 }

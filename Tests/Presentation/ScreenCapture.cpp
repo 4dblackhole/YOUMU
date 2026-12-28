@@ -4,8 +4,10 @@
 // Presentation tests drive theirs.
 //
 //   ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]
+//   ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-failed|hp-lamps --out <picture.png>
 //
 // --screen   options-audio: the options drawer, open on its Audio section.
+//            hp-...: the HP gauge screens (ScreenCaptureHp.h); they need no Option.ini.
 // --options  the Option.ini the screen is made from. It is read and never written. The audio system starts on its
 //            middleware, output and buffer, as the game's does, on the real device; nothing is played.
 // --out      the PNG to write. A picture that is there already is replaced.
@@ -19,6 +21,7 @@
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiTheme.h"
+#include "ScreenCaptureHp.h"
 #include "TestAssets.h"
 #include "Texts/TextCatalog.h"
 
@@ -56,12 +59,7 @@ namespace
         std::string open;
     };
 
-    // What the run left: the picture, or why there is none.
-    struct Outcome
-    {
-        bool saved{};
-        std::string failure;
-    };
+    using Outcome = CaptureOutcome;
 
     [[nodiscard]] Visual2DNode *Find(Visual2DNode &root, const std::string_view name)
     {
@@ -230,8 +228,9 @@ namespace
             else
                 return std::nullopt;
         }
-        const bool complete = !request.options.empty() && !request.out.empty();
-        if (request.screen != OptionsAudioScreen || !complete)
+        // The options drawer is made from an Option.ini; the HP screens need none.
+        const bool needsOptions = request.screen == OptionsAudioScreen;
+        if (request.out.empty() || request.options.empty() == needsOptions)
             return std::nullopt;
         return request;
     }
@@ -242,7 +241,8 @@ int main(const int argc, char **argv)
     const std::optional<Request> request = ParseRequest(argc, argv);
     if (!request)
     {
-        std::fputs("ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]\n",
+        std::fputs("ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]\n"
+                   "ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-failed|hp-lamps --out <picture.png>\n",
                    stderr);
         return 2;
     }
@@ -253,7 +253,15 @@ int main(const int argc, char **argv)
         // The engine does not write over a file.
         std::filesystem::remove(request->out, ignored);
         Outcome outcome;
-        const int result = Run(std::make_unique<CaptureClient>(*request, outcome));
+        std::unique_ptr<IGameClient> client = MakeHpCapture(request->screen, request->out, outcome);
+        if (client == nullptr && request->screen != OptionsAudioScreen)
+        {
+            std::fprintf(stderr, "No such screen: %s\n", request->screen.c_str());
+            return 2;
+        }
+        if (client == nullptr)
+            client = std::make_unique<CaptureClient>(*request, outcome);
+        const int result = Run(std::move(client));
         if (result != 0 || !outcome.saved)
         {
             std::fprintf(stderr, "No picture: %s (run result %d).\n", outcome.failure.c_str(), result);

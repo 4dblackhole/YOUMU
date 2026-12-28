@@ -132,9 +132,9 @@ namespace tests
         static constexpr RhythmTime Start{-2'000'000};
 
         explicit ScriptedAttempt(std::unique_ptr<PlaySession> session)
-            : session_(std::move(session)), gauge_(CreateSessionHpGauge(*session_))
+            : session_(std::move(session)), gauge_(CreateSessionHp(*session_))
         {
-            session_->SetHpGauges(std::array{std::ref(*gauge_)});
+            session_->SetHp(&gauge_);
             session_->SetResultInitialTime(Start);
         }
         [[nodiscard]] PlaySession &Session() noexcept { return *session_; }
@@ -170,7 +170,7 @@ namespace tests
                 held_.push_back(key);
         }
         std::unique_ptr<PlaySession> session_;
-        std::unique_ptr<IHpGauge> gauge_; // Lent to session_, which is not used after it.
+        HpGaugeSet gauge_; // Lent to session_, which is not used after it.
         std::vector<PhysicalKey> held_;
     };
 } // namespace tests

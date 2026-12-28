@@ -15,7 +15,7 @@
 | --- | --- |
 | 1. 제품·구조·오류 | [ID-01](#id-01-제품과-이름) 제품과 이름, [ARC-01](#arc-01-구조와-소유권) 구조와 소유권, [ARC-02](#arc-02-빌린-포인터-검사) 빌린 포인터 검사, [ERR-01](#err-01-계약-위반) 계약 위반 |
 | 2. 시간·파일·로딩·변환 | [TIME-01](#time-01-시간과-입력) 시간과 입력, [FMT-01](#fmt-01-파일-형식과-편집-원본) 파일 형식과 편집 원본, [LOAD-01](#load-01-로딩과-캐시) 로딩과 캐시, [CONV-01](#conv-01-변환과-검증) 변환과 검증 |
-| 3. 판정·점수·HP | [GAME-01](#game-01-rpg-포커스) RPG 포커스, [GAME-02](#game-02-판정과-정확도) 판정과 정확도, [GAME-03](#game-03-poor) POOR, [GAME-04](#game-04-buzz와-틱) Buzz와 틱, [GAME-05](#game-05-bad-복귀-판정) BAD 복귀 판정, [GAME-06](#game-06-한-레인의-롱노트-겹침) 한 레인의 롱노트 겹침, [HP-01](#hp-01-기본-hp-설계) 기본 HP 설계, [HP-02](#hp-02-hp-구조와-미정점) HP 구조와 미정점 |
+| 3. 판정·점수·HP | [GAME-01](#game-01-rpg-포커스) RPG 포커스, [GAME-02](#game-02-판정과-정확도) 판정과 정확도, [GAME-03](#game-03-poor) POOR, [GAME-04](#game-04-buzz와-틱) Buzz와 틱, [GAME-05](#game-05-bad-복귀-판정) BAD 복귀 판정, [GAME-06](#game-06-한-레인의-롱노트-겹침) 한 레인의 롱노트 겹침, [HP-01](#hp-01-hp-게이지) HP 게이지, [HP-02](#hp-02-hp-구조) HP 구조|
 | 4. 플레이 기능 | [PLAY-01](#play-01-플레이-옵션) 플레이 옵션, [AUTO-01](#auto-01-오토플레이) 오토플레이, [PAUSE-01](#pause-01-일시정지와-복원) 일시정지와 복원, [DEBUG-01](#debug-01-디버그-조작) 디버그 조작, [PERF-01](#perf-01-밀집-틱의-표시와-소리) 밀집 틱의 표시와 소리, [AUDIO-01](#audio-01-히트사운드-채널) 히트사운드 채널, [AUDIO-02](#audio-02-소리-라이브러리와-어긋남-로그) 소리 라이브러리와 어긋남 로그 |
 | 5. 결과·기록 | [DATA-01](#data-01-결과와-기록) 결과와 기록 |
 | 6. 에디터 | [EDIT-01](#edit-01-에디터) 에디터, [EDIT-02](#edit-02-오디오-뷰) 오디오 뷰 |
@@ -54,7 +54,7 @@
 - **ARC-01.3** 플레이 Scene은 `DestroyOnExit`다. 들어갈 때는 값 snapshot, 나올 때는 결과 데이터와, 끝까지 마친 플레이라면 아직 재생 중인
   음악 객체(`ContinuingMusic`: voice·clip·Music bus와 그 효과) 하나만 넘긴다. 음악은 소유자가 하나이고 move로 넘어간다
   (플레이 router → `PlayResultSlot` → 곡 선택 재생기). 이유: 결과 화면과 곡 선택에서 남은 곡을 끊지 않고 이어 듣는다
-  (osu!와 같음). Retire한 플레이는 넘기지 않는다. 동작: [플레이 결과](../Features/Gameplay/Results.md#음악),
+  (osu!와 같음). Retire한 플레이와 게이지가 0%가 되어 끝난 플레이(HP-01.11)는 넘기지 않는다. 동작: [플레이 결과](../Features/Gameplay/Results.md#음악),
   [곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어).
 - **ARC-01.4** 노트는 `INote`/`INoteRule`/`INoteSoundPolicy`와 의미 이벤트로 확장한다.
 - **ARC-01.5** 새 모드는 `IPlayGameMode`, 에디터 모드는 `IEditorMode`와 `IEditorDocument`를 구현한다.
@@ -474,39 +474,66 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 상세: [Rules](../Features/Gameplay/Rules.md), [YMP](../Formats/Ymp.md), [ChartEditor](../Features/ChartEditor.md), [OsuImport](../Features/OsuImport.md).
 검증: TaikoModeTests, EditorModeTests, JudgementRegressionTests, OsuImportValidationTests, 변환기 TestOccupiedPositionsSkipped.
 
-### HP-01 기본 HP 설계
+### HP-01 HP 게이지
 
-구현: 기본 게이지 구현. 기본 체력 레벨은 9.00.
+구현: 구현.
 
-- **HP-01.1** 기본 게이지: 시작 0%, TOTAL 120%p, 종료 60% 이상 합격, 0~100% 제한, 중도 실패 없음.
-- **HP-01.2** N = 총 유효 논리 노트 수, 기본 증가량 g = 120%p / N. 구성 요소의 가중치 합은 논리 노트당 1이다.
+- **HP-01.1** (사용자 결정) 게이지는 Easy·Normal·Hard·Lunatic 네 가지이고 0~100%로 제한한다.
+
+  | | Easy | Normal | Hard | Lunatic |
+  | --- | --- | --- | --- | --- |
+  | 시작 | 30% | 30% | 100% | 100% |
+  | 노트 하나의 회복 | 180%p / N | 180%p / N | 0.225%p | 0.18%p |
+  | 노트 하나의 감소 | 1695%p / N | 2820%p / N | 9%p | 18%p |
+  | 성공 | 끝에 60% 이상 | 끝에 60% 이상 | 0%가 되지 않음 | 0%가 되지 않음 |
+
+  Easy·Normal은 0%가 되어도 계속하고 회복한다. Hard·Lunatic은 0%가 되면 끝이고 회복하지 않는다.
+  30% 이하에서 감소를 줄이는 규칙은 넣지 않는다.
+- **HP-01.2** N = 총 유효 논리 노트 수. Easy·Normal의 회복·감소는 N으로 나누고, Hard·Lunatic은 노트 수와 무관하다.
+  구성 요소의 가중치 합은 논리 노트당 1이다.
 - **HP-01.3** 회복률: MAX~GREAT는 1. GOOD은 GREAT 바깥 경계(1)에서 BAD 경계(0)까지 위치로 보간한다.
   [GAME-02](#game-02-판정과-정확도)의 정확도 점수와 다른 함수다.
-- **HP-01.4** 감소: timing MISS·BAD는 g × 체력 레벨 × 가중치. POOR와 최종 BAD는 MISS와 같은 양이다.
+- **HP-01.4** 감소: timing MISS·BAD·POOR는 같은 양(그 게이지의 감소 × 가중치)이다. 최종 BAD도 MISS와 같은 양이다.
+  채보의 체력 레벨은 쓰지 않는다.
 - **HP-01.5** POOR·early BAD는 발생 즉시 HP를 바꾸지 않고 노트가 확정될 때 반영한다. 큰·롤 노트는 완료 뒤, 틱은 결과 확정 때 반영한다.
 - **HP-01.6** 등급 없는 성공 입력·틱은 자기 가중치의 100%를 회복한다. 처리하지 못한 비타이밍 연타·틱은 회복도 감소도 없다.
-- **HP-01.7** Buzz 회복량 = g × (0.5 × 헤드 회복률 + 0.5 × 몸통 성공률). 예: 헤드 회복률 0.5, 틱 40% → g × 0.45.
+- **HP-01.7** Buzz 회복량 = 회복 × (0.5 × 헤드 회복률 + 0.5 × 몸통 성공률). 예: 헤드 회복률 0.5, 틱 40% → 회복 × 0.45.
   헤드 BAD·POOR는 헤드 가중치만 감소한다. 몸통 틱을 하나도 처리하지 못하면 끝날 때 몸통 가중치만큼 감소한다.
 - **HP-01.8** 한쪽만 친 큰·보라 노트는 MISS 감소다. Retire는 HP를 바꾸지 않는다.
-- **HP-01.9** 여러 게이지를 함께 계산해 가장 높은 등급으로 판단하는 방향이다. 다른 게이지의 규칙·등급 순서는 미정이다.
-- **HP-01.10** "나쁜 판정 5%"는 밸런스 참고값이며 실패·합격 조건이 아니다.
+- **HP-01.9** (사용자 결정) Floating이 기본 옵션이다. 네 게이지를 함께 계산한다. 플레이 중에는 Lunatic을 보이고 0%가 되면 Hard,
+  Hard도 0%가 되면 Normal을 보인다(Easy는 보이지 않는다). 끝났을 때 성공한 가장 높은 게이지(Lunatic > Hard > Normal > Easy)가
+  결과이고, 모두 실패하면 Easy의 실패다. 결과 화면과 저장하는 곡선은 결과가 된 게이지의 것이다.
+- **HP-01.10** 허용하는 미스 비율(고르게 놓쳤을 때 Normal 5%, Easy 8%)은 HP-01.1의 숫자를 정한 기준이며 성공 조건이 아니다.
+  Hard·Lunatic의 숫자는 놓친 노트 하나를 회복하는 노트 수(40, 100)로 정했다.
+- **HP-01.11** (사용자 결정) Floating이 아닌 Hard·Lunatic이 0%가 되면 남은 노트를 모두 MISS로 확정하고 그 자리에서 끝내 결과 화면으로
+  간다. `Completed`이고 `Cleared`가 아닌 플레이로 기록하고, 음악은 결과 화면으로 넘기지 않는다. 리플레이와 MP4도 같은 지점에서
+  끝난다. HP가 꺼진 플레이([PAUSE-01.11](#pause-01-일시정지와-복원))는 끝내지 않는다. 이유: 결과 화면·램프·기록 조건식의
+  기존 규칙(DATA-01.2, UI-02.30)을 바꾸지 않고 실패로 보인다.
+- **HP-01.12** 이 게이지들 이전의 기록은 그대로 둔다(`HpGaugeKind::Legacy`: 시작 0%, 60% 이상 성공). 클리어 여부와 곡선은 저장된
+  값을 보이고 다시 계산하지 않는다. 램프는 Normal과 같은 색이다. 리플레이의 일치 검사는 그런 기록에서만 HP를 빼고 비교한다.
 
-상세: [YMP의 HP](../Formats/Ymp.md#hp-게이지). 검증: HpGaugeTests, GameplayJudgementTests.
+상세: [YMP의 HP](../Formats/Ymp.md#hp-게이지). 검증: HpGaugeTests, JudgementSequenceTests, GameplayJudgementTests.
 
-### HP-02 HP 구조와 미정점
+### HP-02 HP 구조
 
-구현: 기본 게이지와 YMP 필드 구현, 추가 게이지는 미정.
+구현: 구현.
 
-- **HP-02.1** Scene이 `unique_ptr<IHpGauge>` 배열을 소유하고 기본 게이지 하나를 만든다. 세션은 비소유 포인터로
-  판정 결과를 순서대로 넘기고, 화면은 상태를 조회해 그린다. 이유: 플로팅 게이지(동작이 다른 여러 HP 게이지를 동시에 계산)를 위해서다.
+- **HP-02.1** Scene이 한 플레이의 `HpGaugeSet`을 소유하고 세션이 빌려 판정 결과를 순서대로 넘긴다. `HpNoteShares`가 노트마다
+  회복·감소의 몫을 한 번만 계산하고, 게이지(`IHpGauge`)는 그 몫으로 자기 퍼센트만 바꾼다. 보일 게이지와 결과가 될 게이지는
+  `HpGaugeSet` 한 곳에서 고른다. 이유: 노트 규칙이 한 곳에 있어 모든 게이지가 같은 기준을 쓰고, 게이지를 더하기 쉽다.
+  리플레이를 재생하는 세션은 게이지를 빌리지 않고 그 시도가 보인 것을 그대로 보인다.
 - **HP-02.2** YMP `[Difficulty]`의 `JudgeLevel` 아래에 `HP:`를 저장한다. 1.00~100.00, 0.01 단위, 두 자리 고정 출력, 없으면 9.00.
-  osu! 변환은 9.00을 쓴다.
+  osu! 변환은 9.00을 쓴다. 게이지에는 쓰지 않는다(HP-01.4).
 - **HP-02.3** (구현 선택) 유효 논리 노트가 0이면 플레이에 들어갈 수 없다. 에디터 Preview는 판정·HP 없이 보여 준다.
 - **HP-02.4** 일시정지 메뉴나 Rewind가 HP를 끈다. 이전 값과 곡선은 남기고 Resume·Rewind·Retire에서 다시 계산하지 않는다.
-  Retry만 0%·빈 이력·활성으로 시작한다. Debug의 역방향 탐색만 활성 HP의 값·이력을 다시 계산한다.
-- **HP-02.5** 클리어는 마지막 판정 뒤의 종료 HP로 정한다. HP 그래프는 실제 이력을 그리고, 사용한 조작만 요약으로 겹쳐 보인다.
+  Retry만 시작 값·빈 이력·활성으로 시작한다. Debug의 역방향 탐색만 활성 HP의 값·이력을 다시 계산한다.
+- **HP-02.5** 클리어는 마지막 판정 뒤, 결과가 된 게이지의 상태로 정한다(HP-01.9). HP 그래프는 실제 이력을 그리고, 사용한 조작만
+  요약으로 겹쳐 보인다.
+- **HP-02.6** 기록은 고른 옵션(`HpGauge`)과 결과가 된 게이지(`JudgedHpGauge`)를 저장한다. 번호는 0 Legacy, 1 Floating, 2 Easy,
+  3 Normal, 4 Hard, 5 Lunatic이고 바꾸지 않는다. 스키마 9의 기록 DB는 지우지 않고 한 트랜잭션으로 스키마 10으로 올린다
+  (옛 기록의 두 값은 0). 실패하면 9인 채로 남고 기록을 잃지 않는다.
 
-상세: [YMP의 HP](../Formats/Ymp.md#hp-게이지). 검증: HpGaugeTests, GameplayJudgementTests, GameplayPauseTests.
+상세: [YMP의 HP](../Formats/Ymp.md#hp-게이지). 검증: HpGaugeTests, GameplayJudgementTests, GameplayPauseTests, TestRecordSchemaUpgrade.
 
 ## 4. 플레이 기능
 
@@ -586,7 +613,8 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 - **PAUSE-01.9** (구현 선택) 음악만 paused Voice로 유지하고 지나간 transient 샘플은 재개하지 않는다. 준비가 끝나면 음악과 시계를 같은 새 QPC·DSP 기준으로 시작한다.
 - **PAUSE-01.10** ESC 메뉴 사용은 그 시도의 연습·클리어·HP 자격에 남고 Resume·Rewind로 복구되지 않는다.
   `CanUseHp`는 자격이며, 종료 HP 합격 여부와 함께 클리어를 정한다.
-- **PAUSE-01.11** 일시정지 메뉴나 Rewind를 쓰면 HP 처리를 끈다. 이전 값·이력은 보존하고, Retry만 0%로 다시 켠다.
+- **PAUSE-01.11** 일시정지 메뉴나 Rewind를 쓰면 HP 처리를 끈다. 이전 값·이력은 보존하고, Retry만 시작 값으로 다시 켠다.
+  Floating의 네 게이지도 함께 꺼지고, 꺼진 플레이는 게이지가 0%가 되어도 끝나지 않는다(HP-01.11).
 - **PAUSE-01.12** 간주 SKIP(간주점프): 노트 없는 구간이 `누르는 시간 + 도착 뒤 대기 + 2초`보다 길면 그 구간에서 SKIP 키나 버튼을
   누르는 시간만큼 누르고 있어 다음 노트 2초 전으로 옮길 수 있다. 누르는 시간은 실제 0.5초, 도착 뒤 대기는 PAUSE-01.6과 같은 2초다
   (Accelerate 1.0에서 4.5초 초과). 구간에서 새로 누른 것만 세고, 도중에 떼면 처음으로 돌아간다. 누르는 동안 버튼이 조금 커지고
@@ -697,7 +725,7 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
 
 - **DATA-01.1** 실제 시도의 정확도·판정·오차·그룹 통계·옵션을 결과로 넘긴다. 논리 노트 평균과 개별 입력 판정 개수의 분모를 섞지 않는다.
 - **DATA-01.2** 결과 화면은 HP 판정이 가능한 정상 종료 실패만 HP 그래프 안에 표시한다. HP가 꺼진 완주는 실패도 클리어도 아니다.
-  Retire는 종료 사유나 HP 곡선을 바꾸지 않는다.
+  Retire는 종료 사유나 HP 곡선을 바꾸지 않는다. 게이지가 0%가 되어 끝난 플레이는 정상 종료 실패다(HP-01.11).
 - **DATA-01.3** 롱노트 계열(롤·풍선·뎅뎅·틱롤·Buzz)은 타격·틱을 하나라도 처리하면 OK로 세고 콤보를 잇는다. 하나도 못 하면 MISS다.
   정확도·점수·HP와는 무관하다. 판정 글자는 처리 비율로 정한다(100% MAX, 99% PERFECT, 90% GREAT, 그 밖 GOOD).
   이 기준은 타이밍 점수(GAME-02.2)와 별개다.
@@ -737,6 +765,7 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
     전에는 수정이 자주 일어나고 랭크시킨 뒤에는 수정이 일어나선 안 되므로 바이트 해시로 충분하다.
   - 판단할 수 없으면(파일 없음·잠김·파싱 실패) 바꾸지 않는다. 에디터 저장은 기록이 지워질 때만 먼저 묻는다.
 - **DATA-01.16** v0.1부터 기록 형식이나 점수 규칙을 바꾸면 스키마를 올리고, 옛 기록을 옮기지 않고 지운다.
+  예외: 스키마 9의 기록은 지우지 않고 스키마 10으로 올린다(HP-02.6). 판정·점수 규칙은 그대로이고 열 하나가 늘었을 뿐이다.
 - **DATA-01.17** (사용자 결정) 결과 화면에서 리플레이를 MP4로 만든다.
   - 녹화하지 않고 60fps의 틱마다 그 시각의 화면을 창 밖에 그린다. PC 속도나 창 상태가 영상을 바꾸지 않고, 만드는 동안 결과 화면을 쓸 수 있다.
   - 결과 화면(버튼 제외) 0.8초, 겹침 0.1초, 실제 플레이. 크기는 누른 순간의 창 크기다. 되감아 취소한 연주와 멈춘 시간은 넣지 않는다.
@@ -1000,11 +1029,12 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
 - **UI-02.28** 한글·일본어 조합 글자의 전용 표시는 범위 밖이다(입력은 Windows 편집기).
 - **UI-02.29** 움직임 줄이기 설정은 두지 않는다.
 - **UI-02.30** 곡 선택 기록 줄의 색 띠는 그 플레이 하나의 램프다. 곡 카드·난이도 줄에는 램프를 두지 않고 패턴별 램프 표와 일괄
-  조회도 없다. 상태는 저장된 값(`Completed`·`Cleared`·Pause menu used·정확도·최대 콤보·노트 수)에서 정하고, 위에서부터 먼저 맞는 것이다:
+  조회도 없다. 상태는 저장된 값(`Completed`·`Cleared`·Pause menu used·정확도·최대 콤보·노트 수·결과가 된 게이지)에서 정하고, 위에서부터 먼저 맞는 것이다:
   끝까지 치지 않음 → Failed(빨강), 일시정지 메뉴 사용 → Practice(남색), `Cleared` 아님 → Failed(빨강), 정확도 100% → 100%(금색),
-  최대 콤보가 노트 수와 같음 → Full combo(하늘색), 그 밖 → Cleared(초록). 이유: 메뉴를 쓴 플레이는 HP 자격이 없어(PAUSE-01.10)
+  최대 콤보가 노트 수와 같음 → Full combo(하늘색), 그 밖 → 결과가 된 게이지의 클리어(Easy 짙은 초록, Normal 초록, Hard 파랑,
+  Lunatic 보라. 게이지 이전의 기록은 Normal과 같은 초록). 이유: 메뉴를 쓴 플레이는 HP 자격이 없어(PAUSE-01.10)
   HP 부족으로 볼 수 없고, HP 부족으로 끝난 플레이는 클리어하지 못한 것이다. Accelerate·JudgeLevel은 상태에 영향을 주지 않는다
-  (줄마다 옵션이 보인다). 모두 MAX는 따로 나누지 않는다. 기록 DB의 값·스키마·기록 필터는 바뀌지 않는다.
+  (줄마다 옵션이 보인다). 모두 MAX는 따로 나누지 않는다. 결과가 된 게이지는 기록 DB에 저장한다(HP-02.6). 기록 필터는 바뀌지 않는다.
 - **UI-02.31** 큰 동·큰 캇·보라 노트는 남은 타격이 하나면 그 타격의 색에 맞는 작은 노트 그림으로 보인다(큰 동 → 작은 동,
   보라에서 동을 침 → 작은 캇). 이유: 어떤 키를 더 눌러야 하는지 보인다. 인정되지 않은 입력(early BAD, POOR)은 그림을 바꾸지 않는다.
   판정·히트사운드·점수·노트 위치는 바뀌지 않는다.

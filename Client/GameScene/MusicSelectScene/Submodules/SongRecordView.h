@@ -42,6 +42,8 @@ public:
     // selected: the selected chart, or null. options: the play options chosen now, read only when the list's condition
     // is made (the filter's Current options).
     void Update(const SongCatalogPattern* selected, const PlayOptions& options);
+    // Moves the bands of the 100% plays on screen on through the rainbow.
+    void AnimateLamps(double deltaSeconds);
     // The play options changed: the next Update makes the condition again, and reads the list from its first page when
     // that is another one.
     void PlayOptionsChanged() noexcept { conditionStale_ = true; }
@@ -162,6 +164,9 @@ private:
         std::size_t shown{};
     };
     std::vector<OptionLine> optionLines_;
+    // The bands of the 100% plays on screen, nodes of their rows; they end before the rows go.
+    std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> rainbowBands_;
+    double rainbowSeconds_{};
     // The images of this view's nodes, leased again by InitializeContent (the previous Canvas is gone by then).
     // MusicSelectView declares this view before its Canvas handle, so Shutdown keeps them. Mode option icons stay
     // leased by path until then: rows of the previous mode still show theirs until the new records arrive.

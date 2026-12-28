@@ -1,0 +1,298 @@
+#include "ScreenCaptureHp.h"
+
+#include "App/SkinSetSelection.h"
+#include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
+#include "GameScene/RhythmTestScene/Submodules/GameplayHpView.h"
+#include "Presentation/NodeParts.h"
+#include "Presentation/UiFonts.h"
+#include "Presentation/UiModal.h"
+#include "Presentation/UiTheme.h"
+#include "Taiko/Results/TaikoPlayResult.h"
+#include "TestAssets.h"
+#include "Texts/TextCatalog.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
+
+using namespace PhantomCore;
+
+namespace
+{
+    constexpr std::uint32_t Width = 1280, Height = 720;
+    // The frame that is saved is drawn this long after the start: images are read on worker threads.
+    constexpr double SettleSeconds = 2.0, TimeoutSeconds = 30.0;
+    constexpr std::int64_t Second = 1'000'000;
+
+    // One row of the gauge screen: what the play's gauge shows, and what is written beside it.
+    struct GaugeRow
+    {
+        const wchar_t *caption;
+        HpGaugeKind kind;
+        double percent;
+        bool locked;
+    };
+    constexpr std::array<GaugeRow, 8> GaugeRows{{{L"Easy, Normal 45%", HpGaugeKind::Normal, 45, false},
+                                                 {L"Easy, Normal 78%", HpGaugeKind::Normal, 78, false},
+                                                 {L"Hard 64%", HpGaugeKind::Hard, 64, false},
+                                                  {L"Lunatic 38%", HpGaugeKind::Lunatic, 38, false},
+                                                  {L"Floating: Lunatic 6%", HpGaugeKind::Lunatic, 6, false},
+                                                  {L"Floating: Hard 46%", HpGaugeKind::Hard, 46, false},
+                                                  {L"Floating: Normal 52%", HpGaugeKind::Normal, 52, false},
+                                                  {L"Hard 64%, HP off", HpGaugeKind::Hard, 64, true}}};
+
+    // One state of a record's band: its name in the text table and its colour, as SongRecordView has them. Without a
+    // colour the band runs through the rainbow; a still picture shows its colours side by side.
+    struct Lamp
+    {
+        const char *textKey;
+        std::optional<Color> color;
+    };
+    constexpr std::array<Lamp, 8> Lamps{{{"Records.failed", ui_colors::theme::Danger},
+                                         {"Records.practice", ui_colors::theme::InkSoft},
+                                         {"Records.clearedEasy", ui_colors::theme::ClearedEasy},
+                                         {"Records.clearedNormal", ui_colors::theme::ClearedNormal},
+                                         {"Records.clearedHard", ui_colors::theme::ClearedHard},
+                                         {"Records.clearedLunatic", ui_colors::theme::ClearedLunatic},
+                                         {"Records.fullCombo", ui_colors::theme::FullCombo},
+                                         {"Records.perfect", std::nullopt}}};
+
+    // A curve that loses `decrease` now and then and recovers in between, from `start` until it is empty or `seconds`
+    // have passed.
+    [[nodiscard]] std::vector<HpHistoryPoint> CurveOf(const double start, const double decrease, const int every,
+                                                      const int seconds)
+    {
+        std::vector<HpHistoryPoint> curve;
+        double percent = start;
+        for (int half = 1; half <= seconds * 2 && percent > 0; ++half)
+        {
+            percent = half % every == 0 ? std::max(0.0, percent - decrease) : std::min(100.0, percent + 0.45);
+            curve.push_back({RhythmTime{half * Second / 2}, percent});
+        }
+        return curve;
+    }
+
+    // A play of 1200 notes as its result screen needs it.
+    [[nodiscard]] TaikoPlayResult PlayedResult()
+    {
+        TaikoPlayResult result;
+        auto &summary = result.summary;
+        summary.patternName = "Inner Oni";
+        summary.totalNotes = summary.processedNotes = 1200;
+        summary.endReason = PlayEndReason::Completed;
+        summary.initialTime = RhythmTime{-2 * Second};
+        result.okCount = 12;
+        result.poorCount = 3;
+        return result;
+    }
+    // A Floating play: Lunatic ended, Hard lasted and decides.
+    [[nodiscard]] TaikoPlayResult FloatingResult()
+    {
+        TaikoPlayResult result = PlayedResult();
+        auto &summary = result.summary;
+        summary.accuracy = AccuracyScore::FromUnits(97'531'400);
+        summary.score = summary.accuracy.Units();
+        summary.maximumCombo = 512;
+        summary.endTime = RhythmTime{120 * Second};
+        summary.hpHistory = CurveOf(100, 9, 19, 120);
+        summary.hpGauges = {{HpGaugeKind::Lunatic, 0, true, false},
+                            {HpGaugeKind::Hard, summary.hpHistory->back().percent, true, true},
+                            {HpGaugeKind::Normal, 96, true, true},
+                            {HpGaugeKind::Easy, 100, true, true}};
+        result.judgements = {905, 180, 85, 18, 2, 10};
+        return result;
+    }
+    // A play with Hard chosen that ran out in the middle of the song.
+    [[nodiscard]] TaikoPlayResult RanOutResult()
+    {
+        TaikoPlayResult result = PlayedResult();
+        auto &summary = result.summary;
+        summary.playOptions.hpGauge = HpGaugeKind::Hard;
+        summary.accuracy = AccuracyScore::FromUnits(31'204'700);
+        summary.score = summary.accuracy.Units();
+        summary.maximumCombo = 96;
+        summary.hpHistory = CurveOf(100, 9, 5, 120);
+        summary.endTime = summary.hpHistory->back().time;
+        summary.hpGauges = {{HpGaugeKind::Hard, 0, true, false}};
+        result.judgements = {300, 60, 30, 12, 6, 792};
+        return result;
+    }
+
+    // Draws one of the HP screens and saves the frame, as ScreenCapture.cpp's client does for the options drawer.
+    class HpCaptureClient final : public IGameClient
+    {
+      public:
+        using Make = void (HpCaptureClient::*)(const EngineServices &);
+
+        HpCaptureClient(const Make make, std::filesystem::path out, CaptureOutcome &outcome)
+            : make_(make), out_(std::move(out)), outcome_(outcome)
+        {
+        }
+
+        EngineConfig GetEngineConfig() const override
+        {
+            EngineConfig config;
+            config.windowTitle = L"YOUMU.ScreenCapture";
+            config.showWindow = false;
+            config.windowWidth = Width;
+            config.windowHeight = Height;
+            // A hidden window is behind every other one; the capture must not wait for the background rate.
+            config.backgroundRenderRateHz = std::nullopt;
+            config.audio.preferredBackend = AudioOutputBackend::NoSound;
+            return config;
+        }
+
+        void Initialize(const EngineServices &services) override
+        {
+            visuals_.Initialize(services.visual2DRendering, {Width, Height});
+            (this->*make_)(services);
+        }
+
+        bool Update(const UpdateContext &context) override
+        {
+            if (view_)
+                static_cast<void>(view_->Update(input_, context.deltaSeconds));
+            settled_ = context.totalSeconds >= SettleSeconds;
+            if (save_ != nullptr && save_->Finished())
+            {
+                const ImageFileResult &result = save_->Result();
+                outcome_.saved = result.outcome == ImageFileOutcome::Saved;
+                if (!outcome_.saved)
+                    outcome_.failure = "the frame was not saved (" + std::string(result.step) + ")";
+                return false;
+            }
+            if (context.totalSeconds > TimeoutSeconds)
+                outcome_.failure = "no frame was saved in time";
+            return context.totalSeconds <= TimeoutSeconds;
+        }
+
+        void Render(const RenderContext &context) override
+        {
+            visuals_.Render(context);
+            if (settled_ && save_ == nullptr)
+                save_ = context.SaveImageFile(out_);
+        }
+
+        void OnResize(const std::uint32_t width, const std::uint32_t height) override { visuals_.OnResize(width, height); }
+
+        void Shutdown() noexcept override
+        {
+            if (view_)
+                view_->Shutdown();
+            view_.reset();
+            for (GameplayHpView &gauge : gauges_)
+                gauge.Shutdown();
+            canvas_ = {};
+            visuals_.Shutdown();
+        }
+
+        void MakeGauges(const EngineServices &)
+        {
+            auto &root = MakeCanvas(ui_colors::theme::Letterbox);
+            constexpr float Left = -600, GaugeLeft = -300, RowHeight = 62, Top = 250;
+            for (std::size_t row = 0; row < GaugeRows.size(); ++row)
+            {
+                const float y = Top - static_cast<float>(row) * RowHeight;
+                Caption(root, GaugeRows[row].caption, {Left, y, GaugeLeft - Left - 20, 24}, ui_colors::theme::Surface);
+                gauges_[row].Initialize(visuals_, skin_, root);
+                // The frame's left edge is half the given width left of the middle, 16 above the given line.
+                gauges_[row].SetLayout(-GaugeLeft * 2, y - 16);
+                gauges_[row].Update({GaugeRows[row].percent, GaugeRows[row].kind, GaugeRows[row].locked});
+            }
+        }
+        void MakeFloatingResult(const EngineServices &services) { MakeResult(services, FloatingResult()); }
+        void MakeRanOutResult(const EngineServices &services) { MakeResult(services, RanOutResult()); }
+        void MakeLamps(const EngineServices &)
+        {
+            auto &root = MakeCanvas(ui_colors::theme::Surface);
+            constexpr float Left = -260, RowWidth = 520, RowHeight = 48, Gap = 14, Band = 14, Top = 250;
+            for (std::size_t row = 0; row < Lamps.size(); ++row)
+            {
+                const float y = Top - static_cast<float>(row) * (RowHeight + Gap);
+                Plate(root, {Left, y, RowWidth, RowHeight}, ui_colors::theme::Chip);
+                // The band follows the row's right end, as a record's does. The rainbow's moments stand left of it.
+                constexpr int Moments = 12;
+                for (int moment = 0; moment < (Lamps[row].color ? 1 : Moments); ++moment)
+                    Plate(root, {Left + RowWidth - Band * static_cast<float>(moment + 1), y, Band, RowHeight},
+                          Lamps[row].color.value_or(ui_colors::Rainbow(static_cast<float>(moment) / Moments)));
+                Caption(root, std::wstring(texts_.Get(Lamps[row].textKey)).c_str(), {Left + 20, y + 12, RowWidth - 60, 24},
+                        ui_colors::theme::Ink);
+            }
+        }
+
+      private:
+        [[nodiscard]] Visual2DNode &MakeCanvas(const Color backdrop)
+        {
+            ScreenCanvasSettings screen;
+            screen.referenceSize = {static_cast<float>(Width), static_cast<float>(Height)};
+            screen.visible = true;
+            canvas_ = visuals_.CreateOwnedCanvas(screen);
+            auto &root = ui_node::RequireCanvas(canvas_).Root();
+            Plate(root, {-static_cast<float>(Width) / 2, -static_cast<float>(Height) / 2, static_cast<float>(Width),
+                         static_cast<float>(Height)}, backdrop);
+            return root;
+        }
+        void Plate(Visual2DNode &root, const Rect bounds, const Color color)
+        {
+            CreatePanel(root, bounds).GetComponent<SpriteVisualComponent>()->SetTint(color);
+        }
+        void Caption(Visual2DNode &root, const wchar_t *const text, const Rect bounds, const Color color)
+        {
+            auto &caption = ui_modal::CreateText(fonts_, root, "Caption", 16, 700, color);
+            ui_modal::SetText(fonts_, caption, text);
+            caption.SetBounds(bounds);
+        }
+        void MakeResult(const EngineServices &services, TaikoPlayResult result)
+        {
+            result_.emplace(std::move(result));
+            ResultViewContext context;
+            context.songTitle = L"CUT! into the FUTURE";
+            context.songArtist = L"Konpaku Sariel";
+            context.canRetry = context.canReplay = context.canExport = true;
+            view_ = CreateResultView(*result_, visuals_, texts_, skin_, theme_, std::move(context));
+            view_->Initialize(services);
+            view_->SetVisible(true);
+        }
+
+        const Make make_;
+        const std::filesystem::path out_;
+        CaptureOutcome &outcome_;
+        // The tool's own assets, fonts, theme, texts and skin, lent to the views; declared before them.
+        const BuiltInAssets assets_ = InstallTestAssets();
+        const UiFonts fonts_{assets_};
+        const UiTheme theme_{fonts_};
+        TextCatalog texts_{assets_};
+        SkinSetSelection skin_{assets_};
+        ScreenVisual2DManager visuals_;
+        ScreenCanvasHandle canvas_;
+        std::array<GameplayHpView, GaugeRows.size()> gauges_;
+        // The result the view shows; the view borrows it.
+        std::optional<TaikoPlayResult> result_;
+        std::unique_ptr<IResultView> view_;
+        const InputState input_;
+        // Shared with the engine's writer thread (RenderContext::SaveImageFile).
+        std::shared_ptr<const ImageFileSave> save_;
+        bool settled_{};
+    };
+
+    struct HpScreen
+    {
+        std::string_view name;
+        HpCaptureClient::Make make;
+    };
+    constexpr std::array<HpScreen, 4> HpScreens{{{"hp-gauge", &HpCaptureClient::MakeGauges},
+                                                 {"hp-result", &HpCaptureClient::MakeFloatingResult},
+                                                 {"hp-result-failed", &HpCaptureClient::MakeRanOutResult},
+                                                 {"hp-lamps", &HpCaptureClient::MakeLamps}}};
+} // namespace
+
+std::unique_ptr<IGameClient> MakeHpCapture(const std::string_view screen, std::filesystem::path out, CaptureOutcome &outcome)
+{
+    const auto found = std::ranges::find(HpScreens, screen, &HpScreen::name);
+    if (found == HpScreens.end())
+        return nullptr;
+    return std::make_unique<HpCaptureClient>(found->make, std::move(out), outcome);
+}

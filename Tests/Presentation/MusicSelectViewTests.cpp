@@ -4353,6 +4353,8 @@ namespace
         std::size_t maximumCombo;
         Color expected;
         const wchar_t *name; // The first line of the row's tooltip.
+        // The gauge that decided the play; a play before today's gauges by default.
+        HpGaugeKind judged{HpGaugeKind::Legacy};
     };
     struct StatusBandShown
     {
@@ -4378,6 +4380,7 @@ namespace
         {
             record.completed=it->completed;record.cleared=it->cleared;record.pauseMenuUsed=it->pauseMenuUsed;
             record.accuracy=AccuracyScore::FromUnits(it->accuracyUnits);record.maximumCombo=it->maximumCombo;
+            record.judgedGauge=it->judged;
             record_results::Saved(PlayRecordStore(database), record);
         }
         Renderer renderer;ScreenVisual2DManager visuals;visuals.Initialize(renderer,{1280,720});
@@ -4406,16 +4409,35 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
         std::vector<StatusBandShown> shown;
-        for(const auto &row:Find(canvas->Root(),"RecordRows")->Children())
+        const auto bandOf=[](Visual2DNode &row)
         {
-            const auto *sprite=Need(Find(*row,"Status"),"A record row has its status band.").GetComponent<SpriteVisualComponent>();
+            const auto *sprite=Need(Find(row,"Status"),"A record row has its status band.").GetComponent<SpriteVisualComponent>();
             std::vector<DrawPacket> packets;sprite->AppendDrawPackets(packets);
             if(packets.empty()) throw std::runtime_error("The status band draws.");
+            return packets.front().color;
+        };
+        // Every band first, before any time has passed: the band of a 100% play moves with time.
+        for(const auto &row:Find(canvas->Root(),"RecordRows")->Children())
+            shown.push_back({bandOf(*row),{}});
+        std::size_t named=0;
+        for(const auto &row:Find(canvas->Root(),"RecordRows")->Children())
+        {
             Rest(view,input,{4,4}); // Off the rows, so the last row's tooltip is gone before the next rests.
             Rest(view,input,Centre(*row));
             const auto *tip=ShownTooltip(canvas->Root());
             const std::wstring text=tip?std::wstring(tip->Text()):L"";
-            shown.push_back({packets.front().color,text.substr(0,text.find(L'\n'))});
+            shown[named++].name=text.substr(0,text.find(L'\n'));
+        }
+        // Time moves the band of a 100% play on through the rainbow and leaves every other band as it is.
+        const auto differs=[](const Color a,const Color b)
+        { return std::abs(a.red-b.red)+std::abs(a.green-b.green)+std::abs(a.blue-b.blue)>.05F; };
+        const auto &rows=Find(canvas->Root(),"RecordRows")->Children();
+        for(std::size_t i=0;i<rows.size();++i)
+        {
+            const Color before=bandOf(*rows[i]);
+            static_cast<void>(view.Update(input,0.1));
+            const bool rainbow=!differs(shown[i].band,ui_colors::Rainbow(0.0F));
+            Check(differs(before,bandOf(*rows[i]))==rainbow,"Only the band of a 100% play moves through the rainbow.");
         }
         view.Shutdown();
         return shown;
@@ -4443,15 +4465,22 @@ namespace
         run({{"left early",false,false,false,Almost,3,theme::Danger,L"Failed"},
              {"pause menu used",true,false,true,Almost,N,theme::InkSoft,L"Practice"},
              {"below the clear line",true,false,false,Almost,N-1,theme::Danger,L"Failed"},
-             {"100%",true,true,false,Perfect,N,theme::PerfectPlay,L"100%"},
+             {"100%",true,true,false,Perfect,N,ui_colors::Rainbow(0.0F),L"100%"},
              {"full combo",true,true,false,Almost,N,theme::FullCombo,L"Full combo"},
-             {"clear",true,true,false,Almost,N-1,theme::Ok,L"Cleared"}});
+             {"clear before today's gauges",true,true,false,Almost,N-1,theme::ClearedNormal,L"Normal clear"}});
         run({{"full combo below the clear line",true,false,false,Almost,N,theme::Danger,L"Failed"},
              {"100% below the clear line",true,false,false,Perfect,N,theme::Danger,L"Failed"},
              {"100% with the pause menu used",true,false,true,Perfect,N,theme::InkSoft,L"Practice"},
              {"left early after the pause menu",false,false,true,Almost,2,theme::Danger,L"Failed"},
              {"left early at 100% of what was played",false,false,false,Perfect,N,theme::Danger,L"Failed"},
-             {"100% with a broken combo",true,true,false,Perfect,N-1,theme::PerfectPlay,L"100%"}});
+             {"100% with a broken combo",true,true,false,Perfect,N-1,ui_colors::Rainbow(0.0F),L"100%"}});
+        // A clear has the colour of the gauge that decided it; a full combo and a 100% come before the gauge.
+        run({{"Easy clear",true,true,false,Almost,N-1,theme::ClearedEasy,L"Easy clear",HpGaugeKind::Easy},
+             {"Normal clear",true,true,false,Almost,N-1,theme::ClearedNormal,L"Normal clear",HpGaugeKind::Normal},
+             {"Hard clear",true,true,false,Almost,N-1,theme::ClearedHard,L"Hard clear",HpGaugeKind::Hard},
+             {"Lunatic clear",true,true,false,Almost,N-1,theme::ClearedLunatic,L"Lunatic clear",HpGaugeKind::Lunatic},
+             {"full combo on Lunatic",true,true,false,Almost,N,theme::FullCombo,L"Full combo",HpGaugeKind::Lunatic},
+             {"Hard that ran out",true,false,false,Almost,3,theme::Danger,L"Failed",HpGaugeKind::Hard}});
     }
     void TestRecordHistoryView()
     {
@@ -4537,8 +4566,8 @@ namespace
             // The second row is the play that used the pause menu; the third is a plain clear.
             Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[1]),ui_colors::theme::InkSoft),
                   "A play that used the pause menu has the navy band.");
-            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[2]),ui_colors::theme::Ok),
-                  "A cleared play has the green band.");
+            Check(sameColour(bandColour(*Find(canvas->Root(),"RecordRows")->Children()[2]),ui_colors::theme::ClearedNormal),
+                  "A play cleared before today's gauges has Normal's green band.");
             Check(!Find(firstRow,"StatusText"),"The status chip is gone.");
         }
         auto *next=Find(canvas->Root(),"RecordNext");if(!next)throw std::runtime_error("Record next page control is missing.");Check(next->IsEnabled(),"Actual history has an older page.");

@@ -42,7 +42,7 @@ struct PlayOptions
     bool preserveMusicPitch{};
     bool preserveHitSoundPitch{true};
     std::optional<JudgeLevel> judgeLevel;
-    HpGaugeKind hpGauge{HpGaugeKind::Default};
+    HpGaugeKind hpGauge{HpGauges.front()};
     // The mode plays the chart itself (Mode/Replay/AutoPlay.h) and nothing of it is saved, so a record never holds
     // this. Off in a session of a mode that cannot (PlayOptionsIn).
     bool autoPlay{};

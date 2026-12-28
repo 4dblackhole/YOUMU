@@ -1,4 +1,5 @@
 #include "GameplayHpView.h"
+#include "Presentation/HpGaugeColors.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "App/AssetPaths.h"
 #include <algorithm>
@@ -20,8 +21,8 @@ void GameplayHpView::Initialize(ScreenVisual2DManager &visuals, const SkinSetSel
 {
     const auto image = [&visuals, &skin](const wchar_t *key)
     { return LeaseSkinImage(visuals, skin, InGame(skin, key)); };
-    images_ = {image(L"Hud.HpGauge.FillLow"), image(L"Hud.HpGauge.FillClear"), image(L"Hud.HpGauge.Frame"),
-               image(L"Hud.HpGauge.ClearMarker"), image(L"Hud.HpGauge.Lock")};
+    images_ = {image(L"Hud.HpGauge.FillLow"), image(L"Hud.HpGauge.FillClear"), image(L"Hud.HpGauge.Fill"),
+               image(L"Hud.HpGauge.Frame"), image(L"Hud.HpGauge.ClearMarker"), image(L"Hud.HpGauge.Lock")};
     frame_ = CreateSprite(parent, {0, 0, FrameWidth, FrameHeight}, images_.frame.Get(), "Hud.HP.Frame");
     frame_->SetZIndex(5);
     fill_ = CreateSprite(*frame_, {}, images_.low.Get(), "Hud.HP.Fill");
@@ -50,13 +51,19 @@ void GameplayHpView::Apply()
     if (!frame_)
         return;
     const auto fraction = static_cast<float>(std::clamp(state_.percent / 100.0, 0.0, 1.0));
-    const auto clear = static_cast<float>(std::clamp(state_.clearPercent / 100.0, 0.0, 1.0));
+    const std::optional<double> clearPercent = HpClearPercentOf(state_.kind);
+    const auto clear = static_cast<float>(std::clamp(clearPercent.value_or(0.0) / 100.0, 0.0, 1.0));
     // The fill is the cell-sized picture cropped from the left, never stretched.
     fill_->SetVisible(fraction > 0);
     fill_->SetBounds({Cell.x, Cell.y, Cell.width * fraction, Cell.height});
     auto &sprite = *fill_->GetComponent<SpriteVisualComponent>();
-    sprite.SetImage(state_.percent >= state_.clearPercent ? images_.clear.Get() : images_.low.Get());
+    const bool belowClear = clearPercent && state_.percent < *clearPercent;
+    const std::optional<Color> tint = HpGaugeTint(state_.kind);
+    const ImageHandle ownPicture = belowClear ? images_.low.Get() : images_.clear.Get();
+    sprite.SetImage(tint ? images_.plain.Get() : ownPicture);
+    sprite.SetTint(tint.value_or(ui_colors::White));
     sprite.SetUvTransform({fraction, 1.0F}, {});
+    clearMarker_->SetVisible(clearPercent.has_value());
     clearMarker_->SetBounds({Cell.x + Cell.width * clear - ClearMarkerSize.width * 0.5F,
                              FrameHeight + ClearMarkerRise - ClearMarkerSize.height, ClearMarkerSize.width,
                              ClearMarkerSize.height});
