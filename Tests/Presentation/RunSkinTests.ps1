@@ -6,11 +6,12 @@ $testRoot = Join-Path $repoRoot ('build/skin-tests/' + [guid]::NewGuid().ToStrin
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $units = @('Pch', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'LogoView', 'LogoLayout', 'LogoInput', 'LogoTexts', 'TitlePlayerView',
-    'MusicSelectView', 'SongBrowserPanel', 'SongDeletionPrompt', 'SongInformationPanel', 'LaneKeyBeam', 'SongSearchBar', 'SongSelectBoard', 'SongSelectFooter', 'SongSelectRole', 'OsuImportButton', 'SongBackgroundPreview', 'ChartBackgroundCrossfade', 'ScreenImageRead', 'SongFilterPanel', 'RecordFilterPanel', 'SongFavoriteTabs', 'SongFavoritesPanel', 'SongSelectFavorites', 'SongListView', 'SongSelectInput', 'SongSelectMenu', 'SongContextMenu', 'SongSelectRecords', 'SongRecordView', 'GameDataPaths', 'PlayOptionsPanel', 'ExportProgressView', 'PlayOptionsLayout', 'UiNameDialog', 'EditorOsuImport', 'OsuImportValidation', 'OsuSongPlacement', 'OsuImportPanel', 'MusicSelectTexts',
+    'MusicSelectView', 'DifficultyPanel', 'DifficultyGraphView', 'DifficultyParameterList', 'DifficultyStyleList', 'LineGraph', 'SongBrowserPanel', 'SongDeletionPrompt', 'SongInformationPanel', 'LaneKeyBeam', 'SongSearchBar', 'SongSelectBoard', 'SongSelectFooter', 'SongSelectRole', 'OsuImportButton', 'SongBackgroundPreview', 'ChartBackgroundCrossfade', 'ScreenImageRead', 'SongFilterPanel', 'RecordFilterPanel', 'SongFavoriteTabs', 'SongFavoritesPanel', 'SongSelectFavorites', 'SongListView', 'SongSelectInput', 'SongSelectMenu', 'SongContextMenu', 'SongSelectRecords', 'SongRecordView', 'GameDataPaths', 'PlayOptionsPanel', 'ExportProgressView', 'PlayOptionsLayout', 'UiNameDialog', 'EditorOsuImport', 'OsuImportValidation', 'OsuSongPlacement', 'OsuImportPanel', 'MusicSelectTexts',
     'OptionsPanel', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsDisplayResolution', 'OptionsNumberBox', 'OptionsAudio', 'OptionsInput', 'UiAlert', 'UiModal', 'UiKit', 'UiTheme', 'OptionsDisplay', 'ModePresentation', 'OptionSettings',
     'OptionTexts', 'TextCatalog', 'LanguageFile')
 $objects = Get-ClientObjects $Configuration $units
-$libraries = @('Assets', 'Modes', 'Chart', 'Rhythm', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
+$libraries = @('Assets', 'Difficulty', 'Modes', 'Chart', 'Rhythm', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
+$libraries += "Dependencies/RhythmDifficulty/bin/x64/$Configuration/RhythmDifficulty.Core.lib" # Behind YOUMU.Difficulty.
 $testExe = Join-Path $testRoot 'SkinTests.exe'
 Push-Location $repoRoot
 try {

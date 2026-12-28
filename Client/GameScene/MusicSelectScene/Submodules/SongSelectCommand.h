@@ -18,7 +18,8 @@ struct SongSelectCommand final
     struct OpenFolder { std::filesystem::path folder; };     // Right-click menu: the song's folder.
     struct ExportAuto { PlayOptions options; };              // Play options: an MP4 of the selected chart's auto play.
     struct CancelExport {};
+    struct ShowDifficulty {};                                // The footer: every value of the selected chart.
 
     using Any = std::variant<Back, Launch, CreateDifficulty, ConvertOsu, OpenRecord, EditPattern, DeleteFiles, OpenFolder,
-                             ExportAuto, CancelExport>;
+                             ExportAuto, CancelExport, ShowDifficulty>;
 };

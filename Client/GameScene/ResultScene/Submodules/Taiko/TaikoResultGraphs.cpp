@@ -1,5 +1,6 @@
 #include "TaikoResultGraphs.h"
 #include "Judgement/AccuracyRange.h"
+#include "Presentation/LineGraph.h"
 #include "TaikoResultLayout.h"
 #include <algorithm>
 #include <array>
@@ -122,41 +123,16 @@ namespace taiko_result_ui
         if (plot.width <= 0 || plot.height <= 0)
             return rectangles;
         const auto line = HpLine(result, plot);
-        // One column of the plot after another, each as wide as a pixel: its wash under its part of the line. No two
-        // columns share a pixel, so the see-through wash has one shade however often the HP changed inside it.
         const float thickness = std::min(HpLineThickness, plot.height);
-        const float left = line.front().x, right = std::max(line.back().x, std::min(left + columnWidth, plot.x + plot.width));
-        const auto columns = static_cast<std::size_t>(std::max(1.0F, std::ceil((right - left) / columnWidth)));
-        const auto edge = [&](const std::size_t column)
-        { return std::min(left + static_cast<float>(column) * columnWidth, right); };
-        rectangles.reserve(columns * 2);
-        std::size_t next = 1; // The first point past the column's left edge.
-        float entered = line.front().y;
-        for (std::size_t column = 0; column < columns; ++column)
+        const auto columns = line_graph::ColumnsOf(line, columnWidth, plot.x + plot.width);
+        rectangles.reserve(columns.size() * 2);
+        for (const auto &column : columns)
         {
-            const float from = edge(column), to = edge(column + 1);
-            if (to <= from)
-                continue;
-            float low = entered, high = entered;
-            for (; next < line.size() && line[next].x <= to; ++next)
-            {
-                low = std::min(low, line[next].y);
-                high = std::max(high, line[next].y);
-                entered = line[next].y;
-            }
-            if (next < line.size())
-            {
-                const Point &before = line[next - 1], &after = line[next];
-                entered = before.y + (after.y - before.y) * (to - before.x) / (after.x - before.x);
-                low = std::min(low, entered);
-                high = std::max(high, entered);
-            }
-            const float bottom = std::clamp(low, plot.y, plot.y + plot.height - thickness);
+            const Rect drawn = line_graph::LineIn(column, thickness, plot);
             // A light wash under the line reads the area without hiding the grid.
-            if (bottom > plot.y)
-                rectangles.push_back({{from, plot.y, to - from, bottom - plot.y}, ui_colors::theme::CurveFill, 0});
-            const float height = std::min(std::max(high - low, thickness), plot.y + plot.height - bottom);
-            rectangles.push_back({{from, bottom, to - from, height}, ui_colors::theme::Curve, 0});
+            if (drawn.y > plot.y)
+                rectangles.push_back({{drawn.x, plot.y, drawn.width, drawn.y - plot.y}, ui_colors::theme::CurveFill, 0});
+            rectangles.push_back({drawn, ui_colors::theme::Curve, 0});
         }
         return rectangles;
     }

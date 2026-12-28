@@ -109,6 +109,7 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
         view_.RefreshCatalogPresentation();
     // A play or an editor being opened has the PC to itself.
     ShowDifficulties(library_->UpdateDifficulties(context.deltaSeconds, !LaunchBusy()));
+    view_.FollowDifficulty(library_->Difficulties().Details());
     export_.Update();
     view_.ShowExport(export_.Progress());
     // Under the question the screen goes on but takes no input.
@@ -171,6 +172,11 @@ bool MusicSelectScene::Run(SongSelectCommand::ExportAuto &command, SceneManager 
 bool MusicSelectScene::Run(SongSelectCommand::CancelExport &, SceneManager &)
 {
     export_.Stop();
+    return false;
+}
+bool MusicSelectScene::Run(SongSelectCommand::ShowDifficulty &, SceneManager &)
+{
+    view_.OpenDifficulty(library_->Difficulties());
     return false;
 }
 bool MusicSelectScene::Run(SongSelectCommand::Back &, SceneManager &scenes)

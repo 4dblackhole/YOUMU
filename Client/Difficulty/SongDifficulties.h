@@ -1,5 +1,6 @@
 #pragma once
 #include "Difficulty/ChartDifficulties.h"
+#include "Difficulty/DifficultyDetails.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
 #include <optional>
 #include <span>
@@ -25,7 +26,7 @@ class SongDifficulties final
 {
   public:
     // Both outlive this: the game client's measurement, and the selection of the same song library.
-    SongDifficulties(ChartDifficulties &source, SongSelectionState &selection) : source_(source), selection_(selection)
+    SongDifficulties(ChartDifficulties &source, SongSelectionState &selection) : source_(source), selection_(selection), details_(source)
     {
     }
     SongDifficulties(const SongDifficulties &) = delete;
@@ -51,6 +52,10 @@ class SongDifficulties final
     };
     // Each frame of the entered screen. measures: no play or editor is about to start.
     [[nodiscard]] Change Update(const DifficultyView &view, double deltaSeconds, bool measures);
+    // The view of the last Update or Enter.
+    [[nodiscard]] const DifficultyView &View() const noexcept { return view_; }
+    // The one chart whose every value the difficulty panel shows. Leave closes it.
+    [[nodiscard]] DifficultyDetails &Details() noexcept { return details_; }
     // Why a value could not be read or kept, once per reason, for the log.
     [[nodiscard]] std::optional<std::string> TakeProblem();
 
@@ -64,4 +69,5 @@ class SongDifficulties final
     DifficultyView view_;
     bool entered_{}, measuring_{};
     std::optional<std::string> problem_;
+    DifficultyDetails details_;
 };

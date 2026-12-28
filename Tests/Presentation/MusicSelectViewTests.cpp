@@ -60,6 +60,7 @@
 #include "../RecordStoreResults.h"
 using namespace PhantomCore;
 
+void TestDifficultyPanel();
 void TestPlayOptionsPanel();
 
 namespace
@@ -5849,6 +5850,7 @@ int main()
         TestFocusLeavesWithScene(visuals, selection, texts, options, {meshes, textRendering, renderer, audio, windowSize});
         TestRebuildKeepsDifficulty();
         TestNativeSongSearch();
+        TestDifficultyPanel();
         TestPlayOptionsPanel();
         std::cout << "Music selection viewport, catalog worker and native Unicode search tests passed.\n";
         return 0;

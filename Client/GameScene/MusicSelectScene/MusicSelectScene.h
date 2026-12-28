@@ -102,6 +102,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     // Play options: an MP4 of the selected chart's auto play with these options, made while the screen goes on.
     [[nodiscard]] bool Run(SongSelectCommand::ExportAuto &command, PhantomCore::SceneManager &);
     [[nodiscard]] bool Run(SongSelectCommand::CancelExport &, PhantomCore::SceneManager &);
+    [[nodiscard]] bool Run(SongSelectCommand::ShowDifficulty &, PhantomCore::SceneManager &);
     [[nodiscard]] bool PollRecordOpen(PhantomCore::SceneManager &scenes);
     void PollOsuImport();
     void FinishOsuScan(OsuImportScan scan);

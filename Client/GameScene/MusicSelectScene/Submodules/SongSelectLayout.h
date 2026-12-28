@@ -108,6 +108,7 @@ namespace song_select
         constexpr float GoRise = 20.0F; // GO stands above the footer band.
         constexpr PhantomCore::Size ModeChip{203.0F / 1.5F, 54.0F};
         constexpr PhantomCore::Size PlayOptions{160.0F, 54.0F};
+        constexpr PhantomCore::Size Difficulty{110.0F, 54.0F};
         constexpr PhantomCore::Size Gear{64.0F, 54.0F};
         constexpr PhantomCore::Size GoError{320.0F, 38.0F};
     } // namespace layout

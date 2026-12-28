@@ -1,6 +1,7 @@
 #pragma once
 #include "ChartDifficulty.h"
 #include "Common/RhythmTypes.h"
+#include "DifficultyTable.h"
 #include "Judgement/JudgeLevel.h"
 #include "Mode/PlayOptions.h"
 #include "Model/Submodules/PatternDocument.h"
@@ -10,6 +11,7 @@
 #include <istream>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stop_token>
 #include <string>
 #include <string_view>
@@ -32,7 +34,13 @@ struct DifficultyStopped
 struct DifficultyUnknown
 {
 };
-using DifficultyMeasurement = std::variant<ChartDifficulty, DifficultyStopped, DifficultyUnknown>;
+// The chart's own difficulty and the table it was picked from.
+struct DifficultyValues
+{
+    ChartDifficulty difficulty;
+    DifficultyTable table;
+};
+using DifficultyMeasurement = std::variant<DifficultyValues, DifficultyStopped, DifficultyUnknown>;
 
 // Counts the changes to which notes the game gives the measurement (IPlayGameMode::PlayedNotes and the parsing before
 // it). Raise it with a change that gives a chart file other notes; every chart is then measured again.
@@ -60,6 +68,18 @@ class DifficultyRules final
     // The same for a chart file, as long as its bytes are still the ones `chartHash` (ChartBytesHash) names.
     [[nodiscard]] DifficultyMeasurement MeasureFile(const std::filesystem::path &pattern, std::string_view chartHash,
                                                     std::stop_token stop) const;
+
+    // The graph of one way of playing (an index of Styles()) for a chart file whose bytes are still the ones `chartHash`
+    // names. Takes a small part of the whole measurement. Nothing when `stop` ended it or the chart cannot be read or
+    // played.
+    [[nodiscard]] std::optional<DifficultyGraph> MeasureGraph(const std::filesystem::path &pattern,
+                                                              std::string_view chartHash, std::size_t style,
+                                                              const DifficultyWay &way, std::stop_token stop) const;
+
+    // Every way of playing the module measures, in its order.
+    [[nodiscard]] static std::span<const DifficultyStyle> Styles();
+    // Every number a chart is measured by, in the module's order.
+    [[nodiscard]] std::vector<DifficultyParameter> Parameters() const;
 
     // The number a grade is shown as; nothing for a goal no skill reaches.
     [[nodiscard]] std::optional<double> Shown(double grade, DifficultyScale scale) const noexcept;

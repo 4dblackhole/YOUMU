@@ -69,7 +69,10 @@ void MusicSelectView::Initialize(const EngineServices &services)
                      screenVisuals_.Get());
     filterPanel_.Initialize(*canvas_, *texts_, *skin_, screenVisuals_.Get());
     if (features_.playControls)
+    {
         playOptionsPanel_.emplace(*canvas_, *texts_, *skin_, *theme_, screenVisuals_.Get());
+        difficultyPanel_.emplace(*canvas_, *texts_, *skin_, *theme_, screenVisuals_.Get());
+    }
     favoritesPanel_.Initialize(*canvas_, *texts_, *skin_, *theme_, screenVisuals_.Get());
     if (features_.chartAdding)
         osuImportPanel_.Initialize(*canvas_, *texts_);
@@ -137,7 +140,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     }
     const bool panelConsumed =
         ProcessPlayOptionsPanel(input) || ProcessRecordFilterPanel(input) || ProcessFavoritesPanel(input);
-    if (panelConsumed || ProcessFilterPanel(input))
+    if (panelConsumed || ProcessDifficultyPanel(input) || ProcessFilterPanel(input))
     {
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
@@ -189,6 +192,8 @@ void MusicSelectView::CloseCovers()
     records_.CloseFilter();
     if (playOptionsPanel_)
         playOptionsPanel_->Dismiss();
+    if (difficultyPanel_)
+        difficultyPanel_->Dismiss();
     tooltip_->Hide();
     canvas_->Overlays().CloseAll();
 }
@@ -211,6 +216,7 @@ void MusicSelectView::Shutdown() noexcept
     alert_.reset();
     songMenu_.Shutdown();
     playOptionsPanel_.reset();
+    difficultyPanel_.reset();
     records_.Shutdown();
     filterPanel_.Shutdown();
     favoritesPanel_.Shutdown();
@@ -329,6 +335,48 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     return true; // Closing input and queued background actions never reach song selection.
 }
 
+bool MusicSelectView::ProcessDifficultyPanel(const InputState &input)
+{
+    if (!difficultyPanel_ || !difficultyPanel_->IsVisible())
+        return false;
+    for (const auto &action : canvas_->TakeActions())
+        difficultyPanel_->ProcessAction(action);
+    difficultyPanel_->ProcessInput(input, keys_);
+    if (!difficultyPanel_->IsVisible())
+        inputRouter_.Reset(*canvas_);
+    else
+        inputRouter_.InvalidateHitTest(); // The rows may have moved.
+    return true;
+}
+
+void MusicSelectView::OpenDifficulty(SongDifficulties &difficulties)
+{
+    const auto *const pattern = selection_.SelectedPattern();
+    if (!difficultyPanel_ || pattern == nullptr)
+        return;
+    auto key = DifficultyKeyOf(*pattern);
+    if (!key)
+        return;
+    LeaveSearch();
+    difficulties.Details().Show(pattern->patternPath, std::move(*key));
+    difficultyFollowed_ = true;
+    difficultyPanel_->Open(difficulties.View());
+    difficultyPanel_->Follow(difficulties.Details());
+    inputRouter_.Reset(*canvas_);
+    UpdateSearchInputVisibility();
+}
+
+void MusicSelectView::FollowDifficulty(DifficultyDetails &details)
+{
+    if (!difficultyFollowed_)
+        return;
+    difficultyFollowed_ = difficultyPanel_ && difficultyPanel_->IsVisible();
+    if (difficultyFollowed_)
+        difficultyPanel_->Follow(details);
+    else
+        details.Close();
+}
+
 void MusicSelectView::ShowExport(const std::optional<double> progress)
 {
     if (playOptionsPanel_)
@@ -361,6 +409,7 @@ void MusicSelectView::RefreshSelectionPresentation()
     parts_->information.Show(song, selection_.FocusedTexts(), pattern, selection_.Notation());
     parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(*texts_)));
     parts_->footer.SetGoEnabled(pattern != nullptr);
+    parts_->footer.SetDifficultyEnabled(pattern != nullptr && DifficultyKeyOf(*pattern).has_value());
 }
 
 void MusicSelectView::RefreshPlayOptionsBadge()
@@ -394,6 +443,8 @@ void MusicSelectView::ApplyTexts()
     options_->RefreshTexts();
     if (playOptionsPanel_)
         playOptionsPanel_->RefreshTexts();
+    if (difficultyPanel_)
+        difficultyPanel_->RefreshTexts();
     filterPanel_.RefreshTexts();
     const auto window = window_.Size();
     records_.SetViewport(window.height);
@@ -446,6 +497,8 @@ void MusicSelectView::UpdateResponsiveLayout()
     filterPanel_.SetViewport(window.width, window.height);
     if (playOptionsPanel_)
         playOptionsPanel_->SetViewport(window.height);
+    if (difficultyPanel_)
+        difficultyPanel_->Layout();
     records_.SetViewport(window.height);
     favoritesPanel_.SetViewport();
     osuImportPanel_.SetViewport();

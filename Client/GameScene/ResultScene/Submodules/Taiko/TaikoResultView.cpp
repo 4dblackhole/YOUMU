@@ -1,5 +1,5 @@
 #include "TaikoResultView.h"
-#include "TaikoResultBatchVisual.h"
+#include "Presentation/RectangleBatchVisual.h"
 #include "Presentation/NodeParts.h"
 #include "Presentation/RankName.h"
 #include "App/AssetPaths.h"
@@ -262,7 +262,7 @@ void TaikoResultView::ShowDrawnOnce(Visual2DNode &root, const Rect area, std::ve
     picture.SetViewportSize({width, height});
     auto &parts = picture.CreateNode(Anchor::BottomLeft, name);
     parts.SetBounds({-covered.x, -covered.y, covered.width, covered.height});
-    parts.AddComponent<taiko_result_ui::RectangleBatchVisual>(rectangles);
+    parts.AddComponent<RectangleBatchVisual>(rectangles);
     auto drawn = visuals_->LeaseCanvasImage(picture, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
     if (auto *const image = std::get_if<ImageLease>(&drawn); image != nullptr && *image)
     {
@@ -272,7 +272,7 @@ void TaikoResultView::ShowDrawnOnce(Visual2DNode &root, const Rect area, std::ve
     }
     auto &direct = root.CreateChild(std::move(name));
     direct.SetSize({columns_.width, Height});
-    direct.AddComponent<taiko_result_ui::RectangleBatchVisual>(std::move(rectangles));
+    direct.AddComponent<RectangleBatchVisual>(std::move(rectangles));
 }
 void TaikoResultView::BuildActions(Visual2DNode &root)
 {

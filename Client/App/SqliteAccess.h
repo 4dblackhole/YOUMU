@@ -1,11 +1,14 @@
 #pragma once
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 #include <winsqlite/winsqlite3.h>
 
 // What the game's SQLite stores (PlayRecordStore, DifficultyStore) share: a connection, statements and the first failure
@@ -73,6 +76,8 @@ namespace sqlite_access
     void Text(sqlite3 *db, sqlite3_stmt *statement, int column, std::string_view value, Failure &failure);
     void Integer(sqlite3 *db, sqlite3_stmt *statement, int column, std::int64_t value, Failure &failure);
     void Real(sqlite3 *db, sqlite3_stmt *statement, int column, double value, Failure &failure);
+    void Blob(sqlite3 *db, sqlite3_stmt *statement, int column, std::span<const std::byte> value, Failure &failure);
     void Step(sqlite3 *db, sqlite3_stmt *statement, Failure &failure);
     [[nodiscard]] std::string ReadText(sqlite3_stmt *s, int column);
+    [[nodiscard]] std::vector<std::byte> ReadBlob(sqlite3_stmt *s, int column);
 } // namespace sqlite_access

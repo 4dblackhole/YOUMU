@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 곡 카드·검색·정렬·이동 | MusicSelectView, SongSelectInput.cpp, SongListView, SongBrowserPanel, SongSearchBar, SongSelectionState(`SongTexts`) | SceneStateTests(TestSongSelectionScale), RunMusicSelectViewTests |
 | 게임/에디터 곡 선택의 차이·진입 로딩 | SongSelectRole, SongSelectPurpose, SongSelectUi, PendingLaunch, RecordLaunch, EditorDocumentLoader, `GameFlow/PlaySessionLoader`, MusicSelectScene | RunMusicSelectViewTests, EditorModeTests, RunSkinTests |
-| 난이도 재기·저장 | `YOUMU.Difficulty`(DifficultyRules), `Difficulty/ChartDifficulties`, `Difficulty/DifficultyStore`, `Difficulty/SongDifficulties`, `App/SqliteAccess`, `IPlayGameMode::PlayedNotes`(`Modes/Taiko/Submodules/TaikoChartNotes`), 서브모듈 RhythmDifficulty | DifficultyTests |
+| 난이도 재기·저장 | `YOUMU.Difficulty`(DifficultyRules), `Difficulty/ChartDifficulties`, `Difficulty/DifficultyStore`, `Difficulty/SongDifficulties`, `Difficulty/DifficultyDetails`(상세의 표·그래프), `App/SqliteAccess`, `IPlayGameMode::PlayedNotes`(`Modes/Taiko/Submodules/TaikoChartNotes`), 서브모듈 RhythmDifficulty | DifficultyTests |
 | 난이도 표시(목록·정보·툴팁·로딩·결과, 단위와 기준) | `App/DifficultyDisplay`, DifficultyHint, SongListView, SongInformationPanel, SongSelectionState, OptionsDisplay, `DisplayText.h`, `GameplayLaunchRequest` | TestDifficultySort, TestSongDifficulties, RunMusicSelectViewTests(TestDifficultyView), RunOptionsPanelTests |
 | 곡 필터 | SongFilter, SongFilterPanel; 채보 길이는 `Chart/Catalog/SongCatalogIndex` | TestSongFilters, TestSongFilterRows, TestSongCatalogChartLength, RunMusicSelectViewTests |
 | 컬렉션(즐겨찾기) | SongFavorites/Json, JsonReader, `App/FileAccess`, SongFavoriteTabs, SongFavoritesPanel, SongSelectFavorites.cpp, `Chart/Catalog/ChartHash` | SongFavoritesTests, TestJsonReader, TestSongCatalogIndex, RunMusicSelectViewTests |
@@ -31,6 +31,7 @@
 | 타이틀·음악 플레이어 | `YOUMULogoScene`(+`Submodules`: TitlePlayerView, LogoView, LogoInput.cpp) | RunTitlePlayerTests, RunSkinTests |
 | 곡·채보 표기(로마자 줄) | `Chart/Model/Submodules/NotationText`, MusicParser, PatternParser, SongSelectionText.h, OptionsDisplay, 변환기 | TestRomanizedNotation, TestRomanizedMakers, TestSongSelectionNotation, RunMusicSelectViewTests, RunOptionsPanelTests, RunOsuImportValidationTests |
 | 우클릭 메뉴·삭제 | 엔진 PopupMenu·PopupList, UiTheme(ContextMenu), SongContextMenu, SongDeletionPrompt, SongSelectMenu.cpp, SongSelectCommand.h, `GameFlow/SongDeletion` | SongDeletionTests, TestSongContextMenu, TestDeletionPrompt |
+| 난이도 상세 패널 | DifficultyPanel, DifficultyStyleList, DifficultyGraphView, DifficultyParameterList, SongSelectFooter, `Presentation/LineGraph`(결과의 HP 곡선도 씀), `App/DifficultyDisplay`·`[DifficultyStyles]`(타법 이름) | TestDifficultyTable, TestDifficultyDetails, RunMusicSelectViewTests(TestDifficultyPanel), RunResultPresentationTests |
 | 새 난이도·.osu 가져오기 | `EditorScene/Submodules/EditorPatternCreation`, EditorOsuImport, OsuImportValidation(JsonReader), OsuSongPlacement(`App/FileAccess`), OsuImportPanel, OsuImportAlert, OsuImportButton, 가져온 곡 포커스(SongSelectionState `FocusWhenListed`) | RunNewDifficultyTests, TestNewDifficultyDraft, RunOsuImportValidationTests, RunMusicSelectViewTests, TestSongCatalogImportFocus |
 
 ## 옵션·공용 UI·자산

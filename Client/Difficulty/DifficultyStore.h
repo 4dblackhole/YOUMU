@@ -1,6 +1,7 @@
 #pragma once
 #include "ChartDifficulty.h"
 #include "DifficultyRules.h"
+#include "DifficultyTable.h"
 #include <compare>
 #include <filesystem>
 #include <optional>
@@ -23,6 +24,13 @@ struct StoredDifficulty
     ChartDifficulty difficulty;
 };
 
+// A chart's value with the table it was picked from, as one measurement gives them.
+struct DifficultyRecord
+{
+    StoredDifficulty value;
+    DifficultyTable table;
+};
+
 // The measured difficulties on disk, so a chart is measured once. Everything in it can be measured again: a file that is
 // damaged or of an older schema is deleted and started over. The values of other rules (another version of the game or
 // of the measuring module, other numbers) stay beside this one's and are not read. Every call returns its failure (a
@@ -30,14 +38,16 @@ struct StoredDifficulty
 class DifficultyStore final
 {
   public:
-    static constexpr int SchemaVersion = 1;
+    static constexpr int SchemaVersion = 2;
     // `rules` is DifficultyRules::Text.
     DifficultyStore(std::filesystem::path database, const std::string &rules);
 
     // Every stored value of these rules; none when there is no file yet.
     [[nodiscard]] std::variant<std::vector<StoredDifficulty>, std::string> Load() const;
-    // Stores the values, over older ones of the same keys, or says why none of them was stored.
-    [[nodiscard]] std::optional<std::string> Save(const std::vector<StoredDifficulty> &values) const;
+    // The table of one chart; none when the chart has no value of these rules.
+    [[nodiscard]] std::variant<std::optional<DifficultyTable>, std::string> LoadTable(const DifficultyKey &key) const;
+    // Stores the records, over older ones of the same keys, or says why none of them was stored.
+    [[nodiscard]] std::optional<std::string> Save(const std::vector<DifficultyRecord> &records) const;
 
   private:
     std::filesystem::path path_;

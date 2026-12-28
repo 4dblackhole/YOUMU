@@ -17,6 +17,7 @@
   <ItemGroup>
     <ClInclude Include="ChartDifficulty.h" />
     <ClInclude Include="DifficultyRules.h" />
+    <ClInclude Include="DifficultyTable.h" />
     <ClCompile Include="DifficultyRules.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
