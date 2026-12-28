@@ -28,6 +28,7 @@ namespace tests
     void TestHpGaugeRules();
     void TestHpFloating();
     void TestHpRunOut();
+    void TestHpRunOutStress();
     void TestHpSessionReplayAndClear();
     void TestHpLongRuntime();
     void TestEmptyHpEligibility();

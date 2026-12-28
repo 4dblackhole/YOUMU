@@ -76,6 +76,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestHpGaugeRules", TestHpGaugeRules},
         {"TestHpFloating", TestHpFloating},
         {"TestHpRunOut", TestHpRunOut},
+        {"TestHpRunOutStress", TestHpRunOutStress},
         {"TestHpSessionReplayAndClear", TestHpSessionReplayAndClear},
         {"TestHpLongRuntime", TestHpLongRuntime},
         {"TestEmptyHpEligibility", TestEmptyHpEligibility},

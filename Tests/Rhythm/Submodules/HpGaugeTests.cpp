@@ -3,7 +3,9 @@
 #include "Mode/Replay/ReplayCheck.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "TestSupport.h"
+#include "ChartBuilder.h"
 #include "Judgement/JudgeLevel.h"
+#include <format>
 #include <limits>
 #include "../../ChartFixtures.h"
 
@@ -725,6 +727,160 @@ namespace tests
                     "The replay shows the gauges the play showed.");
             session.SetHp(nullptr);
         }
+    }
+
+    namespace
+    {
+        // What one attempt left behind, to compare with the attempt before it.
+        struct AttemptTrace
+        {
+            std::vector<HpShownPoint> shown;
+            std::size_t steps{}, finalized{};
+            std::optional<RhythmTime> ranOutAt;
+        };
+        bool SameTrace(const AttemptTrace &left, const AttemptTrace &right)
+        {
+            const auto samePoint = [](const HpShownPoint &a, const HpShownPoint &b) {
+                return a.time == b.time && a.kind == b.kind && a.percent == b.percent;
+            };
+            const bool sameEnd = left.steps == right.steps && left.finalized == right.finalized && left.ranOutAt == right.ranOutAt;
+            return sameEnd && std::ranges::equal(left.shown, right.shown, samePoint);
+        }
+        AttemptTrace TraceOf(const PlaySession &session, const HpGaugeSet &hp)
+        {
+            const auto shown = hp.ShownHistory();
+            return {{shown.begin(), shown.end()}, session.JudgedSteps().size(), session.FinalizedNoteCount(), session.HpRanOutAt()};
+        }
+        // The same attempt `rounds` times on one session and one HpGaugeSet, every note missed, each begun by Retry.
+        // Every round must be the first over again. The first round's trace and the milliseconds of all rounds.
+        std::pair<AttemptTrace, double> MissedAgainAndAgain(const PatternDocument &pattern, const HpGaugeKind gauge,
+                                                           const std::int64_t notes, const int rounds)
+        {
+            const auto owned = SessionWith(pattern, gauge);
+            auto &session = *owned;
+            HpGaugeSet hp = CreateSessionHp(session);
+            session.SetHp(&hp);
+            std::optional<AttemptTrace> first;
+            const auto begin = std::chrono::steady_clock::now();
+            for (int round = 0; round < rounds; ++round)
+            {
+                MissEverything(session, notes);
+                AttemptTrace trace = TraceOf(session, hp);
+                Require(!first || SameTrace(*first, trace), "Every retried attempt is the first one over again.");
+                if (!first)
+                    first = std::move(trace);
+                session.Reset();
+                const auto restarted = hp.ShownHistory();
+                Require(!session.HpRanOut() && session.FinalizedNoteCount() == 0 && restarted.size() == 1,
+                        "Retry leaves nothing of the attempt before it.");
+            }
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
+            session.SetHp(nullptr);
+            return {std::move(*first), spent.count()};
+        }
+        // A chart like the longest one seen: taps of every kind 98 ms apart with a long note in every sixteen.
+        PatternDocument LongestChartLike(const std::int64_t notes)
+        {
+            constexpr std::array Taps{TaikoNoteType::Don, TaikoNoteType::Kat, TaikoNoteType::BigDon, TaikoNoteType::BigKat};
+            constexpr std::array Longs{TaikoNoteType::Roll, TaikoNoteType::Balloon, TaikoNoteType::TickRoll, TaikoNoteType::Buzz};
+            ChartBuilder chart;
+            for (std::int64_t i = 0; i < notes; ++i)
+            {
+                const RhythmTime at{i * 98'000};
+                const auto turn = static_cast<std::size_t>(i);
+                if (i % 16 == 15)
+                    chart.Long(Longs[turn / 16 % Longs.size()], at, at + RhythmDuration{90'000},
+                               {"Action=Don", "HitCount=4", "TickDivision=64"});
+                else
+                    chart.Tap(Taps[turn % Taps.size()], at);
+            }
+            return chart.Pattern();
+        }
+        // The frame a chosen gauge runs out in, on a chart of `notes` notes that is missed from its first note: the
+        // step that settles every note left, then the result. Milliseconds of each, and of the replay's check.
+        void MeasureRunOut(const HpGaugeKind gauge, const std::int64_t notes)
+        {
+            using Milliseconds = std::chrono::duration<double, std::milli>;
+            const PatternDocument pattern = LongestChartLike(notes);
+            const auto owned = SessionWith(pattern, gauge);
+            auto &session = *owned;
+            HpGaugeSet hp = CreateSessionHp(session);
+            session.SetHp(&hp);
+            const auto total = session.PlayableNoteCount();
+            Milliseconds step{};
+            // A frame at 1000 fps until the gauge is empty; the last of them is the frame that ends the play.
+            for (std::int64_t time = 0; !session.HpRanOut(); time += 1'000)
+            {
+                Require(time < 60'000'000, "A chart missed from the start empties a chosen gauge within its first notes.");
+                const auto begin = std::chrono::steady_clock::now();
+                static_cast<void>(session.Update(RhythmTime{time}));
+                step = std::chrono::steady_clock::now() - begin;
+            }
+            const RhythmTime ranOutAt = *session.HpRanOutAt();
+            Require(session.FinalizedNoteCount() == total, "The frame the gauge runs out in settles every note left.");
+            auto begin = std::chrono::steady_clock::now();
+            constexpr int LaterFrames = 10'000;
+            for (int frame = 1; frame <= LaterFrames; ++frame)
+                static_cast<void>(session.Update(ranOutAt + RhythmDuration{frame * 1'000LL}));
+            const Milliseconds later = std::chrono::steady_clock::now() - begin;
+            Require(session.JudgedSteps().empty() || StepTime(session.JudgedSteps().back().step) == ranOutAt,
+                    "Frames after the play is over take no step.");
+            begin = std::chrono::steady_clock::now();
+            const auto result = session.TakeResult(PlayEndReason::Completed, ranOutAt + RhythmDuration{1'000});
+            const Milliseconds taken = std::chrono::steady_clock::now() - begin;
+            const auto &summary = result->Summary();
+            Require(summary.processedNotes == total && summary.unprocessedNotes == 0 && !summary.IsCleared(),
+                    "Every note of a play its gauge ended is processed, and the play failed.");
+            Require(summary.maximumCombo == 0 && summary.accuracy == AccuracyScore{} && summary.score == 0,
+                    "Nothing was hit: no combo, no accuracy, no score.");
+            const auto again = SessionWith(pattern, gauge);
+            begin = std::chrono::steady_clock::now();
+            const auto checked = RunCheckedReplay(*again, *summary.replay, *result);
+            const Milliseconds replayed = std::chrono::steady_clock::now() - begin;
+            Require(std::holds_alternative<ReplayRun>(checked) && std::get<ReplayRun>(checked).hpRanOutAt == ranOutAt,
+                    "The replay of the longest chart ends at the same step.");
+            std::cout << std::format("HP run-out, {} of {} notes: ending frame {:.3f} ms, result {:.3f} ms, {} later frames "
+                                     "{:.3f} ms, replay check {:.3f} ms\n",
+                                     FindHpGauge(gauge)->name, total, step.count(),
+                                     taken.count(), LaterFrames, later.count(), replayed.count());
+            session.SetHp(nullptr);
+        }
+    } // namespace
+
+    // Stress (HP-01.9, HP-01.11): Floating's changes of gauge, a chosen gauge ending the play and Retry, again and
+    // again; then the frame that ends the play on a chart of the size of the longest one seen, 28,359 notes.
+    void TestHpRunOutStress()
+    {
+        constexpr int Rounds = 300;
+        constexpr std::int64_t Notes = 64;
+        const PatternDocument pattern = NotesHalfASecondApart(Notes);
+        {
+            const auto [trace, milliseconds] = MissedAgainAndAgain(pattern, HpGaugeKind::Floating, Notes, Rounds);
+            std::vector<HpGaugeKind> kinds;
+            for (const HpShownPoint &point : trace.shown)
+                if (kinds.empty() || kinds.back() != point.kind)
+                    kinds.push_back(point.kind);
+            Require(kinds == std::vector{HpGaugeKind::Lunatic, HpGaugeKind::Hard, HpGaugeKind::Normal},
+                    "Floating shows Lunatic, then Hard, then Normal, each once.");
+            Require(!trace.ranOutAt && trace.finalized == static_cast<std::size_t>(Notes), "Floating plays to the end.");
+            std::cout << std::format("HP stress: Floating, {} attempts of {} notes {:.1f} ms\n", Rounds, Notes, milliseconds);
+        }
+        // Six misses empty Lunatic, twelve empty Hard; the notes are half a second apart.
+        for (const auto &[gauge, misses] : {std::pair{HpGaugeKind::Lunatic, 6}, std::pair{HpGaugeKind::Hard, 12}})
+        {
+            const auto [trace, milliseconds] = MissedAgainAndAgain(pattern, gauge, Notes, Rounds);
+            const RhythmTime lastMiss{(misses - 1) * NoteGap}, nextNote{misses * NoteGap};
+            Require(trace.ranOutAt && *trace.ranOutAt > lastMiss && *trace.ranOutAt < nextNote,
+                    "A chosen gauge ends the play at the step that judged its last miss.");
+            Require(trace.finalized == static_cast<std::size_t>(Notes) && trace.shown.back().percent == 0,
+                    "Every note left is settled and the gauge is shown empty.");
+            std::cout << std::format("HP stress: {}, {} attempts ended at miss {} {:.1f} ms\n",
+                                     FindHpGauge(gauge)->name, Rounds, misses, milliseconds);
+        }
+        constexpr std::int64_t LongestChart = 28'359;
+        for (const auto notes : {LongestChart / 8, LongestChart / 2, LongestChart})
+            MeasureRunOut(HpGaugeKind::Lunatic, notes);
+        MeasureRunOut(HpGaugeKind::Hard, LongestChart);
     }
 
     void TestEmptyHpEligibility()
