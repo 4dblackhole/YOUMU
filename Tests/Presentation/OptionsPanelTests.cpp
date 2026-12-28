@@ -774,7 +774,8 @@ namespace
         OptionSettings settings(path, assets);
         for (const std::string content : {"[General]\nLanguage=zz\n", "missing separator\n",
                                           "[Audio]\nMiddleware=uninstalled\n", "[Audio]\nDspBufferLength=300\n",
-                                          "[Audio]\nMusicLoading=triple\n"})
+                                          "[Audio]\nMusicLoading=triple\n", "[Display]\nDifficultyScale=stars\n",
+                                          "[Display]\nDifficultyGoal=95\n"})
         {
             auto previous = settings.Values();
             previous.audioDriver = NumberedAudioDriver{7};
@@ -2223,6 +2224,20 @@ namespace
                       shows(RenderRateMode::DisplayDouble, 1),
                   "The tabs read 1x, 2x and Unlimited, and a text refresh keeps the chosen one.");
         }
+        // What a shown chart difficulty is: its number and its goal.
+        const auto difficulty = [&](const std::string &name) -> const auto & { return ui_kit::DropdownOf(FindNode(canvas.Root(), "Options." + name + ".Combo")); };
+        Check(settings.Values().difficultyScale == DifficultyScale::Level && difficulty("DifficultyScale").SelectedIndex() == 0,
+              "Difficulties start as levels.");
+        Check(settings.Values().difficultyGoal == DifficultyGoal::Accuracy96 && difficulty("DifficultyGoal").SelectedIndex() == 3,
+              "Difficulties start for 96%.");
+        for (std::size_t choice = DifficultyGoalChoices.size(); choice-- > 0;)
+            Check(panel.ProcessAction(Select(canvas, "Options.DifficultyGoal.Combo", choice)) &&
+                      settings.Values().difficultyGoal == DifficultyGoalChoices[choice].value &&
+                      difficulty("DifficultyGoal").SelectedIndex() == choice,
+                  "Choosing a goal saves it and shows it.");
+        Check(panel.ProcessAction(Select(canvas, "Options.DifficultyScale.Combo", 1)) &&
+                  settings.Values().difficultyScale == DifficultyScale::Stars && difficulty("DifficultyScale").SelectedIndex() == 1,
+              "Choosing the star scale saves it and shows it.");
         Section(panel, canvas, "Audio");
         // How music is loaded: whole as before, until the player chooses the double buffer; saved at once, both ways.
         const auto loadings = [&]() -> const auto & { return ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.MusicLoading.Combo")); };
@@ -2590,6 +2605,8 @@ namespace
         Check(restored.Values().windowMode == WindowMode::Borderless, "The window mode survives restart.");
         Check(restored.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512, "The audio buffer survives restart.");
         Check(restored.Values().musicLoading == MusicLoading::DoubleBuffer, "How music is loaded survives restart.");
+        Check(restored.Values().difficultyScale == DifficultyScale::Stars && restored.Values().difficultyGoal == DifficultyGoal::Perfect,
+              "The difficulty's number and goal survive restart.");
         Check(restored.Values().windowPosition == WindowPosition{100, 270}, "The screen position survives restart.");
         Check(restored.Values().restartKey == VK_F8, "The restart key survives restart.");
         candidate.windowWidth = 0;

@@ -30,8 +30,11 @@ struct SongCatalogPattern
     // The song's length as this chart has it: seconds from timer 0 to the last note entry (a long note's end
     // included), never negative. Empty without notes.
     std::optional<double> chartEndSeconds;
-    // Client-calculated value. Empty until calculation; not stored in YMP or the disk index.
+    // Client-calculated values. Empty until calculation; not stored in YMP or the disk index. The first is the number
+    // every screen shows; the others are the same for each goal the Client measures, in its order, empty for one that
+    // has no number.
     std::optional<double> calculatedDifficulty;
+    std::vector<std::optional<double>> difficultyGoals;
     // SHA-256 of the pattern file (ChartHash.h); empty when the file could not be read.
     std::optional<std::string> chartHash;
     // SHA-256 of the effect file at effectPath; empty without one or when it could not be read.

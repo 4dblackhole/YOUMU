@@ -11,6 +11,18 @@ using namespace options_ui;
 
 namespace
 {
+    // A list of one of the difficulty options (App/DifficultyDisplay.h) with the saved value chosen.
+    template <class Choices, class Value>
+    void ShowDifficultyChoices(Visual2DNode &combo, const TextCatalog &texts, const Choices &choices, const Value saved)
+    {
+        std::vector<std::wstring> items;
+        for (const auto &choice : choices)
+            items.emplace_back(texts.Get(choice.textKey));
+        auto &list = ui_kit::DropdownOf(combo);
+        list.SetItems(std::move(items));
+        list.SetSelectedIndex(static_cast<std::size_t>(&DifficultyChoiceOf(choices, saved) - choices.data()));
+    }
+
     // In tab order.
     constexpr std::array RenderRateChoices{RenderRateMode::Display, RenderRateMode::DisplayDouble,
                                            RenderRateMode::Unlimited};
@@ -20,9 +32,10 @@ namespace
 std::vector<float> OptionsDisplay::FieldHeights() const
 {
     constexpr float control = FieldHeight(ControlHeight);
-    // Skin, resolution, window mode, screen position, notation, frame limit, key beam opacity, background brightness.
+    // Skin, resolution, window mode, screen position, notation, difficulty scale and goal, frame limit,
+    // key beam opacity, background brightness.
     return {control, FieldHeight(ResolutionControlHeight), control, FieldHeight(PositionControlHeight),
-            control, control, control, control};
+            control, control, control, control, control, control};
 }
 
 void OptionsDisplay::Create()
@@ -33,6 +46,8 @@ void OptionsDisplay::Create()
     CreatePositionControls();
     // Song and chart texts: the first notation of the file, or the romanized line.
     notationCombo_ = CreateComboField("Notation", notationLabel_);
+    difficultyScaleCombo_ = CreateComboField("DifficultyScale", difficultyScaleLabel_);
+    difficultyGoalCombo_ = CreateComboField("DifficultyGoal", difficultyGoalLabel_);
     // How often the engine renders: the display refresh rate, twice that rate, or after every update.
     renderRateTabs_ = CreateTabField("RenderRate", renderRateLabel_);
     sliders_[KeyBeamOpacitySlider].Create(
@@ -94,6 +109,10 @@ void OptionsDisplay::RefreshControls()
     notation.SetItems({std::wstring(texts.Get("Options.notationFirst")),
                        std::wstring(texts.Get("Options.notationRomanized"))});
     notation.SetSelectedIndex(saved.notation == TextNotation::Romanized ? 1 : 0);
+    SetCaption(context_.Fonts(), *difficultyScaleLabel_, std::wstring(texts.Get("Difficulty.scale")));
+    ShowDifficultyChoices(*difficultyScaleCombo_, texts, DifficultyScaleChoices, saved.difficultyScale);
+    SetCaption(context_.Fonts(), *difficultyGoalLabel_, std::wstring(texts.Get("Difficulty.goal")));
+    ShowDifficultyChoices(*difficultyGoalCombo_, texts, DifficultyGoalChoices, saved.difficultyGoal);
     SetCaption(context_.Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
     auto &renderRate = ui_kit::TabsOf(*renderRateTabs_);
     ShowSegmentTabs(renderRate, {std::wstring(texts.Get("Options.renderRateDisplay")),
@@ -127,6 +146,8 @@ bool OptionsDisplay::ProcessAction(const Action &action)
     }
     const std::array choices{std::pair{windowModeCombo_, &OptionsDisplay::SelectWindowMode},
                              std::pair{notationCombo_, &OptionsDisplay::SelectNotation},
+                             std::pair{difficultyScaleCombo_, &OptionsDisplay::SelectDifficultyScale},
+                             std::pair{difficultyGoalCombo_, &OptionsDisplay::SelectDifficultyGoal},
                              std::pair{renderRateTabs_, &OptionsDisplay::SelectRenderRate}};
     for (const auto &[combo, select] : choices)
         if (action.source == combo->Id())
@@ -166,6 +187,29 @@ void OptionsDisplay::SelectRenderRate(const std::size_t index)
     auto candidate = context_.Settings().Values();
     candidate.renderRate = RenderRateChoices[index];
     // The game applies the saved value to the engine on its next update.
+    static_cast<void>(context_.Save(candidate));
+    RefreshControls();
+    context_.RefreshStatus();
+}
+
+void OptionsDisplay::SelectDifficultyScale(const std::size_t index)
+{
+    if (index >= DifficultyScaleChoices.size())
+        return;
+    auto candidate = context_.Settings().Values();
+    candidate.difficultyScale = DifficultyScaleChoices[index].value;
+    // Song select reads the saved value on its next update; nothing is measured again.
+    static_cast<void>(context_.Save(candidate));
+    RefreshControls();
+    context_.RefreshStatus();
+}
+
+void OptionsDisplay::SelectDifficultyGoal(const std::size_t index)
+{
+    if (index >= DifficultyGoalChoices.size())
+        return;
+    auto candidate = context_.Settings().Values();
+    candidate.difficultyGoal = DifficultyGoalChoices[index].value;
     static_cast<void>(context_.Save(candidate));
     RefreshControls();
     context_.RefreshStatus();
@@ -260,7 +304,7 @@ void OptionsDisplay::EndPositionEdit()
 void OptionsDisplay::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
     combos.insert(combos.end(), {skinCombo_.Get(), resolutionCombo_.Get(), notationCombo_.Get(),
-                                 windowModeCombo_.Get()});
+                                 windowModeCombo_.Get(), difficultyScaleCombo_.Get(), difficultyGoalCombo_.Get()});
 }
 
 void OptionsDisplay::OnToggle()
@@ -289,6 +333,10 @@ void OptionsDisplay::Shutdown() noexcept
     windowModeCombo_.Reset();
     notationLabel_.Reset();
     notationCombo_.Reset();
+    difficultyScaleLabel_.Reset();
+    difficultyScaleCombo_.Reset();
+    difficultyGoalLabel_.Reset();
+    difficultyGoalCombo_.Reset();
     renderRateLabel_.Reset();
     renderRateTabs_.Reset();
     for (auto &slider : sliders_)

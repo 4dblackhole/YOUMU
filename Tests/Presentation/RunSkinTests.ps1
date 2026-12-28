@@ -15,7 +15,7 @@ $testExe = Join-Path $testRoot 'SkinTests.exe'
 Push-Location $repoRoot
 try {
     & cl /nologo /analyze /W4 /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Assets/Public `
-        /IYOUMU.Modes /IYOUMU.Chart /IYOUMU.Rhythm /IDependencies/PhantomCore/Engine/SDK `
+        /IYOUMU.Modes /IYOUMU.Difficulty /IYOUMU.Chart /IYOUMU.Rhythm /IDependencies/PhantomCore/Engine/SDK `
         Tests/Presentation/SkinTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$testRoot/SkinTests.obj" "/Fe$testExe" /link /OPT:NOICF /OPT:NOREF `
         "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" `

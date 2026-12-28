@@ -2,6 +2,7 @@
 #include "PhantomCore.h"
 #include "App/OptionSettings.h"
 #include "Catalog/SongsFolderStamp.h"
+#include "Difficulty/SongDifficulties.h"
 #include <cstdint>
 #include <optional>
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
@@ -32,11 +33,11 @@ class SongLibrary final
         static const Screen SongSelect;
     };
 
-    // The playback manager, the options and the workers belong to the game client, which declares them before its
-    // libraries, so they outlive every library. assets is read only here (the Collections folder, and the play records
+    // The playback manager, the options, the workers and the difficulties belong to the game client, which declares them
+    // before its libraries, so they outlive every library. assets is read only here (the Collections folder, and the play records
     // each scan brings up to date).
     SongLibrary(PhantomCore::AudioPlaybackManager &playback, const OptionSettings &options,
-                const BuiltInAssets &assets, ChartLoadWorkers &workers);
+                const BuiltInAssets &assets, ChartLoadWorkers &workers, ChartDifficulties &difficulties);
     SongLibrary(const SongLibrary &) = delete;
     SongLibrary &operator=(const SongLibrary &) = delete;
 
@@ -64,6 +65,12 @@ class SongLibrary final
         return answeredChecks_ != requestedChecks_ || catalogLoader_.Checking();
     }
     [[nodiscard]] bool SongsRootChanged() const;
+    // Song select measures the difficulty of the listed charts while it is shown: from EnterDifficulties, which also
+    // makes every shown number again (list the songs after it), to LeaveDifficulties.
+    void EnterDifficulties();
+    void LeaveDifficulties() noexcept;
+    // Each frame of song select: follows the options and what was measured. measures: nothing is about to start.
+    [[nodiscard]] SongDifficulties::Change UpdateDifficulties(double deltaSeconds, bool measures);
     // Publishes scanned songs. Returns true when the list changed.
     bool PollCatalog();
     // The title starts on a random song of the playlist the first time one is available.
@@ -94,12 +101,15 @@ class SongLibrary final
     [[nodiscard]] const std::filesystem::path &CatalogRoot() const noexcept { return catalogRoot_; }
 
   private:
+    // What the options make of a chart's difficulty now.
+    [[nodiscard]] DifficultyView CurrentDifficultyView() const;
     // Which songs of the visible list have a background sound to play.
     [[nodiscard]] std::vector<bool> AudibleSongs() const;
     // After a scan: a song heard whose audio is no longer in the catalog (its files went) stops.
     void StopVanishedTrack();
     PhantomCore::Borrowed<const OptionSettings> options_; // Only read: the Songs folder (see the constructor).
     SongSelectionState selection_;
+    SongDifficulties difficulties_; // Borrows selection_, declared before it.
     SongPreviewController player_;
     SongCatalogLoader catalogLoader_;
     std::filesystem::path catalogRoot_;

@@ -55,6 +55,11 @@ class SongListView final
 
     // Rebuilds rows from the visible songs and the current focus.
     void Rebuild();
+    // Rebuild after the songs' order changed by itself: the focused card stays where it is on the screen, and a list
+    // whose focused card was scrolled out of view keeps its position.
+    void RebuildInPlace();
+    // Shows the numbers of the focused song's difficulties again, with their hints.
+    void RefreshDifficulties();
     void EnsureFocusedVisible();
     void ResetScroll();
     // Makes the cards for what the view shows after the wheel or the bar moved it; call once per frame after the
@@ -103,7 +108,7 @@ class SongListView final
     void ApplyNowPlaying(const SongCard &card) const;
     void HintName(PhantomCore::Visual2DNode &line, const std::vector<std::string> &names, std::string_view romanized,
                   bool &hinted);
-    void ClearNameHints(SongCard &card);
+    void ClearHints(SongCard &card);
     void UpdateScrollRange();
     [[nodiscard]] float VisibleBottom() const noexcept;
     // The viewport's scroll view; null before Attach and after Shutdown.

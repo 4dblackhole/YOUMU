@@ -1,4 +1,5 @@
 #pragma once
+#include "App/GameDataPaths.h"
 #include "Catalog/SongCatalog.h"
 #include "Catalog/SongsFolderStamp.h"
 #include "GameFlow/ChartLoadJob.h"
@@ -7,7 +8,6 @@
 #include "PhantomCore.h"
 #include "Records/PlayRecordStore.h"
 #include <atomic>
-#include <cstdlib>
 #include <cwctype>
 #include <memory>
 #include <mutex>
@@ -137,15 +137,13 @@ private:
     // The index file of a Songs root; none (an index in memory only) without a user cache directory.
     static std::optional<std::filesystem::path> CachePath(const std::filesystem::path &root)
     {
-        wchar_t *directory{};
-        std::size_t count{};
-        if (_wdupenv_s(&directory, &count, L"LOCALAPPDATA") != 0 || !directory)
+        const auto directory = GameCacheDirectory();
+        if (!directory)
             return std::nullopt;
-        const std::unique_ptr<wchar_t, decltype(&std::free)> owned(directory, &std::free);
         std::uint64_t hash = 14695981039346656037ULL;
         for (const auto character : root.lexically_normal().generic_wstring())
             hash = (hash ^ static_cast<std::uint64_t>(std::towlower(character))) * 1099511628211ULL;
-        return std::filesystem::path{directory} / L"YOUMU" / L"SongCatalog" / (std::to_string(hash) + ".bin");
+        return *directory / L"SongCatalog" / (std::to_string(hash) + ".bin");
     }
     ChartLoadWorkers& workers_;
     std::optional<std::filesystem::path> recordDatabase_;

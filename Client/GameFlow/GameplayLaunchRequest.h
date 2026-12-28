@@ -30,6 +30,8 @@ struct GameplayLaunchRequest
     // Result/retry uses this snapshot rather than reopening metadata files.
     std::wstring songTitle;
     std::wstring patternCreator;
+    // The chart's difficulty as song select showed it; none for a chart without one.
+    std::optional<double> difficulty;
     // Freeze settings for this attempt, including a Result retry.
     std::int32_t globalOffsetMs{};
     // This pattern's local offset when the attempt was entered (LocalOffsetStore); added to the global one.
@@ -90,6 +92,7 @@ struct GameplayLaunchRequest
         mode.clear();
         songTitle.clear();
         patternCreator.clear();
+        difficulty.reset();
         patternTitle.clear();
         editorNewDifficulty.reset();
         timingProbe = nullptr;
@@ -121,5 +124,6 @@ struct GameplayLaunchRequest
     request.effectPath = pattern.effectPath;
     request.musicPath = AudioPathOf(song);
     request.mode = pattern.pattern.mode;
+    request.difficulty = pattern.calculatedDifficulty;
     return request;
 }

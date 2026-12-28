@@ -48,9 +48,8 @@ void TaikoResultView::BuildSongBanner(Visual2DNode &root)
     const float blockX = width - Margin - blockWidth;
     const float nameWidth = std::min(patternWidth, blockWidth - badgeGap - badgeWidth);
     Label(root, {blockX, 14, nameWidth + 2, 24}, pattern, {16, 700, BrandText});
-    // The difficulty value has no formula yet, so the badge shows a dash.
     Fill(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, ui_colors::theme::Badge, "Result.LevelBadge");
-    NumberLabel(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, std::wstring(display_text::NoValue),
+    NumberLabel(root, {blockX + nameWidth + badgeGap, 15, badgeWidth, 22}, display_text::Difficulty(context_.difficulty),
                 {14, 800, BrandText, TextAlignment::Center});
     Image(root, {blockX, 41, creatorIconSize, creatorIconSize}, images_.creatorIcon.Get(), "Result.CreatorIcon", Ink);
     auto &creatorLine = Label(root, {blockX + creatorIconSize + creatorGap, 38, blockWidth - creatorIconSize - creatorGap, 20},

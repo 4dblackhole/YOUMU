@@ -106,12 +106,20 @@ namespace
         bool realPlay{};
     };
 
+    // A smoke run keeps what it measures to itself.
+    std::optional<std::filesystem::path> DifficultyDatabase(const bool smokeTest)
+    {
+        const auto caches = smokeTest ? std::nullopt : GameCacheDirectory();
+        return caches ? std::optional{*caches / L"Difficulty.sqlite3"} : std::nullopt;
+    }
+
     std::unique_ptr<GameScene> CreateResultScene(const ResultSceneSources &sources)
     {
         auto launch = sources.launchStore.Snapshot();
         // As the play showed it: its loading screen may have changed the brightness it was entered with (an MP4 of it).
         launch.backgroundBrightness = sources.options.Values().backgroundBrightness;
         ResultViewContext display{launch.songTitle, launch.patternCreator, launch.IsValid(), launch.songArtist};
+        display.difficulty = launch.difficulty;
         display.backgroundPath = launch.backgroundPath;
         display.backgroundOffsetX = launch.backgroundOffsetX;
         display.backgroundOffsetY = launch.backgroundOffsetY;
@@ -151,8 +159,9 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
     : smokeTest_(smokeTest), showPerformanceOverlay_(smokeTest), rhythmDebugMode_(rhythmDebugMode),
       initialSceneId_(std::move(initialSceneId)), assets_(assets), fonts_(assets), theme_(fonts_), skins_(assets),
       texts_(assets), optionSettings_(OptionSettings::NextToExecutable(assets), assets),
-      titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_),
-      editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_), performanceBand_(fonts_, texts_),
+      difficulties_(DifficultyDatabase(smokeTest), DifficultyRules{}),
+      titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_, difficulties_),
+      editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_, difficulties_), performanceBand_(fonts_, texts_),
       volumeOverlay_(fonts_, texts_, optionSettings_),
                      screenshots_(GameScreenshotDirectory(assets.ExecutableDirectory())),
       toasts_(fonts_, skins_, folderOpener_), diagnostics_(diagnostics), launch_(std::move(launch))

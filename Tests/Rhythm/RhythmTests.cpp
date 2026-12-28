@@ -66,6 +66,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestDifficultyQueue", TestDifficultyQueue},
         {"TestDifficultyQueueChoice", TestDifficultyQueueChoice},
         {"TestDifficultyRemeasure", TestDifficultyRemeasure},
+        {"TestDifficultySort", TestDifficultySort},
+        {"TestSongDifficulties", TestSongDifficulties},
         {"TestDifficultyStoreHeld", TestDifficultyStoreHeld},
         {"TestDifficultyManyCharts", TestDifficultyManyCharts},
         {"TestHpFormat", TestHpFormat},

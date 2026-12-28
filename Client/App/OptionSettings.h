@@ -3,6 +3,7 @@
 #include "App/AudioMiddleware.h"
 #include "App/AudioVolumes.h"
 #include "App/ControlKeys.h"
+#include "App/DifficultyDisplay.h"
 #include "App/EditorLayoutSettings.h"
 #include "App/MusicLoading.h"
 #include "App/SavedAudioDriver.h"
@@ -92,6 +93,9 @@ struct OptionValues
     std::optional<PhantomCore::WindowPosition> windowPosition;
     // Song, artist, chart and maker texts: the first notation, or the romanized line.
     TextNotation notation{TextNotation::First};
+    // [Display] what every shown chart difficulty is: its number and the goal it is for.
+    DifficultyScale difficultyScale{DifficultyScale::Level};
+    DifficultyGoal difficultyGoal{DifficultyGoal::Accuracy96};
     // Key beam opacity for every mode, 0..100%; 100 draws the beam as it always was.
     int keyBeamOpacity{100};
     // Play-screen background brightness, 0 (black) .. 100 (the image as it is); osu!'s background dim.

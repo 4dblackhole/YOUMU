@@ -1,4 +1,16 @@
 #include "App/GameDataPaths.h"
+#include <cstdlib>
+#include <memory>
+
+std::optional<std::filesystem::path> GameCacheDirectory()
+{
+    wchar_t *directory{};
+    std::size_t count{};
+    if (_wdupenv_s(&directory, &count, L"LOCALAPPDATA") != 0 || !directory)
+        return std::nullopt;
+    const std::unique_ptr<wchar_t, decltype(&std::free)> owned(directory, &std::free);
+    return std::filesystem::path{directory} / L"YOUMU";
+}
 
 std::filesystem::path GameDataDirectory(const std::filesystem::path &gameFolder)
 {

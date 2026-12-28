@@ -1,11 +1,16 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 
 // User data the game writes lives in the game folder (beside the EXE) so players can find,
 // back up and move it with the game: <game>/Data/...
 // Each path is built from gameFolder, the executable's folder: BuiltInAssets::ExecutableDirectory for code that
 // borrows the built-in assets, FindExecutableDirectory in wWinMain before they exist (the log's folder).
+
+// %LOCALAPPDATA%/YOUMU: what the game can make again from the player's files (the song list's index, the measured
+// difficulties). None without a user cache directory.
+[[nodiscard]] std::optional<std::filesystem::path> GameCacheDirectory();
 
 // <game>/Data
 [[nodiscard]] std::filesystem::path GameDataDirectory(const std::filesystem::path &gameFolder);

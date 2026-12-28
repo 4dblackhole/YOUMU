@@ -6,7 +6,7 @@
 
 #include <array>
 
-// Display: skin, resolution, window mode, screen position, song text notation, frame limit, key beam opacity
+// Display: skin, resolution, window mode, screen position, song text notation, chart difficulty, frame limit, key beam opacity
 // and background brightness. Window options are applied to the window first and saved after; a failed save
 // puts the window back.
 class OptionsDisplay final : public OptionsCategory
@@ -38,6 +38,8 @@ class OptionsDisplay final : public OptionsCategory
     bool SelectSkin(std::size_t index);
     void SelectWindowMode(std::size_t index);
     void SelectNotation(std::size_t index);
+    void SelectDifficultyScale(std::size_t index);
+    void SelectDifficultyGoal(std::size_t index);
     void SelectRenderRate(std::size_t index);
 
     // Resolution (OptionsDisplayResolution): a drop-down of the monitor's sizes (a size not in it shows as Custom)
@@ -86,6 +88,8 @@ class OptionsDisplay final : public OptionsCategory
     std::array<OptionsNumberBox, 2> resolutionBoxes_{}; // Width, height.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> windowModeLabel_, windowModeCombo_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> notationLabel_, notationCombo_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyScaleLabel_, difficultyScaleCombo_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyGoalLabel_, difficultyGoalCombo_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> renderRateLabel_, renderRateTabs_;
     std::array<OptionsPercentSlider, SliderCount> sliders_{};
 

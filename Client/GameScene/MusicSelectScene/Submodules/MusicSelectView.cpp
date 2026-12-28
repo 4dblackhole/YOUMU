@@ -257,6 +257,22 @@ void MusicSelectView::RebuildVisibleSongs()
     ShowRebuiltSongs();
 }
 
+void MusicSelectView::RelistInPlace()
+{
+    selection_.RebuildVisibleSongs();
+    songList_.RebuildInPlace();
+    RefreshSelectionPresentation();
+    RefreshSearchPresentation();
+}
+
+void MusicSelectView::RefreshDifficulties()
+{
+    songList_.RefreshDifficulties();
+    const auto *const pattern = selection_.SelectedPattern();
+    if (parts_ && pattern != nullptr)
+        parts_->information.RefreshDifficulty(*pattern);
+}
+
 void MusicSelectView::ShowRebuiltSongs()
 {
     songList_.ResetScroll();
