@@ -1,4 +1,5 @@
 #include <Windows.h>
+#include <Psapi.h>
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mfreadwrite.h>
@@ -51,7 +52,8 @@ struct InputStateTestAccess
 
 // The production result screen and song select on a hidden engine window make an MP4 of a play and of an auto play, and
 // the files are read back. With
-// "--sample <ymp> <music> <out.mp4> [<bg>]" it instead makes the video of a chart's auto play, for people to watch.
+// "--sample <ymp> <music> <out.mp4> [<bg> [<width> <height>]]" it instead makes the video of a chart's auto play, for
+// people to watch, and tells how the window ran meanwhile.
 namespace
 {
     constexpr int SoundRate = 48'000;
@@ -163,7 +165,18 @@ namespace
     {
         std::filesystem::path pattern, music, out;
         std::optional<std::filesystem::path> background;
+        std::uint32_t width{1920}, height{1080};
     };
+
+    // The process's private memory in MB, as the game's statistics count it.
+    [[nodiscard]] double PrivateMemoryMb()
+    {
+        PROCESS_MEMORY_COUNTERS_EX counters{};
+        counters.cb = sizeof(counters);
+        static_cast<void>(GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS *>(&counters),
+                                               sizeof(counters)));
+        return static_cast<double>(counters.PrivateUsage) / (1024.0 * 1024.0);
+    }
 
     class ExportClient final : public IGameClient
     {
@@ -173,8 +186,15 @@ namespace
         {
             EngineConfig config;
             config.showWindow = false;
-            config.windowWidth = sample_ ? 1920 : 1280;
-            config.windowHeight = sample_ ? 1080 : 720;
+            config.windowWidth = sample_ ? sample_->width : 1280;
+            config.windowHeight = sample_ ? sample_->height : 720;
+            if (sample_)
+            {
+                // A set rate, so that the window's frames a second compare between runs: a 360 Hz display drawn at
+                // twice its rate.
+                config.renderRateOverrideHz = 360.0;
+                config.renderRateMode = RenderRateMode::DisplayDouble;
+            }
             config.audio.preferredBackend = AudioOutputBackend::NoSound;
             UseTestAudioMiddleware(config);
             return config;
@@ -225,6 +245,7 @@ namespace
             now_ = context.totalSeconds;
             longestUpdate_ = std::max(longestUpdate_, context.performance ? context.performance->longestLoopSeconds : 0.0);
             ++frames_;
+            Measure();
             try
             {
                 if (sample_)
@@ -246,6 +267,7 @@ namespace
         }
         void Render(const RenderContext &context) override
         {
+            windowFrames_ += measuring_ ? 1 : 0;
             scenes_.Render(context);
             visuals_.Render(context);
         }
@@ -391,16 +413,34 @@ namespace
             return files;
         }
 
+        // While the sample is made: the updates, and now and then the memory.
+        void Measure()
+        {
+            constexpr int MemoryEvery = 256;
+            if (!measuring_)
+                return;
+            if (++updates_ % MemoryEvery == 0)
+                mostMemoryMb_ = std::max(mostMemoryMb_, PrivateMemoryMb());
+        }
         void MakeSample()
         {
             if (phase_ == 0 && frames_ == 5)
             {
                 Click("Result.Export");
                 began_ = now_;
+                firstMemoryMb_ = mostMemoryMb_ = PrivateMemoryMb();
+                measuring_ = true;
                 Next();
             }
             if (phase_ != 1 || frames_ < 5 || scene_->Exporting())
                 return;
+            measuring_ = false;
+            const double seconds = now_ - began_;
+            const OffscreenImageBuffers buffers = services_->offscreen->ImageBuffers();
+            std::printf("window %ux%u: %.0f frames a second, %.0f updates a second\n", sample_->width, sample_->height,
+                        windowFrames_ / seconds, updates_ / seconds);
+            std::printf("memory %.0f MB at the start, %.0f MB at most; %llu image buffers made, %u held, %u idle\n",
+                        firstMemoryMb_, mostMemoryMb_, static_cast<unsigned long long>(buffers.made), buffers.held, buffers.idle);
             const auto files = Files();
             Check(files.size() == 1, "The sample is saved.");
             std::filesystem::copy_file(files.front(), sample_->out, std::filesystem::copy_options::overwrite_existing);
@@ -437,6 +477,7 @@ namespace
             if (frames_ < 5 || scene_->Exporting())
                 return;
             std::printf("fixture video made in %.2f s\n", now_ - began_);
+            Check(NoImageBuffers(), "A finished export gives back its image buffers.");
             Check(toasts_.Count() == 1, "A corner toast tells that the video is saved.");
             Check(Shown("Result.Export") && !Shown("Result.ExportProgress"), "The button is back.");
             const auto files = Files();
@@ -520,6 +561,7 @@ namespace
             {
                 Check(!scene_->Exporting() && Shown("Result.Export"), "Cancel stops the export.");
                 Check(Files().empty(), "A cancelled export leaves no file.");
+                Check(NoImageBuffers(), "A cancelled export gives back its image buffers.");
                 Check(visuals_.CanvasCount() == canvases_ && visuals_.LiveLeases() == leases_ + ToastLeases(),
                       "A cancelled export gives back its images: " + std::to_string(visuals_.LiveLeases()));
                 if (rounds_ == Rounds)
@@ -533,6 +575,12 @@ namespace
                 ++rounds_;
                 frames_ = 0;
             }
+        }
+        // Whether no picture of an export keeps a buffer of the engine and none waits for a next frame.
+        [[nodiscard]] bool NoImageBuffers() const
+        {
+            const OffscreenImageBuffers buffers = services_->offscreen->ImageBuffers();
+            return buffers.held == 0 && buffers.idle == 0;
         }
         // The icon of the toast that is still on screen.
         [[nodiscard]] std::size_t ToastLeases() const { return toasts_.Count(); }
@@ -654,6 +702,10 @@ namespace
 
         bool &verified_;
         std::optional<Sample> sample_;
+        // What MakeSample measures from the click to the saved file.
+        bool measuring_{};
+        int updates_{}, windowFrames_{};
+        double firstMemoryMb_{}, mostMemoryMb_{};
         const BuiltInAssets assets_ = InstallTestAssets();
         const ScopedTestFolder folder_{std::filesystem::current_path() / "build" / "video-export-tests", L"export"};
         const UiFonts fonts_{assets_};
@@ -695,6 +747,11 @@ int wmain(const int argc, wchar_t **argv)
         sample = {argv[2], argv[3], argv[4], std::nullopt};
         if (argc > 5)
             sample->background = argv[5];
+        if (argc > 7)
+        {
+            sample->width = static_cast<std::uint32_t>(std::wcstoul(argv[6], nullptr, 10));
+            sample->height = static_cast<std::uint32_t>(std::wcstoul(argv[7], nullptr, 10));
+        }
     }
     if (FAILED(MFStartup(MF_VERSION)))
         return 1;
