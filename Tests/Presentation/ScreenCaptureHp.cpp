@@ -2,8 +2,10 @@
 
 #include "App/SkinSetSelection.h"
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
+#include "GameScene/MusicSelectScene/Submodules/RecordPerfectLamp.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayHpView.h"
 #include "Presentation/NodeParts.h"
+#include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiModal.h"
 #include "Presentation/UiTheme.h"
@@ -47,7 +49,7 @@ namespace
                                                   {L"Hard 64%, HP off", HpGaugeKind::Hard, 64, true}}};
 
     // One state of a record's band: its name in the text table and its colour, as SongRecordView has them. Without a
-    // colour the band runs through the rainbow; a still picture shows its colours side by side.
+    // colour it is the lamp of a 100% play, which moves; a still picture shows moments of it side by side.
     struct Lamp
     {
         const char *textKey;
@@ -204,6 +206,8 @@ namespace
             view_.reset();
             for (GameplayHpView &gauge : gauges_)
                 gauge.Shutdown();
+            lamps_.clear();
+            band_ = {};
             canvas_ = {};
             visuals_.Shutdown();
         }
@@ -228,17 +232,30 @@ namespace
         void MakeLamps(const EngineServices &)
         {
             auto &root = MakeCanvas(ui_colors::theme::Surface);
-            constexpr float Left = -260, RowWidth = 520, RowHeight = 48, Gap = 14, Band = 14, Top = 250;
+            band_ = LeaseSkinImage(visuals_, skin_, skin_.Image("MusicSelect", "Records.Band"));
+            // Rows of a record row's size, so the bands are as large as in the record list.
+            constexpr float Left = -420, RowWidth = 336, RowHeight = 52, Gap = 14, Top = 250;
+            // The moments of the moving lamp stand this far apart, right of its row.
+            constexpr float MomentGap = 26;
+            constexpr int Moments = 12;
             for (std::size_t row = 0; row < Lamps.size(); ++row)
             {
                 const float y = Top - static_cast<float>(row) * (RowHeight + Gap);
-                Plate(root, {Left, y, RowWidth, RowHeight}, ui_colors::theme::Chip);
-                // The band follows the row's right end, as a record's does. The rainbow's moments stand left of it.
-                constexpr int Moments = 12;
-                for (int moment = 0; moment < (Lamps[row].color ? 1 : Moments); ++moment)
-                    Plate(root, {Left + RowWidth - Band * static_cast<float>(moment + 1), y, Band, RowHeight},
-                          Lamps[row].color.value_or(ui_colors::Rainbow(static_cast<float>(moment) / Moments)));
-                Caption(root, std::wstring(texts_.Get(Lamps[row].textKey)).c_str(), {Left + 20, y + 12, RowWidth - 60, 24},
+                const bool moving = !Lamps[row].color.has_value();
+                // The last moment first: each holder is a row wide and lies over the ones right of it, up to their lamps.
+                for (int moment = (moving ? Moments : 1) - 1; moment >= 0; --moment)
+                {
+                    // The first holder is the row's plate; the others hold a lamp alone on the backdrop.
+                    auto &holder = CreatePanel(root, {Left + MomentGap * static_cast<float>(moment), y, RowWidth, RowHeight});
+                    holder.GetComponent<SpriteVisualComponent>()->SetTint(moment == 0 ? ui_colors::theme::Chip
+                                                                                      : ui_colors::theme::Surface);
+                    auto &band = CreateSprite(holder, {0, 0, RowWidth, RowHeight}, band_.Get(), "Status");
+                    band.GetComponent<SpriteVisualComponent>()->SetTint(Lamps[row].color.value_or(ui_colors::theme::PerfectEdge));
+                    if (moving)
+                        lamps_.emplace_back(holder, band_.Get(), Float2{RowWidth, RowHeight})
+                            .Show(static_cast<float>(moment) / Moments);
+                }
+                Caption(root, std::wstring(texts_.Get(Lamps[row].textKey)).c_str(), {Left + 20, y + 14, RowWidth - 60, 24},
                         ui_colors::theme::Ink);
             }
         }
@@ -289,6 +306,9 @@ namespace
         ScreenVisual2DManager visuals_;
         ScreenCanvasHandle canvas_;
         std::array<GameplayHpView, GaugeRows.size()> gauges_;
+        // The lamps screen: the band picture and the moving lamps over nodes of the canvas.
+        ImageLease band_;
+        std::vector<RecordPerfectLamp> lamps_;
         // The result the view shows; the view borrows it.
         std::optional<TaikoPlayResult> result_;
         std::unique_ptr<IResultView> view_;

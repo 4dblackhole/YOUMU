@@ -16,9 +16,9 @@ namespace ui_colors
         colour.alpha *= opacity;
         return colour;
     }
-    // A colour of the rainbow: `turn` goes once round it from 0 to 1 (red, yellow, green, cyan, blue, magenta) and
-    // on from there.
-    [[nodiscard]] constexpr PhantomCore::Color Rainbow(const float turn) noexcept
+    // A colour of the rainbow, as bright as it gets: `turn` goes once round it from 0 to 1 (red, yellow, green, cyan,
+    // blue, magenta) and on from there. `saturation` is how far it is from white: 1 the full colour, 0 white.
+    [[nodiscard]] constexpr PhantomCore::Color FullHue(const float turn) noexcept
     {
         constexpr float Sixths = 6.0F;
         const float around = turn - static_cast<float>(static_cast<long long>(turn));
@@ -37,6 +37,11 @@ namespace ui_colors
         if (sixth == Blue)
             return {rise, 0, 1, 1};
         return {1, 0, fall, 1};
+    }
+    [[nodiscard]] constexpr PhantomCore::Color Hue(const float turn, const float saturation) noexcept
+    {
+        const PhantomCore::Color full = FullHue(turn);
+        return {1 - saturation * (1 - full.red), 1 - saturation * (1 - full.green), 1 - saturation * (1 - full.blue), 1};
     }
     inline constexpr PhantomCore::Color White{1, 1, 1, 1}, Ink{.08F, .28F, .52F, 1}, Error{.75F, .17F, .21F, 1};
     inline constexpr auto ClearBackground = Rgb(0xF0F8FF);
@@ -66,8 +71,9 @@ namespace ui_colors
         inline constexpr auto Chip = Rgb(0xFFFFFF, .8F), Badge = Rgb(0xE6EEFC);
         inline constexpr auto Ok = Rgb(0x17794F), Danger = Rgb(0xB42340), DangerSurface = Rgb(0xFDECEF);
         // A record's band (UI-02.30). A clear has the colour of the gauge that decided it: Easy and Normal two greens
-        // apart, Hard a blue apart from the navy of practice, Lunatic purple. A full combo is yellow; a 100% accuracy
-        // has no colour of its own, its band runs through the rainbow (Rainbow).
+        // apart, Hard a blue apart from the navy of practice, Lunatic purple. A full combo is yellow. A 100% accuracy
+        // is a white band with moving colours (RecordPerfectLamp) inside this edge.
+        inline constexpr auto PerfectEdge = Rgb(0x5B8FE6);
         inline constexpr auto ClearedEasy = Rgb(0x0F6B45), ClearedNormal = Rgb(0x2DB56A), ClearedHard = Rgb(0x2E63E6);
         inline constexpr auto ClearedLunatic = Rgb(0x8B45D6), FullCombo = Rgb(0xF5D020);
         // The colours gauges have of their own, on the play's gauge and the result's graph (HpGaugeFillOf): Easy

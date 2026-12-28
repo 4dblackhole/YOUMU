@@ -15,6 +15,7 @@
 #include "GameScene/MusicSelectScene/Submodules/JudgementWindowHint.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
+#include "GameScene/MusicSelectScene/Submodules/RecordPerfectLamp.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectLayout.h"
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/PendingLaunch.h"
@@ -4546,7 +4547,7 @@ namespace
             if(packets.empty()) throw std::runtime_error("The status band draws.");
             return packets.front().color;
         };
-        // Every band first, before any time has passed: the band of a 100% play moves with time.
+        // Every band first, before any time has passed.
         for(const auto &row:Find(canvas->Root(),"RecordRows")->Children())
             shown.push_back({bandOf(*row),{}});
         std::size_t named=0;
@@ -4558,19 +4559,66 @@ namespace
             const std::wstring text=tip?std::wstring(tip->Text()):L"";
             shown[named++].name=text.substr(0,text.find(L'\n'));
         }
-        // Time moves the band of a 100% play on through the rainbow and leaves every other band as it is.
+        // A 100% play alone has the lamp over its band: an edge and slices whose colours time moves. Time leaves every
+        // band as it is.
         const auto differs=[](const Color a,const Color b)
-        { return std::abs(a.red-b.red)+std::abs(a.green-b.green)+std::abs(a.blue-b.blue)>.05F; };
+        { return std::abs(a.red-b.red)+std::abs(a.green-b.green)+std::abs(a.blue-b.blue)>.02F; };
+        const auto sliceColours=[](Visual2DNode &row)
+        {
+            std::vector<Color> colours;
+            for(const auto &child:row.Children())
+            {
+                if(child->Name()!=RecordPerfectLamp::SliceName) continue;
+                std::vector<DrawPacket> packets;child->GetComponent<SpriteVisualComponent>()->AppendDrawPackets(packets);
+                if(!packets.empty()) colours.push_back(packets.front().color);
+            }
+            return colours;
+        };
         const auto &rows=Find(canvas->Root(),"RecordRows")->Children();
         for(std::size_t i=0;i<rows.size();++i)
         {
-            const Color before=bandOf(*rows[i]);
+            const bool perfect=!differs(shown[i].band,ui_colors::theme::PerfectEdge);
+            const auto before=sliceColours(*rows[i]);
+            Check(before.empty()!=perfect && (Find(*rows[i],RecordPerfectLamp::EdgeName)!=nullptr)==perfect,
+                  "Only a 100% play has the moving lamp over its band.");
             static_cast<void>(view.Update(input,0.1));
-            const bool rainbow=!differs(shown[i].band,ui_colors::Rainbow(0.0F));
-            Check(differs(before,bandOf(*rows[i]))==rainbow,"Only the band of a 100% play moves through the rainbow.");
+            const auto after=sliceColours(*rows[i]);
+            std::size_t moved=0;
+            for(std::size_t slice=0;slice<before.size()&&slice<after.size();++slice) moved+=differs(before[slice],after[slice]);
+            Check(after.size()==before.size() && (moved!=0)==perfect,"Time moves the colours of a 100% play's lamp.");
+            Check(!differs(shown[i].band,bandOf(*rows[i])),"Time leaves the band itself as it is.");
         }
         view.Shutdown();
         return shown;
+    }
+    // The lamp of a 100% play: pale colours on white, a white streak, and no jump where the cycle starts again.
+    void TestPerfectLampColours()
+    {
+        const auto differs=[](const Color a,const Color b)
+        { return std::abs(a.red-b.red)+std::abs(a.green-b.green)+std::abs(a.blue-b.blue)>.001F; };
+        constexpr int Steps=240;
+        float palest=1,largestStep=0;
+        bool white=false,coloured=false;
+        for(int step=0;step<Steps;++step)
+        {
+            const float turn=static_cast<float>(step)/Steps;
+            for(const float position:{0.02F,0.25F,0.5F,0.75F,0.98F})
+            {
+                const Color now=RecordPerfectLamp::ColorAt(position,turn),next=RecordPerfectLamp::ColorAt(position,turn+1.0F/Steps);
+                const float low=std::min({now.red,now.green,now.blue}),high=std::max({now.red,now.green,now.blue});
+                palest=std::min(palest,low);
+                white=white||low>.999F;
+                coloured=coloured||high-low>.3F;
+                Check(high>.999F && now.alpha==1,"The lamp is as bright as white everywhere.");
+                largestStep=std::max(largestStep,std::abs(now.red-next.red)+std::abs(now.green-next.green)+std::abs(now.blue-next.blue));
+                Check(!differs(now,RecordPerfectLamp::ColorAt(position,turn+1)) && !differs(now,RecordPerfectLamp::ColorAt(position,turn+3)),
+                      "The lamp is the same one cycle on: nothing jumps where it starts again.");
+            }
+        }
+        Check(palest>.6F && white && coloured,"The colours are pale, and the streak is white.");
+        Check(largestStep<.2F,"The colours move in small steps from one moment to the next.");
+        // The colours stand in a row down the band at one moment.
+        Check(differs(RecordPerfectLamp::ColorAt(.1F,.3F),RecordPerfectLamp::ColorAt(.9F,.3F)),"The top and the bottom differ.");
     }
     // The band is the play's lamp: the first that fits of left early, pause menu used, below the clear line, 100%,
     // full combo, clear. The six states, then the pairs where two conditions meet.
@@ -4595,7 +4643,7 @@ namespace
         run({{"left early",false,false,false,Almost,3,theme::Danger,L"Failed"},
              {"pause menu used",true,false,true,Almost,N,theme::InkSoft,L"Practice"},
              {"below the clear line",true,false,false,Almost,N-1,theme::Danger,L"Failed"},
-             {"100%",true,true,false,Perfect,N,ui_colors::Rainbow(0.0F),L"100%"},
+             {"100%",true,true,false,Perfect,N,theme::PerfectEdge,L"100%"},
              {"full combo",true,true,false,Almost,N,theme::FullCombo,L"Full combo"},
              {"clear before today's gauges",true,true,false,Almost,N-1,theme::ClearedNormal,L"Normal clear"}});
         run({{"full combo below the clear line",true,false,false,Almost,N,theme::Danger,L"Failed"},
@@ -4603,7 +4651,7 @@ namespace
              {"100% with the pause menu used",true,false,true,Perfect,N,theme::InkSoft,L"Practice"},
              {"left early after the pause menu",false,false,true,Almost,2,theme::Danger,L"Failed"},
              {"left early at 100% of what was played",false,false,false,Perfect,N,theme::Danger,L"Failed"},
-             {"100% with a broken combo",true,true,false,Perfect,N-1,ui_colors::Rainbow(0.0F),L"100%"}});
+             {"100% with a broken combo",true,true,false,Perfect,N-1,theme::PerfectEdge,L"100%"}});
         // A clear has the colour of the gauge that decided it; a full combo and a 100% come before the gauge.
         run({{"Easy clear",true,true,false,Almost,N-1,theme::ClearedEasy,L"Easy clear",HpGaugeKind::Easy},
              {"Normal clear",true,true,false,Almost,N-1,theme::ClearedNormal,L"Normal clear",HpGaugeKind::Normal},
@@ -5682,6 +5730,7 @@ int main()
         TestSongLibraryInitializeAgain();
         TestSongLibraryRefreshIfChanged();
         TestRecordHistoryView();
+        TestPerfectLampColours();
         TestRecordStatusBand();
         TestDeletionPrompt();
         TestPendingLaunch();

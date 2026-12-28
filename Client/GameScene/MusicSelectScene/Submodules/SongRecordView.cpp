@@ -61,7 +61,7 @@ namespace
         Color color;
     };
     // Indexed by RecordStatus: the name the tooltip starts with and the colour of the band.
-    // The band of a 100% play runs through the rainbow (AnimateLamps); this is where it starts.
+    // The band of a 100% play is the edge of its lamp (RecordPerfectLamp), which is built over it.
     constexpr std::array<RecordStatusStyle, 8> StatusStyles{
         {{"Records.failed", theme::Danger},
          {"Records.practice", theme::InkSoft},
@@ -70,14 +70,12 @@ namespace
          {"Records.clearedHard", theme::ClearedHard},
          {"Records.clearedLunatic", theme::ClearedLunatic},
          {"Records.fullCombo", theme::FullCombo},
-         {"Records.perfect", ui_colors::Rainbow(0.0F)}}};
+         {"Records.perfect", theme::PerfectEdge}}};
     // The clear of each gauge, in HpGaugeKind order. A play before today's gauges counts as a Normal clear, and
     // Floating is never the gauge that decided a play.
     constexpr std::array<RecordStatus, HpGaugeDescriptions.size()> ClearStatuses{
         RecordStatus::ClearedNormal, RecordStatus::ClearedNormal, RecordStatus::ClearedEasy,
         RecordStatus::ClearedNormal, RecordStatus::ClearedHard,   RecordStatus::ClearedLunatic};
-    // Seconds the band of a 100% play takes once round the rainbow.
-    constexpr double RainbowSeconds = 1.2;
     // The first that fits: left early, pause menu used, below the clear line, then the clear's grade.
     [[nodiscard]] RecordStatus StatusOf(const PlayRecord &record) noexcept
     {
@@ -301,12 +299,16 @@ void SongRecordView::RefreshCondition(const SongCatalogPattern &selected, const 
     ++revision_;
 }
 
+float SongRecordView::LampTurn() const noexcept
+{
+    return static_cast<float>(lampSeconds_ / RecordPerfectLamp::CycleSeconds);
+}
+
 void SongRecordView::AnimateLamps(const double deltaSeconds)
 {
-    rainbowSeconds_ = std::fmod(rainbowSeconds_ + deltaSeconds, RainbowSeconds);
-    const Color color = ui_colors::Rainbow(static_cast<float>(rainbowSeconds_ / RainbowSeconds));
-    for (const auto &band : rainbowBands_)
-        RequireComponent<SpriteVisualComponent>(*band).SetTint(color);
+    lampSeconds_ = std::fmod(lampSeconds_ + deltaSeconds, RecordPerfectLamp::CycleSeconds);
+    for (RecordPerfectLamp &lamp : perfectLamps_)
+        lamp.Show(LampTurn());
 }
 
 void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOptions &options)
@@ -343,10 +345,10 @@ void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOption
         displayRevision_ = revision_;
         next_ = false;
         ShowPager(false);
-        // The option lines and the rainbow bands end their borrows before their rows go.
+        // The option lines and the lamps end their borrows before their rows go.
         shownRecords_.clear();
         optionLines_.clear();
-        rainbowBands_.clear();
+        perfectLamps_.clear();
         std::vector<NodeId> ids;
         for (const auto &child : rows_->Children())
         {
@@ -504,7 +506,7 @@ void SongRecordView::Show(const std::vector<PlayRecord> &records)
         auto &band = CreateSprite(row, {0.0F, 0.0F, RowWidth, RowHeight}, statusBand_.Get(), "Status");
         RequireComponent<SpriteVisualComponent>(band).SetTint(StatusColor(r));
         if (StatusOf(r) == RecordStatus::Perfect)
-            rainbowBands_.emplace_back(band);
+            perfectLamps_.emplace_back(row, statusBand_.Get(), Float2{RowWidth, RowHeight}).Show(LampTurn());
 
         // Top line: the score, then the options that change the play at the right end. Options that do
         // not fit beside the score go, last first, with "…" (FitOptions).
@@ -640,7 +642,7 @@ void SongRecordView::Shutdown() noexcept
     rows_.Reset();
     shownRecords_.clear();
     optionLines_.clear();
-    rainbowBands_.clear();
+    perfectLamps_.clear();
     // The mode option icons are chosen again (UseModeOptions) when a selection reaches the next content.
     mode_.clear();
     modeOptions_.clear();
