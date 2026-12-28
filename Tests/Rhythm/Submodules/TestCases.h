@@ -14,6 +14,8 @@ namespace tests
     void TestSongDeletionPlan();
     void TestPlayedNotes();
     void TestDifficultyMeasure();
+    void TestDifficultyTable();
+    void TestDifficultyDetails();
     void TestDifficultyStore();
     void TestDifficultyQueue();
     void TestDifficultyQueueChoice();

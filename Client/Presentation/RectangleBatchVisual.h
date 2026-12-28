@@ -1,0 +1,29 @@
+#pragma once
+#include "PhantomCore.h"
+#include <memory>
+#include <utility>
+#include <vector>
+
+// Immutable rectangle geometry shared with the draw packets, in one node however many rectangles there are: the result
+// screen's graphs and judgement ring (drawn into their images, TaikoResultView::ShowDrawnOnce) and the difficulty
+// panel's graph.
+class RectangleBatchVisual final : public PhantomCore::Visual2DComponent
+{
+  public:
+    explicit RectangleBatchVisual(std::vector<PhantomCore::RectanglePrimitive> rectangles)
+        : rectangles_(std::make_shared<const std::vector<PhantomCore::RectanglePrimitive>>(std::move(rectangles)))
+    {
+    }
+    void AppendDrawPackets(std::vector<PhantomCore::DrawPacket> &output) const override
+    {
+        if (rectangles_->empty())
+            return;
+        PhantomCore::DrawPacket packet;
+        packet.content = PhantomCore::RectangleBatchPacket{rectangles_};
+        output.push_back(std::move(packet));
+    }
+
+  private:
+    // Shared with the draw packets, which copy only this handle: a frame keeps its geometry without a copy.
+    std::shared_ptr<const std::vector<PhantomCore::RectanglePrimitive>> rectangles_;
+};

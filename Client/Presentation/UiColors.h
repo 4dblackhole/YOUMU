@@ -70,6 +70,8 @@ namespace ui_colors
         inline constexpr auto Plot = Rgb(0xFFFFFF, .62F), Grid = Rgb(0xE3EEF8), Axis = Rgb(0x0F2A47);
         inline constexpr auto Chip = Rgb(0xFFFFFF, .8F), Badge = Rgb(0xE6EEFC);
         inline constexpr auto Ok = Rgb(0x17794F), Danger = Rgb(0xB42340), DangerSurface = Rgb(0xFDECEF);
+        // Sky blue: the reading line of the difficulty graph, beside the gold of its physical line.
+        inline constexpr auto Sky = Rgb(0x1FA9D6);
         // A record's band (UI-02.30). A clear has the colour of the gauge that decided it: Easy and Normal two greens
         // apart, Hard a blue apart from the navy of practice, Lunatic purple. A full combo is yellow. A 100% accuracy
         // is a white band with moving colours (RecordPerfectLamp) inside this edge.

@@ -56,6 +56,69 @@ namespace
         return input;
     }
 
+    // A chart as the module takes it.
+    struct ModuleChart
+    {
+        rhythm_difficulty::ChartInput input;
+        rhythm_difficulty::JudgementWindows windows;
+    };
+    // Nothing for a chart that has no difficulty: no notes, or a mode that is not measured.
+    std::optional<ModuleChart> ChartOf(const PatternDocument &pattern)
+    {
+        const auto mode = TryCreatePlayGameMode(pattern.mode);
+        const auto notes = mode ? mode->PlayedNotes(pattern) : std::nullopt;
+        if (!notes || notes->empty())
+            return std::nullopt;
+        const auto widths = DifficultyWindows::At(pattern.judgementLevel);
+        return ModuleChart{InputOf(pattern, *notes),
+                           {.greatMs = Milliseconds(widths.great), .okMs = Milliseconds(widths.good)}};
+    }
+    // Nothing for a file that changed since it was hashed or does not parse.
+    std::optional<PatternDocument> ReadChart(const std::filesystem::path &pattern, const std::string_view chartHash)
+    {
+        if (TryChartFileHash(pattern) != chartHash)
+            return std::nullopt;
+        auto parsed = ChartParser{}.ParsePatternFile(pattern);
+        const bool broken = std::ranges::any_of(parsed.diagnostics, [](const Diagnostic &diagnostic) {
+            return diagnostic.severity == DiagnosticSeverity::Error;
+        });
+        return broken ? std::nullopt : std::optional{std::move(parsed.document)};
+    }
+
+    // Puts the module's physical and reading values on the scale of its difficulty: what the difficulty would be if the
+    // other value were nothing.
+    double PhysicalAlone(const double physical, const rhythm_difficulty::StyleParameters &parameters)
+    {
+        return rhythm_difficulty::JoinedDifficulty(physical, 0.0, parameters);
+    }
+    double ReadingAlone(const double reading, const rhythm_difficulty::StyleParameters &parameters)
+    {
+        return rhythm_difficulty::JoinedDifficulty(0.0, reading, parameters);
+    }
+
+    std::vector<StyleGrades> GradesOf(const std::vector<rhythm_difficulty::StyleGoals> &goals,
+                                      const rhythm_difficulty::StyleParameters &parameters)
+    {
+        std::vector<StyleGrades> styles;
+        styles.reserve(goals.size());
+        for (const auto &style : goals)
+        {
+            auto &grades = styles.emplace_back();
+            for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+            {
+                const auto index = GoalIndices[goal];
+                const double total = style.skills[index];
+                // The module solves a goal from the values on their own scale. Put on the difficulty's scale only then, a
+                // chart of many even hits can come out over the difficulty, which one side alone never asks.
+                grades[goal] = {.physical = std::min(PhysicalAlone(style.physicals[index], parameters), total),
+                                .reading = std::min(ReadingAlone(style.readings[index], parameters), total),
+                                .total = total,
+                                .way = {.mash = style.mashes[index], .buzzes = style.buzzes[index]}};
+            }
+        }
+        return styles;
+    }
+
     std::optional<ChartDifficulty> EasiestGrades(const std::vector<rhythm_difficulty::StyleGoals> &goals)
     {
         ChartDifficulty difficulty;
@@ -115,36 +178,80 @@ const std::string &DifficultyRules::Text() const noexcept
 
 DifficultyMeasurement DifficultyRules::Measure(const PatternDocument &pattern, const std::stop_token stop) const
 {
-    const auto mode = TryCreatePlayGameMode(pattern.mode);
-    const auto notes = mode ? mode->PlayedNotes(pattern) : std::nullopt;
-    if (!notes || notes->empty())
+    const auto chart = ChartOf(pattern);
+    if (!chart)
         return DifficultyUnknown{};
-    const auto widths = DifficultyWindows::At(pattern.judgementLevel);
-    const rhythm_difficulty::JudgementWindows windows{.greatMs = Milliseconds(widths.great),
-                                                      .okMs = Milliseconds(widths.good)};
-    const auto input = InputOf(pattern, *notes);
-    const auto measured =
-        rhythm_difficulty::MeasureGoals({.chart = input, .windows = windows, .file = state_->file, .stop = stop});
+    const auto measured = rhythm_difficulty::MeasureGoals(
+        {.chart = chart->input, .windows = chart->windows, .file = state_->file, .stop = stop});
     if (measured.end == rhythm_difficulty::MeasureEnd::Stopped)
         return DifficultyStopped{};
     if (measured.end != rhythm_difficulty::MeasureEnd::Measured)
         return DifficultyUnknown{};
     // The list assumes a player who may use mono buzz.
-    if (const auto difficulty = EasiestGrades(measured.goals.withBuzz))
-        return *difficulty;
-    return DifficultyUnknown{};
+    const auto difficulty = EasiestGrades(measured.goals.withBuzz);
+    if (!difficulty)
+        return DifficultyUnknown{};
+    const auto &parameters = state_->file.style;
+    return DifficultyValues{*difficulty,
+                            {.plain = GradesOf(measured.goals.withoutBuzz, parameters),
+                             .buzzing = GradesOf(measured.goals.withBuzz, parameters)}};
 }
 
 DifficultyMeasurement DifficultyRules::MeasureFile(const std::filesystem::path &pattern,
                                                    const std::string_view chartHash, const std::stop_token stop) const
 {
-    if (TryChartFileHash(pattern) != chartHash)
-        return DifficultyUnknown{};
-    const auto parsed = ChartParser{}.ParsePatternFile(pattern);
-    const bool broken = std::ranges::any_of(parsed.diagnostics, [](const Diagnostic &diagnostic) {
-        return diagnostic.severity == DiagnosticSeverity::Error;
-    });
-    return broken ? DifficultyMeasurement{DifficultyUnknown{}} : Measure(parsed.document, stop);
+    const auto chart = ReadChart(pattern, chartHash);
+    return chart ? Measure(*chart, stop) : DifficultyMeasurement{DifficultyUnknown{}};
+}
+
+std::optional<DifficultyGraph> DifficultyRules::MeasureGraph(const std::filesystem::path &pattern,
+                                                             const std::string_view chartHash, const std::size_t style,
+                                                             const DifficultyWay &way, const std::stop_token stop) const
+{
+    const auto styles = rhythm_difficulty::PlayStyles();
+    const auto read = ReadChart(pattern, chartHash);
+    const auto chart = read ? ChartOf(*read) : std::nullopt;
+    const bool known = style < styles.size() && way.mash < rhythm_difficulty::MashJudgements.size();
+    if (!chart || !known)
+        return std::nullopt;
+    const auto measured = rhythm_difficulty::MeasureStyleGraph(
+        {.chart = chart->input, .windows = chart->windows, .file = state_->file, .stop = stop}, styles[style],
+        {.mash = way.mash, .buzzes = way.buzzes});
+    if (measured.end != rhythm_difficulty::MeasureEnd::Measured)
+        return std::nullopt;
+    const auto &parameters = state_->file.style;
+    DifficultyGraph graph;
+    graph.hits.reserve(measured.times.size());
+    for (std::size_t hit = 0; hit < measured.times.size(); ++hit)
+    {
+        const auto &note = measured.style.notes[hit];
+        graph.hits.push_back({.time = measured.times[hit],
+                              .physical = PhysicalAlone(note.physical, parameters),
+                              .reading = ReadingAlone(note.reading, parameters),
+                              .total = note.difficulty});
+    }
+    return graph;
+}
+
+std::span<const DifficultyStyle> DifficultyRules::Styles()
+{
+    static const auto styles = [] {
+        std::vector<DifficultyStyle> list;
+        for (const auto &style : rhythm_difficulty::PlayStyles())
+            list.push_back({.name = style.name,
+                            .tool = style.sticks ? DifficultyTool::Drum : DifficultyTool::Keyboard,
+                            .strokes = style.doubleStrokes ? DifficultyStrokes::Two : DifficultyStrokes::One});
+        return list;
+    }();
+    return styles;
+}
+
+std::vector<DifficultyParameter> DifficultyRules::Parameters() const
+{
+    std::vector<DifficultyParameter> parameters;
+    for (auto &value : rhythm_difficulty::NamedValues(state_->file))
+        parameters.push_back({value.name, std::move(value.text)});
+    return parameters;
 }
 
 std::optional<double> DifficultyRules::Shown(const double grade, const DifficultyScale scale) const noexcept

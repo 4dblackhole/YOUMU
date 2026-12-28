@@ -123,7 +123,7 @@ struct ChartDifficulties::State
     void Finish(Waiting taken, const std::stop_token &stopped)
     {
         const auto result = rules.MeasureFile(taken.chart.pattern, taken.chart.key.chartHash, stopped);
-        const auto *const difficulty = std::get_if<ChartDifficulty>(&result);
+        const auto *const values = std::get_if<DifficultyValues>(&result);
         {
             const std::scoped_lock lock(mutex);
             running.reset();
@@ -133,21 +133,23 @@ struct ChartDifficulties::State
                 Insert(std::move(taken));
                 return;
             }
-            if (difficulty != nullptr)
-                Publish({taken.chart.key, *difficulty});
+            if (values != nullptr)
+            {
+                Publish({taken.chart.key, values->difficulty});
+                unsaved.push_back({{std::move(taken.chart.key), values->difficulty}, values->table});
+            }
             if (waiting.empty())
                 Settle();
         }
-        if (difficulty != nullptr)
-            Keep({std::move(taken.chart.key), *difficulty});
+        if (values != nullptr)
+            Save();
     }
-    // Saves the value with the ones a save before it could not keep.
-    void Keep(StoredDifficulty value)
+    // Saves the new value with the ones a save before it could not keep. Without a store all of them stay unsaved.
+    void Save()
     {
         if (!store)
             return;
-        unsaved.push_back(std::move(value));
-        auto why = store->Save(unsaved);
+        auto why = store->Save(unsaved); // Without the mutex: only this thread changes the list.
         const std::scoped_lock lock(mutex);
         if (why)
         {
@@ -159,9 +161,9 @@ struct ChartDifficulties::State
     }
 
     const DifficultyRules rules;
-    // Used on the thread only.
-    std::optional<DifficultyStore> store;
-    std::vector<StoredDifficulty> unsaved;
+    std::optional<DifficultyStore> store; // Any thread may read a table from it.
+    // Changed on the thread only and with the mutex held, so the thread reads it without and the others with it.
+    std::vector<DifficultyRecord> unsaved;
 
     std::mutex mutex;
     std::condition_variable_any wake;
@@ -286,6 +288,21 @@ const ChartDifficulty *ChartDifficulties::Find(const DifficultyKey &key) const
 {
     const auto found = values_.find(key);
     return found != values_.end() ? &found->second : nullptr;
+}
+
+std::optional<DifficultyTable> ChartDifficulties::UnsavedTable(const DifficultyKey &key) const
+{
+    const std::scoped_lock lock(state_->mutex);
+    const auto found = std::ranges::find(state_->unsaved, key,
+                                         [](const DifficultyRecord &record) -> const DifficultyKey & { return record.value.key; });
+    return found != state_->unsaved.end() ? std::optional{found->table} : std::nullopt;
+}
+
+std::variant<std::optional<DifficultyTable>, std::string> ChartDifficulties::LoadTable(const DifficultyKey &key) const
+{
+    if (!state_->store)
+        return std::optional<DifficultyTable>{};
+    return state_->store->LoadTable(key);
 }
 
 const DifficultyRules &ChartDifficulties::Rules() const noexcept

@@ -49,6 +49,8 @@
     <ClCompile Include="App\SqliteAccess.cpp" />
     <ClInclude Include="Difficulty\ChartDifficulties.h" />
     <ClCompile Include="Difficulty\ChartDifficulties.cpp" />
+    <ClInclude Include="Difficulty\DifficultyDetails.h" />
+    <ClCompile Include="Difficulty\DifficultyDetails.cpp" />
     <ClInclude Include="Difficulty\DifficultyStore.h" />
     <ClCompile Include="Difficulty\DifficultyStore.cpp" />
     <ClInclude Include="Difficulty\SongDifficulties.h" />

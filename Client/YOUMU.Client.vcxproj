@@ -418,6 +418,17 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectionText.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\JudgementWindowHint.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyHint.h" />
+    <ClInclude Include="Presentation\LineGraph.h" />
+    <ClCompile Include="Presentation\LineGraph.cpp" />
+    <ClInclude Include="Presentation\RectangleBatchVisual.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyPanel.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyPanel.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyParameterList.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyParameterList.h" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyStyleList.cpp" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyStyleList.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectLayout.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.cpp" />
@@ -693,7 +704,6 @@
     <ClCompile Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultHero.cpp" />
     <ClCompile Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultRing.cpp" />
     <ClInclude Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultRing.h" />
-    <ClInclude Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultBatchVisual.h" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayHpView.h" />

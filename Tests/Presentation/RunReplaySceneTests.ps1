@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 if (-not $FmodRoot) { throw 'Set FMOD_ROOT or pass -FmodRoot with the installed SDK path.' }
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$units = @('Pch', 'TaikoResultHero', 'TaikoResultRing', 'ResultScene', 'RecordWriter', 'UiAlert', 'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'ResultTexts', 'UiTheme', 'UiKit',
+$units = @('Pch', 'TaikoResultHero', 'TaikoResultRing', 'ResultScene', 'RecordWriter', 'UiAlert', 'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'LineGraph', 'ResultTexts', 'UiTheme', 'UiKit',
     'TaikoResultPanels', 'TaikoResultGraphView',
     'RhythmTestScene', 'PlayPresentation', 'GameplayReplay', 'UiErrorLine', 'GameplayScreenFade', 'GameplayOffsetNotice', 'GameplaySkipButton', 'GameplayLoadingSettings', 'LoadingStartWait', 'OptionSettings', 'GameDataPaths', 'GameplaySessionController', 'GameplaySessionFactory', 'GameplayInput', 'KeyboardInputSource', 'ReplayInputSource', 'ReplayStage', 'ReplayControls', 'ReplayMarks', 'GameplayAudioSession', 'AudioDriftLog', 'ModePresentation',
     'GameplayState', 'GameplayPause', 'GameplayPauseMenu', 'GameplayPauseLayout', 'PauseTexts',

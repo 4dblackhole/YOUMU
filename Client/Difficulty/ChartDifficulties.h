@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
 // A chart to measure.
@@ -66,6 +67,11 @@ class ChartDifficulties final
     // The value of a chart as of the last Poll; null while it has none. It lives until the next Poll.
     [[nodiscard]] const ChartDifficulty *Find(const DifficultyKey &key) const;
     [[nodiscard]] const DifficultyRules &Rules() const noexcept;
+    // The table of a chart that has a value (DifficultyDetails shows it): UnsavedTable copies the one still waiting to be
+    // saved, and without one LoadTable reads the file, which takes a moment, so another thread than the main one calls
+    // it. Tables are not kept in memory once they are saved.
+    [[nodiscard]] std::optional<DifficultyTable> UnsavedTable(const DifficultyKey &key) const;
+    [[nodiscard]] std::variant<std::optional<DifficultyTable>, std::string> LoadTable(const DifficultyKey &key) const;
 
   private:
     struct State;

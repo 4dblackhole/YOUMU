@@ -289,6 +289,17 @@
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectionText.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\JudgementWindowHint.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyHint.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
+    <ClInclude Include="Presentation\LineGraph.h"><Filter>Presentation</Filter></ClInclude>
+    <ClCompile Include="Presentation\LineGraph.cpp"><Filter>Presentation</Filter></ClCompile>
+    <ClInclude Include="Presentation\RectangleBatchVisual.h"><Filter>Presentation</Filter></ClInclude>
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyPanel.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyPanel.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyParameterList.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyParameterList.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyStyleList.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyStyleList.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\SongSelectLayout.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\ChartBackgroundCrossfade.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
@@ -558,7 +569,6 @@
     <ClCompile Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultHero.cpp"><Filter>GameScene\ResultScene\Submodules\Taiko</Filter></ClCompile>
     <ClCompile Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultRing.cpp"><Filter>GameScene\ResultScene\Submodules\Taiko</Filter></ClCompile>
     <ClInclude Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultRing.h"><Filter>GameScene\ResultScene\Submodules\Taiko</Filter></ClInclude>
-    <ClInclude Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultBatchVisual.h"><Filter>GameScene\ResultScene\Submodules\Taiko</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayHpView.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>

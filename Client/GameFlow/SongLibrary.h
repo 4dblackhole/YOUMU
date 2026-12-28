@@ -71,6 +71,7 @@ class SongLibrary final
     void LeaveDifficulties() noexcept;
     // Each frame of song select: follows the options and what was measured. measures: nothing is about to start.
     [[nodiscard]] SongDifficulties::Change UpdateDifficulties(double deltaSeconds, bool measures);
+    [[nodiscard]] SongDifficulties &Difficulties() noexcept { return difficulties_; }
     // Publishes scanned songs. Returns true when the list changed.
     bool PollCatalog();
     // The title starts on a random song of the playlist the first time one is available.

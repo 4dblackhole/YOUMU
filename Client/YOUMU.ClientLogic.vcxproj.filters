@@ -49,6 +49,8 @@
     <ClCompile Include="App\SqliteAccess.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="Difficulty\ChartDifficulties.h"><Filter>Difficulty</Filter></ClInclude>
     <ClCompile Include="Difficulty\ChartDifficulties.cpp"><Filter>Difficulty</Filter></ClCompile>
+    <ClInclude Include="Difficulty\DifficultyDetails.h"><Filter>Difficulty</Filter></ClInclude>
+    <ClCompile Include="Difficulty\DifficultyDetails.cpp"><Filter>Difficulty</Filter></ClCompile>
     <ClInclude Include="Difficulty\DifficultyStore.h"><Filter>Difficulty</Filter></ClInclude>
     <ClCompile Include="Difficulty\DifficultyStore.cpp"><Filter>Difficulty</Filter></ClCompile>
     <ClInclude Include="Difficulty\SongDifficulties.h"><Filter>Difficulty</Filter></ClInclude>
