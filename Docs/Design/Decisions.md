@@ -860,6 +860,8 @@ ResultPresentationTests, ReplaySceneTests, VideoExportTests, EditorModeTests(Tes
   저장하고 YMP에 그 이름을 적는다. 이유: YMP가 가리키지 않는 YME는 읽지 않으므로, 덮어쓰면 손으로 만든 효과가 말없이 사라진다.
 - **EDIT-01.29** (사용자 결정) 게임 창을 닫으면(Alt+F4, X) 묻지 않고 저장하지 않은 편집을 버린다. 에디터에서 나갈 때(Back·Esc)는
   Discard·Cancel·Save를 묻는다.
+- **EDIT-01.30** (사용자 결정) 바꾼 것이 없으면 저장을 눌러도 파일을 그대로 둔다. YMP·YME·YMM을 따로 보고 바뀐 파일만 쓴다. 이유: 채보 버전은
+  파일 바이트의 해시(DATA-01.15)라, 옛 형식의 파일을 그대로 다시 쓰기만 해도 기록이 숨겨진다.
 
 상세: [ChartEditor](../Features/ChartEditor.md). 검증: ChartEditorTests, ChartReviewRegressionTests, EditorModeTests,
 TestChartSongEdits, EditorFoundationTests(TestMetadataSong).

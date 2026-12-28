@@ -46,6 +46,10 @@ namespace tests
         const auto effectPath = editor.Effects().sourcePath;
         const auto originalPattern = ReadFile(pattern.sourcePath), originalEffect = ReadFile(effectPath);
         RequireEdit(editor.AddNote({1, {}}, 2));
+        // Both files have an edit, or the save would not touch the other.
+        auto zones = editor.Effects();
+        zones.commands = ChartParser{}.ParseEffect("[Zone]\n1,0/1,#Highlight ON\n").document.commands;
+        RequireEdit(editor.Replace(editor.Pattern(), zones));
         const auto revision = editor.Revision();
         for (const auto &lockedPath : {pattern.sourcePath, effectPath})
         {
@@ -223,7 +227,11 @@ namespace tests
         Require(editor.Revision() == revision && editor.Music()->names.front() == "Mizutama",
                 "A refused song edit changes nothing.");
 
-        // A failed save keeps all three files as they were.
+        // A failed save keeps all three files as they were; each has an edit here, or the save would not touch it.
+        RequireEdit(editor.AddNote({0, {}}, 1));
+        auto zones = editor.Effects();
+        zones.commands = ChartParser{}.ParseEffect("[Zone]\n1,0/1,#Highlight ON\n").document.commands;
+        RequireEdit(editor.Replace(editor.Pattern(), zones));
         const auto originalPattern = ReadFile(pattern.sourcePath), originalEffect = ReadFile(effectPath);
         for (const auto &lockedPath : {pattern.sourcePath, effectPath, musicPath})
         {
@@ -281,6 +289,132 @@ namespace tests
         const auto last = ChartParser{}.ParseMusicFile(musicPath);
         Require(last.Succeeded() && last.document.romanizedName == "Mizutama 99" && !editor.Dirty(),
                 "Every song edit in a row is saved.");
+    }
+
+    // A save writes only the files whose content an edit changed (EDIT-01.30). The files here are older ones: the editor
+    // would write each of them differently, so a needless write shows.
+    void TestSaveLeavesUnchangedFiles()
+    {
+        TemporaryDirectory folder("save-unchanged");
+        const auto music = folder.Path() / "Music/song.ymm", chart = folder.Path() / "Chart/x/song.ymp",
+                   effect = folder.Path() / "Chart/x/song.yme";
+        const std::string song = "File: audio.mp3\nMusic Name 1: Song\n",
+                          score = "Effect file: song.yme\nPattern Name: Oni\nMode: Taiko\nBase BPM: 120\nHP: 9.00\n[Pattern]\n0/1,1,0\n",
+                          zones = "[Zone]\n1, 0/4, #Highlight ON\n";
+        const auto reset = [&] {
+            WriteTextFile(music, song);
+            WriteTextFile(chart, score);
+            WriteTextFile(effect, zones);
+        };
+        const ChartParser parser;
+        const auto open = [&] {
+            auto editor = MakeEditor(parser.ParsePatternFile(chart).document, parser.ParseEffectFile(effect).document);
+            editor.OpenMusic(parser.ParseMusicFile(music).document);
+            return editor;
+        };
+        const auto kept = [](const std::filesystem::path &path, const std::string &bytes) { return ReadFile(path) == bytes; };
+        const auto allKept = [&] { return kept(music, song) && kept(chart, score) && kept(effect, zones); };
+        const auto bytesVersion = [&] { return ChartVersionOf(TryChartFileHash(chart).value(), TryChartFileHash(effect).value()); };
+        reset();
+        {
+            auto editor = open();
+            Require(ChartEditor::WritePattern(editor.Pattern()) != score, "The fixture is not in the editor's form.");
+            Require(!editor.SavedChartVersion(), "A save that writes neither chart file gives no version.");
+            RequireSaved(editor.Save());
+            Require(allKept() && !editor.Dirty(), "A save without an edit leaves every file.");
+            RequireEdit(editor.AddNote({1, {}}, 2));
+            editor.Undo();
+            RequireSaved(editor.Save());
+            Require(allKept() && editor.CanRedo(), "An Undo back to the opened chart leaves every file and the Redo.");
+            // The same values typed again: an edit, and nothing to write.
+            auto header = editor.Pattern();
+            for (const std::string name : {"Other", "Oni"})
+            {
+                header.name = name;
+                RequireEdit(editor.ReplaceHeader(header));
+            }
+            Require(editor.Dirty() && !editor.SavedChartVersion(), "Typing the old name again is an edit without a change.");
+            RequireSaved(editor.Save());
+            Require(allKept() && !editor.Dirty(), "Saving it leaves every file and clears the unsaved mark.");
+            editor.Undo();
+            Require(editor.Dirty(), "An Undo from there is unsaved again.");
+        }
+        {
+            auto editor = open();
+            auto named = *editor.Music();
+            named.romanizedName = "Song R";
+            RequireEdit(editor.ReplaceMusic(named));
+            Require(!editor.SavedChartVersion(), "A song edit does not change the chart's version.");
+            RequireSaved(editor.Save());
+            Require(!kept(music, song) && kept(chart, score) && kept(effect, zones), "A song edit writes the YMM alone.");
+        }
+        reset();
+        {
+            auto editor = open();
+            RequireEdit(editor.AddNote({1, {}}, 2));
+            const auto version = editor.SavedChartVersion();
+            RequireSaved(editor.Save());
+            Require(!kept(chart, score) && kept(effect, zones) && kept(music, song), "A note edit writes the YMP alone.");
+            Require(version && version == bytesVersion(), "The version told before is that of the files after.");
+            editor.Undo();
+            RequireSaved(editor.Save());
+            Require(parser.ParsePatternFile(chart).document.notes.size() == 1, "An Undo past the save is written.");
+        }
+        reset();
+        {
+            auto editor = open();
+            auto effects = editor.Effects();
+            effects.hitSounds["1"] = "don.wav";
+            RequireEdit(editor.Replace(editor.Pattern(), effects));
+            const auto version = editor.SavedChartVersion();
+            RequireSaved(editor.Save());
+            Require(kept(chart, score) && !kept(effect, zones) && kept(music, song), "An effect edit writes the YME alone.");
+            Require(version && version == bytesVersion(), "The version told before is that of the files after.");
+        }
+        // Files changed or deleted outside while the editor is open.
+        reset();
+        {
+            auto editor = open();
+            const std::string outside = score + "1/4,2,0\n";
+            WriteTextFile(chart, outside);
+            RequireSaved(editor.Save());
+            Require(kept(chart, outside), "A save without an edit leaves a file changed outside.");
+            RequireEdit(editor.AddNote({1, {}}, 2));
+            RequireSaved(editor.Save());
+            Require(!kept(chart, outside) && parser.ParsePatternFile(chart).document.notes.size() == 2, "A save with an edit writes the editor's chart.");
+        }
+        for (const auto &gone : {chart, effect})
+        {
+            reset();
+            auto editor = open();
+            std::filesystem::remove(gone);
+            Require(editor.SavedChartVersion().has_value(), "A file that is gone is one to write.");
+            RequireSaved(editor.Save());
+            Require(std::filesystem::exists(gone) && (kept(chart, score) || kept(effect, zones)), "A save brings back the file that is gone and leaves the other.");
+            Require(open().Notes().size() == 1 && parser.ParseEffectFile(effect).document.commands.size() == 1, "It holds the chart as it was open.");
+        }
+        // A chart without a YME gets none from a save without an edit, and one from its first edit.
+        const auto alone = folder.Path() / "Chart/x/alone.ymp", aloneEffect = folder.Path() / "Chart/x/alone.yme";
+        const std::string plain = "Pattern Name: Alone\nMode: Taiko\n[Pattern]\n0/1,1,0\n";
+        WriteTextFile(alone, plain);
+        auto editor = MakeEditor(parser.ParsePatternFile(alone).document);
+        RequireSaved(editor.Save());
+        Require(kept(alone, plain) && !std::filesystem::exists(aloneEffect) && editor.Pattern().effectFile.empty(), "No YME is made for a chart without an edit.");
+        RequireEdit(editor.AddNote({1, {}}, 2));
+        RequireSaved(editor.Save());
+        Require(std::filesystem::exists(aloneEffect) && editor.Pattern().effectFile == "alone.yme", "The first edit's save makes the YME.");
+        // Saving again and again (stress): the files are not touched once.
+        const auto written = std::filesystem::last_write_time(alone);
+        for (int turn = 0; turn < 300; ++turn)
+        {
+            if (turn % 3 == 0)
+            {
+                RequireEdit(editor.AddNote({2 + turn, {}}, 1));
+                editor.Undo();
+            }
+            RequireSaved(editor.Save());
+        }
+        Require(std::filesystem::last_write_time(alone) == written && editor.Pattern().notes.size() == 2, "300 saves without a change write nothing.");
     }
 
     // A YMP that names no YME, beside a YME of its name (made by hand, or left by another chart): the save keeps that file
@@ -419,7 +553,9 @@ namespace tests
             RequireEdit(editor.ReplaceMusic(song));
             auto header = editor.Pattern();
             header.name = name;
-            RequireEdit(editor.Replace(header, editor.Effects()));
+            auto zones = editor.Effects();
+            zones.hitSounds["1"] = name + ".wav";
+            RequireEdit(editor.Replace(header, zones));
             RequireSaved(editor.Save());
             for (const auto &path : {musicPath, patternPath, effectPath})
                 Require(ReadFile(path).starts_with("Version: 1\n"), "A saved chart file starts with its format version.");

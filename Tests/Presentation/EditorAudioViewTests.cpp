@@ -7,6 +7,7 @@
 #include "Catalog/SongCatalog.h"
 #include "ColorContrast.h"
 #include "DrawPacketQueries.h"
+#include "Catalog/ChartHash.h"
 #include "Editing/ChartEditor.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "EditorEditStressTests.h"
@@ -3564,6 +3565,24 @@ int main(int argc, char** argv)
             Check(left && !alertOpen(), "Discard on the alert must leave the editor, a rebuild between press and release.");
             state.Undo();
             Check(!state.Document().Dirty(), "The alert fixture must restore the bundled chart's saved state.");
+            static_cast<void>(frame(0));
+            // An edit back to the file's own value, saved from the leave alert: no file is written, so neither the
+            // records alert nor the records move.
+            const auto &source = state.Document().SourcePath();
+            const auto before = TryChartFileHash(source);
+            const auto writtenAt = std::filesystem::last_write_time(source);
+            const double offset = state.Document().Pattern().patternOffsetMilliseconds;
+            Accept(state.SetPatternOffset(offset + 1));
+            Accept(state.SetPatternOffset(offset));
+            Check(state.Document().Dirty() && state.RecordsDeletedBySave() == 0, "An edit back to the file's value has nothing to write.");
+            for (int i = 0; i < 3 && !alertOpen(); ++i)
+                static_cast<void>(frame(VK_ESCAPE));
+            static_cast<void>(frame(0));
+            Check(alertOpen(), "Leaving asks about it as about any edit.");
+            left = frame(VK_RETURN);
+            Check(left && !alertOpen() && !state.Document().Dirty(), "Save on the alert leaves without asking about records.");
+            Check(TryChartFileHash(source) == before && std::filesystem::last_write_time(source) == writtenAt, "The chart's file is as it was.");
+            Check(record_results::Records(PlayRecordStore(database).Query(source, "Taiko", "", 0, 10)).size() == 1, "The shown record stays.");
             static_cast<void>(frame(0));
         }
         visuals.OnResize(900, 720);
