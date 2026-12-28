@@ -245,6 +245,12 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   준비하지 않는다. 쓰이고 있거나 엔진이 보관한 그림은 첫 프레임부터 보인다. 다 읽힐 때까지 기다리는 곳은 플레이 로딩
   (`LOAD-01.4`)과 곡 BG 교체(`LOAD-01.5`, `UI-01.5`)뿐이다. 이유: 화면마다 미리 읽을 그림을 고르고 그 소유를 따로 관리하면
   복잡해지고, 새 화면마다 같은 처리를 다시 해야 한다.
+- **LOAD-01.15** 채보 난이도는 곡 선택에 있는 동안 고른 채보를 먼저, 나머지도 모두 하나씩 재어 저장한다. 플레이 중에는 재지 않는다.
+  이유: 난이도 값의 쓸모는 목록에서 비교하고 고르는 데 있다.
+- **LOAD-01.16** (구현 선택) 재기 큐와 값은 `YOUMUGame`이 소유한 `ChartDifficulties` 하나가 맡고, 전용 스레드 하나에서 잰다. 이유: 두 곡 선택
+  화면이 같은 채보를 두 번 재지 않고, 긴 채보를 재는 동안에도 플레이 로딩이 밀리지 않는다.
+- **LOAD-01.17** (구현 선택) 잰 값은 목록 캐시와 다른 파일에 채보 파일의 해시로 저장한다. 이유: 곡 폴더를 옮기거나 목록 캐시의 형식이 바뀌어도
+  몇 시간 잰 값이 남는다.
 
 상세: [ResourceLoading](../Features/ResourceLoading.md), [Audio](../Features/Gameplay/Audio.md).
 검증: SongCatalogTests, MusicSelectViewTests, GameplayPauseTests.

@@ -48,7 +48,7 @@ function Read-ClientObjectRecord([string[]]$Files) {
 function Read-BuildRecord([string]$RecordDirectory) {
     $record = @{ ObjectKeys = @{}; ReadGroups = @{}; LibraryObjects = @{} }
     $find = { param($Filter) @(Get-ChildItem -LiteralPath $RecordDirectory -Filter $Filter -ErrorAction SilentlyContinue | ForEach-Object FullName) }
-    $writeFiles = & $find '*CL.write.*.tlog'
+    $writeFiles = & $find '*CL*.write.*.tlog'
     $readFiles = & $find '*CL.read.*.tlog'
     # Lib-link.write is the usual name; a project that also builds a resource (Assets) writes Lib-link-cvtres.write.
     $libraryFiles = & $find 'Lib-link*.write.*.tlog'
@@ -88,7 +88,10 @@ function Find-ChangedInputs([string]$Root, [DateTime]$OutputTime, [string[]]$Inp
 
 # The files a compile step read, with its own sources (the key names them).
 function Get-CompileInputs($Record, [string]$Key) {
-    return @($Key -split '\|') + @($Record.ReadGroups[$Key])
+    # One cl run that compiled several sources (a project without UseMultiToolTask) writes its outputs under all of them
+    # joined, and what it read under each.
+    $sources = @($Key -split '\|')
+    return @($sources) + @(@($Key) + $sources | Select-Object -Unique | ForEach-Object { $Record.ReadGroups[$_] } | Where-Object { $_ })
 }
 
 # "<name> is older than <first input> (+N more)", nothing when the output is current. Unknown inputs count as a missing record.
@@ -135,6 +138,7 @@ function Get-LibraryProblems([string]$Root, [string]$Configuration) {
     $domainConfiguration = if ($Configuration -eq 'QA') { 'Release' } else { $Configuration }
     $sets = @(
         @{ ObjectRoot = Join-Path $Root 'build/obj'; Configuration = $domainConfiguration },
+        @{ ObjectRoot = Join-Path $Root 'Dependencies/RhythmDifficulty/build'; Configuration = $domainConfiguration },
         @{ ObjectRoot = Join-Path $Root 'Dependencies/PhantomCore/build/obj'; Configuration = $Configuration })
     $times = @{}
     $found = 0

@@ -24,6 +24,7 @@
       <Filter>Taiko\Submodules</Filter>
     </ClInclude>
     <ClInclude Include="Mode\PlayGameMode.h"><Filter>Mode</Filter></ClInclude>
+    <ClInclude Include="Mode\PlayedNote.h"><Filter>Mode</Filter></ClInclude>
     <ClInclude Include="Mode\Replay\AttemptLog.h"><Filter>Mode\Replay</Filter></ClInclude>
     <ClCompile Include="Mode\Replay\AttemptLog.cpp"><Filter>Mode\Replay</Filter></ClCompile>
     <ClInclude Include="Mode\Replay\AutoPlay.h"><Filter>Mode\Replay</Filter></ClInclude>

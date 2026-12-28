@@ -57,5 +57,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Submodules\HpGaugeTests.cpp"><Filter>Submodules</Filter></ClCompile>
+    <ClCompile Include="Submodules\DifficultyTests.cpp"><Filter>Submodules</Filter></ClCompile>
   </ItemGroup>
 </Project>

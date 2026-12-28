@@ -3,7 +3,9 @@
 #include "Catalog/ChartHash.h"
 #include "Parsing/ChartParser.h"
 #include "Parsing/LoadCancellation.h"
+#include "Timing/MusicalTimeline.h"
 #include <variant>
+#include "Taiko/Submodules/TaikoChartNotes.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/Submodules/TaikoSessionBuilder.h"
 #include "Taiko/TaikoAutoPlay.h"
@@ -115,6 +117,17 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
         return failed(std::move(*problem));
     return TaikoSessionBuilder::CreateSession(pattern, resolved, prepared,
                                               std::move(std::get<ModeInputLayout>(layout)), stop);
+}
+
+std::optional<std::vector<PlayedNote>> TaikoMode::PlayedNotes(const PatternDocument &pattern) const
+{
+    if (pattern.mode != Id())
+        return std::nullopt;
+    const auto built = MusicalTimeline::TryCreate(pattern);
+    const auto *const timeline = std::get_if<MusicalTimeline>(&built);
+    if (timeline == nullptr)
+        return std::nullopt;
+    return PlayedTaikoNotes(ResolveTaikoNotes(timeline->CompileNotes(pattern), *timeline));
 }
 
 PlayResultLoad TaikoMode::LoadResult(PlayResultSummary summary, std::string_view detail) const

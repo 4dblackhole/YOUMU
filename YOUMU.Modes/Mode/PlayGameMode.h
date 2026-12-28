@@ -1,6 +1,7 @@
 #pragma once
 #include "Mode/ModeInputLayout.h"
 #include "Mode/ModeOptions.h"
+#include "Mode/PlayedNote.h"
 #include "Mode/Results/IPlayResult.h"
 #include "Mode/Submodules/PlaySession.h"
 #include <memory>
@@ -43,6 +44,9 @@ class IPlayGameMode
         const PatternDocument &pattern,
         const EffectDocument &effects = {},
         std::stop_token stop = {}) const = 0;
+    // The notes a session of `pattern` plays, in time order, at rate 1 and without an offset: the lines play ignores
+    // are left out. Nothing for a chart that cannot be played and for a mode that does not list its notes.
+    [[nodiscard]] virtual std::optional<std::vector<PlayedNote>> PlayedNotes(const PatternDocument &pattern) const;
     // Rebuilds a recorded result from the summary its record restored and the detail its result saved
     // (IPlayResult::SaveDetail).
     // A damaged detail, and a mode that keeps none, are refused with the reason.

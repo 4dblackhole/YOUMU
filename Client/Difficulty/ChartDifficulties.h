@@ -1,0 +1,75 @@
+#pragma once
+#include "Difficulty/DifficultyStore.h"
+#include <cstddef>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+// A chart to measure.
+struct DifficultyChart
+{
+    std::filesystem::path pattern;
+    DifficultyKey key;
+    // Orders the charts nobody chose: the time to measure one grows with its notes, and faster.
+    std::size_t noteCount{};
+};
+
+// The difficulties of the charts song select lists: it measures the ones not measured yet on its own thread, one at a
+// time, and keeps every value in memory and in a DifficultyStore. The game client owns one for the process and lends it
+// to both song selects; only their thread (the main thread) calls it, and no call waits for a measurement or the disk.
+//
+// Order: the chosen chart first, then the others from the fewest notes up. A chart whose measurement was stopped starts
+// over: the first time ahead of the others, after that in its place by notes, so a long one that keeps being stopped
+// holds up only the longer ones and is still measured once a screen stays long enough. A chart is given up for a chosen
+// one MaximumGivenUp times at most, so walking on through the list does not keep long charts from being measured.
+class ChartDifficulties final
+{
+  public:
+    // How long a chart must stay chosen before the measurement of another is given up for it, so that walking through
+    // the list does not start and stop one per chart.
+    static constexpr double ChoiceRestSeconds = 0.3;
+    static constexpr std::size_t MaximumGivenUp = 2;
+
+    // database: where values are kept; none keeps them in memory only.
+    ChartDifficulties(std::optional<std::filesystem::path> database, DifficultyRules rules);
+    // Stops the measurement and joins the thread.
+    ~ChartDifficulties();
+    ChartDifficulties(const ChartDifficulties &) = delete;
+    ChartDifficulties &operator=(const ChartDifficulties &) = delete;
+
+    // Measuring runs only between Start and Stop (song select is shown and starts nothing). Stop gives up the running
+    // measurement, which ends within milliseconds; it does not wait for that.
+    void Start();
+    void Stop() noexcept;
+    // The charts to measure, in place of the ones asked for before; the ones with a value are left out.
+    void SetCharts(std::vector<DifficultyChart> charts);
+    // Each frame: the chart that is chosen, or none.
+    void Choose(const std::optional<DifficultyKey> &chart, double deltaSeconds);
+
+    // What came since the last Poll.
+    struct News
+    {
+        // The charts with a new value, by chartHash.
+        std::set<std::string> charts;
+        // The stored values were read, or the last chart asked for was measured: a time to order a list by them.
+        bool settled{};
+        // Why values could not be read or kept (UTF-8), for the log; the same reason is told once.
+        std::optional<std::string> problem;
+    };
+    [[nodiscard]] News Poll();
+    // The value of a chart as of the last Poll; null while it has none. It lives until the next Poll.
+    [[nodiscard]] const ChartDifficulty *Find(const DifficultyKey &key) const;
+    [[nodiscard]] const DifficultyRules &Rules() const noexcept;
+
+  private:
+    struct State;
+    std::map<DifficultyKey, ChartDifficulty> values_;
+    std::optional<DifficultyKey> resting_; // The chosen chart, and for how long.
+    double restedSeconds_{};
+    // Behind a pointer so it never moves under its thread.
+    std::unique_ptr<State> state_;
+};

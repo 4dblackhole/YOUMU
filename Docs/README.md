@@ -58,6 +58,7 @@
 | [EditorSongSelect](Features/EditorSongSelect.md) | 새 난이도, osu! 가져오기 화면 |
 | [OsuImport](Features/OsuImport.md) | 변환기 경계, Client 검사, Songs 배치 |
 | [ChartEditor](Features/ChartEditor.md) | 에디터 조작, 메뉴, 편집 이력, 파형·스펙트로그램 |
+| [Difficulty](Features/Difficulty.md) | 채보 난이도: 재기, 저장, 다시 재는 때 |
 | [ResourceLoading](Features/ResourceLoading.md) | 목록 캐시, 비동기 세션·자원 준비 |
 | [TextManagement](Features/TextManagement.md) | 표시 이름, 번역, 글꼴, 옵션, 키 설정, `Option.ini` |
 | [Assets](Features/Assets.md) | 스킨, 곡 폴더 배치, 내장 자산, 배포 |

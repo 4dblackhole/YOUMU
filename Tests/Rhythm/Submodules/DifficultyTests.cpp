@@ -1,0 +1,529 @@
+#include "App/FileAccess.h"
+#include "App/SqliteAccess.h"
+#include "Catalog/ChartHash.h"
+#include "ChartBuilder.h"
+#include "Difficulty/ChartDifficulties.h"
+#include "Mode/PlayGameModeFactory.h"
+#include "Taiko/TaikoModeOptions.h"
+#include <format>
+#include <limits>
+#include <numeric>
+#include <sstream>
+#include <thread>
+
+// How the game measures and keeps a chart's difficulty (YOUMU.Difficulty, Client/Difficulty). The calculation itself is
+// the RhythmDifficulty module's and tested there.
+namespace tests
+{
+    namespace
+    {
+        constexpr auto Patience = std::chrono::seconds{60};
+        constexpr double Frame = 1.0 / 60.0;
+
+        // A stream of single notes at 16th notes of 120 BPM and up, `seed` making its colours and so its bytes its own.
+        [[nodiscard]] std::string ChartText(const std::size_t notes, const std::size_t seed, const double judgeLevel = 50)
+        {
+            std::string text = std::format("Version: 1\nPattern Name: {}\nBase BPM: 170\n[Difficulty]\nMode: Taiko\n"
+                                           "JudgeLevel: {:.2f}\n[Pattern]\n", seed, judgeLevel);
+            constexpr std::size_t PerMeasure = 16;
+            for (std::size_t note = 0; note < notes; ++note)
+            {
+                text += std::format("{}/16,{},0\n", note % PerMeasure, (note * (seed + 3) / 5) % 2 + 1);
+                if (note % PerMeasure == PerMeasure - 1)
+                    text += "--\n";
+            }
+            return text;
+        }
+        [[nodiscard]] PatternDocument ParsedChart(const std::string &text)
+        {
+            auto parsed = ChartParser{}.ParsePattern(text);
+            Require(parsed.diagnostics.empty(), "The test chart has no problem.");
+            return std::move(parsed.document);
+        }
+        [[nodiscard]] DifficultyChart WriteChart(const std::filesystem::path &file, const std::string &text)
+        {
+            WriteTextFile(file, text);
+            const auto pattern = ParsedChart(text);
+            return {file, {TryChartFileHash(file).value(), DifficultyWindows::At(pattern.judgementLevel)},
+                    pattern.notes.size()};
+        }
+        [[nodiscard]] ChartDifficulty Measured(const DifficultyRules &rules, const PatternDocument &pattern)
+        {
+            const auto result = rules.Measure(pattern, {});
+            Require(std::holds_alternative<ChartDifficulty>(result), "The chart is measured.");
+            return std::get<ChartDifficulty>(result);
+        }
+        [[nodiscard]] DifficultyRules ChangedRules()
+        {
+            // Any number the module reads; a line it does not know would change nothing.
+            std::istringstream parameters("goal_even_count = 50\n");
+            return DifficultyRules::Read(parameters);
+        }
+
+        // Polls like a frame does until `done`, keeping the order the values came in.
+        class Watcher final
+        {
+          public:
+            Watcher(ChartDifficulties &difficulties, std::vector<DifficultyChart> charts)
+                : difficulties_(difficulties), charts_(std::move(charts)) {}
+            template <class Done> void Until(const std::string &what, const Done done)
+            {
+                const auto deadline = std::chrono::steady_clock::now() + Patience;
+                while (!done())
+                {
+                    Require(std::chrono::steady_clock::now() < deadline, what + ": it does not come.");
+                    Look();
+                    std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                }
+            }
+            void Look()
+            {
+                const auto news = difficulties_.Poll();
+                settled += news.settled ? 1U : 0U;
+                if (news.problem)
+                    problems.push_back(*news.problem);
+                for (std::size_t i = 0; !news.charts.empty() && i < charts_.size(); ++i)
+                    if (Has(i) && std::ranges::find(order, i) == order.end())
+                        order.push_back(i);
+            }
+            [[nodiscard]] bool Has(const std::size_t chart) const
+            {
+                return difficulties_.Find(charts_[chart].key) != nullptr;
+            }
+            void UntilAll()
+            {
+                Until("every value", [this] { return order.size() == charts_.size(); });
+            }
+            void Rest(const std::size_t chart)
+            {
+                for (double seconds = 0; seconds <= ChartDifficulties::ChoiceRestSeconds + 2 * Frame; seconds += Frame)
+                    difficulties_.Choose(charts_[chart].key, Frame);
+            }
+            std::vector<std::size_t> order;
+            std::vector<std::string> problems;
+            std::size_t settled{};
+
+          private:
+            ChartDifficulties &difficulties_; // The test's, which outlives this.
+            std::vector<DifficultyChart> charts_;
+        };
+
+        [[nodiscard]] std::string Listed(const PatternDocument &pattern)
+        {
+            const auto notes = TaikoMode{}.PlayedNotes(pattern);
+            Require(notes.has_value(), "Taiko lists the notes of a playable chart.");
+            std::string text;
+            for (const auto &note : *notes)
+                text += std::format("{}:{}{} ", note.time.count(), note.keyType,
+                                    note.end ? std::format("-{}", note.end->count()) : std::string{});
+            return text;
+        }
+        void RequirePlayedCount(const PatternDocument &pattern, const std::string &name)
+        {
+            const auto played = TaikoMode{}.PlayedNotes(pattern).value();
+            const auto session = TaikoMode{}.CreateSession(pattern);
+            Require(session.Succeeded() && session.session->PlayableNoteCount() == played.size(),
+                    name + ": the measured notes are the played ones.");
+        }
+    } // namespace
+
+    void TestPlayedNotes()
+    {
+        using namespace std::chrono_literals;
+        ChartBuilder all;
+        std::string expected;
+        auto at = RhythmTime{};
+        for (const auto &definition : TaikoNoteDefinitions)
+        {
+            at += 500ms;
+            const auto type = static_cast<int>(definition.type);
+            if (definition.longNote)
+                all.Long(definition.type, at, at + 250ms, {"Action=Don", "HitCount=4", "TickDivision=16"});
+            else
+                all.Tap(definition.type, at);
+            expected += definition.longNote ? std::format("{}:{}-{} ", at.count(), type, (at + 250ms).count())
+                                            : std::format("{}:{} ", at.count(), type);
+        }
+        // A changed list means other difficulties for the same files: raise DifficultyNotesRevision with it.
+        Require(Listed(all.Pattern()) == expected, "Every note type is listed with its time: " + Listed(all.Pattern()));
+        RequirePlayedCount(all.Pattern(), "Every type");
+
+        ChartBuilder inside;
+        inside.Head(TaikoNoteType::Roll, 0ms, {}).Tap(TaikoNoteType::Don, 100ms).Tail(TaikoNoteType::Roll, 200ms);
+        inside.Tap(TaikoNoteType::Kat, 200ms).Tap(TaikoNoteType::Don, 300ms).Tail(TaikoNoteType::Balloon, 400ms);
+        Require(Listed(inside.Pattern()) == "0:11-200000 200000:2 300000:1 ",
+                "A note inside a roll and an end without a head are not played: " + Listed(inside.Pattern()));
+        RequirePlayedCount(inside.Pattern(), "Inside a roll");
+
+        ChartBuilder unended;
+        unended.Tap(TaikoNoteType::Don, 0ms).Head(TaikoNoteType::Roll, 100ms, {}).Tap(TaikoNoteType::Don, 200ms);
+        Require(Listed(unended.Pattern()) == "0:1 ", "Nothing is played after a roll without an end.");
+        RequirePlayedCount(unended.Pattern(), "A roll without an end");
+
+        ChartBuilder jumping;
+        jumping.Tap(TaikoNoteType::Don, 1000ms).Tap(TaikoNoteType::Kat, 1500ms).Delay(1200ms, -400).Tap(TaikoNoteType::Don, 1900ms);
+        const auto jumped = TaikoMode{}.PlayedNotes(jumping.Pattern()).value();
+        Require(std::ranges::is_sorted(jumped, {}, &PlayedNote::time), "A negative delay leaves the list in time order.");
+        RequirePlayedCount(jumping.Pattern(), "A negative delay");
+
+        PatternDocument other;
+        other.mode = "Piano";
+        Require(!TaikoMode{}.PlayedNotes(other), "Taiko lists no notes of another mode's chart.");
+    }
+
+    void TestDifficultyMeasure()
+    {
+        const DifficultyRules rules;
+        const auto chart = ParsedChart(ChartText(64, 1));
+        const auto difficulty = Measured(rules, chart);
+        Require(difficulty == Measured(rules, chart), "A chart has one difficulty.");
+        for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+        {
+            const auto named = static_cast<DifficultyGoal>(goal);
+            const double one = difficulty.GradeFor(DifficultyStrokes::One, named);
+            Require(one > 0 && difficulty.GradeFor(DifficultyStrokes::Two, named) <= one,
+                    "A second stroke only adds ways of playing.");
+        }
+        Require(difficulty.GradeFor(DifficultyStrokes::One, DifficultyGoal::Perfect) >
+                    difficulty.GradeFor(DifficultyStrokes::One, DifficultyGoal::Accuracy96),
+                "A perfect play asks more than 96%.");
+        // Goals of one mash window keep their order (a short chart's 99% may ask more than a perfect play).
+        const auto &grades = difficulty.grades[0];
+        Require(grades[2] >= grades[3] && grades[4] >= grades[5], "99% asks no less than 96%, nor 90% than 85%.");
+
+        std::stop_source stopped;
+        static_cast<void>(stopped.request_stop());
+        Require(std::holds_alternative<DifficultyStopped>(rules.Measure(chart, stopped.get_token())),
+                "A stopped measurement has no value.");
+        Require(std::holds_alternative<DifficultyUnknown>(rules.Measure(ParsedChart(ChartText(0, 1)), {})),
+                "A chart without notes has no difficulty.");
+        auto other = chart;
+        other.mode = "Piano";
+        Require(std::holds_alternative<DifficultyUnknown>(rules.Measure(other, {})),
+                "A mode the module does not measure has no difficulty.");
+
+        const auto level = rules.Shown(250, DifficultyScale::Level);
+        Require(level && std::abs(*level - 70) < 0.001, "Grade 250 is level 70.");
+        Require(rules.Shown(250, DifficultyScale::Stars) != level, "The star scale is another number.");
+        Require(!rules.Shown(std::numeric_limits<double>::infinity(), DifficultyScale::Level),
+                "A goal nobody reaches has no number.");
+        const auto windows = DifficultyWindows::At(50);
+        const AccuracyRange range("Test", 50);
+        Require(windows.great == range.HalfWindow(JudgementGrade::Great) && windows.good == range.HalfWindow(JudgementGrade::Good),
+                "The windows are the play's GREAT and GOOD.");
+
+        PlayOptions options;
+        Require(DifficultyStrokesFor(options) == DifficultyStrokes::Two, "Max Stroke starts at 2.");
+        for (int strokes = TaikoMinimumStrokes; strokes <= TaikoMaximumStrokes; ++strokes)
+        {
+            SetTaikoMaxStrokes(options, strokes);
+            Require(DifficultyStrokesFor(options) == (strokes == 1 ? DifficultyStrokes::One : DifficultyStrokes::Two),
+                    "Max Stroke 3 and 4 count as 2.");
+        }
+
+        const auto changed = ChangedRules();
+        Require(changed.Text() != rules.Text() && DifficultyRules{}.Text() == rules.Text(), "The text names the numbers.");
+        Require(Measured(changed, chart) != difficulty, "Other numbers give other grades.");
+    }
+
+    void TestDifficultyStore()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-store");
+        const auto file = folder.Path() / "Cache" / "Difficulty.sqlite3";
+        const auto loaded = [&file](const std::string &rules) {
+            const auto values = DifficultyStore(file, rules).Load();
+            Require(std::holds_alternative<std::vector<StoredDifficulty>>(values), "The file is read.");
+            return std::get<std::vector<StoredDifficulty>>(values);
+        };
+        const auto value = [](const std::string &chart, const double base) {
+            StoredDifficulty stored{{chart, DifficultyWindows::At(50)}, {}};
+            for (auto &grades : stored.difficulty.grades)
+                std::iota(grades.begin(), grades.end(), base);
+            return stored;
+        };
+        const auto save = [&file](const std::string &rules, const std::vector<StoredDifficulty> &values) {
+            const auto problem = DifficultyStore(file, rules).Save(values);
+            Require(!problem, "The values are kept: " + problem.value_or(""));
+        };
+        Require(loaded("a").empty() && !std::filesystem::exists(file), "Reading makes no file.");
+
+        auto endless = value("chart 2", 5.25);
+        endless.difficulty.grades[1][0] = std::numeric_limits<double>::infinity();
+        auto narrow = value("chart 1", 9);
+        narrow.key.windows = DifficultyWindows::At(80);
+        save("a", {value("chart 1", 1), endless, narrow});
+        auto kept = loaded("a");
+        Require(kept.size() == 3, "A chart has a value per judgement windows.");
+        for (const auto &wanted : {value("chart 1", 1), endless, narrow})
+            Require(std::ranges::any_of(kept, [&wanted](const StoredDifficulty &found) {
+                        return found.key == wanted.key && found.difficulty == wanted.difficulty;
+                    }), "Every grade comes back exactly.");
+        Require(loaded("b").empty(), "Other rules do not see them.");
+        save("b", {value("chart 1", 3)});
+        save("a", {value("chart 1", 2)});
+        Require(loaded("a").size() == 3 && loaded("b").size() == 1, "Both rules keep their values.");
+        Require(loaded("b").front().difficulty == value("chart 1", 3).difficulty, "Each its own.");
+
+        {
+            // Another game writes: this one waits a moment, says so and loses nothing.
+            sqlite_access::Failure failure;
+            const auto other = sqlite_access::Connect(file, failure);
+            sqlite_access::Execute(other.get(), "BEGIN EXCLUSIVE", failure);
+            Require(!failure.Failed(), "The other connection holds the file.");
+            Require(std::holds_alternative<std::string>(DifficultyStore(file, "a").Load()), "A held file is not read.");
+            Require(DifficultyStore(file, "a").Save({value("chart 3", 1)}).has_value(), "A held file is not written.");
+        }
+        Require(loaded("a").size() == 3, "The file is as it was.");
+        {
+            sqlite_access::Failure failure;
+            const auto other = sqlite_access::Connect(file, failure);
+            sqlite_access::Execute(other.get(), "DELETE FROM Difficulties WHERE Strokes=1 AND Chart='chart 2'", failure);
+            Require(!failure.Failed(), "A row is gone.");
+        }
+        Require(loaded("a").size() == 2, "A chart without all of its rows has no value.");
+        {
+            sqlite_access::Failure failure;
+            const auto other = sqlite_access::Connect(file, failure);
+            sqlite_access::SetSchema(other.get(), DifficultyStore::SchemaVersion + 1, failure);
+            Require(!failure.Failed(), "A newer game's file.");
+        }
+        Require(std::holds_alternative<std::string>(DifficultyStore(file, "a").Load()) &&
+                    DifficultyStore(file, "a").Save({value("chart 3", 1)}).has_value() && std::filesystem::exists(file),
+                "A newer file is left alone.");
+
+        WriteTextFile(file, std::string(5000, 'x'));
+        Require(loaded("a").empty(), "A damaged file is started over.");
+        WriteTextFile(file, "not a database at all, but long enough to have a header of its own ......................");
+        save("a", {value("chart 1", 7)});
+        Require(loaded("a").size() == 1, "Saving starts a damaged file over too.");
+    }
+
+    void TestDifficultyQueue()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-queue");
+        const auto file = folder.Path() / "Difficulty.sqlite3";
+        std::vector<DifficultyChart> charts;
+        // Chart 0 is by far the longest.
+        for (const std::size_t notes : {std::size_t{300}, std::size_t{48}, std::size_t{16}, std::size_t{32}})
+            charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", charts.size()), ChartText(notes, charts.size())));
+        const DifficultyRules rules;
+        {
+            ChartDifficulties difficulties(file, DifficultyRules{});
+            Watcher watcher(difficulties, charts);
+            difficulties.SetCharts(charts);
+            std::this_thread::sleep_for(std::chrono::milliseconds{50});
+            watcher.Look();
+            Require(watcher.order.empty(), "Nothing is measured before the screen starts it.");
+            difficulties.Start();
+            watcher.UntilAll();
+            Require(watcher.order == std::vector<std::size_t>{2, 3, 1, 0}, "The fewest notes come first.");
+            watcher.Until("the end", [&] { return watcher.settled == 2; });
+            Require(watcher.problems.empty(), "Nothing went wrong.");
+            for (const auto &chart : charts)
+                Require(*difficulties.Find(chart.key) == Measured(rules, ParsedChart(ReadWholeFile(chart.pattern).value())),
+                        "The value is the module's.");
+        }
+        for (const auto &chart : charts)
+            std::filesystem::remove(chart.pattern);
+        {
+            ChartDifficulties difficulties(file, DifficultyRules{});
+            Watcher watcher(difficulties, charts);
+            difficulties.SetCharts(charts);
+            difficulties.Start();
+            watcher.UntilAll();
+            Require(watcher.settled == 1, "Stored values come at once, without the charts.");
+        }
+    }
+
+    void TestDifficultyQueueChoice()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-choice");
+        std::vector<DifficultyChart> charts;
+        for (const std::size_t notes : {std::size_t{520}, std::size_t{440}, std::size_t{16}, std::size_t{24}, std::size_t{480}})
+            charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", charts.size()), ChartText(notes, charts.size())));
+        const std::vector<DifficultyChart> longOnes{charts[0], charts[1], charts[4]};
+        {
+            // Without a store: values stay in memory.
+            ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+            Watcher watcher(difficulties, charts);
+            watcher.Rest(0);
+            difficulties.SetCharts(charts);
+            difficulties.Start();
+            std::this_thread::sleep_for(std::chrono::milliseconds{20});
+            difficulties.Choose(charts[2].key, Frame);
+            difficulties.Choose(charts[0].key, Frame); // A chart passed by does not stop the chosen one.
+            watcher.Rest(3);
+            watcher.Until("the newly chosen chart", [&] { return watcher.Has(3); });
+            Require(!watcher.Has(0) && !watcher.Has(2), "The chart being measured was given up for the chosen one.");
+            // The one given up comes first again, before shorter ones.
+            watcher.Until("the chart given up", [&] { return watcher.Has(0); });
+            Require(!watcher.Has(2) && !watcher.Has(1), "A chart given up once is next.");
+            watcher.UntilAll();
+            Require(watcher.order == std::vector<std::size_t>{3, 0, 2, 1, 4}, "Then the fewest notes.");
+        }
+        {
+            // Given up again and again: it waits for the shorter ones and is measured all the same.
+            ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+            Watcher watcher(difficulties, longOnes);
+            watcher.Rest(0);
+            difficulties.SetCharts(longOnes);
+            for (int visit = 0; visit < 5; ++visit)
+            {
+                difficulties.Start();
+                std::this_thread::sleep_for(std::chrono::milliseconds{10});
+                difficulties.Stop();
+                std::this_thread::sleep_for(std::chrono::milliseconds{10});
+            }
+            difficulties.Choose(std::nullopt, Frame);
+            for (int frame = 0; frame < 30; ++frame)
+                difficulties.Choose(std::nullopt, Frame);
+            watcher.Look();
+            Require(watcher.order.empty(), "No visit was long enough.");
+            difficulties.Start();
+            watcher.UntilAll();
+            Require(watcher.order == std::vector<std::size_t>{1, 2, 0}, "The longest is last, and is measured.");
+        }
+        {
+            // Two long charts chosen in turn give each other up twice each at most; then both are measured.
+            const std::vector<DifficultyChart> pair{charts[0], charts[4]};
+            ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+            Watcher watcher(difficulties, pair);
+            difficulties.SetCharts(pair);
+            difficulties.Start();
+            for (std::size_t turn = 0; watcher.order.size() < pair.size(); ++turn)
+            {
+                Require(turn < 4000, "Choosing in turn does not keep the charts from being measured.");
+                watcher.Rest(turn % 2);
+                std::this_thread::sleep_for(std::chrono::milliseconds{15});
+                watcher.Look();
+            }
+        }
+        {
+            // Closing the game in the middle of a long chart.
+            const auto began = std::chrono::steady_clock::now();
+            {
+                ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+                difficulties.SetCharts(longOnes);
+                difficulties.Start();
+                std::this_thread::sleep_for(std::chrono::milliseconds{30});
+            }
+            const auto took = std::chrono::steady_clock::now() - began;
+            Require(took < std::chrono::seconds{1}, std::format("Closing takes {} ms.",
+                    std::chrono::duration_cast<std::chrono::milliseconds>(took).count()));
+        }
+    }
+
+    void TestDifficultyRemeasure()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-again");
+        const auto file = folder.Path() / "Difficulty.sqlite3";
+        const auto chart = folder.Path() / "chart.ymp";
+        // The value of the chart as the file is now, and whether it had to be measured (its file must be there then).
+        const auto ask = [&](const DifficultyChart &asked, DifficultyRules rules) {
+            ChartDifficulties difficulties(file, std::move(rules));
+            Watcher watcher(difficulties, {asked});
+            difficulties.Start();
+            watcher.Until("the stored values", [&] { return watcher.settled == 1; });
+            const bool stored = watcher.Has(0);
+            difficulties.SetCharts({asked});
+            watcher.UntilAll();
+            return !stored;
+        };
+        const auto first = WriteChart(chart, ChartText(32, 1));
+        Require(ask(first, DifficultyRules{}) && !ask(first, DifficultyRules{}), "A chart is measured once.");
+        const auto edited = WriteChart(chart, ChartText(32, 2));
+        Require(ask(edited, DifficultyRules{}), "An edited chart is measured again.");
+        const auto strict = WriteChart(chart, ChartText(32, 2, 80));
+        Require(ask(strict, DifficultyRules{}), "Another JudgeLevel is measured again.");
+        auto wider = strict;
+        wider.key.windows.good += RhythmDuration{1};
+        Require(ask(wider, DifficultyRules{}), "Other windows for the same file are measured again.");
+        Require(ask(strict, ChangedRules()), "Other numbers are measured again.");
+        // The module's version and the game's note rules are in the same text as the numbers.
+        const DifficultyRules rules;
+        Require(rules.Text().starts_with("measure = ") &&
+                    rules.Text().find(std::format("\nnotes = {}\n", DifficultyNotesRevision)) != std::string::npos,
+                "The text names both versions.");
+        const auto back = WriteChart(chart, ChartText(32, 1));
+        Require(!ask(back, DifficultyRules{}), "The first chart's value is still there.");
+
+        // A file changed after the scan that listed it.
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        Watcher watcher(difficulties, {edited});
+        difficulties.SetCharts({edited});
+        difficulties.Start();
+        watcher.Until("the end", [&] { return watcher.settled == 1; });
+        Require(!watcher.Has(0), "Its old key gets no value of the new bytes.");
+    }
+
+    void TestDifficultyStoreHeld()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-held");
+        const auto file = folder.Path() / "Difficulty.sqlite3";
+        std::vector<DifficultyChart> charts;
+        for (std::size_t chart = 0; chart < 3; ++chart)
+            charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", chart), ChartText(8 + chart, chart)));
+        Require(!DifficultyStore(file, "other").Save({}), "The file is made.");
+        sqlite_access::Failure failure;
+        auto other = sqlite_access::Connect(file, failure);
+        sqlite_access::Execute(other.get(), "BEGIN EXCLUSIVE", failure);
+        ChartDifficulties difficulties(file, DifficultyRules{});
+        Watcher watcher(difficulties, charts);
+        difficulties.SetCharts({charts[0], charts[1]});
+        difficulties.Start();
+        watcher.Until("values without the file", [&] { return watcher.Has(0) && watcher.Has(1); });
+        Require(watcher.problems.size() == 1, "The same problem is told once.");
+        other.reset();
+        difficulties.SetCharts(charts);
+        const auto kept = [&] {
+            const auto values = DifficultyStore(file, DifficultyRules{}.Text()).Load();
+            const auto *const list = std::get_if<std::vector<StoredDifficulty>>(&values);
+            return list != nullptr ? list->size() : 0;
+        };
+        watcher.Until("the values of the time it was held", [&] { return kept() == charts.size(); });
+    }
+
+    void TestDifficultyManyCharts()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-many");
+#ifdef _DEBUG
+        constexpr std::size_t Kept = 100, Unkept = 100; // The module is not optimized here.
+#else
+        constexpr std::size_t Kept = 200, Unkept = 600;
+#endif
+        std::vector<DifficultyChart> charts;
+        for (std::size_t chart = 0; chart < std::max(Kept, Unkept); ++chart)
+            charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", chart), ChartText(4 + chart % 5, chart)));
+        const auto run = [&](const std::size_t count, const std::optional<std::filesystem::path> &file) {
+            // The first tenth twice, as copied songs have the same file.
+            std::vector<DifficultyChart> listed(charts.begin(), charts.begin() + static_cast<std::ptrdiff_t>(count));
+            listed.insert(listed.end(), charts.begin(), charts.begin() + static_cast<std::ptrdiff_t>(count / 10));
+            ChartDifficulties difficulties(file, DifficultyRules{});
+            std::size_t known = 0;
+            auto longest = std::chrono::steady_clock::duration::zero();
+            const auto start = std::chrono::steady_clock::now();
+            // Leaving and entering, new lists and choices while it runs: no call waits for the thread's work.
+            for (std::size_t frame = 0; known < count; ++frame)
+            {
+                Require(std::chrono::steady_clock::now() - start < Patience, std::format("Only {} charts are measured.", known));
+                const auto began = std::chrono::steady_clock::now();
+                if (frame % 40 == 0)
+                    difficulties.SetCharts(listed);
+                if (frame % 7 == 0)
+                    difficulties.Stop();
+                difficulties.Start();
+                difficulties.Choose(charts[frame / 30 * 37 % count].key, Frame);
+                known += difficulties.Poll().charts.size();
+                longest = std::max(longest, std::chrono::steady_clock::now() - began);
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            for (std::size_t chart = 0; chart < count; ++chart)
+                Require(difficulties.Find(charts[chart].key) != nullptr, "Every chart has a value.");
+            std::cout << std::format("  difficulty queue: {} charts{} in {} ms, longest frame {} us\n", count, file ? " kept" : "",
+                                     std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count(),
+                                     std::chrono::duration_cast<std::chrono::microseconds>(longest).count());
+        };
+        run(Kept, folder.Path() / "Difficulty.sqlite3");
+        run(Unkept, std::nullopt);
+    }
+} // namespace tests
