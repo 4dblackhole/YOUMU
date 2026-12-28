@@ -4,7 +4,7 @@
 // Presentation tests drive theirs.
 //
 //   ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]
-//   ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-failed|hp-lamps --out <picture.png>
+//   ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-easy|hp-result-failed|hp-lamps --out <picture.png>
 //
 // --screen   options-audio: the options drawer, open on its Audio section.
 //            hp-...: the HP gauge screens (ScreenCaptureHp.h); they need no Option.ini.
@@ -242,7 +242,7 @@ int main(const int argc, char **argv)
     if (!request)
     {
         std::fputs("ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]\n"
-                   "ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-failed|hp-lamps --out <picture.png>\n",
+                   "ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-easy|hp-result-failed|hp-lamps --out <picture.png>\n",
                    stderr);
         return 2;
     }

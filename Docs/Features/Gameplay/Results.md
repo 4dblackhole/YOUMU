@@ -79,7 +79,7 @@
 ## HP 곡선과 사용 요약
 
 왼쪽 열 맨 위 HP 그래프. 결과가 된 게이지(`PlayResultSummary::JudgedHp`)가 HP 변화마다 기록한 시각·값으로 0–100% 곡선을 그린다.
-제목 `HP` 옆에 그 게이지의 이름을 적는다. 이름과 곡선의 색은 `HpGaugeColor`다: Hard 빨강, Lunatic 보라, 그 밖은 그래프의 파랑(`theme::Curve`).
+제목 `HP` 옆에 그 게이지의 이름을 적는다. 이름과 곡선의 색은 `HpGaugeColor`다: Easy 초록, Hard 빨강, Lunatic 보라, 그 밖은 그래프의 파랑(`theme::Curve`).
 게이지 이전의 기록에는 이름이 없다.
 
 - 가로축은 채보 시간(시작 대기와 종료 시각 포함). 세로축에는 100%·클리어 선·0%만 적는다.

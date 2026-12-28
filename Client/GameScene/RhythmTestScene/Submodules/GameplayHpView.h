@@ -4,9 +4,8 @@
 #include "Gauge/HpGaugeKind.h"
 
 // HP gauge of the redesign (UI-02), six skin parts: a constant frame, a fill, a clear marker at the gauge's clear line
-// when it has one, and a lock shown once the attempt's HP has been disabled. The fill of a gauge with a colour of its
-// own (HpGaugeTint: Hard, Lunatic) is the plain picture in that colour; the others switch from the Low picture to the
-// Clear one at the clear line.
+// when it has one, and a lock shown once the attempt's HP has been disabled. HpGaugeFillOf says how the gauge on screen
+// is filled below its clear line and from it: the plain picture in a colour, or the skin's Low and Clear pictures.
 // No number is displayed; the gauge rules stay in the domain.
 struct GameplayHpState
 {

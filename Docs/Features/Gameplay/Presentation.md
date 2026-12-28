@@ -250,8 +250,16 @@
 HP 게이지([UI-02](../../Design/Decisions.md#ui-02-ui-리디자인)):
 
 - 화면 왼쪽 끝, 기어 위에 놓인다. 채움은 HP만큼 왼쪽부터 잘라 보인다(늘이지 않음). 숫자는 없다.
-- 채움은 지금 보이는 게이지가 정한다(`HpGaugeTint`). 자기 색이 있는 Hard(빨강)·Lunatic(보라)은 `Fill` 그림에 그 색을 입힌다.
-  색이 없는 Easy·Normal과 게이지 이전의 기록은 스킨 그림 두 장을 그대로 쓴다: 클리어 선 아래 `FillLow`, 선부터 `FillClear`.
+- 채움은 지금 보이는 게이지가 정한다(`HpGaugeFillOf`: 클리어 선 아래와 선부터 각각, 색이 있으면 `Fill` 그림에 그 색을 입히고
+  없으면 스킨 그림 `FillLow`·`FillClear`를 그대로 쓴다).
+
+  | 게이지 | 클리어 선 아래 | 선부터 |
+  | --- | --- | --- |
+  | Easy | 초록(`theme::EasyGauge`) | 금색 `FillClear` |
+  | Normal, 게이지 이전의 기록 | 파랑 `FillLow` | 금색 `FillClear` |
+  | Hard | (선 없음) | 빨강(`theme::HardGauge`) |
+  | Lunatic | (선 없음) | 보라(`theme::LunaticGauge`) |
+
   Floating에서 게이지가 바뀌면 채움도 바뀐다. 리플레이는 그 시도가 보인 게이지와 값을 그대로 보인다.
 - 클리어 선이 있는 게이지(Easy·Normal, 60%)는 `ClearMarker`를 그 자리에 둔다. Hard·Lunatic은 선이 없어 `ClearMarker`를 숨긴다.
 - 일시정지 메뉴나 Rewind로 그 시도의 HP가 꺼지면 자물쇠(`Lock`)를 보이고 채움은 멈춘다.

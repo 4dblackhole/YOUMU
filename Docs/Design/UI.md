@@ -197,8 +197,9 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 | 스킨 부품(skin.ini 키) | 뜻 |
 | --- | --- |
 | `Hud.HpGauge.Frame` | 틀. 화면 왼쪽 끝, 기어 위. 왼쪽은 자물쇠 받침, 오른쪽은 10% 눈금이 있는 칸 |
-| `Hud.HpGauge.FillLow` · `FillClear` | Easy·Normal의 채움. 클리어 선 아래에서는 `FillLow`, 선부터는 `FillClear`다. 그림의 색 그대로 보인다 |
-| `Hud.HpGauge.Fill` | Hard·Lunatic의 채움. 밝기만 있는 결이고 게이지의 색을 입힌다(Hard 빨강, Lunatic 보라) |
+| `Hud.HpGauge.FillLow` | Normal의 클리어 선 아래 채움(파랑). 그림의 색 그대로 보인다 |
+| `Hud.HpGauge.FillClear` | Easy·Normal의 클리어 선부터의 채움(금색). 그림의 색 그대로 보인다 |
+| `Hud.HpGauge.Fill` | 색을 입히는 채움. 밝기만 있는 결이다. Easy의 클리어 선 아래(초록), Hard(빨강), Lunatic(보라) |
 | `Hud.HpGauge.ClearMarker` | 클리어 선(Easy·Normal 60%) 자리에 남색 선과 틀 위로 나온 역삼각. 선이 없는 Hard·Lunatic에서는 숨긴다 |
 | `Hud.HpGauge.Lock` | 자물쇠 |
 

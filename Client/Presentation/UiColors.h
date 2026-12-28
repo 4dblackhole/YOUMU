@@ -70,8 +70,10 @@ namespace ui_colors
         // has no colour of its own, its band runs through the rainbow (Rainbow).
         inline constexpr auto ClearedEasy = Rgb(0x0F6B45), ClearedNormal = Rgb(0x2DB56A), ClearedHard = Rgb(0x2E63E6);
         inline constexpr auto ClearedLunatic = Rgb(0x8B45D6), FullCombo = Rgb(0xF5D020);
-        // The Hard and Lunatic gauges, on the play's gauge and the result's graph (HpGaugeTint).
-        inline constexpr auto HardGauge = Rgb(0xD92B3A), LunaticGauge = Rgb(0x8B45D6);
+        // The colours gauges have of their own, on the play's gauge and the result's graph (HpGaugeFillOf): Easy
+        // below its clear line, Hard and Lunatic. Easy's green is as bright as the other fills, brighter than the
+        // green of an Easy clear's band.
+        inline constexpr auto EasyGauge = Rgb(0x1E9E57), HardGauge = Rgb(0xD92B3A), LunaticGauge = Rgb(0x8B45D6);
         inline constexpr auto Curve = Rgb(0x3570C8), ClearLine = Rgb(0x33598A);
         inline constexpr auto Letterbox = Rgb(0x04070D);
     } // namespace theme

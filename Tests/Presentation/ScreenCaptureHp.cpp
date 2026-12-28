@@ -35,9 +35,11 @@ namespace
         double percent;
         bool locked;
     };
-    constexpr std::array<GaugeRow, 8> GaugeRows{{{L"Easy, Normal 45%", HpGaugeKind::Normal, 45, false},
-                                                 {L"Easy, Normal 78%", HpGaugeKind::Normal, 78, false},
-                                                 {L"Hard 64%", HpGaugeKind::Hard, 64, false},
+    constexpr std::array<GaugeRow, 10> GaugeRows{{{L"Easy 45%", HpGaugeKind::Easy, 45, false},
+                                                  {L"Easy 78%", HpGaugeKind::Easy, 78, false},
+                                                  {L"Normal 45%", HpGaugeKind::Normal, 45, false},
+                                                  {L"Normal 78%", HpGaugeKind::Normal, 78, false},
+                                                  {L"Hard 64%", HpGaugeKind::Hard, 64, false},
                                                   {L"Lunatic 38%", HpGaugeKind::Lunatic, 38, false},
                                                   {L"Floating: Lunatic 6%", HpGaugeKind::Lunatic, 6, false},
                                                   {L"Floating: Hard 46%", HpGaugeKind::Hard, 46, false},
@@ -103,6 +105,23 @@ namespace
                             {HpGaugeKind::Normal, 96, true, true},
                             {HpGaugeKind::Easy, 100, true, true}};
         result.judgements = {905, 180, 85, 18, 2, 10};
+        return result;
+    }
+    // A Floating play that Easy decided: Lunatic and Hard ended, Normal stayed below its clear line.
+    [[nodiscard]] TaikoPlayResult EasyResult()
+    {
+        TaikoPlayResult result = PlayedResult();
+        auto &summary = result.summary;
+        summary.accuracy = AccuracyScore::FromUnits(88'402'100);
+        summary.score = summary.accuracy.Units();
+        summary.maximumCombo = 214;
+        summary.endTime = RhythmTime{120 * Second};
+        summary.hpHistory = CurveOf(30, 1.5, 9, 120);
+        summary.hpGauges = {{HpGaugeKind::Lunatic, 0, true, false},
+                            {HpGaugeKind::Hard, 0, true, false},
+                            {HpGaugeKind::Normal, 41, true, false},
+                            {HpGaugeKind::Easy, summary.hpHistory->back().percent, true, true}};
+        result.judgements = {640, 250, 150, 60, 10, 90};
         return result;
     }
     // A play with Hard chosen that ran out in the middle of the song.
@@ -204,6 +223,7 @@ namespace
             }
         }
         void MakeFloatingResult(const EngineServices &services) { MakeResult(services, FloatingResult()); }
+        void MakeEasyResult(const EngineServices &services) { MakeResult(services, EasyResult()); }
         void MakeRanOutResult(const EngineServices &services) { MakeResult(services, RanOutResult()); }
         void MakeLamps(const EngineServices &)
         {
@@ -283,8 +303,9 @@ namespace
         std::string_view name;
         HpCaptureClient::Make make;
     };
-    constexpr std::array<HpScreen, 4> HpScreens{{{"hp-gauge", &HpCaptureClient::MakeGauges},
+    constexpr std::array<HpScreen, 5> HpScreens{{{"hp-gauge", &HpCaptureClient::MakeGauges},
                                                  {"hp-result", &HpCaptureClient::MakeFloatingResult},
+                                                 {"hp-result-easy", &HpCaptureClient::MakeEasyResult},
                                                  {"hp-result-failed", &HpCaptureClient::MakeRanOutResult},
                                                  {"hp-lamps", &HpCaptureClient::MakeLamps}}};
 } // namespace

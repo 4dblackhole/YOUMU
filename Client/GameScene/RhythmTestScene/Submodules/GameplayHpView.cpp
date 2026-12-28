@@ -58,7 +58,8 @@ void GameplayHpView::Apply()
     fill_->SetBounds({Cell.x, Cell.y, Cell.width * fraction, Cell.height});
     auto &sprite = *fill_->GetComponent<SpriteVisualComponent>();
     const bool belowClear = clearPercent && state_.percent < *clearPercent;
-    const std::optional<Color> tint = HpGaugeTint(state_.kind);
+    const HpGaugeFill look = HpGaugeFillOf(state_.kind);
+    const std::optional<Color> tint = belowClear ? look.low : look.clear;
     const ImageHandle ownPicture = belowClear ? images_.low.Get() : images_.clear.Get();
     sprite.SetImage(tint ? images_.plain.Get() : ownPicture);
     sprite.SetTint(tint.value_or(ui_colors::White));

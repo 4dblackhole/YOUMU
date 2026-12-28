@@ -1824,7 +1824,8 @@ namespace
         const auto sameColour = [](const Color &left, const Color &right) {
             return Near(left.red, right.red) && Near(left.green, right.green) && Near(left.blue, right.blue);
         };
-        // Easy, Normal and the gauge of an old record: the skin's own two pictures, switched at the clear line.
+        // Gauges with a clear line: below it Easy is the plain picture in green, Normal and the gauge of an old record
+        // the skin's Low picture; from it all three are the skin's Clear picture.
         for (const HpGaugeKind kind : {HpGaugeKind::Easy, HpGaugeKind::Normal, HpGaugeKind::Legacy})
             for (const auto percent : {30.0, 59.9, 60.0, 100.0, 0.0})
             {
@@ -1833,9 +1834,11 @@ namespace
                 Check(Near(fill.Bounds().x, 32) && Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)) &&
                           Near(sprite->UvScale().x, static_cast<float>(percent / 100)),
                       "The fill is cropped from the left to the live gauge value, never stretched.");
-                Check(percent == 0 || image(fill) == (percent >= 60.0 ? L"FillClear.png" : L"FillLow.png"),
-                      "The fill switches to the Clear picture at the clear line.");
-                Check(!HpGaugeTint(kind) && sameColour(tint(), ui_colors::White), "These gauges keep the pictures' own colours.");
+                const bool easyBelow = kind == HpGaugeKind::Easy && percent < 60.0;
+                const std::wstring picture = percent >= 60.0 ? L"FillClear.png" : easyBelow ? L"Fill.png" : L"FillLow.png";
+                Check(percent == 0 || image(fill) == picture, "The fill changes at the clear line.");
+                Check(sameColour(tint(), easyBelow ? ui_colors::theme::EasyGauge : ui_colors::White),
+                      "Only Easy below its clear line has a colour put on the fill.");
                 Check(marker.IsVisible() && Near(marker.Bounds().x + marker.Bounds().width / 2, 32 + 454 * .6F),
                       "The clear marker sits at the gauge's clear line.");
             }
@@ -1844,14 +1847,21 @@ namespace
             for (const auto percent : {10.0, 64.0, 100.0})
             {
                 view.Update({percent, kind, false});
-                Check(HpGaugeTint(kind) && image(fill) == L"Fill.png" && sameColour(tint(), *HpGaugeTint(kind)),
+                Check(image(fill) == L"Fill.png" && sameColour(tint(), HpGaugeColor(kind)),
                       "Hard and Lunatic show the plain fill in their colour.");
                 Check(!marker.IsVisible() && Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)),
                       "They have no clear marker.");
             }
-        Check(!sameColour(*HpGaugeTint(HpGaugeKind::Hard), *HpGaugeTint(HpGaugeKind::Lunatic)) &&
-                  sameColour(*HpGaugeTint(HpGaugeKind::Hard), ui_colors::theme::HardGauge),
-              "Hard is red and Lunatic another colour.");
+        {
+            namespace theme = ui_colors::theme;
+            const auto colour = [](const HpGaugeKind kind) { return HpGaugeColor(kind); };
+            Check(sameColour(colour(HpGaugeKind::Hard), theme::HardGauge) && sameColour(colour(HpGaugeKind::Lunatic), theme::LunaticGauge),
+                  "Hard is red and Lunatic purple.");
+            Check(sameColour(colour(HpGaugeKind::Easy), theme::EasyGauge) && sameColour(colour(HpGaugeKind::Normal), theme::Curve),
+                  "On the result screen Easy's curve is green and Normal's the graph's own colour.");
+            Check(!sameColour(theme::EasyGauge, theme::HardGauge) && !sameColour(theme::EasyGauge, theme::LunaticGauge),
+                  "The gauges' colours differ.");
+        }
         view.Update({60, HpGaugeKind::Normal, true});
         Check(marker.IsVisible() && image(fill) == L"FillClear.png" && lock.IsVisible(),
               "The lock appears once HP is disabled.");
