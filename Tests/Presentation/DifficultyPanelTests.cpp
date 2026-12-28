@@ -1,0 +1,522 @@
+#include "MusicSelectTestInput.h"
+#include "App/DifficultyDisplay.h"
+#include "Catalog/ChartHash.h"
+#include "GameScene/MusicSelectScene/Submodules/DifficultyPanel.h"
+#include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
+#include "Parsing/ChartParser.h"
+#include "Presentation/DisplayText.h"
+#include "Presentation/RectangleBatchVisual.h"
+#include "Presentation/UiKit.h"
+#include "ScopedTestFolder.h"
+#include "TestAssets.h"
+#include "../CommandChecks.h"
+#include "../SongSelectionEdits.h"
+#include <Windows.h>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
+using namespace PhantomCore;
+
+namespace
+{
+    // How long a test waits for a value; it ends only one that hangs.
+    constexpr auto Patience = std::chrono::seconds{60};
+
+    void Check(const bool value, const char *const message)
+    {
+        if (!value)
+            throw std::runtime_error(message);
+    }
+    Visual2DNode *Find(Visual2DNode &node, const std::string_view name)
+    {
+        if (node.Name() == name)
+            return &node;
+        for (const auto &child : node.Children())
+            if (auto *const found = Find(*child, name))
+                return found;
+        return nullptr;
+    }
+    Visual2DNode &Need(Visual2DNode &node, const std::string_view name)
+    {
+        auto *const found = Find(node, name);
+        if (found == nullptr)
+            throw std::runtime_error("No node named " + std::string(name) + ".");
+        return *found;
+    }
+    std::wstring TextOf(Visual2DNode &node)
+    {
+        const auto *const text = node.GetComponent<TextVisualComponent>();
+        return text != nullptr ? std::wstring(text->Text()) : std::wstring{};
+    }
+    // A chart file of `notes` 16th notes with runs of one colour, and its catalog entry.
+    SongCatalogPattern WriteChart(const std::filesystem::path &file, const std::size_t notes)
+    {
+        std::string text = "Version: 1\nPattern Name: Test\nBase BPM: 170\n[Difficulty]\nMode: Taiko\nJudgeLevel: 50.00\n[Pattern]\n";
+        for (std::size_t note = 0; note < notes; ++note)
+            text += std::format("{}/16,{},0\n{}", note % 16, note / 3 % 2 + 1, note % 16 == 15 ? "--\n" : "");
+        std::ofstream(file, std::ios::binary) << text;
+        SongCatalogPattern pattern;
+        pattern.patternPath = file;
+        pattern.pattern = ChartParser{}.ParsePattern(text).document;
+        pattern.noteCount = notes;
+        pattern.chartHash = TryChartFileHash(file).value();
+        return pattern;
+    }
+
+    // One row of the list as it is shown.
+    struct ShownRow
+    {
+        std::wstring name;
+        std::array<std::wstring, 3> values;
+        bool chosen{};
+        NodeId id;
+    };
+    std::vector<ShownRow> RowsIn(Visual2DNode &root)
+    {
+        std::vector<ShownRow> rows;
+        auto &content = ui_kit::View(Need(root, "Difficulty.Styles")).Content();
+        for (const auto &child : content.Children())
+        {
+            if (child->Name() != "Difficulty.Style" || !child->IsVisible())
+                continue;
+            rows.push_back({TextOf(Need(*child, "Name")),
+                            {TextOf(Need(*child, "Difficulty.physical")), TextOf(Need(*child, "Difficulty.reading")),
+                             TextOf(Need(*child, "Difficulty.total"))},
+                            Need(*child, "Mark").IsVisible(), child->Id()});
+        }
+        return rows;
+    }
+    std::size_t VisibleNamed(Visual2DNode &root, const std::string_view name)
+    {
+        std::size_t count = 0;
+        for (const auto &child : root.Children())
+            count += child->Name() == name && child->IsVisible() ? 1U : 0U;
+        return count;
+    }
+    std::size_t RectanglesIn(Visual2DNode &graph)
+    {
+        std::vector<DrawPacket> packets;
+        Need(graph, "Lines").GetComponent<RectangleBatchVisual>()->AppendDrawPackets(packets);
+        const auto *const batch = packets.empty() ? nullptr : std::get_if<RectangleBatchPacket>(&packets.front().content);
+        return batch != nullptr ? batch->rectangles->size() : 0;
+    }
+
+    // The panel on its own Canvas over charts of its own, which it measures.
+    struct Fixture
+    {
+        std::unique_ptr<Visual2DCanvas> canvas = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
+        TextCatalog texts{"Client/Texts/Languages"};
+        const BuiltInAssets assets = InstallTestAssets();
+        const UiFonts fonts{assets};
+        std::unique_ptr<const UiTheme> theme = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        SkinSetSelection skin{assets};
+        const ScopedTestFolder folder{std::filesystem::absolute("build/difficulty-panel-tests"), L"run"};
+        ChartDifficulties difficulties{std::nullopt, DifficultyRules{}};
+        DifficultyDetails details{difficulties};
+        std::optional<DifficultyPanel> panel;
+
+        Fixture() { panel.emplace(*canvas, texts, skin, *theme); }
+        ~Fixture()
+        {
+            panel.reset();
+            canvas.reset();
+        }
+        Fixture(const Fixture &) = delete;
+        Fixture &operator=(const Fixture &) = delete;
+
+        [[nodiscard]] Visual2DNode &Root() const { return canvas->Root(); }
+        void Frame()
+        {
+            static_cast<void>(difficulties.Poll());
+            details.Poll();
+            panel->Follow(details);
+        }
+        template <class Done> void Until(const char *const what, const Done done)
+        {
+            const auto deadline = std::chrono::steady_clock::now() + Patience;
+            while (!done())
+            {
+                Check(std::chrono::steady_clock::now() < deadline, what);
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            Frame();
+        }
+        void Send(const std::string_view name, const Action::Change change)
+        {
+            Action action;
+            action.source = Need(Root(), name).Id();
+            action.change = change;
+            panel->ProcessAction(action);
+            Frame();
+        }
+        void Click(const std::string_view name) { Send(name, Action::Clicked{}); }
+        void Pick(const std::string_view group, const std::size_t index) { Send(group, Action::SelectionChanged{index}); }
+        void ClickRow(const std::size_t row)
+        {
+            Action action;
+            action.source = RowsIn(Root())[row].id;
+            action.change = Action::Clicked{};
+            panel->ProcessAction(action);
+            Frame();
+        }
+        [[nodiscard]] std::wstring Goal(const std::string_view name) const
+        {
+            return TextOf(Need(Need(Root(), "Difficulty.Goal." + std::string(name)), "Value"));
+        }
+        [[nodiscard]] std::wstring Shown(const double grade, const DifficultyScale scale) const
+        {
+            return display_text::Difficulty(details.Rules().Shown(grade, scale));
+        }
+    };
+
+    void TestStyleNames()
+    {
+        const TextCatalog texts("Client/Texts/Languages");
+        const auto styles = DifficultyRules::Styles();
+        for (const auto &style : styles)
+        {
+            const auto found = std::ranges::find(DifficultyStyleTexts, style.name, &DifficultyStyleText::style);
+            Check(found != DifficultyStyleTexts.end() && !texts.Get(found->textKey).empty(),
+                  "Every way of playing the module measures has a name in the texts.");
+        }
+        Check(DifficultyStyleTexts.size() == styles.size(), "The texts name no way of playing that is not measured.");
+        Check(DifficultyStyleName(texts, "kkdd1") == L"kkdd1" && DifficultyStyleName(texts, "new way") == L"new way",
+              "A way of playing the texts do not know shows the module's name.");
+    }
+
+    void TestPanel()
+    {
+        Fixture f;
+        const auto chart = WriteChart(f.folder.Path() / "chart.ymp", 96);
+        const auto key = DifficultyKeyOf(chart).value();
+        const DifficultyView view;
+        f.details.Show(chart.patternPath, key);
+        f.panel->Open(view);
+        f.Frame();
+        auto &graph = Need(f.Root(), "Difficulty.Graph");
+        // Not measured yet: the names, no value anywhere, and the graph's bare axis.
+        auto rows = RowsIn(f.Root());
+        const auto dash = std::wstring(display_text::NoValue);
+        const auto none = [&](const ShownRow &row) { return std::ranges::all_of(row.values, [&](const auto &value) { return value == dash; }); };
+        Check(rows.size() == 19 && rows.front().name == L"원핸드" && std::ranges::all_of(rows, none),
+              "A chart not measured yet lists the ways of playing without values.");
+        Check(std::ranges::none_of(rows, &ShownRow::chosen) && f.Goal("96") == dash, "Nothing is chosen and no goal has a value.");
+        Check(VisibleNamed(graph, "Time") == 0 && VisibleNamed(graph, "Value") == 0 && RectanglesIn(graph) == 1,
+              "The graph is its bare axis.");
+        f.ClickRow(3);
+        Check(f.details.Graph() == nullptr, "A row without values has no graph to ask for.");
+
+        f.difficulties.SetCharts({{chart.patternPath, key, *chart.noteCount}});
+        f.difficulties.Start();
+        f.Until("The table comes.", [&] { return f.details.Table() != nullptr; });
+        f.Until("The graph comes.", [&] { return f.details.Graph() != nullptr; });
+        const auto &table = *f.details.Table();
+        const auto styles = DifficultyRules::Styles();
+        rows = RowsIn(f.Root());
+        const auto totals = [&] {
+            std::vector<double> numbers;
+            for (const auto &row : RowsIn(f.Root()))
+                numbers.push_back(std::stod(row.values[2]));
+            return numbers;
+        };
+        Check(rows.size() == 19 && std::ranges::is_sorted(totals()) && std::ranges::count_if(rows, &ShownRow::chosen) == 1,
+              "The rows go from the easiest up and one is chosen.");
+        const auto listed = f.difficulties.Find(key)->GradeFor(view.strokes, view.goal);
+        Check(std::ranges::find_if(rows, &ShownRow::chosen)->values[2] == f.Shown(listed, view.scale) &&
+                  f.Goal("96") == f.Shown(listed, view.scale),
+              "The easiest is chosen first, with the value the song list shows.");
+        Check(VisibleNamed(graph, "Time") >= 2 && VisibleNamed(graph, "Value") >= 2 && RectanglesIn(graph) > 100,
+              "Its graph is drawn with its times and values.");
+
+        // Another row: its goals, and then its graph.
+        const auto second = rows.back();
+        f.ClickRow(rows.size() - 1);
+        Check(f.Goal("96") == second.values[2] && RowsIn(f.Root()).back().chosen, "A clicked row shows its goals.");
+        f.Until("The other graph comes.", [&] { return f.details.Graph() != nullptr; });
+        Check(TextOf(Need(graph, "Style")) == second.name, "The graph names its way of playing.");
+        // Another goal orders the rows by it and keeps the chosen way of playing.
+        f.Click("Difficulty.Goal.perfect");
+        const auto ordered = totals();
+        rows = RowsIn(f.Root());
+        Check(std::ranges::is_sorted(ordered) && std::ranges::find_if(rows, &ShownRow::chosen)->name == second.name &&
+                  std::ranges::find_if(rows, &ShownRow::chosen)->values[2] == f.Goal("perfect"),
+              "A goal orders the rows and keeps the chosen one.");
+        // One stroke, and drums: only the ways of playing they hold.
+        f.Pick("Difficulty.Strokes", 0);
+        const auto held = [&](const DifficultyTool tool, const DifficultyStrokes strokes) {
+            return static_cast<std::size_t>(std::ranges::count_if(styles, [&](const DifficultyStyle &style) {
+                return style.tool == tool && style.strokes <= strokes; }));
+        };
+        Check(RowsIn(f.Root()).size() == held(DifficultyTool::Keyboard, DifficultyStrokes::One), "One stroke leaves the double strokes out.");
+        f.Pick("Difficulty.Tool", 1);
+        rows = RowsIn(f.Root());
+        Check(rows.size() == held(DifficultyTool::Drum, DifficultyStrokes::One) && rows.front().chosen &&
+                  std::ranges::all_of(rows, [](const ShownRow &row) { return row.name.starts_with(L"마이바찌"); }),
+              "Drums have their own ways of playing, and the easiest takes the place of one they lack.");
+        f.Pick("Difficulty.Strokes", 1);
+        f.Pick("Difficulty.Tool", 0);
+        f.Click("Difficulty.Goal.fullcombo");
+        const auto lowest = [&](const std::vector<StyleGrades> &grades) {
+            double least = std::numeric_limits<double>::infinity();
+            for (std::size_t style = 0; style < styles.size(); ++style)
+                if (styles[style].tool == DifficultyTool::Keyboard)
+                    least = std::min(least, grades[style][1].total);
+            return least;
+        };
+        Check(RowsIn(f.Root()).front().values[2] == f.Shown(lowest(table.buzzing), view.scale), "The panel starts with mono buzz.");
+        f.Click("Difficulty.MonoBuzz");
+        Check(RowsIn(f.Root()).front().values[2] == f.Shown(lowest(table.plain), view.scale) &&
+                  !ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
+              "Mono buzz off shows the values without it.");
+
+        // The parameters in the graph's place.
+        auto &parameters = Need(f.Root(), "Difficulty.Parameters");
+        Check(!parameters.IsVisible() && graph.IsVisible(), "The graph comes first.");
+        f.Pick("Difficulty.Tabs", 1);
+        auto &content = ui_kit::View(Need(parameters, "View")).Content();
+        Check(parameters.IsVisible() && !graph.IsVisible() && VisibleNamed(content, "Name") == f.details.Rules().Parameters().size(),
+              "Parameters lists every number.");
+        Check(ui_kit::View(Need(parameters, "View")).IsScrollable(), "They scroll.");
+        const auto shows = [&](const std::wstring_view text) {
+            return std::ranges::any_of(content.Children(), [&](const auto &child) { return child->Name() == "Value" && TextOf(*child) == text; });
+        };
+        const auto settings = f.details.Rules().Parameters();
+        Check(std::ranges::find(settings, std::string("0.3333333333333333"), &DifficultyParameter::text) != settings.end() &&
+                  shows(L"0.3333") && !shows(L"0.3333333333333333"),
+              "A long fraction is shown with four digits and measured with all of them.");
+        Check(shows(L"0.925") && shows(L"4000") && shows(L"none"), "Short numbers and words are shown as they are.");
+
+        // Escape and Enter close it; what was chosen here is gone the next time.
+        for (const auto closing : {VK_ESCAPE, VK_RETURN})
+        {
+            InputState input;
+            InputStateTestAccess::Key(input, static_cast<std::uint16_t>(closing), true);
+            f.panel->ProcessInput(input, {});
+            Check(!f.panel->IsVisible(), "Escape and Enter close the panel.");
+            f.panel->Open({DifficultyScale::Stars, DifficultyGoal::Accuracy85, DifficultyStrokes::One});
+            f.Frame();
+        }
+        const auto stars = f.difficulties.Find(key)->GradeFor(DifficultyStrokes::One, DifficultyGoal::Accuracy85);
+        Check(RowsIn(f.Root()).front().values[2] == f.Shown(stars, DifficultyScale::Stars) && graph.IsVisible() &&
+                  ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
+              "It opens with the song list's view and nothing left of the last time.");
+        f.Click("Difficulty.Apply");
+        Check(!f.panel->IsVisible(), "Done closes the panel.");
+        // A narrower window scales the panel down whole.
+        f.canvas->SetFixedLogicalSize({800, 720});
+        f.panel->Open(view);
+        f.Frame();
+        const auto bounds = Need(f.Root(), "Difficulty.Panel").BoundsInCanvas();
+        Check(bounds.width <= 800.5F && bounds.x >= -400.5F, "A window narrower than the panel scales it down.");
+    }
+
+    // Opening, clicking every row and closing again and again: what is shown is always the last thing asked for.
+    void TestFastClicks()
+    {
+        Fixture f;
+        const auto chart = WriteChart(f.folder.Path() / "chart.ymp", 64);
+        const auto key = DifficultyKeyOf(chart).value();
+        f.difficulties.SetCharts({{chart.patternPath, key, *chart.noteCount}});
+        f.difficulties.Start();
+        f.Until("The chart is measured.", [&] { return f.difficulties.Find(key) != nullptr; });
+        auto longest = std::chrono::steady_clock::duration::zero();
+        for (std::size_t turn = 0; turn < 60; ++turn)
+        {
+            const auto began = std::chrono::steady_clock::now();
+            f.details.Show(chart.patternPath, key);
+            f.panel->Open({});
+            f.Frame();
+            for (std::size_t row = 0; row < RowsIn(f.Root()).size(); ++row)
+                f.ClickRow(row);
+            f.Pick("Difficulty.Tool", turn % 2);
+            f.panel->Dismiss();
+            f.details.Close();
+            longest = std::max(longest, std::chrono::steady_clock::now() - began);
+        }
+        f.details.Show(chart.patternPath, key);
+        f.panel->Open({});
+        f.Frame();
+        f.ClickRow(5);
+        const auto chosen = RowsIn(f.Root())[5].name;
+        f.Until("The last graph comes.", [&] { return f.details.Graph() != nullptr; });
+        Check(TextOf(Need(f.Root(), "Style")) == chosen && f.details.Graph()->hits.size() == *chart.noteCount, "The last row's graph is shown.");
+        std::cout << "Difficulty panel: 60 openings with every row clicked, the longest opening "
+                  << std::chrono::duration<double, std::milli>(longest).count() << " ms.\n";
+    }
+
+    // A chart of tens of thousands of notes draws one rectangle a pixel for each line.
+    void TestLongGraph()
+    {
+        Fixture f;
+        Visual2DNode &body = f.canvas->CreateNode(Anchor::BottomLeft, "Body");
+        body.SetSize({952, 414});
+        DifficultyGraphView view(*f.theme, body);
+        view.RefreshTexts(f.texts);
+        view.Layout({440, 108, 512, 306}, 0.5F);
+        DifficultyGraph graph;
+        for (int hit = 0; hit < 30'000; ++hit)
+            graph.hits.push_back({RhythmTime{hit * 80'000LL}, 50.0 + hit % 97, 40.0 + hit % 61, 90.0 + hit % 113});
+        const auto began = std::chrono::steady_clock::now();
+        view.Show(L"원핸드", &graph, f.details.Rules(), DifficultyScale::Level);
+        const auto took = std::chrono::steady_clock::now() - began;
+        auto &area = Need(f.Root(), "Difficulty.Graph");
+        const auto rectangles = RectanglesIn(area);
+        Check(rectangles > 2000 && rectangles < 3 * 512 * 2 + 20, "The lines take a rectangle a pixel however many notes there are.");
+        const auto plotTop = area.NodeSize().height;
+        std::vector<DrawPacket> packets;
+        Need(area, "Lines").GetComponent<RectangleBatchVisual>()->AppendDrawPackets(packets);
+        for (const auto &rectangle : *std::get<RectangleBatchPacket>(packets.front().content).rectangles)
+        {
+            const auto &bounds = rectangle.bounds;
+            Check(bounds.x >= 0 && bounds.x + bounds.width <= 512.01F, "Every line stays between the area's sides.");
+            Check(bounds.y >= 0 && bounds.y + bounds.height <= plotTop, "Every line stays between its top and bottom.");
+        }
+        Check(VisibleNamed(area, "Time") <= 6 && VisibleNamed(area, "Value") <= 6, "The axes keep to a few numbers.");
+        // One hit, before the song's start: the axis still has a length.
+        const DifficultyGraph single{{{RhythmTime{-500'000}, 0, 0, 0}}};
+        view.Show(L"원핸드", &single, f.details.Rules(), DifficultyScale::Stars);
+        Check(VisibleNamed(area, "Time") >= 1 && VisibleNamed(area, "Value") >= 2, "A chart of one note has axes too.");
+        view.Show(L"원핸드", nullptr, f.details.Rules(), DifficultyScale::Stars);
+        Check(VisibleNamed(area, "Time") == 0 && RectanglesIn(area) == 1, "Without a graph the numbers go.");
+        std::cout << "Difficulty graph of 30000 notes: " << rectangles << " rectangles in "
+                  << std::chrono::duration<double, std::milli>(took).count() << " ms.\n";
+    }
+
+    // Draws nothing; every picture is there.
+    class Renderer final : public Visual2DRenderSystem
+    {
+      public:
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
+        {
+            return ImageHandle{++id_};
+        }
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
+        void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
+        void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        {
+            return {};
+        }
+        void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
+
+      private:
+        std::uint64_t id_{};
+    };
+
+    // The footer's button and what the open panel keeps from song select.
+    void TestInSongSelect()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize window{{1280, 720}};
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/difficulty-panel-unused.ini", assets);
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto theme = std::make_unique<const UiTheme>(fonts);
+        const ScopedTestFolder folder(std::filesystem::absolute("build/difficulty-panel-tests"), L"view");
+        SongSelectionState state;
+        EditCatalog(state, [&](auto &catalog) {
+            for (const std::size_t notes : {std::size_t{48}, std::size_t{0}})
+            {
+                SongCatalogEntry song;
+                song.metadataPath = std::format("{}.ymm", notes);
+                song.music.names = {std::format("Song {}", catalog.songs.size())};
+                song.patterns.push_back(WriteChart(folder.Path() / std::format("{}.ymp", notes), notes));
+                catalog.songs.push_back(std::move(song));
+            }
+        });
+        ChartDifficulties source(std::nullopt, DifficultyRules{});
+        SongDifficulties difficulties(source, state);
+        difficulties.Enter({});
+        const auto viewOwner = std::make_unique<MusicSelectView>(visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skin, *theme,
+            folder.Path() / "records.sqlite3");
+        auto &view = *viewOwner;
+        view.Initialize({meshes, textRendering, renderer, audio, window});
+        auto &root = visuals.FindCanvas(1)->Root();
+        InputState idle;
+        const auto press = [&](const std::string_view name) {
+            // The button in the middle of its place, pressed and let go like a pointer does.
+            const auto bounds = Need(root, name).BoundsInCanvas();
+            const Point middle{bounds.x + bounds.width / 2, bounds.y + bounds.height / 2};
+            InputState input;
+            for (const bool down : {true, false})
+            {
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Mouse(input, middle, 0);
+                InputStateTestAccess::Button(input, down);
+                if (auto asked = view.Update(input, 0))
+                    return asked;
+            }
+            return view.Update(InputState{}, 0);
+        };
+        const auto frame = [&](const InputState &input) {
+            static_cast<void>(difficulties.Update({}, 1.0 / 60, true));
+            view.FollowDifficulty(difficulties.Details());
+            return view.Update(input, 1.0 / 60);
+        };
+        Check(Need(root, "Difficulty.Open").IsEnabled(), "A playable chart has the button.");
+        Check(Asks<SongSelectCommand::ShowDifficulty>(press("Difficulty.Open")), "The footer's button asks for the difficulty.");
+        view.OpenDifficulty(difficulties);
+        Check(Need(root, "Difficulty.Overlay").IsVisible(), "The panel opens.");
+        InputState down;
+        InputStateTestAccess::Key(down, VK_RIGHT, true);
+        Check(!frame(down) && state.FocusedPosition() == 0, "The open panel keeps the song list still.");
+        const auto deadline = std::chrono::steady_clock::now() + Patience;
+        while (difficulties.Details().Graph() == nullptr)
+        {
+            Check(std::chrono::steady_clock::now() < deadline, "The selected chart's graph comes.");
+            static_cast<void>(frame(idle));
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        static_cast<void>(frame(idle));
+        Check(RowsIn(root).front().values[2] == display_text::Difficulty(state.SelectedPattern()->calculatedDifficulty),
+              "The panel's easiest value is the list's.");
+        InputState escape;
+        InputStateTestAccess::Key(escape, VK_ESCAPE, true);
+        Check(!frame(escape) && !Need(root, "Difficulty.Overlay").IsVisible(), "Escape closes the panel and stays in song select.");
+        static_cast<void>(frame(idle));
+        Check(difficulties.Details().Table() == nullptr, "Closing the panel lets its values go.");
+
+        // Leaving song select with the panel open.
+        view.OpenDifficulty(difficulties);
+        view.SetVisible(false);
+        difficulties.Leave();
+        Check(!Need(root, "Difficulty.Overlay").IsVisible() && difficulties.Details().Table() == nullptr, "Leaving closes it.");
+        view.SetVisible(true);
+        difficulties.Enter({});
+
+        state.SelectVisibleSong(1 - state.FocusedPosition());
+        view.RefreshCatalogPresentation();
+        Check(!Need(root, "Difficulty.Open").IsEnabled(), "A chart without notes has nothing to show.");
+        Check(!press("Difficulty.Open"), "The button then takes no press.");
+        view.OpenDifficulty(difficulties);
+        Check(!Need(root, "Difficulty.Overlay").IsVisible(), "Nor does the panel open.");
+        difficulties.Leave();
+        view.Shutdown();
+    }
+} // namespace
+
+void TestDifficultyPanel()
+{
+    TestStyleNames();
+    TestPanel();
+    TestFastClicks();
+    TestLongGraph();
+    TestInSongSelect();
+    std::cout << "Difficulty panel: empty, measured, choices, graph, parameters and song select passed.\n";
+}

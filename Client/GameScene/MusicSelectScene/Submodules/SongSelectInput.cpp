@@ -116,6 +116,11 @@ std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
         OpenPlayOptions();
         return true;
     }
+    if (parts_->footer.IsDifficulty(action))
+    {
+        command_ = SongSelectCommand::ShowDifficulty{};
+        return true;
+    }
     return std::nullopt;
 }
 

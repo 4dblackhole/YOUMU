@@ -17,7 +17,7 @@
 | 가운데 곡 정보 | `SongInformationPanel`, 그림 `SongBackgroundPreview`(BG 교차 페이드 `ChartBackgroundCrossfade`) |
 | 검색·정렬·필터 | `SongBrowserPanel`, `SongSearchBar`, 창 `SongFilterPanel` |
 | 컬렉션 탭·곡 목록 | `SongFavoriteTabs`, `SongFavoritesPanel`, `SongListView` |
-| 하단 띠 | `SongSelectFooter`, 창 `PlayOptionsPanel`(`Client/Presentation`) |
+| 하단 띠 | `SongSelectFooter`, 창 `PlayOptionsPanel`(`Client/Presentation`), `DifficultyPanel` |
 | 우클릭 메뉴·삭제 확인 | `SongContextMenu`, `SongDeletionPrompt`, 판정·실행 `SongSelectMenu.cpp` |
 
 - 선택 정책 `SongSelectionState`, 키 `SongSelectInput.cpp`.
@@ -26,7 +26,7 @@
 - 플레이·에디터 진입은 `PendingLaunch`(로더+요청), 기록 열기는 `RecordLaunch`.
 - 목록 로더·선택 상태·미리듣기는 `GameFlow/SongLibrary` 소유, Scene은 빌린다.
 
-만들지 않는 것(폐기): 노트 종류 비율 그래프, NPS 그래프, 분석 버튼·패널, BEST 칸, 조건식 직접 입력.
+만들지 않는 것(폐기): 노트 종류 비율 그래프, NPS 그래프, 분석 버튼·패널([난이도 상세](#난이도-상세)는 따로다), BEST 칸, 조건식 직접 입력.
 
 ## 배치
 
@@ -192,9 +192,10 @@
 
 ### 하단 띠
 
-- 왼쪽 끝 `Back`, 오른쪽 끝 `GO`, 가운데 게임 모드 선택·`Play options`·옵션 톱니.
+- 왼쪽 끝 `Back`, 오른쪽 끝 `GO`, 가운데 게임 모드 선택·`Play options`·`Difficulty`·옵션 톱니.
 - 진입 오류는 GO 위 말풍선. 패턴이 선택되지 않으면 GO는 꺼진 모양.
 - `Play options` 오른쪽에 기본과 다른 옵션 수의 [배지](Gameplay/PlayOptions.md#플레이-옵션-패널)(0이면 숨김).
+- `Difficulty`는 [난이도 상세](#난이도-상세) 패널을 연다. 잴 수 없는 채보(노트 없음, 측정하지 않는 모드)면 흐리고 누를 수 없다.
 - 버튼(Back·GO·게임 모드·옵션 톱니·기록 필터·컬렉션 관리)은 이름과 단축키 툴팁이 있다.
 - 기록 선택기·정렬·게임 모드는 공용 [드롭다운](TextManagement.md#드롭다운).
 - 영어 문구는 첫 글자만 대문자(`Personal record`). 언어를 바꾸면 문구를 즉시 갱신한다([문구 관리](TextManagement.md)).
@@ -205,7 +206,7 @@
 - 면 그림은 16:9의 오른쪽 끝까지이고 더 넓으면 그림의 오른쪽 끝 색으로 잇는다(비스듬한 가장자리는 안 늘어남).
 - 16:9보다 좁으면 16:9 배치 전체를 같은 비율로 줄여 가운데에 두고 위아래 `#04070D` 띠. 좁은 화면용 배치는 없다.
 - 32:9보다 넓으면 32:9 배치를 유지하고 좌우에 같은 띠.
-- 검색창과 Play options·곡 필터·기록 필터 창도 같은 비율로 줄어든다.
+- 검색창과 Play options·난이도 상세·곡 필터·기록 필터 창도 같은 비율로 줄어든다.
   옵션 서랍·컬렉션 패널은 아직 화면 크기에 직접 맞추는 배치다.
 
 ## 곡과 난이도 포커스
@@ -221,6 +222,7 @@
 | 곡 카드 클릭 | 포커스만 바꿈 |
 | `Escape` / `Back` | 타이틀로 |
 | 옵션 톱니 / `Ctrl+O` | 왼쪽 옵션 패널 열고 닫기. 열린 동안 이 화면은 휠로 목록을 움직이는 것만 받고, 패널 밖을 누르면 패널만 닫힌다([열린 동안의 뒤 화면](TextManagement.md#열린-동안의-뒤-화면)) |
+| `Difficulty` | 난이도 상세 패널(게임 곡 선택만) |
 | `Play options` / `F1` | 플레이 옵션 패널(게임 곡 선택만). 열려 있으면 `F1`은 닫기(적용), `F2`는 패널 항목만 기본값(Reset) |
 | `Ctrl+F` | 검색창 포커스, 기존 검색어 전체 선택 |
 
@@ -300,6 +302,29 @@
   - 저장된 값을 다 읽었을 때, 요청한 채보를 모두 쟀을 때
 - 저절로 다시 만들 때 선택 곡과 패턴은 그대로이고, 선택 카드는 화면의 같은 자리에 남는다. 선택 카드가 화면 밖이면 스크롤 위치를 유지한다.
 - 플레이·기록 요청은 고른 순간에 보이던 값을 `GameplayLaunchRequest::difficulty`로 넘긴다. 로딩과 결과가 그 값을 보인다.
+
+## 난이도 상세
+
+`DifficultyPanel`: 고른 채보를 타법마다 재면 얼마인지 보이는 창. 게임 곡 선택에만 있다. 값은 [표와 그래프](Difficulty.md#표와-그래프)다.
+
+| 자리 | 내용 |
+| --- | --- |
+| 제목 옆 | `Keyboard`/`Drum`, `Stroke 1`/`Stroke 2`, `Mono buzz` 스위치 |
+| 왼쪽 | 그 조건의 타법마다 `Physical`·`Reading`·`Total`. 고른 목표의 `Total`이 낮은 것부터. 넘치면 스크롤 |
+| 오른쪽 위 | 고른 타법의 목표 여섯의 `Total`. 누르면 그 목표로 왼쪽 표와 그래프를 다시 보인다 |
+| 오른쪽 아래 `Graph` | 고른 타법의 노트별 세 값. 선마다 한 픽셀에 사각형 하나라 노트 수와 상관없이 그리는 양이 같다 |
+| 오른쪽 아래 `Parameters` | 측정기의 설정값. 이름은 설정 파일의 글자 그대로다. 소수는 유효 숫자 네 자리까지 보인다(재는 값은 그대로) |
+
+- 열 때 단위와 목표는 옵션을, 스트로크는 Max Stroke를 따르고 키보드·모노버즈 켬·`Graph`에서 시작한다. 여기서 바꾼 것은 목록에 영향이 없고
+  닫으면 사라진다.
+- 처음에는 가장 쉬운 타법을 고른다. 목표나 조건을 바꿔도 고른 타법이 남아 있으면 그대로이고, 없으면 가장 쉬운 것으로 간다.
+- `Stroke 2`는 한 번에 두 타를 치는 타법을 더한다. 스트로크 1의 타법도 함께 보인다.
+- 타법 이름은 모든 언어에서 한국어다(`[DifficultyStyles]`, [문구 관리](TextManagement.md)). 표에 없는 새 타법은 측정기의 이름을 보인다.
+- 아직 재지 않은 채보: 타법 이름과 `—`, 그래프는 축만. 고른 채보라 다음에 재지고, 값이 나오면 채운다.
+- 그래프를 재는 동안과 이루지 못하는 목표: 그래프는 축만, 값은 `—`.
+- `Done`, `Enter`, `Esc`로 닫는다.
+
+검증: DifficultyTests(TestDifficultyTable, TestDifficultyDetails), RunMusicSelectViewTests(TestDifficultyPanel).
 
 ## 우클릭 메뉴
 

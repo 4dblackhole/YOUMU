@@ -6,6 +6,7 @@
 #include "Presentation/UiKit.h"
 #include "Presentation/PlayOptionsPanel.h"
 #include "SongSelectionState.h"
+#include "DifficultyPanel.h"
 #include "SongFilterPanel.h"
 #include "SongRecordView.h"
 #include "SongFavoriteTabs.h"
@@ -87,6 +88,10 @@ class MusicSelectView final
     void SetNowPlaying(const bool playing) { songList_.SetNowPlaying(playing); }
     // How far the MP4 of an auto play is (0..1), shown in Play options; its button without one.
     void ShowExport(std::optional<double> progress);
+    // The difficulty panel for the selected chart, with the view the list shows; nothing for a chart without a difficulty.
+    void OpenDifficulty(SongDifficulties &difficulties);
+    // Each frame: the panel shows what details has of its chart, and closing it closes them.
+    void FollowDifficulty(DifficultyDetails &details);
     // Whether a panel that changes what a play starts with is open: the options drawer or Play options.
     [[nodiscard]] bool OptionsOpen() const noexcept
     {
@@ -103,6 +108,7 @@ class MusicSelectView final
     void OpenRecordFilter();
     bool ProcessRecordFilterPanel(const PhantomCore::InputState &input);
     bool ProcessPlayOptionsPanel(const PhantomCore::InputState &input);
+    bool ProcessDifficultyPanel(const PhantomCore::InputState &input);
     void ApplyTexts();
     // Shows a new notation or language (TextCatalog::Revision) once it is chosen; nothing while both stay.
     void FollowTextsAndNotation();
@@ -168,7 +174,8 @@ class MusicSelectView final
         const bool listPanel = favoritesPanel_.IsVisible() || osuImportPanel_.IsVisible();
         const bool filterOrRecords = filterPanel_.IsVisible() || records_.FilterVisible();
         const bool playOptions = playOptionsPanel_ && playOptionsPanel_->IsVisible();
-        return listPanel || filterOrRecords || playOptions;
+        const bool chartPanel = playOptions || (difficultyPanel_ && difficultyPanel_->IsVisible());
+        return listPanel || filterOrRecords || chartPanel;
     }
     bool ProcessKeyboard(const PhantomCore::InputState &input);
     // The footer button and F1 open Play options with the current selection's options.
@@ -239,5 +246,7 @@ class MusicSelectView final
     std::optional<Parts> parts_;
     std::optional<OptionsPanel> options_;
     std::optional<PlayOptionsPanel> playOptionsPanel_; // Only where songs are played.
+    std::optional<DifficultyPanel> difficultyPanel_;   // The same.
+    bool difficultyFollowed_{}; // The details hold the panel's chart.
     std::optional<UiAlert> alert_;
 };

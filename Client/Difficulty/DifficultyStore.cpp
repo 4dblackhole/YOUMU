@@ -2,6 +2,9 @@
 #include "App/FileAccess.h"
 #include "App/SqliteAccess.h"
 #include "Catalog/ChartHash.h"
+#include <array>
+#include <cstring>
+#include <span>
 #include <system_error>
 #include <utility>
 
@@ -21,8 +24,56 @@ namespace
     constexpr const char *InsertDifficulty =
         "INSERT OR REPLACE INTO Difficulties (Rules, Chart, GreatWindow, GoodWindow, Strokes, Perfect, FullCombo, "
         "Accuracy99, Accuracy96, Accuracy90, Accuracy85) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    // One row per chart: its DifficultyTable (BytesOf).
+    constexpr const char *CreateTables =
+        "CREATE TABLE IF NOT EXISTS Tables (Rules TEXT NOT NULL, Chart TEXT NOT NULL, GreatWindow INTEGER NOT NULL, "
+        "GoodWindow INTEGER NOT NULL, Grades BLOB NOT NULL, PRIMARY KEY (Rules, Chart, GreatWindow, GoodWindow))";
+    constexpr const char *SelectTable =
+        "SELECT Grades FROM Tables WHERE Rules=? AND Chart=? AND GreatWindow=? AND GoodWindow=?";
+    constexpr const char *InsertTable =
+        "INSERT OR REPLACE INTO Tables (Rules, Chart, GreatWindow, GoodWindow, Grades) VALUES (?, ?, ?, ?, ?)";
     constexpr int SelectedGrades = 4, InsertedGrades = 6; // The first grade's column and parameter.
     static_assert(DifficultyGoalCount == 6, "Add a column for a new goal and raise the schema.");
+
+    // A table as bytes: the plain list and then the buzzing one, way of playing by way of playing and goal by goal. A
+    // grade is its three doubles and a byte for how it was reached, twice the mash and one more when it buzzes.
+    constexpr std::size_t GradeBytes = 3 * sizeof(double) + 1, StyleBytes = 2 * DifficultyGoalCount * GradeBytes;
+
+    std::vector<std::byte> BytesOf(const DifficultyTable &table)
+    {
+        std::vector<std::byte> bytes;
+        bytes.reserve(table.plain.size() * StyleBytes);
+        for (const auto *const list : {&table.plain, &table.buzzing})
+            for (const auto &style : *list)
+                for (const auto &grade : style)
+                {
+                    const std::array numbers{grade.physical, grade.reading, grade.total};
+                    const auto written = std::as_bytes(std::span(numbers));
+                    bytes.insert(bytes.end(), written.begin(), written.end());
+                    bytes.push_back(static_cast<std::byte>(grade.way.mash * 2 + (grade.way.buzzes ? 1 : 0)));
+                }
+        return bytes;
+    }
+    // Nothing for bytes that are not a table of the ways of playing measured now.
+    std::optional<DifficultyTable> TableOf(const std::span<const std::byte> bytes)
+    {
+        const auto styles = DifficultyRules::Styles().size();
+        if (bytes.size() != styles * StyleBytes)
+            return std::nullopt;
+        DifficultyTable table{std::vector<StyleGrades>(styles), std::vector<StyleGrades>(styles)};
+        std::size_t at = 0;
+        for (auto *const list : {&table.plain, &table.buzzing})
+            for (auto &style : *list)
+                for (auto &grade : style)
+                {
+                    std::array<double, 3> numbers{};
+                    std::memcpy(numbers.data(), bytes.data() + at, sizeof(numbers));
+                    const auto way = std::to_integer<std::size_t>(bytes[at + sizeof(numbers)]);
+                    grade = {numbers[0], numbers[1], numbers[2], {.mash = way / 2, .buzzes = way % 2 != 0}};
+                    at += GradeBytes;
+                }
+        return table;
+    }
 
     void DeleteDatabase(const std::filesystem::path &path, Failure &failure)
     {
@@ -49,6 +100,7 @@ namespace
         {
             Transaction transaction(db.get(), failure);
             Execute(db.get(), CreateDifficulties, failure);
+            Execute(db.get(), CreateTables, failure);
             SetSchema(db.get(), DifficultyStore::SchemaVersion, failure);
             transaction.Commit();
         }
@@ -110,23 +162,58 @@ namespace
         return values;
     }
 
-    void WriteAll(sqlite3 *db, const std::string &rules, const std::vector<StoredDifficulty> &values, Failure &failure)
+    // Binds the first four parameters of a statement about one chart of these rules.
+    void BindKey(sqlite3 *db, sqlite3_stmt *statement, const std::string &rules, const DifficultyKey &key,
+                 Failure &failure)
+    {
+        Text(db, statement, 1, rules, failure);
+        Text(db, statement, 2, key.chartHash, failure);
+        Integer(db, statement, 3, key.windows.great.count(), failure);
+        Integer(db, statement, 4, key.windows.good.count(), failure);
+    }
+
+    std::optional<DifficultyTable> ReadTable(sqlite3 *db, const std::string &rules, const DifficultyKey &key,
+                                             Failure &failure)
+    {
+        const auto statement = Prepare(db, SelectTable, failure);
+        BindKey(db, statement.get(), rules, key, failure);
+        const int status = failure.Failed() ? SQLITE_DONE : sqlite3_step(statement.get());
+        if (status == SQLITE_ROW)
+            return TableOf(ReadBlob(statement.get(), 0));
+        if (!failure.Failed())
+            failure.Check(db, status);
+        return std::nullopt;
+    }
+
+    void WriteTables(sqlite3 *db, const std::string &rules, const std::vector<DifficultyRecord> &records,
+                     Failure &failure)
+    {
+        const auto statement = Prepare(db, InsertTable, failure);
+        for (const auto &record : records)
+        {
+            if (!failure.Failed())
+                failure.Check(db, sqlite3_reset(statement.get()));
+            BindKey(db, statement.get(), rules, record.value.key, failure);
+            Blob(db, statement.get(), 5, BytesOf(record.table), failure);
+            Step(db, statement.get(), failure);
+        }
+    }
+
+    void WriteAll(sqlite3 *db, const std::string &rules, const std::vector<DifficultyRecord> &records, Failure &failure)
     {
         Transaction transaction(db, failure);
+        WriteTables(db, rules, records, failure);
         const auto statement = Prepare(db, InsertDifficulty, failure);
-        for (const auto &[key, difficulty] : values)
+        for (const auto &[value, table] : records)
             for (std::size_t strokes = 0; strokes < DifficultyStrokesCount; ++strokes)
             {
                 if (!failure.Failed())
                     failure.Check(db, sqlite3_reset(statement.get()));
-                Text(db, statement.get(), 1, rules, failure);
-                Text(db, statement.get(), 2, key.chartHash, failure);
-                Integer(db, statement.get(), 3, key.windows.great.count(), failure);
-                Integer(db, statement.get(), 4, key.windows.good.count(), failure);
+                BindKey(db, statement.get(), rules, value.key, failure);
                 Integer(db, statement.get(), 5, static_cast<std::int64_t>(strokes), failure);
                 for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
-                    Real(db, statement.get(), InsertedGrades + static_cast<int>(goal), difficulty.grades[strokes][goal],
-                         failure);
+                    Real(db, statement.get(), InsertedGrades + static_cast<int>(goal),
+                         value.difficulty.grades[strokes][goal], failure);
                 Step(db, statement.get(), failure);
             }
         transaction.Commit();
@@ -152,9 +239,23 @@ std::variant<std::vector<StoredDifficulty>, std::string> DifficultyStore::Load()
     return values;
 }
 
-std::optional<std::string> DifficultyStore::Save(const std::vector<StoredDifficulty> &values) const
+std::variant<std::optional<DifficultyTable>, std::string> DifficultyStore::LoadTable(const DifficultyKey &key) const
+{
+    using Answer = std::variant<std::optional<DifficultyTable>, std::string>;
+    std::error_code error;
+    if (!std::filesystem::exists(path_, error))
+        return error ? Answer{FileSystemProblem(error, path_)} : Answer{std::nullopt};
+    Failure failure;
+    std::optional<DifficultyTable> table;
+    WithDatabase(path_, failure, [&](sqlite3 *db) { table = ReadTable(db, rules_, key, failure); });
+    if (auto problem = failure.Take())
+        return std::move(*problem);
+    return table;
+}
+
+std::optional<std::string> DifficultyStore::Save(const std::vector<DifficultyRecord> &records) const
 {
     Failure failure;
-    WithDatabase(path_, failure, [&](sqlite3 *db) { WriteAll(db, rules_, values, failure); });
+    WithDatabase(path_, failure, [&](sqlite3 *db) { WriteAll(db, rules_, records, failure); });
     return failure.Take();
 }

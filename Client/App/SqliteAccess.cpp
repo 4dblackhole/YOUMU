@@ -126,6 +126,21 @@ namespace sqlite_access
             failure.Check(db, sqlite3_step(statement));
     }
 
+    void Blob(sqlite3 *db, sqlite3_stmt *statement, const int column, const std::span<const std::byte> value,
+              Failure &failure)
+    {
+        if (!failure.Failed())
+            failure.Check(db, sqlite3_bind_blob(statement, column, value.data(), static_cast<int>(value.size()),
+                                                SQLITE_TRANSIENT));
+    }
+
+    std::vector<std::byte> ReadBlob(sqlite3_stmt *s, const int column)
+    {
+        const auto *const bytes = static_cast<const std::byte *>(sqlite3_column_blob(s, column));
+        const auto count = static_cast<std::size_t>(sqlite3_column_bytes(s, column));
+        return bytes != nullptr ? std::vector<std::byte>(bytes, bytes + count) : std::vector<std::byte>{};
+    }
+
     std::string ReadText(sqlite3_stmt *s, const int column)
     {
         const auto *text = sqlite3_column_text(s, column);

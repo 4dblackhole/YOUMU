@@ -10,7 +10,7 @@
 #include "GameLog/GameLog.h"
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
-#include "GameScene/ResultScene/Submodules/Taiko/TaikoResultBatchVisual.h"
+#include "Presentation/RectangleBatchVisual.h"
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultGraphs.h"
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultLayout.h"
 #include "GameScene/ResultScene/Submodules/Taiko/TaikoResultRing.h"
@@ -535,7 +535,7 @@ namespace
         {
             layout.viewport = canvas->ViewportSize();
             const auto *slices = FindNode(canvas->Root(), "Result.RingSlices");
-            const auto *batch = slices ? slices->GetComponent<taiko_result_ui::RectangleBatchVisual>() : nullptr;
+            const auto *batch = slices ? slices->GetComponent<RectangleBatchVisual>() : nullptr;
             std::vector<DrawPacket> packets;
             if (batch)
                 batch->AppendDrawPackets(packets);
@@ -1695,7 +1695,7 @@ namespace
                 {
                     const auto *graph = FindNode(canvas->Root(), name);
                     const auto *sprite = graph ? graph->GetComponent<SpriteVisualComponent>() : nullptr;
-                    Check(sprite && sprite->Style().normalImage && !graph->GetComponent<taiko_result_ui::RectangleBatchVisual>(),
+                    Check(sprite && sprite->Style().normalImage && !graph->GetComponent<RectangleBatchVisual>(),
                           "The ring and the graphs are images drawn once, not rectangles drawn every frame.");
                 }
                 const auto *retry = FindNode(canvas->Root(), "Result.Retry");

@@ -53,7 +53,7 @@ flowchart LR
 - 엔진은 Client만 쓴다(`PhantomCore.h` include, `PhantomCore.vcxproj` 참조, 예외는 위의 `Shared` 헤더). 도메인 라이브러리는 엔진 없이 빌드되므로
   도메인 CI는 FMOD 없이 돈다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,
-  음악 플레이어 상태, 목록 로딩 작업, 난이도 재기 큐와 저장, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
+  음악 플레이어 상태, 목록 로딩 작업, 난이도 재기 큐와 저장, 난이도 상세의 표와 그래프 읽기, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
 - Client는 변환기를 링크하지 않는다. `OsuTaikoConverter.exe`와 `YmpToOsuConverter.exe`를 자산 루트의 `Submodules/`에 복사한다.
   `.osu` 가져오기(`EditorOsuImport`)가 앞의 것을 별도 프로세스로 실행한다. 뒤의 것은 아직 게임이 실행하지 않는다.
   변환기는 YOUMU를 형제 폴더 `../YOUMU/`로 찾는다.
@@ -69,7 +69,7 @@ flowchart LR
 | `YOUMU.Rhythm` | `RhythmTimer`·`AccuracyRange`·`INote`/`INoteRule`·`Lane`·`ScrollGear`·`IHpGauge` | 엔진·UI·파일 형식을 모르는 시간·판정·이벤트 값 |
 | `YOUMU.Chart` | YMM/YMP/YME 파서·타이밍 컴파일(`MusicalTimeline`)·`SongCatalog`·`ChartEditor`(편집 원본·곡 YMM을 함께 저장) | 모드별 노트 의미와 화면·장치를 모른다 |
 | `YOUMU.Modes` | `IPlayGameMode`·`PlaySession`·Taiko 노트 구성·사운드 정책·결과·리플레이 로그와 형식·오토플레이·세션의 HP 게이지 생성(`CreateSessionHpGauge`) | 채보를 모드 노트로 만든다. 순수 세션 상태만 소유 |
-| `YOUMU.Difficulty` | 채보 난이도의 값(`ChartDifficulty`)과 재는 규칙(`DifficultyRules`) | 계산은 RhythmDifficulty 저장소가 소유한다. 언제 재고 어디에 두는지는 모른다 |
+| `YOUMU.Difficulty` | 채보 난이도의 값(`ChartDifficulty`), 타법별 표와 그래프(`DifficultyTable`), 재는 규칙(`DifficultyRules`) | 계산은 RhythmDifficulty 저장소가 소유한다. 언제 재고 어디에 두는지는 모른다 |
 | `YOUMU.Editor` | 주입받은 PCM의 파형·FFT 분석 | 엔진 디코더·Scene·UI를 모른다 |
 | Client | App·Scene·Controller·Presenter·옵션·기록·자산 연결 | 엔진은 `PhantomCore.h`/`PhantomCore.vcxproj`로만 쓴다 |
 | `YOUMU.Assets` | 기본 스킨·글꼴·라이선스·기본 제공곡 | 사용자 편집본·개인 곡·설정·기록과 분리 |

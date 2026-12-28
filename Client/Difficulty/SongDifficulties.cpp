@@ -24,6 +24,7 @@ void SongDifficulties::Enter(const DifficultyView &view)
 void SongDifficulties::Leave() noexcept
 {
     entered_ = false;
+    details_.Close();
     if (std::exchange(measuring_, false))
         source_.Stop();
 }
@@ -64,6 +65,7 @@ SongDifficulties::Change SongDifficulties::Update(const DifficultyView &view, co
     const auto *const selected = selection_.SelectedPattern();
     source_.Choose(selected != nullptr ? DifficultyKeyOf(*selected) : std::nullopt, deltaSeconds);
     auto news = source_.Poll();
+    details_.Poll();
     if (news.problem)
         problem_ = std::move(news.problem);
     const bool viewed = view != view_;

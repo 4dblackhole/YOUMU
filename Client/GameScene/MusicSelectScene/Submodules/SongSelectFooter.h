@@ -5,13 +5,13 @@
 #include <optional>
 #include <string>
 
-// The band at the bottom: Back, the mode selector and Play options (where songs are played), the global options'
+// The band at the bottom: Back, the mode selector, Play options and Difficulty (where songs are played), the global options'
 // gear, GO and the bubble above it that says why a song did not start. It reports what was pressed.
 // The Canvas owns the nodes.
 class SongSelectFooter final
 {
   public:
-    // playControls: whether the mode selector and Play options are here (they are not in the editor's song select).
+    // playControls: whether the mode selector, Play options and Difficulty are here (they are not in the editor's song select).
     SongSelectFooter(PhantomCore::Visual2DNode &board, const SongSelectUi &ui, bool playControls);
     void Layout(const song_select::SongSelectFrame &frame);
     void RefreshTexts();
@@ -20,11 +20,14 @@ class SongSelectFooter final
     // Why the last song did not start; empty hides the bubble.
     void ShowError(const std::wstring &error);
     void SetGoEnabled(bool enabled);
+    // Whether the selected chart has a difficulty to show.
+    void SetDifficultyEnabled(bool enabled);
     [[nodiscard]] bool HasPlayOptions() const noexcept { return playControls_.has_value(); }
     [[nodiscard]] bool IsBack(const PhantomCore::Action &action) const noexcept;
     [[nodiscard]] bool IsGo(const PhantomCore::Action &action) const noexcept;
     [[nodiscard]] bool IsOptions(const PhantomCore::Action &action) const noexcept;
     [[nodiscard]] bool IsPlayOptions(const PhantomCore::Action &action) const noexcept;
+    [[nodiscard]] bool IsDifficulty(const PhantomCore::Action &action) const noexcept;
     // The id of the mode chosen in the selector.
     [[nodiscard]] std::optional<std::string> ChosenMode(const PhantomCore::Action &action) const;
 
@@ -35,6 +38,7 @@ class SongSelectFooter final
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> optionsButton;
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> badge;
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> badgeText;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyButton;
     };
     [[nodiscard]] static std::optional<PlayControls> CreatePlayControls(PhantomCore::Visual2DNode &board,
                                                                         const SongSelectUi &ui, bool wanted);
