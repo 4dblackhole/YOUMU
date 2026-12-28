@@ -149,7 +149,7 @@ class TaikoEditorMode final : public IEditorMode
     // The Metadata form's fields, set again with the document's values at each ShowMetadata.
     struct MetadataIds
     {
-        IEditorModeForm::Id romanizedName, name, makers, tags, judgement, hp, baseBpm, offset;
+        IEditorModeForm::Id romanizedName, name, makers, tags, judgement, baseBpm, offset;
         IEditorModeForm::Id background, backgroundX, backgroundY;
         SongIds song; // Declared only for a chart with its YMM.
     };

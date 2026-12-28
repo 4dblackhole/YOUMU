@@ -70,7 +70,7 @@ namespace
                 return set(d, std::get<double>(number));
         };
     }
-    // A level field (judgement, HP): a typo or a value off the level grid is rejected with the level's own words.
+    // A level field (judgement): a typo or a value off the level grid is rejected with the level's own words.
     template <class Level, class Set> Apply LevelValue(Set set)
     {
         return NumberValue([set](PatternDocument &d, double value) -> std::optional<EditorMessage> {
@@ -149,8 +149,7 @@ namespace
     {
         const bool names = std::tie(left.name, left.romanizedName, left.makers, left.tags) ==
                            std::tie(right.name, right.romanizedName, right.makers, right.tags);
-        const bool levels = left.judgementLevel.Format() == right.judgementLevel.Format() &&
-                            left.hpLevel.Format() == right.hpLevel.Format();
+        const bool levels = left.judgementLevel == right.judgementLevel;
         const bool numbers = std::tie(left.baseBpm, left.patternOffsetMilliseconds, left.backgroundOffsetX,
                                       left.backgroundOffsetY, left.backgroundFile) ==
                              std::tie(right.baseBpm, right.patternOffsetMilliseconds, right.backgroundOffsetX,
@@ -474,7 +473,6 @@ void TaikoEditorMode::ShowMetadata(IEditorModeForm &form, IEditorContext &state,
     form.SetText(ids.makers, MakerSummary(p));
     form.SetText(ids.tags, utf8::ToWideLossy(JoinTags(p.tags)));
     form.SetText(ids.judgement, utf8::ToWideLossy(p.judgementLevel.Format()));
-    form.SetText(ids.hp, utf8::ToWideLossy(p.hpLevel.Format()));
     using editor_nodes::NumberText;
     form.SetText(ids.baseBpm, NumberText(p.baseBpm));
     form.SetText(ids.offset, NumberText(p.patternOffsetMilliseconds));
@@ -531,11 +529,9 @@ TaikoEditorMode::MetadataForm TaikoEditorMode::DeclareMetadata(IEditorModeForm &
                      TextValue([](auto &d, const auto &value) { d.tags = SplitTags(value); }), false,
                      ReplacePatternHeader);
     y += RowStep;
-    ids.judgement = field(FieldIn(x0, y, half0), std::wstring(catalog.Get("Editor.accuracyDifficulty")),
+    ids.judgement = field(FieldIn(x0, y, w0), std::wstring(catalog.Get("Editor.accuracyDifficulty")),
                           LevelValue<JudgeLevel>([](auto &d, JudgeLevel level) { d.judgementLevel = level; }), true,
                           ReplacePattern);
-    ids.hp = field(FieldIn(x0 + half0 + FieldGap, y, half0), std::wstring(catalog.Get("Editor.hp")),
-                   LevelValue<HpLevel>([](auto &d, HpLevel level) { d.hpLevel = level; }), true, ReplacePattern);
     y += RowStep;
     ids.baseBpm = field(FieldIn(x0, y, half0), std::wstring(text.baseBpm),
                         NumberValue([](auto &d, double value) { d.baseBpm = value; }), true, ReplacePattern);

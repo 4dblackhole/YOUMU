@@ -1,7 +1,6 @@
 #pragma once
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
-#include "Gauge/HpLevel.h"
 #include "Gauge/HpGaugeSet.h"
 #include "Timing/MetronomeBeats.h"
 #include "Mode/ModeInputLayout.h"
@@ -34,14 +33,12 @@ class PlaySession final
         return std::nullopt;
     }
     const PlayOptions &Options() const noexcept { return playOptions_; }
-    void SetHpLevel(HpLevel level) noexcept { hpLevel_ = level; }
     // The table that owns the names of this session's cues (notes, free input, sound changes). The builder fills it;
     // the cues it hands out borrow from it and do not outlive the session.
     [[nodiscard]] InternedNameTable &Names() noexcept
     {
         return names_;
     }
-    HpLevel HealthLevel() const noexcept { return hpLevel_; }
     std::size_t PlayableNoteCount() const noexcept;
     // Empty documents remain valid for editor preview, but cannot enter gameplay.
     bool CanEnterGameplay() const noexcept { return PlayableNoteCount() != 0; }
@@ -209,7 +206,6 @@ class PlaySession final
     void ResolveSoundOverrides(NoteProcessResult &result) const;
 
     PlayOptions playOptions_;
-    HpLevel hpLevel_;
     // style-allow(raw-pointer-member): domain library: no engine dependency
     HpGaugeSet *hp_{}; // Borrowed from the play's owner (SetHp).
     std::optional<RecordedHpResult> recordedHp_;

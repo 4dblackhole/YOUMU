@@ -30,15 +30,15 @@ namespace tests
         song.music.tags = {"Cloud"};
         song.patterns.resize(1);
         auto &entry = song.patterns.front();
-        entry.pattern.hpLevel = HpLevel{12.5};
+        entry.pattern.judgementLevel = JudgeLevel{12.5};
         entry.pattern.tags = {"\xE6\x98\x9F"}; // A non-Latin pattern tag (U+661F).
         entry.chartLengthSeconds = 95.0;
         SongFilter filter;
-        filter.hp.minimum = 12.5;
+        filter.judgeLevel.minimum = 12.5;
         filter.length.maximum = 95.0;
         filter.tag = L"cloud";
         Require(filter.IsActive() && FilterKeeps(filter, song, entry),
-                "HP and length bounds are inclusive, and a tag matches the song's tags ignoring case.");
+                "JudgeLevel and length bounds are inclusive, and a tag matches the song's tags ignoring case.");
         filter.tag = L"\u661F";
         Require(FilterKeeps(filter, song, entry), "A tag also matches the pattern's own tags.");
         filter.tag = L"clou";
@@ -63,7 +63,7 @@ namespace tests
         draft.SetValue(1, L"");
         draft.SetValue(0, L"900");
         Require(draft.IsRowOn(notes), "A row emptied and given a new first value turns on again.");
-        Require(!draft.ToggleRow(SongFilterRow::Hp), "An empty row has no switch to turn.");
+        Require(!draft.ToggleRow(SongFilterRow::JudgeLevel), "An empty row has no switch to turn.");
         draft.SetTag(L"Cloud");
         draft.ToggleRow(SongFilterRow::Tag);
         SongFilter parsed;
@@ -139,11 +139,11 @@ namespace tests
 
         SongFilter parsed;
         SongFilterDraft draft;
-        draft.values = {L" 0 ", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L"", L"", L""};
+        draft.values = {L" 0 ", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L""};
         Require(ParseSongFilter(draft, parsed) == SongFilterError::None &&
                     parsed.notes.minimum == 0 && parsed.bpm.minimum == 120.25,
                 "Integer count and fractional range bounds accept whitespace and inclusive endpoints.");
-        Require(FormatSongFilter(parsed).values == std::array<std::wstring, 12>{L"0", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L"", L"", L""},
+        Require(FormatSongFilter(parsed).values == std::array<std::wstring, 10>{L"0", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L""},
                 "Committed filters round-trip into editable values.");
         for (const auto bad : {L"-1", L"1.5", L"184467440737095516160", L"日本語"})
         {
@@ -170,14 +170,11 @@ namespace tests
         Require(ParseSongFilter(draft, parsed) == SongFilterError::ReversedRange, "Reject reversed bounds.");
         draft = {};
         Require(ParseSongFilter(draft, parsed) == SongFilterError::None && !parsed.IsActive(), "Empty bounds remove restrictions.");
-        draft.values[8] = L"0.99";
-        Require(ParseSongFilter(draft, parsed) == SongFilterError::Hp, "HP bounds use the 1-100 HP range.");
-        draft = {};
-        draft.values[10] = L"-1";
+        draft.values[8] = L"-1";
         Require(ParseSongFilter(draft, parsed) == SongFilterError::Length, "Length is a nonnegative number of seconds.");
         draft = {};
-        draft.values[11] = L"60";
-        draft.values[10] = L"61";
+        draft.values[9] = L"60";
+        draft.values[8] = L"61";
         Require(ParseSongFilter(draft, parsed) == SongFilterError::ReversedRange, "Every range row rejects reversed bounds.");
         TestSongFilterRows();
     }

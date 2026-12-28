@@ -67,5 +67,4 @@
     <ClInclude Include="Gauge\HpNoteKinds.h"><Filter>Gauge</Filter></ClInclude>
     <ClCompile Include="Gauge\HpNoteKinds.cpp"><Filter>Gauge</Filter></ClCompile>
   </ItemGroup>
-  <ItemGroup><ClInclude Include="Gauge\HpLevel.h"><Filter>Gauge</Filter></ClInclude></ItemGroup>
 </Project>

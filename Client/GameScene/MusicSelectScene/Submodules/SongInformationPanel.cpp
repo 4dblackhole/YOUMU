@@ -22,10 +22,11 @@ namespace
     namespace theme = ui_colors::theme;
     using NodeRef = std::reference_wrapper<Visual2DNode>;
 
-    constexpr std::array<const char *, SongInformationPanel::StatCount> StatNames{"BPM",        "Length", "Notes",
-                                                                                  "JudgeLevel", "HP",     "Mode"};
+    constexpr std::array<const char *, SongInformationPanel::StatCount> StatNames{"BPM", "Length", "Notes",
+                                                                                  "JudgeLevel", "Mode"};
     constexpr std::size_t BpmStat = 0, JudgeLevelStat = 3;
-    constexpr std::size_t StatColumns = 3;
+    // The upper row holds three figures and the lower one the rest; each row's cells share the table's width.
+    constexpr std::size_t UpperStats = 3, LowerStats = SongInformationPanel::StatCount - UpperStats;
     // The first two rules close the table; the others divide it.
     constexpr std::size_t OuterRules = 2;
     constexpr float ArtistSize = 15.0F, TitleSize = 30.0F, CreatorSize = 14.0F, PatternNameSize = 15.0F;
@@ -165,7 +166,6 @@ void SongInformationPanel::RefreshTexts()
                                                        std::wstring(texts.Get("MusicSelect.durationLabel")),
                                                        std::wstring(texts.Get("MusicSelect.notesLabel")),
                                                        std::wstring(texts.Get("MusicSelect.judgeLevelLabel")),
-                                                       std::wstring(texts.Get("MusicSelect.hpLevelLabel")),
                                                        std::wstring(texts.Get("MusicSelect.modeLabel"))};
     for (std::size_t i = 0; i < captions.size(); ++i)
         SetCaption(ui_.theme->Fonts(), *stats_[i].caption, captions[i]);
@@ -264,7 +264,6 @@ void SongInformationPanel::ShowStats(const SongCatalogPattern &pattern)
         DurationText(pattern),
         pattern.noteCount ? std::to_wstring(*pattern.noteCount) : std::wstring(display_text::NoValue),
         std::format(L"{:.2f}", pattern.pattern.judgementLevel.Value()),
-        std::format(L"{:.2f}", pattern.pattern.hpLevel.Value()),
         pattern.pattern.mode.empty() ? std::wstring(display_text::NoValue) : DecodeDisplayText(pattern.pattern.mode)};
     for (std::size_t i = 0; i < values.size(); ++i)
     {
@@ -358,21 +357,28 @@ void SongInformationPanel::LayoutDifficulty(const float center, const float text
 
 void SongInformationPanel::LayoutStats(const float center, const float panelHeight)
 {
-    const float gridLeft = center - layout::StatWidth * 1.5F;
-    const float tableWidth = layout::StatWidth * 3.0F;
+    constexpr float tableWidth = layout::StatTableWidth;
+    constexpr float upperWidth = tableWidth / static_cast<float>(UpperStats);
+    constexpr float lowerWidth = tableWidth / static_cast<float>(LowerStats);
+    constexpr float tableBottom = layout::StatTableTop + layout::StatTableHeight;
+    constexpr float upperHeight = layout::StatRowRule - layout::StatTableTop, lowerHeight = tableBottom - layout::StatRowRule;
+    const float gridLeft = center - tableWidth * 0.5F;
     const std::array<Rect, std::tuple_size_v<decltype(statRules_)>> rules{
         Rect{gridLeft, layout::StatTableTop, tableWidth, 1.0F},
-        Rect{gridLeft, layout::StatTableTop + layout::StatTableHeight - 1.0F, tableWidth, 1.0F},
+        Rect{gridLeft, tableBottom - 1.0F, tableWidth, 1.0F},
         Rect{gridLeft, layout::StatRowRule, tableWidth, 1.0F},
-        Rect{gridLeft + layout::StatWidth, layout::StatTableTop, 1.0F, layout::StatTableHeight},
-        Rect{gridLeft + layout::StatWidth * 2.0F, layout::StatTableTop, 1.0F, layout::StatTableHeight}};
+        Rect{gridLeft + upperWidth, layout::StatTableTop, 1.0F, upperHeight},
+        Rect{gridLeft + upperWidth * 2.0F, layout::StatTableTop, 1.0F, upperHeight},
+        Rect{gridLeft + lowerWidth, layout::StatRowRule, 1.0F, lowerHeight}};
     for (std::size_t i = 0; i < rules.size(); ++i)
         statRules_[i].get().SetBounds(TopLeft(rules[i], panelHeight));
     for (std::size_t i = 0; i < stats_.size(); ++i)
     {
-        const float x = gridLeft + layout::StatWidth * static_cast<float>(i % StatColumns);
-        const float top = layout::StatTop + layout::StatPitch * static_cast<float>(i / StatColumns);
-        stats_[i].caption->SetBounds(TopLeft({x, top, layout::StatWidth, 18.0F}, panelHeight));
-        stats_[i].value->SetBounds(TopLeft({x, top + 18.0F, layout::StatWidth, 30.0F}, panelHeight));
+        const bool upper = i < UpperStats;
+        const float width = upper ? upperWidth : lowerWidth;
+        const float x = gridLeft + width * static_cast<float>(upper ? i : i - UpperStats);
+        const float top = upper ? layout::StatTop : layout::StatTop + layout::StatPitch;
+        stats_[i].caption->SetBounds(TopLeft({x, top, width, 18.0F}, panelHeight));
+        stats_[i].value->SetBounds(TopLeft({x, top + 18.0F, width, 30.0F}, panelHeight));
     }
 }

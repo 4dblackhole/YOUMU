@@ -111,42 +111,28 @@ namespace tests
         }
     } // namespace
 
+    // A chart has no HP level: the line of an older file is passed over whatever it says, and is not written.
     void TestHpFormat()
     {
-        ChartParser parser;
-        const std::string prefix = "[Difficulty]\nMode: Taiko\nJudgeLevel: 50\n";
-        const auto legacy = parser.ParsePattern(prefix, "legacy.ymp");
-        Require(legacy.Succeeded() && legacy.document.hpLevel == HpLevel{9}, "Missing HP defaults to 9.00.");
-        for (const auto value : {"1", "9.00", "15.25", "100.00"})
+        const ChartParser parser;
+        const std::string prefix = "[Difficulty]\nMode: Taiko\nJudgeLevel: 50\n", notes = "[Pattern]\n0/1,1,0\n";
+        const auto plain = parser.ParsePattern(prefix + notes, "plain.ymp");
+        Require(plain.Succeeded() && plain.document.notes.size() == 1, "A chart without an HP line reads.");
+        const auto text = ChartEditor::WritePattern(plain.document);
+        Require(text.find("JudgeLevel: 50.00\n[Time Signature]\n") != std::string::npos && text.find("HP:") == std::string::npos,
+                "No HP line is written.");
+        for (const auto value : {"9.00", "1", "100.00", "0", "100.01", "9.001", "NaN", "inf", "-1", "9x", ""})
         {
-            const auto parsed = parser.ParsePattern(prefix + "HP: " + value + "\n", "hp.ymp");
-            Require(parsed.Succeeded(), "HP accepts the JudgeLevel numeric range and precision.");
-            const auto text = ChartEditor::WritePattern(parsed.document);
-            Require(text.find("JudgeLevel: 50.00\nHP: " + parsed.document.hpLevel.Format() + "\n") != std::string::npos,
-                    "HP is written immediately below JudgeLevel, with two decimal places.");
-            const auto again = parser.ParsePattern(text, "again.ymp");
-            Require(again.Succeeded() && again.document.hpLevel == parsed.document.hpLevel, "HP must round trip.");
+            const auto parsed = parser.ParsePattern(prefix + "HP: " + value + "\n" + notes, "older.ymp");
+            Require(parsed.Succeeded() && parsed.diagnostics.size() == plain.diagnostics.size(),
+                    "An older file's HP line is no error and no warning, whatever it says.");
+            Require(ChartEditor::WritePattern(parsed.document) == text, "It changes nothing of the chart and is not written back.");
         }
-        for (const auto value : {"0", "100.01", "9.001", "NaN", "inf", "-1", "9x", ""})
-            Require(!parser.ParsePattern(prefix + "HP: " + value + "\n", "invalid.ymp").Succeeded(),
-                    "Invalid HP must diagnose the chart.");
-        Require(!HpLevel::IsValid(std::numeric_limits<double>::infinity()), "Infinite HP is invalid.");
         // Data goes through From: a value off the level grid or range is nothing, the next good one is its level.
         for (const double refused : {0.99, 100.01, 17.255, std::numeric_limits<double>::quiet_NaN()})
-        {
-            Require(!HpLevel::From(refused) && !JudgeLevel::From(refused), "A value that is no level must be refused.");
-        }
-        Require(HpLevel::From(17.25) == HpLevel{17.25} && JudgeLevel::From(1) == JudgeLevel{1} &&
-                    JudgeLevel::From(100)->Format() == "100.00",
+            Require(!JudgeLevel::From(refused), "A value that is no level must be refused.");
+        Require(JudgeLevel::From(1) == JudgeLevel{1} && JudgeLevel::From(100)->Format() == "100.00",
                 "A level value must come back as that level.");
-        auto editor = MakeEditor(legacy.document);
-        auto changed = editor.Pattern();
-        changed.hpLevel = 17.25;
-        RequireEdit(editor.Replace(changed, {}));
-        editor.Undo();
-        Require(editor.Pattern().hpLevel == HpLevel{9}, "Metadata undo must restore HP.");
-        editor.Redo();
-        Require(editor.Pattern().hpLevel == HpLevel{17.25}, "Metadata redo must restore HP.");
     }
 
     void TestHpTimingRecovery()

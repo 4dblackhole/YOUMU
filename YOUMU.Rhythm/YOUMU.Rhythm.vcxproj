@@ -62,7 +62,6 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Judgement\JudgeLevel.h" />
-    <ClInclude Include="Gauge\HpLevel.h" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Gauge\IHpGauge.h" />

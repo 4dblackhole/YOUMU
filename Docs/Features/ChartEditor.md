@@ -297,7 +297,7 @@ Metadata 탭:
 | 묶음 | 칸 |
 | --- | --- |
 | Song | Title(곡명 요약 한 줄과 목록 창 버튼), Title (romanized), Artist(요약과 목록 창 버튼), Artist (romanized), Tags, Audio |
-| Pattern | Name·Name (romanized), Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, HP, Base BPM, Offset |
+| Pattern | Name·Name (romanized), Chart by(제작자 요약 한 줄과 [목록 창](#목록-창) 버튼), Tags(쉼표 구분), JudgeLevel, Base BPM, Offset |
 | Files | Music YMM과 Effect file(표시만), BG 미리보기(16:9, 열 폭. 아주 넓은 화면에서는 아래 줄이 본문에 남는 폭까지), 그 아래 BG 경로 줄과 X·Y·Center 줄 |
 | Hit sounds | 히트사운드 표(소유 파일은 YME, 사운드 상대 경로도 YME 폴더 기준) |
 
@@ -318,7 +318,7 @@ Metadata 탭:
   제자리다. `Edit list`가 목록 창을 연다(열: Name·Romanized).
   - 로마자 이름은 제작자마다 하나이고, 대표를 바꾸거나 이름을 고쳐도 그 사람을 따라간다.
   - 이름이 빈 행은 제작자가 아니다. 이름의 앞뒤 공백은 버린다. 이름이 있는 행이 하나도 없으면 로마자 이름만 있는 첫 행은 남는다.
-- JudgeLevel(Accuracy Difficulty)과 HP는 1.00~100.00, JudgeLevel은 0.01 단위.
+- JudgeLevel(Accuracy Difficulty)은 1.00~100.00, 0.01 단위.
 - YMM은 편집 중인 [곡 폴더](Assets.md#곡-폴더-배치)의 것이고 BG는 그 곡 폴더의 `BG` 기준이다. 진입할 때 복사한 Songs 루트를
   쓰므로 도중에 폴더 설정이 바뀌어도 따라가지 않는다.
 - BG 파일과 YMM은 디스크에서 Workspace가 찾아 보관한다(`EditorWorkspace::ChartFiles`). 찾는 때는 진입 뒤 처음 쓸 때, 에디터가
@@ -347,7 +347,7 @@ Metadata 탭:
 
 - 초안: Taiko, 120 BPM, offset 0ms, 4/4. 노트·타이밍 명령·YME 효과는 비어 있다.
 - 메뉴 줄에 `New`, 저장 버튼은 Create, Compose·Audio 탭은 Create 전까지 잠긴다.
-- Create는 고른 곡의 곡 폴더에 YMP/YME를 처음 쓰고(이름·폴더 검사, 기존 폴더는 덮어쓰지 않음, HP·JudgeLevel 등 형식 검사)
+- Create는 고른 곡의 곡 폴더에 YMP/YME를 처음 쓰고(이름·폴더 검사, 기존 폴더는 덮어쓰지 않음, JudgeLevel 등 형식 검사)
   쓴 파일을 이어서 연다. Create 전에 적은 히트사운드 표도 새 YME에 저장한다.
 - 거부되면 이유를 상태 문구에 두고 입력한 값은 그대로다. Create 전에 나가면 파일을 만들지 않는다.
 - Create 전에 Song 칸에서 고친 값은 Create가 그 곡의 YMM에 함께 쓴다.
@@ -676,7 +676,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - 모든 변경은 후보 문서를 검증한 뒤 성공한 것만 교체한다. 실패하면 문서·revision·dirty·캐시를 보존한다.
 - 표시 머리(이름·로마자 이름·제작자·태그·BG 경로·BG x/y)는 `ReplaceHeader`가 바꾼다. 노트·타이밍·효과는 그대로이고
   BG 검사만 다시 한다. 그 밖의 메타데이터가 다르면 거부한다. 바뀐 칸을 아는 Metadata 양식이 이 칸들에만 이 경로를 쓴다.
-- 그 밖의 칸(JudgeLevel·HP·Base BPM·Offset)과 노트·타이밍·효과는 `Replace`가 문서를 다시 만들고 전부 검사한다.
+- 그 밖의 칸(JudgeLevel·Base BPM·Offset)과 노트·타이밍·효과는 `Replace`가 문서를 다시 만들고 전부 검사한다.
 - 어느 쪽이든 revision이 하나 오르고 Undo 한 칸이다. 머리만 바꾼 편집은 기록에 그렇게 남아 Undo/Redo도 머리만 바꾼다.
 - 조회가 준 노트 포인터는 다음 편집(revision)까지만 빌린다.
 - `NotesInTimeRange`는 (시간, ID) 순으로 채우며 양 끝이 화면 밖이어도 몸통이 보이는 롱노트를 포함한다.

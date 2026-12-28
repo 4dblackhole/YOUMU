@@ -123,7 +123,7 @@ namespace
             }
             return std::nullopt;
         }
-        static constexpr std::size_t FieldX = 8, FieldY = 9;
+        static constexpr std::size_t FieldX = 7, FieldY = 8;
 
       private:
         static constexpr float LargestIcon = 60;

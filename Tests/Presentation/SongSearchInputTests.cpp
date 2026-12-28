@@ -299,7 +299,7 @@ namespace
             input = {};
             click("FilterButton");
             auto fields = fieldsOf("SongFilter.Field.");
-            Check(fields.size() == 11 && !search_->HasKeyboardFocus(),
+            Check(fields.size() == 9 && !search_->HasKeyboardFocus(),
                   "Filter shows its fields and leaves uncalculated difficulty disabled.");
             auto *overlay = Find(canvas->Root(), "SongFilter.Overlay");
             if (!overlay) throw std::runtime_error("Filter overlay missing.");
@@ -331,7 +331,7 @@ namespace
             Check(state_.Filter().IsActive() && state_.VisibleSongs().size() == 1, "Closing a reset draft cancels it.");
             click("FilterButton");
             fields = fieldsOf("SongFilter.Field.");
-            Check(fields.size() == 11, "Reopen the fields.");
+            Check(fields.size() == 9, "Reopen the fields.");
             fields[0]->SetText(L"200");
             fields[1]->SetText(L"100");
             click("SongFilter.Apply");
