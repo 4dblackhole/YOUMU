@@ -1,5 +1,6 @@
 #pragma once
 #include "PhantomCore.h"
+#include "Difficulty/SongDifficulties.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "Submodules/SongSelectRole.h"
@@ -79,6 +80,8 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     // Whether song select still shows the pattern a finished load was started for.
     [[nodiscard]] bool SelectionStillIs(const GameplayLaunchRequest &request) const;
     // What the view asked for. Leaving the screen while an MP4 is made asks first. True as for Run.
+    // Shows what the measured difficulties changed.
+    void ShowDifficulties(SongDifficulties::Change change);
     [[nodiscard]] bool Perform(SongSelectCommand::Any command, PhantomCore::SceneManager &scenes);
     // The question before the screen is left takes this frame's input; true as for Run.
     [[nodiscard]] bool UpdateQuestion(const PhantomCore::InputState &input, PhantomCore::SceneManager &scenes);

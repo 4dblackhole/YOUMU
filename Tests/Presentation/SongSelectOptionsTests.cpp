@@ -304,7 +304,8 @@ namespace
         ChartLoadWorkers workers;
         TextCatalog texts{assets_};
         OptionSettings options{folder_.Path() / L"Option.ini", assets_};
-        SongLibrary library{playback_, options, assets_, workers};
+        ChartDifficulties difficulties{std::nullopt, DifficultyRules{}};
+        SongLibrary library{playback_, options, assets_, workers, difficulties};
         GameplayLaunchStore launch;
         ScreenVisual2DManager visuals;
         SceneManager scenes;

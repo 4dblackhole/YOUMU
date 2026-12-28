@@ -119,9 +119,12 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // Lent to the Scenes and their views like texts_, and to the song libraries and the volume overlay declared
     // after it.
     OptionSettings optionSettings_;
+    // One per process: measures the listed charts' difficulties while a song select is shown and keeps them. Lent to the
+    // song libraries declared after it.
+    ChartDifficulties difficulties_;
     // The title and game song select share this one, so a song keeps playing and stays selected between them;
     // editor song select keeps its own list and preview. Lent to those Scenes, which are destroyed in Shutdown before
-    // any member. Each borrows optionSettings_ and chartLoads_ (declared before them) and AudioPlayback() (a base
+    // any member. Each borrows optionSettings_, chartLoads_ and difficulties_ (declared before them) and AudioPlayback() (a base
     // member, so it outlives every member).
     SongLibrary titleLibrary_;
     SongLibrary editorLibrary_;

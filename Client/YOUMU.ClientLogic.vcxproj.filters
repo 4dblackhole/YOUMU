@@ -51,6 +51,8 @@
     <ClCompile Include="Difficulty\ChartDifficulties.cpp"><Filter>Difficulty</Filter></ClCompile>
     <ClInclude Include="Difficulty\DifficultyStore.h"><Filter>Difficulty</Filter></ClInclude>
     <ClCompile Include="Difficulty\DifficultyStore.cpp"><Filter>Difficulty</Filter></ClCompile>
+    <ClInclude Include="Difficulty\SongDifficulties.h"><Filter>Difficulty</Filter></ClInclude>
+    <ClCompile Include="Difficulty\SongDifficulties.cpp"><Filter>Difficulty</Filter></ClCompile>
     <ClCompile Include="App\FileAccess.cpp"><Filter>App</Filter></ClCompile>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongFilter.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectionState.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>

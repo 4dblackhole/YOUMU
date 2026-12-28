@@ -13,7 +13,7 @@ $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/
 $objectDirectory = "build/obj/ScreenCapture/$Configuration"
 New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null
 $objects = Get-ClientObjects $Configuration @('Pch', 'OptionSettings', 'OptionsPanel', 'UiKit', 'UiTheme', 'OptionsRail', 'OptionsCategory', 'OptionsPercentSlider', 'OptionsGeneral', 'OptionsDisplayPosition', 'OptionsDisplayResolution', 'OptionsNumberBox', 'OptionsAudio', 'OptionsInput', 'UiAlert', 'UiModal', 'UiNameDialog', 'OptionsDisplay', 'ModePresentation', 'OptionTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent')
-& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Rhythm /IYOUMU.Chart `
+& cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Difficulty /IYOUMU.Rhythm /IYOUMU.Chart `
     /IDependencies/PhantomCore/Engine/SDK /ITests/Presentation Tests/Presentation/ScreenCapture.cpp @objects `
     "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.ClientLogic.lib" "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$objectDirectory/" "/Febin/x64/$Configuration/ScreenCapture.exe" /link /OPT:NOICF /OPT:NOREF `

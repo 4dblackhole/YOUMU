@@ -3,7 +3,9 @@
 #include "Catalog/ChartHash.h"
 #include "ChartBuilder.h"
 #include "Difficulty/ChartDifficulties.h"
+#include "Difficulty/SongDifficulties.h"
 #include "Mode/PlayGameModeFactory.h"
+#include "../../SongSelectionEdits.h"
 #include "Taiko/TaikoModeOptions.h"
 #include <format>
 #include <limits>
@@ -476,6 +478,140 @@ namespace tests
         difficulties.Start();
         watcher.Until("the end", [&] { return watcher.settled == 1; });
         Require(!watcher.Has(0), "Its old key gets no value of the new bytes.");
+    }
+
+    void TestDifficultySort()
+    {
+        SongSelectionState state;
+        EditCatalog(state, [](auto &catalog) {
+            // The lowest chart of each song: 40, none, 20, 30; song 4 has no charts.
+            for (const auto &values : std::vector<std::vector<std::optional<double>>>{
+                     {90, 40}, {std::nullopt}, {20, 95}, {std::numeric_limits<double>::infinity(), 30}, {}})
+            {
+                SongCatalogEntry song;
+                song.metadataPath = std::to_string(catalog.songs.size());
+                for (const auto &value : values)
+                    song.patterns.emplace_back().calculatedDifficulty = value;
+                catalog.songs.push_back(std::move(song));
+            }
+        });
+        using Order = std::vector<std::size_t>;
+        Require(state.Sort() == SongSelectionState::SortMode::Difficulty && state.VisibleSongs() == Order{2, 3, 0, 1, 4},
+                "Songs stand by their easiest chart, the easiest first; songs without a value come last in catalog order.");
+        state.SelectVisibleSong(2);
+        state.SelectPattern(1);
+        state.UpdateCharts([](SongCatalogPattern &pattern) {
+            if (pattern.calculatedDifficulty == 40)
+                pattern.calculatedDifficulty = 10;
+        });
+        Require(state.VisibleSongs() == Order{2, 3, 0, 1, 4}, "New numbers move nothing by themselves.");
+        state.RebuildVisibleSongs();
+        Require(state.VisibleSongs() == Order{0, 2, 3, 1, 4} && state.FocusedPosition() == 0 && state.PatternIndex() == 1,
+                "A new list orders by them and keeps the focused song and its chart.");
+        EditFilter(state, [](SongFilter &filter) { filter.difficulty.minimum = 25; });
+        Require(state.VisibleSongs() == Order{3, 0, 2} && state.VisiblePatternIndices(0) == Order{0},
+                "A filtered song stands by the charts it still shows.");
+    }
+
+    void TestSongDifficulties()
+    {
+        const TemporaryDirectory folder("youmu-song-difficulties");
+        SongSelectionState state;
+        std::vector<DifficultyChart> charts;
+        SongCatalogLoadResult catalog;
+        // The denser chart of a later song is easier to find last: notes 64, 48, 32, 16.
+        for (std::size_t song = 0; song < 4; ++song)
+        {
+            const auto text = ChartText(64 - 16 * song, song);
+            charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", song), text));
+            auto &entry = catalog.songs.emplace_back();
+            entry.metadataPath = std::to_string(song);
+            entry.music.names = {std::format("Song {}", song)};
+            auto &pattern = entry.patterns.emplace_back();
+            pattern.patternPath = charts.back().pattern;
+            pattern.pattern = ParsedChart(text);
+            pattern.noteCount = charts.back().noteCount;
+            pattern.chartHash = charts.back().key.chartHash;
+            Require(DifficultyKeyOf(pattern) == charts.back().key, "A listed chart has the key it is measured under.");
+        }
+        auto &unplayable = catalog.songs.back().patterns.emplace_back(catalog.songs.front().patterns.front());
+        unplayable.noteCount = 0;
+        Require(!DifficultyKeyOf(unplayable), "A chart without notes is not measured.");
+        unplayable.noteCount = 5;
+        unplayable.pattern.mode = "Piano";
+        Require(!DifficultyKeyOf(unplayable), "Nor is another mode's.");
+        const auto listed = catalog;
+        state.FinishCatalog(std::move(catalog));
+
+        ChartDifficulties source(std::nullopt, DifficultyRules{});
+        SongDifficulties difficulties(source, state);
+        DifficultyView view;
+        difficulties.Enter(view);
+        std::size_t lists = 0, numbers = 0;
+        const auto update = [&](const bool measures = true) {
+            const auto change = difficulties.Update(view, Frame, measures);
+            lists += change == SongDifficulties::Change::List ? 1U : 0U;
+            numbers += change == SongDifficulties::Change::Numbers ? 1U : 0U;
+            return change;
+        };
+        const auto shown = [&](const std::size_t song) { return state.Catalog().songs[song].patterns.front().calculatedDifficulty; };
+        const auto all = [&] {
+            for (std::size_t song = 0; song < 4; ++song)
+                if (!shown(song))
+                    return false;
+            return true;
+        };
+        const auto deadline = std::chrono::steady_clock::now() + Patience;
+        while (lists == 0)
+        {
+            Require(std::chrono::steady_clock::now() < deadline, "The charts are measured.");
+            static_cast<void>(update());
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        Require(all() && lists == 1, "A list ordered by difficulty is made again once, when every chart has its value.");
+        Require(!state.Catalog().songs[3].patterns[1].calculatedDifficulty, "The unplayable chart keeps its dash.");
+        // From here on nothing can be measured: every number comes from what was kept.
+        for (const auto &chart : charts)
+            std::filesystem::remove(chart.pattern);
+        const DifficultyRules rules;
+        const auto expect = [&](const std::string &what) {
+            for (std::size_t song = 0; song < 4; ++song)
+            {
+                const auto &pattern = state.Catalog().songs[song].patterns.front();
+                const auto *const difficulty = source.Find(charts[song].key);
+                Require(difficulty != nullptr && pattern.difficultyGoals.size() == DifficultyGoalCount, what);
+                const auto number = [&](const DifficultyGoal goal) { return rules.Shown(difficulty->GradeFor(view.strokes, goal), view.scale); };
+                Require(pattern.calculatedDifficulty == number(view.goal) &&
+                            pattern.difficultyGoals.front() == number(DifficultyGoal::Perfect), what);
+            }
+        };
+        expect("The numbers are the chosen goal's.");
+        for (const auto scale : {DifficultyScale::Stars, DifficultyScale::Level})
+            for (const auto strokes : {DifficultyStrokes::One, DifficultyStrokes::Two})
+                for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+                {
+                    const DifficultyView next{scale, static_cast<DifficultyGoal>(goal), strokes};
+                    const bool changes = next != view;
+                    view = next;
+                    Require(update() == (changes ? SongDifficulties::Change::List : SongDifficulties::Change::None),
+                            "Another view asks for another order at once.");
+                    expect("Every view shows its own numbers, without measuring again.");
+                }
+        state.SetSort(SongSelectionState::SortMode::Title);
+        view.scale = DifficultyScale::Stars;
+        Require(update() == SongDifficulties::Change::Numbers, "A list by title only shows the new numbers.");
+        EditFilter(state, [](SongFilter &filter) { filter.difficulty.minimum = 0.01; });
+        view.scale = DifficultyScale::Level;
+        Require(update() == SongDifficulties::Change::List, "A list filtered by difficulty is made again.");
+
+        // A new scan's songs come with their numbers.
+        auto scanned = listed;
+        difficulties.Fill(scanned.songs);
+        state.FinishCatalog(std::move(scanned));
+        difficulties.CatalogFinished();
+        expect("Scanned songs carry the known numbers.");
+        difficulties.Leave();
+        Require(update(false) == SongDifficulties::Change::None, "Nothing is left to show.");
     }
 
     void TestDifficultyStoreHeld()

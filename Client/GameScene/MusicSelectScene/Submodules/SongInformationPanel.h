@@ -27,6 +27,9 @@ class SongInformationPanel final
     // Call every frame: a changed name is measured after it is drawn, and the column is laid out again to that width.
     void FitMeasuredText();
 
+    // Shows the difficulty of the chart shown again, with its hint.
+    void RefreshDifficulty(const SongCatalogPattern &pattern);
+
   private:
     using NodeRef = std::reference_wrapper<PhantomCore::Visual2DNode>;
     // The widths the icons and the chart block were placed for (song_select::CaptionWidth).

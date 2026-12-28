@@ -62,6 +62,10 @@ class MusicSelectView final
     void OnResize(const std::uint32_t width, const std::uint32_t height);
     void Shutdown() noexcept;
     void RebuildVisibleSongs();
+    // Lists the songs again after their difficulties changed their order by themselves: the focused song's card stays
+    // where it is on the screen.
+    void RelistInPlace();
+    void RefreshDifficulties();
     void RefreshCatalogPresentation();
     void RefreshSelectionPresentation();
     // Back from a play: the record list opens the page of the record this save stores (SongRecordView::OpenPageOf).

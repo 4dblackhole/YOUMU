@@ -407,6 +407,11 @@ namespace
                 return BufferLengthRefusal(choice);
         if (std::ranges::find(MusicLoadingChoices, values.musicLoading, &MusicLoadingChoice::value) == MusicLoadingChoices.end())
             return "MusicLoading must be whole or double.";
+        const auto offers = [](const auto &choices, const auto value) {
+            return std::ranges::any_of(choices, [value](const auto &choice) { return choice.value == value; });
+        };
+        if (!offers(DifficultyScaleChoices, values.difficultyScale) || !offers(DifficultyGoalChoices, values.difficultyGoal))
+            return "Invalid difficulty option.";
         if (!IsScreenPercent(values.keyBeamOpacity))
             return "Key beam opacity must be a whole percentage within 0..100.";
         if (!IsScreenPercent(values.backgroundBrightness))
@@ -568,6 +573,18 @@ namespace
         return std::nullopt;
     }
 
+    // Sets target from the name of one of `choices` (App/DifficultyDisplay.h); `refusal` says which there are.
+    template <class Value, class Choices>
+    [[nodiscard]] Problem ReadChoice(Value &target, const Choices &choices, const std::string_view name,
+                                     const char *refusal)
+    {
+        const auto choice = std::ranges::find(choices, name, &Choices::value_type::name);
+        if (choice == choices.end())
+            return refusal;
+        target = choice->value;
+        return std::nullopt;
+    }
+
     [[nodiscard]] Problem ReadDisplay(OptionValues &values, const std::string_view key, const std::string_view value)
     {
         if (key == "Width")
@@ -580,6 +597,11 @@ namespace
             else if (value == "romanized") values.notation = TextNotation::Romanized;
             else return "Notation must be first or romanized.";
         }
+        else if (key == "DifficultyScale")
+            return ReadChoice(values.difficultyScale, DifficultyScaleChoices, value, "DifficultyScale must be level or sr.");
+        else if (key == "DifficultyGoal")
+            return ReadChoice(values.difficultyGoal, DifficultyGoalChoices, value,
+                              "DifficultyGoal must be perfect, fullcombo, 99, 96, 90 or 85.");
         else if (key == "KeyBeamOpacity")
             return ReadInto(values.keyBeamOpacity, value);
         else if (key == "BackgroundBrightness")
@@ -969,6 +991,8 @@ namespace
              << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
              << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
              << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")
+             << "\r\nDifficultyScale=" << DifficultyChoiceOf(DifficultyScaleChoices, values.difficultyScale).name
+             << "\r\nDifficultyGoal=" << DifficultyChoiceOf(DifficultyGoalChoices, values.difficultyGoal).name
              << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
              << "\r\nBackgroundBrightness=" << values.backgroundBrightness
              << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()

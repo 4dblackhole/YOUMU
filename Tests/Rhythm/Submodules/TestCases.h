@@ -18,6 +18,8 @@ namespace tests
     void TestDifficultyQueue();
     void TestDifficultyQueueChoice();
     void TestDifficultyRemeasure();
+    void TestDifficultySort();
+    void TestSongDifficulties();
     void TestDifficultyStoreHeld();
     void TestDifficultyManyCharts();
     void TestHpFormat();

@@ -1,4 +1,5 @@
 #include "SongInformationPanel.h"
+#include "DifficultyHint.h"
 #include "JudgementWindowHint.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "SongBackgroundPreview.h"
@@ -145,6 +146,8 @@ SongInformationPanel::SongInformationPanel(Visual2DNode &board, const SongSelect
         TakePointer(*stats_[hinted].caption);
         TakePointer(*stats_[hinted].value);
     }
+    // The difficulty shows the numbers of the other goals.
+    TakePointer(*levelValue_);
     // The block narrows and widens with the chart name; its slanted ends keep their angle.
     RequireComponent<SkinVisualComponent>(*difficultyBlock_).KeepEnds(layout::DifficultyBlockEndShare);
 }
@@ -208,17 +211,22 @@ void SongInformationPanel::ShowPattern(const SongCatalogPattern &pattern, const 
 {
     difficultyBlock_->SetVisible(true);
     SetCaption(ui_.theme->Fonts(), *patternLabel_, PatternName(pattern, notation));
-    RequireComponent<TextVisualComponent>(*levelValue_)
-        .SetText(pattern.calculatedDifficulty ? std::format(L"{:.2f}", *pattern.calculatedDifficulty)
-                                              : std::wstring(display_text::NoValue));
+    RefreshDifficulty(pattern);
     const std::wstring creator = MakerName(pattern, notation);
     SetCaption(ui_.theme->Fonts(), *creatorLabel_, creator);
     ui_.tooltip->Set(*creatorLabel_, {AllMakers(pattern, notation)});
     creatorIcon_->SetVisible(!creator.empty());
 }
 
+void SongInformationPanel::RefreshDifficulty(const SongCatalogPattern &pattern)
+{
+    RequireComponent<TextVisualComponent>(*levelValue_).SetText(display_text::Difficulty(pattern.calculatedDifficulty));
+    ui_.tooltip->Set(*levelBadge_, DifficultyHint(pattern, *ui_.texts));
+}
+
 void SongInformationPanel::ClearPattern()
 {
+    ui_.tooltip->Set(*levelBadge_, {});
     difficultyBlock_->SetVisible(false);
     SetCaption(ui_.theme->Fonts(), *patternLabel_, L"");
     SetCaption(ui_.theme->Fonts(), *creatorLabel_, L"");

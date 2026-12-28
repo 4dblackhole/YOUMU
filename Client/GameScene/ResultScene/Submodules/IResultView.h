@@ -26,6 +26,8 @@ struct ResultViewContext
     double backgroundOffsetX{}, backgroundOffsetY{}; // Logical units at reference height 720.
     bool canReplay{};
     bool canExport{};
+    // The chart's difficulty as song select showed it; none for a chart without one.
+    std::optional<double> difficulty;
     // Off for the result picture of a video, which has no bottom bar.
     bool showsActions{true};
 };

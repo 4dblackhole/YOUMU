@@ -20,7 +20,8 @@
 | --- | --- | --- |
 | 곡 카드·검색·정렬·이동 | MusicSelectView, SongSelectInput.cpp, SongListView, SongBrowserPanel, SongSearchBar, SongSelectionState(`SongTexts`) | SceneStateTests(TestSongSelectionScale), RunMusicSelectViewTests |
 | 게임/에디터 곡 선택의 차이·진입 로딩 | SongSelectRole, SongSelectPurpose, SongSelectUi, PendingLaunch, RecordLaunch, EditorDocumentLoader, `GameFlow/PlaySessionLoader`, MusicSelectScene | RunMusicSelectViewTests, EditorModeTests, RunSkinTests |
-| 난이도 재기·저장 | `YOUMU.Difficulty`(DifficultyRules), `Difficulty/ChartDifficulties`, `Difficulty/DifficultyStore`, `App/SqliteAccess`, `IPlayGameMode::PlayedNotes`(`Modes/Taiko/Submodules/TaikoChartNotes`), 서브모듈 RhythmDifficulty | DifficultyTests |
+| 난이도 재기·저장 | `YOUMU.Difficulty`(DifficultyRules), `Difficulty/ChartDifficulties`, `Difficulty/DifficultyStore`, `Difficulty/SongDifficulties`, `App/SqliteAccess`, `IPlayGameMode::PlayedNotes`(`Modes/Taiko/Submodules/TaikoChartNotes`), 서브모듈 RhythmDifficulty | DifficultyTests |
+| 난이도 표시(목록·정보·툴팁·로딩·결과, 단위와 기준) | `App/DifficultyDisplay`, DifficultyHint, SongListView, SongInformationPanel, SongSelectionState, OptionsDisplay, `DisplayText.h`, `GameplayLaunchRequest` | TestDifficultySort, TestSongDifficulties, RunMusicSelectViewTests(TestDifficultyView), RunOptionsPanelTests |
 | 곡 필터 | SongFilter, SongFilterPanel; 채보 길이는 `Chart/Catalog/SongCatalogIndex` | TestSongFilters, TestSongFilterRows, TestSongCatalogChartLength, RunMusicSelectViewTests |
 | 컬렉션(즐겨찾기) | SongFavorites/Json, JsonReader, `App/FileAccess`, SongFavoriteTabs, SongFavoritesPanel, SongSelectFavorites.cpp, `Chart/Catalog/ChartHash` | SongFavoritesTests, TestJsonReader, TestSongCatalogIndex, RunMusicSelectViewTests |
 | 화면 틀·곡 정보·기록 줄·하단 띠 | SongSelectLayout.h, SongSelectBoard, SongInformationPanel, SongSelectFooter, SongRecordView, `Presentation/RankName.h` | RunMusicSelectViewTests, RunSkinTests, ResultPresentationTests |
