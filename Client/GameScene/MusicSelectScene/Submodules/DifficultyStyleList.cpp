@@ -11,7 +11,7 @@ using namespace song_select;
 namespace
 {
     namespace theme = ui_colors::theme;
-    constexpr float RowPitch = 30, RowHeight = 27, HeadHeight = 24, CaptionHeight = 16;
+    constexpr float RowHeight = 22, CaptionHeight = 16;
     constexpr float NameLeft = 14, NameWidth = 200, MarkWidth = 5;
     // The values stand to the left of these places from the row's left edge.
     constexpr std::array<float, DifficultyStyleList::ValueCount> ValueRight{282, 344, 406};

@@ -94,6 +94,44 @@ namespace
         }
         return rows;
     }
+    std::vector<std::wstring> NamesIn(Visual2DNode &root)
+    {
+        std::vector<std::wstring> names;
+        for (auto &row : RowsIn(root))
+            names.push_back(std::move(row.name));
+        return names;
+    }
+    ShownRow ChosenIn(Visual2DNode &root)
+    {
+        const auto rows = RowsIn(root);
+        Check(std::ranges::count_if(rows, &ShownRow::chosen) == 1, "One row is chosen.");
+        return *std::ranges::find_if(rows, &ShownRow::chosen);
+    }
+    // The names the choices hold, in the module's order.
+    std::vector<std::wstring> NamesOf(const TextCatalog &texts, const DifficultyTool tool, const DifficultyStrokes strokes)
+    {
+        std::vector<std::wstring> names;
+        for (const auto &style : DifficultyRules::Styles())
+            if (style.tool == tool && style.strokes <= strokes)
+                names.push_back(DifficultyStyleName(texts, style.name));
+        return names;
+    }
+    // The first way of playing with the lowest total, among those the choices hold.
+    std::wstring EasiestIn(const TextCatalog &texts, const std::vector<StyleGrades> &grades, const DifficultyGoal goal,
+                           const DifficultyTool tool, const DifficultyStrokes strokes)
+    {
+        const auto styles = DifficultyRules::Styles();
+        std::optional<std::size_t> easiest;
+        const auto total = [&](const std::size_t style) { return grades[style][static_cast<std::size_t>(goal)].total; };
+        for (std::size_t style = 0; style < styles.size(); ++style)
+        {
+            if (styles[style].tool != tool || styles[style].strokes > strokes)
+                continue;
+            if (!easiest || total(style) < total(*easiest))
+                easiest = style;
+        }
+        return DifficultyStyleName(texts, styles[easiest.value()].name);
+    }
     std::size_t VisibleNamed(Visual2DNode &root, const std::string_view name)
     {
         std::size_t count = 0;
@@ -212,6 +250,15 @@ namespace
         Check(std::ranges::none_of(rows, &ShownRow::chosen) && f.Goal("96") == dash, "Nothing is chosen and no goal has a value.");
         Check(VisibleNamed(graph, "Time") == 0 && VisibleNamed(graph, "Value") == 0 && RectanglesIn(graph) == 1,
               "The graph is its bare axis.");
+        // Every way of playing has its place, before there are values and whatever they are.
+        const auto places = NamesIn(f.Root());
+        Check(places == NamesOf(f.texts, DifficultyTool::Keyboard, DifficultyStrokes::Two), "The rows are in the module's order.");
+        const auto &list = ui_kit::View(Need(f.Root(), "Difficulty.Styles"));
+        const auto listBounds = Need(f.Root(), "Difficulty.Styles").BoundsInCanvas();
+        const auto lastRow = f.canvas->FindNode(rows.back().id)->BoundsInCanvas();
+        Check(!list.IsScrollable() && lastRow.y >= listBounds.y - .5F, "The longest list is shown whole.");
+        const auto window = Need(f.Root(), "Difficulty.Panel").BoundsInCanvas();
+        Check(window.width == 1000 && window.y >= -360 && window.y + window.height <= 360, "The panel fits the screen at its own size.");
         f.ClickRow(3);
         Check(f.details.Graph() == nullptr, "A row without values has no graph to ask for.");
 
@@ -222,18 +269,15 @@ namespace
         const auto &table = *f.details.Table();
         const auto styles = DifficultyRules::Styles();
         rows = RowsIn(f.Root());
-        const auto totals = [&] {
-            std::vector<double> numbers;
-            for (const auto &row : RowsIn(f.Root()))
-                numbers.push_back(std::stod(row.values[2]));
-            return numbers;
-        };
-        Check(rows.size() == 19 && std::ranges::is_sorted(totals()) && std::ranges::count_if(rows, &ShownRow::chosen) == 1,
-              "The rows go from the easiest up and one is chosen.");
+        Check(NamesIn(f.Root()) == places && std::ranges::none_of(rows, none), "The values come without moving a row.");
+        const auto easiest = [&](const std::vector<StyleGrades> &grades, const DifficultyGoal goal, const DifficultyTool tool,
+                                 const DifficultyStrokes strokes) { return EasiestIn(f.texts, grades, goal, tool, strokes); };
         const auto listed = f.difficulties.Find(key)->GradeFor(view.strokes, view.goal);
-        Check(std::ranges::find_if(rows, &ShownRow::chosen)->values[2] == f.Shown(listed, view.scale) &&
-                  f.Goal("96") == f.Shown(listed, view.scale),
-              "The easiest is chosen first, with the value the song list shows.");
+        const auto first = ChosenIn(f.Root());
+        Check(first.name == easiest(table.buzzing, view.goal, DifficultyTool::Keyboard, view.strokes) && first.name != places.front(),
+              "The easiest is chosen first, wherever its row is.");
+        Check(first.values[2] == f.Shown(listed, view.scale) && f.Goal("96") == f.Shown(listed, view.scale),
+              "It has the value the song list shows.");
         Check(VisibleNamed(graph, "Time") >= 2 && VisibleNamed(graph, "Value") >= 2 && RectanglesIn(graph) > 100,
               "Its graph is drawn with its times and values.");
 
@@ -243,39 +287,41 @@ namespace
         Check(f.Goal("96") == second.values[2] && RowsIn(f.Root()).back().chosen, "A clicked row shows its goals.");
         f.Until("The other graph comes.", [&] { return f.details.Graph() != nullptr; });
         Check(TextOf(Need(graph, "Style")) == second.name, "The graph names its way of playing.");
-        // Another goal orders the rows by it and keeps the chosen way of playing.
+        // Another goal changes the values, not the rows' places nor the chosen way of playing.
+        for (const auto &goal : DifficultyGoalChoices)
+        {
+            f.Click("Difficulty.Goal." + std::string(goal.name));
+            const auto chosen = ChosenIn(f.Root());
+            Check(NamesIn(f.Root()) == places && chosen.name == second.name && chosen.values[2] == f.Goal(goal.name),
+                  "A goal keeps the rows' places and the chosen one.");
+        }
         f.Click("Difficulty.Goal.perfect");
-        const auto ordered = totals();
-        rows = RowsIn(f.Root());
-        Check(std::ranges::is_sorted(ordered) && std::ranges::find_if(rows, &ShownRow::chosen)->name == second.name &&
-                  std::ranges::find_if(rows, &ShownRow::chosen)->values[2] == f.Goal("perfect"),
-              "A goal orders the rows and keeps the chosen one.");
         // One stroke, and drums: only the ways of playing they hold.
         f.Pick("Difficulty.Strokes", 0);
-        const auto held = [&](const DifficultyTool tool, const DifficultyStrokes strokes) {
-            return static_cast<std::size_t>(std::ranges::count_if(styles, [&](const DifficultyStyle &style) {
-                return style.tool == tool && style.strokes <= strokes; }));
-        };
-        Check(RowsIn(f.Root()).size() == held(DifficultyTool::Keyboard, DifficultyStrokes::One), "One stroke leaves the double strokes out.");
+        Check(NamesIn(f.Root()) == NamesOf(f.texts, DifficultyTool::Keyboard, DifficultyStrokes::One),
+              "One stroke leaves the double strokes out and keeps the order.");
+        Check(ChosenIn(f.Root()).name == easiest(table.buzzing, DifficultyGoal::Perfect, DifficultyTool::Keyboard, DifficultyStrokes::One),
+              "The easiest takes the place of a double stroke.");
         f.Pick("Difficulty.Tool", 1);
         rows = RowsIn(f.Root());
-        Check(rows.size() == held(DifficultyTool::Drum, DifficultyStrokes::One) && rows.front().chosen &&
+        Check(NamesIn(f.Root()) == NamesOf(f.texts, DifficultyTool::Drum, DifficultyStrokes::One) &&
+                  ChosenIn(f.Root()).name == easiest(table.buzzing, DifficultyGoal::Perfect, DifficultyTool::Drum, DifficultyStrokes::One) &&
                   std::ranges::all_of(rows, [](const ShownRow &row) { return row.name.starts_with(L"마이바찌"); }),
               "Drums have their own ways of playing, and the easiest takes the place of one they lack.");
         f.Pick("Difficulty.Strokes", 1);
         f.Pick("Difficulty.Tool", 0);
         f.Click("Difficulty.Goal.fullcombo");
-        const auto lowest = [&](const std::vector<StyleGrades> &grades) {
-            double least = std::numeric_limits<double>::infinity();
+        // Every row's total, from the table in the module's order.
+        const auto showsAll = [&](const std::vector<StyleGrades> &grades) {
+            std::vector<std::wstring> totals;
             for (std::size_t style = 0; style < styles.size(); ++style)
                 if (styles[style].tool == DifficultyTool::Keyboard)
-                    least = std::min(least, grades[style][1].total);
-            return least;
+                    totals.push_back(f.Shown(grades[style][static_cast<std::size_t>(DifficultyGoal::FullCombo)].total, view.scale));
+            return NamesIn(f.Root()) == places && std::ranges::equal(RowsIn(f.Root()), totals, {}, [](const ShownRow &row) { return row.values[2]; });
         };
-        Check(RowsIn(f.Root()).front().values[2] == f.Shown(lowest(table.buzzing), view.scale), "The panel starts with mono buzz.");
+        Check(showsAll(table.buzzing), "The panel starts with mono buzz.");
         f.Click("Difficulty.MonoBuzz");
-        Check(RowsIn(f.Root()).front().values[2] == f.Shown(lowest(table.plain), view.scale) &&
-                  !ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
+        Check(showsAll(table.plain) && !ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
               "Mono buzz off shows the values without it.");
 
         // The parameters in the graph's place.
@@ -306,11 +352,21 @@ namespace
             f.Frame();
         }
         const auto stars = f.difficulties.Find(key)->GradeFor(DifficultyStrokes::One, DifficultyGoal::Accuracy85);
-        Check(RowsIn(f.Root()).front().values[2] == f.Shown(stars, DifficultyScale::Stars) && graph.IsVisible() &&
+        Check(ChosenIn(f.Root()).values[2] == f.Shown(stars, DifficultyScale::Stars) && graph.IsVisible() &&
                   ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
               "It opens with the song list's view and nothing left of the last time.");
         f.Click("Difficulty.Apply");
         Check(!f.panel->IsVisible(), "Done closes the panel.");
+        // Another chart: its values in the same places.
+        const auto other = WriteChart(f.folder.Path() / "other.ymp", 40);
+        f.details.Show(other.patternPath, DifficultyKeyOf(other).value());
+        f.panel->Open(view);
+        f.Frame();
+        Check(NamesIn(f.Root()) == places, "A chart without values has the same rows.");
+        f.difficulties.SetCharts({{other.patternPath, DifficultyKeyOf(other).value(), *other.noteCount}});
+        f.Until("The other table comes.", [&] { return f.details.Table() != nullptr; });
+        Check(NamesIn(f.Root()) == places && ChosenIn(f.Root()).name == easiest(f.details.Table()->buzzing, view.goal, DifficultyTool::Keyboard, view.strokes),
+              "Another chart keeps the rows' places and has its own easiest.");
         // A narrower window scales the panel down whole.
         f.canvas->SetFixedLogicalSize({800, 720});
         f.panel->Open(view);
@@ -358,10 +414,10 @@ namespace
     {
         Fixture f;
         Visual2DNode &body = f.canvas->CreateNode(Anchor::BottomLeft, "Body");
-        body.SetSize({952, 414});
+        body.SetSize({952, 480});
         DifficultyGraphView view(*f.theme, body);
         view.RefreshTexts(f.texts);
-        view.Layout({440, 108, 512, 306}, 0.5F);
+        view.Layout({440, 108, 512, 372}, 0.5F);
         DifficultyGraph graph;
         for (int hit = 0; hit < 30'000; ++hit)
             graph.hits.push_back({RhythmTime{hit * 80'000LL}, 50.0 + hit % 97, 40.0 + hit % 61, 90.0 + hit % 113});
@@ -484,7 +540,7 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
         static_cast<void>(frame(idle));
-        Check(RowsIn(root).front().values[2] == display_text::Difficulty(state.SelectedPattern()->calculatedDifficulty),
+        Check(ChosenIn(root).values[2] == display_text::Difficulty(state.SelectedPattern()->calculatedDifficulty),
               "The panel's easiest value is the list's.");
         InputState escape;
         InputStateTestAccess::Key(escape, VK_ESCAPE, true);

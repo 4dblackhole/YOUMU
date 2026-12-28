@@ -22,6 +22,12 @@ class DifficultyStyleList final
         std::array<std::optional<double>, ValueCount> values;
     };
 
+    // The height that shows this many rows without scrolling.
+    [[nodiscard]] static constexpr float HeightFor(const std::size_t rows) noexcept
+    {
+        return HeadHeight + RowPitch * static_cast<float>(rows);
+    }
+
     // theme outlives the list; body is the panel's, whose Canvas goes after the list.
     DifficultyStyleList(const UiTheme &theme, PhantomCore::Visual2DNode &body);
     void RefreshTexts(const TextCatalog &texts);
@@ -34,6 +40,7 @@ class DifficultyStyleList final
     [[nodiscard]] std::optional<std::size_t> Clicked(const PhantomCore::Action &action) const;
 
   private:
+    static constexpr float RowPitch = 24, HeadHeight = 24;
     struct RowNodes
     {
         std::size_t style{};

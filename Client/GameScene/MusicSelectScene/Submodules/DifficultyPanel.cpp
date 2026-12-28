@@ -16,7 +16,10 @@ using namespace song_select;
 namespace
 {
     namespace theme = ui_colors::theme;
-    constexpr float Width = 1000, BodyHeight = 414;
+    constexpr float Width = 1000;
+    // As many rows as the longest list (keyboard, two strokes) has: a way of playing keeps its place on the screen.
+    constexpr std::size_t RowsInView = 19;
+    constexpr float BodyHeight = DifficultyStyleList::HeightFor(RowsInView);
     // The choices stand beside the title, above the body.
     constexpr float ChoiceTop = -54, ChoiceHeight = 28;
     constexpr float ListWidth = 420, RightLeft = 440;
@@ -47,7 +50,13 @@ namespace
             tabs.push_back(TabNamed(std::wstring(texts.Get(key)), padding));
         return tabs;
     }
-    [[nodiscard]] std::optional<double> ShownTotal(const DifficultyStyleList::Row &row) { return row.values.back(); }
+    // The style of the row with the lowest total, the first of equal ones; a row without a total comes last.
+    [[nodiscard]] std::size_t EasiestOf(const std::span<const DifficultyStyleList::Row> rows)
+    {
+        return std::ranges::min_element(rows, {}, [](const DifficultyStyleList::Row &row) {
+                   return row.values.back().value_or(std::numeric_limits<double>::infinity());
+               })->style;
+    }
 } // namespace
 
 DifficultyPanel::DifficultyPanel(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
@@ -166,9 +175,6 @@ std::vector<DifficultyStyleList::Row> DifficultyPanel::RowsOf(const std::vector<
         const auto &grade = (*grades)[index][GoalIndex()];
         row.values = {rules.Shown(grade.physical, scale_), rules.Shown(grade.reading, scale_), rules.Shown(grade.total, scale_)};
     }
-    std::ranges::stable_sort(rows, {}, [](const DifficultyStyleList::Row &row) {
-        return ShownTotal(row).value_or(std::numeric_limits<double>::infinity());
-    });
     return rows;
 }
 
@@ -189,7 +195,7 @@ void DifficultyPanel::Refresh(DifficultyDetails &details)
     // A way of playing the choices no longer hold gives its place to the easiest one.
     const bool kept = style_ && std::ranges::find(rows, *style_, &DifficultyStyleList::Row::style) != rows.end();
     if (grades != nullptr && !kept)
-        style_ = rows.front().style;
+        style_ = EasiestOf(rows);
     styles_.Show(rows, style_);
 
     const auto *const chosen = grades != nullptr ? &(*grades)[*style_] : nullptr;

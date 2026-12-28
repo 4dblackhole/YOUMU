@@ -14,9 +14,9 @@
 #include <vector>
 
 // The difficulty panel (Docs/Features/SongSelect.md "난이도 상세"): what every way of playing asks of the selected chart,
-// the easiest first, for the tool, strokes and mono buzz chosen here, and for the chosen one the value of each goal and
-// its graph, or the numbers the charts are measured by. It opens with the view the song list shows; what is chosen here
-// changes only the panel.
+// each always in its own place, for the tool, strokes and mono buzz chosen here, and for the chosen one the value of each
+// goal and its graph, or the numbers the charts are measured by. It opens with the view the song list shows; what is
+// chosen here changes only the panel.
 class DifficultyPanel final
 {
   public:
@@ -51,8 +51,7 @@ class DifficultyPanel final
     };
     void CreateGoals();
     void Refresh(DifficultyDetails &details);
-    // The rows of the ways of playing the choices hold, the easiest for the goal first; in the module's order without a
-    // table.
+    // The rows of the ways of playing the choices hold, in the module's order whatever their values.
     [[nodiscard]] std::vector<DifficultyStyleList::Row> RowsOf(const std::vector<StyleGrades> *grades,
                                                               const DifficultyRules &rules) const;
     [[nodiscard]] std::size_t GoalIndex() const noexcept { return static_cast<std::size_t>(goal_); }
