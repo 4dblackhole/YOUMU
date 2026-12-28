@@ -18,7 +18,7 @@ namespace
     constexpr float MinimumLeft = 156, MinimumWidth = 164, MaximumLeft = 344, MaximumWidth = 168, HeadTop = 56;
     constexpr float BodyHeight = RowTop + RowPitch * static_cast<float>(SongFilterRowCount - 1) + RowHeight;
     constexpr std::array RowKeys{"SongFilter.notes", "SongFilter.bpm", "SongFilter.judgeLevel", "SongFilter.difficulty",
-                                 "SongFilter.hp", "SongFilter.length", "SongFilter.tag"};
+                                 "SongFilter.length", "SongFilter.tag"};
     static_assert(RowKeys.size() == SongFilterRowCount);
     constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F);
 
@@ -26,22 +26,19 @@ namespace
     {
         return RowTop + RowPitch * static_cast<float>(row);
     }
-    // Lower bounds of JudgeLevel and HP show their legal range as placeholders.
+    // The bounds of JudgeLevel show its legal range as placeholders.
     [[nodiscard]] std::wstring_view Placeholder(const std::size_t field) noexcept
     {
-        const auto row = static_cast<SongFilterRow>(field / 2);
-        const bool levelRow = row == SongFilterRow::JudgeLevel || row == SongFilterRow::Hp;
-        if (!levelRow)
+        if (static_cast<SongFilterRow>(field / 2) != SongFilterRow::JudgeLevel)
             return {};
         return field % 2 == 0 ? L"1" : L"100";
     }
     // The text key that tells each filter error; None has none.
-    constexpr std::array<std::pair<SongFilterError, const char *>, 7> ErrorKeys{{
+    constexpr std::array<std::pair<SongFilterError, const char *>, 6> ErrorKeys{{
         {SongFilterError::Notes, "SongFilter.invalidNotes"},
         {SongFilterError::Bpm, "SongFilter.invalidBpm"},
         {SongFilterError::JudgeLevel, "SongFilter.invalidJudgeLevel"},
         {SongFilterError::Difficulty, "SongFilter.invalidDifficulty"},
-        {SongFilterError::Hp, "SongFilter.invalidHp"},
         {SongFilterError::Length, "SongFilter.invalidLength"},
         {SongFilterError::ReversedRange, "SongFilter.reversedRange"},
     }};

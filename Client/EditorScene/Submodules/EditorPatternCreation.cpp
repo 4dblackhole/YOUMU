@@ -144,7 +144,6 @@ std::variant<SongCatalogPattern, CreationFailure> TryCreate(const fs::path &song
     pattern.baseBpm = metadata.baseBpm;
     pattern.patternOffsetMilliseconds = metadata.patternOffsetMilliseconds;
     pattern.judgementLevel = metadata.judgementLevel;
-    pattern.hpLevel = metadata.hpLevel;
     pattern.backgroundFile = metadata.backgroundFile;
     pattern.backgroundOffsetX = metadata.backgroundOffsetX;
     pattern.backgroundOffsetY = metadata.backgroundOffsetY;

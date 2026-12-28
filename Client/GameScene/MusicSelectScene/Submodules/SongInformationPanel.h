@@ -14,7 +14,7 @@ class SongBackgroundPreview;
 class SongInformationPanel final
 {
   public:
-    static constexpr std::size_t StatCount = 6;
+    static constexpr std::size_t StatCount = 5;
 
     SongInformationPanel(PhantomCore::Visual2DNode &board, const SongSelectUi &ui, SongBackgroundPreview &artwork);
     // bounds: the column in the board's coordinates.
@@ -74,8 +74,8 @@ class SongInformationPanel final
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> patternLabel_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> levelBadge_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> levelValue_;
-    // Table rules: top, bottom, between the rows, then between the columns.
-    std::array<NodeRef, 5> statRules_;
+    // Table rules: top, bottom, between the rows, then between the cells of the upper row and of the lower one.
+    std::array<NodeRef, 6> statRules_;
     std::array<Stat, StatCount> stats_;
     CaptionWidths laidOut_;
 };

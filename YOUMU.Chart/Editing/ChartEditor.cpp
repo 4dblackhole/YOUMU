@@ -1158,8 +1158,7 @@ out << "Pattern Offset: " << Shortest{pattern.patternOffsetMilliseconds};
 if (pattern.previewMilliseconds)
     out << "\nPreview Time: " << *pattern.previewMilliseconds;
 out << "\nBase BPM: " << Shortest{pattern.baseBpm}
-    << "\n[Difficulty]\nMode: " << pattern.mode << "\nJudgeLevel: " << pattern.judgementLevel.Format()
-    << "\nHP: " << pattern.hpLevel.Format() << '\n';
+    << "\n[Difficulty]\nMode: " << pattern.mode << "\nJudgeLevel: " << pattern.judgementLevel.Format() << '\n';
 out << "[Time Signature]\n";
 auto timing = pattern.timing;
 std::ranges::stable_sort(timing, {}, &TimingDirective::position);

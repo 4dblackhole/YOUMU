@@ -27,7 +27,7 @@ inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "Records.loading", "Records.saving", "Records.saved", "Records.saveError", "Records.saveFailedMessage",
     "Records.openFailedMessage", "Records.loadError",
     "SongFilter.invalidNotes", "SongFilter.invalidBpm", "SongFilter.invalidJudgeLevel",
-    "SongFilter.invalidDifficulty", "SongFilter.invalidHp", "SongFilter.invalidLength", "SongFilter.reversedRange",
+    "SongFilter.invalidDifficulty", "SongFilter.invalidLength", "SongFilter.reversedRange",
     "Favorites.noPattern", "Favorites.hint", "Favorites.empty", "Favorites.error", "Favorites.nameTooLong",
     "RecordFilter.error",
     "OsuImport.hint", "OsuImport.none", "OsuImport.exists", "OsuImport.failed",

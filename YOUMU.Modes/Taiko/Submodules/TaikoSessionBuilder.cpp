@@ -68,7 +68,6 @@ ModeLoadResult TaikoSessionBuilder::CreateSession(const PatternDocument &pattern
     const auto judgeLevel = options.play.judgeLevel.value_or(pattern.judgementLevel);
     TaikoNoteTransform transform(options.play);
     auto session = std::make_unique<PlaySession>();
-    session->SetHpLevel(pattern.hpLevel);
     // A scroll speed in BPM on a chart whose base BPM leaves no scroll multiplier is that chart's load error.
     if (const auto refused = session->SetPlayOptions(options.play, pattern.baseBpm))
     {

@@ -5,7 +5,7 @@
 | 내용 | 문서 | 파서(`YOUMU.Chart/Parsing/Submodules`) |
 | --- | --- | --- |
 | 곡명·아티스트·음원 경로 | [YMM](Ymm.md) | `MusicParser.cpp` |
-| 패턴 메타데이터·HP·노트 | [YMP](Ymp.md) | `PatternParser.cpp` |
+| 패턴 메타데이터·노트 | [YMP](Ymp.md) | `PatternParser.cpp` |
 | 위치 분수·BPM·마디 길이·delay | [Timing](Timing.md) | `PatternTiming.h`, `MusicalPositionParser.cpp` |
 | 스크롤·보간·히트사운드·볼륨·싱코페이션·Highlight | [YME](Yme.md) | `EffectParser.cpp`, `Automation/` |
 

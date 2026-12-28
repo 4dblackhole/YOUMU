@@ -2992,12 +2992,11 @@ namespace
             FixedWindowSize windowSize{{1280, 720}};
             TextCatalog texts("Client/Texts/Languages");
             const BuiltInAssets assets = InstallTestAssets();
-            OptionSettings options("build/hp-information-unused.ini", assets);
+            OptionSettings options("build/song-information-unused.ini", assets);
             SongSelectionState selection;
             SongCatalogEntry song;
-            song.music.names = {"HP information"};
+            song.music.names = {"Song information"};
             song.patterns.resize(4);
-            song.patterns[0].pattern.hpLevel = HpLevel{17.25};
             song.patterns[0].pattern.judgementLevel = JudgeLevel{40.37};
             song.patterns[2].pattern.judgementLevel = JudgeLevel{100};
             song.patterns[3].pattern.judgementLevel = JudgeLevel{1};
@@ -3011,19 +3010,37 @@ namespace
             auto &view = *viewOwner;
             view.Initialize({meshes, textRendering, renderer, audio, windowSize});
             auto *canvas = visuals.FindCanvas(1);
-            if (!canvas) throw std::runtime_error("HP information Canvas missing.");
-            auto *hp = Find(canvas->Root(), "Detail.HP.Value");
-            if (!hp) throw std::runtime_error("HP information label missing.");
-            auto *value = hp->GetComponent<TextVisualComponent>();
-            if (!value) throw std::runtime_error("HP information text missing.");
-            Check(value->Text() == L"17.25", "Song details show the selected pattern's exact HP level.");
+            if (!canvas) throw std::runtime_error("Song information Canvas missing.");
+            Check(!Find(canvas->Root(), "Detail.HP.Value"), "A chart has no HP level to show.");
+            auto *judge = Find(canvas->Root(), "Detail.JudgeLevel.Value");
+            if (!judge) throw std::runtime_error("JudgeLevel label missing.");
+            auto *value = judge->GetComponent<TextVisualComponent>();
+            if (!value) throw std::runtime_error("JudgeLevel text missing.");
+            Check(value->Text() == L"40.37", "Song details show the selected pattern's exact JudgeLevel.");
+            {
+                // Three figures over two: each row's cells stand side by side over the whole table, with no empty cell.
+                const auto cell = [&](const char *name) {
+                    auto *node = Find(canvas->Root(), "Detail." + std::string(name) + ".Value");
+                    if (!node) throw std::runtime_error("Figure missing.");
+                    return node->Bounds();
+                };
+                const auto bpm = cell("BPM"), length = cell("Length"), notes = cell("Notes");
+                const auto judgeLevel = cell("JudgeLevel"), mode = cell("Mode");
+                const auto touches = [](const Rect &left, const Rect &right) {
+                    return std::abs(left.x + left.width - right.x) < .01F && left.y == right.y;
+                };
+                Check(touches(bpm, length) && touches(length, notes) && touches(judgeLevel, mode), "A row's cells are side by side.");
+                Check(judgeLevel.y < bpm.y && judgeLevel.x == bpm.x &&
+                          std::abs(mode.x + mode.width - notes.x - notes.width) < .01F,
+                      "The lower row takes the upper one's whole width.");
+            }
             selection.SelectPattern(1);
             view.RefreshSelectionPresentation();
-            Check(value->Text() == L"9.00", "Unspecified HP displays the existing 9.00 default.");
+            Check(value->Text() == L"50.00", "Unspecified JudgeLevel displays the 50.00 default.");
             texts.SetLanguage(Language::English);
             InputState input;
             static_cast<void>(view.Update(input, 0));
-            Check(value->Text() == L"9.00", "Language switching refreshes HP without changing its value.");
+            Check(value->Text() == L"50.00", "Language switching refreshes the figures without changing them.");
             const Point judgeLevel = Centre(*Find(canvas->Root(), "Detail.JudgeLevel.Value"));
             const Point length = Centre(*Find(canvas->Root(), "Detail.Length.Value"));
             const auto select = [&](const std::size_t index) {
@@ -4280,8 +4297,7 @@ namespace
             if (!node || !node->GetComponent<TextVisualComponent>()) throw std::runtime_error("Missing detail label.");
             return node->GetComponent<TextVisualComponent>()->Text();
         };
-        Check(detail("Detail.JudgeLevel.Value") == L"40.37" && detail("Detail.HP.Value") == L"9.00" &&
-              detail("Detail.BPM.Value") == L"150", "Selected pattern details use real data.");
+        Check(detail("Detail.JudgeLevel.Value") == L"40.37" && detail("Detail.BPM.Value") == L"150", "Selected pattern details use real data.");
         {
             // The first figure is the chart's Base BPM; its BPM range is the tooltip.
             Check(detail("Detail.BPM.Caption") == L"Base BPM", "The first figure is labelled Base BPM.");
@@ -4294,13 +4310,14 @@ namespace
         }
         Check(detail("Detail.Length.Value") == L"2:05", "Selected pattern details use real data.");
         {
-            // The figures sit in a 448-wide table: strong rules above and below, light ones between rows and columns.
+            // The figures sit in a 448-wide table: strong rules above and below, light ones between the rows and
+            // the cells, three above two.
             const auto *information = Find(canvas->Root(), "SongInformation");
             if (!information) throw std::runtime_error("Song information column missing.");
             const auto column = information->BoundsInCanvas();
             const float tableLeft = column.x + column.width * .5F - 224.0F;
             const float tableTop = column.y + column.height - 419.5F;
-            std::array<Rect, 5> rules{};
+            std::array<Rect, 6> rules{};
             for (std::size_t i = 0; i < rules.size(); ++i)
             {
                 const auto *rule = Find(canvas->Root(), ("Detail.Rule." + std::to_string(i)).c_str());
@@ -4317,8 +4334,14 @@ namespace
             Check(std::abs(rules[2].y - (tableTop - 69.0F)) < .01F &&
                   std::abs(rules[3].x - (tableLeft + 448.0F / 3.0F)) < .01F &&
                   std::abs(rules[4].x - (tableLeft + 896.0F / 3.0F)) < .01F,
-                  "Light rules divide the two rows and the three columns.");
-            Check(std::abs(rules[3].height - 137.0F) < .01F, "Light rules divide the two rows and the three columns.");
+                  "Light rules divide the two rows and the upper row's three cells.");
+            const auto spans = [](const Rect &rule, const float top, const float bottom) {
+                return std::abs(rule.y + rule.height - top) < .01F && std::abs(rule.y - bottom) < .01F;
+            };
+            const float rowRule = tableTop - 68.0F;
+            Check(spans(rules[3], tableTop, rowRule) && spans(rules[4], tableTop, rowRule), "The upper row's rules end at the row rule.");
+            Check(std::abs(rules[5].x - (tableLeft + 224.0F)) < .01F && spans(rules[5], rowRule, tableTop - 137.0F),
+                  "One rule halves the lower row.");
             const auto *artistIcon = Find(canvas->Root(), "ArtistIcon");
             const bool hasArtist = !detail("SelectedArtist").empty();
             Check(artistIcon != nullptr && artistIcon->IsVisible() == hasArtist &&

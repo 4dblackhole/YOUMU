@@ -4261,7 +4261,7 @@ namespace
             std::filesystem::path path;
             ~Cleanup() { std::error_code ignored; std::filesystem::remove(path, ignored); }
         } cleanup{file};
-        { std::ofstream out(file); out << "[Difficulty]\nMode: Taiko\nJudgeLevel: 50\nHP: 9\n[Pattern]\n"; }
+        { std::ofstream out(file); out << "[Difficulty]\nMode: Taiko\nJudgeLevel: 50\n[Pattern]\n"; }
         PlaySessionLoader loader(workers);
         loader.Start({file, {}, "unused.mp3", "Taiko"});
         std::optional<PlaySessionLoader::Result> loaded;

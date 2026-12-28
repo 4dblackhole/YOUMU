@@ -259,7 +259,6 @@ namespace tests
             pattern.mode = "Taiko";
             pattern.baseBpm = 120.0;
             pattern.judgementLevel = 50;
-            pattern.hpLevel = 1;
             for (std::size_t i = 0; i < Notes; ++i)
                 pattern.notes.push_back({.position = {static_cast<int>(i / 2), Rational{static_cast<int>(i % 2), 2}},
                                          .keyType = static_cast<int>(type), .sourceOrder = i});

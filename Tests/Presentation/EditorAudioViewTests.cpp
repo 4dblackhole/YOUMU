@@ -503,7 +503,7 @@ namespace
         std::ofstream(music / "Song.ymm") << "Version: 1\nFile: Music.wav\nMusic Name 1: Editor Test\n";
         std::ofstream(set / "Pattern.ymp") <<
             "Version: 1\nPattern Name: Editor Test\nMode: Taiko\n"
-            "Base BPM: 120\nJudgeLevel: 50\nHP: 9\n[Pattern]\n0/1,1,0\n1/2,2,0\n";
+            "Base BPM: 120\nJudgeLevel: 50\n[Pattern]\n0/1,1,0\n1/2,2,0\n";
         GameplayLaunchRequest request{set / "Pattern.ymp", {}, music / "Music.wav", "Taiko"};
         request.songsRoot = root;
         const BuiltInAssets assets = InstallTestAssets();

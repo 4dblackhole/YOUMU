@@ -72,7 +72,7 @@ namespace
     {
         return value && (*value < minimum || *value > maximum);
     }
-    // A bound outside 1-100, the scale JudgeLevel and HP use.
+    // A bound outside 1-100, the scale of JudgeLevel.
     bool IsOutsideLevelScale(const SongFilterRange<double> &range)
     {
         return IsOutside(range.minimum, 1.0, 100.0) || IsOutside(range.maximum, 1.0, 100.0);
@@ -91,8 +91,6 @@ namespace
             return SongFilterError::JudgeLevel;
         if (!ReadRange(draft, SongFilterRow::Difficulty, parsed.difficulty))
             return SongFilterError::Difficulty;
-        if (!ReadRange(draft, SongFilterRow::Hp, parsed.hp) || IsOutsideLevelScale(parsed.hp))
-            return SongFilterError::Hp;
         if (!ReadRange(draft, SongFilterRow::Length, parsed.length) || HasNegative(parsed.length))
             return SongFilterError::Length;
         return SongFilterError::None;
@@ -101,8 +99,7 @@ namespace
     {
         const bool counts = parsed.notes.IsReversed() || parsed.bpm.IsReversed();
         const bool levels = parsed.judgeLevel.IsReversed() || parsed.difficulty.IsReversed();
-        const bool rest = parsed.hp.IsReversed() || parsed.length.IsReversed();
-        return counts || levels || rest;
+        return counts || levels || parsed.length.IsReversed();
     }
 } // namespace
 
@@ -113,8 +110,8 @@ bool SongFilter::IsRowActive(const SongFilterRow row) const noexcept
     if (row == SongFilterRow::Tag)
         return !tag.empty();
     // In SongFilterRow order.
-    const std::array<bool, SongFilterRangeCount> bounded{notes.HasBound(),      bpm.HasBound(), judgeLevel.HasBound(),
-                                                         difficulty.HasBound(), hp.HasBound(),  length.HasBound()};
+    const std::array<bool, SongFilterRangeCount> bounded{notes.HasBound(), bpm.HasBound(), judgeLevel.HasBound(),
+                                                         difficulty.HasBound(), length.HasBound()};
     const auto index = Index(row);
     return index < bounded.size() && bounded[index];
 }
@@ -141,8 +138,6 @@ bool SongFilter::Matches(const SongCatalogPattern &entry, const SongFilterTags &
     if (IsRowActive(SongFilterRow::JudgeLevel) && !judgeLevel.Contains(pattern.judgementLevel.Value()))
         return false;
     if (IsRowActive(SongFilterRow::Difficulty) && !InOptionalRange(entry.calculatedDifficulty, difficulty))
-        return false;
-    if (IsRowActive(SongFilterRow::Hp) && !hp.Contains(pattern.hpLevel.Value()))
         return false;
     if (IsRowActive(SongFilterRow::Length) && !InOptionalRange(entry.chartLengthSeconds, length))
         return false;
@@ -192,8 +187,8 @@ SongFilterDraft FormatSongFilter(const SongFilter &filter)
     draft.mode = filter.mode;
     draft.values = {Text(filter.notes.minimum),      Text(filter.notes.maximum),      Text(filter.bpm.minimum),
                     Text(filter.bpm.maximum),        Text(filter.judgeLevel.minimum), Text(filter.judgeLevel.maximum),
-                    Text(filter.difficulty.minimum), Text(filter.difficulty.maximum), Text(filter.hp.minimum),
-                    Text(filter.hp.maximum),         Text(filter.length.minimum),     Text(filter.length.maximum)};
+                    Text(filter.difficulty.minimum), Text(filter.difficulty.maximum), Text(filter.length.minimum),
+                    Text(filter.length.maximum)};
     draft.tag = filter.tag;
     for (std::size_t row = 0; row < SongFilterRowCount; ++row)
         draft.switchedOff[row] = filter.switchedOff[row] && draft.HasValue(static_cast<SongFilterRow>(row));
