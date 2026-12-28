@@ -1,6 +1,5 @@
 #pragma once
 #include "Judgement/JudgeLevel.h"
-#include "Gauge/HpLevel.h"
 #include "Model/Submodules/ChartTypes.h"
 
 enum class TimingDirectiveType : std::uint8_t
@@ -61,7 +60,6 @@ struct PatternDocument
     std::optional<std::int64_t> previewMilliseconds;
     double baseBpm{120.0};
     JudgeLevel judgementLevel;
-    HpLevel hpLevel;
     std::vector<TimingDirective> timing;
     std::vector<PatternNote> notes;
     // Each entry is the zero-based measure that starts a new notation

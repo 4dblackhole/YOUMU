@@ -229,16 +229,6 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
         else
             result.document.judgementLevel = *level;
     }
-    else if (key == "HP")
-    {
-        const std::optional<double> number = ParseDouble(value);
-        const auto level = number ? HpLevel::From(*number) : std::nullopt;
-        if (!level)
-            AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
-                          "HP must be 1.00..100.00 in steps of 0.01.");
-        else
-            result.document.hpLevel = *level;
-    }
     else if (key == "Tags")
     {
         for (const std::string_view tag : Split(value, ','))
@@ -248,7 +238,8 @@ void ParseMetadataField(const std::string_view line, const std::string &section,
     {
         AddDiagnostic(result.diagnostics, sourcePath, lineNumber, "Hit sound tables belong in YME [HitSounds].");
     }
-    else if (key != "Pattern Maker Count")
+    // Lines of older files that say nothing a chart holds any more; whatever they say, they are passed over.
+    else if (key != "Pattern Maker Count" && key != "HP")
         AddDiagnostic(result.diagnostics, sourcePath, lineNumber,
                       "Unknown pattern field: " + std::string(key), DiagnosticSeverity::Warning);
 }

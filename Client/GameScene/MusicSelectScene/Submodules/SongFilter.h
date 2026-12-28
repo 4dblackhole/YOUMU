@@ -13,7 +13,6 @@ enum class SongFilterRow : std::size_t
     Bpm,
     JudgeLevel,
     Difficulty,
-    Hp,
     Length,
     Tag,
 };
@@ -48,7 +47,7 @@ struct SongFilter
 {
     std::optional<std::string> mode; // Empty matches every mode.
     SongFilterRange<std::size_t> notes;
-    SongFilterRange<double> bpm, judgeLevel, difficulty, hp;
+    SongFilterRange<double> bpm, judgeLevel, difficulty;
     SongFilterRange<double> length; // Chart length in seconds.
     std::wstring tag;               // One tag; matches the song's or the pattern's tags.
     std::array<bool, SongFilterRowCount> switchedOff{};
@@ -57,7 +56,7 @@ struct SongFilter
     [[nodiscard]] bool Matches(const SongCatalogPattern &pattern, const SongFilterTags &tags) const;
 };
 
-enum class SongFilterError { None, Notes, Bpm, JudgeLevel, Difficulty, Hp, Length, ReversedRange };
+enum class SongFilterError { None, Notes, Bpm, JudgeLevel, Difficulty, Length, ReversedRange };
 
 // Panel text: minimum/maximum pairs for the range rows in SongFilterRow order, then the tag.
 struct SongFilterDraft

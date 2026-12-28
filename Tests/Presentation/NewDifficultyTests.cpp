@@ -111,14 +111,13 @@ int main()
         draft.name = "Metadata";
         draft.makers = {PatternMaker{"Tester", "T"}, PatternMaker{"테스터", "Teseuteo"}};
         draft.judgementLevel = 80.25;
-        draft.hpLevel = 7.5;
         draft.backgroundFile = "bg.png";
         draft.backgroundOffsetX = 12;
         draft.backgroundOffsetY = -4;
         const auto described = Create(root, song, draft);
         const auto reread = ChartParser{}.ParsePatternFile(described.patternPath);
-        Check(reread.Succeeded() && reread.document.judgementLevel == 80.25 && reread.document.hpLevel.Value() == 7.5,
-              "Create keeps the judgement and HP levels typed before it.");
+        Check(reread.Succeeded() && reread.document.judgementLevel == 80.25,
+              "Create keeps the judgement level typed before it.");
         Check(reread.document.backgroundFile == fs::path("bg.png") && reread.document.backgroundOffsetX == 12 &&
               reread.document.backgroundOffsetY == -4, "Create keeps the BG file, its offset and every maker.");
         Check(reread.document.makers == draft.makers, "Create keeps the BG file, its offset and every maker.");

@@ -247,6 +247,7 @@ namespace tests
     void TestBigNoteBothHitsSound();
     void TestEveryPressIsHeard();
     void TestChartEditingAndSave();
+    void TestSaveLeavesUnchangedFiles();
     void TestSaveKeepsUnnamedEffectFile();
     void TestChartEditCost();
     void TestMetadataHeaderEdits();

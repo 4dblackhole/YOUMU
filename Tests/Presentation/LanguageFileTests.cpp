@@ -66,8 +66,8 @@ Editor="\"
         Check(Logo(empty).menu[0] == L"Game Start" && Editor(empty).save == L"Save" &&
                   MusicSelect(empty).sortModes[3] == L"Base BPM",
               "Missing Korean and English files must use built-in English for every screen.");
-        Check(empty.Get("MusicSelect.hpLevelLabel") == L"HP level",
-              "Older language packs must retain an English fallback for the HP label.");
+        Check(empty.Get("MusicSelect.notesLabel") == L"Notes",
+              "Older language packs must retain an English fallback for a label they lack.");
         Write(directory / "en.ini", "[Logo]\nOptions=Preferences\n");
         Write(directory / "ko.ini", "[Logo]\nStart=\"직접 시작\"\nExit=\"\"\n"
                                     "[Pause]\nresumeValueFormat=\"{:d} s\"\n"

@@ -1344,11 +1344,11 @@ namespace
                 return label != nullptr && label->Text() == text;
             });
         };
-        // Name, romanized name, tags, JudgeLevel, HP, Base BPM, Offset, BG, x, y.
-        constexpr std::size_t NameField = 0, RomanizedNameField = 1, BaseBpmField = 5;
+        // Name, romanized name, tags, JudgeLevel, Base BPM, Offset, BG, x, y.
+        constexpr std::size_t NameField = 0, RomanizedNameField = 1, BaseBpmField = 4;
         show();
         auto all = fields();
-        Check(all.size() == 10, "The pattern and the BG make ten fields.");
+        Check(all.size() == 9, "The pattern and the BG make nine fields.");
         const std::wstring bpm = editor_nodes::NumberText(state.Document().Pattern().baseBpm);
         Check(valueOf(all[BaseBpmField]) == bpm, "The Base BPM field shows the document's value.");
         // Where the document keeps its first note: the name field takes the header alone (ReplaceHeader) and keeps it,
@@ -1495,10 +1495,10 @@ namespace
             show();
             return answer;
         };
-        // The pattern's ten fields, then the song's romanized title and artist, tags and audio file.
-        constexpr std::size_t NameField = 0, RomanizedTitleField = 10, AudioField = 13;
+        // The pattern's nine fields, then the song's romanized title and artist, tags and audio file.
+        constexpr std::size_t NameField = 0, RomanizedTitleField = 9, AudioField = 12;
         show();
-        Check(fields().size() == 14 && editLists() == 3,
+        Check(fields().size() == 13 && editLists() == 3,
               "A chart with its YMM adds the four song fields and two lists.");
         Check(reads(L"\u6c34\u7389, Mizutama") && reads(L"Nanahira, Camellia"),
               "Title and Artist name every entry on one line.");

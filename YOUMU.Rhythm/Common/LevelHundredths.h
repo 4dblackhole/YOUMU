@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-// Levels held as exact hundredths of 1.00..100.00: the judgement level and the HP level share these rules.
+// A level held as exact hundredths of 1.00..100.00, as the judgement level is.
 namespace level_hundredths
 {
 inline constexpr double Minimum = 1.0, Maximum = 100.0, Scale = 100.0;

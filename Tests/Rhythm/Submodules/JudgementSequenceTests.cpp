@@ -75,7 +75,6 @@ namespace tests
             pattern.mode = "Taiko";
             pattern.baseBpm = 120.0;
             pattern.judgementLevel = 50;
-            pattern.hpLevel = 1;
             const auto add = [&](const MusicalPosition position, const int type, const int action = 0) {
                 pattern.notes.push_back({.position = position, .keyType = type, .actionType = action,
                                          .sourceOrder = pattern.notes.size()});

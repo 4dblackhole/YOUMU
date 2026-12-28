@@ -248,9 +248,11 @@ namespace tests
         auto effects = parser.ParseEffectFile(effect);
         auto created = ChartEditor::TryCreate(std::move(document.document), std::move(effects.document));
         auto &editor = std::get<ChartEditor>(created);
+        Require(!editor.SavedChartVersion(), "A save without an edit writes neither file and names no version.");
+        Require(!editor.AddNote({3, {}}, 1), "The fixture takes an edit.");
         const auto saving = editor.SavedChartVersion();
         Require(!editor.Save() && saving == expected() && saving == scanned(),
-                "An editor save names the version of the bytes it writes, as the scan reads them.");
+                "An editor save names the version of the files it leaves, as the scan reads them.");
         SongCatalogPattern unread;
         unread.patternPath = pattern;
         unread.effectPath = effect;

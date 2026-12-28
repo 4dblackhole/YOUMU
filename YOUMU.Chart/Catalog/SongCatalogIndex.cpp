@@ -192,7 +192,6 @@ namespace
         for (const auto &maker : doc.makers) { out.Text(maker.name); out.Text(maker.romanized); }
         out.Strings(doc.tags); out.Text(doc.name); out.Text(doc.mode);
         out.Number(doc.patternOffsetMilliseconds); out.Number(doc.baseBpm); out.Number(doc.judgementLevel.Value());
-        out.Number(doc.hpLevel.Value());
         out.Text(doc.romanizedName);
         out.Number(static_cast<std::uint8_t>(doc.previewMilliseconds.has_value()));
         if (doc.previewMilliseconds) out.Number(*doc.previewMilliseconds);
@@ -209,16 +208,14 @@ namespace
         }
         doc.tags = in.Strings(); doc.name = in.Text(); doc.mode = in.Text();
         doc.patternOffsetMilliseconds = in.Number<double>(); doc.baseBpm = in.Number<double>();
-        // The levels were valid when written; an index that says otherwise does not hold together.
+        // The level was valid when written; an index that says otherwise does not hold together.
         const auto judgementLevel = JudgeLevel::From(in.Number<double>());
-        const auto hpLevel = HpLevel::From(in.Number<double>());
-        if (!judgementLevel || !hpLevel)
+        if (!judgementLevel)
         {
             in.Fail();
             return;
         }
         doc.judgementLevel = *judgementLevel;
-        doc.hpLevel = *hpLevel;
         doc.romanizedName = in.Text();
         if (in.Number<std::uint8_t>() != 0) doc.previewMilliseconds = in.Number<std::int64_t>();
     }

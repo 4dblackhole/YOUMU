@@ -577,7 +577,6 @@ std::optional<std::string> PlayRecordStore::ValidateQuery(std::string_view condi
 }
 namespace
 {
-    // The record of the current row of a page query (every Plays column but the detail), or nothing when a stored
     // A stored gauge number as its kind; a number no kind has becomes one past the last, which PlayOptions::Problem
     // refuses.
     [[nodiscard]] HpGaugeKind StoredHpGauge(const std::int64_t stored) noexcept
@@ -585,6 +584,7 @@ namespace
         const auto unknown = static_cast<std::int64_t>(HpGaugeDescriptions.size());
         return static_cast<HpGaugeKind>(std::clamp<std::int64_t>(stored, 0, unknown));
     }
+    // The record of the current row of a page query (every Plays column but the detail), or nothing when a stored
     // value is out of range (failure says which).
     std::optional<PlayRecord> ReadRecord(sqlite3_stmt *s, Failure &failure)
     {

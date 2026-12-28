@@ -93,8 +93,9 @@ namespace song_select
         // edges or the table below; a longer chart name is clipped instead of stretching it further.
         constexpr float DifficultyBlockMargin = 24.0F;
         constexpr float DifficultyBlockMaxWidth = 448.0F - 2.0F * DifficultyBlockMargin;
-        // Figures: a 3x2 table 448 wide. Strong rules above and below, light rules between rows and columns.
-        constexpr float StatWidth = 448.0F / 3.0F;
+        // Figures: a table 448 wide of two rows, three figures over two. Strong rules above and below, light rules between
+        // the rows and the cells.
+        constexpr float StatTableWidth = 448.0F;
         constexpr float StatTop = 429.5F;
         constexpr float StatPitch = 69.0F;
         constexpr float StatTableTop = StatTop - 10.0F;

@@ -287,6 +287,15 @@ if (effects_.sourcePath.empty() && !pattern_.sourcePath.empty())
 std::variant<ChartEditor, EditError> ChartEditor::TryCreate(PatternDocument pattern, EffectDocument effects,
                                                             RhythmDuration runtimeOffset)
 {
+auto built = Build(std::move(pattern), std::move(effects), runtimeOffset);
+if (auto *const opened = std::get_if<ChartEditor>(&built))
+    opened->savedFiles_ = opened->FilesOf(opened->Pattern());
+return built;
+}
+
+std::variant<ChartEditor, EditError> ChartEditor::Build(PatternDocument pattern, EffectDocument effects,
+                                                        const RhythmDuration runtimeOffset)
+{
 auto timeline = MusicalTimeline::TryCreate(pattern, runtimeOffset);
 if (auto *rejection = std::get_if<TimelineRejection>(&timeline))
     return std::move(rejection->error);
@@ -377,6 +386,7 @@ dirty_ = source.dirty_;
 revision_ = source.revision_;
 music_ = source.music_;
 savedMusic_ = source.savedMusic_;
+savedFiles_ = source.savedFiles_;
 undo_ = source.undo_;
 redo_ = source.redo_;
 historyState_ = source.historyState_;
@@ -618,7 +628,7 @@ return std::nullopt;
 
 std::optional<EditError> ChartEditor::Replace(PatternDocument pattern, EffectDocument effects)
 {
-auto created = TryCreate(std::move(pattern), std::move(effects), runtimeOffset_);
+auto created = Build(std::move(pattern), std::move(effects), runtimeOffset_);
 if (auto *error = std::get_if<EditError>(&created))
     return std::move(*error);
 auto &replacement = std::get<ChartEditor>(created);
@@ -631,7 +641,7 @@ return std::nullopt;
 // History restores states that passed the checks when they were recorded; one failing them now is a programming error.
 void ChartEditor::ReplaceData(PatternDocument pattern, EffectDocument effects)
 {
-auto created = TryCreate(std::move(pattern), std::move(effects), runtimeOffset_);
+auto created = Build(std::move(pattern), std::move(effects), runtimeOffset_);
 if (const auto *error = std::get_if<EditError>(&created))
     FailContract("A recorded chart state failed its checks again: " + error->message);
 PublishReplacement(std::move(std::get<ChartEditor>(created)));
@@ -649,6 +659,7 @@ TransferHistory(replacement);
 // The song's YMM is not part of the chart the replacement was made from.
 replacement.music_ = std::move(music_);
 replacement.savedMusic_ = std::move(savedMusic_);
+replacement.savedFiles_ = std::move(savedFiles_);
 *this = std::move(replacement);
 }
 
@@ -1158,8 +1169,7 @@ out << "Pattern Offset: " << Shortest{pattern.patternOffsetMilliseconds};
 if (pattern.previewMilliseconds)
     out << "\nPreview Time: " << *pattern.previewMilliseconds;
 out << "\nBase BPM: " << Shortest{pattern.baseBpm}
-    << "\n[Difficulty]\nMode: " << pattern.mode << "\nJudgeLevel: " << pattern.judgementLevel.Format()
-    << "\nHP: " << pattern.hpLevel.Format() << '\n';
+    << "\n[Difficulty]\nMode: " << pattern.mode << "\nJudgeLevel: " << pattern.judgementLevel.Format() << '\n';
 out << "[Time Signature]\n";
 auto timing = pattern.timing;
 std::ranges::stable_sort(timing, {}, &TimingDirective::position);
@@ -1257,16 +1267,18 @@ return out.str();
 
 namespace
 {
-// One file of a save: where it goes, its staged copy, the backup kept until every file is installed, and its text.
+// One file of a save: where it goes, its staged copy, the backup kept until every file is installed, its text, and
+// whether the save writes it.
 struct SaveFile
 {
     std::filesystem::path target, temp, backup;
     std::string text;
+    bool writes{};
 };
 
-SaveFile PlanSaveFile(std::filesystem::path target, std::string text)
+SaveFile PlanSaveFile(std::filesystem::path target, std::string text, const bool writes)
 {
-SaveFile file{std::move(target), {}, {}, std::move(text)};
+SaveFile file{std::move(target), {}, {}, std::move(text), writes};
 file.temp = file.target;
 file.temp += L".editor.tmp";
 file.backup = file.target;
@@ -1283,24 +1295,12 @@ for (const auto &file : files)
 return CheckSavePaths(all);
 }
 
-// The texts must read back as the same documents before any file is touched. Text the user typed (a name with a line
-// break) may not, so this is a value. The YMM text is empty when the save does not write it.
-std::optional<EditError> CheckRoundTrip(const std::string &patternText, const std::string &effectText,
-                                        const std::string &musicText)
+// Whether a text the save writes reads back as the same document. Text the user typed (a name with a line break) may
+// not, so this is checked before any file is touched.
+template <class Document>
+bool ReadsBack(const std::string &text, const ParseResult<Document> &parsed, std::string (*const write)(const Document &))
 {
-const ChartParser parser;
-const auto parsedPattern = parser.ParsePattern(patternText);
-const auto parsedEffects = parser.ParseEffect(effectText);
-const bool reparsed = parsedPattern.Succeeded() && parsedEffects.Succeeded();
-if (!reparsed || ChartEditor::WritePattern(parsedPattern.document) != patternText ||
-    ChartEditor::WriteEffects(parsedEffects.document) != effectText)
-    return EditError{"Serialized chart failed validation; originals were not modified."};
-if (musicText.empty())
-    return std::nullopt;
-const auto parsedMusic = parser.ParseMusic(musicText);
-if (!parsedMusic.Succeeded() || ChartEditor::WriteMusic(parsedMusic.document) != musicText)
-    return EditError{"Serialized song file failed validation; originals were not modified."};
-return std::nullopt;
+return parsed.Succeeded() && write(parsed.document) == text;
 }
 
 // Stages and installs every file. Dropped before Commit, it undoes what it did: removes the installed files,
@@ -1449,68 +1449,120 @@ for (int copy = 1;; ++copy)
 }
 } // namespace
 
-std::variant<ChartEditor::SaveTexts, EditError> ChartEditor::PlanSaveTexts() const
+ChartEditor::ChartFiles ChartEditor::FilesOf(const PatternDocument &pattern) const
 {
-SaveTexts texts{Pattern(), {}, {}};
-if (texts.pattern.effectFile.empty())
+const auto effects = pattern.effectFile.empty()
+                         ? std::filesystem::path{}
+                         : (pattern.sourcePath.parent_path() / pattern.effectFile).lexically_normal();
+return {{pattern.sourcePath, WritePattern(pattern)}, {effects, WriteEffects(Effects())}};
+}
+
+std::variant<bool, EditError> ChartEditor::Writes(const ChartFile &file, const ChartFile &saved)
+{
+if (file != saved)
+    return true;
+// A YME without a name has no file to be missing.
+if (file.path.empty())
+    return false;
+std::error_code error;
+const bool exists = std::filesystem::exists(file.path, error);
+if (error)
+    return EditError{"Could not check the chart folder: " + error.message()};
+return !exists;
+}
+
+std::variant<ChartEditor::SavePlan, EditError> ChartEditor::PlanSave() const
+{
+SavePlan plan{Pattern()};
+plan.files = FilesOf(plan.pattern);
+auto writesPattern = Writes(plan.files.pattern, savedFiles_.pattern);
+auto writesEffects = Writes(plan.files.effects, savedFiles_.effects);
+for (auto *const checked : {&writesPattern, &writesEffects})
+    if (auto *const error = std::get_if<EditError>(checked))
+        return std::move(*error);
+plan.writesPattern = std::get<bool>(writesPattern);
+plan.writesEffects = std::get<bool>(writesEffects);
+const bool writesChart = plan.writesPattern || plan.writesEffects;
+if (writesChart && plan.pattern.effectFile.empty())
 {
     auto name = FreeEffectFile(pattern_.sourcePath);
     if (auto *error = std::get_if<EditError>(&name))
         return std::move(*error);
-    texts.pattern.effectFile = std::get<std::filesystem::path>(std::move(name));
+    plan.pattern.effectFile = std::get<std::filesystem::path>(std::move(name));
+    plan.files = FilesOf(plan.pattern);
+    plan.writesPattern = plan.writesEffects = true;
 }
-texts.patternText = WritePattern(texts.pattern);
-texts.effectText = WriteEffects(Effects());
-return texts;
+return plan;
 }
 
 std::optional<std::string> ChartEditor::SavedChartVersion() const
 {
 if (pattern_.sourcePath.empty())
     return std::nullopt;
-const auto plan = PlanSaveTexts();
-const auto *const texts = std::get_if<SaveTexts>(&plan);
-if (texts == nullptr)
+const auto planned = PlanSave();
+const auto *const plan = std::get_if<SavePlan>(&planned);
+if (plan == nullptr || (!plan->writesPattern && !plan->writesEffects))
     return std::nullopt;
-const auto patternHash = ChartBytesHash(texts->patternText), effectHash = ChartBytesHash(texts->effectText);
+const auto hash = [](const ChartFile &file, const bool writes) {
+    return writes ? ChartBytesHash(file.text) : TryChartFileHash(file.path);
+};
+const auto patternHash = hash(plan->files.pattern, plan->writesPattern);
+const auto effectHash = hash(plan->files.effects, plan->writesEffects);
 if (!patternHash || !effectHash)
     return std::nullopt;
 return ChartVersionOf(*patternHash, *effectHash);
+}
+
+void ChartEditor::MarkSaved() noexcept
+{
+dirty_ = false;
+savedHistoryState_ = historyState_;
 }
 
 std::optional<EditError> ChartEditor::Save()
 {
 if (pattern_.sourcePath.empty())
     return EditError{"No YMP save path."};
-auto plan = PlanSaveTexts();
-if (auto *error = std::get_if<EditError>(&plan))
+auto planned = PlanSave();
+if (auto *error = std::get_if<EditError>(&planned))
     return std::move(*error);
-auto [savedPattern, patternText, effectText] = std::get<SaveTexts>(std::move(plan));
-// The YMM goes with the chart only when its values differ from the file's (FMT-01.19).
+auto plan = std::get<SavePlan>(std::move(planned));
 const bool writesMusic = music_.has_value() && music_ != savedMusic_;
-const std::string musicText = writesMusic ? WriteMusic(*music_) : std::string{};
+const auto &[pattern, effects] = plan.files;
 std::vector<SaveFile> files;
-files.push_back(PlanSaveFile(pattern_.sourcePath, std::move(patternText)));
-files.push_back(PlanSaveFile((pattern_.sourcePath.parent_path() / savedPattern.effectFile).lexically_normal(),
-                             std::move(effectText)));
+files.push_back(PlanSaveFile(pattern.path, pattern.text, plan.writesPattern));
+if (!effects.path.empty())
+    files.push_back(PlanSaveFile(effects.path, effects.text, plan.writesEffects));
 if (writesMusic)
-    files.push_back(PlanSaveFile(music_->sourcePath, musicText));
+    files.push_back(PlanSaveFile(music_->sourcePath, WriteMusic(*music_), true));
+if (std::ranges::none_of(files, &SaveFile::writes))
+{
+    MarkSaved();
+    return std::nullopt;
+}
+// The files left alone are checked too: a written one must not be one of them under another name.
 if (auto error = CheckSaveFiles(files))
     return error;
-if (auto error = CheckRoundTrip(files[0].text, files[1].text, musicText))
-    return error;
-auto historyPaths = PrepareSavedHistoryPaths(savedPattern.effectFile);
-auto effectPath = files[1].target;
+const ChartParser parser;
+const bool patternReads = !plan.writesPattern || ReadsBack(pattern.text, parser.ParsePattern(pattern.text), &WritePattern);
+const bool effectsRead = !plan.writesEffects || ReadsBack(effects.text, parser.ParseEffect(effects.text), &WriteEffects);
+if (!patternReads || !effectsRead)
+    return EditError{"Serialized chart failed validation; originals were not modified."};
+if (writesMusic && !ReadsBack(files.back().text, parser.ParseMusic(files.back().text), &WriteMusic))
+    return EditError{"Serialized song file failed validation; originals were not modified."};
+std::erase_if(files, [](const SaveFile &file) { return !file.writes; });
+auto historyPaths = PrepareSavedHistoryPaths(plan.pattern.effectFile);
+auto effectPath = effects.path.empty() ? effects_.sourcePath : effects.path;
 auto savedMusic = music_;
 if (auto error = InstallFiles(files))
     return error;
 // Publication cannot allocate after the on-disk transaction has committed.
-pattern_.effectFile.swap(savedPattern.effectFile);
+pattern_.effectFile.swap(plan.pattern.effectFile);
 effects_.sourcePath.swap(effectPath);
 for (auto &[target, value] : historyPaths)
     target->swap(value);
 savedMusic_.swap(savedMusic);
-dirty_ = false;
-savedHistoryState_ = historyState_;
+std::swap(savedFiles_, plan.files);
+MarkSaved();
 return std::nullopt;
 }

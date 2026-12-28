@@ -19,7 +19,8 @@ class ChartEditor final : public IEditorDocument
 {
   public:
     // The editor of a document, or the first rule the document breaks. A file the user wrote or an edit may break
-    // one, so this is a value.
+    // one, so this is a value. The documents are what their files hold, so a save leaves a file alone until an edit
+    // changes what it would hold.
     [[nodiscard]] static std::variant<ChartEditor, EditError> TryCreate(PatternDocument pattern,
                                                                         EffectDocument effects = {},
                                                                         RhythmDuration runtimeOffset = {});
@@ -103,14 +104,34 @@ class ChartEditor final : public IEditorDocument
     [[nodiscard]] static std::string WriteMusic(const MusicDocument &music);
 
   private:
-    // The YMP as Save writes it and the two files' text. A YMP that names no YME gets one the first time, under a name no
-    // file has yet; a folder that cannot be checked for that is the error.
-    struct SaveTexts
+    // A chart file and the text the document has for it. A YME the YMP does not name yet has no path.
+    struct ChartFile
+    {
+        std::filesystem::path path;
+        std::string text;
+        bool operator==(const ChartFile &) const = default;
+    };
+    struct ChartFiles
+    {
+        ChartFile pattern, effects;
+    };
+    [[nodiscard]] ChartFiles FilesOf(const PatternDocument &pattern) const;
+    // What Save does with the two files: it writes only one whose text or place is not the saved one or that is not there
+    // any more. A YMP that names no YME gets one the first time either is written, under a name no file has yet, and
+    // then both are written. A folder that cannot be checked is the error.
+    struct SavePlan
     {
         PatternDocument pattern;
-        std::string patternText, effectText;
+        ChartFiles files;
+        bool writesPattern{}, writesEffects{};
     };
-    [[nodiscard]] std::variant<SaveTexts, EditError> PlanSaveTexts() const;
+    [[nodiscard]] std::variant<SavePlan, EditError> PlanSave() const;
+    [[nodiscard]] static std::variant<bool, EditError> Writes(const ChartFile &file, const ChartFile &saved);
+    // TryCreate without taking the documents as the files': an edit's or a recorded state's.
+    [[nodiscard]] static std::variant<ChartEditor, EditError> Build(PatternDocument pattern, EffectDocument effects,
+                                                                    RhythmDuration runtimeOffset);
+    // The document is what its files hold now.
+    void MarkSaved() noexcept;
     // Members are initialized but the documents are not yet checked; Finish checks them and builds the trees.
     struct Unchecked
     {
@@ -217,6 +238,8 @@ class ChartEditor final : public IEditorDocument
     double minimumScrollMultiplier_{1};
     // The song's YMM as edited, and as its file holds it (Save writes the YMM only while they differ).
     std::optional<MusicDocument> music_, savedMusic_;
+    // The YMP and YME as opened or last saved (PlanSave).
+    ChartFiles savedFiles_;
     bool dirty_{};
     std::uint64_t revision_{1};
 };

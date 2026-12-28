@@ -700,13 +700,17 @@ std::optional<EditorWorkspace::SaveRefusal> EditorWorkspace::Save()
         }
         DocumentChanged();
     }
+    // The version the save gives the chart: none when it leaves the YMP and the YME as they are, whose records then stay
+    // as they are too.
+    auto version = write && recordDatabase_ ? editor_->SavedChartVersion() : std::nullopt;
     if (write)
         if (auto refused = editor_->Save())
             return SaveRefusal{EditorMessage::From(*refused)};
-    const auto &effectPath = Document().Effects().sourcePath;
-    request_.effectPath = effectPath.empty() ? std::nullopt : std::optional{effectPath};
+    // A chart that names no YME yet has none to open.
+    if (!Document().Pattern().effectFile.empty())
+        request_.effectPath = Document().Effects().sourcePath;
     // The records follow the files just written; a failure only waits for the next scan to apply it.
-    if (auto version = recordDatabase_ ? editor_->SavedChartVersion() : std::nullopt)
+    if (version)
     {
         const ChartSighting saved{Document().SourcePath(), std::move(*version)};
         if (auto problem = PlayRecordStore(*recordDatabase_).UpdateChartVersions({&saved, 1}))

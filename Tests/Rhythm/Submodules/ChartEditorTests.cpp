@@ -692,7 +692,6 @@ namespace tests
                 {"BG x", [](auto &p) { p.backgroundOffsetX = 12.5; }, true},
                 {"BG y", [](auto &p) { p.backgroundOffsetY = -3; }, true},
                 {"JudgeLevel", [](auto &p) { p.judgementLevel = JudgeLevel{65}; }, false},
-                {"HP", [](auto &p) { p.hpLevel = *HpLevel::From(12); }, false},
                 {"Base BPM", [](auto &p) { p.baseBpm = 150; }, false},
                 {"pattern offset", [](auto &p) { p.patternOffsetMilliseconds = 25; }, false},
             };
@@ -708,7 +707,7 @@ namespace tests
     } // namespace
 
     // Metadata the play never reads (names, makers, tags, the BG) goes in through ReplaceHeader, which keeps the note
-    // trees; JudgeLevel, HP, Base BPM and the offset only through Replace, which builds the whole chart, and
+    // trees; JudgeLevel, Base BPM and the offset only through Replace, which builds the whole chart, and
     // ReplaceHeader refuses them. Either way the editor ends as one built from the edited chart, and Undo/Redo, the
     // unsaved mark and the revision follow each edit; Undo and Redo of a header edit change the header alone.
     void TestMetadataHeaderEdits()
