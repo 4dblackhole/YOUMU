@@ -128,6 +128,17 @@ namespace
         }
     }
 
+    // The length the file states, read without decoding it; 0 when it states none (a codec that is only read whole, or
+    // a file that does not open, whose reason the analysis then gives).
+    std::uint64_t StatedFrames(const std::filesystem::path &path, const std::stop_token stop)
+    {
+        const auto opened = OpenSeekablePcm(path, stop);
+        const auto *const reader = std::get_if<std::unique_ptr<ISeekablePcm>>(&opened);
+        if (reader == nullptr || *reader == nullptr)
+            return 0;
+        return (*reader)->Format().frames;
+    }
+
     // Borrows the job: the worker task that calls it holds the job's shared ownership.
     void AnalyzeFiles(EditorAnalysisJob &job,
                       const std::map<std::string, std::filesystem::path> &files)
@@ -144,7 +155,7 @@ namespace
             const auto failure = WorkFailure(
                 [&]
                 {
-                    auto analyzed = AnalyzeAudio(path, stop, TryDecodeAudioPcm);
+                    auto analyzed = AnalyzeAudioFile(path, stop);
                     if (std::string *const refused = std::get_if<std::string>(&analyzed))
                         unanalysed = EditorMessage::Literal(std::move(*refused));
                     else
@@ -206,6 +217,11 @@ namespace
         worker->Enqueue([result = std::move(result)] {});
     }
 } // namespace
+
+std::variant<AudioAnalysis, std::string> AnalyzeAudioFile(const std::filesystem::path &path, const std::stop_token stop)
+{
+    return AnalyzeAudio(path, stop, TryDecodeAudioPcm, StatedFrames(path, stop));
+}
 
 void EditorAnalysisController::Stop() noexcept
 {

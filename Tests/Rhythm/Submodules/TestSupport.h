@@ -46,6 +46,25 @@ namespace tests
         }
     }
 
+    // Everything an analysis holds, value for value; the room its buffers have reserved is not compared.
+    inline void RequireSameAnalysis(const AudioAnalysis &actual, const AudioAnalysis &expected,
+                                    const std::string &message)
+    {
+        Require(actual.sampleRate == expected.sampleRate && actual.durationSeconds == expected.durationSeconds,
+                message);
+        const auto sameFrame = [](const SpectrumFrame &a, const SpectrumFrame &b) {
+            const bool extrema = a.minimum == b.minimum && a.maximum == b.maximum;
+            return extrema && a.peak == b.peak && a.bands == b.bands;
+        };
+        Require(std::ranges::equal(actual.frames, expected.frames, sameFrame), message);
+        Require(actual.pcm && expected.pcm && actual.pcm->samples == expected.pcm->samples, message);
+        const auto samePeak = [](const WaveformPeak &a, const WaveformPeak &b) {
+            return a.minimum == b.minimum && a.maximum == b.maximum;
+        };
+        const auto sameLevel = [&](const auto &a, const auto &b) { return std::ranges::equal(a, b, samePeak); };
+        Require(std::ranges::equal(actual.pcm->waveform, expected.pcm->waveform, sameLevel), message);
+    }
+
     // ChartEditor returns a rejected edit as an EditError. These read it back as the exception the checks
     // catch: std::invalid_argument for an edit, std::runtime_error for a refused save.
     inline void RequireEdit(std::optional<EditError> error)

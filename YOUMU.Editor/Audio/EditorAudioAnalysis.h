@@ -65,8 +65,10 @@ using PcmReader = std::function<std::optional<std::string>(const std::filesystem
 // Source decoding is supplied by the host; this domain owns only PCM/FFT. A source that cannot be opened returns the
 // reader's reason, as does PCM this analysis refuses (no or changing format, longer than two hours); a cancelled
 // analysis returns an empty AudioAnalysis.
+// `statedFrames` is the length the source's file states (0: none). It only reserves the retained PCM ahead
+// (PcmSamplesToReserve): the analysis is the same whatever it says.
 std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::path &path, std::stop_token stop,
-                                                      const PcmReader &read);
+                                                      const PcmReader &read, std::uint64_t statedFrames = 0);
 
 // Queries original sample extrema through the multiresolution peak pyramid. An empty viewport (no time, no or too many
 // columns) has no peaks.

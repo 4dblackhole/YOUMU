@@ -4421,6 +4421,33 @@ namespace
               "With nothing selected the Inspector counts the chart's notes by kind.");
         Check(form.Shows(L"120") && form.Shows(texts.Get("MusicSelect.durationLabel")),
               "The chart's length and BPM show.");
+        // The counts follow every kind of note edit: a Don and a Roll added, undone, redone and a note deleted.
+        const auto countsAre = [&](const Counts &expected, const char *message) {
+            show();
+            Check(counts() == expected, message);
+        };
+        state.SelectTool(1);
+        Accept(state.PlaceNote({2, {}}));
+        countsAre({L"2", L"1", L"1", L"0"}, "An added Don is counted.");
+        state.SelectTool(11);
+        Accept(state.PlaceNote({5, {}}));
+        Accept(state.PlaceNote({5, {1, 2}}));
+        countsAre({L"2", L"1", L"2", L"0"}, "An added Roll is counted once, its tail not.");
+        state.Undo();
+        countsAre({L"2", L"1", L"1", L"0"}, "Undo takes the Roll off the count.");
+        state.Redo();
+        countsAre({L"2", L"1", L"2", L"0"}, "Redo counts the Roll again.");
+        state.Undo();
+        state.Undo();
+        countsAre({L"1", L"1", L"1", L"0"}, "Undone, the counts are the first ones.");
+        const std::array deleted{state.Document().Pattern().notes.front().sourceOrder};
+        state.SelectNotes(deleted);
+        Accept(state.DeleteSelection());
+        state.SelectNotes({});
+        countsAre({L"0", L"1", L"1", L"0"}, "A deleted note leaves the count.");
+        state.Undo();
+        state.SelectNotes({});
+        countsAre({L"1", L"1", L"1", L"0"}, "Its undo counts it again.");
 
         // The roll: its kinds, positions and times; nothing to revert or apply yet.
         const auto ids = [&](const std::size_t index) { return state.Document().Pattern().notes[index].sourceOrder; };

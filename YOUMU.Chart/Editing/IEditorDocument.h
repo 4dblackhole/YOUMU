@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -73,6 +74,12 @@ class IEditorDocument
     [[nodiscard]] virtual const std::optional<MusicDocument> &Music() const = 0;
     virtual const MusicalTimeline &Timeline() const noexcept = 0;
     virtual const std::vector<CompiledPatternNote> &Notes() const = 0;
+    // Hands every note of Notes(), in its order, to `visit`. For what only reads them after an edit: a document that
+    // makes Notes() as a copy need not make it for this.
+    virtual void VisitNotes(const std::function<void(const CompiledPatternNote &)> &visit) const
+    {
+        std::ranges::for_each(Notes(), visit);
+    }
     // Queries include long-note partners spanning the requested viewport.
     // Each adapter must implement its own indexed projection and pairing policy.
     // They replace `notes` with the matches in (timing, source ID) order, each once. The pointers borrow this

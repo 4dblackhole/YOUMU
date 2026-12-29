@@ -269,4 +269,6 @@ namespace tests
     void TestChartPartialEdits();
     void TestEditorAudioAnalysis();
     void TestSpectrumClipOffsets();
+    void TestAnalysisStatedLength();
+    void TestChartNoteVisit();
 } // namespace tests

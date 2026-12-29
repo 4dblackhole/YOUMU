@@ -115,14 +115,13 @@ void TaikoEditorNotePanel::Show(IEditorModeForm &form, IEditorContext &state, co
     {
         const auto &ids = state.SelectedNoteIds();
         shape.what = ids.empty() ? What::Chart : What::Notes;
-        for (const auto &each : state.Document().Notes())
-        {
+        state.Document().VisitNotes([&](const CompiledPatternNote &each) {
             const bool counted = ids.empty() || ids.contains(each.note.sourceOrder);
             if (each.note.actionType == LongNoteTailAction || !counted)
-                continue;
+                return;
             if (const std::size_t tool = ToolIndex(each.note); tool < counts.size())
                 ++counts[tool];
-        }
+        });
         std::ranges::transform(counts, shape.present.begin(), [](const std::size_t count) { return count != 0; });
     }
     // The form also forgets its rows by itself (a new look); the rows are then declared again.
