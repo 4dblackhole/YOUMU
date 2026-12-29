@@ -32,13 +32,20 @@ namespace
         return names;
     }
 
-    Visual2DNode &CreateSortSelector(Visual2DNode &panel, const SongSelectUi &ui, const SortMode sort)
+    // The Songs folder and the sort look alike.
+    Visual2DNode &CreateSelector(Visual2DNode &panel, const SongSelectUi &ui, const Rect area,
+                                 std::vector<std::wstring> items, std::string name)
     {
-        auto &selector = ui_kit::Dropdown(ui.theme->CompactDropdown(), panel,
-                                          TopLeft(layout::SortSelector, panel.NodeSize().height), SortNames(*ui.texts),
-                                          "SortSelector");
+        auto &selector = ui_kit::Dropdown(ui.theme->CompactDropdown(), panel, TopLeft(area, panel.NodeSize().height),
+                                          std::move(items), std::move(name));
         selector.SetZIndex(10);
         ApplySkinPart(selector, *ui.visuals, *ui.skin, "SortSelector", {1.0F, 1.0F, 1.0F, 0.74F});
+        return selector;
+    }
+
+    Visual2DNode &CreateSortSelector(Visual2DNode &panel, const SongSelectUi &ui, const SortMode sort)
+    {
+        auto &selector = CreateSelector(panel, ui, layout::SortSelector, SortNames(*ui.texts), "SortSelector");
         auto &behavior = ui_kit::DropdownOf(selector);
         behavior.SetSelectedIndex(static_cast<std::size_t>(sort));
         return selector;
@@ -63,7 +70,9 @@ namespace
 
 SongBrowserPanel::SongBrowserPanel(Visual2DNode &board, const SongSelectUi &ui, const SortMode sort,
                                    const std::wstring &searchText)
-    : ui_(ui), panel_(CreateColumn(board)), search_(*panel_, ui, searchText),
+    : ui_(ui), panel_(CreateColumn(board)),
+      folderSelector_(CreateSelector(*panel_, ui, layout::SongFolderSelector, {}, "SongFolderSelector")),
+      search_(*panel_, ui, searchText),
       sortSelector_(CreateSortSelector(*panel_, ui, sort)), filterButton_(CreateFilterButton(*panel_, ui)),
       viewport_(CreateViewport(*panel_))
 {
@@ -93,6 +102,20 @@ void SongBrowserPanel::ShowFilterActive(const bool active)
     style.disabled = style.normal;
     RequireComponent<SpriteVisualComponent>(*filterButton_).SetStyle(style);
     RequireComponent<TextVisualComponent>(*filterButton_).SetTextColor(active ? PureWhite : theme::BrandText);
+}
+
+void SongBrowserPanel::ShowSongFolders(std::vector<std::wstring> names, const std::size_t shown)
+{
+    auto &folders = ui_kit::DropdownOf(*folderSelector_);
+    // New items close an open list, so the same ones are left alone.
+    if (folders.Items() != names)
+        folders.SetItems(std::move(names));
+    folders.SetSelectedIndex(shown);
+}
+
+std::optional<std::size_t> SongBrowserPanel::ChosenSongFolder(const Action &action) const
+{
+    return action.source == folderSelector_->Id() ? action.SelectedIndex() : std::nullopt;
 }
 
 std::optional<SongBrowserPanel::SortMode> SongBrowserPanel::ChosenSort(const Action &action) const

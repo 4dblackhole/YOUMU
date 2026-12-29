@@ -52,6 +52,8 @@ struct SongCatalogEntry
     std::filesystem::path audioPath;
     MusicDocument music;
     std::vector<SongCatalogPattern> patterns;
+    // The Songs folder whose scan listed it, as Load was given it.
+    std::filesystem::path songsRoot;
 };
 
 // The song's background sound, or none when the YMM names none or its file is not there (audioPath is empty then).
@@ -64,6 +66,8 @@ struct SongCatalogLoadResult
     std::vector<Diagnostic> diagnostics;
     std::size_t discoveredMusicFiles{};
     std::size_t discoveredPatternFiles{};
+    // The Songs folders that are not there (a drive that is away): nothing of them is listed, and their disk index stays.
+    std::vector<std::filesystem::path> missingRoots;
     // The scan stopped early because it was cancelled (Parsing/LoadCancellation.h): the songs so far are
     // incomplete and not a catalog to show. Whoever cancelled it discards it.
     bool cancelled{};
@@ -71,6 +75,9 @@ struct SongCatalogLoadResult
     [[nodiscard]] std::size_t PatternCount() const noexcept;
     [[nodiscard]] bool Succeeded() const noexcept;
 };
+
+// The songs of several Songs folders as one catalog, in the order one Load lists its songs in. Cancelled when one is.
+[[nodiscard]] SongCatalogLoadResult MergeCatalogs(std::vector<SongCatalogLoadResult> folders);
 
 // The most threads a scan reads changed files with. Four read 5000 new songs in about 40% of one thread's time; more would
 // only take processors from the game while the first scan runs.

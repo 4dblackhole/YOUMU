@@ -7,6 +7,7 @@
 #include "App/EditorLayoutSettings.h"
 #include "App/MusicLoading.h"
 #include "App/SavedAudioDriver.h"
+#include "App/SongFolders.h"
 #include "Model/Submodules/NotationText.h"
 #include "PhantomCore.h"
 #include "Texts/TextCatalog.h"
@@ -107,7 +108,9 @@ struct OptionValues
     // How often the engine renders: the display refresh rate, twice that rate, or after every update.
     PhantomCore::RenderRateMode renderRate{PhantomCore::RenderRateMode::DisplayDouble};
     std::int32_t globalOffsetMs{};
-    std::filesystem::path songsPath; // Empty selects the development/deployment default.
+    // [General] SongsPath (the folder new songs go to, for builds that know only one) and [Songs]: Folder1.. as
+    // <path>|<name>, ImportFolder, Shown and EditorShown by name. A file without [Songs] has the one folder of SongsPath.
+    SongFolders songFolders;
     std::uint16_t restartKey{DefaultRestartKey}; // [Controls] RestartKey; a missing entry keeps the default.
     std::uint16_t skipKey{DefaultSkipKey}; // [Controls] SkipKey, the same way. It has no control in the options panel.
     // [Pause] The pause menu's last Resume lead-in (0..3000 ms in 500 ms steps) and Rewind measure count.
@@ -171,7 +174,13 @@ class OptionSettings final
     // is the one in use, whatever was saved since.
     [[nodiscard]] AudioMiddleware LoadedMiddleware() const noexcept { return loadedMiddleware_; }
     [[nodiscard]] std::uint32_t LoadedBufferLength() const noexcept { return loadedBufferLength_; }
+    // The folder new songs go to.
     [[nodiscard]] std::filesystem::path SongsRoot() const;
+    // Every Songs folder in the player's order.
+    [[nodiscard]] std::vector<std::filesystem::path> SongsRoots() const;
+    // The folder `screen` shows; none shows them all.
+    [[nodiscard]] std::optional<std::filesystem::path> ShownSongsRoot(SongFolders::Screen screen) const;
+    [[nodiscard]] SongFolderPlaces SongPlaces() const;
     // Counts up when something but the volumes changes (Load, and every Save that is not of the volumes alone).
     // VolumeRevision counts up when the volumes change: Alt+wheel and the volume sliders, so the options drawer
     // refreshes its volume rows only, not the whole drawer.

@@ -1065,17 +1065,17 @@ namespace
         values.language = Language::English;
         values.audioOutput = AudioOutputBackend::Wasapi;
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
-        values.songsPath = folder / L"한국어 Songs";
+        values.songFolders = SongFolders::Of(folder / L"한국어 Songs");
         error = settings.Save(values).value_or(std::string{});
         Check(error.empty(), error.c_str());
         Check(settings.HasUnwrittenChanges() && !settings.WriteFile(), "The exit writes the taken values.");
         OptionSettings restored(settings.Path(), assets);
         error = restored.Load().value_or(std::string{});
         Check(error.empty(), error.c_str());
-        Check(restored.Values().songsPath == values.songsPath && restored.SongsRoot() == values.songsPath,
+        Check(restored.Values().songFolders == values.songFolders && restored.SongsRoot() == folder / L"한국어 Songs",
               "Unicode absolute Songs paths must persist in UTF-8 Option.ini.");
         auto relative = restored.Values();
-        relative.songsPath = L"custom/Songs";
+        relative.songFolders = SongFolders::Of(L"custom/Songs");
         Check(
             !restored.Save(relative) &&
                 restored.SongsRoot() ==

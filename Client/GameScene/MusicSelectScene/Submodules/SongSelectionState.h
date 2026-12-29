@@ -133,6 +133,8 @@ class SongSelectionState final
     [[nodiscard]] const SongFavorites &Favorites() const noexcept { return favorites_; }
     // The chosen collection; none lists all songs.
     [[nodiscard]] std::optional<std::uint64_t> FavoriteFolder() const noexcept { return favoriteFolder_; }
+    // The Songs folder whose songs are listed; none lists those of every folder.
+    [[nodiscard]] const std::optional<std::filesystem::path> &SongFolder() const noexcept { return songFolder_; }
     // Empty while nothing failed.
     [[nodiscard]] const std::optional<LaunchError> &Error() const noexcept { return launchError_; }
 
@@ -145,6 +147,7 @@ class SongSelectionState final
     void SetSearchText(std::wstring text);
     void SetFilter(SongFilter filter);
     void SelectFavoriteFolder(std::optional<std::uint64_t> folder);
+    void ShowSongFolder(std::optional<std::filesystem::path> root);
     // Takes collections that were not read yet (LoadFavorites reads them).
     void UseFavorites(SongFavorites favorites);
     // Why some collections could not be read; nothing when all were.
@@ -159,8 +162,8 @@ class SongSelectionState final
     void SetCatalogLoading(bool loading) noexcept { catalogLoading_ = loading; }
     void MergeCatalogProgress(std::vector<SongCatalogEntry> entries);
     void FinishCatalog(SongCatalogLoadResult catalog);
-    // An empty catalog, for another Songs folder.
-    void ClearCatalog();
+    // Forgets the songs of every other Songs folder; the selection stays when its song does.
+    void KeepSongFolders(std::span<const std::filesystem::path> roots);
     // Forgets the songs when song select shuts down.
     void DropSongs() noexcept;
     // Focuses this song and chart (by YMM and YMP path) as soon as the catalog lists them, as an osu! import that just
@@ -229,6 +232,7 @@ class SongSelectionState final
     SongFilter filter_;
     SongFavorites favorites_;
     std::optional<std::uint64_t> favoriteFolder_;
+    std::optional<std::filesystem::path> songFolder_;
     std::optional<LaunchError> launchError_;
     // The charts the filter or the collection keeps, per catalog song; none while charts are not filtered.
     std::optional<std::vector<std::vector<std::size_t>>> filteredPatterns_;

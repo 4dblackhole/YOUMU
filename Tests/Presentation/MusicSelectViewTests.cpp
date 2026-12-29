@@ -1606,7 +1606,7 @@ namespace
         ChartSighting listed;
         const auto scan = [&]
         {
-            Check(loader.Refresh(root), "A scan starts.");
+            Check(loader.Refresh({root}), "A scan starts.");
             auto result = AwaitCatalog(loader);
             for (const auto &song : result.songs)
                 for (const auto &pattern : song.patterns)
@@ -2711,7 +2711,7 @@ namespace
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-        SongLibrary library(playback, options, assets, workers, difficulties);
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
         Check(library.StartFor(SongLibrary::Screen::SongSelect) == 0, "Without a song every screen starts at 0.");
         SongCatalogEntry song;
         song.music.names = {"Preview start"};
@@ -2865,7 +2865,7 @@ namespace
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-        SongLibrary library(playback, options, assets, workers, difficulties);
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
         for (int round = 0; round < 3; ++round)
         {
             library.Initialize(audio);
@@ -2900,13 +2900,13 @@ namespace
         OptionSettings options(fixture / "Option.ini", assets);
         static_cast<void>(options.Load());
         auto values = options.Values();
-        values.songsPath = songs;
+        values.songFolders = SongFolders::Of(songs);
         Check(!options.Save(values).has_value(), "The test points the Songs folder at its copy.");
         AudioSystem audio;
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-        SongLibrary library(playback, options, assets, workers, difficulties);
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
         library.CheckSongsFolder();
         Check(!library.CheckingSongsFolder() && !library.PollSongsFolderCheck(), "Before Initialize nothing is checked.");
         library.Initialize(audio);
@@ -5823,7 +5823,7 @@ int main()
         ChartLoadWorkers workers;
         SongCatalogLoader loader(workers, std::nullopt);
         const BuiltInAssets assets = InstallTestAssets();
-        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh({assets.UserSongsRoot()});
         const auto first = AwaitCatalog(loader);
         Check(!first.songs.empty(), "Worker must publish the real catalog.");
         const auto playable = std::ranges::find_if(first.songs, [](const auto &song) { return !song.patterns.empty(); });
@@ -5851,22 +5851,22 @@ int main()
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         Check(loaded && std::holds_alternative<std::string>(*loaded) && !std::get<std::string>(*loaded).empty(),
               "A failed pattern worker must return its cause instead of throwing on the UI thread.");
-        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh({assets.UserSongsRoot()});
         const auto repeated = AwaitCatalog(loader);
         Check(first.songs.size() == repeated.songs.size() && first.PatternCount() == repeated.PatternCount(),
               "A retained parser cache must preserve catalog results.");
-        loader.Refresh(assets.UserSongsRoot() / "nonexistent-regression-directory");
+        loader.Refresh({assets.UserSongsRoot() / "nonexistent-regression-directory"});
         const auto failed = AwaitCatalog(loader);
         Check(failed.songs.empty() && !failed.diagnostics.empty(),
               "Worker I/O errors must be published as diagnostics.");
-        loader.Refresh(assets.UserSongsRoot());
-        loader.Refresh(assets.UserSongsRoot() / "missing-new-root");
+        loader.Refresh({assets.UserSongsRoot()});
+        loader.Refresh({assets.UserSongsRoot() / "missing-new-root"});
         const auto superseded = AwaitCatalog(loader);
         Check(superseded.songs.empty() && !superseded.diagnostics.empty(),
               "A root change must discard the older pending catalog.");
-        loader.Refresh(assets.UserSongsRoot());
-        loader.Refresh(assets.UserSongsRoot() / "missing-new-root");
-        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh({assets.UserSongsRoot()});
+        loader.Refresh({assets.UserSongsRoot() / "missing-new-root"});
+        loader.Refresh({assets.UserSongsRoot()});
         Check(!AwaitCatalog(loader).songs.empty(), "Switching back must cancel an obsolete queued root.");
 
         Renderer renderer;

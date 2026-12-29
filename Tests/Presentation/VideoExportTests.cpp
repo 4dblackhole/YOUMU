@@ -423,7 +423,7 @@ namespace
             std::ofstream(song / "Chart" / "Tester - Export" / "Tester - Export.ymp", std::ios::binary)
                 << "Version: 1\nPattern Name: Export\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n1/4,2,0\n1/2,1,0\n3/4,2,0\n";
             auto values = options_.Values();
-            values.songsPath = folder_.Path() / "Songs";
+            values.songFolders = SongFolders::Of(folder_.Path() / "Songs");
             Check(!options_.Save(values), "The test's Songs folder is saved.");
         }
         [[nodiscard]] std::unique_ptr<GameScene> NewSongSelect()
@@ -843,7 +843,7 @@ namespace
         GameplayLaunchStore store_;
         OptionSettings options_{folder_.Path() / "Option.ini", assets_};
         ChartDifficulties difficulties_{std::nullopt, DifficultyRules{}};
-        SongLibrary library_{playback_, options_, assets_, workers_, difficulties_};
+        SongLibrary library_{playback_, options_, assets_, workers_, difficulties_, SongFolders::Screen::Gameplay};
         PlayResultSlot results_;
         std::optional<EngineServices> services_;
         std::unique_ptr<IPlayResult> result_;

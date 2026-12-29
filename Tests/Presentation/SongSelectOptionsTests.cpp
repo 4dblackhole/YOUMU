@@ -125,7 +125,7 @@ namespace
             fs::copy_file(source / L"Music" / L"Takahashi yoko - Angel Dream Handshaking.ymm",
                           target / L"Music" / L"Takahashi yoko - Angel Dream Handshaking.ymm");
             auto values = options.Values();
-            values.songsPath = folder_.Path() / L"Songs";
+            values.songFolders = SongFolders::Of(folder_.Path() / L"Songs");
             Check(!options.Save(values), "The test's Songs folder is saved.");
 
             visuals.Initialize(renderer_, {static_cast<float>(size.width), static_cast<float>(size.height)});
@@ -305,7 +305,7 @@ namespace
         TextCatalog texts{assets_};
         OptionSettings options{folder_.Path() / L"Option.ini", assets_};
         ChartDifficulties difficulties{std::nullopt, DifficultyRules{}};
-        SongLibrary library{playback_, options, assets_, workers, difficulties};
+        SongLibrary library{playback_, options, assets_, workers, difficulties, SongFolders::Screen::Gameplay};
         GameplayLaunchStore launch;
         ScreenVisual2DManager visuals;
         SceneManager scenes;

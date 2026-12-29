@@ -67,6 +67,7 @@
     <ClCompile Include="Submodules\AutoPlayTests.cpp" />
     <ClCompile Include="Submodules\ReplayRecordTests.cpp" />
     <ClCompile Include="Submodules\RecordVersionTests.cpp" />
+    <ClCompile Include="Submodules\SongFoldersTests.cpp" />
   </ItemGroup>
   <ItemGroup><ClCompile Include="Submodules\OptionTimingTests.cpp" /></ItemGroup>
   <ItemGroup>

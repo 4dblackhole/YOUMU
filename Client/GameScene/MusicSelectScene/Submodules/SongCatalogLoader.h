@@ -8,8 +8,10 @@
 #include "PhantomCore.h"
 #include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
+#include <algorithm>
 #include <atomic>
 #include <cwctype>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -31,41 +33,53 @@ public:
     // The workers belong to the game client, which outlives every song library. Without files a scan leaves them alone.
     SongCatalogLoader(ChartLoadWorkers& workers, std::optional<ChartFiles> files)
         : workers_(workers), files_(std::move(files)) {}
-    bool Refresh(const std::filesystem::path& root)
+    // The Songs folders as one listing: each folder's stamp, in the folders' order by path.
+    using FolderStamps = std::vector<SongsFolderStamp>;
+    // Scans the folders one after another on one worker, so the other stays free for a play; the first ones are listed
+    // first. False when the same folders (in any order) are being scanned already.
+    bool Refresh(std::vector<std::filesystem::path> roots)
     {
-        if (job_.Busy() && loadingRoot_ == root) return false;
-        if (loadingRoot_ != root)
+        const auto set = Sorted(roots);
+        if (job_.Busy() && set == loadingRoots_) return false;
+        // A cancelled scan may still read its caches on the worker, so the next one starts from the disk indexes.
+        if (job_.Busy())
+            caches_.clear();
+        job_.Cancel();
+        std::erase_if(caches_, [&set](const auto& cache) { return !std::ranges::binary_search(set, cache.first); });
+        std::vector<Folder> folders;
+        for (auto& root : roots)
         {
-            job_.Cancel();
-            cache_.reset();
+            auto& cache = caches_[root];
+            if (!cache)
+                cache = std::make_shared<SongCatalog>(SongCatalog::MetadataIndex(CachePath(root), CountPlayableNotes));
+            folders.push_back({std::move(root), cache});
         }
-        if (!cache_)
-            cache_ = std::make_shared<SongCatalog>(
-                SongCatalog::MetadataIndex(CachePath(root), CountPlayableNotes));
-        loadingRoot_ = root;
+        loadingRoots_ = set;
         progress_ = std::make_shared<Progress>();
-        const auto cache = cache_;
         const auto progress = progress_;
-        job_ = StartChartLoad(workers_, [cache, progress, root, files = files_](std::stop_token stop)
+        job_ = StartChartLoad(workers_, [folders = std::move(folders), set, progress, files = files_](std::stop_token stop)
         {
             PhantomCore::BackgroundWork work("read song list");
-            // The folder as this scan begins reading it; a later check compares with it.
-            auto stamp = SongsFolderStamp::Take(root);
+            // The folders as this scan begins reading them; a later check compares with them.
+            auto stamps = TakeStamps(set);
             {
                 const std::scoped_lock lock(progress->mutex);
-                progress->stamp = std::move(stamp);
+                progress->stamps = std::move(stamps);
             }
-            auto result = cache->Load(root, stop, [progress, stop](SongCatalogEntry entry)
-            {
-                // After a stop nothing more is published; the scan returns a cancelled result at its next stage.
-                if (ChartLoadStopped(stop))
-                    return;
+            std::vector<SongCatalogLoadResult> read;
+            for (const auto& folder : folders)
+                read.push_back(folder.cache->Load(folder.root, stop, [progress, stop](SongCatalogEntry entry)
                 {
-                    const std::scoped_lock lock(progress->mutex);
-                    progress->entries.push_back(std::move(entry));
-                }
-                progress->pending.store(true, std::memory_order_release);
-            });
+                    // After a stop nothing more is published; the scan returns a cancelled result at its next stage.
+                    if (ChartLoadStopped(stop))
+                        return;
+                    {
+                        const std::scoped_lock lock(progress->mutex);
+                        progress->entries.push_back(std::move(entry));
+                    }
+                    progress->pending.store(true, std::memory_order_release);
+                }));
+            auto result = MergeCatalogs(std::move(read));
             if (result.cancelled)
                 work.Cancelled();
             else if (files)
@@ -74,33 +88,41 @@ public:
         });
         return true;
     }
-    // Starts listing root on a worker (SongsFolderStamp), unless a listing is already running; PollCheck gives it.
-    void StartCheck(const std::filesystem::path& root)
+    // Starts listing the folders on a worker (SongsFolderStamp), unless a listing is already running; PollCheck gives it.
+    void StartCheck(const std::vector<std::filesystem::path>& roots)
     {
         if (checkJob_.Busy()) return;
-        checkJob_ = StartChartLoad(workers_, [root](std::stop_token)
+        checkJob_ = StartChartLoad(workers_, [set = Sorted(roots)](std::stop_token)
         {
             PhantomCore::BackgroundWork work("check song folders");
-            return SongsFolderStamp::Take(root);
+            return TakeStamps(set);
         });
     }
-    [[nodiscard]] std::optional<SongsFolderStamp> PollCheck() { return checkJob_.Poll(); }
+    [[nodiscard]] std::optional<FolderStamps> PollCheck() { return checkJob_.Poll(); }
     [[nodiscard]] bool Checking() const noexcept { return checkJob_.Busy(); }
     [[nodiscard]] bool Scanning() const noexcept { return job_.Busy(); }
-    // The folder as the scan that Poll just gave began reading it; none when that scan failed before listing it.
-    [[nodiscard]] std::optional<SongsFolderStamp> TakeScanStamp()
+    // The folders as the scan that Poll just gave began reading them; none when that scan failed before listing them.
+    [[nodiscard]] std::optional<FolderStamps> TakeScanStamps()
     {
         if (!progress_) return {};
         const std::scoped_lock lock(progress_->mutex);
-        return std::exchange(progress_->stamp, std::nullopt);
+        return std::exchange(progress_->stamps, std::nullopt);
+    }
+    // The folders by path, each once: what a scan or a listing of the same folders compares.
+    [[nodiscard]] static std::vector<std::filesystem::path> Sorted(std::vector<std::filesystem::path> roots)
+    {
+        std::ranges::sort(roots);
+        const auto repeated = std::ranges::unique(roots);
+        roots.erase(repeated.begin(), repeated.end());
+        return roots;
     }
     void Cancel() noexcept
     {
         checkJob_.Cancel();
         job_.Cancel();
-        cache_.reset();
+        caches_.clear();
         progress_.reset();
-        loadingRoot_.clear();
+        loadingRoots_.clear();
     }
     std::vector<SongCatalogEntry> PollProgress()
     {
@@ -122,6 +144,21 @@ public:
     }
 
 private:
+    // One folder of a scan and what its last scans read. The cache is shared with the job: Cancel does not wait for the
+    // worker, so a cancelled scan keeps its own until it finishes there.
+    struct Folder
+    {
+        std::filesystem::path root;
+        std::shared_ptr<SongCatalog> cache;
+    };
+    [[nodiscard]] static FolderStamps TakeStamps(const std::vector<std::filesystem::path>& roots)
+    {
+        FolderStamps stamps;
+        stamps.reserve(roots.size());
+        for (const auto& root : roots)
+            stamps.push_back(SongsFolderStamp::Take(root));
+        return stamps;
+    }
     // The records and local offsets follow the charts as the scan read them, before the list is shown: a changed
     // pattern's old records are hidden or deleted, and a moved chart keeps its own. A pattern whose files could not be
     // hashed is left as it is.
@@ -142,7 +179,7 @@ private:
         std::atomic<bool> pending{};
         std::mutex mutex;
         std::vector<SongCatalogEntry> entries;
-        std::optional<SongsFolderStamp> stamp; // Set when the scan begins.
+        std::optional<FolderStamps> stamps; // Set when the scan begins.
     };
     // The index file of a Songs root; none (an index in memory only) without a user cache directory.
     static std::optional<std::filesystem::path> CachePath(const std::filesystem::path &root)
@@ -157,12 +194,10 @@ private:
     }
     ChartLoadWorkers& workers_;
     std::optional<ChartFiles> files_;
-    // Shared with the job: Cancel does not wait for the worker, so a cancelled generation keeps its own
-    // until it finishes there.
-    std::shared_ptr<SongCatalog> cache_;
-    std::shared_ptr<Progress> progress_; // Shared the same way; the job publishes scanned songs into it.
+    std::map<std::filesystem::path, std::shared_ptr<SongCatalog>> caches_; // By Songs folder.
+    std::shared_ptr<Progress> progress_; // Shared like a cache; the job publishes scanned songs into it.
     ChartLoadJob<SongCatalogLoadResult> job_;
-    // A listing of the Songs folder to compare with the last scan's (SongLibrary::CheckSongsFolder).
-    ChartLoadJob<SongsFolderStamp> checkJob_;
-    std::filesystem::path loadingRoot_;
+    // A listing of the Songs folders to compare with the last scan's (SongLibrary::CheckSongsFolder).
+    ChartLoadJob<FolderStamps> checkJob_;
+    std::vector<std::filesystem::path> loadingRoots_; // Sorted.
 };

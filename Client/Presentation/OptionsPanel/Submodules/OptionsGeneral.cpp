@@ -157,7 +157,7 @@ void OptionsGeneral::ChooseSongsFolder()
     else
     {
         auto candidate = context_.Settings().Values();
-        candidate.songsPath = path.get();
+        candidate.songFolders = SongFolders::Of(path.get());
         context_.Save(candidate);
     }
     RefreshSongsControls();
@@ -167,7 +167,7 @@ void OptionsGeneral::ChooseSongsFolder()
 void OptionsGeneral::UseDefaultSongsFolder()
 {
     auto candidate = context_.Settings().Values();
-    candidate.songsPath.clear();
+    candidate.songFolders = SongFolders{};
     context_.Save(candidate);
     RefreshSongsControls();
     context_.RefreshStatus();

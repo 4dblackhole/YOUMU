@@ -105,7 +105,7 @@ int wmain(int argc, wchar_t *argv[])
         Check(options.SongsRoot() == (expectedExecutable / L"../customSongs").lexically_normal(),
               "Configured relative Songs paths must stay executable-relative after moving the executable.");
         auto values = options.Values();
-        values.songsPath.clear();
+        values.songFolders = SongFolders{};
         Check(!options.Save(values) && options.SongsRoot() == assets.UserSongsRoot(),
               "Restoring the default Songs folder must reuse the development/deployment asset rule.");
         Check(assets.ResolveDefaultSkin(L"path-test.dat") == expectedAssets / L"Skins/Default Skin/path-test.dat",
