@@ -425,14 +425,12 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `KeyBeamOpacity` | `100` | 0~100 % | 모든 모드의 키빔 |
 | | `BackgroundBrightness` | `100` | 0(검정)~100(그림 그대로) % | 플레이·로딩 배경 |
 | | `RenderRate` | `double` | `display`, `double`, `unlimited` | 옵션의 "프레임 제한". 기본값은 값이 없을 때만 쓴다 |
-| `Audio` | `Middleware` | `PhantomAudio` | `FMOD`, `PhantomAudio` | [소리 라이브러리](Gameplay/Audio.md#소리-라이브러리). 다음 시작부터 적용 |
-| | `Output` | `Automatic` | `Automatic`, `WASAPI`, `ASIO`, `WASAPIExclusive` | `WASAPIExclusive`는 PhantomAudio의 [WASAPI Exclusive](Gameplay/Audio.md#phantomaudio에서-다른-것) |
+| `Audio` | `Output` | `Automatic` | `Automatic`, `WASAPI`, `WASAPIExclusive` | [출력, 장치, 버퍼](Gameplay/Audio.md#출력-장치-버퍼). 예전 값 `ASIO`는 `Automatic`과 기본 장치로 읽는다 |
 | | `DriverIndex` | `-1` | -1 이상 | 엔진이 보고한 장치 번호(0부터). `-1`은 기본 장치 |
 | | `DriverName` | 빈 값 | 한 줄 | |
 | | `MasterVolume`, `MusicVolume`, `EffectsVolume` | `100` | 전체 0~100 %, 음악·효과음 0~200 %(예전 최대 300 % 때 저장한 201~300은 경고 없이 200으로 읽음) | [음량](#음량) |
-| | `DspBufferLength` | `256` | `32`, `64`, `128`, `256`, `512`, `1024` 샘플 | FMOD의 버퍼. 버퍼 개수는 4로 고정. 다음 시작부터 적용 |
-| | `PhantomAudioBufferLength` | `Default` | `Default`, 1~65536 샘플 | PhantomAudio의 버퍼. `Default`는 장치의 기본 버퍼. 고르면 바로 적용 |
-| | `StrictClockSync` | `0` | `0`, `1` | 장치 시계가 밀어낸 소리를 제자리로 옮긴다(PhantomAudio만). 고르면 바로 적용 |
+| | `PhantomAudioBufferLength` | `Default` | `Default`, 1~65536 샘플 | 버퍼. `Default`는 장치의 기본 버퍼. 고르면 바로 적용 |
+| | `StrictClockSync` | `0` | `0`, `1` | 장치 시계가 밀어낸 소리를 제자리로 옮긴다. 고르면 바로 적용 |
 | | `MusicLoading` | `whole` | `whole`, `double` | [음악 불러오기](Gameplay/Audio.md#음악-불러오기) |
 | `Controls` | `RestartKey` | `192`(백틱) | 십진 Virtual-Key | 연주 키·ESC·Space·F7, 플레이 화면 키(로컬 오프셋 −/+, Debug 정지 F9) 불가 |
 | | `SkipKey` | `32`(Space) | 십진 Virtual-Key | [SKIP](Gameplay/Presentation.md#skip). Space, 또는 `RestartKey`와 같은 조건이고 재시작 키가 아닌 키. 옵션 창에 칸 없음 |
@@ -472,12 +470,8 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 - `DriverIndex`, `DriverName`: 드라이버를 고르면 둘 다 저장하고, 목록의 `Default`를 고르면 `-1`과 빈 이름을 저장한다. 다음 실행에 번호가 바뀌었으면 이름으로 찾아 복원하고, 장치가
   사라졌으면 기본 장치를 쓴다. 다른 출력 방식으로 fallback한 경우 이전 방식의 번호·이름을 적용하지 않는다.
   번호만 지정하려면 `DriverName`을 비운다. 패널의 행 번호와 드라이버 번호가 같다고 가정하지 않는다.
-- `DspBufferLength`, `PhantomAudioBufferLength`: 라이브러리마다 자기 값을 쓴다. 옵션 화면의 버퍼 줄은 돌고 있는 라이브러리의 값을
-  고친다([PhantomAudio에서 다른 것](Gameplay/Audio.md#phantomaudio에서-다른-것)). 요청하는 값이다: 출력이 그 길이를 열지 못하면
-  가까운 길이로 연다.
-  - FMOD: 고르면 바로 저장하지만 엔진은 시작할 때만 읽는다. 저장한 값이 이번 시작 때 읽은 값과 다르면 안내 칸에 다시 시작 안내를
-    둔다. 열린 길이는 안내와 비교하지 않는다. `Middleware`를 바꿨을 때도 같은 안내다.
-  - PhantomAudio: 고르면 바로 그 버퍼로 다시 열고 저장한다.
+- `PhantomAudioBufferLength`: 고르면 바로 그 버퍼로 다시 열고 저장한다. 요청하는 값이다: 출력이 그 길이를 열지 못하면 가까운 길이로 연다
+  ([출력, 장치, 버퍼](Gameplay/Audio.md#출력-장치-버퍼)).
 - `MusicLoading`: 고른 뒤에 불러오는 음악부터 플레이·미리듣기·에디터가 따른다.
 - `Pause`: 일시정지 메뉴에서 마지막으로 고른 값. 플레이 화면을 나갈 때 저장한다.
 - `Editor`: 채보가 아니라 사람의 배치라서 모든 채보에서 같다. 잘못된 값도 경고 없이 쓸 수 있는 값으로 읽는다.

@@ -19,10 +19,9 @@ try {
         /IYOUMU.Modes /IYOUMU.Difficulty /IYOUMU.Chart /IYOUMU.Rhythm /IDependencies/PhantomCore/Engine/SDK `
         Tests/Presentation/SkinTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$testRoot/SkinTests.obj" "/Fe$testExe" /link /OPT:NOICF /OPT:NOREF `
-        "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" `
+        "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" `
         user32.lib gdi32.lib ole32.lib windowscodecs.lib
     if ($LASTEXITCODE -ne 0) { throw 'Skin test compilation failed.' }
-    Copy-FmodRuntime $Configuration $testRoot
     Push-Location $testRoot
     try {
         & $testExe $repoRoot

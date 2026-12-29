@@ -736,12 +736,14 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 
 ### AUDIO-02 소리 라이브러리와 어긋남 로그
 
-구현: 일부(PhantomAudio의 ASIO는 미구현).
-이유: 자체 오디오 엔진(PhantomAudio)을 FMOD 옆에 두고 단계별로 옮긴다.
+구현: 일부(ASIO 출력은 미구현).
+이유: 배포할 때 로고와 크레딧을 요구하지 않는 자체 오디오 엔진(PhantomAudio)만 쓴다.
 
-- **AUDIO-02.1** 엔진 아래의 소리 라이브러리는 `Option.ini`의 `[Audio] Middleware`로 고른다. `PhantomAudio`(기본)와 `FMOD`다.
-  게임을 시작할 때 읽는다. 옵션 화면의 `Middleware`에서 고르고 다음 시작부터 쓴다.
-- **AUDIO-02.2** 이름이 없거나 모르는 이름이면 기본인 PhantomAudio로 시작한다. 모르는 이름은 게임 로그에 남긴다(`Option.ini`의 다른 값은 그대로 읽는다).
+- **AUDIO-02.1** 엔진 아래의 소리 라이브러리는 PhantomAudio 하나다. 고르는 옵션은 없다. FMOD는 쓰지 않는다.
+- **AUDIO-02.2** FMOD가 있던 때의 `Option.ini`도 경고 없이 읽는다.
+  - `Middleware`와 `DspBufferLength`는 값과 상관없이 지나친다.
+  - `Output=ASIO`는 `Automatic`과 기본 장치로 읽고, 게임을 끝낼 때 그 값으로 저장한다.
+  - 음량, 오프셋, 키를 비롯한 다른 값은 그대로다.
 - **AUDIO-02.3** 플레이 중 음악이 들리는 위치와 차트 시각이 10 ms 넘게 벌어지면 게임 로그에 한 줄을 남긴다. 적기만 하고 시계는 고치지 않는다.
   되풀이되어도 로그가 넘치지 않게 한다.
 - **AUDIO-02.4** (구현 선택) 줄은 2.5초 동안 이어진 차이만 적고, 적은 값에서 다시 10 ms 움직일 때마다 한 줄, 시계를 다시 이을
@@ -751,21 +753,18 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 - **AUDIO-02.6** 출력 지연은 자동으로 보정하지 않는다. 음악 시작 시각과 글로벌·개별 오프셋은 버퍼·장치와 상관없이 그대로이고,
   저장된 글로벌 오프셋은 프로그램이 바꾸지 않는다. 이유: 오프셋은 BGM과 히트사운드의 오프셋이다. 지연은 둘에 똑같이 걸리고
   플레이어는 들리는 히트사운드를 들리는 음악에 맞춘다.
-- **AUDIO-02.7** 지금 출력의 지연은 옵션에 숫자(`Latency`)로 보이기만 하고 어떤 계산에도 쓰지 않는다. 출력이 알려 주지 않으면
-  (FMOD) `—`다.
-- **AUDIO-02.8** 버퍼 길이는 라이브러리마다 따로 저장한다. FMOD는 256 샘플, PhantomAudio는 장치의 기본 버퍼(`Default`)에서 시작한다.
-  PhantomAudio는 장치가 받는 길이만 목록에 보이고 고르면 바로 쓴다. FMOD는 여섯 길이를 모두 보이고 다음 시작부터 쓴다.
-  - PhantomAudio의 목록은 `Default`, 여섯 길이 가운데 장치가 그대로 여는 것, 그 장치가 여는 가장 짧은 길이다.
+- **AUDIO-02.7** 지금 출력의 지연은 옵션에 숫자(`Latency`)로 보이기만 하고 어떤 계산에도 쓰지 않는다. 출력이 알려 주지 않으면 `—`다.
+- **AUDIO-02.8** 버퍼는 장치의 기본 버퍼(`Default`)에서 시작한다. 장치가 받는 길이만 목록에 보이고 고르면 바로 쓴다.
+  - 목록은 `Default`, 여섯 길이 가운데 장치가 그대로 여는 것, 그 장치가 여는 가장 짧은 길이다.
     출력이나 장치를 바꾸면 그 장치의 목록이 된다. 이유: 여는 길이는 장치마다 다르다.
   - 저장한 길이를 지금 장치가 그대로 열지 못하면 실제로 열린 길이를 고른 줄로 보인다. 저장 값은 프로그램이 바꾸지 않고
     목록에서 고를 때만 저장한다. 그 길이를 여는 장치로 돌아가면 다시 그 길이로 열린다.
   - `Option.ini`의 `PhantomAudioBufferLength`는 `Default`와 1~65536 샘플을 읽는다(목록에 나올 수 있는 길이 전부).
-    FMOD의 `DspBufferLength`는 여섯 길이만 읽는다.
 - **AUDIO-02.9** 장치 목록은 `Default`로 시작하고 이름만 보인다(번호는 실행마다 바뀐다). `Default`는 고른 장치를 놓고 기본 장치로 간다.
 - **AUDIO-02.10** `Strict clock sync`는 장치의 시계가 소리를 제자리에서 밀어냈을 때 다시 제자리로 옮기는 스위치다
   (엔진 `AudioSystem::SetClockCorrection`). 기본은 꺼짐이고, 고르면 바로 적용하고 저장하며 시작할 때도 적용한다.
-  그것을 하지 못하는 라이브러리(FMOD)에서는 흐리게 보이고 눌리지 않는다. 화면에 설명 문구는 두지 않는다.
-- **AUDIO-02.11** PhantomAudio의 출력 목록에 `WASAPI Exclusive`(장치를 혼자 쥠)를 둔다.
+  소리를 낼 수 없어 바꿀 수 없을 때는 흐리게 보이고 눌리지 않는다. 화면에 설명 문구는 두지 않는다.
+- **AUDIO-02.11** 출력 목록에 `WASAPI Exclusive`(장치를 혼자 쥠)를 둔다.
   - 쥐지 못하면 공유 모드로 소리를 내고 안내 칸에 지금 있는 출력 대체 안내를 쓴다. 저장한 값은 `WASAPI Exclusive` 그대로다.
   - 게임 창이 다른 프로그램 뒤로 가면, 플레이 중이 아닐 때 장치를 놓고 그동안 공유 모드로 낸다. 돌아오면 다시 쥔다.
     이유: 앞에 있지 않은 게임이 다른 프로그램의 소리를 막지 않는다.
@@ -775,9 +774,11 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
     놓지 않는다. 다시 쥐는 것은 기다리지 않는다.
   - 시작·Resume은 놓았던 장치를 먼저 쥔 뒤에 두 시계를 읽는다. 준비 시간이 다시 여는 틈에 걸치지 않는다.
   - 플레이 중 장치를 잃으면 공유 모드로 기본 장치에 이어 낸다. 그 플레이 동안 다시 쥐지 않는다.
+- **AUDIO-02.12** ASIO 출력은 PhantomAudio의 7단계에서 다시 넣는다. ASIO SDK 계약서의 서명 사본을 받은 뒤에 배포한다.
+  그때까지 출력은 WASAPI(공유, 배제)뿐이다.
 
-상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestMiddlewareEntries, TestDeviceBufferEntries,
-TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestAudioDeviceHold), GameplayPauseTests(TestAudioDriftLog, Resume이 장치를 다시 쥠), `Test.ps1 -AudioMiddleware FMOD`.
+상세: [Audio](../Features/Gameplay/Audio.md#소리-라이브러리). 검증: OptionsPanelTests(TestFormerAudioEntries, TestBufferLengthEntries,
+TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestAudioDeviceHold), GameplayPauseTests(TestAudioDriftLog, Resume이 장치를 다시 쥠).
 
 ## 5. 결과·기록
 

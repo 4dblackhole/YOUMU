@@ -94,7 +94,6 @@
     <ClInclude Include="App\AudioVolumes.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\FileProgress.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\ControlKeys.h"><Filter>App</Filter></ClInclude>
-    <ClInclude Include="App\AudioMiddleware.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\DifficultyDisplay.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\MusicLoading.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\SavedAudioDriver.h"><Filter>App</Filter></ClInclude>

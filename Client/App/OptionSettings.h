@@ -1,6 +1,5 @@
 #pragma once
 
-#include "App/AudioMiddleware.h"
 #include "App/AudioVolumes.h"
 #include "App/ControlKeys.h"
 #include "App/DifficultyDisplay.h"
@@ -35,9 +34,9 @@ inline constexpr int MaxScreenPercent = 100;
 // Mixer buffer lengths offered in the options, in samples (four buffers each). They are what the game asks for: an
 // output that has no such length opens the nearest it has and the engine's record tells which.
 inline constexpr std::array<std::uint32_t, 6> DspBufferLengths{32, 64, 128, 256, 512, 1024};
-// The longest length Option.ini takes for a middleware that opens the device's buffers. Its list holds the device's
-// own numbers too (the least it opens, the length that plays), which are no lengths of the list above: every length up
-// to this one is read, and no device's period is as long.
+// The longest length Option.ini takes. The options offer the device's own numbers too (the least it opens, the length
+// that plays), which are no lengths of the list above: every length up to this one is read, and no device's period is as
+// long.
 inline constexpr std::uint32_t MaxDeviceBufferLength = 65536;
 // Option.ini's word for the device's own buffer (PhantomCore::AudioOwnDspBufferLength), and a length as the file and
 // the log spell it: that word or the number of samples.
@@ -68,26 +67,13 @@ struct OptionValues
 {
     Language language{Language::Korean};
     std::wstring skinSet{L"Default Skin"};
-    // [Audio] Middleware. The engine starts on it, so a change applies from the next start.
-    AudioMiddleware audioMiddleware{DefaultAudioMiddleware};
     PhantomCore::AudioOutputBackend audioOutput{PhantomCore::AudioOutputBackend::Automatic};
     SavedAudioDriver audioDriver;
     AudioVolumes volumes;
-    // [Audio] the mixer buffer length of each middleware under its own key (AudioMiddlewareChoice::bufferKey): one of
-    // DspBufferLengths, or, where the middleware opens the device's buffers, the device's own or a length up to
-    // MaxDeviceBufferLength. The engine reads the one of its middleware when it starts.
-    AudioBufferLengthSet bufferLengths{FirstAudioBufferLengths()};
-    [[nodiscard]] std::uint32_t BufferLengthOf(const AudioMiddleware middleware) const noexcept
-    {
-        return bufferLengths[static_cast<std::size_t>(middleware)];
-    }
-    void SetBufferLengthOf(const AudioMiddleware middleware, const std::uint32_t length) noexcept
-    {
-        bufferLengths[static_cast<std::size_t>(middleware)] = length;
-    }
+    // [Audio] PhantomAudioBufferLength: the device's own buffer, or a length up to MaxDeviceBufferLength.
+    std::uint32_t audioBufferLength{PhantomCore::AudioOwnDspBufferLength};
     // [Audio] StrictClockSync. The audio system moves the sound back to its time whenever a device's clock carried
     // it half a millisecond away (AudioSystem::SetClockCorrection); the game sets it at start and when it is chosen.
-    // A middleware that cannot do it leaves it as it is saved.
     bool strictClockSync{};
     // [Audio] MusicLoading. A play, a preview or an editor reads it when it loads its music.
     MusicLoading musicLoading{MusicLoading::WholeFile};
@@ -142,10 +128,9 @@ struct OptionValues
 };
 
 // Option.ini's names for the audio outputs it can save; NoSound is never saved.
-inline constexpr std::array<std::pair<PhantomCore::AudioOutputBackend, std::string_view>, 4> SavedAudioOutputs{{
+inline constexpr std::array<std::pair<PhantomCore::AudioOutputBackend, std::string_view>, 3> SavedAudioOutputs{{
     {PhantomCore::AudioOutputBackend::Automatic, "Automatic"},
     {PhantomCore::AudioOutputBackend::Wasapi, "WASAPI"},
-    {PhantomCore::AudioOutputBackend::Asio, "ASIO"},
     {PhantomCore::AudioOutputBackend::WasapiExclusive, "WASAPIExclusive"},
 }};
 // The output's name in Option.ini; empty for an output it cannot save (NoSound).
@@ -169,11 +154,6 @@ class OptionSettings final
     [[nodiscard]] static std::filesystem::path NextToExecutable(const BuiltInAssets &assets);
     [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
     [[nodiscard]] const OptionValues &Values() const noexcept { return values_; }
-    // The middleware the last Load took and its mixer buffer length: what the game started with. The engine reads
-    // both only at start, so the middleware runs, and on one that cannot change its buffer while it plays this length
-    // is the one in use, whatever was saved since.
-    [[nodiscard]] AudioMiddleware LoadedMiddleware() const noexcept { return loadedMiddleware_; }
-    [[nodiscard]] std::uint32_t LoadedBufferLength() const noexcept { return loadedBufferLength_; }
     // The folder new songs go to.
     [[nodiscard]] std::filesystem::path SongsRoot() const;
     // Every Songs folder in the player's order.
@@ -203,14 +183,11 @@ class OptionSettings final
     [[nodiscard]] std::uint64_t FileWrites() const noexcept { return fileWrites_; }
 
   private:
-    [[nodiscard]] std::optional<std::string> ReadFile();
     void KeepUnreadFile() const noexcept;
 
     const BuiltInAssets &assets_;
     std::filesystem::path path_;
     OptionValues values_;
-    AudioMiddleware loadedMiddleware_;
-    std::uint32_t loadedBufferLength_;
     std::optional<std::string> loadWarning_;
     std::uint64_t revision_{}, volumeRevision_{};
     bool unwritten_{};

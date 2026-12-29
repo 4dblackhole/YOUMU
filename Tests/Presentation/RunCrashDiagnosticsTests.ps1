@@ -43,7 +43,7 @@ try {
         Tests/Presentation/CrashDiagnosticsTests.cpp @clientObjects "bin/x64/$libraryConfiguration/YOUMU.Assets.lib" `
         "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$objects/" "/Fe$testExe" /link /OPT:NOICF /OPT:NOREF `
-        "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" user32.lib gdi32.lib ole32.lib shell32.lib
+        user32.lib gdi32.lib ole32.lib shell32.lib
     if ($LASTEXITCODE -ne 0) { throw 'Crash diagnostics test compilation failed.' }
 
     & $testExe (Join-Path $testRoot 'unit')

@@ -9,7 +9,6 @@
 #include "Texts/PlayOptionMarks.h"
 #include "../SongSelectionEdits.h"
 #include "../CommandChecks.h"
-#include "TestAudioMiddleware.h"
 #include <algorithm>
 #include <memory>
 #include <Windows.h>
@@ -714,7 +713,7 @@ namespace
         EngineConfig GetEngineConfig() const override
         {
             EngineConfig config; config.windowTitle = L"YOUMU.PlayOptions.Test"; config.showWindow = false;
-            config.audio.preferredBackend = AudioOutputBackend::NoSound; UseTestAudioMiddleware(config); return config;
+            config.audio.preferredBackend = AudioOutputBackend::NoSound; return config;
         }
         void Initialize(const EngineServices &services) override try
         {

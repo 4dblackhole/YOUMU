@@ -22,7 +22,7 @@ inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "Pause.resumeValueFormat", "Pause.rewindValueFormat",
     "Options.windowError", "Options.inputError", "Options.noDrivers",
     "Options.saveError", "Options.audioError", "Options.outputFallback", "Options.driverUnavailable",
-    "Options.loadWarning", "Options.audioRestart",
+    "Options.loadWarning",
     "Startup.decodeError", "Startup.logNote", "Startup.watchTitle",
     "Records.loading", "Records.saving", "Records.saved", "Records.saveError", "Records.saveFailedMessage",
     "Records.openFailedMessage", "Records.loadError",

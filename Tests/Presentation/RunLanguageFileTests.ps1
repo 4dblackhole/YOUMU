@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force $directory | Out-Null
 & cl /nologo /W4 /analyze /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IDependencies/PhantomCore/Engine/SDK `
     Tests/Presentation/LanguageFileTests.cpp @objects "bin/x64/$Configuration/YOUMU.Assets.lib" `
     "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$directory/" "/Febin/x64/$Configuration/LanguageFileTests.exe" `
-    /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" user32.lib gdi32.lib ole32.lib
+    /link /OPT:NOICF /OPT:NOREF user32.lib gdi32.lib ole32.lib
 if ($LASTEXITCODE -ne 0) { throw 'Language-file test build failed.' }
 & "bin/x64/$Configuration/LanguageFileTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Language-file test failed.' }

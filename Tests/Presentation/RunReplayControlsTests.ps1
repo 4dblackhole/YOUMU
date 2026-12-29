@@ -9,7 +9,7 @@ $objects = Get-ClientObjects $Configuration @('Pch', 'ReplayControls', 'ReplayMa
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/ReplayControlsTests.cpp @objects `
     "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$testObjects/" "/Febin/x64/$Configuration/ReplayControlsTests.exe" /link /OPT:NOICF /OPT:NOREF `
-    "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib
+    "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib
 if ($LASTEXITCODE -ne 0) { throw 'Replay controls test compilation failed.' }
 & "./bin/x64/$Configuration/ReplayControlsTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Replay controls tests failed.' }

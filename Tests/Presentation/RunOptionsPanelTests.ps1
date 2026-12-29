@@ -9,7 +9,7 @@ $objects = Get-ClientObjects $Configuration @('Pch', 'OptionSettings', 'OptionsP
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/OptionsPanelTests.cpp @objects `
     "bin/x64/$Configuration/YOUMU.Assets.lib" "bin/x64/$Configuration/YOUMU.ClientLogic.lib" "bin/x64/$Configuration/YOUMU.Difficulty.lib" "Dependencies/RhythmDifficulty/bin/x64/$Configuration/RhythmDifficulty.Core.lib" "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$testObjects/" "/Febin/x64/$Configuration/OptionsPanelTests.exe" /link /OPT:NOICF /OPT:NOREF `
-    "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib
+    "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib
 if ($LASTEXITCODE -ne 0) { throw 'Options test compilation failed.' }
 & "./bin/x64/$Configuration/OptionsPanelTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Options tests failed.' }

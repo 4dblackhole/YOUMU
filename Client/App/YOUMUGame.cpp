@@ -73,9 +73,9 @@ namespace
     {
         const OptionValues &values = options.Values();
         game_log::Write(
-            std::format("options: audio {} {} buffer {}, strict clock sync {}, language {}, skin {}, songs {}, device removed data {}",
-                        ChoiceOf(values.audioMiddleware).name, Name(values.audioOutput),
-                        BufferLengthName(values.BufferLengthOf(values.audioMiddleware)),
+            std::format("options: audio {} buffer {}, strict clock sync {}, language {}, skin {}, songs {}, device removed data {}",
+                        Name(values.audioOutput),
+                        BufferLengthName(values.audioBufferLength),
                         values.strictClockSync ? "on" : "off",
                         Name(values.language),
                         utf8::ToUtf8Lossy(values.skinSet), utf8::PathToUtf8Lossy(options.SongsRoot()),
@@ -218,13 +218,8 @@ EngineConfig YOUMUGame::GetEngineConfig() const
     config.clearColor = {color.red, color.green, color.blue, color.alpha};
     config.releasedImages = KeptImages;
     config.renderRateMode = optionSettings_.Values().renderRate;
-    // The sound library is chosen in Option.ini and only read here, at start.
-    const AudioMiddlewareChoice &middleware = ChoiceOf(optionSettings_.Values().audioMiddleware);
-    config.audioBackendFactory = middleware.backend;
-    config.audioClipBackendFactory = middleware.clips;
     config.audio.preferredBackend = optionSettings_.Values().audioOutput;
-    // The mixer buffer is chosen in the options and only read here, at start.
-    config.audio.dspBufferLength = optionSettings_.Values().BufferLengthOf(middleware.value);
+    config.audio.dspBufferLength = optionSettings_.Values().audioBufferLength;
     // Restore the named device after enumeration instead of trusting a stale index.
     config.audio.driverIndex.reset();
     config.audio.fallBackToWasapi = true;

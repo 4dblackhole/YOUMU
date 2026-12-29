@@ -20,7 +20,7 @@
 
 ## 5분 시작
 
-필요한 것: Visual Studio 2022(C++ 데스크톱, MSVC v143), Windows SDK, FMOD Studio API for Windows, ripgrep(`rg`), Python 3.
+필요한 것: Visual Studio 2022(C++ 데스크톱, MSVC v143), Windows SDK, ripgrep(`rg`), Python 3.
 솔루션은 형제 폴더의 비공개 변환기 저장소도 참조한다.
 
 ```powershell
@@ -31,11 +31,10 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Build.ps1
 # 실행
 & "./bin/x64/Debug/Y's Orchestral Unison - Melodic Ultimatum.exe"
-# 로직 테스트·smoke와 러너 하나(FMOD_ROOT 필요)
+# 로직 테스트·smoke와 러너 하나
 powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Core -Runners GameplayPauseTests
 ```
 
-- FMOD 경로는 `FMOD_ROOT` 또는 MSBuild의 `FmodRoot`다. 기본 설치 경로는 `Directory.Build.props`가 찾는다.
 - Visual Studio에서 `YOUMU.sln`을 열어 빌드해도 된다. 게임 EXE는 `bin/x64/<Configuration>/`에 생긴다.
 - 곡은 Git에 없다(`Client/Assets/Songs` 폴더만 추적). 시험 곡은 `Test.ps1`이 주 체크아웃에서 복사한다.
 

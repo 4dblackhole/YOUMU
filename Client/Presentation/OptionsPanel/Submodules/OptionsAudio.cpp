@@ -24,6 +24,9 @@ namespace
     // of its label's colour stays while the audio system cannot do it (the switch's own share while disabled).
     constexpr float ClockSyncSwitchWidth = 84, ClockSyncDisabledAlpha = .4F;
 
+    // The outputs the options offer, in list order.
+    constexpr std::array OfferedOutputs{AudioOutputBackend::Wasapi, AudioOutputBackend::WasapiExclusive};
+
     // The same row of the driver list: the device's number and the name the row shows.
     [[nodiscard]] bool SameDriver(const AudioDeviceInfo &left, const AudioDeviceInfo &right) noexcept
     {
@@ -41,8 +44,8 @@ namespace
 std::vector<float> OptionsAudio::FieldHeights() const
 {
     constexpr float control = FieldHeight(ControlHeight);
-    // Volumes, then middleware, output, driver, buffer, the Strict clock sync row, music loading and offset.
-    return {InlineRowsHeight(VolumeSliderCount), control, control, control, control, InlineRowsHeight(1), control, control};
+    // Volumes, then output, driver, buffer, the Strict clock sync row, music loading and offset.
+    return {InlineRowsHeight(VolumeSliderCount), control, control, control, InlineRowsHeight(1), control, control};
 }
 
 void OptionsAudio::Create()
@@ -75,7 +78,6 @@ void OptionsAudio::CreateVolumeControls()
 
 void OptionsAudio::CreateDeviceControls()
 {
-    middlewareCombo_ = CreateComboField("Middleware", middlewareLabel_);
     outputCombo_ = CreateComboField("Output", outputLabel_);
     driverCombo_ = CreateComboField("Driver", driverLabel_);
     bufferCombo_ = CreateComboField("Buffer", bufferLabel_);
@@ -150,34 +152,23 @@ void OptionsAudio::RefreshDeviceControls()
     shownStandIn_ = OutputStandsIn();
     const auto &text = Options(context_.Texts());
     auto &audio = context_.Audio();
-    const std::array labels{std::pair{middlewareLabel_.Get(), text.middleware}, std::pair{outputLabel_.Get(),
-                                                                                          text.output},
-                            std::pair{driverLabel_.Get(), text.driver}, std::pair{bufferLabel_.Get(), text.buffer},
+    const std::array labels{std::pair{outputLabel_.Get(), text.output}, std::pair{driverLabel_.Get(), text.driver}, std::pair{bufferLabel_.Get(), text.buffer},
                             std::pair{musicLabel_.Get(), text.musicLoading}};
     for (const auto &[node, value] : labels)
         SetCaption(context_.Fonts(), *node, std::wstring(value));
 
-    // The middleware of the next start; every row below is of the one that runs.
     const OptionValues &saved = context_.Settings().Values();
     std::vector<std::wstring> names;
-    for (const AudioMiddlewareChoice &choice : AudioMiddlewareChoices)
-        names.emplace_back(context_.Texts().Get(choice.textKey));
-    auto &middleware = ui_kit::DropdownOf(*middlewareCombo_);
-    middleware.SetItems(std::move(names));
-    middleware.SetSelectedIndex(static_cast<std::size_t>(saved.audioMiddleware));
-
-    const auto outputs = Running().outputs;
     auto &output = ui_kit::DropdownOf(*outputCombo_);
-    names.clear();
-    for (auto backend : outputs)
+    for (const auto backend : OfferedOutputs)
         names.push_back(OutputName(backend, text));
     output.SetItems(std::move(names));
-    // The output asked for; on a middleware that has not that one, the output that plays.
-    auto shown = std::ranges::find(outputs, audio.RequestedOutput());
-    if (shown == outputs.end())
-        shown = std::ranges::find(outputs, audio.ActiveOutput());
-    if (shown != outputs.end())
-        output.SetSelectedIndex(static_cast<std::size_t>(shown - outputs.begin()));
+    // The output asked for; for Automatic, the output that plays.
+    auto shown = std::ranges::find(OfferedOutputs, audio.RequestedOutput());
+    if (shown == OfferedOutputs.end())
+        shown = std::ranges::find(OfferedOutputs, audio.ActiveOutput());
+    if (shown != OfferedOutputs.end())
+        output.SetSelectedIndex(static_cast<std::size_t>(shown - OfferedOutputs.begin()));
 
     // The default device first, then the devices by name: their numbers change between runs.
     names.clear();
@@ -196,8 +187,6 @@ void OptionsAudio::RefreshDeviceControls()
     else
         driver.SetSelectedIndex(static_cast<std::size_t>(playing - drivers_.begin()) + 1);
 
-    // The buffer of the running middleware. Where it does not play at once the mixer uses the saved one only after a
-    // restart (Notice says so).
     const std::uint32_t shownBuffer = ShownBuffer();
     bufferChoices_ = OfferedBuffers(shownBuffer);
     names.clear();
@@ -271,7 +260,7 @@ std::optional<std::int64_t> OptionsAudio::Latency() const noexcept
     return std::llround(clock.outputLatencyFrames * MillisecondsPerSecond / clock.sampleRate);
 }
 
-// An output that tells no latency (FMOD) shows the text table's dash without a unit.
+// An output that tells no latency shows the text table's dash without a unit.
 void OptionsAudio::ShowLatency()
 {
     shownLatency_ = Latency();
@@ -335,25 +324,17 @@ bool OptionsAudio::OutputStandsIn() const noexcept
     return audio.ActiveOutput() != AudioOutputBackend::WasapiExclusive;
 }
 
-const AudioMiddlewareChoice &OptionsAudio::Running() const noexcept
-{
-    return ChoiceOf(context_.Settings().LoadedMiddleware());
-}
-
 std::uint32_t OptionsAudio::ShownBuffer() const noexcept
 {
     auto &audio = context_.Audio();
-    const std::uint32_t saved = context_.Settings().Values().BufferLengthOf(Running().value);
-    if (!BufferAppliesNow() || saved == AudioOwnDspBufferLength)
-        return saved;
+    if (context_.Settings().Values().audioBufferLength == AudioOwnDspBufferLength)
+        return AudioOwnDspBufferLength;
     const std::uint32_t playing = audio.DspBufferLength();
     return playing == audio.DspBufferLengths().own ? AudioOwnDspBufferLength : playing;
 }
 
 std::vector<std::uint32_t> OptionsAudio::OfferedBuffers(const std::uint32_t shown) const
 {
-    if (!Running().deviceBuffers)
-        return {DspBufferLengths.begin(), DspBufferLengths.end()};
     const AudioBufferLengths lengths = context_.Audio().DspBufferLengths();
     std::vector<std::uint32_t> offered{shown};
     for (const std::uint32_t length : DspBufferLengths)
@@ -373,11 +354,6 @@ std::vector<std::uint32_t> OptionsAudio::OfferedBuffers(const std::uint32_t show
     return offered;
 }
 
-bool OptionsAudio::BufferAppliesNow() const noexcept
-{
-    return Running().deviceBuffers && context_.Audio().ChangesDspBufferWhilePlaying();
-}
-
 std::wstring OptionsAudio::Notice() const
 {
     const auto &text = Options(context_.Texts());
@@ -387,8 +363,6 @@ std::wstring OptionsAudio::Notice() const
         return std::wstring(text.outputFallback) + L" " + OutputName(audio.ActiveOutput(), text);
     if (!SavedDriverActive(saved.audioDriver))
         return std::wstring(text.driverUnavailable);
-    if (AwaitsRestart())
-        return std::wstring(text.audioRestart);
     return {};
 }
 
@@ -433,11 +407,8 @@ bool OptionsAudio::SelectDevice(const Action &action)
     if (!selected)
         return false;
     const std::size_t index = *selected;
-    const auto outputs = Running().outputs;
-    if (action.source == middlewareCombo_->Id() && index < AudioMiddlewareChoices.size())
-        SelectMiddleware(index);
-    else if (action.source == outputCombo_->Id() && index < outputs.size())
-        SelectOutput(outputs[index]);
+    if (action.source == outputCombo_->Id() && index < OfferedOutputs.size())
+        SelectOutput(OfferedOutputs[index]);
     else if (action.source == driverCombo_->Id() && index == 0)
         SelectDefaultDriver();
     else if (action.source == driverCombo_->Id() && index <= drivers_.size())
@@ -452,35 +423,11 @@ bool OptionsAudio::SelectDevice(const Action &action)
     return true;
 }
 
-bool OptionsAudio::AwaitsRestart() const noexcept
-{
-    // The engine took the buffer the game started with. The length the output opened is not compared: an output
-    // without the asked length opens the nearest it has, and that is no change waiting for a restart.
-    const OptionSettings &settings = context_.Settings();
-    if (settings.Values().audioMiddleware != settings.LoadedMiddleware())
-        return true;
-    return !BufferAppliesNow() && settings.Values().BufferLengthOf(Running().value) != settings.LoadedBufferLength();
-}
-
-void OptionsAudio::SelectMiddleware(const std::size_t index)
-{
-    auto candidate = context_.Settings().Values();
-    candidate.audioMiddleware = AudioMiddlewareChoices[index].value;
-    static_cast<void>(context_.Save(candidate));
-}
-
 void OptionsAudio::SelectBuffer(const std::uint32_t length)
 {
     auto &audio = context_.Audio();
-    const AudioMiddleware middleware = Running().value;
     auto candidate = context_.Settings().Values();
-    const std::uint32_t previous = candidate.BufferLengthOf(middleware);
-    candidate.SetBufferLengthOf(middleware, length);
-    if (!BufferAppliesNow())
-    {
-        static_cast<void>(context_.Save(candidate));
-        return;
-    }
+    const std::uint32_t previous = std::exchange(candidate.audioBufferLength, length);
     const auto failed = audio.SetDspBufferSize(length, audio.DspBufferCount());
     context_.StatusDetail() = failed.value_or(std::string{});
     if (failed)
@@ -628,8 +575,7 @@ void OptionsAudio::CancelKeyboardEdit()
 
 void OptionsAudio::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
-    combos.insert(combos.end(), {middlewareCombo_.Get(), outputCombo_.Get(), driverCombo_.Get(), bufferCombo_.Get(),
-                                 musicCombo_.Get()});
+    combos.insert(combos.end(), {outputCombo_.Get(), driverCombo_.Get(), bufferCombo_.Get(), musicCombo_.Get()});
 }
 
 
@@ -637,12 +583,10 @@ void OptionsAudio::Shutdown() noexcept
 {
     for (auto &volume : volumes_)
         volume.Shutdown();
-    middlewareLabel_.Reset();
     outputLabel_.Reset();
     driverLabel_.Reset();
     bufferLabel_.Reset();
     musicLabel_.Reset();
-    middlewareCombo_.Reset();
     outputCombo_.Reset();
     driverCombo_.Reset();
     bufferCombo_.Reset();

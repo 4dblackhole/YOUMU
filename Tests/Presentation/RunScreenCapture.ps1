@@ -26,7 +26,7 @@ $libraries += "Dependencies/RhythmDifficulty/bin/x64/$Configuration/RhythmDiffic
     /IDependencies/PhantomCore/Engine/SDK /ITests/Presentation Tests/Presentation/ScreenCapture.cpp Tests/Presentation/ScreenCaptureHp.cpp @objects @libraries `
     "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$objectDirectory/" "/Febin/x64/$Configuration/ScreenCapture.exe" /link /OPT:NOICF /OPT:NOREF `
-    "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib shell32.lib mfplat.lib mfreadwrite.lib mfuuid.lib
+    "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib shell32.lib mfplat.lib mfreadwrite.lib mfuuid.lib
 if ($LASTEXITCODE -ne 0) { throw 'Screen capture build failed.' }
 if ($BuildOnly) { return }
 & "./bin/x64/$Configuration/ScreenCapture.exe" @CaptureArguments

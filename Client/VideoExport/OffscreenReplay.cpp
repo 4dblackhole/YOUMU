@@ -59,8 +59,8 @@ OffscreenReplay::OffscreenReplay(const Parts &parts, const GameplayLaunchRequest
     // Falling back would play in real time.
     config.allowNoSoundFallback = false;
     config.mixObserver = &sound_;
-    const AudioMiddlewareChoice &middleware = ChoiceOf(parts.middleware);
-    failure_ = audio_.Initialize(config, middleware.backend, middleware.clips);
+    // The engine's own backend, which the game plays through too.
+    failure_ = audio_.Initialize(config, nullptr, nullptr);
     if (failure_)
         return;
     play_presentation::Configure(view_, launch);

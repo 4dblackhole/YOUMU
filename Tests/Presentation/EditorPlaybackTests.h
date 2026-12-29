@@ -1,4 +1,4 @@
 #pragma once
 #include <filesystem>
 void TestEditorPlayback();
-void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath);
+void TestEditorPlaybackWithActualAudio(const std::filesystem::path &musicPath);
