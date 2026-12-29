@@ -12,10 +12,16 @@ struct DrawnOnce
     PhantomCore::ImageLease image;
 };
 
-// Shows the rectangles in a new child of parent, a laid out node of canvas that is not rotated. area is the part of
-// parent (Y up) they lie in. The image is made for the place parent has now: a parent that moves or scales by other
-// than whole pixels needs a new one. Without visuals (tests) or an image (no texture for it) the child draws the
-// rectangles themselves.
-[[nodiscard]] DrawnOnce ShowDrawnOnce(PhantomCore::ScreenVisual2DManager *visuals, const PhantomCore::Visual2DCanvas &canvas,
-                                      PhantomCore::Visual2DNode &parent, PhantomCore::Rect area,
+// Where a node that is not rotated stands in the window, in physical pixels.
+struct WindowPlace
+{
+    PhantomCore::Point corner; // Its bottom left corner, from the window's.
+    float scale{1};            // Pixels of one unit of the node.
+};
+
+// Shows the rectangles in a new child of parent, which stands at place. area is the part of parent (Y up) they lie in.
+// The image is made for this place: a parent that moves by other than whole pixels or changes its scale needs a new
+// one. Without visuals (tests) or an image (no texture for it) the child draws the rectangles themselves.
+[[nodiscard]] DrawnOnce ShowDrawnOnce(PhantomCore::ScreenVisual2DManager *visuals, PhantomCore::Visual2DNode &parent,
+                                      const WindowPlace &place, PhantomCore::Rect area,
                                       std::vector<PhantomCore::RectanglePrimitive> rectangles, std::string name);

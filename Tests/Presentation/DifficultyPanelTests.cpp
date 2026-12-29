@@ -550,6 +550,7 @@ namespace
         f.panel->Dismiss();
         f.renderer.full = true;
         f.panel->Open({});
+        f.Frame(); // Asks for the easiest way's graph in place of the last one's.
         f.Until("The graph comes without an image.", [&] { return f.details.Graph() != nullptr; });
         Check(RectanglesIn(Need(f.Root(), "Difficulty.Graph")) > 100 && f.visuals.LiveLeases() == closed,
               "A graph without an image draws its rectangles.");

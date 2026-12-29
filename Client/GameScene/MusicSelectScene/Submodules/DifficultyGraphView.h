@@ -40,6 +40,7 @@ class DifficultyGraphView final
     };
     [[nodiscard]] Axes AxesOf(const DifficultyGraph &graph, const DifficultyRules &rules, DifficultyScale scale) const;
     [[nodiscard]] PhantomCore::Rect PlotArea() const;
+    [[nodiscard]] WindowPlace PlaceInWindow() const;
     void LabelTimes(const Axes &axes);
     // One grid line for each value step, and its number beside it.
     void MarkValues(const Axes &axes, std::vector<PhantomCore::RectanglePrimitive> &rectangles);
@@ -54,12 +55,11 @@ class DifficultyGraphView final
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> body_, area_, style_;
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, LineCount> swatches_, names_;
     std::vector<PhantomCore::Borrowed<PhantomCore::Visual2DNode>> times_, values_; // Hidden past the ones in use.
-    // What the lines were drawn from: the rectangles, and where the area stood on the Canvas and its pixels.
+    // What the lines were drawn from: the rectangles, and where the area stood.
     struct Source
     {
         std::vector<PhantomCore::RectanglePrimitive> rectangles;
-        PhantomCore::Rect place;
-        float pixelScale{};
+        WindowPlace place;
         [[nodiscard]] bool operator==(const Source &other) const;
     };
     Source source_;

@@ -94,6 +94,15 @@ Rect DifficultyGraphView::PlotArea() const
     return {PlotLeft, PlotBottom, size.width - PlotLeft - PlotRight, size.height - PlotTop - PlotBottom};
 }
 
+WindowPlace DifficultyGraphView::PlaceInWindow() const
+{
+    const auto bounds = area_->BoundsInCanvas();
+    const auto logical = canvas_->LogicalSize();
+    const float pixels = canvas_->PixelScale();
+    return {{(logical.width * 0.5F + bounds.x) * pixels, (logical.height * 0.5F + bounds.y) * pixels},
+            pixels * bounds.width / area_->NodeSize().width};
+}
+
 DifficultyGraphView::Axes DifficultyGraphView::AxesOf(const DifficultyGraph &graph, const DifficultyRules &rules,
                                                       const DifficultyScale scale) const
 {
@@ -202,7 +211,7 @@ void DifficultyGraphView::MarkValues(const Axes &axes, std::vector<RectanglePrim
 
 void DifficultyGraphView::Draw(std::vector<RectanglePrimitive> rectangles)
 {
-    Source source{std::move(rectangles), area_->BoundsInCanvas(), canvas_->PixelScale()};
+    Source source{std::move(rectangles), PlaceInWindow()};
     if (drawn_.node && source == source_)
         return;
     Clear();
@@ -210,7 +219,7 @@ void DifficultyGraphView::Draw(std::vector<RectanglePrimitive> rectangles)
     // The top grid line may stand on the plot's top edge, and the axis under its bottom one.
     const Rect plot = PlotArea();
     const Rect lines{plot.x, plot.y - GridThickness, plot.width, plot.height + 2 * GridThickness};
-    drawn_ = ShowDrawnOnce(visuals_.Get(), *canvas_, *area_, lines, source_.rectangles, "Lines");
+    drawn_ = ShowDrawnOnce(visuals_.Get(), *area_, source_.place, lines, source_.rectangles, "Lines");
 }
 
 void DifficultyGraphView::Clear() noexcept
@@ -227,13 +236,13 @@ void DifficultyGraphView::Clear() noexcept
 
 bool DifficultyGraphView::Source::operator==(const Source &other) const
 {
-    const auto parts = [](const Rect &rect) { return std::array{rect.x, rect.y, rect.width, rect.height}; };
-    if (parts(place) != parts(other.place) || pixelScale != other.pixelScale)
+    const auto numbers = [](const WindowPlace &where) { return std::array{where.corner.x, where.corner.y, where.scale}; };
+    if (numbers(place) != numbers(other.place))
         return false;
-    const auto fields = [&](const RectanglePrimitive &rectangle) {
-        const auto &color = rectangle.color;
-        return std::pair{parts(rectangle.bounds),
-                         std::array{color.red, color.green, color.blue, color.alpha, rectangle.cornerRadius}};
+    const auto fields = [](const RectanglePrimitive &rectangle) {
+        const auto &[bounds, color, radius] = rectangle;
+        return std::array{bounds.x,  bounds.y,    bounds.width, bounds.height, color.red,
+                          color.green, color.blue, color.alpha,  radius};
     };
     return std::ranges::equal(rectangles, other.rectangles, {}, fields, fields);
 }

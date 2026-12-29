@@ -246,7 +246,11 @@ void TaikoResultView::ShowDrawnOnce(Visual2DNode &root, const Rect area, std::ve
 {
     if (rectangles.empty())
         return;
-    auto drawn = ::ShowDrawnOnce(visuals_.Get(), *canvas_, root, area, std::move(rectangles), std::move(name));
+    const auto logical = canvas_->LogicalSize();
+    const WindowPlace place{{(logical.width * 0.5F + contentOrigin_.x) * canvas_->PixelScale(),
+                             (logical.height * 0.5F + contentOrigin_.y) * canvas_->PixelScale()},
+                            PixelsPerUnit()};
+    auto drawn = ::ShowDrawnOnce(visuals_.Get(), root, place, area, std::move(rectangles), std::move(name));
     if (drawn.image)
         images_.drawnOnce.push_back(std::move(drawn.image));
 }

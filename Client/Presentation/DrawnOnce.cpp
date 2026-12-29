@@ -19,14 +19,9 @@ namespace
         Rect covered;
     };
     // Each pixel of the image is shown as it was drawn: the area grows to the pixels it touches.
-    [[nodiscard]] Pixels PixelsOf(const Visual2DCanvas &canvas, const Visual2DNode &parent, const Rect area)
+    [[nodiscard]] Pixels PixelsOf(const WindowPlace &place, const Rect area)
     {
-        const Rect bounds = parent.BoundsInCanvas();
-        const float scale = canvas.PixelScale() * bounds.width / parent.NodeSize().width;
-        // The parent's corner is measured from the window's corner, from the bottom like the Canvas.
-        const auto logical = canvas.LogicalSize();
-        const Point corner{(logical.width * 0.5F + bounds.x) * canvas.PixelScale(),
-                           (logical.height * 0.5F + bounds.y) * canvas.PixelScale()};
+        const auto &[corner, scale] = place;
         const float left = std::floor(corner.x + area.x * scale), bottom = std::floor(corner.y + area.y * scale);
         const Size size{std::max(std::ceil(corner.x + (area.x + area.width) * scale) - left, 1.0F),
                         std::max(std::ceil(corner.y + (area.y + area.height) * scale) - bottom, 1.0F)};
@@ -49,12 +44,12 @@ namespace
     }
 } // namespace
 
-DrawnOnce ShowDrawnOnce(ScreenVisual2DManager *const visuals, const Visual2DCanvas &canvas, Visual2DNode &parent,
+DrawnOnce ShowDrawnOnce(ScreenVisual2DManager *const visuals, Visual2DNode &parent, const WindowPlace &place,
                         const Rect area, std::vector<RectanglePrimitive> rectangles, std::string name)
 {
     if (visuals != nullptr)
     {
-        const auto pixels = PixelsOf(canvas, parent, area);
+        const auto pixels = PixelsOf(place, area);
         if (auto image = ImageOf(*visuals, pixels, rectangles, name))
         {
             auto &sprite = CreateSprite(parent, pixels.covered, image.Get(), std::move(name));
