@@ -8,6 +8,7 @@
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
+#include "Presentation/SeenRevisions.h"
 #include <filesystem>
 #include <random>
 #include <vector>
@@ -37,17 +38,18 @@ class SongLibrary final
     // before its libraries, so they outlive every library. assets is read only here (the Collections folder, and the play records
     // each scan brings up to date).
     SongLibrary(PhantomCore::AudioPlaybackManager &playback, const OptionSettings &options,
-                const BuiltInAssets &assets, ChartLoadWorkers &workers, ChartDifficulties &difficulties);
+                const BuiltInAssets &assets, ChartLoadWorkers &workers, ChartDifficulties &difficulties,
+                SongFolders::Screen folders);
     SongLibrary(const SongLibrary &) = delete;
     SongLibrary &operator=(const SongLibrary &) = delete;
 
     // The first call, from whichever screen opens first, starts scanning the Songs folder.
     void Initialize(PhantomCore::AudioSystem &audio);
     void LoadFavorites();
-    // Scans the Songs folder again. The same folder keeps the current list and selection while
-    // fresh entries replace them; a different folder starts from an empty list and forgets the song.
-    // Returns false when the same folder is already being scanned; that scan may have missed the newest change, so the
-    // folder is checked again after it (CheckSongsFolder).
+    // Scans the Songs folders again, the shown one first. The current list and selection stay while fresh entries
+    // replace them; the songs of a folder that is no longer the player's leave the list at once.
+    // Returns false when the same folders are already being scanned; that scan may have missed the newest change, so the
+    // folders are checked again after it (CheckSongsFolder).
     bool RefreshCatalog();
     // Songs changed outside the game (Explorer): asks for a look at the Songs folder. Screens ask on entry and when
     // the window comes back in front; the request waits (a scan or another listing running, an import busy) until
@@ -64,7 +66,9 @@ class SongLibrary final
     {
         return answeredChecks_ != requestedChecks_ || catalogLoader_.Checking();
     }
-    [[nodiscard]] bool SongsRootChanged() const;
+    // The options name other Songs folders than the last scan had; their order does not matter. The screens ask every
+    // Update: the folders are looked at again only after an option changed (OptionSettings::Revision).
+    [[nodiscard]] bool SongsRootsChanged();
     // Song select measures the difficulty of the listed charts while it is shown: from EnterDifficulties, which also
     // makes every shown number again (list the songs after it), to LeaveDifficulties.
     void EnterDifficulties();
@@ -99,23 +103,29 @@ class SongLibrary final
     [[nodiscard]] const SongSelectionState &Selection() const noexcept { return selection_; }
     [[nodiscard]] SongPreviewController &Player() noexcept { return player_; }
     [[nodiscard]] const SongPreviewController &Player() const noexcept { return player_; }
-    [[nodiscard]] const std::filesystem::path &CatalogRoot() const noexcept { return catalogRoot_; }
 
   private:
     // What the options make of a chart's difficulty now.
     [[nodiscard]] DifficultyView CurrentDifficultyView() const;
     // Which songs of the visible list have a background sound to play.
     [[nodiscard]] std::vector<bool> AudibleSongs() const;
+    // Lists the songs of the folder the options show, looked up as in SongsRootsChanged. Whether that is another one than
+    // before.
+    bool FollowShownFolder();
     // After a scan: a song heard whose audio is no longer in the catalog (its files went) stops.
     void StopVanishedTrack();
-    PhantomCore::Borrowed<const OptionSettings> options_; // Only read: the Songs folder (see the constructor).
+    PhantomCore::Borrowed<const OptionSettings> options_; // Only read: the Songs folders (see the constructor).
     SongSelectionState selection_;
     SongDifficulties difficulties_; // Borrows selection_, declared before it.
     SongPreviewController player_;
     SongCatalogLoader catalogLoader_;
-    std::filesystem::path catalogRoot_;
-    // The Songs folder as the last finished scan began reading it; none before the first one.
-    std::optional<SongsFolderStamp> catalogStamp_;
+    const SongFolders::Screen folders_; // Whose choice of folder the list follows.
+    std::vector<std::filesystem::path> catalogRoots_; // Of the last scan, sorted.
+    // The option revisions at which the folders and the shown one were last looked at, and what the first look found.
+    SeenRevisions<1> rootsSeen_, shownSeen_;
+    bool rootsChanged_{};
+    // The Songs folders as the last finished scan began reading them; none before the first one.
+    std::optional<SongCatalogLoader::FolderStamps> catalogStamps_;
     // Requests counted as they come (CheckSongsFolder); the count the running or last listing began for; the count
     // answered. A listing answers only when no request came after it began.
     std::uint64_t requestedChecks_{}, listedChecks_{}, answeredChecks_{};

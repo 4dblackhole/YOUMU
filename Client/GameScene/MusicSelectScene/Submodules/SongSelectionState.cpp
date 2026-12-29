@@ -138,11 +138,21 @@ std::optional<std::string> SongSelectionState::SaveFavorites(SongFavoritesValues
     return problem;
 }
 
-void SongSelectionState::ClearCatalog()
+void SongSelectionState::ShowSongFolder(std::optional<std::filesystem::path> root)
 {
-    catalog_ = {};
-    IndexCatalog();
+    focusRequest_.reset();
+    songFolder_ = std::move(root);
     RebuildVisibleSongs();
+}
+
+void SongSelectionState::KeepSongFolders(const std::span<const std::filesystem::path> roots)
+{
+    const auto selection = CurrentSelectionPaths();
+    const auto gone = [&roots](const std::filesystem::path &root) { return std::ranges::find(roots, root) == roots.end(); };
+    std::erase_if(catalog_.songs, [&gone](const SongCatalogEntry &song) { return gone(song.songsRoot); });
+    std::erase_if(catalog_.missingRoots, gone);
+    IndexCatalog();
+    RestoreSelection(selection);
 }
 
 void SongSelectionState::DropSongs() noexcept
@@ -190,7 +200,7 @@ void SongSelectionState::RebuildVisibleSongs()
     RestoreFocus(previousCatalogIndex, previousPatternIndex);
 }
 
-// Search, the collection tab and the filter: the songs to list and, while charts are filtered, their charts.
+// The Songs folder, search, the collection tab and the filter: the songs to list and, while charts are filtered, their charts.
 void SongSelectionState::FilterVisibleSongs()
 {
     const auto terms = SplitSearchTerms(searchText_);
@@ -209,7 +219,8 @@ void SongSelectionState::FilterVisibleSongs()
     for (std::size_t index = 0; index < catalog_.songs.size(); ++index)
     {
         const auto &texts = songTexts_[index];
-        if (MatchesSearch(texts, terms))
+        const bool here = !songFolder_ || catalog_.songs[index].songsRoot == *songFolder_;
+        if (here && MatchesSearch(texts, terms))
         {
             if (filteredPatterns_)
             {

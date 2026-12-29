@@ -399,13 +399,6 @@ namespace
         const auto skin = utf8::ToUtf8(values.skinSet);
         if (!skin)
             return InvalidUnicode;
-        const auto songsPath = utf8::ToUtf8(values.songsPath.native());
-        if (!songsPath)
-            return InvalidUnicode;
-        if (!IsSingleLine(*songsPath))
-            return "Songs path must fit a single UTF-8 INI line.";
-        if (!values.songsPath.is_absolute() && values.songsPath.has_root_path())
-            return "Songs path must be fully absolute or relative to the executable directory.";
         const bool singleLineSkin = !skin->empty() && IsSingleLine(*skin);
         const bool dotSkin = values.skinSet == L"." || values.skinSet == L"..";
         if (!singleLineSkin || dotSkin || values.skinSet.find_first_of(L"/\\") != std::wstring::npos)
@@ -582,9 +575,76 @@ namespace
         else if (key == "SkinSet") return ReadText(values.skinSet, value);
         else if (key == "GlobalOffsetMs")
             return ReadInto(values.globalOffsetMs, value);
-        else if (key == "SongsPath")
-            return ReadText(values.songsPath, value);
         return std::nullopt;
+    }
+
+    // A folder the list refuses is left out, with the reason.
+    [[nodiscard]] Problem ReadResult(const std::optional<SongFolderProblem> problem)
+    {
+        return problem ? std::optional{std::string(SongFolderProblemText(*problem))} : std::nullopt;
+    }
+
+    // SongsPath: the one folder of a file from before there were several.
+    [[nodiscard]] Problem ReadSongsPath(SongFolders &folders, const SongFolderPlaces &places, const std::string_view value)
+    {
+        std::filesystem::path path;
+        if (auto problem = ReadText(path, value))
+            return problem;
+        auto name = SongFolders::NameFor(path);
+        return ReadResult(folders.Replace(0, {std::move(name), std::move(path)}, places));
+    }
+
+    constexpr std::string_view SongsSection = "Songs", SongFolderKey = "Folder", FirstSongFolderKey = "Folder1";
+    constexpr char SongFolderSeparator = '|'; // No path holds it; a name may.
+
+    [[nodiscard]] Problem ReadSongFolder(SongFolders &folders, const SongFolderPlaces &places, const bool first,
+                                         const std::string_view value)
+    {
+        const auto separator = value.find(SongFolderSeparator);
+        if (separator == std::string_view::npos)
+            return "A Songs folder is <path>|<name>.";
+        SongFolder folder;
+        if (auto problem = ReadText(folder.path, value.substr(0, separator)))
+            return problem;
+        if (auto problem = ReadText(folder.name, value.substr(separator + 1)))
+            return problem;
+        // The first line starts the list anew, in place of SongsPath's folder.
+        return ReadResult(first ? folders.Replace(0, std::move(folder), places) : folders.Add(std::move(folder), places));
+    }
+
+    // Folder1.., then the folders chosen by name. A name no folder has chooses the first for new songs and every folder
+    // to show, without a warning: its folder's line has already said why it is not there.
+    [[nodiscard]] Problem ReadSongs(SongFolders &folders, const SongFolderPlaces &places, const std::string_view key,
+                                    const std::string_view value)
+    {
+        if (key.starts_with(SongFolderKey))
+            return ReadSongFolder(folders, places, key == FirstSongFolderKey, value);
+        std::wstring name;
+        if (auto problem = ReadText(name, value))
+            return problem;
+        if (key == "ImportFolder")
+            folders.SetImport(folders.Find(name).value_or(0));
+        else if (key == "Shown")
+            folders.Show(SongFolders::Screen::Gameplay, folders.Find(name));
+        else if (key == "EditorShown")
+            folders.Show(SongFolders::Screen::Editor, folders.Find(name));
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::string SongsLines(const SongFolders &folders)
+    {
+        std::string lines = "\r\n\r\n[" + std::string(SongsSection) + "]";
+        const auto &all = folders.All();
+        for (std::size_t index = 0; index < all.size(); ++index)
+            lines += std::format("\r\n{}{}={}{}{}", SongFolderKey, index + 1, utf8::ToUtf8(all[index].path.native()).value(),
+                                 SongFolderSeparator, utf8::ToUtf8(all[index].name).value());
+        const auto shown = [&](const SongFolders::Screen screen) {
+            const auto index = folders.Shown(screen);
+            return index ? utf8::ToUtf8(all[*index].name).value() : std::string{};
+        };
+        lines += "\r\nImportFolder=" + utf8::ToUtf8(folders.ImportFolder().name).value();
+        return lines + "\r\nShown=" + shown(SongFolders::Screen::Gameplay) +
+               "\r\nEditorShown=" + shown(SongFolders::Screen::Editor);
     }
 
     // Sets target from the name of one of `choices` (App/DifficultyDisplay.h); `refusal` says which there are.
@@ -872,11 +932,30 @@ OptionSettings::OptionSettings(std::filesystem::path path, const BuiltInAssets &
 
 std::filesystem::path OptionSettings::SongsRoot() const
 {
-    if (values_.songsPath.empty())
-        return assets_.UserSongsRoot();
-    return (values_.songsPath.is_absolute() ? values_.songsPath
-                                            : assets_.ExecutableDirectory() / values_.songsPath)
-        .lexically_normal();
+    return SongPlaces().Resolve(values_.songFolders.ImportFolder().path);
+}
+
+std::vector<std::filesystem::path> OptionSettings::SongsRoots() const
+{
+    const auto places = SongPlaces();
+    std::vector<std::filesystem::path> roots;
+    roots.reserve(values_.songFolders.All().size());
+    for (const auto &folder : values_.songFolders.All())
+        roots.push_back(places.Resolve(folder.path));
+    return roots;
+}
+
+std::optional<std::filesystem::path> OptionSettings::ShownSongsRoot(const SongFolders::Screen screen) const
+{
+    const auto shown = values_.songFolders.Shown(screen);
+    if (!shown)
+        return std::nullopt;
+    return SongPlaces().Resolve(values_.songFolders.All()[*shown].path);
+}
+
+SongFolderPlaces OptionSettings::SongPlaces() const
+{
+    return {assets_.UserSongsRoot(), assets_.ExecutableDirectory()};
 }
 
 std::filesystem::path OptionSettings::NextToExecutable(const BuiltInAssets &assets)
@@ -955,7 +1034,11 @@ std::optional<std::string> OptionSettings::ReadFile()
         }
         const auto key = Trim(text.substr(0, separator));
         const OptionValues before = candidate;
-        auto problem = ReadValue(candidate, section, key, Trim(text.substr(separator + 1)));
+        const auto value = Trim(text.substr(separator + 1));
+        const bool songsPath = section == "General" && key == "SongsPath";
+        auto problem = songsPath                 ? ReadSongsPath(candidate.songFolders, SongPlaces(), value)
+                       : section == SongsSection ? ReadSongs(candidate.songFolders, SongPlaces(), key, value)
+                                                 : ReadValue(candidate, section, key, value);
         if (!problem)
             problem = ValidateFields(candidate);
         if (problem)
@@ -1009,7 +1092,8 @@ namespace
         std::ostringstream text;
         text << "[General]\r\nLanguage=" << LanguageCode(values.language)
              << "\r\nSkinSet=" << utf8::ToUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
-             << "\r\nSongsPath=" << utf8::ToUtf8(values.songsPath.native()).value()
+             << "\r\nSongsPath=" << utf8::ToUtf8(values.songFolders.ImportFolder().path.native()).value()
+             << SongsLines(values.songFolders)
              << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
              << "\r\nWindowMode=" << WindowModeName(values.windowMode).value() << WindowPositionLines(values)
              << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")

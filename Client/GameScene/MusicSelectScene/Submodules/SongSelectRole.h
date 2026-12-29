@@ -1,4 +1,5 @@
 #pragma once
+#include "App/SongFolders.h"
 #include "GameFlow/GameplayLaunchRequest.h"
 #include "SongSelectPurpose.h"
 #include <memory>
@@ -21,6 +22,7 @@ struct SongSelectFeatures
     bool playControls{};        // The mode selector and Play options.
     bool editItem{};            // Edit in the right-click menu.
     bool chartAdding{};         // The osu! import button and panel, and the + of each song card.
+    SongFolders::Screen folders{}; // Whose choice of Songs folder it shows and changes.
 };
 
 // What differs between the song select that plays and the editor's. Each kind is one class.

@@ -55,7 +55,7 @@ void YOUMULogoScene::EndScene() noexcept
 void YOUMULogoScene::Update(const UpdateContext &context,
                                  SceneManager &scenes)
 {
-    if (library_->SongsRootChanged())
+    if (library_->SongsRootsChanged())
         library_->RefreshCatalog();
     // Back from another program (Explorer deleting or restoring songs).
     else if (context.cameToFront)

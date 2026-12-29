@@ -41,6 +41,7 @@
 
 | 작업 | 소유 코드 | 회귀 |
 | --- | --- | --- |
+| 여러 Songs 폴더 | `App/SongFolders`, `App/OptionSettings`(`[Songs]`), SongCatalogLoader·`Chart/Catalog/SongCatalog`(`songsRoot`, `missingRoots`, MergeCatalogs), `SongLibrary`, SongSelectionState(ShowSongFolder·KeepSongFolders), SongBrowserPanel, 옵션 줄 OptionsGeneral(PlaceImport) | SongFoldersTests, TestSongFolderSettings·TestNewSongsFolderRow(RunOptionsPanelTests), TestSongFolderList·TestSongFoldersAtScale·TestScanSongFolders(RunMusicSelectViewTests) |
 | 옵션 패널·키 편집·Option.ini | OptionsPanel(+`Submodules`), `App/OptionSettings`, `App/EditorLayoutSettings.h`(에디터 배치) | RunOptionsPanelTests, OptionTimingTests |
 | 옵션 서랍의 분류(막대·섹션, 모드의 분류와 `[Mode.<mode ID>]`) | OptionsCategory(`Title`), OptionsRail.cpp(`ReachedSection`), OptionsModes, OptionsTaiko, `App/OptionSettings`(`modeSettings`), `App/TaikoSettings`, `Presentation/ModePresentation`(`ModeNameTextKey`) | RunOptionsPanelTests(TestSectionsAndJapanese, TestTaikoCategory, TestModeEntries), RunSkinTests, RunTitlePlayerTests |
 | 종료·세션 종료 때 저장 | `App/ExitSave`, `YOUMUGame`(`OnClientShuttingDown`·`OnSessionEnding`), `Records/RecordWriter`(`WaitForQueued`), 엔진 `IGameClient::OnSessionEnding` | RunResultPresentationTests(`TestSessionEndSave`), 엔진 `--window-control` |

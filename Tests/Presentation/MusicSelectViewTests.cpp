@@ -635,6 +635,123 @@ namespace
         view.SetVisible(true);
         view.Shutdown();
     }
+    std::size_t CountNodes(const Visual2DNode &node)
+    {
+        std::size_t count = 1;
+        for (const auto &child : node.Children())
+            count += CountNodes(*child);
+        return count;
+    }
+
+    // The Songs folder drop-down: names in the player's order, one folder's songs at a time or all, the choice saved for
+    // this song select only, and a folder that is away named as such.
+    void TestSongFolderList(const SongSelectPurpose purpose)
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        TextCatalog texts("Client/Texts/Languages");
+        texts.SetLanguage(Language::English);
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/song-folders-unused.ini", assets);
+        const auto features = CreateSongSelectRole(purpose)->Features();
+        const auto otherScreen = purpose == SongSelectPurpose::Gameplay ? SongFolders::Screen::Editor : SongFolders::Screen::Gameplay;
+        auto values = options.Values();
+        Check(!values.songFolders.Add({L"연습", "E:/Practice"}, options.SongPlaces()) &&
+                  !values.songFolders.Add({L"Backup", "F:/Backup"}, options.SongPlaces()) && !options.Save(values),
+              "Three folders are saved.");
+        SongSelectionState state;
+        EditCatalog(state, [&](auto &catalog) {
+            for (int i = 0; i < 6; ++i)
+            {
+                SongCatalogEntry song;
+                song.music.names = {"Song " + std::to_string(i)};
+                song.songsRoot = i % 2 == 0 ? options.SongsRoot() : std::filesystem::path("E:/Practice");
+                song.patterns.resize(1);
+                catalog.songs.push_back(std::move(song));
+            }
+            catalog.missingRoots = {std::filesystem::path("F:/Backup")};
+        });
+        state.RebuildVisibleSongs();
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto view = std::make_unique<MusicSelectView>(visuals, state, features, texts, options, skinSelection,
+                                                            *themeOwner, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        view->Initialize({meshes, textRendering, renderer, audio, windowSize});
+        auto *const canvas = visuals.FindCanvas(1);
+        if (canvas == nullptr)
+            throw std::runtime_error("Song folder Canvas missing.");
+        InputState idle;
+        static_cast<void>(view->Update(idle, 0));
+        auto &selector = Need(Find(canvas->Root(), "SongFolderSelector"), "The folder drop-down must exist.");
+        auto &combo = ui_kit::DropdownOf(selector);
+        Check(combo.Items() == std::vector<std::wstring>{L"All", L"Songs", L"연습", L"Backup (not found)"} && combo.SelectedIndex() == 0,
+              "It lists every folder by name, and says which one is away.");
+        const auto field = Need(Find(canvas->Root(), "SearchField"), "The search field must exist.").BoundsInCanvas();
+        const auto box = selector.BoundsInCanvas();
+        Check(box.x + box.width < field.x && box.y == field.y && box.height == field.height, "It stands before the search field, in its row.");
+        const auto choose = [&](const int steps) {
+            InputState input;
+            InputStateTestAccess::Mouse(input, Centre(selector), 0);
+            InputStateTestAccess::Button(input, true);
+            static_cast<void>(view->Update(input, 0));
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Mouse(input, Centre(selector), 0);
+            InputStateTestAccess::Button(input, false);
+            static_cast<void>(view->Update(input, 0));
+            Check(combo.IsOpen(), "A click opens the folders.");
+            InputState keys;
+            for (int step = 0; step < std::abs(steps); ++step)
+                InputStateTestAccess::Text(keys, TextInputEvent{TextInputEvent::EditKey{
+                    static_cast<std::uint16_t>(steps > 0 ? VK_DOWN : VK_UP), false, false, false}});
+            InputStateTestAccess::Text(keys, TextInputEvent{TextInputEvent::EditKey{VK_RETURN, false, false, false}});
+            static_cast<void>(view->Update(keys, 0));
+        };
+        // Item 0 is All, so a folder's place in the options is one less than its item's.
+        constexpr std::size_t PracticeFolder = 1, BackupFolder = 2;
+        choose(2);
+        Check(state.SongFolder() == std::filesystem::path("E:/Practice").lexically_normal() && state.VisibleSongs().size() == 3 &&
+                  combo.SelectedIndex() == 2,
+              "The chosen folder's songs are listed in the same Update.");
+        Check(options.Values().songFolders.Shown(features.folders) == PracticeFolder && !options.Values().songFolders.Shown(otherScreen),
+              "The choice is saved for this song select, not for the other one.");
+        choose(1);
+        Check(state.VisibleSongs().empty() && state.FocusedSong() == nullptr, "A folder that is away lists nothing.");
+        static_cast<void>(view->Update(idle, 0));
+
+        // Renamed and removed in the options: the drop-down follows, and shows every folder when its own is gone.
+        values = options.Values();
+        Check(!values.songFolders.Replace(BackupFolder, {L"Old", "F:/Backup"}, options.SongPlaces()) && !options.Save(values), "The folder is renamed.");
+        static_cast<void>(view->Update(idle, 0));
+        Check(combo.Items().back() == L"Old (not found)" && combo.SelectedIndex() == 3, "The new name shows at once.");
+        view->ShowImportFolder();
+        Check(state.SongFolder() == options.SongsRoot() && combo.SelectedIndex() == 1, "An import shows the folder its songs go to.");
+        choose(-1);
+        Check(!state.SongFolder() && state.VisibleSongs().size() == 6, "All lists every folder's songs again.");
+        view->ShowImportFolder();
+        Check(!state.SongFolder(), "While all are shown an import changes nothing.");
+        values = options.Values();
+        values.songFolders.Remove(BackupFolder);
+        Check(!options.Save(values), "The folder is removed.");
+        static_cast<void>(view->Update(idle, 0));
+        Check(combo.Items().size() == 3 && combo.SelectedIndex() == 0, "A removed folder leaves the drop-down.");
+
+        // Back and forth many times: the box, its texts and the list stay the same number of nodes.
+        const auto nodes = CountNodes(canvas->Root());
+        for (int round = 0; round < 60; ++round)
+        {
+            choose(round % 3 == 2 ? -2 : 1);
+            Check(state.VisibleSongs().size() == (combo.SelectedIndex() == 0 ? 6U : 3U), "Every choice lists its folder's songs.");
+        }
+        Check(CountNodes(canvas->Root()) == nodes, "Choosing folders leaves no node behind.");
+        view->Shutdown();
+    }
+
     // What a card shows: its place, every text below it and how many difficulties it lists.
     struct CardLook
     {
@@ -732,6 +849,47 @@ namespace
         jump(end);
         Check(HasCard(content, songs - 1) && Cards(content) <= most, "The end of the list shows the last song.");
         jump(0);
+    }
+    // The drop-down of Songs folders goes from one folder to the next over 5,000 songs in as many folders as there can be
+    // (timed, printed). Every folder lists its own songs, in a bounded number of cards. All folders are shown at the end.
+    void TestSongFoldersAtScale(MusicSelectView &view, Visual2DCanvas &canvas, const SongSelectionState &selection)
+    {
+        auto &selector = Need(Find(canvas.Root(), "SongFolderSelector"), "The folder drop-down must exist.");
+        const auto &combo = ui_kit::DropdownOf(selector);
+        Check(combo.Items().size() == SongFolders::MaximumFolders + 1 && combo.SelectedIndex() == 0, "It lists every folder.");
+        const auto songs = selection.Catalog().songs.size();
+        double longest = 0, total = 0;
+        const auto choose = [&](const std::uint16_t key) {
+            InputState input;
+            InputStateTestAccess::Mouse(input, Centre(selector), 0);
+            InputStateTestAccess::Button(input, true);
+            static_cast<void>(view.Update(input, 0));
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Mouse(input, Centre(selector), 0);
+            InputStateTestAccess::Button(input, false);
+            static_cast<void>(view.Update(input, 0));
+            InputState keys;
+            InputStateTestAccess::Text(keys, TextInputEvent{TextInputEvent::EditKey{key, false, false, false}});
+            InputStateTestAccess::Text(keys, TextInputEvent{TextInputEvent::EditKey{VK_RETURN, false, false, false}});
+            const auto start = std::chrono::steady_clock::now();
+            static_cast<void>(view.Update(keys, 0));
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - start;
+            longest = std::max(longest, spent.count());
+            total += spent.count();
+        };
+        std::size_t listed = 0;
+        for (std::size_t item = 1; item <= SongFolders::MaximumFolders; ++item)
+        {
+            choose(VK_DOWN);
+            Check(combo.SelectedIndex() == item && Cards(canvas.Root()) < 20, "One step down is the next folder.");
+            listed += selection.VisibleSongs().size();
+        }
+        Check(listed == songs, "The folders list every song once.");
+        for (std::size_t item = SongFolders::MaximumFolders; item > 0; --item)
+            choose(VK_UP);
+        Check(combo.SelectedIndex() == 0 && selection.VisibleSongs().size() == songs, "All is back at the top.");
+        std::cout << "perf: choosing among " << SongFolders::MaximumFolders << " Songs folders over " << songs << " songs: "
+                  << total / (2.0 * SongFolders::MaximumFolders) << " ms each, longest " << longest << " ms\n";
     }
     // A large list under the keys and the options drawer: arrow keys move the focus down and back (timed, printed) and
     // leave the cards a list made afresh at that place shows; a music volume drag in the drawer (timed, printed) makes no
@@ -1535,12 +1693,15 @@ namespace
             Check(button && button->GetComponent<TextVisualComponent>()->TextColor().alpha==1,
                   "Translucent control surfaces keep opaque captions.");
             {
-                // The search field shares the sort selector's left edge and the filter button's right edge.
-                const auto *search=Find(canvas->Root(),"SearchField"), *sort=Find(canvas->Root(),"SortSelector");
-                if (!search || !sort || !button) throw std::runtime_error("Song-select search, sort or filter parts missing.");
-                const auto field=search->BoundsInCanvas(), sorted=sort->BoundsInCanvas(), filter=button->BoundsInCanvas();
-                Check(std::abs(field.x-sorted.x)<.01F && std::abs(field.x+field.width-(filter.x+filter.width))<.01F,
-                      "The search field lines up with the sort selector on the left and the filter button on the right.");
+                // The Songs folder drop-down shares the sort selector's left edge, the search field the filter button's right edge.
+                const auto *folder=Find(canvas->Root(),"SongFolderSelector"), *search=Find(canvas->Root(),"SearchField");
+                const auto *sort=Find(canvas->Root(),"SortSelector");
+                if (!folder || !search) throw std::runtime_error("Song-select folder or search parts missing.");
+                if (!sort || !button) throw std::runtime_error("Song-select sort or filter parts missing.");
+                const auto folders=folder->BoundsInCanvas(), field=search->BoundsInCanvas();
+                const auto sorted=sort->BoundsInCanvas(), filter=button->BoundsInCanvas();
+                Check(std::abs(folders.x-sorted.x)<.01F && std::abs(field.x+field.width-(filter.x+filter.width))<.01F,
+                      "The folder drop-down lines up with the sort selector on the left, the search field with the filter button on the right.");
             }
             {
                 // The jacket frame picture is the jacket's square (196) with a shadow band of 10 along its right and
@@ -1606,7 +1767,7 @@ namespace
         ChartSighting listed;
         const auto scan = [&]
         {
-            Check(loader.Refresh(root), "A scan starts.");
+            Check(loader.Refresh({root}), "A scan starts.");
             auto result = AwaitCatalog(loader);
             for (const auto &song : result.songs)
                 for (const auto &pattern : song.patterns)
@@ -1670,6 +1831,179 @@ namespace
         write(moved, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=5\n");
         static_cast<void>(scan());
         Check(shown() == 0 && offsets.Get(listed) == 15, "Edited there, it hides the records and keeps the offset.");
+    }
+    // The loader scans several folders on one worker, the first ones first; a folder that goes away or comes back is told
+    // by the listing, and folders in another order are the same folders.
+    void TestScanSongFolders()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-scan-folders", L"songs");
+        const auto first = folder.Path() / L"First", second = folder.Path() / L"Second";
+        const auto write = [](const std::filesystem::path &root, const char *name)
+        {
+            std::filesystem::create_directories(root / name / "Music");
+            std::filesystem::create_directories(root / name / "Chart/Set");
+            std::ofstream(root / name / "Music/song.ymm") << "Version: 1\nMusic Name 1: " << name << "\n";
+            std::ofstream(root / name / "Chart/Set/chart.ymp")
+                << "Version: 1\nPattern Name: P\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        };
+        write(first, "b");
+        write(second, "a");
+        ChartLoadWorkers workers;
+        SongCatalogLoader loader(workers, std::nullopt);
+        const auto listing = [&](const std::vector<std::filesystem::path> &roots)
+        {
+            loader.StartCheck(roots);
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
+            auto stamps = loader.PollCheck();
+            while (!stamps && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                stamps = loader.PollCheck();
+            }
+            Check(stamps.has_value(), "The folders are listed.");
+            return *stamps;
+        };
+        Check(loader.Refresh({second, first}), "A scan of two folders starts.");
+        Check(!loader.Refresh({first, second}), "The same folders in another order are being scanned already.");
+        const auto both = AwaitCatalog(loader);
+        const auto scanned = loader.TakeScanStamps();
+        Check(both.songs.size() == 2 && both.PatternCount() == 2 && both.songs.front().songsRoot == second, "Both folders are listed.");
+        Check(listing({first, second}) == scanned && listing({second, first}) == scanned, "Nothing changed since, in either order.");
+        std::filesystem::rename(second, folder.Path() / L"Away");
+        Check(listing({first, second}) != scanned, "A folder that goes away is a change.");
+        Check(loader.Refresh({first, second}), "It is scanned again.");
+        const auto one = AwaitCatalog(loader);
+        Check(one.songs.size() == 1 && one.missingRoots == std::vector{second}, "The other folder stays listed.");
+        std::filesystem::rename(folder.Path() / L"Away", second);
+        Check(listing({first, second}) == scanned, "Back again, it is as it was.");
+        // Other folders while a scan runs: the running one is dropped and the new ones are read whole.
+        for (int round = 0; round < 40; ++round)
+        {
+            Check(loader.Refresh({first, second}), "A scan starts.");
+            Check(loader.Refresh(round % 2 == 0 ? std::vector{second} : std::vector{first}), "Other folders replace it.");
+            const auto last = AwaitCatalog(loader);
+            Check(last.songs.size() == 1 && last.songs.front().songsRoot == (round % 2 == 0 ? second : first),
+                  "Only the last asked folder is listed.");
+        }
+        // As many folders as there can be, one of them away.
+        std::vector<std::filesystem::path> many;
+        for (std::size_t index = 0; index < SongFolders::MaximumFolders; ++index)
+        {
+            many.push_back(folder.Path() / (L"Many" + std::to_wstring(index)));
+            if (index != 0)
+                write(many.back(), ("song" + std::to_string(index)).c_str());
+        }
+        for (int round = 0; round < 3; ++round)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            Check(loader.Refresh(many), "A scan of every folder starts.");
+            const auto all = AwaitCatalog(loader);
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - start;
+            std::cout << "perf: scan " << round + 1 << " of " << many.size() << " Songs folders: " << spent.count() << " ms\n";
+            Check(all.songs.size() == many.size() - 1 && all.missingRoots == std::vector{many.front()}, "Every folder that is there is listed.");
+        }
+    }
+    // What a screen asks its library every Update: the options' Songs folders and the shown one take effect in the next
+    // Update, other options start nothing, and the asking costs the same however many folders there are.
+    void TestSongLibraryFollowsOptions()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-folders", L"songs");
+        const auto root = [&folder](const char *name) { return folder.Path() / name; };
+        for (const char *name : {"A", "B", "C"})
+        {
+            std::filesystem::create_directories(root(name) / name / "Music");
+            std::filesystem::create_directories(root(name) / name / "Chart/Set");
+            std::ofstream(root(name) / name / "Music/song.ymm") << "Version: 1\nMusic Name 1: " << name << "\n";
+            std::ofstream(root(name) / name / "Chart/Set/chart.ymp")
+                << "Version: 1\nPattern Name: P\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        }
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(folder.Path() / "Option.ini", assets);
+        auto values = options.Values();
+        const auto places = options.SongPlaces();
+        values.songFolders = SongFolders::Of(root("A"));
+        Check(!values.songFolders.Add({L"B", root("B")}, places) && !options.Save(values), "Two folders are saved.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
+        library.Initialize(audio);
+        // One Update of a screen: whether it started a scan.
+        const auto update = [&library] {
+            const bool scans = library.SongsRootsChanged() && library.RefreshCatalog();
+            static_cast<void>(library.PollCatalog());
+            return scans;
+        };
+        const auto names = [&library] {
+            std::string listed;
+            for (const auto index : library.Selection().VisibleSongs())
+                listed += library.Selection().Catalog().songs[index].music.names.front();
+            return listed;
+        };
+        const auto settle = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            while (library.Selection().CatalogLoading() && std::chrono::steady_clock::now() < deadline)
+            {
+                Check(!update(), "A scan of the same folders is not started again.");
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            return names();
+        };
+        Check(settle() == "AB" && !update(), "Both folders are listed.");
+        const auto save = [&] { Check(!options.Save(values), "The options are saved."); };
+
+        // The shown folder: in the next Update, without a scan, for this library only.
+        values.songFolders.Show(SongFolders::Screen::Gameplay, 1);
+        save();
+        Check(!update() && names() == "B" && !library.Selection().CatalogLoading(), "The shown folder's songs are listed in the next Update.");
+        values.songFolders.Show(SongFolders::Screen::Editor, 0);
+        save();
+        Check(!update() && names() == "B", "The editor's choice is not this one's.");
+        // Order, names and options that are not about folders start nothing.
+        values.songFolders.Move(0, 1);
+        save();
+        Check(!update() && names() == "B" && !library.Selection().CatalogLoading(), "Another order scans nothing.");
+        Check(!values.songFolders.Replace(0, {L"Renamed", root("B")}, places), "The folder is renamed.");
+        values.keyBeamOpacity = 40;
+        values.globalOffsetMs = 7;
+        save();
+        Check(!update() && names() == "B" && !library.Selection().CatalogLoading(), "Neither do a name and options about other things.");
+        // A folder more, a folder less, and one in the place of another.
+        values.songFolders.Show(SongFolders::Screen::Gameplay, std::nullopt);
+        Check(!values.songFolders.Add({L"C", root("C")}, places), "A third folder is taken.");
+        save();
+        Check(update() && names() == "AB", "The next Update scans the folder more, and lists every folder.");
+        Check(settle() == "ABC", "Its song comes with the scan.");
+        values.songFolders.Remove(0);
+        save();
+        Check(update() && names() == "AC", "A folder less leaves the list in the next Update.");
+        Check(settle() == "AC", "And stays away.");
+        Check(!values.songFolders.Replace(1, {L"C", root("B")}, places), "A folder moves.");
+        save();
+        Check(update() && settle() == "AB", "Its new place is scanned.");
+
+        // The cost of asking: one folder and as many as there can be.
+        const auto cost = [&](const std::size_t count) {
+            values.songFolders = SongFolders::Of(root("A"));
+            for (std::size_t index = 1; index < count; ++index)
+                Check(!values.songFolders.Add({L"f" + std::to_wstring(index), root("none") / std::to_string(index)}, places),
+                      "Up to the limit folders are taken.");
+            values.songFolders.Show(SongFolders::Screen::Gameplay, 0);
+            save();
+            Check(update() && settle() == "A", "The folders are scanned.");
+            constexpr int Updates = 100000;
+            const auto start = std::chrono::steady_clock::now();
+            for (int turn = 0; turn < Updates; ++turn)
+                static_cast<void>(update());
+            return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / Updates;
+        };
+        const double one = cost(1), many = cost(SongFolders::MaximumFolders);
+        std::cout << "perf: an Update of the song library: " << one << " ns with one folder, " << many << " ns with "
+                  << SongFolders::MaximumFolders << "\n";
+        // Looked up every Update, 32 folders cost some twenty times what one does.
+        Check(many < one * 4 + 200, "An Update costs the same however many folders there are.");
+        library.Shutdown();
     }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
@@ -2711,7 +3045,7 @@ namespace
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-        SongLibrary library(playback, options, assets, workers, difficulties);
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
         Check(library.StartFor(SongLibrary::Screen::SongSelect) == 0, "Without a song every screen starts at 0.");
         SongCatalogEntry song;
         song.music.names = {"Preview start"};
@@ -2865,7 +3199,7 @@ namespace
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-        SongLibrary library(playback, options, assets, workers, difficulties);
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
         for (int round = 0; round < 3; ++round)
         {
             library.Initialize(audio);
@@ -2900,13 +3234,13 @@ namespace
         OptionSettings options(fixture / "Option.ini", assets);
         static_cast<void>(options.Load());
         auto values = options.Values();
-        values.songsPath = songs;
+        values.songFolders = SongFolders::Of(songs);
         Check(!options.Save(values).has_value(), "The test points the Songs folder at its copy.");
         AudioSystem audio;
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-        SongLibrary library(playback, options, assets, workers, difficulties);
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
         library.CheckSongsFolder();
         Check(!library.CheckingSongsFolder() && !library.PollSongsFolderCheck(), "Before Initialize nothing is checked.");
         library.Initialize(audio);
@@ -3355,6 +3689,7 @@ namespace
         SongCatalogEntry song;
         song.music.names.push_back("Menu song");
         song.metadataPath = songFolder / L"Music/menu.ymm";
+        song.songsRoot = options.SongsRoot();
         for (const auto *name : {"easy", "hard"})
         {
             SongCatalogPattern pattern;
@@ -5820,10 +6155,14 @@ int main()
         TestVolumeWheelWritesNothing();
         TestSortListThroughScreen();
         TestScanRecordVersions();
+        TestScanSongFolders();
+        TestSongLibraryFollowsOptions();
+        TestSongFolderList(SongSelectPurpose::Gameplay);
+        TestSongFolderList(SongSelectPurpose::Editor);
         ChartLoadWorkers workers;
         SongCatalogLoader loader(workers, std::nullopt);
         const BuiltInAssets assets = InstallTestAssets();
-        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh({assets.UserSongsRoot()});
         const auto first = AwaitCatalog(loader);
         Check(!first.songs.empty(), "Worker must publish the real catalog.");
         const auto playable = std::ranges::find_if(first.songs, [](const auto &song) { return !song.patterns.empty(); });
@@ -5851,22 +6190,22 @@ int main()
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         Check(loaded && std::holds_alternative<std::string>(*loaded) && !std::get<std::string>(*loaded).empty(),
               "A failed pattern worker must return its cause instead of throwing on the UI thread.");
-        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh({assets.UserSongsRoot()});
         const auto repeated = AwaitCatalog(loader);
         Check(first.songs.size() == repeated.songs.size() && first.PatternCount() == repeated.PatternCount(),
               "A retained parser cache must preserve catalog results.");
-        loader.Refresh(assets.UserSongsRoot() / "nonexistent-regression-directory");
+        loader.Refresh({assets.UserSongsRoot() / "nonexistent-regression-directory"});
         const auto failed = AwaitCatalog(loader);
         Check(failed.songs.empty() && !failed.diagnostics.empty(),
               "Worker I/O errors must be published as diagnostics.");
-        loader.Refresh(assets.UserSongsRoot());
-        loader.Refresh(assets.UserSongsRoot() / "missing-new-root");
+        loader.Refresh({assets.UserSongsRoot()});
+        loader.Refresh({assets.UserSongsRoot() / "missing-new-root"});
         const auto superseded = AwaitCatalog(loader);
         Check(superseded.songs.empty() && !superseded.diagnostics.empty(),
               "A root change must discard the older pending catalog.");
-        loader.Refresh(assets.UserSongsRoot());
-        loader.Refresh(assets.UserSongsRoot() / "missing-new-root");
-        loader.Refresh(assets.UserSongsRoot());
+        loader.Refresh({assets.UserSongsRoot()});
+        loader.Refresh({assets.UserSongsRoot() / "missing-new-root"});
+        loader.Refresh({assets.UserSongsRoot()});
         Check(!AwaitCatalog(loader).songs.empty(), "Switching back must cancel an obsolete queued root.");
 
         Renderer renderer;
@@ -5878,12 +6217,19 @@ int main()
         FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts{assets};
         OptionSettings options("build/performance-view-test-unused.ini", assets);
+        auto manyFolders = options.Values();
+        for (std::size_t index = 1; index < SongFolders::MaximumFolders; ++index)
+            Check(!manyFolders.songFolders.Add({L"f" + std::to_wstring(index), "E:/f" + std::to_string(index)}, options.SongPlaces()),
+                  "Up to the limit folders are taken.");
+        Check(!options.Save(manyFolders), "The folders are saved.");
+        const auto roots = options.SongsRoots();
         SongSelectionState selection;
         // Synthetic data stays in this test process; no song or settings file is written.
-        EditCatalog(selection, [](auto &catalog) {
+        EditCatalog(selection, [&roots](auto &catalog) {
             for (int i = 0; i < 5000; ++i)
             {
                 SongCatalogEntry song;
+                song.songsRoot = roots[static_cast<std::size_t>(i) % roots.size()];
                 song.music.names.push_back("Test song " + std::to_string(i));
                 song.music.artists.push_back("Test artist");
                 song.patterns.resize(2);
@@ -5914,6 +6260,9 @@ int main()
         }
         TestSongListKeepsCards(view, *canvas, 5000);
         TestSongListAtScale(view, *canvas, selection, options);
+        TestSongFoldersAtScale(view, *canvas, selection);
+        selection.SelectVisibleSong(0);
+        view.RebuildVisibleSongs();
         visuals.OnResize(900, 720);
         windowSize.SetClientSize({900, 720});
         view.OnResize(900, 720);

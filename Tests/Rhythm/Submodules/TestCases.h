@@ -237,6 +237,10 @@ namespace tests
     void TestSongCatalogProgressSelection();
     void TestSongCatalogRemovedSelection();
     void TestSongCatalogImportFocus();
+    void TestSongFolders();
+    void TestNewSongsFolder();
+    void TestSongFolderSelection();
+    void TestSongFolderScan();
     void TestSongsFolderStamp();
     void TestInvalidNumericFieldsReportDiagnostics();
     void TestChartFormatVersions();

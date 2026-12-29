@@ -110,7 +110,7 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 
 | 섹션 | 항목 | 클래스 |
 | --- | --- | --- |
-| General | 설명 언어, Songs 폴더(경로 상자·`Browse…`는 OS 폴더 선택 창, `Use default folder`) | `OptionsGeneral` |
+| General | 설명 언어, 새 곡을 넣는 [Songs 폴더](#songs-폴더)(경로 상자·`Browse…`는 OS 폴더 선택 창, `Use default folder`) | `OptionsGeneral` |
 | Display | 스킨, 해상도, 창 모드, 화면 위치, `Song text`, `Difficulty scale`, `Difficulty goal`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
 | Audio | 음량 셋, 미들웨어, 출력 방식, 드라이버, 오디오 버퍼, `Strict clock sync` 스위치, 음악 불러오기, 글로벌 오프셋과 그 옆의 출력 지연(`Latency`, 숫자만) | `OptionsAudio` |
 | Input | 재시작 키, 모드별 키 줄·키 카드와 키 설정 창 | `OptionsInput` |
@@ -390,7 +390,10 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | `General` | `Language` | Windows UI 언어 | `ko`, `en`, `ja` | 설명 언어 |
 | | `SkinSet` | `Default Skin` | `Skins` 아래 폴더 이름 하나(`/` `\` 불가) | |
 | | `GlobalOffsetMs` | `0` | int32 정수 ms | |
-| | `SongsPath` | 빈 값 | UTF-8 경로 | 빈 값은 개발/배포 기본 폴더, 상대 경로는 EXE 폴더 기준 |
+| | `SongsPath` | 빈 값 | UTF-8 경로 | 새 곡을 넣는 폴더의 경로. `[Songs]`가 없는 파일에서는 하나뿐인 [Songs 폴더](#songs-폴더) |
+| `Songs` | `Folder1`, `Folder2`, … | `<SongsPath>`와 그 이름 | `<경로>\|<이름>`, 32개까지 | [Songs 폴더](#songs-폴더) |
+| | `ImportFolder` | 첫 폴더 | 폴더 이름 | 새 곡을 넣는 폴더 |
+| | `Shown`, `EditorShown` | 빈 값 | 폴더 이름 | 게임·에디터 곡 선택이 보일 폴더. 빈 값은 All |
 | `Display` | `Width`, `Height` | `1280`, `720` | 1~16384 px | 게임 화면(client 영역) 크기 |
 | | `WindowMode` | `windowed` | `windowed`, `borderless` | |
 | | `WindowX`, `WindowY` | 없음 | 정수 px | 없으면 모드의 기본 배치. 기본 파일에는 쓰지 않는다 |
@@ -424,7 +427,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 
 키별 동작:
 
-- `SongsPath`: 저장에 성공하면 곡 목록을 비동기로 다시 읽고 진행 중이던 옛 폴더 검색 결과는 버린다.
+- Songs 폴더 목록: 저장에 성공하면 곡 목록을 비동기로 다시 읽고 진행 중이던 옛 목록의 검색 결과는 버린다.
   플레이·에디터·리트라이는 진입 때의 곡 루트를 복사해 쓴다.
 - `WindowMode`: `windowed`는 테두리 있는 창. `borderless`는 테두리 없이 게임 화면을 원래 크기로 모니터 가운데에 놓고 나머지를
   검게 덮는다. 어느 모드든 해상도가 모니터 전체 크기면 테두리 없이 가득 채운다. 고르면 바로 적용·저장하고 저장에 실패하면 되돌린다
@@ -495,6 +498,31 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 - 파일을 열지 못하면 모든 값이 기본값이다. 파일이 없으면 기본값으로 시작하고 종료 때 만든다.
 - 어느 경우든 실행을 계속한다. 옵션 패널 안내 칸과 로그(`Option.ini was not read: …`)에 기본값을 쓴 키와 원인을 한 줄씩 보인다.
   읽은 파일은 `Option.ini.bad`로 복사해 둔다(다음 쓰기가 파일을 다시 쓰므로). 이후 값이 반영되면 경고를 지운다.
+
+### Songs 폴더
+
+`App/SongFolders`가 목록과 규칙을 갖는다([FMT-01.26](../Design/Decisions.md#fmt-01-파일-형식과-편집-원본)).
+
+```ini
+[Songs]
+Folder1=|Songs
+Folder2=E:\Songs|Backup
+ImportFolder=Songs
+Shown=Backup
+EditorShown=
+```
+
+- 빈 경로는 개발/배포 기본 폴더, 상대 경로는 EXE 폴더 기준이다. 순서는 드롭다운의 순서다.
+- 이름은 한 줄 64자까지다. 앞뒤 공백은 뗀다. 이름의 기본값은 경로의 마지막 폴더 이름, 드라이브면 그 이름이다.
+- 다른 폴더와 이름이나 자리가 겹치는 줄(대소문자 무시, 안팎으로 겹치는 폴더 포함)은 그 줄만 빼고 경고를 남긴다.
+- `ImportFolder`가 없는 이름이면 첫 폴더, `Shown`·`EditorShown`이 없는 이름이면 All이다.
+- 옵션 패널의 Songs 폴더 줄은 새 곡을 넣는 폴더 하나만 바꾼다. 폴더가 둘 이상이면 이름표가 `New songs folder`다.
+  - 그 폴더의 경로가 목록의 제자리에서 바뀐다. 이름은 경로에서 온 것이면 새 경로를 따르고, 직접 지은 것이면 그대로다.
+  - 고른 경로가 이미 목록에 있으면 새 곡을 넣는 폴더만 그 폴더로 바뀌고 목록은 그대로다.
+  - 다른 폴더의 안이나 밖을 고르면 바꾸지 않고 이유를 보인다.
+- 목록에서 폴더를 빼도 그 폴더의 파일은 그대로다. 마지막 폴더를 빼면 기본 폴더가 들어온다.
+- `[Songs]`가 없는 파일은 `[General] SongsPath`를 첫 폴더로 읽는다. 저장할 때는 새 곡을 넣는 폴더의 경로를 `SongsPath`에도
+  쓴다. `[Songs]`를 모르는 빌드가 그 폴더 하나로 돌게 하기 위해서다. 그 빌드가 파일을 저장하면 `[Songs]`는 사라진다.
 
 ## 검증
 

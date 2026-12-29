@@ -4,9 +4,10 @@
 #include "SongSelectUi.h"
 #include <optional>
 #include <string>
+#include <vector>
 
-// The right column's controls above the song list: the search bar, the sort selector and the filter button, and
-// the window the list scrolls in. It reports what was chosen; the song select changes the list.
+// The right column's controls above the song list: the Songs folder, the search bar, the sort selector and the filter
+// button, and the window the list scrolls in. It reports what was chosen; the song select changes the list.
 // The Canvas owns the nodes.
 class SongBrowserPanel final
 {
@@ -20,6 +21,10 @@ class SongBrowserPanel final
     void RefreshTexts();
     // An active filter fills the button with cobalt so it reads as "on".
     void ShowFilterActive(bool active);
+    // The folder drop-down's items and which one is shown.
+    void ShowSongFolders(std::vector<std::wstring> names, std::size_t shown);
+    // The chosen item's place among them.
+    [[nodiscard]] std::optional<std::size_t> ChosenSongFolder(const PhantomCore::Action &action) const;
     [[nodiscard]] std::optional<SortMode> ChosenSort(const PhantomCore::Action &action) const;
     [[nodiscard]] bool IsFilterClick(const PhantomCore::Action &action) const noexcept;
     [[nodiscard]] SongSearchBar &Search() noexcept { return search_; }
@@ -29,6 +34,7 @@ class SongBrowserPanel final
   private:
     const SongSelectUi ui_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> panel_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> folderSelector_;
     SongSearchBar search_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> sortSelector_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> filterButton_;
