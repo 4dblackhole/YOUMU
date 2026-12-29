@@ -53,6 +53,11 @@ namespace tests
             {"D:/Charts/Practice", L"Practice"}, {"D:/Charts/Practice/", L"Practice"}, {"E:/", L"E:"}, {{}, L"Songs"}};
         for (const auto &[path, name] : named)
             Require(SongFolders::NameFor(path) == name, "A folder starts with its own name.");
+        // A cut in the middle of a character of two units (here at the 64th) drops the character.
+        const std::wstring letters(SongFolders::MaximumNameLength - 1, L'a');
+        const std::filesystem::path split = L"D:/" + letters + L"\U0001F941 drums";
+        Require(SongFolders::NameFor(split) == letters && !SongFolders{}.Add({SongFolders::NameFor(split), split}, Places),
+                "A long folder name is cut to one the list takes.");
         Require(Names(SongFolders::Of("D:/Old songs")) == L"[Old songs]", "An earlier Option.ini's folder is the only one.");
 
         auto folders = Three();

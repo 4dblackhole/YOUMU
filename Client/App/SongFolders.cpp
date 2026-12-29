@@ -1,5 +1,6 @@
 #include "SongFolders.h"
 #include "Utf8/Utf8.h"
+#include <Windows.h>
 #include <algorithm>
 #include <array>
 #include <cwctype>
@@ -89,7 +90,13 @@ std::wstring SongFolders::NameFor(const std::filesystem::path &path)
     auto name = Trimmed(folder.has_filename() ? folder.filename().wstring() : folder.root_name().wstring());
     if (name.empty() || name == L"." || name == L"..")
         name = OwnSongsName;
-    name.resize(std::min(name.size(), MaximumNameLength));
+    if (name.size() > MaximumNameLength)
+    {
+        name.resize(MaximumNameLength);
+        // The cut may leave the first half of a character of two units, which no file can hold.
+        if (IS_HIGH_SURROGATE(name.back()))
+            name.pop_back();
+    }
     return name;
 }
 

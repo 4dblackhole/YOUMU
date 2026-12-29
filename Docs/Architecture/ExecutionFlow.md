@@ -63,8 +63,8 @@ flowchart TD
 - `SongCatalogLoader`가 worker에서 준비하고 검증한 곡·패턴부터 점진 게시한다
   ([LOAD-01.7](../Design/Decisions.md#load-01-로딩과-캐시)). 읽힌 패턴은 탐색 중에도 플레이·에디터에 들어갈 수 있다([LOAD-01.8](../Design/Decisions.md#load-01-로딩과-캐시)).
 - 탐색은 그 `SongLibrary`를 처음 Initialize한 Scene(보통 Logo)에서 시작하고 KeepAlive 재진입 때 이어받는다.
-- Songs 폴더를 바꾸면 활성 타이틀·곡 선택 Scene이 미리듣기를 멈추고 다시 요청한다. 이전 루트 작업은 취소하고 최신
-  루트의 결과만 게시한다.
+- 옵션의 Songs 폴더 목록이 바뀌면 활성 타이틀·곡 선택 Scene이 다시 탐색한다. 이전 작업은 취소하고 최신 목록의 결과만
+  게시한다. 뺀 폴더의 곡을 듣고 있었으면 그 소리를 멈춘다.
 - Logo ↔ Lobby 이동은 타이틀 플레이어의 곡과 소리를 유지한다. 그 밖의 출구는 `EndScene`에서 소리를 멈추고 곡 선택은
   남긴다([곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어)).
 - 옵션 패널의 언어 변경은 `TextCatalog` revision으로 활성 화면과 이후 Scene에 반영된다. 스킨은 이후 자산 로드부터,
