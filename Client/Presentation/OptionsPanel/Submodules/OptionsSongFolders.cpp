@@ -74,19 +74,17 @@ void OptionsSongFolders::Create(const float top)
 void OptionsSongFolders::CreateButtons()
 {
     auto &content = context_.Content();
-    const auto button = [&](const std::string &name) {
-        auto &node = CreateButton(content, {0, 0, 1, 1}, L"", name);
+    const auto button = [&content](const std::string &name, const float width) {
+        auto &node = CreateButton(content, {0, 0, width, ButtonHeight}, L"", name);
         SetColors(node, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
+        AddOutline(node);
         return Borrowed<Visual2DNode>(node);
     };
-    add_ = button("Options.SongFolders.Add");
-    up_ = button("Options.SongFolders.Up");
-    down_ = button("Options.SongFolders.Down");
+    add_ = button("Options.SongFolders.Add", AddWidth);
+    up_ = button("Options.SongFolders.Up", ArrowWidth);
+    down_ = button("Options.SongFolders.Down", ArrowWidth);
     StyleCaption(context_.Fonts(), ui_node::Require<TextVisualComponent>(*add_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
-    add_->SetSize({AddWidth, ButtonHeight});
-    for (auto *arrow : {up_.Get(), down_.Get()})
-        arrow->SetSize({ArrowWidth, ButtonHeight});
     constexpr float Icon = 14, IconTop = (ButtonHeight - Icon) / 2, ArrowIconLeft = (ArrowWidth - Icon) / 2;
     context_.CreateIcon(*add_, {22, IconTop, Icon, Icon}, "Icons.plus", ui_colors::theme::BrandText, "Icon");
     upIcon_ = context_.CreateIcon(*up_, {ArrowIconLeft, IconTop, Icon, Icon}, "Icons.chev-up",
@@ -113,16 +111,17 @@ void OptionsSongFolders::Place()
 
 void OptionsSongFolders::PlaceRows()
 {
-    const float length = RowPitch * static_cast<float>(Folders().All().size()) - Line;
     auto &view = View();
-    view.SetViewportLength(view_->NodeSize().height);
-    view.SetContentLength(length);
+    // The view's content node is as tall as the view: rows past it stand below zero.
+    const float height = view_->NodeSize().height;
+    view.SetViewportLength(height);
+    view.SetContentLength(RowPitch * static_cast<float>(Folders().All().size()) - Line);
     for (std::size_t index = 0; index < rows_.size(); ++index)
-        rows_[index].box->SetBounds(TopLeft({0, RowPitch * static_cast<float>(index), RowWidth, RowHeight}, length));
+        rows_[index].box->SetBounds(TopLeft({0, RowPitch * static_cast<float>(index), RowWidth, RowHeight}, height));
     const float thickness = context_.Theme().Scrollbar(ScrollAxis::Vertical).thickness;
     for (const auto &child : view_->Children())
         if (child->Name() == "Options.SongFolders.Scrollbar")
-            child->SetBounds({RowWidth - thickness, 0, thickness, view_->NodeSize().height});
+            child->SetBounds({RowWidth - thickness, 0, thickness, height});
 }
 
 void OptionsSongFolders::CreateRow()

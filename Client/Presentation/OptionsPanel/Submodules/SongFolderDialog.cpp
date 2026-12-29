@@ -51,6 +51,7 @@ SongFolderDialog::SongFolderDialog(OptionsContext &context)
     Layout();
     StyleFieldButton(fonts, *place_, false);
     AddFieldLine(body, *place_, "Options.SongFolder.PlaceLine");
+    AddOutline(*browse_);
 }
 
 void SongFolderDialog::Layout()
