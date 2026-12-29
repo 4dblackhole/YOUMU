@@ -4,6 +4,7 @@
 #include "Presentation/UiNameDialog.h"
 #include "Texts/TextCatalog.h"
 #include <functional>
+#include <cstdint>
 #include <optional>
 
 // Asks for a collection file: an existing one to import (save false) or where to export
@@ -27,6 +28,8 @@ class SongFavoritesPanel final
     void SetViewport();
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsOpen(); }
+    // As PlayOptionsPanel::Revision.
+    [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
     bool ProcessAction(const PhantomCore::Action &action);
     // keys: what the screen's keyboard router took this Update (a focused name field keeps Escape and Enter).
     void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys,
@@ -86,4 +89,5 @@ class SongFavoritesPanel final
     bool creating_{};
     // After a Windows file dialog: the key that closed it is not also the panel's.
     bool discardKeys_{}, waitRelease_{};
+    std::uint64_t revision_{};
 };

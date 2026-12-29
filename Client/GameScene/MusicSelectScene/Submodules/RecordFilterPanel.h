@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <optional>
 #include "PhantomCore.h"
 #include "Presentation/UiModal.h"
@@ -28,6 +29,8 @@ class RecordFilterPanel final
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
+    // As PlayOptionsPanel::Revision.
+    [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
     bool ProcessAction(const PhantomCore::Action &action);
     // keys: what a focused text field took in this Update (the Scene's keyboard router).
     void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
@@ -86,4 +89,5 @@ class RecordFilterPanel final
     std::optional<RecordFilter> applied_;
     std::optional<std::string> error_;
     std::uint32_t height_{720};
+    std::uint64_t revision_{};
 };

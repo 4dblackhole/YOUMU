@@ -177,6 +177,7 @@ void RecordFilterPanel::Close() noexcept
 {
     if (modal_)
         modal_->SetVisible(false);
+    ++revision_;
 }
 
 void RecordFilterPanel::Shutdown() noexcept
@@ -218,6 +219,7 @@ void RecordFilterPanel::Layout()
 {
     if (!canvas_ || height_ == 0)
         return;
+    ++revision_;
     const float h = BodyHeight();
     modal_->Layout(h);
     Place(*currentOptions_, {0, 0, ColumnWidth, CurrentHeight}, h);
@@ -270,6 +272,7 @@ void RecordFilterPanel::RefreshTexts()
 {
     if (!canvas_ || !optionsHeading_)
         return;
+    ++revision_;
     modal_->SetTexts(texts_->Get("RecordFilter.title"), texts_->Get("RecordFilter.reset"),
                     texts_->Get("RecordFilter.cancel"), texts_->Get("RecordFilter.apply"));
     ui_kit::SwitchOf(*currentOptions_).SetCaption(std::wstring(texts_->Get("RecordFilter.currentOptions")));
@@ -345,6 +348,7 @@ void RecordFilterPanel::ShowRowsUsable()
 
 void RecordFilterPanel::RefreshValues()
 {
+    ++revision_;
     for (std::size_t i = 0; i < fields_.size(); ++i)
         SetFieldText(*fields_[i], draft_.values[i]);
     RefreshRows();

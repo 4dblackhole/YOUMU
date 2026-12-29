@@ -3,6 +3,7 @@
 #include "PhantomCore.h"
 #include "Presentation/UiTheme.h"
 #include "Texts/TextCatalog.h"
+#include <cstdint>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -41,6 +42,8 @@ class OsuImportPanel final
     void SetViewport();
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsOpen(); }
+    // As PlayOptionsPanel::Revision.
+    [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
     bool ProcessAction(const PhantomCore::Action &action);
     void ProcessInput(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> pointer);
     [[nodiscard]] std::optional<OsuImportChoice> TakeChoice();
@@ -81,4 +84,5 @@ class OsuImportPanel final
     std::wstring folderName_;
     std::size_t first_{};
     bool waitRelease_{};
+    std::uint64_t revision_{};
 };

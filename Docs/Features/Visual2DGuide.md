@@ -101,6 +101,13 @@ sprite.AddComponent<PhantomCore::PointerReceiverComponent>(
 - `MapScreenPointer(mousePosition, viewportSize, canvas)`로 좌상단 원점 화면 픽셀을 Canvas 논리 좌표로 바꾸고,
   `PointerInput`(위치, 왼쪽 버튼 상태, 휠)을 채워 `inputRouter_.Process(*canvas_, pointer)`에 준다.
 - 기본 사각형 충돌체는 노드의 local bounds다. 회전·scale·부모 Transform이 표시와 판정에 똑같이 반영된다.
+- 라우터는 포인터가 움직이거나 버튼·휠 입력이 있을 때만 아래의 노드를 찾는다. 멈춘 포인터 아래에서 노드가 움직이거나 바뀌면
+  `InvalidateHitTest`로 다시 찾게 한다. 찾을 때마다 화면의 모든 노드를 보므로 Update마다 부르지 않는다.
+- 곡 선택의 창(Play options·난이도 상세·컬렉션·osu! 가져오기·기록 필터)은 컨트롤의 자리나 내용이 바뀔 때마다 자기 `Revision()`을 올린다.
+  `MusicSelectView::FollowPanels`는 이 숫자가 달라졌거나(`Presentation/SeenRevisions`) 창이 열린 동안 키·버튼·휠 입력이 있었을 때만
+  다시 찾는다. 컨트롤 중에는 자기 노드를 다음 Canvas Update에서 놓는 것이 있어 그다음 Update에도 한 번 더 찾는다.
+  입력 말고 다른 까닭으로 창을 바꾸는 코드를 더하면 `Revision()`도 올리고 그 변화를 TestStillPointer(RunMusicSelectViewTests)에 넣는다.
+  이 시험은 노드가 바뀌었는데 창이 알리지 않은 Update가 있으면 실패한다.
 - 투명 PNG 여백도 히트박스에 든다. 보이는 영역과 클릭 영역이 달라야 하면 `RectangleCollider2DComponent(Rect)`나
   `CustomCollider2DComponent`를 쓴다.
 
