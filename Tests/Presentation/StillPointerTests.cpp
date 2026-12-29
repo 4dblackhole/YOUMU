@@ -4,6 +4,7 @@
 // of any node made the screen look again: a panel that forgets to report one fails here.
 // The record filter paints its rows only when what they show changed. After each change it must look as it does once
 // every row is painted again.
+// A hint of the screen stands where one looked for anew stands, whatever moves its line, and costs no hit test.
 #include "MusicSelectTestInput.h"
 #include "NodePlaces.h"
 #include "CanvasQueries.h"
@@ -18,7 +19,10 @@
 #include "TestAssets.h"
 #include "../SongSelectionEdits.h"
 #include <Windows.h>
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <functional>
@@ -86,10 +90,11 @@ namespace
     class Screen final
     {
       public:
-        explicit Screen(const SongSelectPurpose purpose)
+        explicit Screen(const SongSelectPurpose purpose, const std::size_t songs = 1)
         {
             visuals_.Initialize(renderer_, {1280, 720});
-            AddSong();
+            for (std::size_t song = 0; song < songs; ++song)
+                AddSong(song, songs);
             SongFavoritesValues values;
             for (std::size_t i = 0; i < FolderCount; ++i)
                 static_cast<void>(values.Create(std::format(L"Folder {}", i + 1)));
@@ -248,6 +253,74 @@ namespace
             Hold(false);
         }
 
+        // The hint that shows: its text and plate; empty without one.
+        struct Hint
+        {
+            std::wstring text;
+            std::array<float, 4> plate{};
+            [[nodiscard]] bool operator==(const Hint &) const = default;
+        };
+        [[nodiscard]] Hint ShownHint()
+        {
+            const auto *const tooltip = FindNamedNode(Canvas().Root(), "Tooltip");
+            if (tooltip == nullptr || !tooltip->IsVisible())
+                return {};
+            const auto bounds = tooltip->BoundsInCanvas();
+            const auto *const label = FindNamedNode(*tooltip, "Tooltip.Label");
+            if (label == nullptr)
+                throw std::runtime_error("Still pointer: a hint of a title has its names.");
+            return {std::wstring(label->GetComponent<TextVisualComponent>()->Text()),
+                    {bounds.x, bounds.y, bounds.width, bounds.height}};
+        }
+        // Lets the pointer rest where it is.
+        void Rest(const double seconds)
+        {
+            const auto frames = static_cast<int>(std::ceil(seconds / FrameSeconds));
+            for (int i = 0; i < frames; ++i)
+                Frame();
+        }
+        // Runs change under a pointer at rest. The hint that shows then, also after a while, is the one a pointer just
+        // moved by a pixel finds there.
+        Hint HintAfter(const std::string &what, const std::function<void()> &change)
+        {
+            change();
+            Frame();
+            Hint shown;
+            for (const double rest : {0.0, 0.7})
+            {
+                Rest(rest);
+                shown = ShownHint();
+                pixel_.x += 1;
+                Frame();
+                const auto expected = ShownHint();
+                pixel_.x -= 1;
+                Frame();
+                Check(shown == expected, what + ": the hint is not the one of what lies under the pointer.");
+            }
+            return shown;
+        }
+        // The hit tests of a time at rest.
+        [[nodiscard]] int HitTestsDuring(const double seconds)
+        {
+            const int before = hitTests_->Count();
+            Rest(seconds);
+            return hitTests_->Count() - before;
+        }
+        void PointAtPixel(const Point pixel)
+        {
+            pixel_ = pixel;
+            Frame();
+        }
+        [[nodiscard]] Point Pixel() const noexcept { return pixel_; }
+        void LeaveWindow(const double seconds)
+        {
+            InputStateTestAccess::Leave(input_);
+            outside_ = true;
+            Rest(seconds);
+            outside_ = false;
+            Frame();
+        }
+
         // Runs change. What the panel then draws is what it draws once everything in it is laid out and painted again.
         void PaintsAll(const std::string &what, const std::function<void()> &change)
         {
@@ -303,7 +376,8 @@ namespace
             Collect(Node("RecordFilter.Overlay"), marks);
             return marks;
         }
-        void AddSong()
+        // Of several songs each has two names, which its title hints.
+        void AddSong(const std::size_t index, const std::size_t count)
         {
             std::string text = "Version: 1\nPattern Name: Test\nBase BPM: 170\n[Difficulty]\nMode: Taiko\nJudgeLevel: 50.00\n[Pattern]\n";
             constexpr std::size_t notes = 48;
@@ -317,8 +391,10 @@ namespace
             pattern.noteCount = notes;
             pattern.chartHash = TryChartFileHash(file).value();
             SongCatalogEntry song;
-            song.metadataPath = "song.ymm";
+            song.metadataPath = std::format("song{}.ymm", index);
             song.music.names = {"Song"};
+            if (count > 1)
+                song.music.names = {std::format("Song {:02}", index), std::format("Alias {:02}", index)};
             song.patterns.push_back(std::move(pattern));
             EditCatalog(state_, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         }
@@ -326,12 +402,15 @@ namespace
         {
             static_cast<void>(difficulties_.Update({}, FrameSeconds, true));
             view_->FollowDifficulty(difficulties_.Details());
-            InputStateTestAccess::Pixel(input_, pixel_);
+            if (!outside_)
+                InputStateTestAccess::Pixel(input_, pixel_);
             const bool changed = places_.TakeChanged(Canvas().Root(), *Node("SongBrowser").Parent());
             const int before = hitTests_->Count();
             static_cast<void>(view_->Update(input_, FrameSeconds));
             const bool looked = hitTests_->Count() > before;
-            Check(looked || !changed || Canvas().Overlays().OpenCount() == 0,
+            // A hint, which takes no pointer, shows only while no panel is open.
+            const bool panelOpen = Canvas().Overlays().OpenCount() != 0 && ShownHint().text.empty();
+            Check(looked || !changed || !panelOpen,
                   "a node of an open panel changed and the panel did not report it: " + places_.ChangedNode() + ".");
             InputStateTestAccess::Begin(input_);
         }
@@ -383,6 +462,7 @@ namespace
         NodePlaces places_; // Of the panels, as the last Update found them.
         InputState input_;
         Point pixel_{640, 360}; // In window pixels.
+        bool outside_{}; // The pointer is outside the window.
     };
 
     // Each change of a node a hit test reads, and none without one.
@@ -673,6 +753,94 @@ namespace
         Check(!screen.Shows("OsuImport.Overlay"), "The import is over.");
     }
 
+    // The names of a card's title, a line that takes no pointer itself.
+    void TestTitleHint()
+    {
+        constexpr std::size_t songs = 40;
+        Screen screen(SongSelectPurpose::Gameplay, songs);
+        // The focused song's: only its card marks the song that plays.
+        const auto title = [&]() -> const Visual2DNode & { return *FindNamedNode(screen.Node("Song.0"), "Title"); };
+        const auto away = [&] { screen.PointAtPixel({2, 2}); };
+        const auto shows = [&] { return !screen.ShownHint().text.empty(); };
+        screen.PointAt(title());
+        Check(!shows(), "The hint waits.");
+        Check(screen.HitTestsDuring(0.4) == 0 && !shows(), "Waiting for the hint costs no hit test.");
+        screen.Rest(0.1);
+        Check(shows(), "The title hints its names after half a second.");
+        Check(screen.HitTestsDuring(1.0) == 0 && shows(), "A shown hint costs no hit test and stays.");
+
+        // Out of the window and back.
+        screen.LeaveWindow(1.0);
+        Check(!shows(), "Outside the window no hint shows.");
+        screen.Rest(0.3);
+        Check(!shows(), "Back in the window the hint waits again.");
+        screen.Rest(0.2);
+        Check(shows(), "And then it shows.");
+
+        // What moves the line under the pointer, or puts another there.
+        for (const bool playing : {true, false, true, false})
+            static_cast<void>(screen.HintAfter("The song that plays", [&] { screen.View().SetNowPlaying(playing); }));
+        // At the title's left end the mark of the playing song takes the line's place, and gives it back.
+        const Point middle = screen.Pixel();
+        const auto line = title().BoundsInCanvas();
+        screen.PointAtPixel(screen.Canvas().MapToScreen({line.x + 8, line.y + line.height / 2}));
+        for (int i = 0; i < 3; ++i)
+        {
+            Check(screen.HintAfter("The mark in the title's place", [&] { screen.View().SetNowPlaying(true); }).text.empty(),
+                  "Over the mark no title is hinted.");
+            Check(!screen.HintAfter("The title back", [&] { screen.View().SetNowPlaying(false); }).text.empty(),
+                  "The title that comes back under the pointer is hinted.");
+        }
+        screen.PointAtPixel(middle);
+        for (const auto language : {Language::Japanese, Language::Korean, Language::English})
+            static_cast<void>(screen.HintAfter("Another language", [&] { screen.Texts().SetLanguage(language); }));
+        for (const auto &[width, height] : {std::pair{1024U, 768U}, {1920U, 1080U}, {2560U, 1080U}, {1280U, 720U}})
+            static_cast<void>(screen.HintAfter("Another window size", [&] { screen.Resize(width, height); }));
+        static_cast<void>(screen.HintAfter("The list made again", [&] { screen.View().RelistInPlace(); }));
+        static_cast<void>(screen.HintAfter("New levels", [&] { screen.View().RefreshDifficulties(); }));
+
+        // A turn of the wheel hides the hint; the card that comes under the pointer gives its own.
+        std::vector<std::wstring> texts;
+        screen.PointAt(*FindNamedNode(screen.Node("Song.1"), "Title"));
+        for (int i = 0; i < 60; ++i)
+        {
+            const auto hint = screen.HintAfter("The list scrolled", [&] { screen.Wheel(i < 30 ? -1.0F : 1.0F); });
+            if (!hint.text.empty())
+                texts.push_back(hint.text);
+        }
+        std::ranges::sort(texts);
+        texts.erase(std::ranges::unique(texts).begin(), texts.end());
+        Check(texts.size() > 2, "Scrolling brings the hints of other songs.");
+
+        // A press and a key hide it until the pointer leaves the line.
+        away();
+        screen.PointAt(title());
+        screen.Rest(0.6);
+        Check(shows(), "The hint shows before the key.");
+        screen.Press(VK_SHIFT);
+        screen.Rest(1.0);
+        Check(!shows(), "A key hides the hint until the pointer leaves.");
+        away();
+        screen.PointAt(title());
+        screen.Rest(0.6);
+        Check(shows(), "Coming back shows it again.");
+
+        // A panel and the drawer over the screen; closed again the hint waits its time under the pointer at rest.
+        const Point over = screen.Pixel();
+        screen.Press(VK_F1);
+        screen.Rest(1.0);
+        Check(!shows(), "A panel over the screen hides the hint.");
+        screen.Press(VK_ESCAPE);
+        static_cast<void>(screen.HintAfter("The panel closed", [] {}));
+        screen.Click("OptionSelect");
+        screen.PointAtPixel(over);
+        screen.Rest(1.0);
+        Check(!shows(), "The options drawer over the screen hides the hint.");
+        screen.Press(VK_ESCAPE);
+        screen.Rest(1.0);
+        static_cast<void>(screen.HintAfter("The drawer closed", [] {}));
+    }
+
     void TestDifficulty()
     {
         Screen screen(SongSelectPurpose::Gameplay);
@@ -719,5 +887,6 @@ void TestStillPointer()
     TestCollections();
     TestOsuImport();
     TestDifficulty();
-    std::cout << "Still pointer: Play options, record filter, collections, osu! import and difficulty panels passed.\n";
+    TestTitleHint();
+    std::cout << "Still pointer: Play options, record filter, collections, osu! import and difficulty panels and the title hint passed.\n";
 }

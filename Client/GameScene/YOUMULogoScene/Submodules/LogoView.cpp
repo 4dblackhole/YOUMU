@@ -84,8 +84,8 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
         input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     if (!options_->OwnsKeyboard() && controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('O')))
         options_->Toggle();
-    ProcessPointer(rawInput);
-    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !options_->IsOpen());
+    ProcessPointer(rawInput, deltaSeconds);
+    tooltip_->Update(input, inputRouter_, !options_->IsOpen());
     if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
     {
         player_.CancelSeek();

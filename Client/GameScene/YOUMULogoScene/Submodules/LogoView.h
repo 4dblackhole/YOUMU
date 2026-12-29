@@ -62,7 +62,7 @@ class LogoView final
     void LayoutMenu();
     void AnimateFeathers(double deltaSeconds);
     void RefreshSkinImages();
-    void ProcessPointer(const PhantomCore::InputState &input);
+    void ProcessPointer(const PhantomCore::InputState &input, double deltaSeconds);
     void UpdateSelectionFromPointer(const PhantomCore::InputState &input);
     void HandleKeyboard(const PhantomCore::InputState &input);
     void HandlePlayerKeyboard(const PhantomCore::InputState &input);

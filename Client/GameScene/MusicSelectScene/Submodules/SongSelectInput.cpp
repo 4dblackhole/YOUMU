@@ -64,10 +64,11 @@ void MusicSelectView::FollowPanels(const InputState &input)
         inputRouter_.InvalidateHitTest();
 }
 
-void MusicSelectView::ProcessPointer(const InputState &input)
+void MusicSelectView::ProcessPointer(const InputState &input, const double deltaSeconds)
 {
     FollowPanels(input);
-    const auto pointer = CanvasPointerInput(input);
+    auto pointer = CanvasPointerInput(input);
+    pointer.elapsedSeconds = deltaSeconds;
     inputRouter_.Process(*canvas_, pointer);
     // A press on the search field focuses it; a press elsewhere blurs it and still reaches what it hit.
     const KeyboardCanvas keyboardCanvas{canvas_.Get(), &inputRouter_, {}};

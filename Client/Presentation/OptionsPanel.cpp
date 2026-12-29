@@ -194,7 +194,8 @@ void OptionsPanel::Toggle()
     CancelKeyboardEdit();
     CollapseCombos();
     railPointerInside_ = false;
-    railHoverSeconds_ = 0.0F;
+    // EndPresses above also ended the stay the router knows, so a new one is told.
+    ForgetRailStay();
     outsidePress_.reset();
     if (railExpanded_)
     {
@@ -231,12 +232,11 @@ void OptionsPanel::Update(const double deltaSeconds)
         for (const auto &category : categories_)
             category->Update();
     }
-    frameSeconds_ = deltaSeconds;
     const float direction = targetOpen_ ? 1.0F : -1.0F;
     animationProgress_ = std::clamp(
         animationProgress_ + direction * static_cast<float>(deltaSeconds / AnimationSeconds), 0.0F, 1.0F);
     ApplyAnimationPosition();
-    UpdateRailExpansion(deltaSeconds);
+    UpdateRailExpansion();
     RefreshRail();
     if (!IsVisible())
         panel_->SetVisible(false);
@@ -328,8 +328,7 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
     // Rail names matter while the rail is folded; the key modal has no hints.
     auto *modal = ModalCategory();
     const bool hints = targetOpen_ && modal == nullptr;
-    const auto hovered = hoveredNode == NodeId{} ? std::nullopt : std::optional<NodeId>{hoveredNode};
-    tooltip_.Update(frameSeconds_, input, hovered, hints && !railExpanded_);
+    tooltip_.Update(input, inputRouter, hints && !railExpanded_);
     if (input.WasKeyPressed(VK_ESCAPE) && HandleKey(VK_ESCAPE, inputRouter))
         return true;
     if (OwnsKeyboard())

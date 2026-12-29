@@ -323,6 +323,9 @@ namespace
         // Colour bands (the JudgeLevel windows): dark numbers on the grade colours; a dark grade gives white itself.
         const auto band = fonts.Number(BandWeight, false);
         style.band = {{band.font, {}}, BandSize, band.weight, theme::Ink};
+        style.delaySeconds = ui_dwell::HintSeconds;
+        style.warmDelaySeconds = ui_dwell::NextHintSeconds;
+        style.warmSeconds = ui_dwell::NextHintWithinSeconds;
         return style;
     }
 

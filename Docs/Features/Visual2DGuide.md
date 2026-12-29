@@ -103,6 +103,10 @@ sprite.AddComponent<PhantomCore::PointerReceiverComponent>(
 - 기본 사각형 충돌체는 노드의 local bounds다. 회전·scale·부모 Transform이 표시와 판정에 똑같이 반영된다.
 - 라우터는 포인터가 움직이거나 버튼·휠 입력이 있을 때만 아래의 노드를 찾는다. 멈춘 포인터 아래에서 노드가 움직이거나 바뀌면
   `InvalidateHitTest`로 다시 찾게 한다. 찾을 때마다 화면의 모든 노드를 보므로 Update마다 부르지 않는다.
+- 포인터가 머문 시간은 라우터가 잰다. 툴팁이나 머묾 이벤트를 쓰는 화면은 `PointerInput::elapsedSeconds`에 그 Update의 시간을 준다.
+  지금은 타이틀, 곡 선택, 결과, 리플레이 막대다. 주지 않는 화면(에디터, 일시정지, 경고 창)에는 툴팁도 머묾 이벤트도 오지 않는다.
+- 항목에 머묾을 달려면 `PointerReceiverComponent::SetDwellSeconds(초)`를 부르고 처리기에서 `PointerEventType::Dwell`을 본다. 초는
+  `UiTheme.h`의 `ui_dwell`에 이름 있는 상수로 둔다.
 - 곡 선택의 창(Play options·난이도 상세·컬렉션·osu! 가져오기·기록 필터)은 컨트롤의 자리나 내용이 바뀔 때마다 자기 `Revision()`을 올린다.
   `MusicSelectView::FollowPanels`는 이 숫자가 달라졌거나(`Presentation/SeenRevisions`) 창이 열린 동안 키·버튼·휠 입력이 있었을 때만
   다시 찾는다. 컨트롤 중에는 자기 노드를 다음 Canvas Update에서 놓는 것이 있어 그다음 Update에도 한 번 더 찾는다.

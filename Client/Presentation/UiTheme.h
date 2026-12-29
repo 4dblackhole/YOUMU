@@ -8,6 +8,16 @@
 
 class SkinSetSelection;
 
+// How long, in seconds, the pointer stays on something before it answers. The engine measures the stays and has no times
+// of its own.
+namespace ui_dwell
+{
+    // A hint appears after HintSeconds; within NextHintWithinSeconds of one that went, the next takes NextHintSeconds.
+    inline constexpr double HintSeconds = 0.5, NextHintSeconds = 0.06, NextHintWithinSeconds = 0.3;
+    // The options drawer's rail expands to its section names.
+    inline constexpr double RailExpandSeconds = 0.3;
+} // namespace ui_dwell
+
 // Every engine control style of the Client, made from the colours (UiColors) and faces (UiFonts), so a control of a
 // kind looks the same on every screen and a colour changes in one place. Skin parts (the slanted button shape, slider
 // pictures) go into the styles that use them when the game refreshes the theme from the skin; without a skin (tests)

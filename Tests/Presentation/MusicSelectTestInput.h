@@ -44,6 +44,11 @@ struct InputStateTestAccess
     {
         input.SetMousePosition(static_cast<std::int32_t>(pixel.x), static_cast<std::int32_t>(pixel.y), true);
     }
+    // The pointer outside the window.
+    static void Leave(PhantomCore::InputState &input)
+    {
+        input.SetMousePosition(-1, -1, false);
+    }
     static void Mouse(PhantomCore::InputState &input, PhantomCore::Point canvasPoint, float wheel)
     {
         input.SetMousePosition(static_cast<std::int32_t>(canvasPoint.x + 640),

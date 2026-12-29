@@ -105,7 +105,8 @@ class OptionsPanel final : private OptionsContext
     void LayoutSections();
     void CreateSectionHeader(std::size_t index);
     void RefreshRail();
-    void UpdateRailExpansion(double deltaSeconds);
+    void UpdateRailExpansion();
+    void ForgetRailStay();
     void ApplyRailWidth();
     void ScrollToSection(std::size_t index);
     void SpySection();
@@ -143,7 +144,6 @@ class OptionsPanel final : private OptionsContext
                         PhantomCore::NodeId hoveredNode, PhantomCore::Visual2DInputRouter &inputRouter);
 
     static constexpr float AnimationSeconds = 0.2F;
-    static constexpr float RailExpandDelaySeconds = 0.3F;
 
     // Sections in order; each owns its controls.
     std::vector<std::unique_ptr<OptionsCategory>> categories_;
@@ -174,12 +174,10 @@ class OptionsPanel final : private OptionsContext
     // The view's revision the body layout last took up.
     std::uint64_t followedRevision_{};
     bool railPointerInside_{}, railExpanded_{};
-    float railHoverSeconds_{};
     // Layout changes outside ProcessInput invalidate the router's hit test on its next call.
     bool hitTestDirty_{};
-    // Rail names and the close key; it runs in ProcessInput with the frame time Update saw.
+    // Rail names and the close key; it runs in ProcessInput.
     PhantomCore::Tooltip tooltip_;
-    double frameSeconds_{};
 
     PhantomCore::Borrowed<TextCatalog> texts_;
     PhantomCore::Borrowed<OptionSettings> options_;
