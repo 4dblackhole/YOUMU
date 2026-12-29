@@ -23,6 +23,14 @@ enum class DifficultyStrokes : std::size_t
 };
 inline constexpr std::size_t DifficultyStrokesCount = static_cast<std::size_t>(DifficultyStrokes::Two) + 1;
 
+// What a chart is played with: two keys under two fingers of each hand, or a stick (or one finger) in each.
+enum class DifficultyTool : std::size_t
+{
+    Keyboard,
+    Drum,
+};
+inline constexpr std::size_t DifficultyToolCount = static_cast<std::size_t>(DifficultyTool::Drum) + 1;
+
 // The number a difficulty is shown as.
 enum class DifficultyScale : std::uint8_t
 {

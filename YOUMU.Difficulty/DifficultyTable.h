@@ -8,14 +8,6 @@
 #include <string_view>
 #include <vector>
 
-// What a chart is played with: two keys under two fingers of each hand, or a stick (or one finger) in each.
-enum class DifficultyTool : std::size_t
-{
-    Keyboard,
-    Drum,
-};
-inline constexpr std::size_t DifficultyToolCount = static_cast<std::size_t>(DifficultyTool::Drum) + 1;
-
 // A way of playing (타법) the measuring module knows. `name` is the module's and lives as long as the program.
 struct DifficultyStyle
 {

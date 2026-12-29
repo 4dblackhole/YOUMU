@@ -1,6 +1,5 @@
 #pragma once
 #include "ChartDifficulty.h"
-#include "DifficultyTable.h"
 #include "Texts/TextCatalog.h"
 #include "Utf8/Utf8.h"
 #include <algorithm>
