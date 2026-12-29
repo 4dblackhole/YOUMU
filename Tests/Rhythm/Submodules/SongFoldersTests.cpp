@@ -124,6 +124,34 @@ namespace tests
             Require(!SongFolderProblemText(static_cast<SongFolderProblem>(problem)).empty(), "Every reason has its text.");
     }
 
+    // The options row that places new songs moves their folder alone; the others keep their lines.
+    void TestNewSongsFolder()
+    {
+        auto alone = SongFolders{};
+        Require(!alone.PlaceImport("D:/Charts", Places) && alone == SongFolders::Of("D:/Charts"), "The only folder moves and takes its name there.");
+        Require(!alone.PlaceImport({}, Places) && alone == SongFolders{}, "Without a path it is the game's own again.");
+
+        auto folders = Three();
+        folders.SetImport(1);
+        folders.Show(Screen::Gameplay, 1);
+        folders.Show(Screen::Editor, 2);
+        Require(!folders.PlaceImport("E:/Charts", Places) && Names(folders) == L"Songs [osu] 연습" && folders.All()[1].path == "E:/Charts",
+                "A name the player gave stays, and so do the other folders.");
+        Require(ShownName(folders, Screen::Gameplay) == L"osu" && ShownName(folders, Screen::Editor) == L"연습", "So does what is shown.");
+        const auto before = folders;
+        Require(folders.PlaceImport("Songs/inside", Places) == SongFolderProblem::PathTaken && folders == before,
+                "A place inside another folder is refused and changes nothing.");
+        Require(!folders.PlaceImport({}, Places) && Names(folders) == L"[Songs] osu 연습" && folders.All() == before.All(),
+                "A place another folder has makes that one the folder for new songs.");
+        Require(!folders.PlaceImport("c:/game/PRACTICE/", Places) && Names(folders) == L"Songs osu [연습]" && folders.All() == before.All(),
+                "However its path is written.");
+
+        // The name of the new place is another folder's: the folder keeps the one it had.
+        SongFolders named;
+        Require(!named.Add({L"Charts", "D:/a"}, Places) && !named.PlaceImport("E:/charts", Places), "Its new place is taken all the same.");
+        Require(Names(named) == L"[Songs] Charts" && named.All()[0].path == "E:/charts", "Two folders never get one name.");
+    }
+
     // Songs of several folders in one list: a shown folder limits it, and folders come and go without losing the rest.
     void TestSongFolderSelection()
     {

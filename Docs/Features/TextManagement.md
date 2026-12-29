@@ -110,7 +110,7 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 
 | 섹션 | 항목 | 클래스 |
 | --- | --- | --- |
-| General | 설명 언어, Songs 폴더(경로 상자·`Browse…`는 OS 폴더 선택 창, `Use default folder`) | `OptionsGeneral` |
+| General | 설명 언어, 새 곡을 넣는 [Songs 폴더](#songs-폴더)(경로 상자·`Browse…`는 OS 폴더 선택 창, `Use default folder`) | `OptionsGeneral` |
 | Display | 스킨, 해상도, 창 모드, 화면 위치, `Song text`, `Difficulty scale`, `Difficulty goal`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
 | Audio | 음량 셋, 미들웨어, 출력 방식, 드라이버, 오디오 버퍼, `Strict clock sync` 스위치, 음악 불러오기, 글로벌 오프셋과 그 옆의 출력 지연(`Latency`, 숫자만) | `OptionsAudio` |
 | Input | 재시작 키, 모드별 키 줄·키 카드와 키 설정 창 | `OptionsInput` |
@@ -516,6 +516,10 @@ EditorShown=
 - 이름은 한 줄 64자까지다. 앞뒤 공백은 뗀다. 이름의 기본값은 경로의 마지막 폴더 이름, 드라이브면 그 이름이다.
 - 다른 폴더와 이름이나 자리가 겹치는 줄(대소문자 무시, 안팎으로 겹치는 폴더 포함)은 그 줄만 빼고 경고를 남긴다.
 - `ImportFolder`가 없는 이름이면 첫 폴더, `Shown`·`EditorShown`이 없는 이름이면 All이다.
+- 옵션 패널의 Songs 폴더 줄은 새 곡을 넣는 폴더 하나만 바꾼다. 폴더가 둘 이상이면 이름표가 `New songs folder`다.
+  - 그 폴더의 경로가 목록의 제자리에서 바뀐다. 이름은 경로에서 온 것이면 새 경로를 따르고, 직접 지은 것이면 그대로다.
+  - 고른 경로가 이미 목록에 있으면 새 곡을 넣는 폴더만 그 폴더로 바뀌고 목록은 그대로다.
+  - 다른 폴더의 안이나 밖을 고르면 바꾸지 않고 이유를 보인다.
 - 목록에서 폴더를 빼도 그 폴더의 파일은 그대로다. 마지막 폴더를 빼면 기본 폴더가 들어온다.
 - `[Songs]`가 없는 파일은 `[General] SongsPath`를 첫 폴더로 읽는다. 저장할 때는 새 곡을 넣는 폴더의 경로를 `SongsPath`에도
   쓴다. `[Songs]`를 모르는 빌드가 그 폴더 하나로 돌게 하기 위해서다. 그 빌드가 파일을 저장하면 `[Songs]`는 사라진다.

@@ -301,6 +301,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestSongCatalogRemovedSelection", TestSongCatalogRemovedSelection},
         {"TestSongCatalogImportFocus", TestSongCatalogImportFocus},
         {"TestSongFolders", TestSongFolders},
+        {"TestNewSongsFolder", TestNewSongsFolder},
         {"TestSongFolderSelection", TestSongFolderSelection},
         {"TestSongFolderScan", TestSongFolderScan},
         {"TestSongsFolderStamp", TestSongsFolderStamp},

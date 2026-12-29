@@ -850,6 +850,47 @@ namespace
         Check(HasCard(content, songs - 1) && Cards(content) <= most, "The end of the list shows the last song.");
         jump(0);
     }
+    // The drop-down of Songs folders goes from one folder to the next over 5,000 songs in as many folders as there can be
+    // (timed, printed). Every folder lists its own songs, in a bounded number of cards. All folders are shown at the end.
+    void TestSongFoldersAtScale(MusicSelectView &view, Visual2DCanvas &canvas, const SongSelectionState &selection)
+    {
+        auto &selector = Need(Find(canvas.Root(), "SongFolderSelector"), "The folder drop-down must exist.");
+        const auto &combo = ui_kit::DropdownOf(selector);
+        Check(combo.Items().size() == SongFolders::MaximumFolders + 1 && combo.SelectedIndex() == 0, "It lists every folder.");
+        const auto songs = selection.Catalog().songs.size();
+        double longest = 0, total = 0;
+        const auto choose = [&](const std::uint16_t key) {
+            InputState input;
+            InputStateTestAccess::Mouse(input, Centre(selector), 0);
+            InputStateTestAccess::Button(input, true);
+            static_cast<void>(view.Update(input, 0));
+            InputStateTestAccess::Begin(input);
+            InputStateTestAccess::Mouse(input, Centre(selector), 0);
+            InputStateTestAccess::Button(input, false);
+            static_cast<void>(view.Update(input, 0));
+            InputState keys;
+            InputStateTestAccess::Text(keys, TextInputEvent{TextInputEvent::EditKey{key, false, false, false}});
+            InputStateTestAccess::Text(keys, TextInputEvent{TextInputEvent::EditKey{VK_RETURN, false, false, false}});
+            const auto start = std::chrono::steady_clock::now();
+            static_cast<void>(view.Update(keys, 0));
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - start;
+            longest = std::max(longest, spent.count());
+            total += spent.count();
+        };
+        std::size_t listed = 0;
+        for (std::size_t item = 1; item <= SongFolders::MaximumFolders; ++item)
+        {
+            choose(VK_DOWN);
+            Check(combo.SelectedIndex() == item && Cards(canvas.Root()) < 20, "One step down is the next folder.");
+            listed += selection.VisibleSongs().size();
+        }
+        Check(listed == songs, "The folders list every song once.");
+        for (std::size_t item = SongFolders::MaximumFolders; item > 0; --item)
+            choose(VK_UP);
+        Check(combo.SelectedIndex() == 0 && selection.VisibleSongs().size() == songs, "All is back at the top.");
+        std::cout << "perf: choosing among " << SongFolders::MaximumFolders << " Songs folders over " << songs << " songs: "
+                  << total / (2.0 * SongFolders::MaximumFolders) << " ms each, longest " << longest << " ms\n";
+    }
     // A large list under the keys and the options drawer: arrow keys move the focus down and back (timed, printed) and
     // leave the cards a list made afresh at that place shows; a music volume drag in the drawer (timed, printed) makes no
     // card again, as a volume changes nothing the list shows. The volume is put back at the end.
@@ -1843,6 +1884,23 @@ namespace
             const auto last = AwaitCatalog(loader);
             Check(last.songs.size() == 1 && last.songs.front().songsRoot == (round % 2 == 0 ? second : first),
                   "Only the last asked folder is listed.");
+        }
+        // As many folders as there can be, one of them away.
+        std::vector<std::filesystem::path> many;
+        for (std::size_t index = 0; index < SongFolders::MaximumFolders; ++index)
+        {
+            many.push_back(folder.Path() / (L"Many" + std::to_wstring(index)));
+            if (index != 0)
+                write(many.back(), ("song" + std::to_string(index)).c_str());
+        }
+        for (int round = 0; round < 3; ++round)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            Check(loader.Refresh(many), "A scan of every folder starts.");
+            const auto all = AwaitCatalog(loader);
+            const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - start;
+            std::cout << "perf: scan " << round + 1 << " of " << many.size() << " Songs folders: " << spent.count() << " ms\n";
+            Check(all.songs.size() == many.size() - 1 && all.missingRoots == std::vector{many.front()}, "Every folder that is there is listed.");
         }
     }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
@@ -6056,12 +6114,19 @@ int main()
         FixedWindowSize windowSize{{1280, 720}};
         TextCatalog texts{assets};
         OptionSettings options("build/performance-view-test-unused.ini", assets);
+        auto manyFolders = options.Values();
+        for (std::size_t index = 1; index < SongFolders::MaximumFolders; ++index)
+            Check(!manyFolders.songFolders.Add({L"f" + std::to_wstring(index), "E:/f" + std::to_string(index)}, options.SongPlaces()),
+                  "Up to the limit folders are taken.");
+        Check(!options.Save(manyFolders), "The folders are saved.");
+        const auto roots = options.SongsRoots();
         SongSelectionState selection;
         // Synthetic data stays in this test process; no song or settings file is written.
-        EditCatalog(selection, [](auto &catalog) {
+        EditCatalog(selection, [&roots](auto &catalog) {
             for (int i = 0; i < 5000; ++i)
             {
                 SongCatalogEntry song;
+                song.songsRoot = roots[static_cast<std::size_t>(i) % roots.size()];
                 song.music.names.push_back("Test song " + std::to_string(i));
                 song.music.artists.push_back("Test artist");
                 song.patterns.resize(2);
@@ -6092,6 +6157,9 @@ int main()
         }
         TestSongListKeepsCards(view, *canvas, 5000);
         TestSongListAtScale(view, *canvas, selection, options);
+        TestSongFoldersAtScale(view, *canvas, selection);
+        selection.SelectVisibleSong(0);
+        view.RebuildVisibleSongs();
         visuals.OnResize(900, 720);
         windowSize.SetClientSize({900, 720});
         view.OnResize(900, 720);
