@@ -276,7 +276,7 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **CONV-01.1** 변환기는 파일 형식과 Taiko 노트 계약만으로 동작한다. Client·Scene·엔진·플레이 세션에 의존하지 않는다.
 - **CONV-01.2** 변환기는 `.osu` 하나를 같은 이름의 YMM·YMP·YME로(`OsuTaikoConverter.exe`), YMP 하나를 같은 이름의 `.osu`로
   (`YmpToOsuConverter.exe`) 바꾸고, osu! 팩 폴더의 채보마다 아티스트·제목을 추측해 목록 파일로 쓰는(`OsuPackNames.exe`) 일만 한다.
-  하는 일마다 exe를 따로 두고, 게임도 사용자도 그 exe를 실행해서 쓴다.
+  하는 일마다 exe를 따로 두고, 게임도 사용자도 그 exe를 실행해서 쓴다(예외: CONV-01.14).
   입력 옆이나 지정 폴더에 쓰고, 기존 파일을 덮어쓰지 않으며, 음원·배경을 열거나 복사하지 않고 `SongLayout`을 쓰지 않는다.
 - **CONV-01.3** 변환기는 직접 고칠 수 있는 외부 라이브러리처럼 다룬다. 독립 저장소지만 Client 솔루션이 함께 빌드하고
   EXE를 게임 옆에 복사한다.
@@ -298,9 +298,13 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   다시 읽기가 그 곡을 목록에 넣는 순간 옮긴다(곡 먼저, 그 난이도가 들어오면 난이도). 검색어·필터·폴더 탭이 그 곡을 가리면
   비우고 All 탭으로 간다. 다시 읽는 동안 사용자가 포커스·검색·필터·탭을 바꾸면 따라가지 않는다. 하나도 들어가지 않으면 옮기지 않는다.
   이유: 가져온 곡을 목록에서 찾지 않고 바로 연다.
+- **CONV-01.14** (사용자 결정) `.osu`는 YMP로 바꾸지 않고 바로 플레이할 수 있다. 노트의 시각은 격자에 맞추지 않은 원본 그대로다.
+  - `.osu`를 읽는 규칙은 변환기 Core 한 곳에 두고 변환과 함께 쓴다. 게임은 그 라이브러리를 링크한다.
+  - osu! 폴더에는 아무것도 쓰지 않는다.
+  - 지금은 시험 프로그램만 `.osu`로 플레이를 시작한다. 곡 목록과 메뉴에는 아직 없다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).
-검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus.
+검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests.
 
 ## 3. 판정·점수·HP
 
@@ -819,6 +823,8 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
   - 이전 버전은 바로 전에 지금이었던 버전이다. 기록이 없는 버전은 이전 버전이 되지 않는다.
   - 채보 버전은 YMP·YME 파일 바이트의 해시다. 메타데이터나 공백만 바뀌어도 새 버전이고 YMM은 보지 않는다. 이유: 랭크시키기
     전에는 수정이 자주 일어나고 랭크시킨 뒤에는 수정이 일어나선 안 되므로 바이트 해시로 충분하다.
+  - (구현 선택) `.osu`의 채보 버전은 파일 바이트의 해시와 읽는 규칙의 번호(`OsuReadingRevision`)로 정한다. 이유: 규칙이 바뀌면 같은
+    파일이 다르게 플레이된다.
   - 판단할 수 없으면(파일 없음·잠김·파싱 실패) 바꾸지 않는다. 에디터 저장은 기록이 지워질 때만 먼저 묻는다.
 - **DATA-01.16** v0.1부터 기록 형식이나 점수 규칙을 바꾸면 스키마를 올리고, 옛 기록을 옮기지 않고 지운다.
   예외: 스키마 9의 기록은 지우지 않고 스키마 10으로 올린다(HP-02.6). 판정·점수 규칙은 그대로이고 열 하나가 늘었을 뿐이다.

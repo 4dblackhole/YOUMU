@@ -1,4 +1,5 @@
 #include "RecordReplayCheck.h"
+#include "Mode/ChartLoading.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Mode/Replay/ReplayFormat.h"
 
@@ -38,13 +39,14 @@ namespace
 } // namespace
 
 std::optional<ReplayProblem> CheckRecordReplay(const PlayRecord &record, const RecordedReplay &replay,
-                                               const std::optional<std::filesystem::path> &effectPath)
+                                               const std::optional<std::filesystem::path> &effectPath,
+                                               const IOsuChartReader *const osuCharts)
 {
     const auto read = Read(record, replay);
     if (const auto *problem = std::get_if<ReplayProblem>(&read))
         return *problem;
     const auto &kept = std::get<ReadRecord>(read);
-    const auto loaded = kept.mode->LoadSession(record.patternPath, effectPath);
+    const auto loaded = LoadChartSession(*kept.mode, record.patternPath, effectPath, osuCharts);
     if (!loaded.Succeeded())
         return ReplayProblem::ChartNotOpened;
     if (ChartChanged(record, *loaded.session))
@@ -55,7 +57,8 @@ std::optional<ReplayProblem> CheckRecordReplay(const PlayRecord &record, const R
 }
 
 std::optional<std::variant<OpenedReplay, ReplayProblem>> OpenRecordReplay(
-    const PlayRecord &record, const std::optional<std::filesystem::path> &effectPath, const std::stop_token stop)
+    const PlayRecord &record, const std::optional<std::filesystem::path> &effectPath, const std::stop_token stop,
+    const IOsuChartReader *const osuCharts)
 {
     if (!record.replay)
         return ReplayProblem::Damaged;
@@ -66,8 +69,8 @@ std::optional<std::variant<OpenedReplay, ReplayProblem>> OpenRecordReplay(
     if (!kept.recorded)
         return ReplayProblem::Damaged;
     // One session is judged to the end by the check; the replay plays on a second one.
-    const auto checked = kept.mode->LoadSession(record.patternPath, effectPath, stop);
-    auto playing = kept.mode->LoadSession(record.patternPath, effectPath, stop);
+    const auto checked = LoadChartSession(*kept.mode, record.patternPath, effectPath, osuCharts, stop);
+    auto playing = LoadChartSession(*kept.mode, record.patternPath, effectPath, osuCharts, stop);
     if (checked.cancelled || playing.cancelled)
         return std::nullopt;
     if (!checked.Succeeded() || !playing.Succeeded())

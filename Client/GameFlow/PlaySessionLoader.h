@@ -3,6 +3,8 @@
 #include "GameFlow/AutoPlayLaunch.h"
 #include "GameFlow/ChartLoadJob.h"
 #include "GameFlow/GameplayLaunchRequest.h"
+#include "GameFlow/OsuChartReader.h"
+#include "Mode/ChartLoading.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Mode/Replay/AutoPlay.h"
 #include "Parsing/LoadCancellation.h"
@@ -88,7 +90,8 @@ class PlaySessionLoader final
     [[nodiscard]] static std::optional<std::variant<std::unique_ptr<PlaySession>, std::string>> LoadSession(
         const IPlayGameMode &mode, const GameplayLaunchRequest &request, const std::stop_token stop)
     {
-        auto loaded = mode.LoadSession(request.patternPath, request.effectPath, stop);
+        const OsuChartReader osuCharts;
+        auto loaded = LoadChartSession(mode, request.patternPath, request.effectPath, &osuCharts, stop);
         if (loaded.cancelled || ChartLoadStopped(stop))
             return std::nullopt;
         if (!loaded.Succeeded())

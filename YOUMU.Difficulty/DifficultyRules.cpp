@@ -1,5 +1,6 @@
 #include "DifficultyRules.h"
 #include "Catalog/ChartHash.h"
+#include "Catalog/OsuChartFile.h"
 #include "Judgement/AccuracyRange.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Parsing/ChartParser.h"
@@ -47,35 +48,46 @@ namespace
         return std::chrono::duration<double, std::milli>(duration).count();
     }
 
-    // The module's note types are the game's own (PatternNote::keyType).
-    rhythm_difficulty::ChartInput InputOf(const PatternDocument &pattern, const std::vector<PlayedNote> &notes)
-    {
-        rhythm_difficulty::ChartInput input{.mode = pattern.mode, .notes = {}};
-        input.notes.reserve(notes.size());
-        for (const auto &note : notes)
-            input.notes.push_back({note.time, note.keyType, note.end});
-        return input;
-    }
-
     // A chart as the module takes it.
     struct ModuleChart
     {
         rhythm_difficulty::ChartInput input;
         rhythm_difficulty::JudgementWindows windows;
     };
+    // Nothing for a chart without notes. The module's note types are the game's own (PatternNote::keyType).
+    std::optional<ModuleChart> ChartOf(const std::string_view mode, const JudgeLevel level,
+                                       const std::vector<PlayedNote> &notes)
+    {
+        if (notes.empty())
+            return std::nullopt;
+        const auto widths = DifficultyWindows::At(level);
+        ModuleChart chart{{.mode = std::string(mode), .notes = {}},
+                          {.greatMs = Milliseconds(widths.great), .okMs = Milliseconds(widths.good)}};
+        chart.input.notes.reserve(notes.size());
+        for (const auto &note : notes)
+            chart.input.notes.push_back({note.time, note.keyType, note.end});
+        return chart;
+    }
     // Nothing for a chart that has no difficulty: no notes, or a mode that is not measured.
     std::optional<ModuleChart> ChartOf(const PatternDocument &pattern)
     {
         const auto mode = TryCreatePlayGameMode(pattern.mode);
         const auto notes = mode ? mode->PlayedNotes(pattern) : std::nullopt;
-        if (!notes || notes->empty())
-            return std::nullopt;
-        const auto widths = DifficultyWindows::At(pattern.judgementLevel);
-        return ModuleChart{InputOf(pattern, *notes),
-                           {.greatMs = Milliseconds(widths.great), .okMs = Milliseconds(widths.good)}};
+        return notes ? ChartOf(pattern.mode, pattern.judgementLevel, *notes) : std::nullopt;
     }
-    // Nothing for a file that changed since it was hashed or does not parse.
-    std::optional<PatternDocument> ReadChart(const std::filesystem::path &pattern, const std::string_view chartHash)
+    // The next two give nothing for a file that changed since it was hashed or cannot be played.
+    std::optional<ModuleChart> ReadOsuChart(const std::filesystem::path &path, const std::string_view chartHash,
+                                            const IOsuChartReader &reader)
+    {
+        const auto file = ReadOsuChartFile(path);
+        const auto *const read = std::get_if<OsuChartText>(&file);
+        if (read == nullptr || read->chartHash != chartHash)
+            return std::nullopt;
+        const auto chart = reader.Read(read->text, path, {});
+        const auto *const timed = std::get_if<TimedChart>(&chart);
+        return timed != nullptr ? ChartOf(OsuChartMode, timed->judgementLevel, PlayedNotesOf(*timed)) : std::nullopt;
+    }
+    std::optional<ModuleChart> ReadPattern(const std::filesystem::path &pattern, const std::string_view chartHash)
     {
         if (TryChartFileHash(pattern) != chartHash)
             return std::nullopt;
@@ -83,7 +95,15 @@ namespace
         const bool broken = std::ranges::any_of(parsed.diagnostics, [](const Diagnostic &diagnostic) {
             return diagnostic.severity == DiagnosticSeverity::Error;
         });
-        return broken ? std::nullopt : std::optional{std::move(parsed.document)};
+        return broken ? std::nullopt : ChartOf(parsed.document);
+    }
+    // `osuCharts`: none leaves the .osu files out.
+    std::optional<ModuleChart> ReadChart(const std::filesystem::path &path, const std::string_view chartHash,
+                                         const IOsuChartReader *const osuCharts)
+    {
+        if (!IsOsuChartFile(path))
+            return ReadPattern(path, chartHash);
+        return osuCharts != nullptr ? ReadOsuChart(path, chartHash, *osuCharts) : std::nullopt;
     }
 
     // Puts the module's physical and reading values on the scale of its difficulty: what the difficulty would be if the
@@ -144,6 +164,10 @@ struct DifficultyRules::State
                            rhythm_difficulty::SettingsText(file)))
     {
     }
+    // No chart: there is no difficulty.
+    [[nodiscard]] DifficultyMeasurement Measure(const std::optional<ModuleChart> &chart,
+                                                const std::stop_token &stop) const;
+
     rhythm_difficulty::ParameterFile file;
     rhythm_difficulty::LevelScale level;
     std::string text;
@@ -155,8 +179,10 @@ DifficultyWindows DifficultyWindows::At(const JudgeLevel level)
     return {range.HalfWindow(JudgementGrade::Great), range.HalfWindow(JudgementGrade::Good)};
 }
 
-DifficultyRules::DifficultyRules() : DifficultyRules(std::make_unique<const State>(rhythm_difficulty::ParameterFile{}))
+DifficultyRules::DifficultyRules(const IOsuChartReader *const osuCharts)
+    : DifficultyRules(std::make_unique<const State>(rhythm_difficulty::ParameterFile{}))
 {
+    osuCharts_ = osuCharts;
 }
 
 DifficultyRules::DifficultyRules(std::unique_ptr<const State> state) noexcept : state_(std::move(state))
@@ -177,13 +203,13 @@ const std::string &DifficultyRules::Text() const noexcept
     return state_->text;
 }
 
-DifficultyMeasurement DifficultyRules::Measure(const PatternDocument &pattern, const std::stop_token stop) const
+DifficultyMeasurement DifficultyRules::State::Measure(const std::optional<ModuleChart> &chart,
+                                                     const std::stop_token &stop) const
 {
-    const auto chart = ChartOf(pattern);
     if (!chart)
         return DifficultyUnknown{};
     const auto measured = rhythm_difficulty::MeasureGoals(
-        {.chart = chart->input, .windows = chart->windows, .file = state_->file, .stop = stop});
+        {.chart = chart->input, .windows = chart->windows, .file = file, .stop = stop});
     if (measured.end == rhythm_difficulty::MeasureEnd::Stopped)
         return DifficultyStopped{};
     if (measured.end != rhythm_difficulty::MeasureEnd::Measured)
@@ -192,17 +218,21 @@ DifficultyMeasurement DifficultyRules::Measure(const PatternDocument &pattern, c
     const auto difficulty = EasiestGrades(measured.goals.withBuzz);
     if (!difficulty)
         return DifficultyUnknown{};
-    const auto &parameters = state_->file.style;
+    const auto &parameters = file.style;
     return DifficultyValues{*difficulty,
                             {.plain = GradesOf(measured.goals.withoutBuzz, parameters),
                              .buzzing = GradesOf(measured.goals.withBuzz, parameters)}};
 }
 
+DifficultyMeasurement DifficultyRules::Measure(const PatternDocument &pattern, const std::stop_token stop) const
+{
+    return state_->Measure(ChartOf(pattern), stop);
+}
+
 DifficultyMeasurement DifficultyRules::MeasureFile(const std::filesystem::path &pattern,
                                                    const std::string_view chartHash, const std::stop_token stop) const
 {
-    const auto chart = ReadChart(pattern, chartHash);
-    return chart ? Measure(*chart, stop) : DifficultyMeasurement{DifficultyUnknown{}};
+    return state_->Measure(ReadChart(pattern, chartHash, osuCharts_), stop);
 }
 
 std::optional<DifficultyGraph> DifficultyRules::MeasureGraph(const std::filesystem::path &pattern,
@@ -210,8 +240,7 @@ std::optional<DifficultyGraph> DifficultyRules::MeasureGraph(const std::filesyst
                                                              const DifficultyWay &way, const std::stop_token stop) const
 {
     const auto styles = rhythm_difficulty::PlayStyles();
-    const auto read = ReadChart(pattern, chartHash);
-    const auto chart = read ? ChartOf(*read) : std::nullopt;
+    const auto chart = ReadChart(pattern, chartHash, osuCharts_);
     const bool known = style < styles.size() && way.mash < rhythm_difficulty::MashJudgements.size();
     if (!chart || !known)
         return std::nullopt;

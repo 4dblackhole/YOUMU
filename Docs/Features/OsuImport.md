@@ -33,7 +33,8 @@ osu! 폴더를 훑는 것은 `OsuPackNames.exe`뿐이고 읽기만 한다.
 git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConverter
 ```
 
-- Client 솔루션이 변환기의 Core 라이브러리·변환 EXE 두 개·테스트 프로젝트를 포함한다. `OsuPackNames.exe`는 변환기 솔루션에만 있고
+- Client 솔루션이 변환기의 Core 라이브러리·변환 EXE 두 개·테스트 프로젝트를 포함한다. 가져오기는 EXE만 쓴다. Core는 `.osu`를
+  바로 플레이할 때 링크해서 쓴다([아래](#osu를-바로-플레이)). `OsuPackNames.exe`는 변환기 솔루션에만 있고
   게임 옆에 복사하지 않는다. `YOUMU.Client`는 EXE를 빌드 순서로만 참조하고
   (링크하지 않음) 같은 구성의 `OsuTaikoConverter.exe`·`YmpToOsuConverter.exe`를 자산 루트의 `Submodules/`에 복사한다
   (저장소 `Client/Assets/Submodules`, 출력 폴더 `Asset/Submodules`).
@@ -118,8 +119,28 @@ Taiko는 노트마다 고정되는 속도(`#NoteSpeed`)를 쓴다. 건반 모드
 - 그런 난이도를 배치하면 가져오기가 끝난 뒤 공용 알림(`Chart may differ`, Warning)을 띄우고 상세 상자에 난이도와 구간 수를
   한 줄씩 적는다. 실패한 난이도도 있으면 `Import failed` 알림 하나에 함께 적는다(`OsuImportAlert`).
 
+## .osu를 바로 플레이
+
+가져오지 않고 `.osu`를 그대로 플레이한다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)). 지금은 시험 프로그램만 이렇게 시작한다.
+
+- 플레이, 오토플레이, 리플레이, 영상, 난이도 재기가 `.osu`를 연다. osu! 폴더에는 아무것도 쓰지 않는다.
+- 무엇으로 읽는지는 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#바로-플레이할-채보로-읽기)가 기준이다.
+  가져온 YMP와 노트의 시각, 롤 틱, 마디선이 조금 다를 수 있다.
+- 읽는 규칙이 바뀌면 `OsuReadingRevision`(`YOUMU.Chart/Catalog/ChartHash.h`)을 올린다. 그 전의 기록은 옛 버전의 것이 된다
+  ([DATA-01.15](../Design/Decisions.md#data-01-결과와-기록)). 노트가 달라지는 변경이면 `DifficultyNotesRevision`도 올린다.
+- 편집은 YMP만 한다.
+
+| 코드 | 책임 |
+| --- | --- |
+| `YOUMU.Modes/Mode/ChartLoading` | 확장자로 YMP와 `.osu`를 가려 세션을 여는 한 곳 |
+| `YOUMU.Modes/Mode/IOsuChartReader.h` | `.osu`의 글 → `TimedChart` 인터페이스 |
+| `Client/GameFlow/OsuChartReader` | 그 구현. 변환기 Core의 `ReadOsuChart`를 부르는 유일한 곳 |
+| `YOUMU.Chart/Catalog/OsuChartFile` | 확장자 확인, 글과 해시를 한 번에 읽기 |
+
 ## 검증
 
+- Client: `OsuChartLoadingTests`(가짜 읽기로 세션·채보 버전·리플레이·난이도), `OsuPlayTests`(실제 읽기, `RunOsuPlayTests.ps1`.
+  `-Folder <osu! Songs> [-DifficultyEvery N]`은 그 폴더의 태고 채보를 모두 연다. 읽기만 한다), `ReplaySceneTests --osu`(실제 화면).
 - Client: `OsuImportValidationTests`(검사·배치, `RunOsuImportValidationTests.ps1`),
   `MusicSelectViewTests`(실제 변환기·난이도 목록, `RunMusicSelectViewTests.ps1`).
 - 변환기: `..\OsuTaikoConverter\bin\x64\<구성>\OsuTaikoConverter.Tests.exe`와 변환기 README의 검증 절.

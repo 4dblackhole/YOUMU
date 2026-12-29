@@ -1,6 +1,8 @@
 #pragma once
 #include "Common/RhythmTypes.h"
+#include "Model/Submodules/TimedChart.h"
 #include <optional>
+#include <vector>
 
 // A note of a chart as play builds it, without the player's options: what a look at the whole chart needs (the
 // difficulty measurement, YOUMU.Difficulty).
@@ -13,3 +15,6 @@ struct PlayedNote
     std::optional<RhythmTime> end;
     friend bool operator==(const PlayedNote &, const PlayedNote &) = default;
 };
+
+// The notes of a chart read without a player's options, in time order; notes of one time keep the chart's order.
+[[nodiscard]] std::vector<PlayedNote> PlayedNotesOf(const TimedChart &chart);

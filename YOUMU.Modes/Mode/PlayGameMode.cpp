@@ -16,6 +16,20 @@ std::string ModeLoadResult::Problem() const
     return diagnostics.empty() ? std::string("Unknown chart error.") : diagnostics.front().message;
 }
 
+ModeLoadResult ModeLoadResult::Failed(Diagnostic problem)
+{
+    ModeLoadResult result;
+    result.diagnostics.push_back(std::move(problem));
+    return result;
+}
+
+ModeLoadResult IPlayGameMode::LoadOsuSession(const std::filesystem::path &path, const IOsuChartReader &,
+                                             std::stop_token) const
+{
+    return ModeLoadResult::Failed(
+        {DiagnosticSeverity::Error, {path, 1, 1}, "This game mode does not play .osu charts."});
+}
+
 std::optional<std::vector<PlayedNote>> IPlayGameMode::PlayedNotes(const PatternDocument &) const
 {
     return std::nullopt;

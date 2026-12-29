@@ -26,6 +26,7 @@ flowchart LR
         Cli["OsuTaikoConverter.exe<br/>YmpToOsuConverter.exe<br/>OsuPackNames.exe"]
     end
     Client --> PC & Logic & Difficulty & RD & Modes & Chart & Rhythm & Editor & Assets
+    Client --> Core
     Client -. 빌드 순서 · exe 복사 .-> Cli
     Logic --> Rhythm & Chart
     Modes --> Rhythm & Chart
@@ -54,7 +55,10 @@ flowchart LR
   도메인 CI는 FMOD 없이 돈다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,
   음악 플레이어 상태, 목록 로딩 작업, 난이도 재기 큐와 저장, 난이도 상세의 표와 그래프 읽기, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
-- Client는 변환기를 링크하지 않는다. `OsuTaikoConverter.exe`와 `YmpToOsuConverter.exe`를 자산 루트의 `Submodules/`에 복사한다.
+- 변환기의 Core를 링크하는 것은 `YOUMU.Client`뿐이고, 그 헤더는 `GameFlow/OsuChartReader.cpp`만 include한다. `.osu`를 바로 여는 데만
+  쓴다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)). 나머지는 인터페이스 `IOsuChartReader`(`YOUMU.Modes`)를 받으므로 도메인 라이브러리와
+  `YOUMU.ClientLogic`은 변환기 없이 빌드된다.
+- `OsuTaikoConverter.exe`와 `YmpToOsuConverter.exe`는 자산 루트의 `Submodules/`에 복사한다.
   `.osu` 가져오기(`EditorOsuImport`)가 앞의 것을 별도 프로세스로 실행한다. 뒤의 것은 아직 게임이 실행하지 않는다. `OsuPackNames.exe`는 복사하지 않는다.
   변환기는 YOUMU를 형제 폴더 `../YOUMU/`로 찾는다.
 - Presentation 회귀 러너(`Tests/Presentation/Run*.ps1`)는 솔루션 프로젝트가 아니다. 스크립트가 실제 Client 오브젝트를
@@ -74,7 +78,7 @@ flowchart LR
 | Client | App·Scene·Controller·Presenter·옵션·기록·자산 연결 | 엔진은 `PhantomCore.h`/`PhantomCore.vcxproj`로만 쓴다 |
 | `YOUMU.Assets` | 기본 스킨·글꼴·라이선스·기본 제공곡 | 사용자 편집본·개인 곡·설정·기록과 분리 |
 | RhythmDifficulty | 타법별 난이도 계산과 그 설정값, 단위(급·레벨·SR 스케일) | 독립 저장소. 게임을 모르고 표준 라이브러리만 쓴다. 고칠 것은 그 저장소에서 고친다 |
-| OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로, YMP 하나를 `.osu`로 변환, osu! 팩의 곡 이름 추측(하는 일마다 exe 하나) | 형식·노트 계약만 쓴다. Songs 배치·음원/배경 복사·플레이 검증은 Client |
+| OsuTaikoConverter | `.osu` 하나를 YMM·YMP·YME로, YMP 하나를 `.osu`로 변환, osu! 팩의 곡 이름 추측(하는 일마다 exe 하나), `.osu`를 바로 플레이할 채보로 읽는 함수(Core) | 형식·노트 계약만 쓴다. Songs 배치·음원/배경 복사·플레이 검증은 Client |
 
 소스·테스트 소유는 [ChangeImpactMap](../Contributing/ChangeImpactMap.md), 변환 경계는
 [osu! 가져오기](../Features/OsuImport.md)가 기준이다.

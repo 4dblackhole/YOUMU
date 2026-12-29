@@ -42,7 +42,7 @@ struct SongCatalogPattern
 };
 
 // The pattern's chart version (ChartHash.h ChartVersionOf) as the scan read its files; nothing when a file it has
-// could not be hashed.
+// could not be hashed. It is the version a session of these files has (PlaySession::ChartVersion), .osu files included.
 [[nodiscard]] std::optional<std::string> ChartVersionOf(const SongCatalogPattern &pattern);
 
 struct SongCatalogEntry

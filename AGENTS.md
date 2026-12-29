@@ -46,7 +46,8 @@
   `using namespace PhantomCore`를 쓴다.
 - 변환기는 독립 OsuTaikoConverter 저장소가 소유하고, 직접 고칠 수 있는 외부 라이브러리로 다룬다. `.osu` 하나를
   YMM/YMP/YME로(`OsuTaikoConverter.exe`), YMP 하나를 `.osu`로(`YmpToOsuConverter.exe`) 바꾸는 일만 한다.
-  게임 Client도 사용자도 그 exe를 실행해서 쓴다. 나머지 가져오기는 Client다: `OsuImportValidation`이 실제 플레이 세션으로
+  게임 Client도 사용자도 그 exe를 실행해서 쓴다. 예외로 `.osu`를 바로 플레이할 때는 Client만 변환기 Core를 링크해 읽는다
+  (Decisions CONV-01.14). 나머지 가져오기는 Client다: `OsuImportValidation`이 실제 플레이 세션으로
   검사하고 `OsuSongPlacement`가 이름을 정해 Songs에 복사·잠금·게시한다.
 - Scene ID는 `Client/GameFlow/YOUMUSceneIds.h`에 둔다. 팩토리는 유지 방식을 명시해 등록하고 지연된 `ChangeScene`을 쓴다.
   플레이 Scene은 `DestroyOnExit`이며 밖으로는 결과 데이터와, 끝까지 마친 플레이라면 아직 재생 중인 음악

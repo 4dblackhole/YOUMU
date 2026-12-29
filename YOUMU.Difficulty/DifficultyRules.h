@@ -3,6 +3,7 @@
 #include "Common/RhythmTypes.h"
 #include "DifficultyTable.h"
 #include "Judgement/JudgeLevel.h"
+#include "Mode/IOsuChartReader.h"
 #include "Mode/PlayOptions.h"
 #include "Model/Submodules/PatternDocument.h"
 #include <compare>
@@ -43,7 +44,8 @@ struct DifficultyValues
 using DifficultyMeasurement = std::variant<DifficultyValues, DifficultyStopped, DifficultyUnknown>;
 
 // Counts the changes to which notes the game gives the measurement (IPlayGameMode::PlayedNotes and the parsing before
-// it). Raise it with a change that gives a chart file other notes; every chart is then measured again.
+// it, and what a .osu file is read into). Raise it with a change that gives a chart file other notes; every chart is then
+// measured again.
 inline constexpr std::uint32_t DifficultyNotesRevision = 1;
 
 // How charts are measured: the only door to the RhythmDifficulty module (Dependencies/RhythmDifficulty), which owns the
@@ -51,9 +53,10 @@ inline constexpr std::uint32_t DifficultyNotesRevision = 1;
 class DifficultyRules final
 {
   public:
-    // The module's built-in numbers.
-    DifficultyRules();
-    // The numbers of a parameter file's text, the built-in ones for what it does not set.
+    // The module's built-in numbers. `osuCharts` reads the .osu files and outlives the rules; without one such a file
+    // has no difficulty.
+    explicit DifficultyRules(const IOsuChartReader *osuCharts = nullptr);
+    // The numbers of a parameter file's text, the built-in ones for what it does not set. No .osu files.
     [[nodiscard]] static DifficultyRules Read(std::istream &parameters);
     ~DifficultyRules();
     DifficultyRules(DifficultyRules &&) noexcept;
@@ -90,6 +93,8 @@ class DifficultyRules final
     struct State;
     explicit DifficultyRules(std::unique_ptr<const State> state) noexcept;
     std::unique_ptr<const State> state_;
+    // style-allow(raw-pointer-member): domain library: no engine dependency
+    const IOsuChartReader *osuCharts_{}; // Borrowed, see the constructor.
 };
 
 // The strokes the difficulty assumes for the chosen options: one for Max Stroke 1, two for more.
