@@ -26,9 +26,9 @@ void OptionsPanel::CreateRail()
     SetPanelColor(*rail_, RailColor);
     BindPart(*rail_, "Rail");
     rail_->AddComponent<RectangleCollider2DComponent>();
-    auto &receiver = rail_->AddComponent<PointerReceiverComponent>([this](const PointerEvent &event, std::vector<Action> &) {
-        railStayed_ = railStayed_ || event.Type() == PointerEventType::Dwell;
-    });
+    auto &receiver = rail_->AddComponent<PointerReceiverComponent>(
+        [this](Visual2DNode &, const PointerEvent &event, std::vector<Action> &)
+        { railStayed_ = railStayed_ || event.Type() == PointerEventType::Dwell; });
     receiver.SetDwellSeconds(ui_dwell::RailExpandSeconds);
     for (std::size_t i = 0; i < sections_.size(); ++i)
     {
