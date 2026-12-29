@@ -430,7 +430,7 @@ namespace tests
                 const auto &path = paths[round % 2];
                 const auto version = Version(static_cast<char>('a' + (round * 7 + round / 3) % 5));
                 see(store, {{path, version}});
-                if (round % 3 != 0)
+                if (round % 3 != 2)
                     save(store, path, version);
                 Require(Scalar(database, "SELECT COUNT(*) FROM Plays WHERE NOT EXISTS(SELECT 1 FROM PatternVersions WHERE "
                                          "Plays.ChartVersion IN (CurrentVersion, PreviousVersion))") == "0" &&
