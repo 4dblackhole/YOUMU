@@ -424,6 +424,9 @@ namespace
                   (what + " (tool, strokes and rows)").c_str());
             Check(row.name == name && row.values[2] == number && f.Goal("96") == number,
                   (what + " (chosen row and its number)").c_str());
+            // The graph of the way of playing it opened on comes and is drawn, in place of the one shown before.
+            f.Until("The graph of the opened way of playing comes.", [&] { return f.details.Graph() != nullptr; });
+            Check(TextOf(Need(graph, "Style")) == name && RectanglesIn(graph) > 100, (what + " (its graph is drawn)").c_str());
         };
         const auto oneStroke = styleOf(DifficultyTool::Keyboard, DifficultyStrokes::One);
         const auto twoStrokes = styleOf(DifficultyTool::Keyboard, DifficultyStrokes::Two);
