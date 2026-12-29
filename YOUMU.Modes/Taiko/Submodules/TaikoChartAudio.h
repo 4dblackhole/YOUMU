@@ -16,10 +16,11 @@ inline std::string InputSound(TaikoAction action)
 {
     return action == TaikoAction::Don ? DonHit : KatHit;
 }
-inline std::string NoteSound(const PatternNote &note, TaikoAction action, bool big = false)
+// The sound of a note hit by `action`; `chartSound` is the note's own (ChartSoundId), empty for none.
+inline std::string NoteSound(const SoundId &chartSound, TaikoAction action, bool big = false)
 {
-    if (!note.hitSound.empty())
-        return note.hitSound;
+    if (!chartSound.empty())
+        return chartSound;
     if (big)
         return action == TaikoAction::Don ? BigDonFirstHit : BigKatFirstHit;
     return InputSound(action);

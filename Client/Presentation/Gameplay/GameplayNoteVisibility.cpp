@@ -34,7 +34,7 @@ void GameplayNoteVisibility::Rebuild(const PlaySession &session, float pixelsPer
     std::vector<IntervalIndex<long double, std::size_t>::Entry> lines;
     notes.reserve(models_.size());
     firstDistance_ = std::numeric_limits<long double>::infinity();
-    const long double scale = session.Timeline().BaseBpm() / 240'000'000.0L * pixelsPerWholeNote;
+    const long double scale = session.Timing().baseBpm / 240'000'000.0L * pixelsPerWholeNote;
     // A note comes into view when Overall speed is at its smallest at the latest; the play starts with the Overall
     // speed of its first object.
     const long double reach = scale * session.MinimumOverallSpeed();

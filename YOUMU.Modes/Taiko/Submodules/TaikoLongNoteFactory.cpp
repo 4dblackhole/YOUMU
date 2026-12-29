@@ -1,28 +1,41 @@
-#include "Note/Submodules/RuleBasedNote.h"
 #include "Note/Submodules/DrumRollInputRule.h"
 #include "Note/Submodules/TickRollInputRule.h"
 #include "Note/Submodules/TimedSequenceInputRule.h"
 #include "Note/Submodules/HoldInputRule.h"
 #include "TaikoBuildSupport.h"
 #include "TaikoNoteKinds.h"
-#include "TaikoSessionBuilder.h"
 #include "TaikoSoundPolicy.h"
 
 namespace
 {
 constexpr int DefaultLongNoteSubdivision = 12;
 
-// The hit count option, or one per default subdivision between head and tail.
-[[nodiscard]] std::optional<std::size_t> ReadLongNoteHitCount(const CompiledPatternNote &head,
-                                                              const CompiledPatternNote &tail,
-                                                              const MusicalTimeline &timeline,
-                                                              std::vector<Diagnostic> &diagnostics)
+// A long note of the hit count option, or of one hit per default subdivision between head and tail.
+[[nodiscard]] std::optional<TimedLongNote> ReadCountedNote(const CompiledPatternNote &head,
+                                                           const CompiledPatternNote &tail,
+                                                           const MusicalTimeline &timeline,
+                                                           std::vector<Diagnostic> &diagnostics)
 {
-    return ReadHitCount(
+    const auto hitCount = ReadHitCount(
         head.note,
         std::max(std::size_t{1},
                  timeline.CountSubdivisions(head.note.position, tail.note.position, DefaultLongNoteSubdivision)),
         diagnostics);
+    if (!hitCount)
+        return std::nullopt;
+    return TimedLongNote{.end = tail.timing, .hitCount = *hitCount};
+}
+// A long note with one tick per subdivision of the TickDivision option.
+[[nodiscard]] std::optional<TimedLongNote> ReadTickedNote(const CompiledPatternNote &head,
+                                                          const CompiledPatternNote &tail,
+                                                          const MusicalTimeline &timeline,
+                                                          std::vector<Diagnostic> &diagnostics)
+{
+    const auto division = ReadPositiveOption(head.note, TickDivision, 16, diagnostics);
+    if (!division)
+        return std::nullopt;
+    return TimedLongNote{.end = tail.timing,
+                         .tickTimes = timeline.CompileSubdivisions(head.note.position, tail.note.position, *division)};
 }
 
 // The preview reads the same options as play and hands a bad one's diagnostic to the cues' Reject.
@@ -62,12 +75,20 @@ void AppendTickedPreview(const CompiledPatternNote &head, const CompiledPatternN
 class LongNoteKind : public ITaikoNoteKind
 {
   public:
-    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
+    std::optional<TaikoAction> WrittenSide(const PatternNote &) const override { return std::nullopt; }
+    // Roll, Balloon and DengDeng ask for a number of hits.
+    std::optional<TimedLongNote> ReadLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
+                                              const MusicalTimeline &timeline,
+                                              std::vector<Diagnostic> &diagnostics) const override
     {
-        return MakeKatTapNote(source, names);
+        return ReadCountedNote(head, tail, timeline, diagnostics);
     }
-    std::optional<bool> KatSide(const PatternNote &) const override { return std::nullopt; }
-    void SetKatSide(PatternNote &, bool) const override {}
+    TaikoNoteParts MakeTapNote(const TimedNote &note, InternedNameTable &names) const override
+    {
+        return MakeKatTapNote(note, names);
+    }
+    std::optional<bool> KatSide(const TimedNote &) const override { return std::nullopt; }
+    void SetKatSide(TimedNote &, bool) const override {}
     void AppendTapPreview(const PatternNote &note, const RhythmTime time, ITaikoPreviewCues &cues) const override
     {
         cues.Append(note, TaikoAction::Don, time, false);
@@ -78,7 +99,7 @@ class LongNoteKind : public ITaikoNoteKind
     {
         cues.Append(head.note, TaikoAction::Don, head.timing, false);
     }
-    // Roll, Balloon and DengDeng count the default hit count even when the option gives one (ReadLongNoteHitCount).
+    // Roll, Balloon and DengDeng count the default hit count even when the option gives one (ReadCountedNote).
     bool TicksComputable(const PatternNote &head, const PatternNote &tail,
                          const MusicalTimeline &timeline) const override
     {
@@ -105,20 +126,12 @@ class LongNoteKind : public ITaikoNoteKind
 class RollKind final : public LongNoteKind
 {
   public:
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
-                                                   const MusicalTimeline &timeline,
-                                                   std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &names) const override
+    TaikoNoteParts MakeLongNote(const TimedNote &note, InternedNameTable &names) const override
     {
-        const auto hitCount = ReadLongNoteHitCount(head, tail, timeline, diagnostics);
-        if (!hitCount.has_value())
-            return std::nullopt;
-        TaikoLongNoteParts parts;
-        parts.note = {std::make_unique<DrumRollInputRule>(
-                          std::vector<NoteAction>{ActionValue(TaikoAction::Don), ActionValue(TaikoAction::Kat)},
-                          tail.timing, *hitCount),
-                      MakeTickSoundPolicy(names, head.note.hitSound)};
-        return parts;
+        return {std::make_unique<DrumRollInputRule>(
+                    std::vector<NoteAction>{ActionValue(TaikoAction::Don), ActionValue(TaikoAction::Kat)},
+                    note.longNote->end, note.longNote->hitCount),
+                MakeTickSoundPolicy(names, note.hitSound)};
     }
 };
 
@@ -126,21 +139,18 @@ class RollKind final : public LongNoteKind
 class TickRollKind final : public LongNoteKind
 {
   public:
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
-                                                   const MusicalTimeline &timeline,
-                                                   std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &names) const override
+    std::optional<TimedLongNote> ReadLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
+                                              const MusicalTimeline &timeline,
+                                              std::vector<Diagnostic> &diagnostics) const override
     {
-        const auto division = ReadPositiveOption(head.note, TickDivision, 16, diagnostics);
-        if (!division)
-            return std::nullopt;
-        TaikoLongNoteParts parts;
-        parts.tickTimes = timeline.CompileSubdivisions(head.note.position, tail.note.position, *division);
-        parts.note = {std::make_unique<TickRollInputRule>(
-                          std::vector<NoteAction>{ActionValue(TaikoAction::Don), ActionValue(TaikoAction::Kat)},
-                          tail.timing, parts.tickTimes),
-                      MakeTickSoundPolicy(names, head.note.hitSound)};
-        return parts;
+        return ReadTickedNote(head, tail, timeline, diagnostics);
+    }
+    TaikoNoteParts MakeLongNote(const TimedNote &note, InternedNameTable &names) const override
+    {
+        return {std::make_unique<TickRollInputRule>(
+                    std::vector<NoteAction>{ActionValue(TaikoAction::Don), ActionValue(TaikoAction::Kat)},
+                    note.longNote->end, note.longNote->tickTimes),
+                MakeTickSoundPolicy(names, note.hitSound)};
     }
     // TickRoll's freely chosen input is represented by Don in the preview.
     void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &tail,
@@ -160,19 +170,11 @@ class TickRollKind final : public LongNoteKind
 class BalloonKind final : public LongNoteKind
 {
   public:
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
-                                                   const MusicalTimeline &timeline,
-                                                   std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &names) const override
+    TaikoNoteParts MakeLongNote(const TimedNote &note, InternedNameTable &names) const override
     {
-        const auto hitCount = ReadLongNoteHitCount(head, tail, timeline, diagnostics);
-        if (!hitCount)
-            return std::nullopt;
-        TaikoLongNoteParts parts;
-        parts.note = {std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{ActionValue(TaikoAction::Don)},
-                                                               *hitCount, tail.timing),
-                      MakeBalloonSoundPolicy(names, head.note.hitSound)};
-        return parts;
+        return {std::make_unique<TimedSequenceInputRule>(std::vector<NoteAction>{ActionValue(TaikoAction::Don)},
+                                                         note.longNote->hitCount, note.longNote->end),
+                MakeBalloonSoundPolicy(names, note.hitSound)};
     }
 };
 
@@ -180,20 +182,12 @@ class BalloonKind final : public LongNoteKind
 class DengDengKind final : public LongNoteKind
 {
   public:
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
-                                                   const MusicalTimeline &timeline,
-                                                   std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &names) const override
+    TaikoNoteParts MakeLongNote(const TimedNote &note, InternedNameTable &names) const override
     {
-        const auto hitCount = ReadLongNoteHitCount(head, tail, timeline, diagnostics);
-        if (!hitCount)
-            return std::nullopt;
-        TaikoLongNoteParts parts;
-        parts.note = {std::make_unique<TimedSequenceInputRule>(
-                          std::vector<NoteAction>{ActionValue(TaikoAction::Don), ActionValue(TaikoAction::Kat)},
-                          *hitCount, tail.timing, true),
-                      MakeAlternatingSoundPolicy(names, head.note.hitSound)};
-        return parts;
+        return {std::make_unique<TimedSequenceInputRule>(
+                    std::vector<NoteAction>{ActionValue(TaikoAction::Don), ActionValue(TaikoAction::Kat)},
+                    note.longNote->hitCount, note.longNote->end, true),
+                MakeAlternatingSoundPolicy(names, note.hitSound)};
     }
 };
 
@@ -201,56 +195,50 @@ class DengDengKind final : public LongNoteKind
 class BuzzKind final : public LongNoteKind
 {
   public:
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
-                                                   const MusicalTimeline &timeline,
-                                                   std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &names) const override
+    std::optional<TaikoAction> WrittenSide(const PatternNote &note) const override
     {
-        const std::optional<TaikoAction> buzzAction = ReadBuzzAction(head.note, diagnostics);
-        const auto division = ReadPositiveOption(head.note, TickDivision, 16, diagnostics);
-        if (!buzzAction.has_value() || !division.has_value())
+        std::vector<Diagnostic> ignored;
+        return ReadBuzzAction(note, ignored);
+    }
+    std::optional<TimedLongNote> ReadLongNote(const CompiledPatternNote &head, const CompiledPatternNote &tail,
+                                              const MusicalTimeline &timeline,
+                                              std::vector<Diagnostic> &diagnostics) const override
+    {
+        const bool sided = ReadBuzzAction(head.note, diagnostics).has_value();
+        auto held = ReadTickedNote(head, tail, timeline, diagnostics);
+        if (!sided || !held)
             return std::nullopt;
-        TaikoLongNoteParts parts;
-        parts.buzzAction = buzzAction;
-        parts.tickTimes = timeline.CompileSubdivisions(head.note.position, tail.note.position, *division);
         // The head has its own timing score, not a body tick.
-        if (head.positionActive && !parts.tickTimes.empty() && parts.tickTimes.front() == head.timing)
-            parts.tickTimes.erase(parts.tickTimes.begin());
-        const TaikoAction other = *buzzAction == TaikoAction::Don ? TaikoAction::Kat : TaikoAction::Don;
-        auto rule = std::make_unique<HoldInputRule>(ActionValue(*buzzAction), tail.timing, parts.tickTimes,
+        if (head.positionActive && !held->tickTimes.empty() && held->tickTimes.front() == head.timing)
+            held->tickTimes.erase(held->tickTimes.begin());
+        return held;
+    }
+    TaikoNoteParts MakeLongNote(const TimedNote &note, InternedNameTable &names) const override
+    {
+        const TaikoAction side = SideOf(note);
+        const TaikoAction other = side == TaikoAction::Don ? TaikoAction::Kat : TaikoAction::Don;
+        auto rule = std::make_unique<HoldInputRule>(ActionValue(side), note.longNote->end, note.longNote->tickTimes,
                                                     JudgementGrade::Good, ActionValue(other));
-        const std::string buzzSound = NoteSound(head.note, *buzzAction);
+        const std::string buzzSound = NoteSound(note.hitSound, side);
         auto policy = std::make_unique<MappedNoteSoundPolicy>();
         policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted, .cue = Cue(names, buzzSound)});
         policy->Bind(SoundBinding{.eventType = NoteEventType::TickAccepted, .cue = Cue(names, buzzSound, "TickSound")});
-        parts.note = {std::move(rule), std::move(policy)};
-        return parts;
+        return {std::move(rule), std::move(policy)};
     }
     bool TicksComputable(const PatternNote &head, const PatternNote &tail,
                          const MusicalTimeline &timeline) const override
     {
         return TickDivisionComputable(head, tail, timeline);
     }
-    std::optional<bool> KatSide(const PatternNote &note) const override
+    std::optional<bool> KatSide(const TimedNote &note) const override
     {
-        const auto action = FindOption(note, Action);
-        if (!action)
+        if (!note.side)
             return std::nullopt;
-        if (EqualsInsensitive(*action, "Kat"))
-            return true;
-        if (EqualsInsensitive(*action, "Don"))
-            return false;
-        return std::nullopt;
+        return SideOf(note) == TaikoAction::Kat;
     }
-    void SetKatSide(PatternNote &note, const bool kat) const override
+    void SetKatSide(TimedNote &note, const bool kat) const override
     {
-        for (auto &field : note.extraData)
-        {
-            const auto equals = field.find('=');
-            if (equals != std::string::npos &&
-                EqualsInsensitive(Trim(std::string_view(field).substr(0, equals)), Action))
-                field = kat ? "Action=Kat" : "Action=Don";
-        }
+        note.side = ActionValue(kat ? TaikoAction::Kat : TaikoAction::Don);
     }
     void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &tail,
                            const MusicalTimeline &timeline, ITaikoPreviewCues &cues) const override
@@ -286,41 +274,4 @@ const ITaikoNoteKind &TaikoBuzzKind() noexcept
 {
     static const BuzzKind kind;
     return kind;
-}
-
-void TaikoSessionBuilder::AddLongNote(const CompiledPatternNote &compiledHead,
-                                      const CompiledPatternNote &compiledTail,
-                                      const MusicalTimeline &timeline,
-                                      const AccuracyRange &profile,
-                                      Lane &lane, PlaySession &session, NoteId &nextId,
-                                      std::vector<Diagnostic> &diagnostics)
-{
-    const PatternNote &head = compiledHead.note;
-    const PatternNote &tail = compiledTail.note;
-    const RhythmTime begin = compiledHead.timing;
-    const RhythmTime end = compiledTail.timing;
-    if (end < begin)
-    {
-        diagnostics.push_back({DiagnosticSeverity::Warning, tail.source,
-                               "Ignored a long note whose compiled end precedes its start."});
-        return;
-    }
-
-    // The kind translates the Taiko-specific options; the resulting rule
-    // and sound policy remain backend-neutral rhythm objects.
-    const TaikoNoteType type = static_cast<TaikoNoteType>(head.keyType);
-    auto parts =
-        TaikoNoteKindOf(head.keyType).MakeLongNote(compiledHead, compiledTail, timeline, diagnostics, session.Names());
-    if (!parts.has_value())
-    {
-        return;
-    }
-
-    // One rule-based note owns the complete interval; presentation keeps
-    // the tail time separate from its input and scoring rule.
-    const NoteId noteId = nextId++;
-    lane.AddNote(std::make_unique<RuleBasedNote>(noteId, begin, profile, std::move(parts->note.rule),
-                                                 std::move(parts->note.soundPolicy)));
-    session.SetNotePresentation(noteId,
-                                {LongNoteVisualId(type, parts->buzzAction), end, std::move(parts->tickTimes)});
 }

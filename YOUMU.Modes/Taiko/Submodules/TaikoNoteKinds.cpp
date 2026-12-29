@@ -1,4 +1,5 @@
 #include "TaikoNoteKinds.h"
+#include "Contract/ContractFailure.h"
 #include "Note/Submodules/CountedHitInputRule.h"
 #include "Note/Submodules/SequenceInputRule.h"
 #include "Note/Submodules/TapInputRule.h"
@@ -7,28 +8,47 @@
 
 namespace
 {
-// Don or Kat: one hit of its side.
-class SmallNoteKind final : public ITaikoNoteKind
+// What every type with no long form shares. A YMP that writes one as a long note is refused when it is read.
+class TapNoteKind : public ITaikoNoteKind
 {
   public:
-    explicit constexpr SmallNoteKind(const TaikoAction side) noexcept : side_(side) {}
-    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
+    std::optional<TaikoAction> WrittenSide(const PatternNote &) const override { return std::nullopt; }
+    std::optional<TimedLongNote> ReadLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
+                                              const MusicalTimeline &,
+                                              std::vector<Diagnostic> &diagnostics) const override
     {
-        return {std::make_unique<TapInputRule>(ActionValue(side_)),
-                MakeTapSoundPolicy(names, NoteSound(source, side_))};
+        diagnostics.push_back({DiagnosticSeverity::Error, head.note.source,
+                               "The long-note key type is not supported by Taiko mode."});
+        return std::nullopt;
     }
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &) const override
+    TaikoNoteParts MakeLongNote(const TimedNote &, InternedNameTable &) const override
     {
-        return RejectLongNote(head.note, diagnostics);
+        FailContract("A Taiko chart holds a long note of a type with no long form.");
     }
     bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
     {
         return true;
     }
-    std::optional<bool> KatSide(const PatternNote &) const override { return side_ == TaikoAction::Kat; }
-    void SetKatSide(PatternNote &note, const bool kat) const override
+    void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &, const MusicalTimeline &,
+                           ITaikoPreviewCues &cues) const override
+    {
+        cues.Append(head.note, TaikoAction::Don, head.timing, false);
+    }
+    bool CountsAcceptedTicks() const noexcept override { return false; }
+};
+
+// Don or Kat: one hit of its side.
+class SmallNoteKind final : public TapNoteKind
+{
+  public:
+    explicit constexpr SmallNoteKind(const TaikoAction side) noexcept : side_(side) {}
+    TaikoNoteParts MakeTapNote(const TimedNote &note, InternedNameTable &names) const override
+    {
+        return {std::make_unique<TapInputRule>(ActionValue(side_)),
+                MakeTapSoundPolicy(names, NoteSound(note.hitSound, side_))};
+    }
+    std::optional<bool> KatSide(const TimedNote &) const override { return side_ == TaikoAction::Kat; }
+    void SetKatSide(TimedNote &note, const bool kat) const override
     {
         note.keyType = static_cast<int>(kat ? TaikoNoteType::Kat : TaikoNoteType::Don);
     }
@@ -36,40 +56,24 @@ class SmallNoteKind final : public ITaikoNoteKind
     {
         cues.Append(note, side_, time, false);
     }
-    void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &, const MusicalTimeline &,
-                           ITaikoPreviewCues &cues) const override
-    {
-        cues.Append(head.note, TaikoAction::Don, head.timing, false);
-    }
     TaikoResultGroup ResultGroup() const noexcept override { return TaikoResultGroup::Normal; }
-    bool CountsAcceptedTicks() const noexcept override { return false; }
 
   private:
     TaikoAction side_;
 };
 
 // Big Don or big Kat: two hits of its side, GOOD or better, counted once.
-class BigNoteKind final : public ITaikoNoteKind
+class BigNoteKind final : public TapNoteKind
 {
   public:
     explicit constexpr BigNoteKind(const TaikoAction side) noexcept : side_(side) {}
-    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
+    TaikoNoteParts MakeTapNote(const TimedNote &note, InternedNameTable &names) const override
     {
         return {std::make_unique<CountedHitInputRule>(ActionValue(side_), 2, JudgementGrade::Good),
-                MakeBigSoundPolicy(names, NoteSound(source, side_, true), NoteSound(source, side_))};
+                MakeBigSoundPolicy(names, NoteSound(note.hitSound, side_, true), NoteSound(note.hitSound, side_))};
     }
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &) const override
-    {
-        return RejectLongNote(head.note, diagnostics);
-    }
-    bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
-    {
-        return true;
-    }
-    std::optional<bool> KatSide(const PatternNote &) const override { return side_ == TaikoAction::Kat; }
-    void SetKatSide(PatternNote &note, const bool kat) const override
+    std::optional<bool> KatSide(const TimedNote &) const override { return side_ == TaikoAction::Kat; }
+    void SetKatSide(TimedNote &note, const bool kat) const override
     {
         note.keyType = static_cast<int>(kat ? TaikoNoteType::BigKat : TaikoNoteType::BigDon);
     }
@@ -79,29 +83,23 @@ class BigNoteKind final : public ITaikoNoteKind
         cues.Append(note, side_, time, true);
         cues.Append(note, side_, time, false);
     }
-    void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &, const MusicalTimeline &,
-                           ITaikoPreviewCues &cues) const override
-    {
-        cues.Append(head.note, TaikoAction::Don, head.timing, false);
-    }
     TaikoResultGroup ResultGroup() const noexcept override { return TaikoResultGroup::Big; }
-    bool CountsAcceptedTicks() const noexcept override { return false; }
 
   private:
     TaikoAction side_;
 };
 
 // Purple: Don then Kat, GOOD or better, each hit with its own side's sound. A kind of big note in the result.
-class PurpleNoteKind final : public ITaikoNoteKind
+class PurpleNoteKind final : public TapNoteKind
 {
   public:
-    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
+    TaikoNoteParts MakeTapNote(const TimedNote &note, InternedNameTable &names) const override
     {
         auto policy = std::make_unique<MappedNoteSoundPolicy>();
         for (const TaikoAction inputAction : {TaikoAction::Don, TaikoAction::Kat})
         {
             policy->Bind(SoundBinding{.eventType = NoteEventType::HitAccepted,
-                                      .cue = Cue(names, NoteSound(source, inputAction)),
+                                      .cue = Cue(names, NoteSound(note.hitSound, inputAction)),
                                       .inputAction = ActionValue(inputAction)});
         }
         return {std::make_unique<SequenceInputRule>(
@@ -109,77 +107,38 @@ class PurpleNoteKind final : public ITaikoNoteKind
                     JudgementGrade::Good, true),
                 std::move(policy)};
     }
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &) const override
-    {
-        return RejectLongNote(head.note, diagnostics);
-    }
-    bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
-    {
-        return true;
-    }
-    std::optional<bool> KatSide(const PatternNote &) const override { return std::nullopt; }
-    void SetKatSide(PatternNote &, bool) const override {}
+    std::optional<bool> KatSide(const TimedNote &) const override { return std::nullopt; }
+    void SetKatSide(TimedNote &, bool) const override {}
     void AppendTapPreview(const PatternNote &note, const RhythmTime time, ITaikoPreviewCues &cues) const override
     {
         cues.Append(note, TaikoAction::Don, time, false);
         cues.Append(note, TaikoAction::Kat, time, false);
     }
-    void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &, const MusicalTimeline &,
-                           ITaikoPreviewCues &cues) const override
-    {
-        cues.Append(head.note, TaikoAction::Don, head.timing, false);
-    }
     TaikoResultGroup ResultGroup() const noexcept override { return TaikoResultGroup::Big; }
-    bool CountsAcceptedTicks() const noexcept override { return false; }
 };
 
 // A type the definitions do not list: it plays as a Kat tap, is previewed as Don and counts as big.
-class UnknownNoteKind final : public ITaikoNoteKind
+class UnknownNoteKind final : public TapNoteKind
 {
   public:
-    TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const override
+    TaikoNoteParts MakeTapNote(const TimedNote &note, InternedNameTable &names) const override
     {
-        return MakeKatTapNote(source, names);
+        return MakeKatTapNote(note, names);
     }
-    std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head, const CompiledPatternNote &,
-                                                   const MusicalTimeline &, std::vector<Diagnostic> &diagnostics,
-                                                   InternedNameTable &) const override
-    {
-        return RejectLongNote(head.note, diagnostics);
-    }
-    bool TicksComputable(const PatternNote &, const PatternNote &, const MusicalTimeline &) const override
-    {
-        return true;
-    }
-    std::optional<bool> KatSide(const PatternNote &) const override { return std::nullopt; }
-    void SetKatSide(PatternNote &, bool) const override {}
+    std::optional<bool> KatSide(const TimedNote &) const override { return std::nullopt; }
+    void SetKatSide(TimedNote &, bool) const override {}
     void AppendTapPreview(const PatternNote &note, const RhythmTime time, ITaikoPreviewCues &cues) const override
     {
         cues.Append(note, TaikoAction::Don, time, false);
     }
-    void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &, const MusicalTimeline &,
-                           ITaikoPreviewCues &cues) const override
-    {
-        cues.Append(head.note, TaikoAction::Don, head.timing, false);
-    }
     TaikoResultGroup ResultGroup() const noexcept override { return TaikoResultGroup::Big; }
-    bool CountsAcceptedTicks() const noexcept override { return false; }
 };
 } // namespace
 
-TaikoNoteParts MakeKatTapNote(const PatternNote &source, InternedNameTable &names)
+TaikoNoteParts MakeKatTapNote(const TimedNote &note, InternedNameTable &names)
 {
     return {std::make_unique<TapInputRule>(ActionValue(TaikoAction::Kat)),
-            MakeTapSoundPolicy(names, NoteSound(source, TaikoAction::Kat))};
-}
-
-std::optional<TaikoLongNoteParts> RejectLongNote(const PatternNote &head, std::vector<Diagnostic> &diagnostics)
-{
-    diagnostics.push_back(
-        {DiagnosticSeverity::Error, head.source, "The long-note key type is not supported by Taiko mode."});
-    return std::nullopt;
+            MakeTapSoundPolicy(names, NoteSound(note.hitSound, TaikoAction::Kat))};
 }
 
 const ITaikoNoteKind &TaikoDonKind() noexcept

@@ -1,5 +1,6 @@
 #pragma once
 #include "Model/Submodules/CompiledChart.h"
+#include "Model/Submodules/TimedChart.h"
 #include "Note/Submodules/INoteRule.h"
 #include "Note/Submodules/NoteSoundPolicy.h"
 #include "Taiko/Results/TaikoPlayResult.h"
@@ -15,14 +16,6 @@ struct TaikoNoteParts
 {
     std::unique_ptr<INoteRule> rule;
     std::unique_ptr<const INoteSoundPolicy> soundPolicy;
-};
-
-struct TaikoLongNoteParts
-{
-    TaikoNoteParts note;
-    std::vector<RhythmTime> tickTimes;
-    // The Buzz side, which picks its visual; empty for the other long notes.
-    std::optional<TaikoAction> buzzAction;
 };
 
 // Receives the editor preview's ideal hit sound cues; BuildTaikoAudioPreview owns the list.
@@ -43,23 +36,26 @@ class ITaikoNoteKind
 {
   public:
     virtual ~ITaikoNoteKind() = default;
-    // An ordinary (Down) note of this type, after Mirror and Random.
-    [[nodiscard]] virtual TaikoNoteParts MakeTapNote(const PatternNote &source, InternedNameTable &names) const = 0;
-    // A long note from head to tail. Nothing, after the type's diagnostics, when its options are invalid or the
-    // type has no long form.
-    [[nodiscard]] virtual std::optional<TaikoLongNoteParts> MakeLongNote(const CompiledPatternNote &head,
-                                                                         const CompiledPatternNote &tail,
-                                                                         const MusicalTimeline &timeline,
-                                                                         std::vector<Diagnostic> &diagnostics,
-                                                                         InternedNameTable &names) const = 0;
+    // Reading a YMP: the side its note options name, for a type that does not say it itself (Buzz).
+    [[nodiscard]] virtual std::optional<TaikoAction> WrittenSide(const PatternNote &note) const = 0;
+    // Reading a YMP: the long note from head to tail. Nothing, after the type's diagnostics, when its options are
+    // invalid or the type has no long form.
+    [[nodiscard]] virtual std::optional<TimedLongNote> ReadLongNote(const CompiledPatternNote &head,
+                                                                    const CompiledPatternNote &tail,
+                                                                    const MusicalTimeline &timeline,
+                                                                    std::vector<Diagnostic> &diagnostics) const = 0;
+    // Play, after Mirror and Random: an ordinary note of this type, and a long one (`note.longNote`). A chart holds a
+    // long note only of a type that has a long form.
+    [[nodiscard]] virtual TaikoNoteParts MakeTapNote(const TimedNote &note, InternedNameTable &names) const = 0;
+    [[nodiscard]] virtual TaikoNoteParts MakeLongNote(const TimedNote &note, InternedNameTable &names) const = 0;
     // Whether play and the preview can compute the ticks (or default hit count) of a long note of this type from head
     // to tail exactly; GAME-06 drops one they cannot. True for a type with no long form.
     [[nodiscard]] virtual bool TicksComputable(const PatternNote &head, const PatternNote &tail,
                                                const MusicalTimeline &timeline) const = 0;
     // The Don/Kat side Mirror and Random may swap; nothing for a note they leave alone.
-    [[nodiscard]] virtual std::optional<bool> KatSide(const PatternNote &note) const = 0;
+    [[nodiscard]] virtual std::optional<bool> KatSide(const TimedNote &note) const = 0;
     // Called only for a note KatSide answered.
-    virtual void SetKatSide(PatternNote &note, bool kat) const = 0;
+    virtual void SetKatSide(TimedNote &note, bool kat) const = 0;
     virtual void AppendTapPreview(const PatternNote &note, RhythmTime time, ITaikoPreviewCues &cues) const = 0;
     // Hands an option the play build reports as a diagnostic to cues.Reject instead of appending the rest.
     virtual void AppendLongPreview(const CompiledPatternNote &head, const CompiledPatternNote &tail,
@@ -75,7 +71,4 @@ class ITaikoNoteKind
 
 // Steps several kinds share.
 // The ordinary note a long type or an unknown type makes: a Kat tap.
-[[nodiscard]] TaikoNoteParts MakeKatTapNote(const PatternNote &source, InternedNameTable &names);
-// A type with no long form: reports it and makes nothing.
-[[nodiscard]] std::optional<TaikoLongNoteParts> RejectLongNote(const PatternNote &head,
-                                                               std::vector<Diagnostic> &diagnostics);
+[[nodiscard]] TaikoNoteParts MakeKatTapNote(const TimedNote &note, InternedNameTable &names);

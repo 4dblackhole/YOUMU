@@ -128,7 +128,7 @@ Base BPM: 140
             Require(timeline.PositionToWholeNotes({1, {}}) == Rational{1, 1},
                     "Boundary delay must change only the preceding measure's elapsed duration, never source beats.");
             const auto loaded = TaikoMode{}.CreateSession(pattern);
-            Require(loaded.Succeeded() && loaded.session->Timeline().Compile({1, {}}) == starts[1],
+            Require(loaded.Succeeded() && loaded.session->Timing().measureStarts[1] == starts[1],
                     "Gameplay and the shared measure prefix must use the same delayed microseconds.");
         }
         const auto closed = ChartParser{}.ParsePattern(R"([Metadata]

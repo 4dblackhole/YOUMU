@@ -184,7 +184,7 @@ void GameplayNoteView::ApplyFeedback(const GameplayNoteFeedback &feedback)
 
 float GameplayNoteView::TravelPixelsAt(RhythmTime target, RhythmTime current, float multiplier) const
 {
-    return static_cast<float>(session_->ScrollDistance(target, current) * session_->Timeline().BaseBpm() /
+    return static_cast<float>(session_->ScrollDistance(target, current) * session_->Timing().baseBpm /
                               240'000'000.0L * pixelsPerWholeNote_ * multiplier * overallSpeed_);
 }
 
@@ -282,7 +282,7 @@ void GameplayNoteView::UpdateTickVisuals(NoteVisualLayers &layers, const NotePre
     const auto first = ticks.begin() + static_cast<std::ptrdiff_t>(std::min(processedTicks, ticks.size()));
     const long double distance = session_->ScrollDistance(time, {});
     const long double scale =
-        session_->Timeline().BaseBpm() / 240'000'000.0L * pixelsPerWholeNote_ * speed * overallSpeed_;
+        session_->Timing().baseBpm / 240'000'000.0L * pixelsPerWholeNote_ * speed * overallSpeed_;
     const auto cumulative = [this](auto tick) { return session_->ScrollDistance(tick, {}); };
     const auto last = std::ranges::upper_bound(
         first, ticks.end(),
