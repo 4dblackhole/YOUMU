@@ -721,6 +721,9 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 - 열 수 없는 파일(없음·잠김·권한 없음)은 예외가 아니라 `<id>: <이유>; ` 문구로 분석 오류에 모인다. 데이터가 깨진 파일은 예외다.
 - 분석과 타일은 worker 스레드 하나(`AudioAnalysisWorker`, `YOUMUGame` 소유, Scene은 비소유 참조)에서 돈다. worker는 Scene·renderer에
   접근하지 않는다. Scene 종료·탭 이동·줌은 필요 없어진 작업을 취소할 뿐 UI 스레드에서 완료를 기다리지 않는다.
+- 남기는 PCM의 저장 공간은 파일에 적힌 길이(Ogg Vorbis·MP3)만큼 한 번에 잡는다. 적힌 길이의 1/4이 디코딩된 뒤에 잡아,
+  틀린 길이로는 실제의 약 4배를 넘게 잡지 않고, 남는 공간이 크면 돌려준다. 분석 결과는 적힌 길이와 무관하다. 길이를
+  적지 않는 형식(WAV 등)은 디코딩하면서 늘린다.
 - 노트·BPM 편집은 음원을 다시 읽지 않는다. 파일 경로나 히트사운드 표가 바뀌어 실제 파일 목록이 달라질 때만 다시 분석한다.
 
 예상 히트사운드(분석 marker와 재생 cue 공통):
@@ -748,7 +751,7 @@ Taiko 모드(`Client/EditorScene/Submodules/Modes/Taiko/`)가 도구·배치·�
 | --- | --- |
 | 실제 차트로 숨은 에디터 렌더링 | `--smoke-editor` |
 | 마디 이월, YMP/YME 저장 왕복, 보간, Scroll 속도 누적 거리의 플레이 일치, 동·캇 변경 경계 | `Tests/Rhythm`의 `ChartEditorTests` |
-| FFT의 Hz/dBFS(반대 위상 스테레오 1kHz)·무음, 실제 MP3 분석. 한 소리를 여러 위치에 한 번에 쌓은 타일 = 위치마다 쌓은 타일(가까운·중간·넓은 줌, 가장자리에 걸친 위치·밖·중복·NaN), 취소 | `EditorAudioAnalysisTests`(TestSpectrumClipOffsets 포함), `EditorAudioAnalysisIntegrationTests` |
+| FFT의 Hz/dBFS(반대 위상 스테레오 1kHz)·무음, 실제 MP3 분석. 한 소리를 여러 위치에 한 번에 쌓은 타일 = 위치마다 쌓은 타일(가까운·중간·넓은 줌, 가장자리에 걸친 위치·밖·중복·NaN), 취소. 적힌 길이가 맞음·틀림·없음·잘린 파일에서 결과 같음과 잡는 공간 | `EditorAudioAnalysisTests`(TestSpectrumClipOffsets 포함), `EditorAudioAnalysisIntegrationTests` |
 | Audio 탭 draw packet, 타임라인 범위·슬라이더, 탭별 숨김, 언어 전환 | `EditorAudioViewTests` |
 | Taiko 도구·배치·스냅, 편집 패널, Score·Preview, 찾기·바꾸기, 테스트 전용 모드·문서 adapter 연결 | `EditorModeTests` |
 | 메뉴, 메트로놈, 재생 | `EditorMenuTests`, `EditorMetronomeTests`, `EditorPlaybackTests` |

@@ -23,3 +23,10 @@ using DecodedAudioConsumer = std::function<void(DecodedAudio &)>;
 // and appends nothing.
 [[nodiscard]] std::optional<std::string> AppendPcm(DecodedAudio &audio, std::span<const float> samples,
                                                    const DecodedAudioConsumer &consume);
+
+// The room to reserve for a source's retained samples once `decoded` of them (interleaved) have arrived, from the
+// length its file states (0 frames: none). 0 while there is no length to go by or too little has decoded to take it:
+// a wrong length never reserves more than about four times what the source holds. A stated length past the analysis
+// limit counts as the limit.
+[[nodiscard]] std::size_t PcmSamplesToReserve(std::size_t decoded, std::uint64_t statedFrames, std::uint32_t channels,
+                                              std::uint32_t rate) noexcept;
