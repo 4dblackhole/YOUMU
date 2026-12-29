@@ -29,4 +29,13 @@ namespace options_test
         return {bounds.x + look.knobSize.width / 2 + (track - look.knobSize.width) * ratio,
                 bounds.y + bounds.height / 2};
     }
+
+    // node and everything under it.
+    [[nodiscard]] inline std::size_t CountNodes(const PhantomCore::Visual2DNode &node)
+    {
+        std::size_t count = 1;
+        for (const auto &child : node.Children())
+            count += CountNodes(*child);
+        return count;
+    }
 } // namespace options_test

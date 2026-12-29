@@ -183,6 +183,17 @@ namespace options_ui
         AddFieldLine(parent, field.Bounds(), field.ZIndex(), name);
     }
 
+    // A 1px line around a button, inside its edges; the button keeps its size.
+    inline void AddOutline(PhantomCore::Visual2DNode &button)
+    {
+        constexpr float Line = 1;
+        const auto size = button.NodeSize();
+        const std::array<PhantomCore::Rect, 4> lines{{{0, 0, size.width, Line}, {0, size.height - Line, size.width, Line},
+                                                      {0, 0, Line, size.height}, {size.width - Line, 0, Line, size.height}}};
+        for (const auto &line : lines)
+            SetPanelColor(PhantomCore::CreateSprite(button, line, {}, "Outline"), FieldLineColor);
+    }
+
     // A row of segmented tabs (frame limit, SegmentedTabsLook) shares the field width equally, SegmentGap apart.
     constexpr float SegmentGap = 4;
     // Gives the row its labels, equally wide. The engine builds the tab nodes again on every SetTabs, so only new

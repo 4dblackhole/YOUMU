@@ -5,6 +5,7 @@
 #include "OptionsPanel/Submodules/OptionsInput.h"
 #include "OptionsPanel/Submodules/OptionsModes.h"
 #include "OptionsPanel/Submodules/OptionsPanelStyle.h"
+#include "App/FolderDialog.h"
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/SkinVisualComponent.h"
@@ -319,7 +320,8 @@ bool OptionsPanel::HandleKey(std::uint16_t virtualKey, Visual2DInputRouter &inpu
 }
 
 bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Point> canvasPointer,
-                                const NodeId hoveredNode, Visual2DInputRouter &inputRouter)
+                                const NodeId hoveredNode, Visual2DInputRouter &inputRouter,
+                                const KeyboardResult &keys)
 {
     if (hitTestDirty_)
     {
@@ -330,6 +332,14 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
     auto *modal = ModalCategory();
     const bool hints = targetOpen_ && modal == nullptr;
     tooltip_.Update(input, inputRouter, hints && !railExpanded_);
+    if (modal != nullptr && modal->ProcessModalInput(input, keys))
+    {
+        // Closed by its own key, it gives the drawer back in the next Update.
+        const auto *shown = modal->VisibleModal();
+        if (shown == nullptr)
+            inputRouter.Reset(*canvas_);
+        return shown == nullptr || !canvasPointer || !shown->BoundsInCanvas().Contains(*canvasPointer);
+    }
     if (input.WasKeyPressed(VK_ESCAPE) && HandleKey(VK_ESCAPE, inputRouter))
         return true;
     if (OwnsKeyboard())
@@ -404,9 +414,13 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
     if (!insidePanel)
         return false;
 
-    // The wheel anywhere in the drawer scrolls the body; the Scene gives the router no wheel there (TakesWheelAt).
-    if (SceneWheelDelta(input) != 0.0F && !AnyComboExpanded())
-        ScrollBodyBy(-SceneWheelDelta(input) * View().WheelStep(), inputRouter);
+    // The wheel anywhere in the drawer scrolls the body, or the list under it; the Scene gives the router no wheel there (TakesWheelAt).
+    const float wheel = AnyComboExpanded() ? 0.0F : SceneWheelDelta(input);
+    const auto scrolls = [&](const auto &category) { return category->ScrollAt(*canvasPointer, wheel); };
+    if (wheel != 0.0F && std::ranges::any_of(categories_, scrolls))
+        inputRouter.InvalidateHitTest();
+    else if (wheel != 0.0F)
+        ScrollBodyBy(-wheel * View().WheelStep(), inputRouter);
 
     const bool middlePressed = input.WasMouseButtonPressed(MouseButton::Middle);
     const bool blankLeftPressed = hoveredNode == panelId_ && input.WasMouseButtonPressed(MouseButton::Left);
@@ -481,6 +495,35 @@ void OptionsPanel::RefreshTexts()
     volumeRevision_ = options_->VolumeRevision();
     themeRevision_ = theme_->Revision();
     ++fullRefreshes_;
+}
+
+void OptionsPanel::ShowMissingSongsFolders(const std::span<const std::filesystem::path> folders)
+{
+    if (std::ranges::equal(folders, missingSongsFolders_))
+        return;
+    missingSongsFolders_.assign(folders.begin(), folders.end());
+    RefreshTexts();
+}
+
+std::optional<NodeId> OptionsPanel::TakeFocusRequest() noexcept
+{
+    for (const auto &category : categories_)
+        if (const auto field = category->TakeFocusRequest())
+            return field;
+    return std::nullopt;
+}
+
+std::optional<std::filesystem::path> OptionsPanel::PickFolder(const std::wstring &title)
+{
+    if (folderPicker_)
+        return folderPicker_();
+    auto chosen = AskForFolder(title);
+    if (auto *folder = std::get_if<std::optional<std::filesystem::path>>(&chosen))
+        return std::move(*folder);
+    status_ = OptionsStatus::InvalidInput;
+    statusDetail_ = "Unable to open the folder dialog (" + std::to_string(std::get<long>(chosen)) + ").";
+    RefreshStatus();
+    return std::nullopt;
 }
 
 bool OptionsPanel::Save(const OptionValues &candidate)

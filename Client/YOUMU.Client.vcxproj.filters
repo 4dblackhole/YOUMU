@@ -54,6 +54,8 @@
     <ClInclude Include="App\AssetPaths.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\GameDataPaths.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\GameDataPaths.h"><Filter>App</Filter></ClInclude>
+    <ClCompile Include="App\FolderDialog.cpp"><Filter>App</Filter></ClCompile>
+    <ClInclude Include="App\FolderDialog.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\FolderOpener.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\FolderOpener.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="..\YOUMU.Diagnostics\GameLog\GameLog.cpp"><Filter>..\YOUMU.Diagnostics\GameLog</Filter></ClCompile>
@@ -528,6 +530,8 @@
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsCategory.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsPercentSlider.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsGeneral.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsSongFolders.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SongFolderDialog.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsDisplayPosition.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsDisplayResolution.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
@@ -539,6 +543,8 @@
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsPercentSlider.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsGeneral.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsSongFolders.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SongFolderDialog.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsDisplay.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsAudio.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsInput.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>

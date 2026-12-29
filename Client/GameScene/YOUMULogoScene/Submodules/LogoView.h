@@ -10,9 +10,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <variant>
 
 // What a chosen menu item asks the title Scene to do. Preferences opens in the view itself.
@@ -49,6 +51,8 @@ class LogoView final
     void EndScene() noexcept;
     // Shows the shared song library's current song; call before Update each frame.
     void SetPlayer(const TitlePlayerDisplay &display);
+    // The Songs folders the last scan did not find, for the options drawer's list.
+    void ShowMissingSongsFolders(std::span<const std::filesystem::path> folders);
     LogoCommand Update(const PhantomCore::InputState &rawInput, double deltaSeconds);
     void OnResize(std::uint32_t width, std::uint32_t height);
     void Shutdown() noexcept;
@@ -102,6 +106,7 @@ class LogoView final
     PhantomCore::Visual2DInputRouter inputRouter_;
     // The keyboard focus: an open drop-down list of the options drawer takes it.
     PhantomCore::Visual2DKeyboardRouter keyboard_;
+    PhantomCore::KeyboardResult keys_; // What the router took this Update, for the options drawer.
     // EngineServices::textInput, borrowed from Initialize until Shutdown; null without a window.
     PhantomCore::Borrowed<PhantomCore::ITextInputHost> textInput_;
     std::optional<PhantomCore::Point> canvasPointer_;

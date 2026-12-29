@@ -202,7 +202,7 @@
 #### Songs 폴더
 
 드롭다운에서 고른 Songs 폴더의 곡만 보인다([UI-01.35](../Design/Decisions.md#ui-01-화면과-키-설정)). 폴더 목록은 옵션의
-[Songs 폴더](TextManagement.md#songs-폴더)다.
+[Songs 폴더 목록](TextManagement.md#songs-폴더-목록)이다.
 
 - 항목: `All`(모든 폴더), 이어서 폴더 이름을 옵션의 순서대로. 지금 없는 폴더는 이름 뒤에 `(not found)`가 붙고 고르면 빈 목록이다.
   폴더가 하나뿐이어도 드롭다운은 그 자리에 있고 `All`과 그 폴더 둘이 나온다(둘의 곡은 같다).

@@ -1,6 +1,7 @@
 #include "App/AssetPaths.h"
 #include "LogoStyle.h"
 #include "LogoView.h"
+#include "Presentation/UiModal.h"
 #include "Presentation/SceneWheel.h"
 using namespace PhantomCore;
 
@@ -26,8 +27,10 @@ void LogoView::ProcessPointer(const InputState &input, const double deltaSeconds
     if (nodes_->canvas->Overlays().KeyboardHeldBy(OverlayTier::Popup))
         pointer.wheelDelta = SceneWheelDelta(input);
     inputRouter_.Process(*nodes_->canvas, pointer);
+    if (const auto field = options_->TakeFocusRequest())
+        ui_modal::FocusField(keyboard_, *nodes_->canvas, *field, textInput_.Get());
     const KeyboardCanvas keyboardCanvas{nodes_->canvas.Get(), &inputRouter_, {}};
-    static_cast<void>(keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()}));
+    keys_ = keyboard_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()});
 }
 
 void LogoView::UpdateSelectionFromPointer(const InputState &input)
@@ -75,6 +78,12 @@ void LogoView::HandlePlayerKeyboard(const InputState &input)
         command_.player = TitlePlayerCommand::Previous{};
     else if (input.WasKeyPressed(VK_RIGHT))
         command_.player = TitlePlayerCommand::Next{};
+}
+
+void LogoView::ShowMissingSongsFolders(const std::span<const std::filesystem::path> folders)
+{
+    if (options_)
+        options_->ShowMissingSongsFolders(folders);
 }
 
 bool LogoView::ApplyOptionsAction(const Action &action)

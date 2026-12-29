@@ -238,7 +238,6 @@ namespace tests
     void TestSongCatalogRemovedSelection();
     void TestSongCatalogImportFocus();
     void TestSongFolders();
-    void TestNewSongsFolder();
     void TestSongFolderSelection();
     void TestSongFolderScan();
     void TestSongsFolderStamp();

@@ -146,7 +146,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
+    if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_, keys_))
     {
         // The drawer took this frame's input; only its own actions (a list's choice among them) still count.
         for (const Action &action : canvas_->TakeActions())
@@ -318,12 +318,8 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     for (const auto &action : canvas_->TakeActions()) playOptionsPanel_->ProcessAction(action);
     playOptionsPanel_->ProcessInput(input, keys_);
     // A failed Done points at the field to fix.
-    if (const auto field = playOptionsPanel_->TakeFocusRequest();
-        field && keyboardRouter_.Focus(*canvas_, *field, textInput_.Get()))
-    {
-        if (auto *node = canvas_->FindNode(*field))
-            node->GetComponent<TextFieldComponent>()->SelectAll();
-    }
+    if (const auto field = playOptionsPanel_->TakeFocusRequest())
+        ui_modal::FocusField(keyboardRouter_, *canvas_, *field, textInput_.Get());
     if (auto applied = playOptionsPanel_->TakeApplied())
     {
         selection_.SetPlayOptions(std::move(*applied));
@@ -465,6 +461,7 @@ void MusicSelectView::RefreshSongFolders()
     const auto &folders = settings_->Values().songFolders;
     const auto places = settings_->SongPlaces();
     const auto &missing = selection_.Catalog().missingRoots;
+    options_->ShowMissingSongsFolders(missing);
     std::vector<std::wstring> names{std::wstring(texts_->Get("Favorites.all"))};
     for (const auto &folder : folders.All())
     {
