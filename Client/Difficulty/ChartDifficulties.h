@@ -20,8 +20,9 @@ struct DifficultyChart
 };
 
 // The difficulties of the charts song select lists: it measures the ones not measured yet on its own thread, one at a
-// time, and keeps what the list shows of every chart (StyleTotals) in memory and every value in a DifficultyStore. The game client owns one for the process and lends it
-// to both song selects; only their thread (the main thread) calls it, and no call waits for a measurement or the disk.
+// time, and keeps what the list shows of every chart (StyleTotals) in memory and every value in a DifficultyStore. The
+// game client owns one for the process and lends it to both song selects; only their thread (the main thread) calls
+// it, and no call waits for a measurement or the disk.
 //
 // Order: the chosen chart first, then the others from the fewest notes up. A chart whose measurement was stopped starts
 // over: the first time ahead of the others, after that in its place by notes, so a long one that keeps being stopped

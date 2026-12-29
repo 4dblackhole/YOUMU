@@ -158,9 +158,9 @@ namespace
             auto totals = TotalsIn(ReadBlob(row, 3));
             if (!totals)
                 continue;
-            values.push_back({{ReadText(row, 0),
-                               {RhythmDuration{sqlite3_column_int64(row, 1)}, RhythmDuration{sqlite3_column_int64(row, 2)}}},
-                              std::move(*totals)});
+            const DifficultyWindows windows{RhythmDuration{sqlite3_column_int64(row, 1)},
+                                            RhythmDuration{sqlite3_column_int64(row, 2)}};
+            values.push_back({{ReadText(row, 0), windows}, std::move(*totals)});
         }
         if (!failure.Failed())
             failure.Check(db, status);

@@ -22,7 +22,8 @@ namespace
 DifficultyBasis TaikoDifficultyBasis(const OptionValues &values)
 {
     DifficultyBasis basis;
-    const auto tool = std::ranges::find(DifficultyToolChoices, TextOf(values, ToolName), &DifficultyChoice<DifficultyTool>::name);
+    const auto tool =
+        std::ranges::find(DifficultyToolChoices, TextOf(values, ToolName), &DifficultyChoice<DifficultyTool>::name);
     if (tool != DifficultyToolChoices.end())
         basis.tool = tool->value;
     const auto style = DifficultyRules::FindStyle(TextOf(values, StyleName));

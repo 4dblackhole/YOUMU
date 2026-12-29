@@ -62,7 +62,8 @@ void OptionsTaiko::Refresh()
     const auto chosen = basis.style ? std::ranges::find(styles_, *basis.style) : styles_.end();
     auto &list = ui_kit::DropdownOf(*styleCombo_);
     list.SetItems(std::move(rows));
-    list.SetSelectedIndex(chosen != styles_.end() ? RowsBeforeStyles + static_cast<std::size_t>(chosen - styles_.begin()) : 0);
+    const bool listed = chosen != styles_.end();
+    list.SetSelectedIndex(listed ? RowsBeforeStyles + static_cast<std::size_t>(chosen - styles_.begin()) : 0);
 }
 
 bool OptionsTaiko::ProcessAction(const Action &action)
