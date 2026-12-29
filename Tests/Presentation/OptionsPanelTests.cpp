@@ -998,6 +998,52 @@ namespace
     }
 
     // The two keys of the file make one choice, in either order, and a saved choice comes back as it was.
+    // Several Songs folders in Option.ini: names, places, order and choices come back; a file from before there were
+    // several has its one folder; a line that cannot be used costs that folder only.
+    void TestSongFolderSettings(const std::filesystem::path &folder, const BuiltInAssets &assets)
+    {
+        const auto file = folder / "song-folders.ini";
+        const auto read = [&](const std::string &text)
+        {
+            std::ofstream(file, std::ios::binary) << text;
+            OptionSettings settings(file, assets);
+            const auto warning = settings.Load();
+            return std::pair{settings.Values().songFolders, warning.has_value()};
+        };
+        OptionSettings settings(file, assets);
+        auto values = settings.Values();
+        const auto places = settings.SongPlaces();
+        Check(!values.songFolders.Add({L"a=b | 연습; [x]", folder / L"연습 곡"}, places) && !values.songFolders.Add({L"Relative", "custom/songs"}, places),
+              "Folders with any text for a name are taken.");
+        values.songFolders.SetImport(1);
+        values.songFolders.Show(SongFolders::Screen::Gameplay, 2);
+        values.songFolders.Show(SongFolders::Screen::Editor, 1);
+        Check(!settings.Save(values) && !settings.WriteFile(), "They are written.");
+        OptionSettings again(file, assets);
+        Check(!again.Load() && again.Values().songFolders == values.songFolders, "They come back with their order and choices.");
+        Check(again.SongsRoot() == folder / L"연습 곡" && again.SongsRoots().size() == 3 && again.SongsRoots().front() == assets.UserSongsRoot() &&
+                  again.ShownSongsRoot(SongFolders::Screen::Gameplay) == (assets.ExecutableDirectory() / "custom/songs").lexically_normal(),
+              "Each leads to its place.");
+        // A build that knows one folder reads SongsPath: the folder new songs go to.
+        std::ifstream written(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(written), {}};
+        written.close();
+        Check(text.find("SongsPath=" + utf8::ToUtf8((folder / L"연습 곡").native()).value() + "\r\n") != std::string::npos,
+              "An earlier build still finds the folder of new songs.");
+
+        const auto [old, oldWarned] = read("[General]\nSongsPath=D:\\Old\\My songs\n");
+        Check(!oldWarned && old == SongFolders::Of("D:\\Old\\My songs"), "An earlier file's folder is the only one.");
+        const auto [empty, emptyWarned] = read("[General]\nSongsPath=\n");
+        Check(!emptyWarned && empty == SongFolders{}, "Its empty path is the game's own folder.");
+        const auto [some, someWarned] = read("[General]\nSongsPath=D:\\Other\n[Songs]\nFolder1=|Songs\nFolder2=D:\\A|A\n"
+                                             "Folder3=D:\\B|a\nFolder4=D:\\A\\inside|C\nFolder5=no name\nFolder6=D:\\D|D\n"
+                                             "ImportFolder=nobody\nShown=d\nEditorShown=C\n");
+        Check(someWarned && some.All().size() == 3 && some.All()[1].name == L"A" && some.All()[2].name == L"D",
+              "A taken name, a folder inside another and a line without a name are left out with a warning.");
+        Check(some.ImportIndex() == 0 && some.Shown(SongFolders::Screen::Gameplay) == 2U && !some.Shown(SongFolders::Screen::Editor),
+              "A choice of a folder that is not there is the first folder, or every folder.");
+    }
+
     void TestSavedDrivers(const std::filesystem::path &folder, const BuiltInAssets &assets)
     {
         struct Case
@@ -1074,6 +1120,7 @@ namespace
         Check(error.empty(), error.c_str());
         Check(restored.Values().songFolders == values.songFolders && restored.SongsRoot() == folder / L"한국어 Songs",
               "Unicode absolute Songs paths must persist in UTF-8 Option.ini.");
+        TestSongFolderSettings(folder, assets);
         auto relative = restored.Values();
         relative.songFolders = SongFolders::Of(L"custom/Songs");
         Check(
