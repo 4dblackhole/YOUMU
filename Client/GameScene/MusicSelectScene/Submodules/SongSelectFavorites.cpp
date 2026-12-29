@@ -71,7 +71,6 @@ bool MusicSelectView::ProcessFavoritesPanel(const InputState &input)
             ShowRebuiltSongs();
         }
     }
-    inputRouter_.InvalidateHitTest();
     if (!favoritesPanel_.IsVisible()) inputRouter_.Reset(*canvas_);
     return true;
 }

@@ -5,6 +5,7 @@
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/PlayOptionsPanel.h"
+#include "Presentation/SeenRevisions.h"
 #include "SongSelectionState.h"
 #include "DifficultyPanel.h"
 #include "SongFilterPanel.h"
@@ -119,6 +120,9 @@ class MusicSelectView final
     [[nodiscard]] PhantomCore::ImageFit ScreenFit() const;
     void RefreshSearchPresentation();
     [[nodiscard]] PhantomCore::PointerInput CanvasPointerInput(const PhantomCore::InputState &input);
+    // Looks again for what is under a still pointer when a panel changed (its Revision) or, while one is open, the
+    // player did something.
+    void FollowPanels(const PhantomCore::InputState &input);
     void ProcessPointer(const PhantomCore::InputState &input);
     bool ProcessAlert(const PhantomCore::InputState &input);
     bool ProcessActions();
@@ -222,6 +226,9 @@ class MusicSelectView final
     // releasing it.
     PhantomCore::Borrowed<PhantomCore::Visual2DCanvas> canvas_;
     PhantomCore::Visual2DInputRouter inputRouter_;
+    // The panels as FollowPanels last saw them, and whether they changed or had input then.
+    SeenRevisions<5> seenPanels_;
+    bool panelsStirred_{};
     // The search field's keyboard focus. Shutdown resets it before the Canvas goes.
     PhantomCore::Visual2DKeyboardRouter keyboardRouter_;
     // EngineServices::textInput (null without a window), which outlives the view.

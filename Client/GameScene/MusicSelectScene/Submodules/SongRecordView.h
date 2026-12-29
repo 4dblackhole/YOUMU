@@ -71,6 +71,7 @@ public:
     void OpenFilter();
     void CloseFilter();
     [[nodiscard]] bool FilterVisible() const noexcept { return filterPanel_.IsVisible(); }
+    [[nodiscard]] std::uint64_t FilterRevision() const noexcept { return filterPanel_.Revision(); }
     [[nodiscard]] const PhantomCore::Visual2DNode *QueryButton() const noexcept { return queryButton_.Get(); }
     // keys: what a focused text field took in this Update.
     void UpdateFilter(std::span<const PhantomCore::Action> actions, const PhantomCore::InputState& input,

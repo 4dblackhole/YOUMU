@@ -5,7 +5,7 @@
 - 이름은 파일(클래스) 이름이다. `A/B`는 같은 접두사의 두 파일, `Submodules/`는 그 Scene·기능의 구현 폴더다.
 - `…Tests`는 로직 테스트(`Tests/Rhythm/Submodules`, exe `YOUMU.Rhythm.Tests --filter <Test 이름>`)이거나
   Presentation 러너(`Tests/Presentation/Run<이름>.ps1`)다. `Test…`는 테스트 함수다.
-- 묶음 러너: RunMusicSelectViewTests = MusicSelectView + SongSearchInput + PlayOptionsPanel,
+- 묶음 러너: RunMusicSelectViewTests = MusicSelectView + SongSearchInput + PlayOptionsPanel + StillPointer,
   RunGameplayJudgementTests = GameplayJudgement + LaneKeyBeam,
   RunEditorPresentationTests = EditorAudioView + EditorMode + EditorFoundation + EditorList + EditorSavedBand + EditorMenu + EditorPlayback +
   EditorMetronome + EditorAudioAnalysisIntegration.
@@ -49,6 +49,7 @@
 | 경고 대화상자 | UiAlert, 엔진 Modal·ScrollView·Text/TextWrap·Button(밑줄), UiTheme(Dialog·AlertButton·DangerButton), EditorAlerts.cpp | RunOptionsPanelTests, RunResultPresentationTests, RunMusicSelectViewTests, EditorAudioViewTests |
 | 드롭다운 | 엔진 Dropdown·PopupList, UiTheme·UiKit, 화면의 목록 열림 처리(MusicSelectView, LogoView) | 엔진 TestVisual2DDropdown, RunOptionsPanelTests, RunMusicSelectViewTests(TestSortListThroughScreen), RunTitlePlayerTests |
 | 평평한 모달·대화상자 틀 | 엔진 Modal·겹침 층, UiModal, UiNameDialog, UiTheme(Dialog), SongFavoritesPanel, OsuImportPanel, OptionsInput(키 설정 창), OptionsPanel(Dismissed), SongFilterPanel·RecordFilterPanel·PlayOptionsPanel(Enter/Esc) | 엔진 TestVisual2DModal, RunMusicSelectViewTests(TestFavoriteFolders), RunSkinTests, RunOptionsPanelTests(TestNameDialog, 키 대기 Dismissed) |
+| 곡 선택의 창이 열린 동안 멈춘 포인터 아래 찾기 | `Presentation/SeenRevisions.h`, SongSelectInput.cpp(`FollowPanels`), 각 창의 `Revision`, 엔진 Visual2DInputRouter | RunMusicSelectViewTests(TestStillPointer) |
 | 버튼·스위치·탭·슬라이더 | 엔진 Button·Switch·TabGroup·Slider·ControlFill(그림 조각), UiTheme(스킨 부품·Refresh·Revision)·UiKit, YOUMUGame(테마 새로 채움), UiModal, PlayOptionsPanel, SongFilterPanel, RecordFilterPanel, OptionsPercentSlider, 기본 스킨 `Common/Buttons`·`Editor/Timeline` | 엔진 TestVisual2DButtons(TestSlices), RunOptionsPanelTests(TestVolumes), RunMusicSelectViewTests, RunSkinTests(ThemeChecks) |
 | 글로벌 오프셋 칸 | 엔진 NumberBox, OptionsNumberBox, OptionsAudio, OptionsPanelStyle(`NumberBoxLook`) | 엔진 TestVisual2DButtons(숫자 상자), RunOptionsPanelTests(TestExtraOptions) |
 | 위치 끌기(옵션 화면 위치, 에디터 BG 위치) | `Presentation/PositionDrag.h`; 쓰는 곳 OptionsDisplayPosition, `Modes/Taiko/TaikoEditorMetadata.cpp`(`IEditorMode::BeginMetadataDrag`), `Tabs/EditorMetadataTab` | EditorBackgroundDragTests, RunOptionsPanelTests |

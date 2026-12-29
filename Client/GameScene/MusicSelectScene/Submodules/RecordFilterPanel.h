@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <optional>
 #include "PhantomCore.h"
 #include "Presentation/UiModal.h"
@@ -28,6 +29,8 @@ class RecordFilterPanel final
     void SetViewport(std::uint32_t height);
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_ && modal_->IsVisible(); }
+    // As PlayOptionsPanel::Revision.
+    [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
     bool ProcessAction(const PhantomCore::Action &action);
     // keys: what a focused text field took in this Update (the Scene's keyboard router).
     void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
@@ -53,12 +56,14 @@ class RecordFilterPanel final
     [[nodiscard]] std::size_t ModeOptionTab(const ModeOptionDefinition &definition) const;
     void Layout();
     void RefreshValues();
+    // Paints every row as the draft and the fields' focus have it: after each change of them, not in every Update.
     void RefreshRows();
     // Shows the rows under Current options as usable, or not while it is on.
     void ShowRowsUsable();
     // The mode option tabs and the choice tabs, which take no press while Current options is on.
     [[nodiscard]] std::vector<PhantomCore::Tab> RowTabs(const std::vector<std::wstring> &labels, float minimum) const;
-    void SynchronizeText();
+    // Takes what the fields hold into the draft, and paints the rows when that or the focused field changed.
+    void FollowFields();
     void TryApply();
     // A tab group or a switch reports its own change (SelectionChanged, ValueCommitted); true when one of ours did.
     bool ProcessChoice(const PhantomCore::Action &action);
@@ -83,7 +88,9 @@ class RecordFilterPanel final
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, RecordFilterValueRowCount> switches_{};
     std::array<PhantomCore::Borrowed<PhantomCore::Visual2DNode>, FieldCount> fields_{};
     RecordFilterDraft draft_;
+    std::optional<std::size_t> paintedFocus_; // The field RefreshRows painted as focused.
     std::optional<RecordFilter> applied_;
     std::optional<std::string> error_;
     std::uint32_t height_{720};
+    std::uint64_t revision_{};
 };

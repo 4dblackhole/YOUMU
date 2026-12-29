@@ -332,7 +332,6 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     if (playOptionsPanel_->TakeExportCancel())
         command_ = SongSelectCommand::CancelExport{};
     if (!playOptionsPanel_->IsVisible()) inputRouter_.Reset(*canvas_);
-    else inputRouter_.InvalidateHitTest(); // Expansion/scrolling may have moved controls.
     return true; // Closing input and queued background actions never reach song selection.
 }
 
@@ -345,8 +344,6 @@ bool MusicSelectView::ProcessDifficultyPanel(const InputState &input)
     difficultyPanel_->ProcessInput(input, keys_);
     if (!difficultyPanel_->IsVisible())
         inputRouter_.Reset(*canvas_);
-    else if (difficultyPanel_->TakeMoved()) // Finding what is under the pointer visits every node of the screen.
-        inputRouter_.InvalidateHitTest();
     return true;
 }
 
@@ -532,7 +529,6 @@ bool MusicSelectView::ProcessOsuImportPanel(const InputState &input)
         if (osuImportPanel_.ProcessAction(action))
             inputRouter_.Reset(*canvas_);
     osuImportPanel_.ProcessInput(input, canvasPointer_);
-    inputRouter_.InvalidateHitTest();
     if (!osuImportPanel_.IsVisible())
         inputRouter_.Reset(*canvas_);
     return true;

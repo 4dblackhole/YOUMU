@@ -46,8 +46,27 @@ bool MusicSelectView::ProcessAlert(const InputState &input)
     return true;
 }
 
+void MusicSelectView::FollowPanels(const InputState &input)
+{
+    const bool changed = seenPanels_.TakeChanged({playOptionsPanel_ ? playOptionsPanel_->Revision() : 0,
+                                                  difficultyPanel_ ? difficultyPanel_->Revision() : 0,
+                                                  records_.FilterRevision(), favoritesPanel_.Revision(),
+                                                  osuImportPanel_.Revision()});
+    // What input does to an open panel (a scroll, a list opened or closed, a button that turned off, a drag) is not told
+    // apart: any of it counts, a button still held too. The song filter's controls stay where they are while it is open.
+    const bool open = IsSelectionModalVisible() && !filterPanel_.IsVisible();
+    const bool event = !input.Events().empty() || !input.TextEvents().empty();
+    const bool acted = open && (event || input.IsMouseButtonDown(MouseButton::Left));
+    // Input is answered after this look, and a control such as a tab group places its nodes only in the Canvas's Update:
+    // both are looked for in the next Update.
+    const bool before = std::exchange(panelsStirred_, changed || acted);
+    if (changed || before)
+        inputRouter_.InvalidateHitTest();
+}
+
 void MusicSelectView::ProcessPointer(const InputState &input)
 {
+    FollowPanels(input);
     const auto pointer = CanvasPointerInput(input);
     inputRouter_.Process(*canvas_, pointer);
     // A press on the search field focuses it; a press elsewhere blurs it and still reaches what it hit.

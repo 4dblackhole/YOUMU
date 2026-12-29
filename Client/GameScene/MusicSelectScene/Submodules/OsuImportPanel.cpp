@@ -108,6 +108,7 @@ void OsuImportPanel::HideProgress() noexcept
     cancelRequested_ = false;
     if (modal_)
         modal_->Close();
+    ++revision_;
 }
 void OsuImportPanel::Open(std::wstring folder, std::vector<OsuImportDifficulty> difficulties)
 {
@@ -130,6 +131,7 @@ void OsuImportPanel::Close() noexcept
 {
     if (!IsVisible()) return;
     modal_->Close();
+    ++revision_;
     // Hiding the progress is no answer: the step keeps running and shows again with the screen.
     if (progress_) return;
     if (!choice_) choice_ = OsuImportCancelled{};
@@ -163,6 +165,7 @@ void OsuImportPanel::Layout()
 {
     // The engine frame scales the panel down where it does not fit.
     constexpr float width = 640, progressWidth = 480;
+    ++revision_;
     ShowListParts(!progress_);
     if (progress_)
     {
@@ -210,6 +213,7 @@ void OsuImportPanel::LayoutProgress(const float width)
 void OsuImportPanel::RefreshTexts()
 {
     if (!panel_) return;
+    ++revision_;
     for (const auto &[node, key] : std::vector<std::pair<Visual2DNode *, const char *>>{
         {title_.Get(), progress_ ? "OsuImport.convertTitle" : "OsuImport.title"}, {import_.Get(), "OsuImport.import"},
         {cancel_.Get(), "OsuImport.cancel"}})
@@ -243,6 +247,7 @@ std::wstring OsuImportPanel::RowText(const OsuImportDifficulty &difficulty) cons
 }
 void OsuImportPanel::RefreshRows()
 {
+    ++revision_;
     std::vector<NodeId> children;
     for (const auto &child : list_->Children()) children.push_back(child->Id());
     for (const auto id : children) static_cast<void>(list_->RemoveChild(id));
@@ -309,6 +314,7 @@ void OsuImportPanel::Finish(OsuImportChoice choice)
 {
     choice_ = std::move(choice);
     modal_->Close();
+    ++revision_;
 }
 bool OsuImportPanel::ProcessAction(const Action &action)
 {

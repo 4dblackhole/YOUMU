@@ -185,7 +185,8 @@ void PlayOptionsPanel::CreateExport()
 
 void PlayOptionsPanel::ShowExport(const std::optional<double> progress)
 {
-    exportProgress_ = progress;
+    if (std::exchange(exportProgress_, progress) != progress)
+        ++revision_;
     export_->SetVisible(!progress);
     exportView_.Show(progress, *texts_);
 }
@@ -478,10 +479,12 @@ void PlayOptionsPanel::Dismiss() noexcept
     // Hiding the modal hides its boxes and fields; the Scene's keyboard router then drops a focus.
     ui_kit::DropdownOf(*gauge_).Close();
     modal_.SetVisible(false);
+    ++revision_;
 }
 
 void PlayOptionsPanel::RefreshTexts()
 {
+    ++revision_;
     const auto get = [this](std::string_view key) { return texts_->Get(std::string("PlayOptions.") + std::string(key)); };
     const auto &fonts = theme_->Fonts();
     modal_.SetTexts(get("title"), get("reset"), {}, get("done"));

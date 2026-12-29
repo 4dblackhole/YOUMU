@@ -296,6 +296,7 @@
     <ClInclude Include="Presentation\RectangleBatchVisual.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\DrawnOnce.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="Presentation\DrawnOnce.cpp"><Filter>Presentation</Filter></ClCompile>
+    <ClInclude Include="Presentation\SeenRevisions.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.h"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyPanel.cpp"><Filter>GameScene\MusicSelectScene\Submodules</Filter></ClCompile>
