@@ -194,7 +194,8 @@ private:
     }
     ChartLoadWorkers& workers_;
     std::optional<ChartFiles> files_;
-    std::map<std::filesystem::path, std::shared_ptr<SongCatalog>> caches_; // By Songs folder.
+    // By Songs folder. Shared with the job, as a Folder is: a cancelled scan keeps its own until it finishes there.
+    std::map<std::filesystem::path, std::shared_ptr<SongCatalog>> caches_;
     std::shared_ptr<Progress> progress_; // Shared like a cache; the job publishes scanned songs into it.
     ChartLoadJob<SongCatalogLoadResult> job_;
     // A listing of the Songs folders to compare with the last scan's (SongLibrary::CheckSongsFolder).

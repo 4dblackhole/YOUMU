@@ -6,6 +6,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tests
@@ -48,9 +49,10 @@ namespace tests
                 "Without a choice there is the game's own folder, and every folder is shown.");
         Require(Places.Resolve({}) == "C:/Game/Songs" && Places.Resolve("custom/../x") == std::filesystem::path("C:/Game/x").lexically_normal(),
                 "An empty path is the own folder and a relative one starts at the executable.");
-        Require(SongFolders::NameFor("D:/Charts/Practice") == L"Practice" && SongFolders::NameFor("D:/Charts/Practice/") == L"Practice" &&
-                    SongFolders::NameFor("E:/") == L"E:" && SongFolders::NameFor({}) == L"Songs",
-                "A folder starts with its own name.");
+        const std::pair<std::filesystem::path, std::wstring> named[]{
+            {"D:/Charts/Practice", L"Practice"}, {"D:/Charts/Practice/", L"Practice"}, {"E:/", L"E:"}, {{}, L"Songs"}};
+        for (const auto &[path, name] : named)
+            Require(SongFolders::NameFor(path) == name, "A folder starts with its own name.");
         Require(Names(SongFolders::Of("D:/Old songs")) == L"[Old songs]", "An earlier Option.ini's folder is the only one.");
 
         auto folders = Three();
@@ -151,8 +153,8 @@ namespace tests
         SongCatalogLoadResult away;
         away.missingRoots = {"E:/away"};
         auto merged = MergeCatalogs({folder({song("A", "b"), song("A", "d")}), away, folder({song("B", "a"), song("B", "c")})});
-        Require(merged.songs.size() == 4 && merged.discoveredMusicFiles == 4 && merged.missingRoots.size() == 1 && !merged.cancelled,
-                "The folders become one catalog that knows which one is away.");
+        Require(merged.songs.size() == 4 && merged.discoveredMusicFiles == 4 && !merged.cancelled, "The folders become one catalog.");
+        Require(merged.missingRoots == away.missingRoots, "It knows which one is away.");
         std::string order;
         for (const auto &entry : merged.songs)
             order += entry.music.names.front();

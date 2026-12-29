@@ -1021,9 +1021,10 @@ namespace
         Check(!settings.Save(values) && !settings.WriteFile(), "They are written.");
         OptionSettings again(file, assets);
         Check(!again.Load() && again.Values().songFolders == values.songFolders, "They come back with their order and choices.");
-        Check(again.SongsRoot() == folder / L"연습 곡" && again.SongsRoots().size() == 3 && again.SongsRoots().front() == assets.UserSongsRoot() &&
-                  again.ShownSongsRoot(SongFolders::Screen::Gameplay) == (assets.ExecutableDirectory() / "custom/songs").lexically_normal(),
-              "Each leads to its place.");
+        const auto relative = (assets.ExecutableDirectory() / "custom/songs").lexically_normal();
+        Check(again.SongsRoots() == std::vector{assets.UserSongsRoot(), folder / L"연습 곡", relative}, "Each leads to its place.");
+        Check(again.SongsRoot() == folder / L"연습 곡" && again.ShownSongsRoot(SongFolders::Screen::Gameplay) == relative,
+              "So do the one for new songs and the shown one.");
         // A build that knows one folder reads SongsPath: the folder new songs go to.
         std::ifstream written(file, std::ios::binary);
         const std::string text{std::istreambuf_iterator<char>(written), {}};
@@ -1038,7 +1039,8 @@ namespace
         const auto [some, someWarned] = read("[General]\nSongsPath=D:\\Other\n[Songs]\nFolder1=|Songs\nFolder2=D:\\A|A\n"
                                              "Folder3=D:\\B|a\nFolder4=D:\\A\\inside|C\nFolder5=no name\nFolder6=D:\\D|D\n"
                                              "ImportFolder=nobody\nShown=d\nEditorShown=C\n");
-        Check(someWarned && some.All().size() == 3 && some.All()[1].name == L"A" && some.All()[2].name == L"D",
+        const std::vector<SongFolder> taken{{L"Songs", {}}, {L"A", "D:\\A"}, {L"D", "D:\\D"}};
+        Check(someWarned && some.All() == taken,
               "A taken name, a folder inside another and a line without a name are left out with a warning.");
         Check(some.ImportIndex() == 0 && some.Shown(SongFolders::Screen::Gameplay) == 2U && !some.Shown(SongFolders::Screen::Editor),
               "A choice of a folder that is not there is the first folder, or every folder.");
