@@ -15,9 +15,9 @@
 #include <utility>
 #include <vector>
 
-// The list of an osu! Songs folder, with a reader of its own small text in place of the converter's (OsuListReaderTests
-// check that one): what is one song, what is read again, what a stop leaves behind, and that the folder stays as it
-// was.
+// The list of the .osu charts of a Songs folder, with a reader of its own small text in place of the converter's
+// (OsuListReaderTests check that one): what is one song, what is read again, what a stop leaves behind, and that the
+// folder stays as it was.
 namespace tests
 {
     namespace
@@ -139,10 +139,14 @@ namespace tests
         WriteTextFile(single / "bad.osu", "refused");
         WriteTextFile(single / "gone.osu", "taiko|Gone|gone.mp3|Oni||1");
         WriteTextFile(single / "none.osu", "taiko|None||Oni||0");
-        // Neither files beside the folders, nor deeper ones, nor a song of the game's own are osu!'s songs.
-        WriteTextFile(root / "loose.osu", "taiko|Loose|a.mp3|Oni||1");
+        // Charts directly in the Songs folder count, and so do the ones beside a song of the game's own; deeper ones do
+        // not.
+        WriteTextFile(root / "loose.osu", "taiko|Loose|a.mp3|Oni|bg.png|1");
+        WriteTextFile(root / "a.mp3", "audio");
         WriteTextFile(root / "3 Deep/inside/deep.osu", "taiko|Deep|a.mp3|Oni||1");
         WriteTextFile(root / "4 Own/Music/own.ymm", "Version: 1\nMusic Name 1: Own\n");
+        WriteTextFile(root / "4 Own/Music/inside.osu", "taiko|Inside|a.mp3|Oni||1");
+        WriteTextFile(root / "4 Own/beside.osu", "taiko|Beside|b.mp3|Oni||1");
         const auto before = StateOf(root);
 
         LineReader::Watch watch;
@@ -150,9 +154,10 @@ namespace tests
         std::vector<SongCatalogEntry> published;
         const auto result =
             catalog.Load(root, {}, [&published](SongCatalogEntry song) { published.push_back(std::move(song)); });
-        Require(TitlesOf(result) == std::vector<std::string>{"Alpha 2", "Beta 1", "Gone 1", "None 1"},
+        Require(TitlesOf(result) ==
+                    std::vector<std::string>{"Alpha 2", "Beside 1", "Beta 1", "Gone 1", "Loose 1", "None 1"},
                 "The charts of one folder with one audio file are a song.");
-        Require(result.discoveredOsuFiles == 7 && result.discoveredMusicFiles == 4 &&
+        Require(result.discoveredOsuFiles == 9 && result.discoveredMusicFiles == 6 &&
                     result.discoveredPatternFiles == 0,
                 "Files are counted as they are found.");
         Require(result.diagnostics.size() == 1 && result.diagnostics.front().location.file == single / "bad.osu" &&
@@ -169,10 +174,13 @@ namespace tests
                 "The background belongs in the song's folder.");
         Require(alpha.patterns.front().chartHash && ChartVersionOf(alpha.patterns.front()),
                 "A chart has the hash its records and collections go by.");
-        Require(result.songs[2].audioPath.empty() && result.songs[3].audioPath.empty(),
-                "Without its audio file a song is silent.");
-        Require(result.songs[2].metadataPath != result.songs[3].metadataPath && result.songs[3].metadataPath == single,
+        const auto &gone = result.songs[3], &loose = result.songs[4], &none = result.songs[5];
+        Require(gone.audioPath.empty() && none.audioPath.empty(), "Without its audio file a song is silent.");
+        Require(gone.metadataPath != none.metadataPath && none.metadataPath == single,
                 "Songs of one folder stay apart.");
+        Require(loose.folder == root && loose.audioPath == root / "a.mp3" &&
+                    loose.patterns.front().backgroundPath == root / "bg.png",
+                "A song directly in the Songs folder has its files there.");
         std::vector<std::string> pieces;
         for (const auto &song : published)
             pieces.push_back(TextOf(song));
@@ -180,12 +188,27 @@ namespace tests
         auto whole = TextsOf(result);
         std::ranges::sort(whole);
         Require(pieces == whole, "Each song is published once, with every chart.");
-        Require(StateOf(root) == before, "The osu! folder is only read.");
+        Require(StateOf(root) == before, "The folder is only read.");
 
         const auto missing = Catalog(watch).Load(root / "nowhere");
         Require(missing.missingRoots.size() == 1 && missing.songs.empty(), "A folder that is not there is named.");
-        const auto empty = Catalog(watch).Load(root / "4 Own");
-        Require(empty.songs.empty() && empty.diagnostics.empty(), "A folder without .osu files has no osu! song.");
+        // One beatmap's folder chosen as a Songs folder lists that beatmap.
+        Require(TitlesOf(Catalog(watch).Load(pack)) == std::vector<std::string>{"Alpha 2", "Beta 1"},
+                "A Songs folder may be a beatmap's own.");
+        const auto bare = fixture.Path() / "Nothing";
+        std::filesystem::create_directories(bare / "sb");
+        const auto empty = Catalog(watch).Load(bare);
+        Require(empty.songs.empty() && empty.diagnostics.empty() && empty.missingRoots.empty(),
+                "A folder without .osu files has none.");
+
+        // The reader of the game's own songs lists its own and has nothing to say of the others' folders.
+        const auto own = SongCatalog().Load(root);
+        Require(TitlesOf(own) == std::vector<std::string>{"Own 0"} && own.diagnostics.empty(),
+                "Folders of .osu charts are not taken for broken song folders.");
+        Require(SongCatalog().Load(pack).diagnostics.empty(), "Nor is what lies in a beatmap's folder.");
+        WriteTextFile(fixture.Path() / "Wrong/Song/song.ymm", "Version: 1\nMusic Name 1: Wrong\n");
+        Require(SongCatalog().Load(fixture.Path() / "Wrong").diagnostics.size() == 1,
+                "Without .osu charts a folder that is laid out wrong is still named.");
     }
 
     // The index: what is as it was is not read again, by this catalog and by the next run's.
@@ -270,10 +293,10 @@ namespace tests
         none.stop.request_stop();
         Require(Catalog(none, index).Load(root, none.stop.get_token()).cancelled && none.reads == 0,
                 "A scan stopped before it began reads nothing.");
-        Require(StateOf(root) == before, "The osu! folder is only read.");
+        Require(StateOf(root) == before, "The folder is only read.");
     }
 
-    // As many songs as a full osu! folder has: the time grows with the files, and the threads give the same list.
+    // As many songs as an osu! player may have: the time grows with the files, and the threads give the same list.
     void TestOsuCatalogManySongs()
     {
         TemporaryDirectory fixture("YOUMUOsuCatalogMany");

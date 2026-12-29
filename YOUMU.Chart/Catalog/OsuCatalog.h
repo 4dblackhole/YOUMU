@@ -16,9 +16,9 @@
 inline constexpr std::uint32_t OsuListRevision = 1;
 inline constexpr std::uint32_t OsuListCacheSchema = 1;
 
-// Lists the .osu charts of a Songs folder laid out as osu! does: every direct child is a folder of .osu files with the
-// audio and the pictures they name. The charts of one folder that name the same audio file are one song, so a folder of
-// several audio files is several songs. The files are only read.
+// Lists the .osu charts of a Songs folder: the ones directly in it and in its direct children, whatever else is there,
+// with the audio and the pictures they name beside them. The charts of one folder that name the same audio file are one
+// song, so a folder of several audio files is several songs. The files are only read.
 class OsuCatalog final : public ISongCatalog
 {
   public:

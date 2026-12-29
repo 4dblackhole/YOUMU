@@ -303,7 +303,7 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   이유: 가져온 곡을 목록에서 찾지 않고 바로 연다.
 - **CONV-01.14** (사용자 결정) `.osu`는 YMP로 바꾸지 않고 바로 플레이할 수 있다. 노트의 시각은 격자에 맞추지 않은 원본 그대로다.
   - `.osu`를 읽는 규칙은 변환기 Core 한 곳에 두고 변환과 함께 쓴다. 게임은 그 라이브러리를 링크한다.
-  - osu! 폴더에는 아무것도 쓰지 않는다.
+  - 게임은 `.osu` 파일을 읽기만 한다. 고치거나 지우지 않는다.
   - 어느 Songs 폴더에서든 태고 채보인 `.osu`가 게임 곡 선택에 곡으로 나온다(FMT-01.26). 에디터의 목록에는 나오지 않는다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).

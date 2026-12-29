@@ -18,7 +18,7 @@
 | `SongCatalogLoader` | 탐색 작업, 최신 루트의 부분/최종 결과만 게시 |
 | `ISongCatalog` | Songs 폴더 하나에서 한 종류의 곡을 읽는 것(`Load`). 폴더마다 아래의 둘이 차례로 읽는다 |
 | `SongCatalog::MetadataIndex` | YOUMU 곡. 목록용 메타데이터·노트 수·유효 BPM 범위·진단 |
-| `OsuCatalog` | [osu! 폴더의 곡](#osu-폴더의-곡). 에디터의 목록에는 두지 않는다 |
+| `OsuCatalog` | [`.osu` 채보의 곡](#osu-채보의-곡). 에디터의 목록에는 두지 않는다 |
 | `IOsuListReader` | `.osu` 글자에서 목록에 보일 값을 읽는 것. 구현(`OsuListReader`)은 변환기 Core를 부르므로 Client에 있다 |
 | `OrderedReads` | 탐색 한 번 동안 바뀐 파일을 읽는 스레드들. `Load`의 지역 값이라 탐색이 끝나거나 멈추면 join됨 |
 | `SongCatalogIndex` | YOUMU 곡의 디스크 캐시에 담는 것(문서·진단·노트 수). 루트가 다르면 버림 |
@@ -55,7 +55,7 @@
 | 작업 | 확인 지점 |
 | --- | --- |
 | 카탈로그 | 색인 읽기 뒤, 곡 폴더마다, 곡(YMM)마다, 패턴마다, 색인 쓰기 전. 읽기 스레드는 곡을 꺼낼 때마다 |
-| osu! 폴더의 곡 | 곡 폴더마다, 읽기 스레드는 `.osu`마다 |
+| `.osu` 채보의 곡 | 곡 폴더마다, 읽기 스레드는 `.osu`마다 |
 | 플레이 로드 | 파일마다, 세션 구성의 단계마다(타임라인·노트 컴파일 뒤, 노트 구성 뒤, 마무리 전) |
 
 - 멈춘 로드는 `cancelled` 결과(`ModeLoadResult::Cancelled()`, `SongCatalogLoadResult::cancelled`)를 돌려주고 로더가 버린다.
@@ -99,12 +99,14 @@
   곡 선택은 새로 포커스된 곡을 듣고, 타이틀은 다른 곡을 고른다.
 - 원본을 바꾸는 새 난이도 생성·가져오기는 탐색이 끝난 뒤에만 허용한다.
 
-## osu! 폴더의 곡
+## `.osu` 채보의 곡
 
-`OsuCatalog`는 osu!처럼 생긴 Songs 폴더에서 태고 채보를 곡으로 읽는다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)).
-Songs 폴더 하나에 YOUMU 곡과 osu! 곡이 섞여 있어도 된다. 둘은 서로의 파일을 건드리지 않는다.
+`OsuCatalog`는 Songs 폴더에 있는 `.osu` 태고 채보를 곡으로 읽는다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)).
+모든 Songs 폴더를 `SongCatalog`와 `OsuCatalog`가 다 읽는다. 폴더 하나에 YMP와 `.osu`가 섞여 있어도 된다.
 
-- Songs 폴더 바로 아래의 폴더마다 그 안의 `.osu`를 읽는다. 더 깊은 폴더와 Songs 폴더에 바로 놓인 `.osu`는 보지 않는다.
+- Songs 폴더에 바로 놓인 `.osu`와, 바로 아래의 폴더마다 그 안에 놓인 `.osu`를 읽는다. 더 깊은 폴더는 보지 않는다.
+  그래서 비트맵 폴더들이 든 폴더도, 비트맵 하나의 폴더도 Songs 폴더가 될 수 있다.
+- `.osu`가 있는 Songs 폴더에서는 곡 폴더가 아닌 폴더를 `SongCatalog`가 진단으로 남기지 않는다. 이유: 비트맵의 폴더는 잘못 놓인 곡이 아니다.
 - 곡 하나는 같은 폴더에서 같은 음원 파일(대소문자 무시)을 쓰는 채보들이다. 음원이 여럿인 폴더는 곡도 여럿이다.
   곡 정보가 채보마다 다르면 난이도명 순으로 첫 채보의 것을 쓴다.
 - 다른 모드의 파일은 넘어간다. 플레이할 수 없는 태고 채보는 목록에 넣지 않고, 그 파일을 읽은 탐색이 게임 로그에 이유를 한 번 적는다.
@@ -119,7 +121,7 @@ Songs 폴더 하나에 YOUMU 곡과 osu! 곡이 섞여 있어도 된다. 둘은 
 `OsuReadingRevision`(채보를 읽는 규칙)이다. 하나라도 다르면 처음부터 다시 읽는다.
 
 검증: OsuCatalogTests(곡 묶기, 캐시, 멈춤과 이어 읽기, 곡 1,000개, 폴더를 읽기만 함), RunOsuPlayTests(목록의 값과 플레이의 값),
-RunMusicSelectViewTests(TestSongLibraryListsOsu).
+RunMusicSelectViewTests(TestSongLibraryListsOsu, TestSongLibraryOfOsuOnly, TestSongLibraryOfRefusedOsu).
 
 ## 캐시와 포맷 변경
 

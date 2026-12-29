@@ -102,6 +102,20 @@ namespace
         files.patternCount += song.patterns.size();
     }
 
+    // Whether the Songs folder has .osu charts where OsuCatalog looks for them. What cannot be read is that one's to say.
+    [[nodiscard]] bool HasOsuCharts(const std::vector<std::filesystem::directory_entry>& entries, const std::stop_token& stop)
+    {
+        const auto isChart = [](const std::filesystem::directory_entry& entry) { return IsOsuChartFile(entry.path()); };
+        if (std::ranges::any_of(entries, isChart))
+            return true;
+        SongCatalogLoadResult unread;
+        return std::ranges::any_of(entries, [&](const std::filesystem::directory_entry& entry)
+        {
+            const bool listed = !ChartLoadStopped(stop) && IsDirectory(entry);
+            return listed && std::ranges::any_of(ListDirectory(entry.path(), unread), isChart);
+        });
+    }
+
     // Every direct child of Songs is one song folder (SongLayout). Nothing is searched recursively,
     // so a pattern's song is decided by where the file is, not by a reference inside it.
     [[nodiscard]] CatalogFiles DiscoverCatalogFiles(
@@ -109,7 +123,10 @@ namespace
         SongCatalogLoadResult& result, std::stop_token stop)
     {
         CatalogFiles files;
-        for (const auto& entry : ListDirectory(songsRoot, result))
+        const auto entries = ListDirectory(songsRoot, result);
+        // Among .osu charts a folder that is no song folder is nothing to tell the player of. Looked up when one is met.
+        std::optional<bool> hasOsuCharts;
+        for (const auto& entry : entries)
         {
             if (ChartLoadStopped(stop))
                 break;
@@ -119,6 +136,10 @@ namespace
             const bool hasChart = IsDirectory(song.folder / SongLayout::ChartFolder);
             if (!hasChart && !IsDirectory(song.folder / SongLayout::MusicFolder))
             {
+                if (!hasOsuCharts)
+                    hasOsuCharts = HasOsuCharts(entries, stop);
+                if (*hasOsuCharts)
+                    continue;
                 result.diagnostics.push_back({DiagnosticSeverity::Warning, {song.folder, 1, 1},
                     "Skipped a folder that is not a song folder: it has no Music or Chart folder."});
                 continue;

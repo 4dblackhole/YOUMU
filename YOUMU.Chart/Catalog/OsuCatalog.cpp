@@ -135,18 +135,22 @@ bool OsuCatalog::LoadFolders(const std::filesystem::path &songsRoot, std::stop_t
 bool OsuCatalog::Discover(const std::filesystem::path &songsRoot, const std::stop_token &stop,
                           std::vector<Folder> &folders, SongCatalogLoadResult &result)
 {
-    for (const auto &entry : ListDirectory(songsRoot, result))
+    const auto add = [&](const std::filesystem::path &folder, std::vector<std::filesystem::directory_entry> files)
+    {
+        std::erase_if(files, [](const auto &file) { return !IsOsuChartFile(file.path()) || IsDirectory(file); });
+        if (files.empty())
+            return;
+        result.discoveredOsuFiles += files.size();
+        folders.push_back({folder, std::move(files)});
+    };
+    const auto entries = ListDirectory(songsRoot, result);
+    add(songsRoot, entries); // The Songs folder may be one beatmap's folder itself.
+    for (const auto &entry : entries)
     {
         if (ChartLoadStopped(stop))
             return false;
-        if (!IsDirectory(entry))
-            continue;
-        auto files = ListDirectory(entry.path(), result);
-        std::erase_if(files, [](const auto &file) { return !IsOsuChartFile(file.path()) || IsDirectory(file); });
-        if (files.empty())
-            continue;
-        result.discoveredOsuFiles += files.size();
-        folders.push_back({entry.path(), std::move(files)});
+        if (IsDirectory(entry))
+            add(entry.path(), ListDirectory(entry.path(), result));
     }
     return true;
 }

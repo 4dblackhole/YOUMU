@@ -29,7 +29,7 @@ namespace
 std::optional<std::variant<OsuListedChart, Diagnostic>> OsuListReader::Read(const std::string_view text,
                                                                             const std::filesystem::path &path) const
 {
-    // The head is read alone first: most files of an osu! folder are of another mode.
+    // The head is read alone first: most .osu files are of another mode.
     if (osu_taiko::ReadOsuMode(text) != TaikoMode)
         return std::nullopt;
     auto read = osu_taiko::ReadOsuListing(text, path);

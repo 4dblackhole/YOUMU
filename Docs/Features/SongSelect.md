@@ -209,8 +209,8 @@
 - 바꾸면 이미 읽은 목록에서 바로 거른다(다시 탐색하지 않음). 선택한 곡이 남으면 선택도 남는다. 고른 폴더는 `Option.ini`에 남는다.
 - 타이틀 플레이어는 게임 곡 선택과 목록이 같으므로 고른 폴더의 곡을 재생한다.
 - 가져온 곡은 새 곡을 넣는 폴더에 들어간다. 다른 폴더를 보고 있었으면 드롭다운이 그 폴더로 바뀐다(`All`이면 그대로).
-- 게임 곡 선택에는 태고 채보인 `.osu`도 곡으로 나오고 그대로 플레이한다([읽는 규칙](ResourceLoading.md#osu-폴더의-곡)).
-  에디터 곡 선택의 목록에는 YMP만 나온다.
+- 게임 곡 선택에는 태고 채보인 `.osu`도 곡으로 나오고 그대로 플레이한다([읽는 규칙](ResourceLoading.md#osu-채보의-곡)).
+  에디터 곡 선택의 목록에는 YMP만 나온다. `.osu`만 있는 폴더는 빈 목록이다.
 - 삭제·새 난이도는 그 곡이 있는 Songs 폴더(`SongCatalogEntry::songsRoot`)를 쓴다.
 - 곡 폴더(`SongCatalogEntry::folder`, `Open folder`가 연다)와 채보의 배경 파일(`SongCatalogPattern::backgroundPath`)은 목록이
   알려 준다. 화면은 경로를 스스로 만들지 않는다.
@@ -375,7 +375,7 @@
 | Open folder | ○ | ○ | 탐색기로 곡 폴더를 연다 |
 | Collections… | 패턴이 있을 때 | 패턴이 있을 때 | 고른 패턴의 [컬렉션](#컬렉션즐겨찾기-폴더) 관리 창 |
 
-osu! 곡의 메뉴에는 `Open folder`와 `Collections…`만 있다. osu!의 파일은 읽기만 하므로 삭제 계획(`SongDeletion`)도 osu! 곡을 거부한다.
+`.osu` 곡의 메뉴에는 `Open folder`와 `Collections…`만 있다. `.osu` 파일은 읽기만 하므로 삭제 계획(`SongDeletion`)도 그 곡을 거부한다.
 
 삭제는 공용 알림으로 먼저 묻는다.
 
