@@ -712,11 +712,13 @@ namespace
             InputStateTestAccess::Text(keys, TextInputEvent{TextInputEvent::EditKey{VK_RETURN, false, false, false}});
             static_cast<void>(view->Update(keys, 0));
         };
+        // Item 0 is All, so a folder's place in the options is one less than its item's.
+        constexpr std::size_t PracticeFolder = 1, BackupFolder = 2;
         choose(2);
         Check(state.SongFolder() == std::filesystem::path("E:/Practice").lexically_normal() && state.VisibleSongs().size() == 3 &&
                   combo.SelectedIndex() == 2,
               "The chosen folder's songs are listed in the same Update.");
-        Check(options.Values().songFolders.Shown(features.folders) == 2U && !options.Values().songFolders.Shown(otherScreen),
+        Check(options.Values().songFolders.Shown(features.folders) == PracticeFolder && !options.Values().songFolders.Shown(otherScreen),
               "The choice is saved for this song select, not for the other one.");
         choose(1);
         Check(state.VisibleSongs().empty() && state.FocusedSong() == nullptr, "A folder that is away lists nothing.");
@@ -724,7 +726,7 @@ namespace
 
         // Renamed and removed in the options: the drop-down follows, and shows every folder when its own is gone.
         values = options.Values();
-        Check(!values.songFolders.Replace(3, {L"Old", "F:/Backup"}, options.SongPlaces()) && !options.Save(values), "The folder is renamed.");
+        Check(!values.songFolders.Replace(BackupFolder, {L"Old", "F:/Backup"}, options.SongPlaces()) && !options.Save(values), "The folder is renamed.");
         static_cast<void>(view->Update(idle, 0));
         Check(combo.Items().back() == L"Old (not found)" && combo.SelectedIndex() == 3, "The new name shows at once.");
         view->ShowImportFolder();
@@ -734,7 +736,7 @@ namespace
         view->ShowImportFolder();
         Check(!state.SongFolder(), "While all are shown an import changes nothing.");
         values = options.Values();
-        values.songFolders.Remove(3);
+        values.songFolders.Remove(BackupFolder);
         Check(!options.Save(values), "The folder is removed.");
         static_cast<void>(view->Update(idle, 0));
         Check(combo.Items().size() == 3 && combo.SelectedIndex() == 0, "A removed folder leaves the drop-down.");
