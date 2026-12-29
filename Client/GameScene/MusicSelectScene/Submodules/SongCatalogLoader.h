@@ -149,7 +149,7 @@ private:
     struct Folder
     {
         std::filesystem::path root;
-        std::shared_ptr<SongCatalog> cache;
+        std::shared_ptr<SongCatalog> cache; // Shared with caches_ (see above).
     };
     [[nodiscard]] static FolderStamps TakeStamps(const std::vector<std::filesystem::path>& roots)
     {
