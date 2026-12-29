@@ -57,6 +57,11 @@ std::filesystem::path SongFolderPlaces::Resolve(const std::filesystem::path &pat
     return (path.is_absolute() ? path : executable / path).lexically_normal();
 }
 
+std::filesystem::path SongFolderPlaces::Stored(const std::filesystem::path &path) const
+{
+    return PlaceKey(path) == PlaceKey(ownSongs) ? std::filesystem::path{} : path;
+}
+
 std::string_view SongFolderProblemText(const SongFolderProblem problem) noexcept
 {
     // In SongFolderProblem's order.
@@ -146,26 +151,6 @@ std::optional<SongFolderProblem> SongFolders::Replace(const std::size_t index, S
         return problem;
     folders_[index] = std::move(folder);
     return std::nullopt;
-}
-
-std::optional<SongFolderProblem> SongFolders::PlaceImport(std::filesystem::path path, const SongFolderPlaces &places)
-{
-    const auto place = PlaceKey(places.Resolve(path));
-    for (std::size_t index = 0; index < folders_.size(); ++index)
-    {
-        if (index == import_ || PlaceKey(places.Resolve(folders_[index].path)) != place)
-            continue;
-        import_ = index;
-        return std::nullopt;
-    }
-    // A name the folder only had from its place follows the new place, unless another folder has that one.
-    const auto &old = folders_[import_];
-    auto name = NameFor(path);
-    const auto taken = Find(name);
-    const bool free = !taken || taken == import_;
-    if (old.name != NameFor(old.path) || !free)
-        name = old.name;
-    return Replace(import_, {std::move(name), std::move(path)}, places);
 }
 
 void SongFolders::Remove(const std::size_t index)

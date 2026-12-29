@@ -38,6 +38,8 @@ class UiModal final
     UiModal &operator=(const UiModal &) = delete;
 
     void SetTexts(std::wstring_view title, std::wstring_view reset, std::wstring_view cancel, std::wstring_view primary);
+    // A disabled primary action takes no click and no Enter.
+    void SetPrimaryEnabled(bool enabled) { primary_->SetEnabled(enabled); }
     // An empty text hides the error line.
     void SetStatus(std::wstring_view text);
     // Sizes the panel for a body of this height, centres it on the canvas and scales it where it does not fit.
@@ -132,6 +134,9 @@ namespace ui_modal
     // characters are a field's, F1-F24 never). Every modal reads its own keys through this.
     [[nodiscard]] bool ScreenKeyPressed(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys,
                                         std::uint16_t virtualKey) noexcept;
+    // Gives a dialog's text field (TakeFocusRequest) the keyboard with its text selected.
+    void FocusField(PhantomCore::Visual2DKeyboardRouter &router, PhantomCore::Visual2DCanvas &canvas,
+                    PhantomCore::NodeId field, PhantomCore::ITextInputHost *host);
     // Replaces a field's text (no action).
     void SetFieldText(PhantomCore::Visual2DNode &field, std::wstring_view text);
     void PlaceField(PhantomCore::Visual2DNode &field, PhantomCore::Rect topLeftBounds, float parentHeight);

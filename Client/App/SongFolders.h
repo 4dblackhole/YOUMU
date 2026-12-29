@@ -21,6 +21,8 @@ struct SongFolderPlaces
 {
     std::filesystem::path ownSongs, executable;
     [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &path) const;
+    // A chosen place as a SongFolder keeps it: empty for the game's own Songs folder, so it follows the game.
+    [[nodiscard]] std::filesystem::path Stored(const std::filesystem::path &path) const;
 };
 
 // Why a folder is not taken.
@@ -33,7 +35,7 @@ enum class SongFolderProblem : std::uint8_t
     PathTaken,   // Another folder is there, or one holds the other: its songs would be listed twice.
     TooMany,
 };
-// The reason in English, for Option.ini's warning and the options panel's notice.
+// The reason in English for Option.ini's warning; the options panel has its own texts.
 [[nodiscard]] std::string_view SongFolderProblemText(SongFolderProblem problem) noexcept;
 
 // The player's Songs folders in their order, the one new songs are put in, and the ones the two song selects show. There
@@ -67,10 +69,8 @@ class SongFolders final
     [[nodiscard]] std::optional<SongFolderProblem> Add(SongFolder folder, const SongFolderPlaces &places);
     [[nodiscard]] std::optional<SongFolderProblem> Replace(std::size_t index, SongFolder folder,
                                                            const SongFolderPlaces &places);
-    // Puts new songs at `path`: their folder moves there in its place of the list, with a name of its own choosing kept,
-    // or, when another folder is there already, new songs go to that one. No other folder changes.
-    [[nodiscard]] std::optional<SongFolderProblem> PlaceImport(std::filesystem::path path, const SongFolderPlaces &places);
-    // Forgets the folder; its files stay. The game's own Songs folder follows the last one.
+    // Forgets the folder; its files stay. New songs then go to the first folder if they went to it. The game's own
+    // Songs folder follows the last one.
     void Remove(std::size_t index);
     // Moves the folder up (-1) or down (1); nothing at either end.
     void Move(std::size_t index, int step);
