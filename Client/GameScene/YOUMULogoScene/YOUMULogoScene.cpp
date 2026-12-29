@@ -43,6 +43,7 @@ void YOUMULogoScene::BeginScene()
     // Back from song select: the title plays from the beginning from its first frame, buttons included.
     library_->SyncStart(SongLibrary::Screen::Title);
     view_.BeginScene();
+    view_.ShowMissingSongsFolders(library_->Selection().Catalog().missingRoots);
     ShowPlayer();
 }
 void YOUMULogoScene::EndScene() noexcept
@@ -61,10 +62,10 @@ void YOUMULogoScene::Update(const UpdateContext &context,
     else if (context.cameToFront)
         library_->CheckSongsFolder();
     static_cast<void>(library_->PollSongsFolderCheck());
-    library_->PollCatalog();
+    if (library_->PollCatalog())
+        view_.ShowMissingSongsFolders(library_->Selection().Catalog().missingRoots);
     library_->ChooseTitleTrack();
     ShowPlayer();
-    view_.ShowMissingSongsFolders(library_->Selection().Catalog().missingRoots);
     const auto command = view_.Update(context.input, context.deltaSeconds);
     if (command.player)
         std::visit([this](const auto kind) { Run(kind); }, *command.player);
