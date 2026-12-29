@@ -185,7 +185,7 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
     }
     if (const auto item = parts_->browser.ChosenSongFolder(action))
     {
-        ShowSongFolder(*item);
+        ShowSongFolder(*item == 0 ? std::nullopt : std::optional{listedFolders_[*item - 1]});
         return false;
     }
     if (const auto sort = parts_->browser.ChosenSort(action))

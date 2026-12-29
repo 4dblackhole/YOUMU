@@ -594,7 +594,8 @@ namespace
         return ReadResult(folders.Replace(0, {std::move(name), std::move(path)}, places));
     }
 
-    constexpr std::string_view SongsSection = "Songs", SongFolderKey = "Folder", FirstSongFolderKey = "Folder1";
+    constexpr std::string_view SongsSection = "Songs", SongFolderKey = "Folder", FirstSongFolderKey = "Folder1",
+                               OsuFolderKey = "OsuFolder";
     constexpr char SongFolderSeparator = '|'; // No path holds it; a name may.
 
     [[nodiscard]] Problem ReadSongFolder(SongFolders &folders, const SongFolderPlaces &places, const bool first,
@@ -612,8 +613,9 @@ namespace
         return ReadResult(first ? folders.Replace(0, std::move(folder), places) : folders.Add(std::move(folder), places));
     }
 
-    // Folder1.., then the folders chosen by name. A name no folder has chooses the first for new songs and every folder
-    // to show, without a warning: its folder's line has already said why it is not there.
+    // Folder1.., an OsuFolder for each that is osu!'s, then the folders chosen by name. A name no folder has chooses
+    // the first for new songs and every folder to show, without a warning: its folder's line has already said why it is
+    // not there.
     [[nodiscard]] Problem ReadSongs(SongFolders &folders, const SongFolderPlaces &places, const std::string_view key,
                                     const std::string_view value)
     {
@@ -624,6 +626,8 @@ namespace
             return problem;
         if (key == "ImportFolder")
             folders.SetImport(folders.Find(name).value_or(0));
+        else if (const auto folder = folders.Find(name); key == OsuFolderKey && folder)
+            folders.SetOsu(*folder, true, places);
         else if (key == "Shown")
             folders.Show(SongFolders::Screen::Gameplay, folders.Find(name));
         else if (key == "EditorShown")
@@ -642,6 +646,9 @@ namespace
             const auto index = folders.Shown(screen);
             return index ? utf8::ToUtf8(all[*index].name).value() : std::string{};
         };
+        for (const auto &folder : all)
+            if (folder.osu)
+                lines += std::format("\r\n{}={}", OsuFolderKey, utf8::ToUtf8(folder.name).value());
         lines += "\r\nImportFolder=" + utf8::ToUtf8(folders.ImportFolder().name).value();
         return lines + "\r\nShown=" + shown(SongFolders::Screen::Gameplay) +
                "\r\nEditorShown=" + shown(SongFolders::Screen::Editor);

@@ -461,14 +461,22 @@ void MusicSelectView::RefreshSongFolders()
     const auto places = settings_->SongPlaces();
     const auto &missing = selection_.Catalog().missingRoots;
     std::vector<std::wstring> names{std::wstring(texts_->Get("Favorites.all"))};
-    for (const auto &folder : folders.All())
+    const auto shown = folders.Shown(features_.folders);
+    std::size_t shownItem = 0;
+    listedFolders_.clear();
+    for (std::size_t index = 0; index < folders.All().size(); ++index)
     {
+        if (!folders.IsShownIn(features_.folders, index))
+            continue;
+        const auto &folder = folders.All()[index];
+        listedFolders_.push_back(index);
+        if (index == shown)
+            shownItem = names.size();
         const bool away = std::ranges::find(missing, places.Resolve(folder.path)) != missing.end();
         names.push_back(away ? std::vformat(texts_->Get("MusicSelect.songFolderMissing"), std::make_wformat_args(folder.name))
                              : folder.name);
     }
-    const auto shown = folders.Shown(features_.folders);
-    parts_->browser.ShowSongFolders(std::move(names), shown ? *shown + 1 : 0);
+    parts_->browser.ShowSongFolders(std::move(names), shownItem);
     settingsRevision_ = settings_->Revision();
 }
 
@@ -477,13 +485,13 @@ void MusicSelectView::ShowImportFolder()
     const auto &folders = settings_->Values().songFolders;
     const auto shown = folders.Shown(features_.folders);
     if (shown && *shown != folders.ImportIndex())
-        ShowSongFolder(folders.ImportIndex() + 1);
+        ShowSongFolder(folders.ImportIndex());
 }
 
-void MusicSelectView::ShowSongFolder(const std::size_t item)
+void MusicSelectView::ShowSongFolder(const std::optional<std::size_t> folder)
 {
     auto values = settings_->Values();
-    values.songFolders.Show(features_.folders, item == 0 ? std::nullopt : std::optional{item - 1});
+    values.songFolders.Show(features_.folders, folder);
     // The other values are in use already, so nothing of it can be refused.
     if (const auto refused = settings_->Save(values))
         return selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Catalog, *refused);

@@ -1045,6 +1045,29 @@ namespace
         Check(some.ImportIndex() == 0 && some.Shown(SongFolders::Screen::Gameplay) == 2U && !some.Shown(SongFolders::Screen::Editor),
               "A choice of a folder that is not there is the first folder, or every folder.");
 
+        // An osu! folder: its mark comes back, and nothing that is only for the game's own songs falls on it.
+        const std::string osu =
+            "[Songs]\nFolder1=D:\\osu\\Songs|osu\nFolder2=D:\\Mine|Mine\nOsuFolder=OSU\nOsuFolder=nobody\n";
+        const auto [marked, markedWarned] = read(osu + "ImportFolder=osu\nShown=osu\nEditorShown=osu\n");
+        Check(!markedWarned && marked.All()[0].osu && !marked.All()[1].osu, "The marked folder is osu!'s.");
+        Check(marked.ImportIndex() == 1, "New songs keep off it.");
+        Check(marked.Shown(SongFolders::Screen::Gameplay) == 0U && !marked.Shown(SongFolders::Screen::Editor),
+              "Game song select shows it, the editor does not.");
+        {
+            OptionSettings kept(file, assets);
+            static_cast<void>(kept.Load());
+            auto edited = kept.Values();
+            edited.globalOffsetMs = 1;
+            Check(!kept.Save(edited) && !kept.WriteFile(), "It is written.");
+            OptionSettings back(file, assets);
+            Check(!back.Load() && back.Values().songFolders == marked, "It comes back as it was.");
+        }
+        const auto [only, onlyWarned] =
+            read("[General]\nSongsPath=D:\\osu\\Songs\n[Songs]\nFolder1=D:\\osu\\Songs|Songs\nOsuFolder=Songs\n");
+        Check(!onlyWarned && only.All().size() == 2, "A folder is added.");
+        Check(only.All()[1].path.empty() && only.ImportIndex() == 1,
+              "With an osu! folder alone the game's own is there for new songs.");
+
         // As many folders as there can be, and one more.
         std::string many = "[Songs]\n";
         for (std::size_t index = 1; index <= SongFolders::MaximumFolders + 1; ++index)

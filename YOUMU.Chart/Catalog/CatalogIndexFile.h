@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 // The binary form of a disk index that a song catalog keeps of its files: the file around it (a header with the index's
@@ -38,6 +39,16 @@ struct CatalogIndexWriter
     void Text(std::string_view text);
     void Path(const std::filesystem::path &path);
     void Strings(const std::vector<std::string> &values);
+    template <class T> void Optional(const std::optional<T> &value)
+    {
+        Number(static_cast<std::uint8_t>(value.has_value()));
+        if (value)
+            Number(*value);
+    }
+    void Optional(const std::optional<std::pair<double, double>> &range);
+    // A chart file's hash (ChartHash.h); a missing one is empty text.
+    void Hash(const std::optional<std::string> &hash);
+    void Time(std::filesystem::file_time_type time);
     void Document(const MusicDocument &document);
     // Without the notes, the timing and the measure breaks, which no list keeps.
     void Document(const PatternDocument &document);
@@ -72,6 +83,17 @@ struct CatalogIndexReader
     [[nodiscard]] std::string Text();
     [[nodiscard]] std::filesystem::path Path();
     [[nodiscard]] std::vector<std::string> Strings();
+    template <class T> [[nodiscard]] std::optional<T> Optional()
+    {
+        if (!Flag())
+            return std::nullopt;
+        return Number<T>();
+    }
+    [[nodiscard]] std::optional<std::pair<double, double>> OptionalRange();
+    [[nodiscard]] std::optional<std::string> Hash();
+    [[nodiscard]] std::filesystem::file_time_type Time();
+    // Written as 0 or 1.
+    [[nodiscard]] bool Flag();
     // Into a document that is empty but for its source path.
     void Document(MusicDocument &document);
     void Document(PatternDocument &document);

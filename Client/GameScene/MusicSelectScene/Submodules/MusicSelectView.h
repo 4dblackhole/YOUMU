@@ -117,7 +117,7 @@ class MusicSelectView final
     void FollowTextsAndNotation();
     // The folder drop-down as the options and the last scan have it (a folder that is away says so), and a choice in it.
     void RefreshSongFolders();
-    void ShowSongFolder(std::size_t item);
+    void ShowSongFolder(std::optional<std::size_t> folder); // A place in SongFolders; none shows them all.
     void RefreshPlayOptionsBadge();
     void UpdateResponsiveLayout();
     // The screen pixels of the Canvas, which follows the window even while another Scene is shown (BeginScene
@@ -159,6 +159,8 @@ class MusicSelectView final
     // Runs the song menu's chosen item; false for an action that is not the menu's choice.
     bool ProcessSongMenuAction(const PhantomCore::Action &action);
     void OpenSongMenu(const SongListView::ContextTarget &target);
+    // What changes a song's files: only for the game's own.
+    void AddOwnSongEntries(bool onDifficulty);
     // One item of the open menu and what choosing it does.
     struct SongMenuEntry
     {
@@ -217,6 +219,7 @@ class MusicSelectView final
     SongFavoritesPanel favoritesPanel_;
     OsuImportPanel osuImportPanel_;
     SongContextMenu songMenu_;
+    std::vector<std::size_t> listedFolders_; // The places in SongFolders of the drop-down's items after "All".
     std::vector<SongMenuEntry> songMenuEntries_; // The open menu's, in its order.
     SongDeletionPrompt deletionPrompt_;
     SongBackgroundPreview artwork_;

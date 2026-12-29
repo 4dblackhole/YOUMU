@@ -51,6 +51,11 @@ namespace tests
         SongCatalogEntry outside = song;
         outside.metadataPath = fixture.Path() / L"Elsewhere/Music/title.ymm";
         Require(refused([&] { return PlanSongDeletion(outside, root); }), "A song outside Songs is never deleted.");
+        SongCatalogEntry osu = song;
+        osu.osu = true;
+        Require(refused([&] { return PlanSongDeletion(osu, root); }) &&
+                    refused([&] { return PlanDifficultyDeletion(osu, 0, root); }),
+                "An osu! song's files are never deleted.");
         SongCatalogEntry rootSong = song;
         rootSong.metadataPath = root / L"Music/title.ymm";
         Require(refused([&] { return PlanSongDeletion(rootSong, root); }), "The Songs folder itself is never deleted.");

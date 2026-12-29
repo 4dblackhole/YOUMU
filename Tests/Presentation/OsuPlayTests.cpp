@@ -3,6 +3,7 @@
 #include "Catalog/OsuChartFile.h"
 #include "DifficultyRules.h"
 #include "GameFlow/OsuChartReader.h"
+#include "GameFlow/OsuListReader.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "Mode/ChartLoading.h"
 #include "Mode/Replay/AutoPlay.h"
@@ -166,6 +167,44 @@ namespace
         fs::remove(chart);
         Check(std::holds_alternative<std::string>(Load(loader, RequestFor(chart))),
               "A file that is gone does not open.");
+    }
+
+    // What the song list shows of a file is what a play of it has.
+    void CheckListedChart()
+    {
+        const fs::path path = "Test/chart.osu";
+        const OsuListReader reader;
+        const auto text = std::string(Header) + std::string(Objects);
+        const auto read = reader.Read(text, path);
+        const auto *const listed = read ? std::get_if<OsuListedChart>(&*read) : nullptr;
+        if (listed == nullptr)
+            throw std::runtime_error("A taiko chart is listed.");
+        Check(listed->music.names == std::vector<std::string>{"Direct"} && listed->music.audioFile == "a.mp3",
+              "It has the song's names.");
+        Check(listed->chart.pattern.name == "Oni" && listed->chart.pattern.mode == OsuChartMode, "It has the chart's.");
+        const TaikoMode mode;
+        const ScopedTestFolder folder(fs::temp_directory_path(), L"YOUMU-osu-list");
+        Write(folder.Path() / "chart.osu", text);
+        const OsuChartReader charts;
+        const auto played = LoadChartSession(mode, folder.Path() / "chart.osu", std::nullopt, &charts);
+        Check(played.Succeeded() && listed->chart.noteCount == played.session->PlayableNoteCount(),
+              "It counts the notes a play has.");
+        // From the first note at 100 ms to the last at 3601 ms; the end counts from the start of the song.
+        const auto near = [](const std::optional<double> value, const double expected)
+        { return value && std::abs(*value - expected) < 1e-9; };
+        Check(near(listed->chart.chartLengthSeconds, 3.501) && near(listed->chart.chartEndSeconds, 3.626),
+              "Its length is from the first note to the last.");
+        Check(listed->chart.bpmRange == std::pair{120.0, 120.0}, "It has the file's tempo.");
+        // A long note at the end counts to its own end.
+        const auto spinner = reader.Read(std::string(Header) + "256,192,100,1,0\n256,192,2100,12,0,3100\n", path);
+        const auto *const ends = spinner ? std::get_if<OsuListedChart>(&*spinner) : nullptr;
+        Check(ends != nullptr && near(ends->chart.chartEndSeconds, 3.125), "A long note counts to its end.");
+
+        for (const auto *const other :
+             {"osu file format v14\n[General]\nMode: 0\n", "osu file format v14\n[General]\nMode: 3\n", ""})
+            Check(!reader.Read(other, path), "Another mode's file is passed over, not refused.");
+        const auto broken = reader.Read(std::string(Header) + "1,2\n", path);
+        Check(broken && std::holds_alternative<Diagnostic>(*broken), "A taiko chart that cannot be played is refused.");
     }
 
     // A file may write its objects in any order; osu! plays them by time, and of two at one time the first written one.
@@ -453,6 +492,7 @@ int wmain(const int argumentCount, wchar_t *arguments[])
                     "Usage: OsuPlayTests [--folder <folder of .osu files> [--difficulty <every Nth>]]");
         }
         CheckPlayAndReplay();
+        CheckListedChart();
         CheckUnorderedObjects();
         CheckRepeatedLoads();
         if (folder)

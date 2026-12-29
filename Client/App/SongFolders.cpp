@@ -41,6 +41,13 @@ namespace
         return key;
     }
 
+    // Whether they are one folder or one holds the other.
+    [[nodiscard]] bool Overlap(const std::filesystem::path &left, const std::filesystem::path &right)
+    {
+        const auto leftKey = PlaceKey(left), rightKey = PlaceKey(right);
+        return leftKey.starts_with(rightKey) || rightKey.starts_with(leftKey);
+    }
+
     // Where the folder at `place` is once the one at `removed` is gone.
     [[nodiscard]] std::optional<std::size_t> After(const std::optional<std::size_t> place, const std::size_t removed)
     {
@@ -117,19 +124,17 @@ std::optional<SongFolderProblem> SongFolders::Check(const SongFolder &folder, co
     const bool rooted = folder.path.has_root_path() && !folder.path.is_absolute();
     if (rooted || !IsOneLine(folder.path.native()))
         return SongFolderProblem::PathInvalid;
-    const auto place = PlaceKey(places.Resolve(folder.path));
+    const auto place = places.Resolve(folder.path);
     for (std::size_t index = 0; index < folders_.size(); ++index)
-    {
-        const auto other = PlaceKey(places.Resolve(folders_[index].path));
-        if (index != replaced && (place.starts_with(other) || other.starts_with(place)))
+        if (index != replaced && Overlap(place, places.Resolve(folders_[index].path)))
             return SongFolderProblem::PathTaken;
-    }
     return std::nullopt;
 }
 
 std::optional<SongFolderProblem> SongFolders::Add(SongFolder folder, const SongFolderPlaces &places)
 {
     folder.name = Trimmed(folder.name);
+    folder.osu = false;
     if (folders_.size() >= MaximumFolders)
         return SongFolderProblem::TooMany;
     if (const auto problem = Check(folder, std::nullopt, places))
@@ -144,7 +149,9 @@ std::optional<SongFolderProblem> SongFolders::Replace(const std::size_t index, S
     folder.name = Trimmed(folder.name);
     if (const auto problem = Check(folder, index, places))
         return problem;
-    folders_[index] = std::move(folder);
+    auto &old = folders_[index];
+    folder.osu = old.osu && PlaceKey(places.Resolve(old.path)) == PlaceKey(places.Resolve(folder.path));
+    old = std::move(folder);
     return std::nullopt;
 }
 
@@ -153,7 +160,8 @@ std::optional<SongFolderProblem> SongFolders::PlaceImport(std::filesystem::path 
     const auto place = PlaceKey(places.Resolve(path));
     for (std::size_t index = 0; index < folders_.size(); ++index)
     {
-        if (index == import_ || PlaceKey(places.Resolve(folders_[index].path)) != place)
+        const bool there = PlaceKey(places.Resolve(folders_[index].path)) == place;
+        if (index == import_ || !there || !TakesNewSongs(index))
             continue;
         import_ = index;
         return std::nullopt;
@@ -171,12 +179,13 @@ std::optional<SongFolderProblem> SongFolders::PlaceImport(std::filesystem::path 
 void SongFolders::Remove(const std::size_t index)
 {
     folders_.erase(folders_.begin() + static_cast<std::ptrdiff_t>(index));
-    // New songs go to the first folder when theirs is gone, and a song select that showed it shows every folder.
-    import_ = After(import_, index).value_or(0);
+    // A song select that showed it shows every folder.
     gameplay_ = After(gameplay_, index);
     editor_ = After(editor_, index);
-    if (folders_.empty())
-        folders_.push_back({std::wstring(OwnSongsName), {}});
+    if (const auto left = After(import_, index))
+        import_ = *left;
+    else
+        MoveImport();
 }
 
 void SongFolders::Move(const std::size_t index, const int step)
@@ -200,13 +209,43 @@ void SongFolders::Move(const std::size_t index, const int step)
 
 void SongFolders::SetImport(const std::size_t index)
 {
-    import_ = std::min(index, folders_.size() - 1);
+    if (TakesNewSongs(index))
+        import_ = index;
+}
+
+void SongFolders::SetOsu(const std::size_t index, const bool osu, const SongFolderPlaces &places)
+{
+    auto &folder = folders_[index];
+    const bool last = std::ranges::count(folders_, false, &SongFolder::osu) == 1 && !folder.osu;
+    const bool full = last && folders_.size() >= MaximumFolders;
+    if (osu && (full || Overlap(places.Resolve(folder.path), places.ownSongs)))
+        return;
+    folder.osu = osu;
+    if (!osu)
+        return;
+    if (editor_ == index)
+        editor_.reset();
+    if (import_ == index)
+        MoveImport();
+}
+
+void SongFolders::MoveImport()
+{
+    const auto found = std::ranges::find(folders_, false, &SongFolder::osu);
+    import_ = static_cast<std::size_t>(found - folders_.begin());
+    if (found != folders_.end())
+        return;
+    std::wstring name(OwnSongsName);
+    for (std::size_t number = 2; Find(name); ++number)
+        name = std::wstring(OwnSongsName) + L" " + std::to_wstring(number);
+    folders_.push_back({std::move(name), {}});
 }
 
 void SongFolders::Show(const Screen screen, const std::optional<std::size_t> index)
 {
     auto &shown = screen == Screen::Editor ? editor_ : gameplay_;
-    shown = index && *index < folders_.size() ? index : std::nullopt;
+    const bool listed = index && *index < folders_.size();
+    shown = listed && IsShownIn(screen, *index) ? index : std::nullopt;
 }
 
 std::optional<std::size_t> SongFolders::Find(const std::wstring_view name) const

@@ -741,6 +741,31 @@ namespace
         static_cast<void>(view->Update(idle, 0));
         Check(combo.Items().size() == 3 && combo.SelectedIndex() == 0, "A removed folder leaves the drop-down.");
 
+        // An osu! folder is not offered to the editor, whose items then no longer stand at the folders' own places.
+        values = options.Values();
+        values.songFolders.Move(PracticeFolder, -1);
+        values.songFolders.SetOsu(1, true, options.SongPlaces());
+        Check(options.Values().songFolders != values.songFolders && !options.Save(values),
+              "A folder moves; the game's own is never osu!'s.");
+        static_cast<void>(view->Update(idle, 0));
+        Check(combo.Items() == std::vector<std::wstring>{L"All", L"연습", L"Songs"}, "The list follows.");
+        values.songFolders.SetOsu(0, true, options.SongPlaces());
+        Check(!options.Save(values), "The first folder is osu!'s.");
+        static_cast<void>(view->Update(idle, 0));
+        const bool editor = purpose == SongSelectPurpose::Editor;
+        Check(combo.Items() == (editor ? std::vector<std::wstring>{L"All", L"Songs"}
+                                       : std::vector<std::wstring>{L"All", L"연습", L"Songs"}),
+              "Only the editor leaves it out.");
+        choose(editor ? 1 : 2);
+        Check(state.SongFolder() == options.SongsRoot() && state.VisibleSongs().size() == 3,
+              "An item is still the folder it names.");
+        choose(editor ? -1 : -2);
+        values = options.Values();
+        values.songFolders.SetOsu(0, false, options.SongPlaces());
+        values.songFolders.Move(0, 1);
+        Check(!options.Save(values), "The folders are as before.");
+        static_cast<void>(view->Update(idle, 0));
+
         // Back and forth many times: the box, its texts and the list stay the same number of nodes.
         const auto nodes = CountNodes(canvas->Root());
         for (int round = 0; round < 60; ++round)
@@ -2005,6 +2030,114 @@ namespace
         // Looked up every Update, 32 folders cost some twenty times what one does.
         Check(many < one * 4 + 200, "An Update costs the same however many folders there are.");
         library.Shutdown();
+    }
+    // An osu! folder among the player's: game song select lists its taiko charts as songs, the editor does not, and the
+    // options learn from the scan what the folder is. The folder itself is only read.
+    void TestSongLibraryListsOsu()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-osu", L"songs");
+        const auto own = folder.Path() / "Own", osu = folder.Path() / "osu";
+        const auto writeOwn = [](const std::filesystem::path &song)
+        {
+            std::filesystem::create_directories(song / "Music");
+            std::filesystem::create_directories(song / "Chart/Set");
+            std::ofstream(song / "Music/song.ymm") << "Version: 1\nMusic Name 1: Own\n";
+            std::ofstream(song / "Chart/Set/chart.ymp")
+                << "Version: 1\nPattern Name: P\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        };
+        const auto writeOsu =
+            [&osu](const std::string &name, const std::string &title, const std::string &version, const int mode)
+        {
+            std::filesystem::create_directories(osu / title);
+            std::ofstream(osu / title / name, std::ios::binary)
+                << "osu file format v14\n\n[General]\nAudioFilename: a.mp3\nMode: " << mode
+                << "\n\n[Metadata]\nTitle:" << title << "\nArtist:Test\nCreator:Test\nVersion:" << version
+                << "\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:6\nApproachRate:"
+                   "5\nSliderMultiplier:1.4\n"
+                   "SliderTickRate:1\n\n[Events]\n0,0,\"bg.png\",0,0\n\n[TimingPoints]\n100,500,4,1,0,100,1,0\n\n["
+                   "HitObjects]\n"
+                   "256,192,100,1,0,0:0:0:0:\n256,192,600,1,8,0:0:0:0:\n";
+        };
+        writeOwn(own / "Song");
+        writeOsu("1.osu", "Drums", "Oni", 1);
+        writeOsu("2.osu", "Drums", "Muzukashii", 1);
+        writeOsu("3.osu", "Circles", "Hard", 0);
+        std::ofstream(osu / "Drums/a.mp3") << "audio";
+        const auto filesOf = [](const std::filesystem::path &root)
+        {
+            std::map<std::filesystem::path, std::pair<std::filesystem::file_time_type, std::uintmax_t>> files;
+            for (const auto &entry : std::filesystem::recursive_directory_iterator(root))
+                files[entry.path()] = {std::filesystem::last_write_time(entry.path()),
+                                       entry.is_regular_file() ? std::filesystem::file_size(entry.path()) : 0};
+            return files;
+        };
+        const auto before = filesOf(osu);
+
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(folder.Path() / "Option.ini", assets);
+        auto values = options.Values();
+        values.songFolders = SongFolders::Of(osu);
+        Check(!values.songFolders.Add({L"Mine", own}, options.SongPlaces()) && !options.Save(values),
+              "Two folders are saved.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
+        SongLibrary editor(playback, options, assets, workers, difficulties, SongFolders::Screen::Editor);
+        const auto listed = [](SongLibrary &from)
+        {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            while (from.Selection().CatalogLoading() && std::chrono::steady_clock::now() < deadline)
+            {
+                static_cast<void>(from.PollCatalog());
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            std::string songs;
+            for (const auto &song : from.Selection().Catalog().songs)
+                songs +=
+                    song.music.names.front() + (song.osu ? "* " : " ") + std::to_string(song.patterns.size()) + ' ';
+            return songs;
+        };
+        const auto folders = [&options] { return options.Values().songFolders; };
+        library.Initialize(audio);
+        Check(listed(library) == "Drums* 2 Own 1 ",
+              "The osu! folder's taiko charts are listed with the game's own songs.");
+        Check(folders().All()[0].osu && !folders().All()[1].osu && folders().ImportIndex() == 1,
+              "The scan marks the osu! folder, and new songs go to the other one.");
+        Check(!library.SongsRootsChanged(), "The mark starts no other scan.");
+        const auto &drums = library.Selection().Catalog().songs.front();
+        const auto &chart = drums.patterns.back();
+        const auto request = LaunchRequestOf(drums, chart);
+        Check(request.patternPath == osu / "Drums/1.osu" && request.audioPath == osu / "Drums/a.mp3" &&
+                  request.backgroundPath == osu / "Drums/bg.png",
+              "A play gets the chart, its audio and its background from the osu! folder.");
+        editor.Initialize(audio);
+        Check(listed(editor) == "Own 1 " && folders().All()[0].osu,
+              "The editor lists the game's own songs, and leaves the mark.");
+
+        // A song of the game's own turns up in the osu! folder: the folder is an ordinary one again.
+        writeOwn(osu / "Mixed");
+        Check(library.RefreshCatalog() && listed(library) == "Drums* 2 Own 1 Own 1 ", "A folder may hold both kinds.");
+        Check(!folders().All()[0].osu && folders().ImportIndex() == 1,
+              "The mark goes; new songs still go where they went.");
+        Check(editor.RefreshCatalog() && listed(editor) == "Own 1 Own 1 ", "The editor has its songs too.");
+        std::filesystem::remove_all(osu / "Mixed");
+        Check(library.RefreshCatalog() && listed(library) == "Drums* 2 Own 1 " && folders().All()[0].osu,
+              "Without it the mark is back.");
+        // Without a song the folder keeps what it was: it may be on a drive that is away.
+        std::filesystem::rename(osu, folder.Path() / "away");
+        Check(library.RefreshCatalog() && listed(library) == "Own 1 " && folders().All()[0].osu,
+              "A folder that is away keeps its mark.");
+        std::filesystem::rename(folder.Path() / "away", osu);
+        const auto after = filesOf(osu);
+        Check(after.size() == before.size() &&
+                  std::ranges::all_of(
+                      before, [&after, &osu](const auto &file)
+                      { return std::filesystem::is_directory(file.first) || after.at(file.first) == file.second; }),
+              "The osu! folder is only read.");
+        library.Shutdown();
+        editor.Shutdown();
     }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
@@ -3838,6 +3971,19 @@ namespace
         const auto *whole = &std::get<SongSelectCommand::DeleteFiles>(*wholeConfirmed).deletion;
         Check( whole->wholeSong && whole->paths == std::vector<std::filesystem::path>{songFolder},
               "A confirmed song delete recycles the whole song folder.");
+
+        // osu!'s files are only read: nothing that would change them is offered, on the card or on a difficulty.
+        EditCatalog(selection, [](auto &catalog) { catalog.songs.front().osu = true; });
+        static_cast<void>(view.Update(input, 0));
+        for (const char *const target : {"Difficulty.1", "Song.0"})
+        {
+            rightClick(std::string_view(target) == "Song.0" ? songCard() : *Find(canvas->Root(), target));
+            Check(menu() && item("openFolder") && item("collections"),
+                  "An osu! song's menu opens its folder and its collections.");
+            for (const char *const change : {"newDifficulty", "edit", "deleteDifficulty", "deleteSong"})
+                Check(!item(change), "It offers nothing that changes a file.");
+            static_cast<void>(escape());
+        }
         view.Shutdown();
     }
     // Forgets released images like the D3D12 renderer: a released handle reports no size, and the screen registry
@@ -6162,6 +6308,7 @@ int main()
         TestScanRecordVersions();
         TestScanSongFolders();
         TestSongLibraryFollowsOptions();
+        TestSongLibraryListsOsu();
         TestSongFolderList(SongSelectPurpose::Gameplay);
         TestSongFolderList(SongSelectPurpose::Editor);
         ChartLoadWorkers workers;

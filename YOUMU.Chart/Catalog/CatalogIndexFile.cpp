@@ -1,4 +1,5 @@
 #include "Catalog/CatalogIndexFile.h"
+#include "Catalog/ChartHash.h"
 #include "Utf8/Utf8.h"
 
 #include <algorithm>
@@ -95,6 +96,25 @@ void CatalogIndexWriter::Strings(const std::vector<std::string> &values)
         Text(value);
 }
 
+void CatalogIndexWriter::Optional(const std::optional<std::pair<double, double>> &range)
+{
+    Number(static_cast<std::uint8_t>(range.has_value()));
+    if (!range)
+        return;
+    Number(range->first);
+    Number(range->second);
+}
+
+void CatalogIndexWriter::Hash(const std::optional<std::string> &hash)
+{
+    Text(hash ? std::string_view{*hash} : std::string_view{});
+}
+
+void CatalogIndexWriter::Time(const std::filesystem::file_time_type time)
+{
+    Number(static_cast<std::int64_t>(time.time_since_epoch().count()));
+}
+
 void CatalogIndexWriter::Document(const MusicDocument &document)
 {
     Path(document.audioFile);
@@ -124,9 +144,7 @@ void CatalogIndexWriter::Document(const PatternDocument &document)
     Number(document.baseBpm);
     Number(document.judgementLevel.Value());
     Text(document.romanizedName);
-    Number(static_cast<std::uint8_t>(document.previewMilliseconds.has_value()));
-    if (document.previewMilliseconds)
-        Number(*document.previewMilliseconds);
+    Optional(document.previewMilliseconds);
 }
 
 std::uint32_t CatalogIndexReader::Count()
@@ -173,6 +191,40 @@ std::vector<std::string> CatalogIndexReader::Strings()
     return values;
 }
 
+bool CatalogIndexReader::Flag()
+{
+    const auto flag = Number<std::uint8_t>();
+    if (flag > 1)
+        Fail();
+    return flag == 1;
+}
+
+std::optional<std::pair<double, double>> CatalogIndexReader::OptionalRange()
+{
+    if (!Flag())
+        return std::nullopt;
+    const auto low = Number<double>();
+    return std::pair{low, Number<double>()};
+}
+
+std::optional<std::string> CatalogIndexReader::Hash()
+{
+    auto text = Text();
+    if (text.empty())
+        return std::nullopt;
+    if (!IsChartHash(text))
+    {
+        Fail();
+        return std::nullopt;
+    }
+    return text;
+}
+
+std::filesystem::file_time_type CatalogIndexReader::Time()
+{
+    return std::filesystem::file_time_type{std::filesystem::file_time_type::duration{Number<std::int64_t>()}};
+}
+
 void CatalogIndexReader::Document(MusicDocument &document)
 {
     document.audioFile = Path();
@@ -209,8 +261,7 @@ void CatalogIndexReader::Document(PatternDocument &document)
     }
     document.judgementLevel = *judgementLevel;
     document.romanizedName = Text();
-    if (Number<std::uint8_t>() != 0)
-        document.previewMilliseconds = Number<std::int64_t>();
+    document.previewMilliseconds = Optional<std::int64_t>();
 }
 
 std::optional<std::string> ReadCatalogIndex(const std::filesystem::path &file, const CatalogIndexVersion &version)

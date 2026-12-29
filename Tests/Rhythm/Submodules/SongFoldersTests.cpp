@@ -124,6 +124,68 @@ namespace tests
             Require(!SongFolderProblemText(static_cast<SongFolderProblem>(problem)).empty(), "Every reason has its text.");
     }
 
+    // A folder marked as osu!'s gets no new song and is not offered to the editor; there is always a folder that takes
+    // them.
+    void TestOsuSongFolders()
+    {
+        auto folders = Three();
+        const auto plain = folders;
+        folders.SetImport(1);
+        folders.Show(Screen::Gameplay, 1);
+        folders.Show(Screen::Editor, 1);
+        folders.SetOsu(1, true, Places);
+        Require(Names(folders) == L"[Songs] osu \uC5F0\uC2B5" && !folders.TakesNewSongs(1) && folders.TakesNewSongs(2),
+                "New songs go to the first folder that takes them.");
+        Require(ShownName(folders, Screen::Gameplay) == L"osu" && ShownName(folders, Screen::Editor) == L"*",
+                "Only the editor stops showing it.");
+        folders.SetImport(1);
+        folders.Show(Screen::Editor, 1);
+        Require(Names(folders).starts_with(L"[Songs]") && ShownName(folders, Screen::Editor) == L"*",
+                "It cannot be chosen for either.");
+        // The mark follows a move and a new name, and goes with a new place.
+        folders.Move(1, 1);
+        Require(!folders.TakesNewSongs(2) && !folders.Replace(2, {L"mine", "d:/OSU/songs/"}, Places) &&
+                    !folders.TakesNewSongs(2),
+                "The mark stays with the folder.");
+        Require(!folders.Replace(2, {L"mine", "E:/other"}, Places) && folders.TakesNewSongs(2),
+                "Another place has no mark.");
+        folders.SetOsu(2, true, Places);
+        folders.SetOsu(2, false, Places);
+        Require(folders.TakesNewSongs(2), "The mark can be taken off.");
+
+        folders = plain;
+        folders.SetOsu(0, true, Places);
+        Require(folders == plain, "The game's own folder is never osu!'s.");
+        // The only folder: the game's own comes back under a free name.
+        auto alone = SongFolders::Of("D:/osu/Songs");
+        alone.SetOsu(0, true, Places);
+        Require(Names(alone) == L"Songs [Songs 2]" && alone.All()[1].path.empty(),
+                "The own folder is added for new songs.");
+        const auto both = alone;
+        alone.Remove(1);
+        Require(alone == both, "The last folder that takes new songs comes back when it is removed.");
+        alone.Remove(0);
+        Require(Names(alone) == L"[Songs 2]", "The osu! folder itself goes.");
+        auto around = SongFolders::Of("C:/Game");
+        around.SetOsu(0, true, Places);
+        Require(around.TakesNewSongs(0), "A folder that holds the own one is not marked: both could not be listed.");
+
+        // A full list has no room for the own folder: its last folder for new songs keeps taking them.
+        auto full = SongFolders::Of("E:/f0");
+        for (std::size_t index = 1; index < SongFolders::MaximumFolders; ++index)
+            Require(!full.Add({L"f" + std::to_wstring(index), "E:/f" + std::to_string(index)}, Places),
+                    "Up to the limit folders are taken.");
+        for (std::size_t index = 0; index < SongFolders::MaximumFolders; ++index)
+            full.SetOsu(index, true, Places);
+        Require(full.All().size() == SongFolders::MaximumFolders &&
+                    full.ImportIndex() == SongFolders::MaximumFolders - 1 && full.TakesNewSongs(full.ImportIndex()),
+                "One folder always takes new songs.");
+        full.Remove(0);
+        full.SetOsu(full.ImportIndex(), true, Places);
+        Require(full.All().size() == SongFolders::MaximumFolders && full.ImportFolder().path.empty(),
+                "With room the own one does.");
+    }
+
     // The options row that places new songs moves their folder alone; the others keep their lines.
     void TestNewSongsFolder()
     {

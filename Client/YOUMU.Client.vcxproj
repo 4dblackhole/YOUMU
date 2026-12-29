@@ -462,6 +462,8 @@
     <ClCompile Include="GameFlow\GameplayReplay.cpp" />
     <ClInclude Include="GameFlow\OsuChartReader.h" />
     <ClCompile Include="GameFlow\OsuChartReader.cpp" />
+    <ClInclude Include="GameFlow\OsuListReader.h" />
+    <ClCompile Include="GameFlow\OsuListReader.cpp" />
     <ClCompile Include="Presentation\Gameplay\GameplayInputView.cpp" />
     <ClCompile Include="Presentation\Gameplay\GameplayHighlightView.cpp" />
     <ClCompile Include="Presentation\Gameplay\GameplayGearView.cpp" />

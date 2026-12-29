@@ -3,14 +3,17 @@
 #include "App/TaikoSettings.h"
 #include "YOUMUAssets.h"
 #include <algorithm>
+#include <map>
 
 using namespace PhantomCore;
 
-SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &options, const BuiltInAssets &assets,
+SongLibrary::SongLibrary(AudioPlaybackManager &playback, OptionSettings &options, const BuiltInAssets &assets,
                          ChartLoadWorkers &workers, ChartDifficulties &difficulties, const SongFolders::Screen folders)
     : options_(options), difficulties_(difficulties, selection_), player_(playback),
       catalogLoader_(workers, SongCatalogLoader::ChartFiles{PlayRecordDatabasePath(assets.ExecutableDirectory()),
-                                                           LocalOffsetFilePath(assets.ExecutableDirectory())}),
+                                                           LocalOffsetFilePath(assets.ExecutableDirectory())},
+                     folders == SongFolders::Screen::Editor ? SongCatalogLoader::Songs::Youmu
+                                                            : SongCatalogLoader::Songs::YoumuAndOsu),
       folders_(folders)
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.
@@ -91,6 +94,7 @@ bool SongLibrary::PollCatalog()
         selection_.FinishCatalog(std::move(*catalog));
         difficulties_.CatalogFinished();
         catalogStamps_ = catalogLoader_.TakeScanStamps();
+        MarkOsuFolders();
         StopVanishedTrack();
         selection_.ClearLaunchError();
         const bool noSongs = selection_.Catalog().songs.empty();
@@ -100,6 +104,31 @@ bool SongLibrary::PollCatalog()
         changed = true;
     }
     return changed;
+}
+
+void SongLibrary::MarkOsuFolders()
+{
+    if (folders_ == SongFolders::Screen::Editor)
+        return; // Its scans list no .osu chart.
+    struct Found
+    {
+        bool own{}, osu{};
+    };
+    std::map<std::filesystem::path, Found> found;
+    for (const auto &song : selection_.Catalog().songs)
+    {
+        auto &folder = found[song.songsRoot];
+        (song.osu ? folder.osu : folder.own) = true;
+    }
+    auto values = options_->Values();
+    const auto roots = options_->SongsRoots();
+    for (std::size_t index = 0; index < roots.size(); ++index)
+        if (const auto songs = found.find(roots[index]); songs != found.end())
+            values.songFolders.SetOsu(index, !songs->second.own, options_->SongPlaces());
+    if (values.songFolders == options_->Values().songFolders)
+        return;
+    if (const auto refused = options_->Save(values))
+        game_log::Write("osu! folders: " + *refused);
 }
 
 DifficultyView SongLibrary::CurrentDifficultyView() const

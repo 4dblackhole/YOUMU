@@ -39,6 +39,7 @@ namespace
     // ShellExecute returns a value above 32 when it worked and an error code up to 32 when it did not.
     constexpr INT_PTR ShellExecuteLastError = 32;
     constexpr const char *OutsideSongs = "The files to delete are not inside the Songs folder.";
+    constexpr const char *OsuSong = "The game does not delete osu! files.";
     // A path Windows cannot resolve is not known to be inside, so it is refused.
     [[nodiscard]] bool IsInside(const std::filesystem::path &path, const std::filesystem::path &songsRoot)
     {
@@ -108,6 +109,8 @@ namespace
 std::variant<SongDeletion, std::string> PlanDifficultyDeletion(const SongCatalogEntry &song, const std::size_t pattern,
                                                                const std::filesystem::path &songsRoot)
 {
+    if (song.osu)
+        return OsuSong;
     if (pattern >= song.patterns.size())
         return "The difficulty to delete does not exist.";
     const auto &chosen = song.patterns[pattern];
@@ -137,6 +140,8 @@ std::variant<SongDeletion, std::string> PlanDifficultyDeletion(const SongCatalog
 std::variant<SongDeletion, std::string> PlanSongDeletion(const SongCatalogEntry &song,
                                                          const std::filesystem::path &songsRoot)
 {
+    if (song.osu)
+        return OsuSong;
     const auto folder = SongLayout::SongFolderOfMusic(song.metadataPath);
     if (!folder || !IsInside(*folder, songsRoot))
         return OutsideSongs;

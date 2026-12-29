@@ -8,7 +8,7 @@
 #include <vector>
 
 // What one delete from the song select right-click menu sends to the Recycle Bin. Every path sits
-// inside the Songs folder; a plan that would reach outside it is refused.
+// inside the Songs folder; a plan that would reach outside it is refused, and so is one for an osu! song.
 struct SongDeletion
 {
     std::vector<std::filesystem::path> paths;
