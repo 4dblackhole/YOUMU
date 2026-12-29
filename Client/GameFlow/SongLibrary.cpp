@@ -49,6 +49,7 @@ bool SongLibrary::RefreshCatalog()
         return false;
     }
     selection_.SetCatalogLoading(true);
+    rootsChanged_ = false;
     if (sorted == catalogRoots_)
         return true;
     catalogRoots_ = std::move(sorted);
@@ -57,13 +58,17 @@ bool SongLibrary::RefreshCatalog()
     return true;
 }
 
-bool SongLibrary::SongsRootsChanged() const
+bool SongLibrary::SongsRootsChanged()
 {
-    return catalogRoots_ != SongCatalogLoader::Sorted(options_->SongsRoots());
+    if (rootsSeen_.TakeChanged({options_->Revision()}))
+        rootsChanged_ = catalogRoots_ != SongCatalogLoader::Sorted(options_->SongsRoots());
+    return rootsChanged_;
 }
 
 bool SongLibrary::FollowShownFolder()
 {
+    if (!shownSeen_.TakeChanged({options_->Revision()}))
+        return false;
     auto shown = options_->ShownSongsRoot(folders_);
     if (shown == selection_.SongFolder())
         return false;

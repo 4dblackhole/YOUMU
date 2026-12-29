@@ -72,6 +72,7 @@
   곡마다 자기 Songs 폴더를 적고, 다 읽으면 하나의 목록으로 정렬한다(`MergeCatalogs`).
 - 폴더 목록이 바뀌면 이전 세대를 취소하고 다시 탐색한다. 뺀 폴더의 곡은 곧바로 빠지고 나머지 곡과 선택은 남는다.
   순서만 바꾸거나 보일 폴더를 고르는 것으로는 다시 탐색하지 않는다.
+  화면은 Update마다 바뀌었는지 묻고, `SongLibrary`는 설정이 바뀐 뒤(`OptionSettings::Revision`)에만 폴더 경로를 다시 만들어 견준다.
 - 없는 폴더는 `missingRoots`에 적고 넘어간다. 그 폴더의 캐시·기록·오프셋은 건드리지 않는다. 돌아오면 아래의 훑기가 알아챈다.
 - 다시 탐색하는 때(`SongLibrary::CheckSongsFolder`): 타이틀·곡 선택에 들어올 때(첫 진입은 Initialize가 탐색을 시작)와
   게임 창이 다른 프로그램 뒤에서 다시 앞으로 왔을 때(엔진 `UpdateContext::cameToFront`). 그때 worker가 Songs 폴더 전부를
