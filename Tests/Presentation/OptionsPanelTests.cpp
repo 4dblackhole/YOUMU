@@ -8,6 +8,7 @@
 #include "OptionsTestPoints.h"
 #include "Presentation/ModePresentation.h"
 #include "Presentation/OptionsPanel.h"
+#include "Presentation/OptionsPanel/Submodules/OptionsSongFolders.h"
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiAlert.h"
 #include "Presentation/UiColors.h"
@@ -351,7 +352,7 @@ namespace
     {
         options_test::Reveal(canvas, FindNode(canvas.Root(), "Options.Viewport"), node);
     }
-    using options_test::SliderPoint;
+    using options_test::CountNodes, options_test::SliderPoint;
     std::wstring SliderText(Visual2DNode &slider)
     {
         return std::wstring(FindNode(slider, "Slider.Value").GetComponent<TextVisualComponent>()->Text());
@@ -1064,47 +1065,323 @@ namespace
         Check(!reread.Load() && reread.Values().songFolders == full, "They come back without a warning.");
     }
 
-    // General's Songs folder row while Option.ini has several folders: it is the folder for new songs, and the others stay.
-    void TestNewSongsFolderRow(const std::filesystem::path &folder)
+    // The drawer over a Canvas as a Scene holds it, for General's Songs folders: one Frame gives the pointer, the keys and
+    // the typed text to the routers and the drawer in the Scenes' order.
+    struct SongFolderScreen
     {
         const BuiltInAssets assets = InstallTestAssets();
-        // On the heap: tests keep their stack small.
-        const auto settingsOwner = std::make_unique<OptionSettings>(folder / "NewSongsFolder.ini", assets);
-        OptionSettings &settings = *settingsOwner;
+        OptionSettings settings;
         AudioSystem audio;
         TextCatalog texts{assets};
-        const auto canvas = std::make_unique<Visual2DCanvas>();
-        SkinSetSelection skinSelection{assets};
+        Visual2DCanvas canvas;
+        SkinSetSelection skins{assets};
         const UiFonts fonts{assets};
-        const auto theme = std::make_unique<const UiTheme>(fonts);
-        const auto panel = std::make_unique<OptionsPanel>(*canvas, audio, texts, settings, skinSelection, *theme);
-        panel->Toggle();
-        panel->Update(.2);
-        Section(*panel, *canvas, "General");
-        const auto caption = [&](const char *name) {
-            return std::wstring(FindNode(canvas->Root(), name).GetComponent<TextVisualComponent>()->Text());
+        const UiTheme theme{fonts};
+        OptionsPanel panel{canvas, audio, texts, settings, skins, theme};
+        Visual2DInputRouter router;
+        Visual2DKeyboardRouter keyboard;
+        std::optional<std::filesystem::path> picked; // What the folder dialog answers.
+
+        explicit SongFolderScreen(const std::filesystem::path &file) : settings(file, assets)
+        {
+            static_cast<void>(settings.Load());
+            panel.SetFolderPicker([this] { return picked; });
+            panel.Toggle();
+            panel.Update(.2);
+            Section(panel, canvas, "General");
+        }
+        void Frame(const InputState &input = {}, const std::optional<Point> at = {}, const bool down = false,
+                   const bool changed = false, const std::span<const TextInputEvent> typed = {})
+        {
+            panel.Update(0);
+            if (const auto field = panel.TakeFocusRequest())
+                ui_modal::FocusField(keyboard, canvas, *field, nullptr);
+            PointerInput pointer;
+            pointer.available = at.has_value();
+            pointer.position = at.value_or(Point{});
+            pointer.leftButtonDown = down;
+            pointer.leftButtonPressed = down && changed;
+            pointer.leftButtonReleased = !down && changed;
+            router.Process(canvas, pointer);
+            const KeyboardCanvas entry{&canvas, &router, {}};
+            const auto keys = keyboard.Process({&entry, 1}, {typed, nullptr});
+            static_cast<void>(panel.ProcessInput(input, at, router.HoveredNode().value_or(NodeId{}), router, keys));
+            for (const Action &action : canvas.TakeActions())
+                static_cast<void>(panel.ProcessAction(action));
+            canvas.Update(0);
+        }
+        Visual2DNode &Node(const std::string &name) { return FindNode(canvas.Root(), name); }
+        Visual2DNode &Part(const std::size_t row, const char *part)
+        {
+            return Node("Options.SongFolders.Row." + std::to_string(row) + part);
+        }
+        void Click(Visual2DNode &node)
+        {
+            const auto at = Centre(node);
+            Frame({}, at, true, true);
+            Frame({}, at, false, true);
+        }
+        void Click(const std::string &name) { Click(Node("Options.SongFolders." + name)); }
+        void ClickDialog(const std::string &name) { Click(Node("Options.SongFolder." + name)); }
+        void Type(const std::vector<TextInputEvent> &typed, const std::uint16_t key = 0)
+        {
+            InputState input;
+            if (key != 0)
+                InputStateTestAccess::Key(input, key);
+            Frame(input, {}, false, false, typed);
+        }
+        void Key(const std::uint16_t key) { Type({{TextInputEvent::EditKey{key, false, false, false}}}, key); }
+        void Write(const std::wstring &text) { Type({{TextInputEvent::CompositionCommit{text}}}); }
+        std::wstring Text(const std::string &name)
+        {
+            return std::wstring(Node(name).GetComponent<TextVisualComponent>()->Text());
+        }
+        std::wstring Name() { return std::wstring(ui_modal::FieldInput(Node("Options.SongFolder.Name")).Text()); }
+        bool DialogOpen() { return Node("Options.SongFolder.Overlay").IsVisible(); }
+        bool OkEnabled() { return Node("Options.SongFolder.Apply").IsEnabled(); }
+        // The folders' names in order, the one with the golden star in brackets, as the list's rows show them.
+        std::wstring Rows()
+        {
+            std::wstring rows;
+            const auto &folders = settings.Values().songFolders;
+            for (std::size_t row = 0; row < folders.All().size(); ++row)
+            {
+                const auto name = Text("Options.SongFolders.Row." + std::to_string(row) + ".Name");
+                rows += (rows.empty() ? L"" : L" ") + (row == folders.ImportIndex() ? L"[" + name + L"]" : name);
+            }
+            return rows;
+        }
+        void Add(const std::filesystem::path &place, const std::wstring &name)
+        {
+            picked = place;
+            Click("Add");
+            ClickDialog("Browse");
+            Frame();
+            Write(name);
+            Key(VK_RETURN);
+        }
+    };
+
+    // Folders are added, changed, moved and removed one after another, and the next start of the game has them so.
+    void TestSongFolderOptions(const std::filesystem::path &folder)
+    {
+        const auto file = folder / "SongFolderOptions.ini";
+        const auto screenOwner = std::make_unique<SongFolderScreen>(file); // On the heap: tests keep their stack small.
+        auto &screen = *screenOwner;
+        const auto folders = [&]() -> const SongFolders & { return screen.settings.Values().songFolders; };
+        Check(screen.Rows() == L"[Songs]" && !screen.Part(0, ".Remove").IsEnabled(), "The game's own folder alone cannot be removed.");
+        Check(!screen.Node("Options.SongFolders.Up").IsEnabled() && !screen.Node("Options.SongFolders.Down").IsEnabled(),
+              "Without a chosen row the arrows rest.");
+
+        // Add: nothing to accept until a place is chosen; its name comes with it, selected, so typing replaces it.
+        screen.Click("Add");
+        Check(screen.DialogOpen() && !screen.OkEnabled() && screen.Name().empty(), "The window opens empty.");
+        screen.Key(VK_RETURN);
+        Check(screen.DialogOpen(), "Enter takes nothing yet.");
+        screen.ClickDialog("Browse");
+        Check(!screen.OkEnabled() && screen.DialogOpen(), "A cancelled folder dialog changes nothing.");
+        screen.picked = folder / "Practice";
+        screen.ClickDialog("Browse");
+        Check(screen.Name() == L"Practice" && screen.OkEnabled(), "The place gives the folder its name.");
+        screen.Frame();
+        // An IME composition keeps Escape and Enter; the text it commits replaces the selected name.
+        screen.Type({{TextInputEvent::CompositionUpdate{L"연", 1, 0, 0}}});
+        screen.Type({{TextInputEvent::CompositionUpdate{}}, {TextInputEvent::CompositionEnd{}}}, VK_ESCAPE);
+        Check(screen.DialogOpen(), "Escape in a composition ends only the composition.");
+        screen.Type({{TextInputEvent::CompositionUpdate{L"연습", 2, 0, 0}}});
+        screen.Type({{TextInputEvent::CompositionCommit{L"연습"}}, {TextInputEvent::CompositionEnd{}}}, VK_RETURN);
+        Check(screen.DialogOpen() && screen.Name() == L"연습", "Enter that ends a composition does not accept the window.");
+        screen.Key(VK_RETURN);
+        Check(!screen.DialogOpen() && screen.Rows() == L"[Songs] 연습", "Enter accepts it, and the folder comes last.");
+        Check(folders().All()[1].path == folder / "Practice", "It is at the chosen place.");
+
+        // A name another folder has, in any case, and a place that meets another folder's.
+        screen.picked = folder / "More";
+        screen.Click("Add");
+        screen.ClickDialog("Place");
+        screen.Frame();
+        screen.Write(L"SONGS");
+        Check(!screen.OkEnabled() && screen.Text("Options.SongFolder.Error") == L"Name already used", "The name is another folder's.");
+        screen.Key(VK_RETURN);
+        Check(screen.DialogOpen() && folders().All().size() == 2, "Enter does not take it.");
+        for (const auto &place : {folder / "Practice", folder / "Practice/inside", folder})
+        {
+            screen.picked = place;
+            screen.ClickDialog("Browse");
+            screen.Frame();
+            screen.Write(L"Other");
+            Check(!screen.OkEnabled() && screen.Text("Options.SongFolder.Error") == L"Overlaps another folder",
+                  "The same place, one inside and one around another folder are refused.");
+        }
+        screen.picked = folder / "More";
+        screen.ClickDialog("Browse");
+        Check(screen.Name() == L"Other" && screen.OkEnabled() && screen.Text("Options.SongFolder.Error").empty(),
+              "A typed name stays when the place changes.");
+        screen.ClickDialog("Cancel");
+        Check(!screen.DialogOpen() && screen.Rows() == L"[Songs] 연습", "Cancel leaves the list as it was.");
+
+        // The key that closed the Windows dialog is not the window's too.
+        screen.Click("Add");
+        {
+            InputState held;
+            InputStateTestAccess::Key(held, VK_RETURN);
+            const Action browse{screen.Node("Options.SongFolder.Browse").Id(), Action::Clicked{}, 0};
+            static_cast<void>(screen.panel.ProcessAction(browse));
+            screen.keyboard.Blur();
+            static_cast<void>(screen.panel.ProcessInput(held, {}, {}, screen.router, KeyboardResult{}));
+            Check(screen.DialogOpen(), "Enter still held from the folder dialog accepts nothing.");
+        }
+        screen.Frame();
+        screen.Write(L"マラソン");
+        screen.Key(VK_RETURN);
+        const std::wstring longName(SongFolders::MaximumNameLength + 20, L'n');
+        screen.Add(folder / "Long", longName);
+        Check(folders().All().back().name.size() == SongFolders::MaximumNameLength, "The field holds the longest name and no more.");
+        const auto shown = screen.Text("Options.SongFolders.Row.3.Name");
+        Check(shown.size() < SongFolders::MaximumNameLength && shown.back() == L'…', "Its row shows as much as fits.");
+
+        // The star, the arrows and the pencil.
+        screen.Click(screen.Part(1, ".Star"));
+        Check(folders().ImportIndex() == 1, "A star makes its folder the one for new songs.");
+        screen.Click(screen.Part(2, ""));
+        screen.Click("Up");
+        screen.Click("Up");
+        Check(folders().All()[0].name == L"マラソン" && !screen.Node("Options.SongFolders.Up").IsEnabled(), "The chosen folder moves to the top.");
+        Check(folders().ImportFolder().name == L"연습", "The star stays with its folder.");
+        screen.picked = folder / "Marathon";
+        screen.Click(screen.Part(0, ".Edit"));
+        Check(screen.DialogOpen() && screen.Name() == L"マラソン" && screen.OkEnabled(), "The pencil opens the folder as it is.");
+        screen.ClickDialog("Browse");
+        screen.ClickDialog("Apply");
+        Check(folders().All()[0] == SongFolder{L"マラソン", folder / "Marathon"}, "Its place changes under its name.");
+        screen.Click(screen.Part(2, ".Remove"));
+        Check(folders().All().size() == 3 && folders().ImportFolder().name == L"マラソン",
+              "New songs go to the first folder when theirs is removed.");
+
+        // The next start of the game.
+        Check(!screen.settings.WriteFile(), "The list is written.");
+        {
+            const auto next = std::make_unique<SongFolderScreen>(file);
+            Check(!next->settings.LoadWarning() && next->settings.Values().songFolders == folders() && next->Rows() == screen.Rows(),
+                  "The next start shows the same folders in the same order.");
+        }
+        for (int left = 3; left > 0; --left)
+            screen.Click(screen.Part(0, ".Remove"));
+        Check(screen.Rows() == L"[Songs]" && folders() == SongFolders{}, "After the last one the game's own folder is back.");
+        // Its place chosen by hand is kept as the game's own, so it follows the game.
+        screen.Add(folder / "Other", L"Other");
+        screen.Click(screen.Part(0, ".Remove"));
+        screen.Add(screen.assets.UserSongsRoot(), L"Mine");
+        Check(folders().All().back() == SongFolder{L"Mine", {}}, "The game's own folder comes back under another name.");
+    }
+
+    // The list's size: it grows with the folders and pushes the sections under it, scrolls inside itself past six rows, and
+    // stands right after the screen, the language or a drive changed.
+    void TestSongFolderListSize(const std::filesystem::path &folder)
+    {
+        const auto screenOwner = std::make_unique<SongFolderScreen>(folder / "SongFolderListSize.ini");
+        auto &screen = *screenOwner;
+        const auto gap = [&] {
+            const auto add = screen.Node("Options.SongFolders.Add").BoundsInCanvas();
+            const auto next = screen.Node("Options.Section.Display").BoundsInCanvas();
+            return add.y - next.y - next.height;
         };
-        const auto useDefault = [&] {
-            const Action click{FindNode(canvas->Root(), "Options.Songs.Default").Id(), Action::Clicked{}, 0};
-            Check(panel->ProcessAction(click), "The button is the drawer's.");
+        const float room = gap(), oneRow = screen.Node("Options.SongFolders.Frame").NodeSize().height;
+        const float title = Top(screen.Node("Options.Section.General"));
+        const auto save = [&](const std::size_t count) {
+            auto values = screen.settings.Values();
+            values.songFolders = {};
+            for (std::size_t index = 1; index < count; ++index)
+                Check(!values.songFolders.Add({L"f" + std::to_wstring(index), "E:/f" + std::to_string(index)}, screen.settings.SongPlaces()),
+                      "Up to the limit folders are taken.");
+            Check(!screen.settings.Save(values), "The folders are saved.");
+            screen.Frame();
         };
-        Check(caption("Options.Songs.Label") == L"Songs folder", "One folder needs no more than its name.");
-        auto values = settings.Values();
-        const auto places = settings.SongPlaces();
-        Check(!values.songFolders.Replace(0, {L"Main", folder / "Main"}, places) &&
-                  !values.songFolders.Add({L"Backup", folder / "Backup"}, places) && !settings.Save(values),
-              "Two folders are saved.");
-        panel->Update(.1);
-        Check(caption("Options.Songs.Label") == L"New songs folder" && caption("Options.Songs.Folder") == (folder / "Main").wstring(),
-              "With several, the row says which one it is.");
-        useDefault();
-        const std::vector<SongFolder> moved{{L"Songs", {}}, {L"Backup", folder / "Backup"}};
-        Check(settings.Values().songFolders.All() == moved, "The default folder replaces the one for new songs only.");
-        Check(caption("Options.Songs.Folder") == assets.UserSongsRoot().wstring(), "The row shows it.");
-        // Every folder's choices stay, and a second click changes nothing.
-        const auto after = settings.Values().songFolders;
-        useDefault();
-        Check(settings.Values().songFolders == after, "Again, it is the default folder already.");
+        for (const std::size_t count : {std::size_t{4}, std::size_t{6}, SongFolders::MaximumFolders, std::size_t{2}, std::size_t{1}})
+        {
+            save(count);
+            const float rows = static_cast<float>(std::min(count, OptionsSongFolders::VisibleRows));
+            Check(std::abs(screen.Node("Options.SongFolders.Frame").NodeSize().height - (rows * (oneRow - 1) + 1)) < .01F,
+                  "The list is as tall as its rows, six at most.");
+            Check(std::abs(gap() - room) < .01F && std::abs(Top(screen.Node("Options.Section.General")) - title) < .01F,
+                  "The next section keeps its distance under the list, and what stands above stays.");
+        }
+
+        save(SongFolders::MaximumFolders);
+        Check(!screen.Node("Options.SongFolders.Add").IsEnabled(), "A full list takes no more.");
+        auto &list = ui_kit::View(screen.Node("Options.SongFolders.List"));
+        auto &body = ui_kit::View(screen.Node("Options.Viewport"));
+        const auto wheel = [&](const Point at, const float delta) {
+            InputState input;
+            InputStateTestAccess::Wheel(input, delta);
+            screen.Frame(input, at);
+        };
+        const auto over = Centre(screen.Node("Options.SongFolders.List"));
+        wheel(over, -1);
+        Check(list.Offset() > 0 && body.Offset() == 0, "The wheel over the list scrolls the list.");
+        for (int turn = 0; turn < 60; ++turn)
+            wheel(over, -1);
+        Check(list.Offset() == list.MaximumOffset() && body.Offset() == 0, "At its end the wheel still is the list's.");
+        screen.Click(screen.Part(SongFolders::MaximumFolders - 1, ""));
+        const auto held = screen.settings.Values().songFolders.All().back();
+        const auto view = screen.Node("Options.SongFolders.List").BoundsInCanvas();
+        for (std::size_t row = SongFolders::MaximumFolders - 1; row > 0; --row)
+        {
+            screen.Click("Up");
+            const auto box = screen.Part(row - 1, "").BoundsInCanvas();
+            Check(box.y >= view.y - .01F && box.y + box.height <= view.y + view.height + .01F, "The moved row stays in view.");
+        }
+        Check(screen.settings.Values().songFolders.All().front() == held && list.Offset() == 0, "The last folder came to the top.");
+        wheel(Centre(screen.Node("Options.Section.General")), -1);
+        Check(body.Offset() > 0 && list.Offset() == 0, "Elsewhere the wheel scrolls the drawer.");
+        wheel(Centre(screen.Node("Options.Viewport")), 20);
+
+        // The window on a narrow screen, another language, and the drawer closed over it.
+        save(2);
+        screen.Click(screen.Part(1, ".Edit"));
+        const auto window = [&] { return screen.Node("Options.SongFolder.Panel").BoundsInCanvas(); };
+        const float width = window().width;
+        screen.canvas.SetFixedLogicalSize({400, 720});
+        screen.Frame();
+        Check(window().width < width && std::abs(window().x + window().width / 2) < .01F, "A narrow screen scales the window, centred.");
+        screen.canvas.SetFixedLogicalSize({1280, 720});
+        screen.Frame();
+        Check(std::abs(window().width - width) < .01F, "It is back at its size.");
+        for (const auto language : {Language::Japanese, Language::Korean, Language::English})
+        {
+            screen.texts.SetLanguage(language);
+            screen.panel.RefreshTexts();
+            screen.Frame();
+            Check(screen.DialogOpen() && screen.Name() == L"f1" && screen.OkEnabled(), "Another language keeps the window as it is.");
+        }
+        screen.panel.Toggle();
+        screen.Frame();
+        Check(!screen.DialogOpen() && screen.settings.Values().songFolders.All().size() == 2, "The drawer takes the window with it.");
+        screen.panel.Toggle();
+        screen.panel.Update(.2);
+
+        // A drive that is away.
+        const std::array<std::filesystem::path, 1> away{screen.settings.SongsRoots()[1]};
+        screen.panel.ShowMissingSongsFolders(away);
+        const auto place = screen.Text("Options.SongFolders.Row.1.Place");
+        Check(place.ends_with(L" — not found") && !screen.Text("Options.SongFolders.Row.0.Place").ends_with(L"not found"),
+              "Its row says so.");
+        screen.panel.ShowMissingSongsFolders({});
+        Check(!screen.Text("Options.SongFolders.Row.1.Place").ends_with(L"not found"), "Back again, it does not.");
+
+        // Many times over: hidden rows are taken up again, so no node is left behind.
+        save(3);
+        screen.Click("Add");
+        screen.ClickDialog("Cancel");
+        const auto nodes = CountNodes(screen.canvas.Root());
+        for (int round = 0; round < 100; ++round)
+        {
+            screen.Add(folder / "Again", L"Again");
+            screen.Click(screen.Part(3, ".Star"));
+            screen.Click("Up");
+            screen.Click(screen.Part(2, ".Remove"));
+        }
+        Check(CountNodes(screen.canvas.Root()) == nodes && screen.Rows() == L"[Songs] f1 f2", "100 rounds leave the list and its nodes as they were.");
     }
 
     void TestSavedDrivers(const std::filesystem::path &folder, const BuiltInAssets &assets)
@@ -4022,7 +4299,8 @@ int main()
         TestSectionsAndJapanese(folder);
         TestTaikoCategory(folder);
         TestVolumes(folder);
-        TestNewSongsFolderRow(folder);
+        TestSongFolderOptions(folder);
+        TestSongFolderListSize(folder);
         TestFormerTopVolumes(folder);
         TestOptionsWrittenAtExit(folder);
         TestAltWheelVolume();

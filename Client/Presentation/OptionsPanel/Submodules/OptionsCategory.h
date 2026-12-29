@@ -6,7 +6,9 @@
 #include "Texts/TextCatalog.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -66,6 +68,15 @@ class OptionsContext
     // While a category creates its fields: the top of the next captioned field or inline row block.
     [[nodiscard]] virtual float NextField(float controlHeight) = 0;
     [[nodiscard]] virtual float NextInlineRows(std::size_t rows) = 0;
+
+    // The fields of a category are taller or shorter now: every section takes its new place, and the category then puts
+    // its own fields at theirs (ContentHeight has changed). Nothing when the heights are as they were.
+    virtual void FieldHeightsChanged() = 0;
+
+    // The Songs folders the last scan did not find, as the player's options resolve them.
+    [[nodiscard]] virtual std::span<const std::filesystem::path> MissingSongsFolders() const noexcept = 0;
+    // The Windows dialog that asks for a folder; nothing when the player cancelled or it failed, which the footer says.
+    [[nodiscard]] virtual std::optional<std::filesystem::path> PickFolder(const std::wstring &title) = 0;
 
     // Saves and records a failure in the footer; true when Option.ini was written.
     virtual bool Save(const OptionValues &candidate) = 0;
@@ -128,6 +139,8 @@ class OptionsCategory
     [[nodiscard]] virtual OptionsPointer ProcessPointer(const PhantomCore::InputState &input,
                                                         std::optional<PhantomCore::Point> canvasPointer,
                                                         PhantomCore::NodeId hoveredNode);
+    // The wheel over a list of this category that scrolls inside itself; false leaves it to the body.
+    [[nodiscard]] virtual bool ScrollAt(PhantomCore::Point, float) { return false; }
     // A keyboard edit of this category (a number being typed, a key being captured).
     [[nodiscard]] virtual bool OwnsKeyboard() const noexcept { return false; }
     virtual void HandleKey(std::uint16_t virtualKey);
@@ -150,6 +163,14 @@ class OptionsCategory
     [[nodiscard]] virtual const PhantomCore::Visual2DNode *VisibleModal() const noexcept { return nullptr; }
     virtual void EscapeModal() {}
     virtual void UpdateModal(PhantomCore::NodeId hoveredNode);
+    // The keys of a modal with a text field, which reads Escape and Enter itself (an IME composition keeps them). True
+    // when it is one; the panel then gives it no key another way.
+    [[nodiscard]] virtual bool ProcessModalInput(const PhantomCore::InputState &, const PhantomCore::KeyboardResult &)
+    {
+        return false;
+    }
+    // A text field of this category to give the keyboard focus, once.
+    [[nodiscard]] virtual std::optional<PhantomCore::NodeId> TakeFocusRequest() noexcept { return std::nullopt; }
 
   protected:
     // A white drop-down box with its 2px field line, `top` below the body's top.

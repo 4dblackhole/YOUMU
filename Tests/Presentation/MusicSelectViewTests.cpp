@@ -635,13 +635,7 @@ namespace
         view.SetVisible(true);
         view.Shutdown();
     }
-    std::size_t CountNodes(const Visual2DNode &node)
-    {
-        std::size_t count = 1;
-        for (const auto &child : node.Children())
-            count += CountNodes(*child);
-        return count;
-    }
+    using options_test::CountNodes;
 
     // The Songs folder drop-down: names in the player's order, one folder's songs at a time or all, the choice saved for
     // this song select only, and a folder that is away named as such.
@@ -3336,6 +3330,32 @@ namespace
         Check(!library.RefreshCatalog(), "The deletion's scan finds one running.");
         Check(settle() == 3, "A song deleted while a scan runs leaves the list once that scan is done.");
         Check(!library.CheckingSongsFolder() && !check(), "Nothing is left to check.");
+        // The options take a folder off the list, or put one on it, while a scan runs: the scan of the folders as they are now
+        // replaces it, and no song of the removed folder comes in late.
+        const auto more = fixture / "More";
+        std::filesystem::create_directories(more);
+        std::filesystem::copy(source, more / "E", std::filesystem::copy_options::recursive);
+        const auto one = options.Values();
+        auto two = one;
+        Check(!two.songFolders.Add({L"More", more}, options.SongPlaces()), "A second folder is taken.");
+        for (int round = 0; round < 20; ++round)
+        {
+            Check(!options.Save(two) && library.SongsRootsChanged() && library.RefreshCatalog(), "The options add a folder.");
+            // Some rounds take the first songs of the running scan before the folder goes.
+            for (int poll = 0; poll < round % 4; ++poll)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds{5});
+                static_cast<void>(library.PollCatalog());
+            }
+            Check(!options.Save(one) && library.RefreshCatalog(), "And take it off while its scan may still run.");
+            const auto listed = [&] {
+                return std::ranges::none_of(library.Selection().Catalog().songs,
+                                            [&more](const auto &song) { return song.songsRoot == more; });
+            };
+            Check(listed(), "Its songs leave the list at once.");
+            Check(settle() == 3 && listed(), "They do not come back with the scans.");
+        }
+        Check(!options.Save(two) && library.RefreshCatalog() && settle() == 4, "Added once more, its song is listed.");
         library.Shutdown();
         std::error_code ignored;
         std::filesystem::remove_all(fixture, ignored);

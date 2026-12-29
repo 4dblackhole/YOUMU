@@ -1,5 +1,6 @@
 #include "EditorOsuImport.h"
 #include "App/FileAccess.h"
+#include "App/FolderDialog.h"
 #include "Contract/ContractFailure.h"
 #include "OsuImportValidation.h"
 #include "SongSelectionText.h"
@@ -13,13 +14,11 @@
 #include <cwctype>
 #include <memory>
 #include <mutex>
-#include <shobjidl.h>
 #include <span>
 #include <stop_token>
 #include <system_error>
 #include <variant>
 #include <vector>
-#include <wrl/client.h>
 
 namespace
 {
@@ -471,33 +470,10 @@ namespace
 
 std::variant<std::optional<std::filesystem::path>, std::string> SelectOsuFolder(const TextCatalog &texts)
 {
-    const auto apartment = PhantomCore::ComApartment::TryEnter(COINIT_APARTMENTTHREADED);
-    Microsoft::WRL::ComPtr<IFileOpenDialog> dialog;
-    HRESULT result = CoCreateInstance(__uuidof(FileOpenDialog), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
-    DWORD options{};
-    if (SUCCEEDED(result))
-        result = dialog->GetOptions(&options);
-    constexpr DWORD FolderOptions = FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR;
-    if (SUCCEEDED(result))
-        result = dialog->SetOptions(options | FolderOptions);
-    if (SUCCEEDED(result))
-        result = dialog->SetTitle(std::wstring(MusicSelect(texts).convertOsu).c_str());
-    if (FAILED(result))
-        return DialogProblem(result);
-    const auto shown = dialog->Show(GetActiveWindow());
-    if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED))
-        return std::nullopt;
-    result = shown;
-    Microsoft::WRL::ComPtr<IShellItem> item;
-    if (SUCCEEDED(result))
-        result = dialog->GetResult(&item);
-    PWSTR raw{};
-    if (SUCCEEDED(result))
-        result = item->GetDisplayName(SIGDN_FILESYSPATH, &raw);
-    const std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> text(raw, &CoTaskMemFree);
-    if (FAILED(result))
-        return DialogProblem(result);
-    return fs::path(text.get());
+    auto chosen = AskForFolder(std::wstring(MusicSelect(texts).convertOsu));
+    if (const auto *code = std::get_if<long>(&chosen))
+        return DialogProblem(*code);
+    return std::get<std::optional<fs::path>>(std::move(chosen));
 }
 
 EditorOsuImport::EditorOsuImport(const BuiltInAssets &assets)
