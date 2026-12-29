@@ -1,3 +1,4 @@
+#include "Audio/Submodules/AudioDecode.h"
 #include "TestSupport.h"
 #include <chrono>
 #include <cmath>
@@ -332,5 +333,59 @@ namespace tests
         AccumulateAudioSpectrum(cancelled, clip, close, inside, stop.get_token());
         Require(std::ranges::all_of(cancelled.levels, [](auto level) { return level == 0; }),
                 "Cancelled work adds nothing.");
+    }
+
+    // The length a file states reserves the retained PCM ahead and nothing else: whatever it says, the analysis is the
+    // one without it, and the room left is never far more than the samples.
+    void TestAnalysisStatedLength()
+    {
+        constexpr std::uint32_t rate = 8'000, channels = 2;
+        constexpr std::uint64_t frames = rate * 20;
+        std::vector<float> samples(frames * channels);
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            samples[i] = .25F * static_cast<float>(std::sin(static_cast<double>(i) * .37));
+        const PcmReader reader = [&](const std::filesystem::path &, std::stop_token,
+                                     const PcmConsumer &consume) -> std::optional<std::string> {
+            constexpr std::size_t chunk = 4096 * channels;
+            const auto pcm = std::span<const float>(samples);
+            consume(channels, rate, {});
+            for (std::size_t offset = 0; offset < pcm.size(); offset += chunk)
+                consume(channels, rate, pcm.subspan(offset, std::min(chunk, pcm.size() - offset)));
+            return std::nullopt;
+        };
+        const auto unsized = Analyzed(AnalyzeAudio({}, {}, reader));
+        // The margin over an exact length, and the most spare room any length may leave behind.
+        const std::size_t exactRoom = samples.size() + samples.size() / 128 + channels;
+        const std::size_t mostRoom = samples.size() + samples.size() / 8;
+        const auto exact = Analyzed(AnalyzeAudio({}, {}, reader, frames));
+        RequireSameAnalysis(exact, unsized, "An exact stated length must not change the analysis.");
+        Require(exact.pcm->samples.capacity() <= exactRoom, "An exact length reserves about the samples alone.");
+        constexpr std::uint64_t huge = std::numeric_limits<std::uint64_t>::max();
+        for (const std::uint64_t stated :
+             {frames - 1, frames + 1, frames / 2, frames / 100, frames * 3, frames * 100, huge})
+        {
+            const auto wrong = Analyzed(AnalyzeAudio({}, {}, reader, stated));
+            RequireSameAnalysis(wrong, unsized, "A wrong stated length must not change the analysis.");
+            Require(wrong.pcm->samples.capacity() <= mostRoom,
+                    "A wrong stated length must not leave far more room than samples: " + std::to_string(stated));
+        }
+
+        // When the length is taken. Ten seconds of a 48 kHz stereo source that says it has ten minutes is too little.
+        constexpr std::uint32_t music = 48'000;
+        constexpr std::uint64_t stated = std::uint64_t{music} * 600;
+        constexpr std::size_t room = static_cast<std::size_t>((stated + stated / 128) * channels);
+        Require(PcmSamplesToReserve(0, 0, channels, music) == 0, "A source that states no length reserves nothing.");
+        Require(PcmSamplesToReserve(std::size_t{music} * 10 * channels, stated, channels, music) == 0 &&
+                    PcmSamplesToReserve(room / 4 - 1, stated, channels, music) == 0,
+                "A length is not taken before a quarter of it has decoded.");
+        Require(PcmSamplesToReserve(room / 4, stated, channels, music) == room,
+                "A quarter of the stated length decoded reserves all of it.");
+        // A length past the two-hour analysis limit counts as the limit.
+        constexpr std::uint64_t limit = std::uint64_t{music} * 2 * 60 * 60;
+        constexpr std::size_t limitRoom = static_cast<std::size_t>((limit + limit / 128) * channels);
+        constexpr std::uint64_t huger = std::numeric_limits<std::uint64_t>::max();
+        Require(PcmSamplesToReserve(std::size_t{music} * 600 * channels, huger, channels, music) == 0 &&
+                    PcmSamplesToReserve(limitRoom / 4, huger, channels, music) == limitRoom,
+                "A length past the analysis limit reserves no more than the limit.");
     }
 }

@@ -528,6 +528,12 @@ if (notesDirty_)
 return notes_;
 }
 
+void ChartEditor::VisitNotes(const std::function<void(const CompiledPatternNote &)> &visit) const
+{
+    for (const auto &[time, note] : timeIndex_)
+        visit(*note);
+}
+
 const EffectCommand *ChartEditor::ActiveEffect(EffectCommandType type, MusicalPosition position) const
 {
 return FindIndexedEffect(effectIndex_, timeline_, type, position);
