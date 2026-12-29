@@ -2083,8 +2083,11 @@ namespace
         AudioPlaybackManager playback;
         ChartLoadWorkers workers;
         ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
-        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
-        SongLibrary editor(playback, options, assets, workers, difficulties, SongFolders::Screen::Editor);
+        const auto ownerOf = [&](const SongFolders::Screen screen) // On the heap: two are large for one stack frame.
+        { return std::make_unique<SongLibrary>(playback, options, assets, workers, difficulties, screen); };
+        const auto libraryOwner = ownerOf(SongFolders::Screen::Gameplay),
+                   editorOwner = ownerOf(SongFolders::Screen::Editor);
+        auto &library = *libraryOwner, &editor = *editorOwner;
         const auto listed = [](SongLibrary &from)
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
