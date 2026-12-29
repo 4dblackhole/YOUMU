@@ -189,7 +189,6 @@ void OptionsSongFolders::ShowRow(const std::size_t index)
     const bool missing = std::ranges::find(context_.MissingSongsFolders(), place) != context_.MissingSongsFolders().end();
     const auto background = chosen_ == index ? RowChosen : RowColor;
     SetColors(*row.box, background, chosen_ == index ? RowChosen : RowHover, RowChosen, background);
-    row.star->SetVisible(folders.TakesNewSongs(index));
     TintIcon(*row.starIcon, folders.ImportIndex() == index ? ui_colors::theme::Sun : StarOff);
     const auto &fonts = context_.Fonts();
     ShowCut(fonts, *row.name, folder.name, NameSize,

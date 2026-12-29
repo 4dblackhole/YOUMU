@@ -69,13 +69,11 @@ class SongFolders final
     [[nodiscard]] std::optional<SongFolderProblem> Add(SongFolder folder, const SongFolderPlaces &places);
     [[nodiscard]] std::optional<SongFolderProblem> Replace(std::size_t index, SongFolder folder,
                                                            const SongFolderPlaces &places);
-    // Forgets the folder; its files stay. New songs then go to the first folder that takes them. The game's own Songs
-    // folder follows the last one.
+    // Forgets the folder; its files stay. New songs then go to the first folder if they went to it. The game's own
+    // Songs folder follows the last one.
     void Remove(std::size_t index);
     // Moves the folder up (-1) or down (1); nothing at either end.
     void Move(std::size_t index, int step);
-    // Whether new songs can go to the folder at `index`; the options give the others no star.
-    [[nodiscard]] bool TakesNewSongs(std::size_t index) const noexcept { return index < folders_.size(); }
     void SetImport(std::size_t index);
     void Show(Screen screen, std::optional<std::size_t> index);
     // The place of the folder of this name, in any case.
