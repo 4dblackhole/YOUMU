@@ -364,28 +364,37 @@ void RecordFilterPanel::RefreshRows()
         ui_kit::TabsOf(*choices_[i]).SetChosen(draft_.choices[i]);
     for (std::size_t index = 0; index < modeOptionRows_.size(); ++index)
         ui_kit::TabsOf(*modeOptionRows_[index].tabs).SetChosen(ModeOptionTab(modeOptions_[index]));
-    for (std::size_t i = 0; i < fields_.size(); ++i)
-        StyleField(*fields_[i], usable);
-}
-
-void RecordFilterPanel::SynchronizeText()
-{
-    bool changed = false;
+    paintedFocus_.reset();
     for (std::size_t i = 0; i < fields_.size(); ++i)
     {
-        const std::wstring_view text = FieldInput(*fields_[i]).Text();
+        StyleField(*fields_[i], usable);
+        if (FieldInput(*fields_[i]).HasKeyboardFocus())
+            paintedFocus_ = i;
+    }
+}
+
+void RecordFilterPanel::FollowFields()
+{
+    bool changed = false;
+    std::optional<std::size_t> focused;
+    for (std::size_t i = 0; i < fields_.size(); ++i)
+    {
+        const TextFieldComponent &input = FieldInput(*fields_[i]);
+        if (input.HasKeyboardFocus())
+            focused = i;
+        const std::wstring_view text = input.Text();
         if (text == draft_.values[i])
             continue;
         draft_.SetValue(i, std::wstring(text));
         changed = true;
     }
-    if (changed)
+    if (changed || focused != paintedFocus_)
         RefreshRows();
 }
 
 void RecordFilterPanel::TryApply()
 {
-    SynchronizeText();
+    FollowFields();
     auto parsed = ParseRecordFilter(draft_, modeOptions_);
     if (auto *problem = std::get_if<std::string>(&parsed))
     {
@@ -443,7 +452,7 @@ bool RecordFilterPanel::ProcessChoice(const Action &action)
 {
     if (action.source == currentOptions_->Id())
     {
-        SynchronizeText();
+        FollowFields();
         draft_.currentOptions = !draft_.currentOptions;
         RefreshRows();
         RefreshTexts();
@@ -467,7 +476,7 @@ bool RecordFilterPanel::ProcessChoice(const Action &action)
     for (std::size_t row = 0; row < RecordFilterValueRowCount; ++row)
         if (action.source == switches_[row]->Id())
         {
-            SynchronizeText();
+            FollowFields();
             // The switch turned itself over; the draft decides, and the switch shows the draft again.
             static_cast<void>(draft_.ToggleRow(row));
             RefreshRows();
@@ -480,8 +489,7 @@ void RecordFilterPanel::ProcessInput(const InputState &input, const KeyboardResu
 {
     if (!IsVisible())
         return;
-    SynchronizeText();
-    RefreshRows();
+    FollowFields();
     // Esc and Enter are the Cancel and Apply buttons' clicks.
     if (const auto click = modal_->KeyClick(input, keys))
         static_cast<void>(ProcessAction(*click));

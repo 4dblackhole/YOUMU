@@ -2,9 +2,12 @@
 // removes, shows, hides, enables or disables a control, the control highlighted is the one a hit test made anew finds.
 // The panels report such changes themselves (their Revision), so every Update of these tests also checks that a change
 // of any node made the screen look again: a panel that forgets to report one fails here.
+// The record filter paints its rows only when what they show changed. After each change it must look as it does once
+// every row is painted again.
 #include "MusicSelectTestInput.h"
 #include "NodePlaces.h"
 #include "CanvasQueries.h"
+#include "DrawPacketQueries.h"
 #include "Difficulty/SongDifficulties.h"
 #include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
@@ -245,7 +248,61 @@ namespace
             Hold(false);
         }
 
+        // Runs change. What the panel then draws is what it draws once everything in it is laid out and painted again.
+        void PaintsAll(const std::string &what, const std::function<void()> &change)
+        {
+            change();
+            Frame();
+            Frame();
+            const auto shown = Drawn();
+            Check(!shown.empty(), "the panel draws.");
+            const auto size = window_.ClientSize();
+            view_->OnResize(size.width, size.height);
+            Frame();
+            Frame();
+            Check(Drawn() == shown, what + ": the panel looks another way when it is painted again.");
+        }
+
       private:
+        // One thing the overlays draw, as numbers and its text.
+        struct Mark
+        {
+            std::vector<float> numbers;
+            std::wstring text;
+            [[nodiscard]] bool operator==(const Mark &) const = default;
+        };
+        static void Collect(const Visual2DNode &node, std::vector<Mark> &marks)
+        {
+            if (!node.IsVisible())
+                return;
+            const auto bounds = node.BoundsInCanvas();
+            std::vector<DrawPacket> packets;
+            if (const auto *const sprite = node.GetComponent<SpriteVisualComponent>())
+                sprite->AppendDrawPackets(packets);
+            if (const auto *const text = node.GetComponent<TextVisualComponent>())
+                text->AppendDrawPackets(packets);
+            for (const auto &packet : packets)
+            {
+                const auto &colour = packet.color;
+                Mark mark{{bounds.x, bounds.y, bounds.width, bounds.height, colour.red, colour.green, colour.blue,
+                           colour.alpha, node.IsEnabled() ? 1.0F : 0.0F},
+                          {}};
+                if (const auto *const content = PacketText(packet))
+                {
+                    mark.text = content->value;
+                    mark.numbers.insert(mark.numbers.end(), {content->fontSize, static_cast<float>(content->fontWeight)});
+                }
+                marks.push_back(std::move(mark));
+            }
+            for (const auto &child : node.Children())
+                Collect(*child, marks);
+        }
+        [[nodiscard]] std::vector<Mark> Drawn()
+        {
+            std::vector<Mark> marks;
+            Collect(Node("RecordFilter.Overlay"), marks);
+            return marks;
+        }
         void AddSong()
         {
             std::string text = "Version: 1\nPattern Name: Test\nBase BPM: 170\n[Difficulty]\nMode: Taiko\nJudgeLevel: 50.00\n[Pattern]\n";
@@ -450,6 +507,81 @@ namespace
         screen.Press(VK_ESCAPE);
     }
 
+    // Every state its rows can show, one after another without closing the panel.
+    void TestRecordFilterLooks()
+    {
+        Screen screen(SongSelectPurpose::Gameplay);
+        const auto pointAt = [&](const char *const name) {
+            screen.PaintsAll(std::string("The pointer over ") + name, [&] { screen.PointAt(name); });
+        };
+        const auto press = [&](const char *const name) {
+            pointAt(name);
+            screen.PaintsAll(std::string(name) + " held", [&] { screen.Hold(true); });
+            screen.PaintsAll(std::string(name) + " let go", [&] { screen.Hold(false); });
+        };
+        const auto tab = [&](const char *const group, const std::size_t index) {
+            screen.PointAt(*ui_kit::TabsOf(*screen.Canvas().FindNode(screen.Node(group).Id())).TabNode(index));
+            screen.PaintsAll(std::string(group) + " held", [&] { screen.Hold(true); });
+            screen.PaintsAll(std::string(group) + " chosen", [&] { screen.Hold(false); });
+        };
+        screen.PaintsAll("The panel opened", [&] { screen.Click("RecordQuery"); });
+        press("RecordFilter.Switch.0"); // Without a value it takes no press.
+        for (const auto *const field : {"RecordFilter.Field.0", "RecordFilter.Field.1", "RecordFilter.Field.8"})
+        {
+            press(field);
+            screen.PaintsAll("A number typed", [&] { screen.Type(U"12"); });
+        }
+        press("RecordFilter.Switch.0");
+        press("RecordFilter.Switch.0");
+        screen.PaintsAll("A value cleared", [&] {
+            screen.Click("RecordFilter.Field.8");
+            screen.Type(U"");
+        });
+        for (const std::size_t index : {1U, 2U, 0U, 1U})
+            tab("RecordFilter.Choice.1.Tabs", index);
+        tab("RecordFilter.MaxStrokes.Tabs", 2);
+        const auto everyRow = [&](const std::string &when) {
+            for (const auto language : {Language::English, Language::Japanese, Language::Korean})
+                screen.PaintsAll(when + ", in another language", [&] { screen.Texts().SetLanguage(language); });
+            for (const auto &[width, height] : {std::pair{1024U, 768U}, {2560U, 1080U}, {1280U, 720U}})
+                screen.PaintsAll(when + ", in another window size", [&] { screen.Resize(width, height); });
+        };
+        everyRow("The rows usable");
+        // A field that is being typed in when the rows turn off, and on again.
+        screen.Click("RecordFilter.Field.1");
+        press("RecordFilter.CurrentOptions");
+        press("RecordFilter.Field.1");
+        press("RecordFilter.Switch.0");
+        tab("RecordFilter.Choice.1.Tabs", 0);
+        everyRow("The rows off");
+        press("RecordFilter.CurrentOptions");
+        screen.PaintsAll("A wrong value", [&] {
+            screen.Click("RecordFilter.Field.0");
+            screen.Type(U"-");
+            screen.TypeKey(VK_RETURN);
+        });
+        everyRow("An error shown");
+        press("RecordFilter.Reset");
+        press("RecordFilter.Field.0");
+        press("RecordFilter.Title"); // Elsewhere: the field gives the keyboard up.
+    }
+
+    // While nothing changes no row is painted: a colour the test gives one stays, until a change paints it.
+    void TestRecordFilterRests()
+    {
+        Screen screen(SongSelectPurpose::Gameplay);
+        screen.Click("RecordQuery");
+        screen.PointAt("RecordFilter.CurrentOptions");
+        auto &sprite = *screen.Canvas().FindNode(screen.Node("RecordFilter.Field.0").Id())->GetComponent<SpriteVisualComponent>();
+        constexpr Color odd{1, 0, 1, 1};
+        sprite.SetStyle({odd, odd, odd, odd});
+        for (int i = 0; i < 20; ++i)
+            screen.Frame();
+        Check(sprite.Style().normal.green == odd.green, "a resting record filter paints its rows.");
+        screen.Click();
+        Check(sprite.Style().normal.green != odd.green, "a change does not paint the record filter's rows.");
+    }
+
     void TestCollections()
     {
         Screen screen(SongSelectPurpose::Gameplay);
@@ -582,6 +714,8 @@ void TestStillPointer()
     TestNodePlaces();
     TestPlayOptions();
     TestRecordFilter();
+    TestRecordFilterLooks();
+    TestRecordFilterRests();
     TestCollections();
     TestOsuImport();
     TestDifficulty();
