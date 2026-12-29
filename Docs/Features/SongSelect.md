@@ -209,7 +209,9 @@
 - 바꾸면 이미 읽은 목록에서 바로 거른다(다시 탐색하지 않음). 선택한 곡이 남으면 선택도 남는다. 고른 폴더는 `Option.ini`에 남는다.
 - 타이틀 플레이어는 게임 곡 선택과 목록이 같으므로 고른 폴더의 곡을 재생한다.
 - 가져온 곡은 새 곡을 넣는 폴더에 들어간다. 다른 폴더를 보고 있었으면 드롭다운이 그 폴더로 바뀐다(`All`이면 그대로).
-- `Open folder`·삭제·새 난이도는 그 곡이 있는 Songs 폴더(`SongCatalogEntry::songsRoot`)를 쓴다.
+- 삭제·새 난이도는 그 곡이 있는 Songs 폴더(`SongCatalogEntry::songsRoot`)를 쓴다.
+- 곡 폴더(`SongCatalogEntry::folder`, `Open folder`가 연다)와 채보의 배경 파일(`SongCatalogPattern::backgroundPath`)은 목록이
+  알려 준다. 화면은 경로를 스스로 만들지 않는다.
 
 ### 하단 띠
 

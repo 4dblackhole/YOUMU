@@ -506,6 +506,7 @@ std::optional<SongCatalogEntry> SongCatalog::MakeSong(
 
     SongCatalogEntry song;
     song.metadataPath = path;
+    song.folder = SongLayout::SongFolderOfMusic(path).value_or(std::filesystem::path{});
     song.music = parsed.document;
     if (parsed.document.audioFile.empty())
         return song;
@@ -533,6 +534,7 @@ std::optional<SongCatalogPattern> SongCatalog::MakePattern(const std::filesystem
     if (!AttachPatternEffect(pattern, parsed.document, entries, discovered, result))
         return std::nullopt;
     pattern.pattern = parsed.document;
+    pattern.backgroundPath = SongLayout::BackgroundPathOfPattern(path, parsed.document.backgroundFile);
     pattern.noteCount = entry.noteCount;
     pattern.bpmRange = entry.bpmRange;
     pattern.chartLengthSeconds = entry.chartLengthSeconds;

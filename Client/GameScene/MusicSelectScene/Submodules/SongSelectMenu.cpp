@@ -1,5 +1,4 @@
 #include "MusicSelectView.h"
-#include "Catalog/SongLayout.h"
 #include "SongSelectionText.h"
 
 using namespace PhantomCore;
@@ -74,8 +73,7 @@ void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
 void MusicSelectView::AskToOpenFolder()
 {
     if (const auto *const song = selection_.FocusedSong())
-        command_ = SongSelectCommand::OpenFolder{
-            SongLayout::SongFolderOfMusic(song->metadataPath).value_or(std::filesystem::path{})};
+        command_ = SongSelectCommand::OpenFolder{song->folder};
 }
 
 void MusicSelectView::AskToDeleteDifficulty()

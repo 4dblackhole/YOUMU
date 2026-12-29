@@ -9,13 +9,20 @@ using namespace PhantomCore;
 
 namespace
 {
-    // The chart whose BG is the title's artwork: the selected one, or else the first. SongLibrary::FocusedArtwork
-    // builds the path from the same chart. Null for a song without charts.
+    // The chart whose BG is the title's artwork: the selected one, or else the first. Null for a song without charts.
     const SongCatalogPattern *ArtworkChart(const SongCatalogEntry &song, const std::size_t selected) noexcept
     {
         if (song.patterns.empty())
             return nullptr;
         return &song.patterns[selected < song.patterns.size() ? selected : 0];
+    }
+    // The same spelling, not path equivalence: asked every Update.
+    bool SamePicture(const std::optional<std::filesystem::path> &left,
+                     const std::optional<std::filesystem::path> &right) noexcept
+    {
+        if (!left || !right)
+            return left.has_value() == right.has_value();
+        return left->native() == right->native();
     }
 } // namespace
 
@@ -95,13 +102,6 @@ bool YOUMULogoScene::PlayerTextSource::Matches(const SongCatalogEntry &song, con
     return names == music.names && artists == music.artists;
 }
 
-bool YOUMULogoScene::ArtworkSource::Matches(const SongCatalogPattern &chart) const noexcept
-{
-    // The spelling, not path equivalence: the artwork path is built from these exact strings.
-    return patternPath.native() == chart.patternPath.native() &&
-           backgroundFile.native() == chart.pattern.backgroundFile.native();
-}
-
 void YOUMULogoScene::ShowPlayer()
 {
     const auto *song = library_->FocusedSong();
@@ -109,7 +109,6 @@ void YOUMULogoScene::ShowPlayer()
     {
         player_ = {};
         playerText_.reset();
-        artworkSource_.reset();
         view_.SetPlayer(player_);
         return;
     }
@@ -121,7 +120,6 @@ void YOUMULogoScene::ShowPlayer()
         player_.song = TitlePlayerSong{std::move(title), std::move(artist), {}};
         playerText_ = PlayerTextSource{song->metadataPath, song->music.romanizedName, song->music.romanizedArtist,
                                        song->music.names, song->music.artists, notation};
-        artworkSource_.reset(); // player_.song was replaced without its artwork.
     }
     ShowArtwork(*song);
     const auto &state = library_->Player().State();
@@ -132,16 +130,11 @@ void YOUMULogoScene::ShowPlayer()
 void YOUMULogoScene::ShowArtwork(const SongCatalogEntry &song)
 {
     const auto *chart = ArtworkChart(song, library_->Selection().PatternIndex());
+    auto &artwork = player_.song->artwork;
     if (chart == nullptr)
-    {
-        player_.song->artwork.reset();
-        artworkSource_.reset();
-        return;
-    }
-    if (artworkSource_ && artworkSource_->Matches(*chart))
-        return;
-    player_.song->artwork = library_->FocusedArtwork();
-    artworkSource_ = ArtworkSource{chart->patternPath, chart->pattern.backgroundFile};
+        artwork.reset();
+    else if (!SamePicture(artwork, chart->backgroundPath))
+        artwork = chart->backgroundPath;
 }
 
 void YOUMULogoScene::Run(LogoMenuCommand::StartGame, SceneManager &scenes)

@@ -22,6 +22,8 @@ struct SongCatalogPattern
     std::filesystem::path patternPath;
     std::optional<std::filesystem::path> effectPath;
     PatternDocument pattern;
+    // Where the pattern's background file belongs; none when it names none. The file itself may be missing.
+    std::optional<std::filesystem::path> backgroundPath;
     // Logical note objects produced by the mode; empty when unavailable.
     std::optional<std::size_t> noteCount;
     std::optional<std::pair<double, double>> bpmRange;
@@ -54,6 +56,8 @@ struct SongCatalogEntry
     std::vector<SongCatalogPattern> patterns;
     // The Songs folder whose scan listed it, as Load was given it.
     std::filesystem::path songsRoot;
+    // The song's own folder in songsRoot, which "Open folder" shows.
+    std::filesystem::path folder;
 };
 
 // The song's background sound, or none when the YMM names none or its file is not there (audioPath is empty then).

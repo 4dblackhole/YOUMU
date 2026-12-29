@@ -1,229 +1,23 @@
 #include "Catalog/SongCatalog.h"
+#include "Catalog/CatalogIndexFile.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalogCacheVersion.h"
 #include "Contract/ContractFailure.h"
-#include "Utf8/Utf8.h"
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <Windows.h>
-#include <algorithm>
-#include <atomic>
-#include <chrono>
-#include <cstring>
-#include <fstream>
-#include <functional>
-#include <limits>
-#include <system_error>
 #include <thread>
-#include <type_traits>
 #include <utility>
 
 namespace
 {
-    constexpr std::uint64_t Magic = 0x315844494d554f59; // YOUMIDX1
-    constexpr std::size_t MaximumBytes = 256 * 1024 * 1024;
-    constexpr std::uint32_t MaximumItems = 1'000'000;
+    constexpr CatalogIndexVersion Version{0x315844494d554f59 /* YOUMIDX1 */, SongCatalogCacheSchema,
+                                          SongCatalogParserRevision};
 
-    // Owns a staged index file until it replaces the index; removes it on every other way out of WriteIndex.
-    class TemporaryFile final
-    {
-      public:
-        explicit TemporaryFile(std::filesystem::path path) noexcept : path_(std::move(path)) {}
-        ~TemporaryFile()
-        {
-            if (path_.empty()) return;
-            std::error_code ignored;
-            std::filesystem::remove(path_, ignored);
-        }
-        TemporaryFile(const TemporaryFile &) = delete;
-        TemporaryFile &operator=(const TemporaryFile &) = delete;
-        [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
-        // The file was renamed into place; nothing is left to remove.
-        void Release() noexcept { path_.clear(); }
-
-      private:
-        std::filesystem::path path_;
-    };
-
-    std::uint64_t Checksum(std::string_view bytes)
-    {
-        std::uint64_t value = 14695981039346656037ULL;
-        for (const unsigned char byte : bytes)
-        {
-            value = (value ^ byte) * 1099511628211ULL;
-        }
-        return value;
-    }
-    // The index keeps paths as generic UTF-8. A name that is not UTF-8 text (an unpaired surrogate, bytes that are not
-    // UTF-8) has no index form: utf8::GenericPathToUtf8 and utf8::PathFromUtf8 say so with nothing.
-
-    // A collection or a text too large for the index format, or a path without an index form, marks the writer
-    // failed; WriteIndex then keeps the old index and leaves the cache dirty for the next scan.
-    struct Writer
-    {
-        std::string bytes;
-        bool failed{};
-        template <class T> void Number(T value)
-        {
-            static_assert(std::is_arithmetic_v<T>);
-            bytes.append(reinterpret_cast<const char *>(&value), sizeof(value));
-        }
-        void Count(std::size_t count)
-        {
-            if (count > MaximumItems)
-            {
-                failed = true;
-                return;
-            }
-            Number(static_cast<std::uint32_t>(count));
-        }
-        void Text(std::string_view text)
-        {
-            if (text.size() > MaximumBytes)
-            {
-                failed = true;
-                return;
-            }
-            Number(static_cast<std::uint32_t>(text.size()));
-            bytes.append(text);
-        }
-        void Path(const std::filesystem::path &path)
-        {
-            const auto utf8 = utf8::GenericPathToUtf8(path);
-            if (!utf8)
-            {
-                failed = true;
-                return;
-            }
-            Text(*utf8);
-        }
-        void Strings(const std::vector<std::string> &values)
-        {
-            Count(values.size());
-            for (const auto &value : values) Text(value);
-        }
-    };
-    // An index that is short or does not hold together (an older build, a crash while writing, a changed disk) is
-    // expected. The first such read marks the reader failed and empties it, so every later read returns an empty
-    // value, and ReadIndex drops the whole index.
-    struct Reader
-    {
-        std::string_view bytes;
-        bool failed{};
-        void Fail() noexcept
-        {
-            failed = true;
-            bytes = {};
-        }
-        template <class T> T Number()
-        {
-            static_assert(std::is_arithmetic_v<T>);
-            T value{};
-            if (bytes.size() < sizeof(T))
-            {
-                Fail();
-                return value;
-            }
-            std::memcpy(&value, bytes.data(), sizeof(T));
-            bytes.remove_prefix(sizeof(T));
-            return value;
-        }
-        std::uint32_t Count()
-        {
-            const auto count = Number<std::uint32_t>();
-            if (count > MaximumItems || count > bytes.size())
-            {
-                Fail();
-                return 0;
-            }
-            return count;
-        }
-        std::string Text()
-        {
-            const auto size = Number<std::uint32_t>();
-            if (size > bytes.size())
-            {
-                Fail();
-                return {};
-            }
-            std::string result(bytes.substr(0, size));
-            bytes.remove_prefix(size);
-            return result;
-        }
-        std::filesystem::path Path()
-        {
-            auto path = utf8::PathFromUtf8(Text());
-            if (!path)
-            {
-                Fail();
-                return {};
-            }
-            return std::move(*path);
-        }
-        std::vector<std::string> Strings()
-        {
-            const auto count = Count();
-            std::vector<std::string> values;
-            for (std::uint32_t i = 0; i < count; ++i) values.push_back(Text());
-            return values;
-        }
-    };
-    void Write(Writer &out, const MusicDocument &doc)
-    {
-        out.Path(doc.audioFile);
-        out.Strings(doc.names); out.Strings(doc.artists); out.Strings(doc.tags);
-        out.Text(doc.romanizedName); out.Text(doc.romanizedArtist);
-    }
-    void Read(Reader &in, MusicDocument &doc)
-    {
-        doc.audioFile = in.Path();
-        doc.names = in.Strings(); doc.artists = in.Strings(); doc.tags = in.Strings();
-        doc.romanizedName = in.Text(); doc.romanizedArtist = in.Text();
-    }
-    void Write(Writer &out, const PatternDocument &doc)
-    {
-        out.Path(doc.effectFile);
-        out.Path(doc.backgroundFile); out.Number(doc.backgroundOffsetX); out.Number(doc.backgroundOffsetY);
-        out.Count(doc.makers.size());
-        for (const auto &maker : doc.makers) { out.Text(maker.name); out.Text(maker.romanized); }
-        out.Strings(doc.tags); out.Text(doc.name); out.Text(doc.mode);
-        out.Number(doc.patternOffsetMilliseconds); out.Number(doc.baseBpm); out.Number(doc.judgementLevel.Value());
-        out.Text(doc.romanizedName);
-        out.Number(static_cast<std::uint8_t>(doc.previewMilliseconds.has_value()));
-        if (doc.previewMilliseconds) out.Number(*doc.previewMilliseconds);
-    }
-    void Read(Reader &in, PatternDocument &doc)
-    {
-        doc.effectFile = in.Path();
-        doc.backgroundFile = in.Path(); doc.backgroundOffsetX = in.Number<double>(); doc.backgroundOffsetY = in.Number<double>();
-        const auto makers = in.Count();
-        for (std::uint32_t i = 0; i < makers; ++i)
-        {
-            auto name = in.Text();
-            doc.makers.push_back({std::move(name), in.Text()});
-        }
-        doc.tags = in.Strings(); doc.name = in.Text(); doc.mode = in.Text();
-        doc.patternOffsetMilliseconds = in.Number<double>(); doc.baseBpm = in.Number<double>();
-        // The level was valid when written; an index that says otherwise does not hold together.
-        const auto judgementLevel = JudgeLevel::From(in.Number<double>());
-        if (!judgementLevel)
-        {
-            in.Fail();
-            return;
-        }
-        doc.judgementLevel = *judgementLevel;
-        doc.romanizedName = in.Text();
-        if (in.Number<std::uint8_t>() != 0) doc.previewMilliseconds = in.Number<std::int64_t>();
-    }
+    template <class Document> void Write(CatalogIndexWriter &out, const Document &document) { out.Document(document); }
+    template <class Document> void Read(CatalogIndexReader &in, Document &document) { in.Document(document); }
     // Effect bodies aren't needed by song selection; their parse diagnostics are.
-    void Write(Writer &, const EffectDocument &) {}
-    void Read(Reader &, EffectDocument &) {}
+    void Write(CatalogIndexWriter &, const EffectDocument &) {}
+    void Read(CatalogIndexReader &, EffectDocument &) {}
 
-    template <class Cache> void WriteCache(Writer &out, const Cache &cache)
+    template <class Cache> void WriteCache(CatalogIndexWriter &out, const Cache &cache)
     {
         out.Count(cache.size());
         for (const auto &[path, entry] : cache)
@@ -251,10 +45,10 @@ namespace
                 out.Number(static_cast<std::uint64_t>(d.location.line));
                 out.Number(static_cast<std::uint64_t>(d.location.column)); out.Text(d.message);
             }
-            if (out.bytes.size() > MaximumBytes) out.failed = true;
+            if (out.bytes.size() > MaximumIndexBytes) out.failed = true;
         }
     }
-    template <class Cache> void ReadCache(Reader &in, Cache &cache)
+    template <class Cache> void ReadCache(CatalogIndexReader &in, Cache &cache)
     {
         const auto count = in.Count();
         for (std::uint32_t i = 0; i < count; ++i)
@@ -321,21 +115,10 @@ SongCatalog SongCatalog::MetadataIndex(
 void SongCatalog::ReadIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root)
 {
     // An optional, disposable index never prevents source loading: anything but a whole, consistent file is ignored.
-    std::ifstream file(cacheFile, std::ios::binary | std::ios::ate);
-    if (!file || file.tellg() < 24 || file.tellg() > static_cast<std::streamoff>(MaximumBytes)) return;
-    std::string bytes(static_cast<std::size_t>(file.tellg()), '\0');
-    file.seekg(0);
-    for (std::size_t offset = 0; offset < bytes.size();)
-    {
-        const auto size = std::min<std::size_t>(64 * 1024, bytes.size() - offset);
-        if (!file.read(bytes.data() + offset, static_cast<std::streamsize>(size))) return;
-        offset += size;
-    }
-    Reader in{bytes};
-    if (in.Number<std::uint64_t>() != Magic || in.Number<std::uint32_t>() != SongCatalogCacheSchema ||
-        in.Number<std::uint32_t>() != SongCatalogParserRevision) return;
-    const auto checksum = in.Number<std::uint64_t>();
-    if (Checksum(in.bytes) != checksum || in.Path() != root) return;
+    const auto bytes = ReadCatalogIndex(cacheFile, Version);
+    if (!bytes) return;
+    CatalogIndexReader in{*bytes};
+    if (in.Path() != root) return;
     // Publish only after the entire file has passed validation.
     decltype(musicCache_) music; decltype(patternCache_) patterns; decltype(effectCache_) effects;
     ReadCache(in, music); ReadCache(in, patterns); ReadCache(in, effects);
@@ -345,50 +128,11 @@ void SongCatalog::ReadIndex(const std::filesystem::path &cacheFile, const std::f
 
 void SongCatalog::WriteIndex(const std::filesystem::path &cacheFile, const std::filesystem::path &root)
 {
-    // The index is disposable: a payload the format cannot hold, or a folder, file or rename that fails, returns
-    // early and leaves it dirty for the next scan.
-    std::error_code statusError;
-    const auto status = std::filesystem::symlink_status(cacheFile, statusError);
-    if (!statusError && std::filesystem::exists(status) && !std::filesystem::is_regular_file(status)) return;
-    Writer payload;
+    // The index is disposable: a payload the format cannot hold, or a file that cannot be written, leaves it dirty for
+    // the next scan.
+    CatalogIndexWriter payload;
     payload.Path(root);
     WriteCache(payload, musicCache_); WriteCache(payload, patternCache_); WriteCache(payload, effectCache_);
-    if (payload.failed) return;
-    Writer header;
-    header.Number(Magic); header.Number(SongCatalogCacheSchema); header.Number(SongCatalogParserRevision);
-    header.Number(Checksum(payload.bytes));
-    if (payload.bytes.size() + header.bytes.size() > MaximumBytes) return;
-    std::error_code error;
-    std::filesystem::create_directories(cacheFile.parent_path(), error);
-    if (error) return;
-    // The time, the writing thread and this catalog keep temporary names apart without a shared counter:
-    // one thread writes one index at a time, and catalogs alive at once have different addresses.
-    auto temporaryPath = cacheFile;
-    temporaryPath += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." +
-                     std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + "." +
-                     std::to_string(reinterpret_cast<std::uintptr_t>(this)) + ".tmp";
-    TemporaryFile temporary(std::move(temporaryPath));
-    {
-        std::ofstream file(temporary.Path(), std::ios::binary | std::ios::trunc);
-        file.write(header.bytes.data(), static_cast<std::streamsize>(header.bytes.size()));
-        for (std::size_t offset = 0; offset < payload.bytes.size();)
-        {
-            const auto size = std::min<std::size_t>(64 * 1024, payload.bytes.size() - offset);
-            file.write(payload.bytes.data() + offset, static_cast<std::streamsize>(size));
-            offset += size;
-        }
-        file.close();
-        if (!file) return;
-    }
-    std::filesystem::rename(temporary.Path(), cacheFile, error);
-    if (error)
-    {
-        // Windows rename doesn't replace an existing file. A concurrent
-        // reader may rebuild during this gap; it never receives partial data.
-        std::filesystem::remove(cacheFile, error);
-        std::filesystem::rename(temporary.Path(), cacheFile, error);
-        if (error) return;
-    }
-    temporary.Release();
-    cacheDirty_ = false;
+    if (!payload.failed && WriteCatalogIndex(cacheFile, Version, payload.bytes))
+        cacheDirty_ = false;
 }
