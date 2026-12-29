@@ -635,13 +635,7 @@ namespace
         view.SetVisible(true);
         view.Shutdown();
     }
-    std::size_t CountNodes(const Visual2DNode &node)
-    {
-        std::size_t count = 1;
-        for (const auto &child : node.Children())
-            count += CountNodes(*child);
-        return count;
-    }
+    using options_test::CountNodes;
 
     // The Songs folder drop-down: names in the player's order, one folder's songs at a time or all, the choice saved for
     // this song select only, and a folder that is away named as such.
@@ -740,31 +734,6 @@ namespace
         Check(!options.Save(values), "The folder is removed.");
         static_cast<void>(view->Update(idle, 0));
         Check(combo.Items().size() == 3 && combo.SelectedIndex() == 0, "A removed folder leaves the drop-down.");
-
-        // An osu! folder is not offered to the editor, whose items then no longer stand at the folders' own places.
-        values = options.Values();
-        values.songFolders.Move(PracticeFolder, -1);
-        values.songFolders.SetOsu(1, true, options.SongPlaces());
-        Check(options.Values().songFolders != values.songFolders && !options.Save(values),
-              "A folder moves; the game's own is never osu!'s.");
-        static_cast<void>(view->Update(idle, 0));
-        Check(combo.Items() == std::vector<std::wstring>{L"All", L"연습", L"Songs"}, "The list follows.");
-        values.songFolders.SetOsu(0, true, options.SongPlaces());
-        Check(!options.Save(values), "The first folder is osu!'s.");
-        static_cast<void>(view->Update(idle, 0));
-        const bool editor = purpose == SongSelectPurpose::Editor;
-        Check(combo.Items() == (editor ? std::vector<std::wstring>{L"All", L"Songs"}
-                                       : std::vector<std::wstring>{L"All", L"연습", L"Songs"}),
-              "Only the editor leaves it out.");
-        choose(editor ? 1 : 2);
-        Check(state.SongFolder() == options.SongsRoot() && state.VisibleSongs().size() == 3,
-              "An item is still the folder it names.");
-        choose(editor ? -1 : -2);
-        values = options.Values();
-        values.songFolders.SetOsu(0, false, options.SongPlaces());
-        values.songFolders.Move(0, 1);
-        Check(!options.Save(values), "The folders are as before.");
-        static_cast<void>(view->Update(idle, 0));
 
         // Back and forth many times: the box, its texts and the list stay the same number of nodes.
         const auto nodes = CountNodes(canvas->Root());
@@ -2031,8 +2000,8 @@ namespace
         Check(many < one * 4 + 200, "An Update costs the same however many folders there are.");
         library.Shutdown();
     }
-    // An osu! folder among the player's: game song select lists its taiko charts as songs, the editor does not, and the
-    // options learn from the scan what the folder is. The folder itself is only read.
+    // An osu! folder among the player's: game song select lists its taiko charts as songs, the editor does not. The
+    // folder itself is only read.
     void TestSongLibraryListsOsu()
     {
         const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-osu", L"songs");
@@ -2102,13 +2071,9 @@ namespace
                     song.music.names.front() + (song.osu ? "* " : " ") + std::to_string(song.patterns.size()) + ' ';
             return songs;
         };
-        const auto folders = [&options] { return options.Values().songFolders; };
         library.Initialize(audio);
         Check(listed(library) == "Drums* 2 Own 1 ",
               "The osu! folder's taiko charts are listed with the game's own songs.");
-        Check(folders().All()[0].osu && !folders().All()[1].osu && folders().ImportIndex() == 1,
-              "The scan marks the osu! folder, and new songs go to the other one.");
-        Check(!library.SongsRootsChanged(), "The mark starts no other scan.");
         const auto &drums = library.Selection().Catalog().songs.front();
         const auto &chart = drums.patterns.back();
         const auto request = LaunchRequestOf(drums, chart);
@@ -2116,22 +2081,17 @@ namespace
                   chart.backgroundPath == osu / "Drums/bg.png",
               "A play gets the chart, its audio and its background from the osu! folder.");
         editor.Initialize(audio);
-        Check(listed(editor) == "Own 1 " && folders().All()[0].osu,
-              "The editor lists the game's own songs, and leaves the mark.");
+        Check(listed(editor) == "Own 1 ", "The editor lists the game's own songs.");
 
-        // A song of the game's own turns up in the osu! folder: the folder is an ordinary one again.
+        // A song of the game's own turns up in the osu! folder.
         writeOwn(osu / "Mixed");
         Check(library.RefreshCatalog() && listed(library) == "Drums* 2 Own 1 Own 1 ", "A folder may hold both kinds.");
-        Check(!folders().All()[0].osu && folders().ImportIndex() == 1,
-              "The mark goes; new songs still go where they went.");
         Check(editor.RefreshCatalog() && listed(editor) == "Own 1 Own 1 ", "The editor has its songs too.");
         std::filesystem::remove_all(osu / "Mixed");
-        Check(library.RefreshCatalog() && listed(library) == "Drums* 2 Own 1 " && folders().All()[0].osu,
-              "Without it the mark is back.");
-        // Without a song the folder keeps what it was: it may be on a drive that is away.
+        Check(library.RefreshCatalog() && listed(library) == "Drums* 2 Own 1 ", "It goes with its files.");
+        // The folder may be on a drive that is away.
         std::filesystem::rename(osu, folder.Path() / "away");
-        Check(library.RefreshCatalog() && listed(library) == "Own 1 " && folders().All()[0].osu,
-              "A folder that is away keeps its mark.");
+        Check(library.RefreshCatalog() && listed(library) == "Own 1 ", "A folder that is away lists nothing.");
         std::filesystem::rename(folder.Path() / "away", osu);
         const auto after = filesOf(osu);
         Check(after.size() == before.size() &&
@@ -3472,6 +3432,32 @@ namespace
         Check(!library.RefreshCatalog(), "The deletion's scan finds one running.");
         Check(settle() == 3, "A song deleted while a scan runs leaves the list once that scan is done.");
         Check(!library.CheckingSongsFolder() && !check(), "Nothing is left to check.");
+        // The options take a folder off the list, or put one on it, while a scan runs: the scan of the folders as they are now
+        // replaces it, and no song of the removed folder comes in late.
+        const auto more = fixture / "More";
+        std::filesystem::create_directories(more);
+        std::filesystem::copy(source, more / "E", std::filesystem::copy_options::recursive);
+        const auto one = options.Values();
+        auto two = one;
+        Check(!two.songFolders.Add({L"More", more}, options.SongPlaces()), "A second folder is taken.");
+        for (int round = 0; round < 20; ++round)
+        {
+            Check(!options.Save(two) && library.SongsRootsChanged() && library.RefreshCatalog(), "The options add a folder.");
+            // Some rounds take the first songs of the running scan before the folder goes.
+            for (int poll = 0; poll < round % 4; ++poll)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds{5});
+                static_cast<void>(library.PollCatalog());
+            }
+            Check(!options.Save(one) && library.RefreshCatalog(), "And take it off while its scan may still run.");
+            const auto listed = [&] {
+                return std::ranges::none_of(library.Selection().Catalog().songs,
+                                            [&more](const auto &song) { return song.songsRoot == more; });
+            };
+            Check(listed(), "Its songs leave the list at once.");
+            Check(settle() == 3 && listed(), "They do not come back with the scans.");
+        }
+        Check(!options.Save(two) && library.RefreshCatalog() && settle() == 4, "Added once more, its song is listed.");
         library.Shutdown();
         std::error_code ignored;
         std::filesystem::remove_all(fixture, ignored);

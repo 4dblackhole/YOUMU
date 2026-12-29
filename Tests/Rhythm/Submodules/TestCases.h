@@ -225,7 +225,6 @@ namespace tests
     void TestOsuCatalogIndex();
     void TestOsuCatalogStop();
     void TestOsuCatalogManySongs();
-    void TestOsuSongFolders();
     void TestSongCatalogReadsEffectOnce();
     void TestSongCatalogScale();
     void TestOrderedReads();
@@ -243,7 +242,6 @@ namespace tests
     void TestSongCatalogRemovedSelection();
     void TestSongCatalogImportFocus();
     void TestSongFolders();
-    void TestNewSongsFolder();
     void TestSongFolderSelection();
     void TestSongFolderScan();
     void TestSongsFolderStamp();

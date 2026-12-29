@@ -202,15 +202,15 @@
 #### Songs 폴더
 
 드롭다운에서 고른 Songs 폴더의 곡만 보인다([UI-01.35](../Design/Decisions.md#ui-01-화면과-키-설정)). 폴더 목록은 옵션의
-[Songs 폴더](TextManagement.md#songs-폴더)다.
+[Songs 폴더 목록](TextManagement.md#songs-폴더-목록)이다.
 
 - 항목: `All`(모든 폴더), 이어서 폴더 이름을 옵션의 순서대로. 지금 없는 폴더는 이름 뒤에 `(not found)`가 붙고 고르면 빈 목록이다.
   폴더가 하나뿐이어도 드롭다운은 그 자리에 있고 `All`과 그 폴더 둘이 나온다(둘의 곡은 같다).
 - 바꾸면 이미 읽은 목록에서 바로 거른다(다시 탐색하지 않음). 선택한 곡이 남으면 선택도 남는다. 고른 폴더는 `Option.ini`에 남는다.
 - 타이틀 플레이어는 게임 곡 선택과 목록이 같으므로 고른 폴더의 곡을 재생한다.
 - 가져온 곡은 새 곡을 넣는 폴더에 들어간다. 다른 폴더를 보고 있었으면 드롭다운이 그 폴더로 바뀐다(`All`이면 그대로).
-- osu! 폴더(osu! 곡만 있는 Songs 폴더)의 태고 채보도 곡으로 나오고 그대로 플레이한다([읽는 규칙](ResourceLoading.md#osu-폴더의-곡)).
-  에디터 곡 선택에는 osu! 곡과 osu! 폴더가 나오지 않는다. 섞인 폴더는 나오고 YOUMU 곡만 보인다.
+- 게임 곡 선택에는 태고 채보인 `.osu`도 곡으로 나오고 그대로 플레이한다([읽는 규칙](ResourceLoading.md#osu-폴더의-곡)).
+  에디터 곡 선택의 목록에는 YMP만 나온다.
 - 삭제·새 난이도는 그 곡이 있는 Songs 폴더(`SongCatalogEntry::songsRoot`)를 쓴다.
 - 곡 폴더(`SongCatalogEntry::folder`, `Open folder`가 연다)와 채보의 배경 파일(`SongCatalogPattern::backgroundPath`)은 목록이
   알려 준다. 화면은 경로를 스스로 만들지 않는다.

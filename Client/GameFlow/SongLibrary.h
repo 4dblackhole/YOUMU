@@ -37,7 +37,7 @@ class SongLibrary final
     // The playback manager, the options, the workers and the difficulties belong to the game client, which declares them
     // before its libraries, so they outlive every library. assets is read only here (the Collections folder, and the play records
     // each scan brings up to date).
-    SongLibrary(PhantomCore::AudioPlaybackManager &playback, OptionSettings &options,
+    SongLibrary(PhantomCore::AudioPlaybackManager &playback, const OptionSettings &options,
                 const BuiltInAssets &assets, ChartLoadWorkers &workers, ChartDifficulties &difficulties,
                 SongFolders::Screen folders);
     SongLibrary(const SongLibrary &) = delete;
@@ -110,12 +110,9 @@ class SongLibrary final
     // Lists the songs of the folder the options show, looked up as in SongsRootsChanged. Whether that is another one than
     // before.
     bool FollowShownFolder();
-    // After a scan that lists .osu charts: a Songs folder with nothing but osu! songs is marked as osu!'s, and one that
-    // has a song of the game's own is not (SongFolders::SetOsu). A folder that listed nothing keeps its mark.
-    void MarkOsuFolders();
     // After a scan: a song heard whose audio is no longer in the catalog (its files went) stops.
     void StopVanishedTrack();
-    PhantomCore::Borrowed<OptionSettings> options_; // Only MarkOsuFolders changes them.
+    PhantomCore::Borrowed<const OptionSettings> options_; // Only read: the Songs folders (see the constructor).
     SongSelectionState selection_;
     SongDifficulties difficulties_; // Borrows selection_, declared before it.
     SongPreviewController player_;

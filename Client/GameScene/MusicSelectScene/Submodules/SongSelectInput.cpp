@@ -69,6 +69,8 @@ void MusicSelectView::ProcessPointer(const InputState &input)
     FollowPanels(input);
     const auto pointer = CanvasPointerInput(input);
     inputRouter_.Process(*canvas_, pointer);
+    if (const auto field = options_->TakeFocusRequest())
+        ui_modal::FocusField(keyboardRouter_, *canvas_, *field, textInput_.Get());
     // A press on the search field focuses it; a press elsewhere blurs it and still reaches what it hit.
     const KeyboardCanvas keyboardCanvas{canvas_.Get(), &inputRouter_, {}};
     keys_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()});
@@ -185,7 +187,7 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
     }
     if (const auto item = parts_->browser.ChosenSongFolder(action))
     {
-        ShowSongFolder(*item == 0 ? std::nullopt : std::optional{listedFolders_[*item - 1]});
+        ShowSongFolder(*item);
         return false;
     }
     if (const auto sort = parts_->browser.ChosenSort(action))

@@ -145,7 +145,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
+    if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_, keys_))
     {
         // The drawer took this frame's input; only its own actions (a list's choice among them) still count.
         for (const Action &action : canvas_->TakeActions())
@@ -317,12 +317,8 @@ bool MusicSelectView::ProcessPlayOptionsPanel(const InputState &input)
     for (const auto &action : canvas_->TakeActions()) playOptionsPanel_->ProcessAction(action);
     playOptionsPanel_->ProcessInput(input, keys_);
     // A failed Done points at the field to fix.
-    if (const auto field = playOptionsPanel_->TakeFocusRequest();
-        field && keyboardRouter_.Focus(*canvas_, *field, textInput_.Get()))
-    {
-        if (auto *node = canvas_->FindNode(*field))
-            node->GetComponent<TextFieldComponent>()->SelectAll();
-    }
+    if (const auto field = playOptionsPanel_->TakeFocusRequest())
+        ui_modal::FocusField(keyboardRouter_, *canvas_, *field, textInput_.Get());
     if (auto applied = playOptionsPanel_->TakeApplied())
     {
         selection_.SetPlayOptions(std::move(*applied));
@@ -460,23 +456,16 @@ void MusicSelectView::RefreshSongFolders()
     const auto &folders = settings_->Values().songFolders;
     const auto places = settings_->SongPlaces();
     const auto &missing = selection_.Catalog().missingRoots;
+    options_->ShowMissingSongsFolders(missing);
     std::vector<std::wstring> names{std::wstring(texts_->Get("Favorites.all"))};
-    const auto shown = folders.Shown(features_.folders);
-    std::size_t shownItem = 0;
-    listedFolders_.clear();
-    for (std::size_t index = 0; index < folders.All().size(); ++index)
+    for (const auto &folder : folders.All())
     {
-        if (!folders.IsShownIn(features_.folders, index))
-            continue;
-        const auto &folder = folders.All()[index];
-        listedFolders_.push_back(index);
-        if (index == shown)
-            shownItem = names.size();
         const bool away = std::ranges::find(missing, places.Resolve(folder.path)) != missing.end();
         names.push_back(away ? std::vformat(texts_->Get("MusicSelect.songFolderMissing"), std::make_wformat_args(folder.name))
                              : folder.name);
     }
-    parts_->browser.ShowSongFolders(std::move(names), shownItem);
+    const auto shown = folders.Shown(features_.folders);
+    parts_->browser.ShowSongFolders(std::move(names), shown ? *shown + 1 : 0);
     settingsRevision_ = settings_->Revision();
 }
 
@@ -485,13 +474,13 @@ void MusicSelectView::ShowImportFolder()
     const auto &folders = settings_->Values().songFolders;
     const auto shown = folders.Shown(features_.folders);
     if (shown && *shown != folders.ImportIndex())
-        ShowSongFolder(folders.ImportIndex());
+        ShowSongFolder(folders.ImportIndex() + 1);
 }
 
-void MusicSelectView::ShowSongFolder(const std::optional<std::size_t> folder)
+void MusicSelectView::ShowSongFolder(const std::size_t item)
 {
     auto values = settings_->Values();
-    values.songFolders.Show(features_.folders, folder);
+    values.songFolders.Show(features_.folders, item == 0 ? std::nullopt : std::optional{item - 1});
     // The other values are in use already, so nothing of it can be refused.
     if (const auto refused = settings_->Save(values))
         return selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Catalog, *refused);

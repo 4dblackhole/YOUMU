@@ -1,12 +1,12 @@
 #pragma once
 #include "OptionsCategory.h"
+#include "OptionsSongFolders.h"
 
-// General: the description language and the Songs folder new songs go to (its path, Browse and the default folder). The
-// other Songs folders of Option.ini stay as they are.
+// General: the description language and the Songs folders.
 class OptionsGeneral final : public OptionsCategory
 {
   public:
-    using OptionsCategory::OptionsCategory;
+    explicit OptionsGeneral(OptionsContext &context) : OptionsCategory(context), folders_(context) {}
 
     [[nodiscard]] OptionsCategoryTitle Title() const override
     {
@@ -16,21 +16,31 @@ class OptionsGeneral final : public OptionsCategory
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
     void Refresh() override;
+    void Update() override;
     void Shutdown() noexcept override;
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action) override;
+    [[nodiscard]] bool ProcessDismissed(const PhantomCore::Action &action) override;
     void AppendCombos(std::vector<PhantomCore::Visual2DNode *> &combos) const override;
+    [[nodiscard]] bool ScrollAt(PhantomCore::Point pointer, float wheel) override;
+    void OnToggle() override;
+    void OnClosed() override;
+
+    // The window of one Songs folder.
+    [[nodiscard]] bool OwnsKeyboard() const noexcept override;
+    [[nodiscard]] const PhantomCore::Visual2DNode *VisibleModal() const noexcept override;
+    void EscapeModal() override;
+    [[nodiscard]] bool ProcessModalInput(const PhantomCore::InputState &input,
+                                         const PhantomCore::KeyboardResult &keys) override;
+    [[nodiscard]] std::optional<PhantomCore::NodeId> TakeFocusRequest() noexcept override;
 
   private:
     void CreateLanguageControls();
-    void CreateSongsControls();
-    void RefreshSongsControls();
     // False for an index the catalogue does not have; the action then stays unhandled.
     bool SelectLanguage(std::size_t index);
-    void ChooseSongsFolder();
-    // Puts new songs at `path` (empty: the game's own folder), or says why not.
-    void PlaceNewSongs(std::filesystem::path path);
+    void CloseDialog() noexcept;
 
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> languageLabel_, languageCombo_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> songsLabel_, songsField_, songsBrowse_, songsDefault_;
+    OptionsSongFolders folders_;
+    PhantomCore::Size screen_{}; // The Canvas's size the window was laid out for.
 };

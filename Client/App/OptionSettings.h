@@ -109,8 +109,7 @@ struct OptionValues
     PhantomCore::RenderRateMode renderRate{PhantomCore::RenderRateMode::DisplayDouble};
     std::int32_t globalOffsetMs{};
     // [General] SongsPath (the folder new songs go to, for builds that know only one) and [Songs]: Folder1.. as
-    // <path>|<name>, OsuFolder (one line for each), ImportFolder, Shown and EditorShown by name. A file without [Songs]
-    // has the one folder of SongsPath.
+    // <path>|<name>, ImportFolder, Shown and EditorShown by name. A file without [Songs] has the one folder of SongsPath.
     SongFolders songFolders;
     std::uint16_t restartKey{DefaultRestartKey}; // [Controls] RestartKey; a missing entry keeps the default.
     std::uint16_t skipKey{DefaultSkipKey}; // [Controls] SkipKey, the same way. It has no control in the options panel.
