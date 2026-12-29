@@ -33,7 +33,11 @@ namespace
     constexpr Rect Tabs{RightLeft, 72, 240, 26};
     constexpr float TabGap = 20, ContentTop = 108;
     // The tabs' text keys, in the order of DifficultyTool and DifficultyPanel::Tab.
-    constexpr std::array<std::string_view, DifficultyToolCount> ToolKeys{"Difficulty.keyboard", "Difficulty.drum"};
+    constexpr auto ToolKeys = [] {
+        std::array<std::string_view, DifficultyToolCount> keys{};
+        std::ranges::transform(DifficultyToolChoices, keys.begin(), &DifficultyChoice<DifficultyTool>::textKey);
+        return keys;
+    }();
     constexpr std::array<std::string_view, 2> TabKeys{"Difficulty.graph", "Difficulty.parameters"};
     constexpr auto GoalFill = ui_colors::Rgb(0xFFFFFF, .74F), GoalHover = ui_colors::Rgb(0xFFFFFF);
 
@@ -96,11 +100,15 @@ void DifficultyPanel::Open(const DifficultyView &view)
 {
     scale_ = view.scale;
     goal_ = view.goal;
-    tool_ = DifficultyTool::Keyboard;
-    strokeChoice_ = view.strokes;
+    tool_ = view.basis.tool;
+    // A chosen way of playing is shown whatever the play options' strokes: its own strokes open with it.
+    const auto styles = DifficultyRules::Styles();
+    const bool chosen = view.basis.style && *view.basis.style < styles.size();
+    strokeChoice_ = chosen ? std::max(view.strokes, styles[*view.basis.style].strokes) : view.strokes;
     monoBuzz_ = true;
     tab_ = Tab::Graph;
-    style_.reset();
+    // Without one the easiest takes its place when the table comes (Refresh).
+    style_ = chosen ? view.basis.style : std::nullopt;
     styles_.ScrollToTop();
     Changed();
     modal_.SetVisible(true);
@@ -167,7 +175,7 @@ std::vector<DifficultyStyleList::Row> DifficultyPanel::RowsOf(const std::vector<
     for (std::size_t index = 0; index < styles.size(); ++index)
     {
         const auto &style = styles[index];
-        if (style.tool != tool_ || style.strokes > strokeChoice_)
+        if (!Plays(style, tool_, strokeChoice_))
             continue;
         auto &row = rows.emplace_back(index, DifficultyStyleName(*texts_, style.name));
         if (grades == nullptr)

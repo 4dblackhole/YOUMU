@@ -372,6 +372,20 @@ namespace
         return std::ranges::find(DspBufferLengths, length) != DspBufferLengths.end();
     }
 
+    // Names the file can spell and texts of one line; what a text means is its mode's business.
+    [[nodiscard]] Problem ValidateModeSettings(const ModeSettings &settings)
+    {
+        for (const auto &[mode, entries] : settings)
+        {
+            if (!IsIdentifier(mode))
+                return "Invalid mode identifier.";
+            for (const auto &[name, text] : entries)
+                if (!IsIdentifier(name) || !IsSingleLine(text))
+                    return "Invalid mode option.";
+        }
+        return std::nullopt;
+    }
+
     // Every check of one value or of a value with its own group; the restart key against the play keys is apart,
     // because a file may name a new restart key before the play keys that move out of its way.
     [[nodiscard]] Problem ValidateFields(const OptionValues &values)
@@ -454,7 +468,7 @@ namespace
                     return "Invalid mode input keys.";
             }
         }
-        return std::nullopt;
+        return ValidateModeSettings(values.modeSettings);
     }
 
     // The mode's layout with the saved keys, or why the saved keys do not fit it.
@@ -641,6 +655,9 @@ namespace
         }
     }
 
+    // The sections a mode has to itself are named by its id: [Keys.<mode>] and [Mode.<mode>].
+    constexpr std::string_view KeysSectionPrefix = "Keys.", ModeSectionPrefix = "Mode.";
+
     // [Keys.<mode>] <binding>=<key>,<key>...
     [[nodiscard]] Problem ReadKeys(OptionValues &values, const std::string_view mode, const std::string_view key,
                                    const std::string_view value)
@@ -804,8 +821,13 @@ namespace
             ReadEditor(values.editor, key, value);
             return std::nullopt;
         }
-        if (section.starts_with("Keys."))
-            return ReadKeys(values, section.substr(5), key, value);
+        if (section.starts_with(KeysSectionPrefix))
+            return ReadKeys(values, section.substr(KeysSectionPrefix.size()), key, value);
+        if (section.starts_with(ModeSectionPrefix))
+        {
+            values.modeSettings[std::string(section.substr(ModeSectionPrefix.size()))][std::string(key)] = value;
+            return std::nullopt;
+        }
         if (section == "Diagnostics")
             return ReadDiagnostics(values, key, value);
         if (section == "Audio")
@@ -1010,9 +1032,15 @@ namespace
              << "\r\n\r\n[Editor]\r\nSplitHeight=" << values.editor.splitHeight
              << "\r\nRowOrder=" << RowOrderSetting(values.editor.rowOrder)
              << "\r\nPreviewLive=" << (values.editor.previewLive ? 1 : 0) << DiagnosticsSection(values);
+        for (const auto &[mode, entries] : values.modeSettings)
+        {
+            text << "\r\n[" << ModeSectionPrefix << mode << "]\r\n";
+            for (const auto &[name, value] : entries)
+                text << name << '=' << value << "\r\n";
+        }
         for (const auto &[mode, bindings] : values.modeKeys)
         {
-            text << "\r\n[Keys." << mode << "]\r\n";
+            text << "\r\n[" << KeysSectionPrefix << mode << "]\r\n";
             for (const auto &[id, keys] : bindings)
             {
                 text << id << '=';

@@ -32,12 +32,16 @@ enum class DifficultyScale : std::uint8_t
     Stars,
 };
 
+// The grade (the measuring module's own unit, 급) of each goal, in the order of DifficultyGoal. A grade may be infinite,
+// for a goal no skill reaches. DifficultyRules turns a grade into the number shown.
+using GoalGrades = std::array<double, DifficultyGoalCount>;
+
 // A chart's measured difficulty for a player on a keyboard who may use mono buzz: for each stroke count and goal the
-// grade (the measuring module's own unit, 급) of the way of playing that asks the least. A grade may be infinite, for a
-// goal no skill reaches. DifficultyRules turns a grade into the number shown.
+// grade of the way of playing that asks the least. It is what GradesFor (DifficultyRules.h) picks from the chart's
+// table for a basis nobody chose.
 struct ChartDifficulty
 {
-    std::array<std::array<double, DifficultyGoalCount>, DifficultyStrokesCount> grades{};
+    std::array<GoalGrades, DifficultyStrokesCount> grades{};
 
     [[nodiscard]] double GradeFor(const DifficultyStrokes strokes, const DifficultyGoal goal) const noexcept
     {

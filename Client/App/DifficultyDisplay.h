@@ -1,5 +1,6 @@
 #pragma once
 #include "ChartDifficulty.h"
+#include "DifficultyTable.h"
 #include "Texts/TextCatalog.h"
 #include "Utf8/Utf8.h"
 #include <algorithm>
@@ -25,6 +26,12 @@ inline constexpr std::array<DifficultyChoice<DifficultyGoal>, DifficultyGoalCoun
     {DifficultyGoal::Accuracy96, "96", "Difficulty.goal96"},
     {DifficultyGoal::Accuracy90, "90", "Difficulty.goal90"},
     {DifficultyGoal::Accuracy85, "85", "Difficulty.goal85"},
+}};
+
+// In the order of DifficultyTool.
+inline constexpr std::array<DifficultyChoice<DifficultyTool>, DifficultyToolCount> DifficultyToolChoices{{
+    {DifficultyTool::Keyboard, "keyboard", "Difficulty.keyboard"},
+    {DifficultyTool::Drum, "drum", "Difficulty.drum"},
 }};
 
 // The choice of `value` in one of the lists above; every value has one.

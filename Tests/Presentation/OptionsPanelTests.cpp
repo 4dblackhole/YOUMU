@@ -1,4 +1,6 @@
 #include "App/OptionSettings.h"
+#include "App/TaikoSettings.h"
+#include "DifficultyRules.h"
 #include "GameFlow/AudioDeviceHold.h"
 #include "AudioResults.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseAction.h"
@@ -370,6 +372,10 @@ namespace
         const auto bounds = node.BoundsInCanvas();
         return bounds.y + bounds.height;
     }
+    std::wstring TextOf(Visual2DNode &node)
+    {
+        return std::wstring(node.GetComponent<TextVisualComponent>()->Text());
+    }
 
     void TestPanelAppearanceAndClosing(OptionsPanel &panel, Visual2DCanvas &canvas,
                                        Visual2DInputRouter &router)
@@ -463,6 +469,126 @@ namespace
         values = settings.Values();
         values.pauseResumeLeadInMs = 250;
         Check(settings.Save(values).has_value(), "Saving a Resume lead-in between half-second steps is refused.");
+    }
+
+    // The module's ways of playing of one tool, as indices of DifficultyRules::Styles() in its order.
+    std::vector<std::size_t> StylesOf(const DifficultyTool tool)
+    {
+        std::vector<std::size_t> indices;
+        const auto styles = DifficultyRules::Styles();
+        for (std::size_t style = 0; style < styles.size(); ++style)
+            if (styles[style].tool == tool)
+                indices.push_back(style);
+        return indices;
+    }
+
+    // [Mode.<mode id>] keeps what a game mode has of its own. The Taiko mode's entries name the tool and the way of
+    // playing chart difficulties are shown for; whatever they hold, the rest of the file is read without a warning.
+    void TestModeEntries(const std::filesystem::path &path)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings settings(path, assets);
+        const auto styles = DifficultyRules::Styles();
+        const auto written = [&path] {
+            std::ifstream file(path, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(file), {});
+        };
+        { std::ofstream file(path); file << "[General]\nLanguage=en\n"; }
+        Check(!settings.Load() && TaikoDifficultyBasis(settings.Values()) == DifficultyBasis{},
+              "An Option.ini without [Mode.Taiko] shows the keyboard's easiest difficulty.");
+
+        // Each tool with nothing chosen, and each of its ways of playing, reads back.
+        std::size_t kept = 0;
+        for (const auto &tool : DifficultyToolChoices)
+        {
+            std::vector<std::optional<std::size_t>> choices{std::nullopt};
+            for (const std::size_t style : StylesOf(tool.value))
+                choices.emplace_back(style);
+            Check(choices.size() > 1, "Every tool has ways of playing.");
+            for (const auto &style : choices)
+            {
+                const DifficultyBasis basis{tool.value, style};
+                auto values = settings.Values();
+                SetTaikoDifficultyBasis(values, basis);
+                values.globalOffsetMs = -7;
+                Check(!settings.Save(values) && !settings.WriteFile(), "A difficulty basis must save.");
+                OptionSettings reloaded(path, assets);
+                Check(!reloaded.Load() && TaikoDifficultyBasis(reloaded.Values()) == basis,
+                      "A saved tool and way of playing read back.");
+                Check(reloaded.Values().language == Language::English && reloaded.Values().globalOffsetMs == -7,
+                      "Saving the difficulty basis keeps every other option.");
+                const auto name = style ? std::string(styles[*style].name) : std::string("Easiest");
+                Check(written().find("[Mode.Taiko]\r\nDifficultyStyle=" + name + "\r\nDifficultyTool=" + std::string(tool.name) + "\r\n") !=
+                          std::string::npos,
+                      "The file names the way of playing as the measuring module does, not by its number.");
+                ++kept;
+            }
+        }
+        Check(kept == styles.size() + DifficultyToolCount, "Every way of playing was saved once.");
+
+        // What cannot be used reads as the easiest way of the tool, and costs no other entry.
+        const std::string keyboardStyle(styles[StylesOf(DifficultyTool::Keyboard).back()].name);
+        const std::string drumStyle(styles[StylesOf(DifficultyTool::Drum).front()].name);
+        struct Unusable
+        {
+            std::string entries;
+            DifficultyBasis read;
+        };
+        const std::vector<Unusable> unusable{
+            {"DifficultyTool=keyboard\nDifficultyStyle=없는타법\n", {}},
+            {"DifficultyTool=drum\nDifficultyStyle=없는타법\n", {DifficultyTool::Drum, std::nullopt}},
+            {"DifficultyTool=drum\nDifficultyStyle=" + keyboardStyle + "\n", {DifficultyTool::Drum, std::nullopt}},
+            {"DifficultyTool=keyboard\nDifficultyStyle=" + drumStyle + "\n", {}},
+            {"DifficultyTool=piano\nDifficultyStyle=" + drumStyle + "\n", {}},
+            {"DifficultyTool=Drum\nDifficultyStyle=" + drumStyle + "\n", {}},
+            {"DifficultyStyle=3\n", {}},
+            {"DifficultyStyle=\nDifficultyTool=\n", {}},
+            {"DifficultyStyle=Easiest\n", {}},
+            {"DifficultyTool=drum\n", {DifficultyTool::Drum, std::nullopt}},
+            {"", {}},
+        };
+        for (const auto &[entries, read] : unusable)
+        {
+            { std::ofstream file(path); file << "[General]\nLanguage=en\nGlobalOffsetMs=-7\n\n[Mode.Taiko]\n" << entries << "\n[Pause]\nRewindMeasures=12\n"; }
+            Check(!settings.Load() && !settings.LoadWarning(), "A way of playing that cannot be used must not fail Option.ini.");
+            Check(TaikoDifficultyBasis(settings.Values()) == read, "It reads as the easiest way of its tool.");
+            Check(settings.Values().language == Language::English && settings.Values().globalOffsetMs == -7 &&
+                      settings.Values().pauseRewindMeasures == 12,
+                  "It keeps the entries before and after it.");
+        }
+
+        // A name this build does not know stays as it was written until the option is chosen again; another mode's
+        // section and an entry nobody reads stay too.
+        { std::ofstream file(path); file << "[Mode.Piano]\nLanes=7\n[Mode.Taiko]\nDifficultyStyle=내일의타법\nOther=a b = c\n"; }
+        Check(!settings.Load() && !settings.LoadWarning(), "Unknown mode entries are read.");
+        auto values = settings.Values();
+        values.globalOffsetMs = 3;
+        Check(!settings.Save(values) && !settings.WriteFile(), "Another option saves beside them.");
+        OptionSettings later(path, assets);
+        Check(!later.Load() && !later.LoadWarning() && later.Values().globalOffsetMs == 3, "The rewritten file reads back.");
+        const auto &rewritten = later.Values().modeSettings;
+        Check(rewritten.at("Piano").at("Lanes") == "7" && rewritten.at("Taiko").at("Other") == "a b = c",
+              "A rewrite keeps another mode's section and an entry nobody reads.");
+        Check(rewritten.at("Taiko").at("DifficultyStyle") == "내일의타법", "And a way of playing this build does not know.");
+        values = later.Values();
+        SetTaikoDifficultyBasis(values, {DifficultyTool::Drum, std::nullopt});
+        Check(!later.Save(values) && later.Values().modeSettings.at("Taiko").at("DifficultyStyle") == "Easiest" &&
+                  later.Values().modeSettings.at("Taiko").at("Other") == "a b = c",
+              "Choosing the option replaces its own entries only.");
+
+        // Names the file cannot spell are refused when saving, and such a line costs only itself when reading.
+        for (const auto &[mode, name, text] : {std::tuple{"Ta iko", "Style", "x"}, std::tuple{"Taiko", "Sty le", "x"},
+                                               std::tuple{"Taiko", "", "x"}, std::tuple{"Taiko", "Style", "x\ny"}})
+        {
+            values = later.Values();
+            values.modeSettings[mode][name] = text;
+            Check(later.Save(values).has_value(), "A mode entry the file cannot spell is refused.");
+        }
+        { std::ofstream file(path); file << "[General]\nGlobalOffsetMs=-7\n[Mode.Ta iko]\nDifficultyStyle=x\n[Mode.Taiko]\nDifficultyTool=drum\n"; }
+        Check(settings.Load().has_value() && settings.Values().globalOffsetMs == -7 &&
+                  TaikoDifficultyBasis(settings.Values()) == DifficultyBasis{DifficultyTool::Drum, std::nullopt} &&
+                  !settings.Values().modeSettings.contains("Ta iko"),
+              "A section name the file cannot spell is warned about and the rest is read.");
     }
 
     // [Editor] keeps the chart editor's split height and row order. Every entry reads as something usable without a
@@ -2959,6 +3085,28 @@ namespace
         auto &audioHeader = FindNode(canvas.Root(), "Options.Section.Audio");
         Check(general.IsVisible() && audioHeader.IsVisible() && Lit(canvas, "General"),
               "All sections share one body and the first section starts lit.");
+        // The rail: the four common categories and then the game mode's, a button each, 60 apart from the top down.
+        {
+            constexpr std::array<std::string_view, 5> Names{"General", "Display", "Audio", "Input", "Taiko"};
+            float above = 0, headerAbove = 0;
+            for (std::size_t i = 0; i < Names.size(); ++i)
+            {
+                auto &button = FindNode(canvas.Root(), "Options.Rail." + std::string(Names[i]));
+                auto &header = FindNode(canvas.Root(), "Options.Section." + std::string(Names[i]));
+                const float top = Top(button), headerTop = Top(header);
+                Check(button.IsVisible() && FindNode(button, "Icon").IsVisible(), "Every category has its rail button with an icon.");
+                Check(header.IsVisible() && FindNode(canvas.Root(), "Options.Section." + std::string(Names[i]) + ".Icon").IsVisible(),
+                      "Every category has its section header with an icon.");
+                Check(i == 0 || (std::abs(above - top - 60) < .01F && headerTop < headerAbove),
+                      "The categories follow each other down the rail and down the body in one order.");
+                Check(TextOf(FindNode(button, "Label")) == TextOf(header), "The rail and the header name a category alike.");
+                above = top;
+                headerAbove = headerTop;
+            }
+            Check(TextOf(FindNode(canvas.Root(), "Options.Section.Taiko")) == texts.Get("Modes.Taiko") &&
+                      !texts.Get("Modes.Taiko").empty(),
+                  "A mode's category carries the mode's name.");
+        }
         Check(!Lit(canvas, "Audio"), "All sections share one body and the first section starts lit.");
         Check(std::abs(Top(viewport) - Top(general) - 22) < .01F, "The first section starts at the top of the body.");
 
@@ -2966,14 +3114,56 @@ namespace
         Section(panel, canvas, "Audio");
         Check(Lit(canvas, "Audio") && !Lit(canvas, "General") && std::abs(Top(viewport) - Top(audioHeader) - 22) < .01F,
               "A rail click scrolls its section to the top of the body.");
+        // The two short sections at the end cannot be scrolled to the top: each stays lit after its rail click, and the
+        // body stands at its very bottom for both.
         Section(panel, canvas, "Input");
-        Check(Lit(canvas, "Input"), "The last section stays lit even though the body cannot scroll it to the top.");
+        const float bottom = Top(general);
+        Check(Lit(canvas, "Input") && !Lit(canvas, "Taiko"),
+              "A section too near the end to reach the top stays lit after its rail click.");
+        Section(panel, canvas, "Taiko");
+        Check(Lit(canvas, "Taiko") && !Lit(canvas, "Input") && std::abs(Top(general) - bottom) < .01F,
+              "The last section stays lit even though the body cannot scroll it to the top.");
+        // By hand: the last one is lit only at the very bottom, the one before it while all of it shows, and then the
+        // section hanging at the top.
         InputState wheel;
         InputStateTestAccess::Wheel(wheel, 1);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(Lit(canvas, "Audio") && !Lit(canvas, "Input"),
-              "Scrolling by hand lights the section hanging at the top.");
+        Check(Lit(canvas, "Input") && !Lit(canvas, "Taiko") && !Lit(canvas, "Audio"),
+              "One wheel step off the bottom lights the section before the last, which still shows whole.");
+        std::set<std::string> lit;
+        for (int step = 0; step < 8; ++step)
+        {
+            static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
+            for (const char *name : {"General", "Display", "Audio", "Input", "Taiko"})
+                if (Lit(canvas, name))
+                    lit.insert(name);
+        }
+        Check(Lit(canvas, "Audio") && !Lit(canvas, "Input") && lit == std::set<std::string>{"Audio", "Input"},
+              "Scrolling on by hand lights the section hanging at the top, and none is lit out of turn.");
+        // Down again a step at a time: every section is lit in the rail's order, each once.
+        InputStateTestAccess::Wheel(wheel, 10);
+        for (int i = 0; i < 10; ++i)
+            static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
+        {
+            std::vector<std::string> order;
+            InputStateTestAccess::Wheel(wheel, -1);
+            for (int step = 0; step < 400 && (order.empty() || order.back() != "Taiko"); ++step)
+            {
+                std::size_t count = 0;
+                for (const char *name : {"General", "Display", "Audio", "Input", "Taiko"})
+                {
+                    if (!Lit(canvas, name))
+                        continue;
+                    ++count;
+                    if (order.empty() || order.back() != name)
+                        order.emplace_back(name);
+                }
+                Check(count == 1, "Exactly one section is lit at any place of the body.");
+                static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
+            }
+            Check(order == std::vector<std::string>{"General", "Display", "Audio", "Input", "Taiko"},
+                  "Scrolling down lights the five sections in order.");
+        }
         InputStateTestAccess::Wheel(wheel, 10);
         for (int i = 0; i < 10; ++i)
             static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
@@ -2981,7 +3171,7 @@ namespace
               "Scrolling back to the top lights the first section.");
         InputStateTestAccess::Wheel(wheel, -100);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(Lit(canvas, "Input"), "At the very bottom the last section is lit.");
+        Check(Lit(canvas, "Taiko"), "At the very bottom the last section is lit.");
 
         // An open drop-down takes the wheel; the body does not scroll under its list.
         Section(panel, canvas, "General");
@@ -2997,7 +3187,7 @@ namespace
         Check(std::abs(Top(general) - openTop) > 1.0F, "With the drop-down closed the wheel scrolls the body again.");
         InputStateTestAccess::Wheel(wheel, -100);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(Lit(canvas, "Input"), "At the very bottom the last section is lit.");
+        Check(Lit(canvas, "Taiko"), "At the very bottom the last section is lit.");
 
         // The bar beside the body is a hand scroll too: dragging its thumb to the top lets go of a rail-held section.
         Section(panel, canvas, "Audio");
@@ -3071,10 +3261,10 @@ namespace
 
         // Up and Down are no keys of the drawer; only the pointer resting on the rail expands its names.
         auto &rail = FindNode(canvas.Root(), "Options.Rail");
-        Check(Lit(canvas, "Input"), "The last section is lit at the bottom.");
+        Check(Lit(canvas, "Taiko"), "The last section is lit at the bottom.");
         InputState keys;
         InputStateTestAccess::Key(keys, VK_UP);
-        Check(!panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Input"), "Up moves to no other section.");
+        Check(!panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Taiko"), "Up moves to no other section.");
         panel.Update(.016);
         Check(rail.BoundsInCanvas().width == 64, "A key does not expand the rail.");
         InputState move;
@@ -3150,6 +3340,134 @@ namespace
         router.Process(canvas, hover);
         Check(router.HoveredNode() == FindNode(canvas.Root(), "Options.Skin.Combo").Id(),
               "The next hit test must target the field now under the pointer.");
+        panelOwner.reset();
+    }
+
+    // The Taiko category: the tool's tabs and under them the list of the easiest and the tool's ways of playing, which
+    // every shown chart difficulty follows (App/TaikoSettings.h).
+    void TestTaikoCategory(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        { std::ofstream file(folder / "Taiko.ini", std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
+        OptionSettings settings(folder / "Taiko.ini", assets);
+        std::string error;
+        Check(!settings.Load(), "Create Taiko category settings fixture.");
+        AudioSystem audio;
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize Taiko category audio fixture.");
+        TextCatalog texts("Client/Texts/Languages");
+        Visual2DCanvas canvas;
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, *themeOwner);
+        auto &panel = *panelOwner;
+        panel.Toggle();
+        panel.Update(.2);
+        Section(panel, canvas, "Taiko");
+        const auto styles = DifficultyRules::Styles();
+        const auto &tabs = ui_kit::TabsOf(FindNode(canvas.Root(), "Options.DifficultyStyle.Tabs"));
+        const auto &list = Combo(canvas, "Options.DifficultyStyle.Combo");
+        const auto basis = [&settings] { return TaikoDifficultyBasis(settings.Values()); };
+        // The list of one tool: the easiest, then its ways of playing in the module's order by their shown names.
+        const auto rowsOf = [&](const DifficultyTool tool) {
+            std::vector<std::wstring> rows{std::wstring(texts.Get("Difficulty.styleEasiest"))};
+            for (const std::size_t style : StylesOf(tool))
+                rows.push_back(DifficultyStyleName(texts, styles[style].name));
+            return rows;
+        };
+        const auto shows = [&](const DifficultyTool tool, const std::size_t row) {
+            return tabs.Chosen() == static_cast<std::size_t>(tool) && list.Items() == rowsOf(tool) && list.SelectedIndex() == row;
+        };
+        const auto pickTool = [&](const std::size_t tool) { return panel.ProcessAction(Select(canvas, "Options.DifficultyStyle.Tabs", tool)); };
+        const auto pickRow = [&](const std::size_t row) { return panel.ProcessAction(Select(canvas, "Options.DifficultyStyle.Combo", row)); };
+
+        const auto labels = tabs.Tabs() | std::views::transform(&Tab::label);
+        Check(TextOf(FindNode(canvas.Root(), "Options.DifficultyStyle.Label")) == L"Difficulty style" &&
+                  std::ranges::equal(labels, std::array<std::wstring_view, 2>{L"Keyboard", L"Drum"}) &&
+                  texts.Get("Difficulty.styleEasiest") == L"Easiest",
+              "The one option of the category is named Difficulty style, with a Keyboard and a Drum tab.");
+        Check(basis() == DifficultyBasis{} && shows(DifficultyTool::Keyboard, 0) && rowsOf(DifficultyTool::Keyboard).size() > 2,
+              "It starts on the keyboard's easiest, over the keyboard's ways of playing.");
+        {
+            // The tabs stand above the list inside the drawer's field column.
+            const auto tabBounds = FindNode(canvas.Root(), "Options.DifficultyStyle.Tabs").BoundsInCanvas();
+            const auto listBounds = FindNode(canvas.Root(), "Options.DifficultyStyle.Combo").BoundsInCanvas();
+            Check(std::abs(tabBounds.y - (listBounds.y + listBounds.height) - 8) < .01F && tabBounds.height == 40 &&
+                      listBounds.height == 40,
+                  "The list hangs 8px under the tabs.");
+            Check(tabBounds.x == listBounds.x && tabBounds.width == listBounds.width, "It is as wide as they are.");
+        }
+
+        // Every row of both tools saves its own way of playing and shows it.
+        for (const auto &tool : DifficultyToolChoices)
+        {
+            const auto index = static_cast<std::size_t>(tool.value);
+            const auto own = StylesOf(tool.value);
+            Check(pickTool(index) && basis() == DifficultyBasis{tool.value, std::nullopt} && shows(tool.value, 0),
+                  "A tool starts from its easiest way of playing and lists its own.");
+            for (std::size_t row = own.size(); row > 0; --row)
+                Check(pickRow(row) && basis() == DifficultyBasis{tool.value, own[row - 1]} && shows(tool.value, row),
+                      "Choosing a way of playing saves it and shows it.");
+            Check(pickRow(0) && basis() == DifficultyBasis{tool.value, std::nullopt} && shows(tool.value, 0),
+                  "Easiest can be chosen again.");
+        }
+        // Another tool forgets the chosen way of playing; the same tool again keeps it.
+        const auto drums = StylesOf(DifficultyTool::Drum), keys = StylesOf(DifficultyTool::Keyboard);
+        Check(pickRow(2) && basis() == DifficultyBasis{DifficultyTool::Drum, drums[1]}, "Choose a way of playing of the drum.");
+        const auto revision = settings.Revision();
+        Check(pickTool(1) && basis() == DifficultyBasis{DifficultyTool::Drum, drums[1]} && shows(DifficultyTool::Drum, 2) &&
+                  settings.Revision() == revision,
+              "The chosen tool's tab again changes nothing.");
+        Check(pickTool(0) && basis() == DifficultyBasis{} && shows(DifficultyTool::Keyboard, 0) && settings.Revision() == revision + 1,
+              "Another tool goes back to the easiest, saved once.");
+        Check(pickRow(keys.size()) && basis() == DifficultyBasis{DifficultyTool::Keyboard, keys.back()}, "The keyboard's last way of playing.");
+        Check(pickRow(keys.size() + 1) && pickTool(2) && basis() == DifficultyBasis{DifficultyTool::Keyboard, keys.back()} &&
+                  shows(DifficultyTool::Keyboard, keys.size()),
+              "A row or a tool there is none of changes nothing.");
+
+        // A value saved elsewhere shows when the drawer follows the options; so does a name it cannot use.
+        auto values = settings.Values();
+        SetTaikoDifficultyBasis(values, {DifficultyTool::Drum, drums.front()});
+        Check(!settings.Save(values), "Save a basis outside the drawer.");
+        panel.Update(.016);
+        Check(shows(DifficultyTool::Drum, 1), "The drawer shows a basis saved outside it.");
+        values.modeSettings[std::string(TaikoModeId)]["DifficultyStyle"] = "없는타법";
+        Check(!settings.Save(values), "Save a name the module does not know.");
+        panel.Update(.016);
+        Check(shows(DifficultyTool::Drum, 0), "A way of playing the module does not know shows as the easiest.");
+        panel.RefreshTexts();
+        Check(shows(DifficultyTool::Drum, 0), "A text refresh keeps what is shown.");
+
+        // The open list is the engine's drop-down with every row of the tool; the wheel stays with it.
+        Check(pickTool(0), "Back to the keyboard.");
+        auto &opened = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.DifficultyStyle.Combo"));
+        static_cast<void>(opened.Open(canvas.Overlays()));
+        canvas.Update(0);
+        Check(opened.IsOpen() && opened.Items().size() == keys.size() + 1, "The list opens with the easiest and every way of playing.");
+        opened.Close();
+
+        // Quick choices: each is taken once and the last one stays. Every one is a change: the other tool, then one of its
+        // ways of playing in place of the easiest it starts from.
+        {
+            constexpr int Choices = 300;
+            Check(pickTool(1), "Start the quick choices from the drum.");
+            const auto before = settings.Revision();
+            const auto began = std::chrono::steady_clock::now();
+            for (int repeat = 0; repeat < Choices; ++repeat)
+            {
+                Check(pickTool(static_cast<std::size_t>(repeat % 2)), "A quick tool choice is taken.");
+                Check(pickRow(1 + static_cast<std::size_t>(repeat) % drums.size()), "A quick way of playing is taken.");
+            }
+            const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began);
+            const std::size_t last = 1 + static_cast<std::size_t>(Choices - 1) % drums.size();
+            Check(basis() == DifficultyBasis{DifficultyTool::Drum, drums[last - 1]} && shows(DifficultyTool::Drum, last) &&
+                      settings.Revision() == before + 2 * Choices,
+                  "Quick choices end on the last one, each saved once.");
+            std::cout << "Options difficulty style stress: " << 2 * Choices << " choices in " << spent.count() << " ms." << std::endl;
+        }
+        Check(!settings.WriteFile(), "The exit writes the options.");
+        OptionSettings restored(settings.Path(), assets);
+        Check(!restored.Load() && TaikoDifficultyBasis(restored.Values()) == basis(), "The chosen way of playing survives a restart.");
         panelOwner.reset();
     }
 
@@ -3583,6 +3901,7 @@ int main()
         TestModePresentationRegistry();
         TestModeNoteColors();
         TestInvalidOptionFallback(folder);
+        TestModeEntries(folder / "Modes.ini");
         TestOptions(folder);
         TestExtraOptions(folder);
         TestDeviceBufferOptions(folder);
@@ -3590,6 +3909,7 @@ int main()
         TestAudioDeviceHold();
         TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);
+        TestTaikoCategory(folder);
         TestVolumes(folder);
         TestFormerTopVolumes(folder);
         TestOptionsWrittenAtExit(folder);

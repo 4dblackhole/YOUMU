@@ -22,6 +22,8 @@ namespace tests
     void TestDifficultyRemeasure();
     void TestDifficultySort();
     void TestSongDifficulties();
+    void TestDifficultyBasis();
+    void TestDifficultyBasisManyCharts();
     void TestDifficultyStoreHeld();
     void TestDifficultyManyCharts();
     void TestHpFormat();

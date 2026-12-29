@@ -21,6 +21,11 @@ class OptionsAudio final : public OptionsCategory
   public:
     using OptionsCategory::OptionsCategory;
 
+    [[nodiscard]] OptionsCategoryTitle Title() const override
+    {
+        return {"Audio", "Icons.volume", "Options.sections.Audio"};
+    }
+
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
     void Refresh() override;

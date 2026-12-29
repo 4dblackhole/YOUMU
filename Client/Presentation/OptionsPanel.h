@@ -15,7 +15,7 @@
 #include <vector>
 
 // The left options drawer (UI-02): a category rail and one scrolling body in which the General, Display,
-// Audio and Input sections follow each other. Every choice applies and saves at once.
+// Audio and Input sections and then each game mode's own follow each other. Every choice applies and saves at once.
 //
 // While it is open the screen behind it takes no click and no key, as in osu!lazer: it is dimmed and moved a little
 // right, a press and release outside the drawer only closes the drawer, and the wheel outside it scrolls what is
@@ -23,8 +23,8 @@
 //
 // The panel owns the drawer: its frame, the rail, section layout and scrolling, the slide animation, input
 // distribution, saving and the footer notice. Each section is a category class (OptionsGeneral,
-// OptionsDisplay, OptionsAudio, OptionsInput under OptionsPanel/Submodules) that creates, refreshes and
-// applies its own options through OptionsContext, which the panel implements.
+// OptionsDisplay, OptionsAudio, OptionsInput and the modes' of OptionsModes under OptionsPanel/Submodules) that names
+// itself and creates, refreshes and applies its own options through OptionsContext, which the panel implements.
 class OptionsPanel final : private OptionsContext
 {
   public:
@@ -59,9 +59,9 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] float ScreenShift() const noexcept;
 
   private:
-    static constexpr std::size_t SectionCount = 4; // General, Display, Audio, Input.
     struct Section
     {
+        OptionsCategoryTitle title;
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> railButton, railIcon, railLabel;
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> headerIcon, headerLabel, rule;
         float top{}, height{};
@@ -109,6 +109,8 @@ class OptionsPanel final : private OptionsContext
     void ApplyRailWidth();
     void ScrollToSection(std::size_t index);
     void SpySection();
+    // Whether the body, scrolled to offset, has come to the section (see SpySection).
+    [[nodiscard]] bool ReachedSection(std::size_t index, float offset) const;
     void UpdateContentLayout();
     void UpdateScrollbar();
     // The body's scroll view, the one owner of its position.
@@ -144,7 +146,7 @@ class OptionsPanel final : private OptionsContext
     static constexpr float RailExpandDelaySeconds = 0.3F;
 
     // Sections in order; each owns its controls.
-    std::array<std::unique_ptr<OptionsCategory>, SectionCount> categories_;
+    std::vector<std::unique_ptr<OptionsCategory>> categories_;
 
     // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the Canvas, which owns them.
     // dim_ covers the screen behind the drawer and takes every press there.
@@ -162,7 +164,7 @@ class OptionsPanel final : private OptionsContext
         PhantomCore::ImageLease image;
     };
     std::vector<Icon> icons_;
-    std::array<Section, SectionCount> sections_{};
+    std::vector<Section> sections_; // One per category.
     std::size_t activeSection_{};
     std::optional<std::size_t> railSkinSection_;
     // A rail click keeps its section lit until the body is scrolled by hand.

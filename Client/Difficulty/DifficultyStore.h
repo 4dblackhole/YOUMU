@@ -18,17 +18,18 @@ struct DifficultyKey
     auto operator<=>(const DifficultyKey &) const = default;
 };
 
+// What is read of every stored chart: the part of its table a list of charts shows (TotalsOf).
 struct StoredDifficulty
 {
     DifficultyKey key;
-    ChartDifficulty difficulty;
+    StyleTotals totals;
 };
 
-// A chart's value with the table it was picked from, as one measurement gives them.
+// One measurement of a chart, to store.
 struct DifficultyRecord
 {
-    StoredDifficulty value;
-    DifficultyTable table;
+    DifficultyKey key;
+    DifficultyValues values;
 };
 
 // The measured difficulties on disk, so a chart is measured once. Everything in it can be measured again: a file that is
@@ -42,7 +43,8 @@ class DifficultyStore final
     // `rules` is DifficultyRules::Text.
     DifficultyStore(std::filesystem::path database, const std::string &rules);
 
-    // Every stored value of these rules; none when there is no file yet.
+    // Every stored chart of these rules; none when there is no file yet. A chart whose table is not one of the ways of
+    // playing measured now is left out, so it is measured again.
     [[nodiscard]] std::variant<std::vector<StoredDifficulty>, std::string> Load() const;
     // The table of one chart; none when the chart has no value of these rules.
     [[nodiscard]] std::variant<std::optional<DifficultyTable>, std::string> LoadTable(const DifficultyKey &key) const;

@@ -12,15 +12,14 @@ using namespace sqlite_access;
 
 namespace
 {
-    // One row per stroke count, its grades in the order of DifficultyGoal.
+    // One row per stroke count, its grades in the order of DifficultyGoal: the chart's own value (ChartDifficulty). A
+    // build that shows only that value reads these rows, and the file is every installed build's, so they are written
+    // with each table. This build reads the tables.
     constexpr const char *CreateDifficulties =
         "CREATE TABLE IF NOT EXISTS Difficulties (Rules TEXT NOT NULL, Chart TEXT NOT NULL, GreatWindow INTEGER NOT "
         "NULL, GoodWindow INTEGER NOT NULL, Strokes INTEGER NOT NULL, Perfect REAL NOT NULL, FullCombo REAL NOT NULL, "
         "Accuracy99 REAL NOT NULL, Accuracy96 REAL NOT NULL, Accuracy90 REAL NOT NULL, Accuracy85 REAL NOT NULL, "
         "PRIMARY KEY (Rules, Chart, GreatWindow, GoodWindow, Strokes)) WITHOUT ROWID";
-    constexpr const char *SelectDifficulties =
-        "SELECT Chart, GreatWindow, GoodWindow, Strokes, Perfect, FullCombo, Accuracy99, Accuracy96, Accuracy90, "
-        "Accuracy85 FROM Difficulties WHERE Rules=? ORDER BY Chart, GreatWindow, GoodWindow, Strokes";
     constexpr const char *InsertDifficulty =
         "INSERT OR REPLACE INTO Difficulties (Rules, Chart, GreatWindow, GoodWindow, Strokes, Perfect, FullCombo, "
         "Accuracy99, Accuracy96, Accuracy90, Accuracy85) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
@@ -28,11 +27,12 @@ namespace
     constexpr const char *CreateTables =
         "CREATE TABLE IF NOT EXISTS Tables (Rules TEXT NOT NULL, Chart TEXT NOT NULL, GreatWindow INTEGER NOT NULL, "
         "GoodWindow INTEGER NOT NULL, Grades BLOB NOT NULL, PRIMARY KEY (Rules, Chart, GreatWindow, GoodWindow))";
+    constexpr const char *SelectTables = "SELECT Chart, GreatWindow, GoodWindow, Grades FROM Tables WHERE Rules=?";
     constexpr const char *SelectTable =
         "SELECT Grades FROM Tables WHERE Rules=? AND Chart=? AND GreatWindow=? AND GoodWindow=?";
     constexpr const char *InsertTable =
         "INSERT OR REPLACE INTO Tables (Rules, Chart, GreatWindow, GoodWindow, Grades) VALUES (?, ?, ?, ?, ?)";
-    constexpr int SelectedGrades = 4, InsertedGrades = 6; // The first grade's column and parameter.
+    constexpr int InsertedGrades = 6; // The first grade's parameter.
     static_assert(DifficultyGoalCount == 6, "Add a column for a new goal and raise the schema.");
 
     // A table as bytes: the plain list and then the buzzing one, way of playing by way of playing and goal by goal. A
@@ -73,6 +73,24 @@ namespace
                     at += GradeBytes;
                 }
         return table;
+    }
+
+    // TotalsOf the table these bytes are, without making the table; nothing as TableOf.
+    std::optional<StyleTotals> TotalsIn(const std::span<const std::byte> bytes)
+    {
+        const auto styles = DifficultyRules::Styles().size();
+        if (bytes.size() != styles * StyleBytes)
+            return std::nullopt;
+        StyleTotals totals(styles);
+        // The buzzing list follows the plain one; a grade's total follows its physical and reading values.
+        std::size_t at = styles * DifficultyGoalCount * GradeBytes + 2 * sizeof(double);
+        for (auto &style : totals)
+            for (double &total : style)
+            {
+                std::memcpy(&total, bytes.data() + at, sizeof(total));
+                at += GradeBytes;
+            }
+        return totals;
     }
 
     void DeleteDatabase(const std::filesystem::path &path, Failure &failure)
@@ -131,32 +149,19 @@ namespace
     std::vector<StoredDifficulty> ReadAll(sqlite3 *db, const std::string &rules, Failure &failure)
     {
         std::vector<StoredDifficulty> values;
-        const auto statement = Prepare(db, SelectDifficulties, failure);
+        const auto statement = Prepare(db, SelectTables, failure);
         Text(db, statement.get(), 1, rules, failure);
-        std::size_t rows = 0; // Of the chart being read: a chart counts with a row for every stroke count.
         int status = SQLITE_DONE;
         while (!failure.Failed() && (status = sqlite3_step(statement.get())) == SQLITE_ROW)
         {
             auto *const row = statement.get();
-            DifficultyKey key{ReadText(row, 0),
-                              {RhythmDuration{sqlite3_column_int64(row, 1)}, RhythmDuration{sqlite3_column_int64(row, 2)}}};
-            if (values.empty() || values.back().key != key)
-            {
-                if (!values.empty() && rows != DifficultyStrokesCount)
-                    values.pop_back();
-                values.push_back({std::move(key), {}});
-                rows = 0;
-            }
-            const auto strokes = sqlite3_column_int64(row, 3);
-            if (strokes < 0 || strokes >= static_cast<std::int64_t>(DifficultyStrokesCount))
+            auto totals = TotalsIn(ReadBlob(row, 3));
+            if (!totals)
                 continue;
-            ++rows;
-            auto &grades = values.back().difficulty.grades[static_cast<std::size_t>(strokes)];
-            for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
-                grades[goal] = sqlite3_column_double(row, SelectedGrades + static_cast<int>(goal));
+            values.push_back({{ReadText(row, 0),
+                               {RhythmDuration{sqlite3_column_int64(row, 1)}, RhythmDuration{sqlite3_column_int64(row, 2)}}},
+                              std::move(*totals)});
         }
-        if (!values.empty() && rows != DifficultyStrokesCount)
-            values.pop_back();
         if (!failure.Failed())
             failure.Check(db, status);
         return values;
@@ -193,8 +198,8 @@ namespace
         {
             if (!failure.Failed())
                 failure.Check(db, sqlite3_reset(statement.get()));
-            BindKey(db, statement.get(), rules, record.value.key, failure);
-            Blob(db, statement.get(), 5, BytesOf(record.table), failure);
+            BindKey(db, statement.get(), rules, record.key, failure);
+            Blob(db, statement.get(), 5, BytesOf(record.values.table), failure);
             Step(db, statement.get(), failure);
         }
     }
@@ -204,16 +209,16 @@ namespace
         Transaction transaction(db, failure);
         WriteTables(db, rules, records, failure);
         const auto statement = Prepare(db, InsertDifficulty, failure);
-        for (const auto &[value, table] : records)
+        for (const auto &[key, values] : records)
             for (std::size_t strokes = 0; strokes < DifficultyStrokesCount; ++strokes)
             {
                 if (!failure.Failed())
                     failure.Check(db, sqlite3_reset(statement.get()));
-                BindKey(db, statement.get(), rules, value.key, failure);
+                BindKey(db, statement.get(), rules, key, failure);
                 Integer(db, statement.get(), 5, static_cast<std::int64_t>(strokes), failure);
                 for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
                     Real(db, statement.get(), InsertedGrades + static_cast<int>(goal),
-                         value.difficulty.grades[strokes][goal], failure);
+                         values.difficulty.grades[strokes][goal], failure);
                 Step(db, statement.get(), failure);
             }
         transaction.Commit();

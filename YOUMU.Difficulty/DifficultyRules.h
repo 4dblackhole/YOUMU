@@ -78,6 +78,8 @@ class DifficultyRules final
 
     // Every way of playing the module measures, in its order.
     [[nodiscard]] static std::span<const DifficultyStyle> Styles();
+    // The way of playing the module names so, as an index of Styles(); none for a name it does not know.
+    [[nodiscard]] static std::optional<std::size_t> FindStyle(std::string_view name);
     // Every number a chart is measured by, in the module's order.
     [[nodiscard]] std::vector<DifficultyParameter> Parameters() const;
 
@@ -92,3 +94,14 @@ class DifficultyRules final
 
 // The strokes the difficulty assumes for the chosen options: one for Max Stroke 1, two for more.
 [[nodiscard]] DifficultyStrokes DifficultyStrokesFor(const PlayOptions &options);
+
+// Whether a player on `tool` whose hand makes up to `strokes` hits of one motion plays the way.
+[[nodiscard]] constexpr bool Plays(const DifficultyStyle &style, const DifficultyTool tool,
+                                   const DifficultyStrokes strokes) noexcept
+{
+    return style.tool == tool && style.strokes <= strokes;
+}
+// The grades a chart is shown with. With a way of playing chosen, its own, whatever the strokes. Without one, the lowest
+// grade of each goal among the ways of the basis's tool that a hand of `strokes` plays (Plays). Infinite where
+// `totals` has no such way of playing.
+[[nodiscard]] GoalGrades GradesFor(const StyleTotals &totals, const DifficultyBasis &basis, DifficultyStrokes strokes);

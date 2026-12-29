@@ -14,6 +14,11 @@ class OptionsDisplay final : public OptionsCategory
   public:
     using OptionsCategory::OptionsCategory;
 
+    [[nodiscard]] OptionsCategoryTitle Title() const override
+    {
+        return {"Display", "Icons.display", "Options.sections.Display"};
+    }
+
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
     void Refresh() override;

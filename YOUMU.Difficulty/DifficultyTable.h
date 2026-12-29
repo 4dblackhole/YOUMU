@@ -3,6 +3,7 @@
 #include "Common/RhythmTypes.h"
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,6 +59,20 @@ struct DifficultyTable
         return monoBuzz ? buzzing : plain;
     }
     friend bool operator==(const DifficultyTable &, const DifficultyTable &) = default;
+};
+
+// What a list of charts keeps of each table: the grade of every goal for each way of playing, in the order of
+// DifficultyRules::Styles(), of a player who may buzz (StyleGrade::total in DifficultyTable::buzzing).
+using StyleTotals = std::vector<GoalGrades>;
+[[nodiscard]] StyleTotals TotalsOf(const DifficultyTable &table);
+
+// The way of playing a chart's shown difficulty is of.
+struct DifficultyBasis
+{
+    DifficultyTool tool{DifficultyTool::Keyboard};
+    // One way of playing of the tool, an index of DifficultyRules::Styles(); none is the easiest of the tool's.
+    std::optional<std::size_t> style;
+    friend bool operator==(const DifficultyBasis &, const DifficultyBasis &) = default;
 };
 
 // One way of playing over the whole chart: the grades of every hit on the scale of StyleGrade, in time order.

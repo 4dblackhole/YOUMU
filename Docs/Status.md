@@ -35,7 +35,7 @@ gh pr list -R 4dblackhole/PhantomCore
 | HP 게이지 네 가지(Easy·Normal·Hard·Lunatic)와 Floating | [YMP의 HP](Formats/Ymp.md#hp-게이지) |
 | 실패 연출(Failing 상태, 화면 베기, 실패 소리) | [Presentation](Features/Gameplay/Presentation.md#실패-연출) |
 | 곡 선택(검색·필터·정렬·컬렉션·미리듣기) | [SongSelect](Features/SongSelect.md) |
-| 채보 난이도(곡 선택에 있는 동안 재어 저장, 단위와 기준 고르기, 타법별 상세 패널) | [Difficulty](Features/Difficulty.md) |
+| 채보 난이도(곡 선택에 있는 동안 재어 저장, 단위·기준·기준 타법 고르기, 타법별 상세 패널) | [Difficulty](Features/Difficulty.md) |
 | 차트 에디터, 새 난이도, osu! 가져오기 | [ChartEditor](Features/ChartEditor.md), [EditorSongSelect](Features/EditorSongSelect.md) |
 | 옵션·언어·글꼴·키 설정 | [TextManagement](Features/TextManagement.md) |
 | 글자 입력칸(엔진이 그림, 한글·일본어 IME, 키보드 포커스) | [TextManagement](Features/TextManagement.md#언어와-글꼴-추가), 엔진 `Visual2DArchitecture.md` |

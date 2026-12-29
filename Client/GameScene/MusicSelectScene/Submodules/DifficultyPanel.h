@@ -15,8 +15,8 @@
 
 // The difficulty panel (Docs/Features/SongSelect.md "난이도 상세"): what every way of playing asks of the selected chart,
 // each always in its own place, for the tool, strokes and mono buzz chosen here, and for the chosen one the value of each
-// goal and its graph, or the numbers the charts are measured by. It opens with the view the song list shows; what is
-// chosen here changes only the panel.
+// goal and its graph, or the numbers the charts are measured by. It opens with the view the song list shows (its tool,
+// and its way of playing chosen, or the easiest without one); what is chosen here changes only the panel.
 class DifficultyPanel final
 {
   public:

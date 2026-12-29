@@ -96,9 +96,11 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
   서랍 밖을 눌러도 닫는다([열린 동안의 뒤 화면](#열린-동안의-뒤-화면)).
   왼쪽 밖에서 0.2초 동안 들어온다. 닫는 프레임의 `ESC`는 뒤 화면에 가지 않는다. 닫을 때 펼친 드롭다운·끌기를 정리한다.
 - 모든 선택은 즉시 적용·저장한다. 확인 버튼과 설명 문단이 없다.
-- 왼쪽은 분류 막대(General·Display·Audio·Input), 오른쪽 본문은 네 섹션이 이어진 한 줄이다. 분류를 누르면 그 섹션 머리로
-  스크롤하고, 직접 스크롤하면 맨 위에 걸린 섹션(끝까지 내리면 마지막 섹션)의 분류가 켜진다. 분류를 누른 뒤에는 손으로
-  스크롤할 때까지 그 분류가 켜져 있다. 분류를 옮기는 키는 없다. 분류를 옮기면 펼친 드롭다운과 입력 대기를 정리한다.
+- 왼쪽은 분류 막대(General·Display·Audio·Input, 그 아래 게임 모드의 분류), 오른쪽 본문은 그 섹션들이 이어진 한 줄이다
+  ([UI-02.32](../Design/Decisions.md#ui-02-ui-리디자인)). 분류를 누르면 그 섹션 머리로 스크롤하고, 직접 스크롤하면 맨 위에 걸린 섹션의
+  분류가 켜진다. 끝에 가까워 머리가 맨 위까지 올라가지 못하는 섹션은 전체가 보일 때 켜진다(마지막 섹션은 끝까지 내렸을 때).
+  분류를 누른 뒤에는 손으로 스크롤할 때까지 그 분류가 켜져 있다. 분류를 옮기는 키는 없다. 분류를 옮기면 펼친 드롭다운과 입력
+  대기를 정리한다.
 - 분류 막대에 마우스를 0.3초 올리면 막대가 펼쳐져 이름을 보인다. 밖으로 나가면 접힌다.
 - 스크롤: 휠, 공용 [스크롤바](#스크롤바), 가운데 버튼 끌기, 빈 영역 왼쪽 버튼 끌기(본문 빈 곳은 엔진 ScrollView의 끌어 스크롤, 서랍의 나머지 빈 곳은 서랍이 처리).
   스크롤 위치와 켜진 분류는 같은 View에서 다시 열 때 유지하고 저장하지 않는다.
@@ -112,6 +114,10 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 | Display | 스킨, 해상도, 창 모드, 화면 위치, `Song text`, `Difficulty scale`, `Difficulty goal`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
 | Audio | 음량 셋, 미들웨어, 출력 방식, 드라이버, 오디오 버퍼, `Strict clock sync` 스위치, 음악 불러오기, 글로벌 오프셋과 그 옆의 출력 지연(`Latency`, 숫자만) | `OptionsAudio` |
 | Input | 재시작 키, 모드별 키 줄·키 카드와 키 설정 창 | `OptionsInput` |
+| Taiko | `Difficulty style`: 도구 탭(`Keyboard`·`Drum`)과 그 아래 목록(`Easiest`, 그 도구의 타법. 순서와 이름은 [난이도 상세](SongSelect.md#난이도-상세)와 같다) | `OptionsTaiko` |
+
+- 분류는 `OptionsCategory` 하나다. 이름·아이콘(`Title`)과 항목을 스스로 만든다. 공통 넷은 서랍이, 모드의 분류는
+  `OptionsModes`의 목록이 만든다. 모드의 분류 이름은 `[Modes]`의 모드 이름이다.
 
 - 드라이버 목록은 지금 출력 방식이 준 실제 장치만 보인다. 출력 방식·드라이버는 바로 바꾼다(재시작 불필요).
   실패하면 이전 선택을 유지·복원하고 안내 칸에 알린다. 쓸 장치가 없으면 드라이버 칸을 끈다.
@@ -376,6 +382,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 - 위치: EXE와 같은 폴더. 없으면 첫 실행 때 기본값으로 만든다. UTF-8(BOM 허용).
 - 주석: `;`/`#`로 시작하는 줄(앞 공백 허용). 값 뒤에 붙인 `; …`는 값의 일부로 읽힌다.
 - 저장할 때 파일 전체를 다시 쓴다. 손으로 넣은 주석과 모르는 키는 사라진다. 읽을 때 모르는 섹션·키는 무시한다.
+  `[Mode.<mode ID>]`의 줄은 모르는 것도 그대로 남는다.
 - `[Diagnostics]`에는 게임이 키마다 받는 값과 기본값을 적은 영어 주석 한 줄을 키 위에 쓴다(빌드 속성과 무관).
 
 | 섹션 | 키 | 기본 | 값·범위 | 비고 |
@@ -411,6 +418,9 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | `Diagnostics` | `DeviceRemovedData` | `0` | `0`, `1` | [크래시 진단 기록](CrashDiagnostics.md) |
 | | `GraphicsValidation`, `GraphicsAdapter`, `AllowTearing`, `SwapChainBuffers`, `WaitableSwapChain`, `RenderRateOverrideHz` | `0`, `Default`, `1`, `2`, `0`, `0` | [그래픽 장치 시험 설정](CrashDiagnostics.md#그래픽-장치-시험-설정) | 시작할 때만 읽음. 옵션 창에 칸 없음 |
 | `Keys.<mode ID>` | `<binding ID>` | 모드 기본값 | 십진 Virtual-Key 목록(쉼표) | 첫 값이 메인 키. 바꾼 줄만 기록 |
+| `Mode.<mode ID>` | `<이름>` | 모드가 정함 | 한 줄의 글자 | 모드가 자기 것으로 두는 옵션. 이름과 뜻은 그 모드의 코드만 안다. 모드가 쓸 수 없는 값은 없는 것으로 읽고 경고하지 않는다 |
+| `Mode.Taiko` | `DifficultyTool` | `keyboard` | `keyboard`, `drum` | 보이는 난이도의 [기준 타법](SongSelect.md#난이도)의 도구(`App/TaikoSettings`) |
+| | `DifficultyStyle` | `Easiest` | `Easiest`, 측정기의 타법 이름(예: `분업롤링1`) | 그 도구의 타법. 모르는 이름과 다른 도구의 타법은 `Easiest`로 읽는다 |
 
 키별 동작:
 
