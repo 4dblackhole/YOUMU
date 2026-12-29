@@ -69,6 +69,8 @@ class MusicSelectView final
     void RelistInPlace();
     void RefreshDifficulties();
     void RefreshCatalogPresentation();
+    // Shows the folder new songs go to, unless every folder is shown.
+    void ShowImportFolder();
     void RefreshSelectionPresentation();
     // Back from a play: the record list opens the page of the record this save stores (SongRecordView::OpenPageOf).
     void ShowSavedRecord(std::shared_ptr<const RecordSave> save) { records_.OpenPageOf(std::move(save)); }
@@ -113,6 +115,9 @@ class MusicSelectView final
     void ApplyTexts();
     // Shows a new notation or language (TextCatalog::Revision) once it is chosen; nothing while both stay.
     void FollowTextsAndNotation();
+    // The folder drop-down as the options and the last scan have it (a folder that is away says so), and a choice in it.
+    void RefreshSongFolders();
+    void ShowSongFolder(std::size_t item);
     void RefreshPlayOptionsBadge();
     void UpdateResponsiveLayout();
     // The screen pixels of the Canvas, which follows the window even while another Scene is shown (BeginScene
@@ -255,5 +260,6 @@ class MusicSelectView final
     std::optional<PlayOptionsPanel> playOptionsPanel_; // Only where songs are played.
     std::optional<DifficultyPanel> difficultyPanel_;   // The same.
     bool difficultyFollowed_{}; // The details hold the panel's chart.
+    std::uint64_t settingsRevision_{}; // Of the options the folder drop-down shows.
     std::optional<UiAlert> alert_;
 };

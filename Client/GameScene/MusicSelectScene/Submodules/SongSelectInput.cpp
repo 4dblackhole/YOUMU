@@ -184,6 +184,11 @@ std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
         RefreshPlayOptionsBadge(); // The badge counts the selected mode's own options.
         return true;
     }
+    if (const auto item = parts_->browser.ChosenSongFolder(action))
+    {
+        ShowSongFolder(*item);
+        return false;
+    }
     if (const auto sort = parts_->browser.ChosenSort(action))
     {
         selection_.SetSort(*sort);

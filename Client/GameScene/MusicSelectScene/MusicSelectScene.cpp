@@ -96,7 +96,7 @@ void MusicSelectScene::EndScene() noexcept
 }
 void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes)
 {
-    if (library_->SongsRootChanged())
+    if (library_->SongsRootsChanged())
         RefreshCatalog();
     // Back from another program (Explorer deleting or restoring songs): the list follows what changed. During an osu!
     // import the request waits and is answered once the import ends, whatever its result.
@@ -210,7 +210,7 @@ bool MusicSelectScene::Run(SongSelectCommand::ConvertOsu &, SceneManager &)
     {
         osuImportFolder_ = folder->filename().native();
         // The scan converts into a temporary folder; Songs changes only after the user chose.
-        osuImport_.StartScan(*folder, library_->CatalogRoot());
+        osuImport_.StartScan(*folder, options_->SongsRoot());
         selection_.SetCatalogLoading(true);
         selection_.ClearLaunchError();
         view_.RebuildVisibleSongs();
@@ -280,7 +280,9 @@ void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
     // from their osu! map are told.
     if (result.firstPlaced)
     {
-        // The list moves to the first imported difficulty as soon as the new scan lists it (CONV-01.13).
+        // The list moves to the first imported difficulty as soon as the new scan lists it (CONV-01.13), in the folder
+        // it was placed in when another one was shown.
+        view_.ShowImportFolder();
         selection_.FocusWhenListed(result.firstPlaced->music, result.firstPlaced->pattern);
         RefreshCatalog();
     }
@@ -307,7 +309,7 @@ bool MusicSelectScene::Run(SongSelectCommand::CreateDifficulty &, SceneManager &
     request.globalOffsetMs = options_->Values().globalOffsetMs;
     request.volumes = options_->Values().volumes;
     request.musicLoading = options_->Values().musicLoading;
-    request.songsRoot = library_->CatalogRoot();
+    request.songsRoot = song.songsRoot;
     request.songArtist = ShownArtist(texts.artist);
     request.editorNewDifficulty = std::make_shared<const SongCatalogEntry>(song);
     selection_.ClearLaunchError();
@@ -415,7 +417,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.keyBeamOpacity = options_->Values().keyBeamOpacity;
     request.backgroundBrightness = options_->Values().backgroundBrightness;
     request.playOptions = selection_.CurrentPlayOptions();
-    request.songsRoot = library_->CatalogRoot();
+    request.songsRoot = song.songsRoot;
     request.backgroundPath = SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile);
     request.backgroundOffsetX = pattern.pattern.backgroundOffsetX;
     request.backgroundOffsetY = pattern.pattern.backgroundOffsetY;

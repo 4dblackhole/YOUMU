@@ -8,10 +8,11 @@
 using namespace PhantomCore;
 
 SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &options, const BuiltInAssets &assets,
-                         ChartLoadWorkers &workers, ChartDifficulties &difficulties)
+                         ChartLoadWorkers &workers, ChartDifficulties &difficulties, const SongFolders::Screen folders)
     : options_(options), difficulties_(difficulties, selection_), player_(playback),
       catalogLoader_(workers, SongCatalogLoader::ChartFiles{PlayRecordDatabasePath(assets.ExecutableDirectory()),
-                                                           LocalOffsetFilePath(assets.ExecutableDirectory())})
+                                                           LocalOffsetFilePath(assets.ExecutableDirectory())}),
+      folders_(folders)
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.
     selection_.UseFavorites(SongFavorites{assets.UserAssetRoot() / L"Collections", options.Path().parent_path() / L"favorites.json"});
@@ -25,6 +26,7 @@ void SongLibrary::Initialize(AudioSystem &audio)
     player_.Initialize(audio);
     player_.SetLoading(options_->Values().musicLoading);
     LoadFavorites();
+    static_cast<void>(FollowShownFolder());
     RefreshCatalog();
 }
 
@@ -35,31 +37,48 @@ void SongLibrary::LoadFavorites()
 
 bool SongLibrary::RefreshCatalog()
 {
-    const auto root = options_->SongsRoot();
-    if (!catalogLoader_.Refresh(root))
+    auto roots = options_->SongsRoots();
+    auto sorted = SongCatalogLoader::Sorted(roots);
+    // The folder on screen is listed first.
+    if (const auto shown = options_->ShownSongsRoot(folders_))
+        std::ranges::stable_partition(roots, [&shown](const auto &root) { return root == *shown; });
+    if (!catalogLoader_.Refresh(std::move(roots)))
     {
         // The running scan may have read Songs before what this call is about (a deleted or imported song).
         CheckSongsFolder();
         return false;
     }
     selection_.SetCatalogLoading(true);
-    if (root == catalogRoot_)
+    rootsChanged_ = false;
+    if (sorted == catalogRoots_)
         return true;
-    catalogRoot_ = root;
-    player_.StopPreviewAudio();
-    trackChosen_ = false;
-    selection_.ClearCatalog();
+    catalogRoots_ = std::move(sorted);
+    selection_.KeepSongFolders(catalogRoots_);
+    StopVanishedTrack();
     return true;
 }
 
-bool SongLibrary::SongsRootChanged() const
+bool SongLibrary::SongsRootsChanged()
 {
-    return catalogRoot_ != options_->SongsRoot();
+    if (rootsSeen_.TakeChanged({options_->Revision()}))
+        rootsChanged_ = catalogRoots_ != SongCatalogLoader::Sorted(options_->SongsRoots());
+    return rootsChanged_;
+}
+
+bool SongLibrary::FollowShownFolder()
+{
+    if (!shownSeen_.TakeChanged({options_->Revision()}))
+        return false;
+    auto shown = options_->ShownSongsRoot(folders_);
+    if (shown == selection_.SongFolder())
+        return false;
+    selection_.ShowSongFolder(std::move(shown));
+    return true;
 }
 
 bool SongLibrary::PollCatalog()
 {
-    bool changed = false;
+    bool changed = FollowShownFolder();
     if (auto entries = catalogLoader_.PollProgress(); !entries.empty())
     {
         difficulties_.Fill(entries);
@@ -72,7 +91,7 @@ bool SongLibrary::PollCatalog()
         difficulties_.Fill(catalog->songs);
         selection_.FinishCatalog(std::move(*catalog));
         difficulties_.CatalogFinished();
-        catalogStamp_ = catalogLoader_.TakeScanStamp();
+        catalogStamps_ = catalogLoader_.TakeScanStamps();
         StopVanishedTrack();
         selection_.ClearLaunchError();
         const bool noSongs = selection_.Catalog().songs.empty();
@@ -120,23 +139,23 @@ bool SongLibrary::PollSongsFolderCheck()
 {
     // A listing that began before the newest request (the player went to Explorer or the editor meanwhile) may miss
     // what changed: it answers nothing and another listing follows. One that ran during a scan waits for it too.
-    if (const auto stamp = catalogLoader_.PollCheck())
+    if (const auto stamps = catalogLoader_.PollCheck())
     {
         const bool current = listedChecks_ == requestedChecks_;
-        if (current && !catalogLoader_.Scanning() && !SongsRootChanged())
+        if (current && !catalogLoader_.Scanning() && !SongsRootsChanged())
         {
             answeredChecks_ = listedChecks_;
-            return catalogStamp_ != stamp && RefreshCatalog();
+            return catalogStamps_ != stamps && RefreshCatalog();
         }
     }
     // A scan reads the folder as it begins; a request made while it runs is listed once it is done, so a change in
     // the middle of a long first scan is still seen. Another Songs folder is scanned by the screens at once.
     const bool waiting = answeredChecks_ != requestedChecks_;
     const bool free = !catalogLoader_.Checking() && !catalogLoader_.Scanning();
-    if (waiting && free && !SongsRootChanged())
+    if (waiting && free && !SongsRootsChanged())
     {
         listedChecks_ = requestedChecks_;
-        catalogLoader_.StartCheck(options_->SongsRoot());
+        catalogLoader_.StartCheck(options_->SongsRoots());
     }
     return false;
 }

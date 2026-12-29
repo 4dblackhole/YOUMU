@@ -86,7 +86,10 @@ void OptionsGeneral::Refresh()
 void OptionsGeneral::RefreshSongsControls()
 {
     const auto &texts = context_.Texts();
-    const std::array values{std::pair{songsLabel_, std::wstring(texts.Get("Options.songsFolder"))},
+    // With several folders the caption says which one the row changes.
+    const bool several = context_.Settings().Values().songFolders.All().size() > 1;
+    const auto label = texts.Get(several ? "Options.newSongsFolder" : "Options.songsFolder");
+    const std::array values{std::pair{songsLabel_, std::wstring(label)},
                             std::pair{songsField_, context_.Settings().SongsRoot().wstring()},
                             std::pair{songsBrowse_, std::wstring(texts.Get("Options.browse"))},
                             std::pair{songsDefault_, std::wstring(texts.Get("Options.defaultSongsFolder"))}};
@@ -108,7 +111,7 @@ bool OptionsGeneral::ProcessAction(const Action &action)
     }
     if (action.source == songsDefault_->Id())
     {
-        UseDefaultSongsFolder();
+        PlaceNewSongs({});
         return true;
     }
     return false;
@@ -153,22 +156,22 @@ void OptionsGeneral::ChooseSongsFolder()
     {
         context_.SetStatus(OptionsStatus::InvalidInput);
         context_.StatusDetail() = "Unable to select the Songs directory.";
+        context_.RefreshStatus();
+        return;
     }
-    else
-    {
-        auto candidate = context_.Settings().Values();
-        candidate.songsPath = path.get();
-        context_.Save(candidate);
-    }
-    RefreshSongsControls();
-    context_.RefreshStatus();
+    PlaceNewSongs(path.get());
 }
 
-void OptionsGeneral::UseDefaultSongsFolder()
+void OptionsGeneral::PlaceNewSongs(std::filesystem::path path)
 {
     auto candidate = context_.Settings().Values();
-    candidate.songsPath.clear();
-    context_.Save(candidate);
+    if (const auto problem = candidate.songFolders.PlaceImport(std::move(path), context_.Settings().SongPlaces()))
+    {
+        context_.SetStatus(OptionsStatus::InvalidInput);
+        context_.StatusDetail() = SongFolderProblemText(*problem);
+    }
+    else
+        context_.Save(candidate);
     RefreshSongsControls();
     context_.RefreshStatus();
 }

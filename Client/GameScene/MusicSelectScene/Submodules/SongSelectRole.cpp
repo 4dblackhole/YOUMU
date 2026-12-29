@@ -8,7 +8,8 @@ namespace
       public:
         [[nodiscard]] SongSelectFeatures Features() const noexcept override
         {
-            return {.boardName = "YOUMU.SongSelect.Board", .records = true, .playControls = true, .editItem = true};
+            return {.boardName = "YOUMU.SongSelect.Board", .records = true, .playControls = true, .editItem = true,
+                    .folders = SongFolders::Screen::Gameplay};
         }
         void Launch(ISongSelectLaunches &launches, GameplayLaunchRequest request) const override
         {
@@ -24,7 +25,7 @@ namespace
         // It opens a difficulty with a click, so its right-click menu has no Edit.
         [[nodiscard]] SongSelectFeatures Features() const noexcept override
         {
-            return {.boardName = "YOUMU.EditorSongSelect.Board", .chartAdding = true};
+            return {.boardName = "YOUMU.EditorSongSelect.Board", .chartAdding = true, .folders = SongFolders::Screen::Editor};
         }
         void Launch(ISongSelectLaunches &launches, GameplayLaunchRequest request) const override
         {

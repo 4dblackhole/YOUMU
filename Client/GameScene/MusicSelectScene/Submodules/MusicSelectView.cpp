@@ -292,7 +292,10 @@ void MusicSelectView::RefreshCatalogPresentation()
     RefreshSelection();
     RefreshSearchPresentation();
     if (parts_)
+    {
+        RefreshSongFolders();
         parts_->browser.ShowFilterActive(selection_.Filter().IsActive());
+    }
 }
 
 bool MusicSelectView::ProcessFilterPanel(const InputState &input)
@@ -447,6 +450,7 @@ void MusicSelectView::ApplyTexts()
     const auto window = window_.Size();
     records_.SetViewport(window.height);
     filterPanel_.SetViewport(window.width, window.height);
+    RefreshSongFolders();
     favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     favoritesPanel_.RefreshTexts();
     osuImportPanel_.RefreshTexts();
@@ -456,8 +460,47 @@ void MusicSelectView::ApplyTexts()
     textRevision_ = texts_->Revision();
 }
 
+void MusicSelectView::RefreshSongFolders()
+{
+    const auto &folders = settings_->Values().songFolders;
+    const auto places = settings_->SongPlaces();
+    const auto &missing = selection_.Catalog().missingRoots;
+    std::vector<std::wstring> names{std::wstring(texts_->Get("Favorites.all"))};
+    for (const auto &folder : folders.All())
+    {
+        const bool away = std::ranges::find(missing, places.Resolve(folder.path)) != missing.end();
+        names.push_back(away ? std::vformat(texts_->Get("MusicSelect.songFolderMissing"), std::make_wformat_args(folder.name))
+                             : folder.name);
+    }
+    const auto shown = folders.Shown(features_.folders);
+    parts_->browser.ShowSongFolders(std::move(names), shown ? *shown + 1 : 0);
+    settingsRevision_ = settings_->Revision();
+}
+
+void MusicSelectView::ShowImportFolder()
+{
+    const auto &folders = settings_->Values().songFolders;
+    const auto shown = folders.Shown(features_.folders);
+    if (shown && *shown != folders.ImportIndex())
+        ShowSongFolder(folders.ImportIndex() + 1);
+}
+
+void MusicSelectView::ShowSongFolder(const std::size_t item)
+{
+    auto values = settings_->Values();
+    values.songFolders.Show(features_.folders, item == 0 ? std::nullopt : std::optional{item - 1});
+    // The other values are in use already, so nothing of it can be refused.
+    if (const auto refused = settings_->Save(values))
+        return selection_.SetLaunchError(SongSelectionState::LaunchErrorKind::Catalog, *refused);
+    selection_.ShowSongFolder(settings_->ShownSongsRoot(features_.folders));
+    ShowRebuiltSongs();
+    songList_.EnsureFocusedVisible();
+}
+
 void MusicSelectView::FollowTextsAndNotation()
 {
+    if (settingsRevision_ != settings_->Revision())
+        RefreshSongFolders();
     // The notation option changes the shown texts and the name/artist order.
     if (selection_.Notation() != settings_->Values().notation)
     {

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cwctype>
+#include <iterator>
 #include <map>
 #include <string>
 #include <system_error>
@@ -259,8 +260,7 @@ namespace
         return result;
     }
 
-    // Patterns by name within each song, then songs by display name.
-    void SortCatalog(std::vector<SongCatalogEntry>& songs)
+    void SortPatterns(std::vector<SongCatalogEntry>& songs)
     {
         for (SongCatalogEntry& song : songs)
         {
@@ -272,6 +272,11 @@ namespace
                     return left.pattern.name < right.pattern.name;
                 });
         }
+    }
+
+    // By display name.
+    void SortSongs(std::vector<SongCatalogEntry>& songs)
+    {
         // Normalize once per song, rather than allocating strings in every comparison.
         std::vector<std::pair<std::string, std::size_t>> order;
         order.reserve(songs.size());
@@ -293,6 +298,26 @@ namespace
     }
 }
 
+SongCatalogLoadResult MergeCatalogs(std::vector<SongCatalogLoadResult> folders)
+{
+    const auto append = [](auto& all, auto& more)
+    { all.insert(all.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end())); };
+    SongCatalogLoadResult merged;
+    for (auto& folder : folders)
+    {
+        append(merged.songs, folder.songs);
+        append(merged.diagnostics, folder.diagnostics);
+        append(merged.missingRoots, folder.missingRoots);
+        merged.discoveredMusicFiles += folder.discoveredMusicFiles;
+        merged.discoveredPatternFiles += folder.discoveredPatternFiles;
+        merged.cancelled |= folder.cancelled;
+    }
+    // One folder is in order already.
+    if (folders.size() > 1)
+        SortSongs(merged.songs);
+    return merged;
+}
+
 // Cancellation is checked between the stages (the index, discovery, each song, each pattern, the index write)
 // and returns a cancelled result; files parsed before the stop stay valid entries of the cache.
 SongCatalogLoadResult SongCatalog::Load(
@@ -308,8 +333,8 @@ SongCatalogLoadResult SongCatalog::Load(
         effectCache_.clear();
         if (cacheFile_)
             ReadIndex(*cacheFile_, songsRoot);
-        cachedRoot_ = songsRoot;
     }
+    cachedRoot_ = songsRoot;
     SongCatalogLoadResult result;
     std::error_code rootError;
     if (!std::filesystem::is_directory(songsRoot, rootError))
@@ -321,6 +346,7 @@ SongCatalogLoadResult SongCatalog::Load(
                 ? "Unable to inspect the Songs catalog directory: " +
                     rootError.message()
                 : "The Songs catalog directory does not exist.");
+        result.missingRoots.push_back(songsRoot);
         return result;
     }
 
@@ -343,7 +369,8 @@ SongCatalogLoadResult SongCatalog::Load(
         !LoadPatterns(patterns, files.metadata, parser, stop, progress, result))
         return CancelledCatalog();
 
-    SortCatalog(result.songs);
+    SortPatterns(result.songs);
+    SortSongs(result.songs);
     // A cancelled scan leaves the index for the next one to write (it stays dirty).
     if (ChartLoadStopped(stop))
         return CancelledCatalog();
@@ -392,6 +419,7 @@ bool SongCatalog::LoadSongs(const std::span<const SongFiles> songs, const ChartP
         std::optional<SongCatalogEntry> song = MakeSong(songs[index].music.get().path(), entry, result);
         if (!song)
             continue;
+        song->songsRoot = cachedRoot_;
         patterns.push_back({result.songs.size(), songs[index].patterns});
         result.songs.push_back(std::move(*song));
         if (progress) progress(result.songs.back());

@@ -29,7 +29,7 @@
 | --- | --- |
 | 저장소의 `bin/x64/<구성>`에서 실행 | 자산 루트 = `Client/Assets` |
 | EXE를 다른 폴더로 복사해 실행 | 자산 루트 = `<EXE 폴더>/Asset` |
-| 곡 | `<자산 루트>/Songs`. 옵션 패널/`Option.ini`의 `General/SongsPath`로 변경(빈 값은 기본 경로, 상대경로는 EXE 폴더 기준) |
+| 곡 | `<자산 루트>/Songs`. `Option.ini`의 [`Songs`](TextManagement.md#songs-폴더)로 바꾸거나 여러 폴더를 쓴다(빈 경로는 기본 경로, 상대경로는 EXE 폴더 기준) |
 | 사용자 스킨 | `<자산 루트>/Skins/<스킨 이름>` |
 | UI 문구(UTF-8, 편집 가능) | `<자산 루트>/Languages/{ko,en,ja}.ini` |
 | 컬렉션 | `<자산 루트>/Collections/<이름>.json`([곡 선택](SongSelect.md#저장과-공유)) |

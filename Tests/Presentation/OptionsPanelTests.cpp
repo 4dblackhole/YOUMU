@@ -998,6 +998,115 @@ namespace
     }
 
     // The two keys of the file make one choice, in either order, and a saved choice comes back as it was.
+    // Several Songs folders in Option.ini: names, places, order and choices come back; a file from before there were
+    // several has its one folder; a line that cannot be used costs that folder only.
+    void TestSongFolderSettings(const std::filesystem::path &folder, const BuiltInAssets &assets)
+    {
+        const auto file = folder / "song-folders.ini";
+        const auto read = [&](const std::string &text)
+        {
+            std::ofstream(file, std::ios::binary) << text;
+            OptionSettings settings(file, assets);
+            const auto warning = settings.Load();
+            return std::pair{settings.Values().songFolders, warning.has_value()};
+        };
+        OptionSettings settings(file, assets);
+        auto values = settings.Values();
+        const auto places = settings.SongPlaces();
+        Check(!values.songFolders.Add({L"a=b | 연습; [x]", folder / L"연습 곡"}, places) && !values.songFolders.Add({L"Relative", "custom/songs"}, places),
+              "Folders with any text for a name are taken.");
+        values.songFolders.SetImport(1);
+        values.songFolders.Show(SongFolders::Screen::Gameplay, 2);
+        values.songFolders.Show(SongFolders::Screen::Editor, 1);
+        Check(!settings.Save(values) && !settings.WriteFile(), "They are written.");
+        OptionSettings again(file, assets);
+        Check(!again.Load() && again.Values().songFolders == values.songFolders, "They come back with their order and choices.");
+        const auto relative = (assets.ExecutableDirectory() / "custom/songs").lexically_normal();
+        Check(again.SongsRoots() == std::vector{assets.UserSongsRoot(), folder / L"연습 곡", relative}, "Each leads to its place.");
+        Check(again.SongsRoot() == folder / L"연습 곡" && again.ShownSongsRoot(SongFolders::Screen::Gameplay) == relative,
+              "So do the one for new songs and the shown one.");
+        // A build that knows one folder reads SongsPath: the folder new songs go to.
+        std::ifstream written(file, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(written), {}};
+        written.close();
+        Check(text.find("SongsPath=" + utf8::ToUtf8((folder / L"연습 곡").native()).value() + "\r\n") != std::string::npos,
+              "An earlier build still finds the folder of new songs.");
+
+        const auto [old, oldWarned] = read("[General]\nSongsPath=D:\\Old\\My songs\n");
+        Check(!oldWarned && old == SongFolders::Of("D:\\Old\\My songs"), "An earlier file's folder is the only one.");
+        const auto [empty, emptyWarned] = read("[General]\nSongsPath=\n");
+        Check(!emptyWarned && empty == SongFolders{}, "Its empty path is the game's own folder.");
+        const auto [some, someWarned] = read("[General]\nSongsPath=D:\\Other\n[Songs]\nFolder1=|Songs\nFolder2=D:\\A|A\n"
+                                             "Folder3=D:\\B|a\nFolder4=D:\\A\\inside|C\nFolder5=no name\nFolder6=D:\\D|D\n"
+                                             "ImportFolder=nobody\nShown=d\nEditorShown=C\n");
+        const std::vector<SongFolder> taken{{L"Songs", {}}, {L"A", "D:\\A"}, {L"D", "D:\\D"}};
+        Check(someWarned && some.All() == taken,
+              "A taken name, a folder inside another and a line without a name are left out with a warning.");
+        Check(some.ImportIndex() == 0 && some.Shown(SongFolders::Screen::Gameplay) == 2U && !some.Shown(SongFolders::Screen::Editor),
+              "A choice of a folder that is not there is the first folder, or every folder.");
+
+        // As many folders as there can be, and one more.
+        std::string many = "[Songs]\n";
+        for (std::size_t index = 1; index <= SongFolders::MaximumFolders + 1; ++index)
+            many += "Folder" + std::to_string(index) + "=D:\\f" + std::to_string(index) + "|f" + std::to_string(index) + "\n";
+        const auto last = std::to_string(SongFolders::MaximumFolders);
+        const auto [full, fullWarned] = read(many + "ImportFolder=f" + last + "\nShown=f" + last + "\n");
+        Check(fullWarned && full.All().size() == SongFolders::MaximumFolders && full.All().back().name == L"f" + std::to_wstring(SongFolders::MaximumFolders),
+              "Folders past the limit are left out with a warning.");
+        Check(full.ImportIndex() == SongFolders::MaximumFolders - 1 && full.Shown(SongFolders::Screen::Gameplay) == full.ImportIndex(),
+              "The last one is chosen like any other.");
+        OptionSettings whole(file, assets);
+        static_cast<void>(whole.Load());
+        auto touched = whole.Values();
+        touched.globalOffsetMs = 1;
+        Check(!whole.Save(touched) && !whole.WriteFile(), "All of them are written.");
+        OptionSettings reread(file, assets);
+        Check(!reread.Load() && reread.Values().songFolders == full, "They come back without a warning.");
+    }
+
+    // General's Songs folder row while Option.ini has several folders: it is the folder for new songs, and the others stay.
+    void TestNewSongsFolderRow(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        // On the heap: tests keep their stack small.
+        const auto settingsOwner = std::make_unique<OptionSettings>(folder / "NewSongsFolder.ini", assets);
+        OptionSettings &settings = *settingsOwner;
+        AudioSystem audio;
+        TextCatalog texts{assets};
+        const auto canvas = std::make_unique<Visual2DCanvas>();
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto theme = std::make_unique<const UiTheme>(fonts);
+        const auto panel = std::make_unique<OptionsPanel>(*canvas, audio, texts, settings, skinSelection, *theme);
+        panel->Toggle();
+        panel->Update(.2);
+        Section(*panel, *canvas, "General");
+        const auto caption = [&](const char *name) {
+            return std::wstring(FindNode(canvas->Root(), name).GetComponent<TextVisualComponent>()->Text());
+        };
+        const auto useDefault = [&] {
+            const Action click{FindNode(canvas->Root(), "Options.Songs.Default").Id(), Action::Clicked{}, 0};
+            Check(panel->ProcessAction(click), "The button is the drawer's.");
+        };
+        Check(caption("Options.Songs.Label") == L"Songs folder", "One folder needs no more than its name.");
+        auto values = settings.Values();
+        const auto places = settings.SongPlaces();
+        Check(!values.songFolders.Replace(0, {L"Main", folder / "Main"}, places) &&
+                  !values.songFolders.Add({L"Backup", folder / "Backup"}, places) && !settings.Save(values),
+              "Two folders are saved.");
+        panel->Update(.1);
+        Check(caption("Options.Songs.Label") == L"New songs folder" && caption("Options.Songs.Folder") == (folder / "Main").wstring(),
+              "With several, the row says which one it is.");
+        useDefault();
+        const std::vector<SongFolder> moved{{L"Songs", {}}, {L"Backup", folder / "Backup"}};
+        Check(settings.Values().songFolders.All() == moved, "The default folder replaces the one for new songs only.");
+        Check(caption("Options.Songs.Folder") == assets.UserSongsRoot().wstring(), "The row shows it.");
+        // Every folder's choices stay, and a second click changes nothing.
+        const auto after = settings.Values().songFolders;
+        useDefault();
+        Check(settings.Values().songFolders == after, "Again, it is the default folder already.");
+    }
+
     void TestSavedDrivers(const std::filesystem::path &folder, const BuiltInAssets &assets)
     {
         struct Case
@@ -1065,17 +1174,18 @@ namespace
         values.language = Language::English;
         values.audioOutput = AudioOutputBackend::Wasapi;
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
-        values.songsPath = folder / L"한국어 Songs";
+        values.songFolders = SongFolders::Of(folder / L"한국어 Songs");
         error = settings.Save(values).value_or(std::string{});
         Check(error.empty(), error.c_str());
         Check(settings.HasUnwrittenChanges() && !settings.WriteFile(), "The exit writes the taken values.");
         OptionSettings restored(settings.Path(), assets);
         error = restored.Load().value_or(std::string{});
         Check(error.empty(), error.c_str());
-        Check(restored.Values().songsPath == values.songsPath && restored.SongsRoot() == values.songsPath,
+        Check(restored.Values().songFolders == values.songFolders && restored.SongsRoot() == folder / L"한국어 Songs",
               "Unicode absolute Songs paths must persist in UTF-8 Option.ini.");
+        TestSongFolderSettings(folder, assets);
         auto relative = restored.Values();
-        relative.songsPath = L"custom/Songs";
+        relative.songFolders = SongFolders::Of(L"custom/Songs");
         Check(
             !restored.Save(relative) &&
                 restored.SongsRoot() ==
@@ -3736,7 +3846,8 @@ namespace
         Check(gains({100, 0, 0}, 0, 0) && gains({100, 0, 200}, 0, 1) && gains({100, 200, 0}, 1, 0),
               "A volume at 0% stays silent beside one above 100%.");
         const BuiltInAssets assets = InstallTestAssets();
-        OptionSettings settings(folder / "Volumes.ini", assets);
+        const auto settingsOwner = std::make_unique<OptionSettings>(folder / "Volumes.ini", assets); // On the heap, as the Canvas.
+        OptionSettings &settings = *settingsOwner;
         std::string error;
         Check(!settings.Load() && settings.Values().volumes == AudioVolumes{}, "First-run volumes are all 100%.");
         AudioSystem audio;
@@ -3982,6 +4093,7 @@ int main()
         TestSectionsAndJapanese(folder);
         TestTaikoCategory(folder);
         TestVolumes(folder);
+        TestNewSongsFolderRow(folder);
         TestFormerTopVolumes(folder);
         TestOptionsWrittenAtExit(folder);
         TestAltWheelVolume();

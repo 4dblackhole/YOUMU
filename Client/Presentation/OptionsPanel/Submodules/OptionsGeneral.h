@@ -1,7 +1,8 @@
 #pragma once
 #include "OptionsCategory.h"
 
-// General: the description language and the Songs folder (its path, Browse and the default folder).
+// General: the description language and the Songs folder new songs go to (its path, Browse and the default folder). The
+// other Songs folders of Option.ini stay as they are.
 class OptionsGeneral final : public OptionsCategory
 {
   public:
@@ -26,7 +27,8 @@ class OptionsGeneral final : public OptionsCategory
     // False for an index the catalogue does not have; the action then stays unhandled.
     bool SelectLanguage(std::size_t index);
     void ChooseSongsFolder();
-    void UseDefaultSongsFolder();
+    // Puts new songs at `path` (empty: the game's own folder), or says why not.
+    void PlaceNewSongs(std::filesystem::path path);
 
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> languageLabel_, languageCombo_;

@@ -22,6 +22,7 @@ osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약
 | 곡 폴더·파일 이름, 같은 음원 재사용, 음원·배경 복사, Songs 잠금, 게시·되돌리기 | Client `OsuSongPlacement` |
 
 변환기는 음원·배경 파일을 열거나 복사하지 않고, YOUMU의 Songs 폴더와 곡 폴더 배치(`SongLayout`)를 모른다.
+Songs 폴더가 여럿이면 `ImportFolder`로 정한 [Songs 폴더](TextManagement.md#songs-폴더) 하나에만 넣고, 같은 음원도 그 폴더 안에서만 찾는다.
 osu! 폴더를 훑는 것은 `OsuPackNames.exe`뿐이고 읽기만 한다.
 
 ## 저장소와 빌드
