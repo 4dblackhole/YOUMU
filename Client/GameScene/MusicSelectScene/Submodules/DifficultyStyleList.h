@@ -4,6 +4,7 @@
 #include "Texts/TextCatalog.h"
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -36,6 +37,8 @@ class DifficultyStyleList final
     // The rows in this order; `chosen` is the style whose row stands out.
     void Show(std::span<const Row> rows, std::optional<std::size_t> chosen);
     void ScrollToTop();
+    // Changes when the rows scroll.
+    [[nodiscard]] std::uint64_t ScrollRevision() const;
     // The style whose row was clicked.
     [[nodiscard]] std::optional<std::size_t> Clicked(const PhantomCore::Action &action) const;
 

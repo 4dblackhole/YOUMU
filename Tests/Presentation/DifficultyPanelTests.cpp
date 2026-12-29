@@ -557,6 +557,35 @@ namespace
         Check(f.visuals.LiveLeases() == 0, "The panel's end lets every image go.");
     }
 
+    // A still pointer is looked for again only when something under it may have changed.
+    void TestMoved()
+    {
+        Fixture f;
+        const auto chart = WriteChart(f.folder.Path() / "chart.ymp", 48);
+        const auto key = DifficultyKeyOf(chart).value();
+        f.difficulties.SetCharts({{chart.patternPath, key, *chart.noteCount}});
+        f.difficulties.Start();
+        f.details.Show(chart.patternPath, key);
+        f.panel->Open({});
+        f.Until("The graph comes.", [&] { return f.details.Graph() != nullptr; });
+        const auto moved = [&](const char *const what, const auto &change) {
+            static_cast<void>(f.panel->TakeMoved());
+            change();
+            f.Frame();
+            f.canvas->Update(1.0 / 60);
+            Check(f.panel->TakeMoved(), what);
+            f.Frame();
+            f.canvas->Update(1.0 / 60);
+            Check(!f.panel->TakeMoved(), "Nothing moves by itself.");
+        };
+        moved("Opening shows other controls.", [&] { f.panel->Open({}); });
+        moved("Another tool has other rows.", [&] { f.Pick("Difficulty.Tool", 1); });
+        moved("The parameters take the graph's place.", [&] { f.Pick("Difficulty.Tabs", 1); });
+        moved("Their rows scroll under the pointer.", [&] {
+            Check(ui_kit::View(Need(Need(f.Root(), "Difficulty.Parameters"), "View")).ScrollBy(30), "The parameters scroll.");
+        });
+    }
+
     // A chart of tens of thousands of notes draws one rectangle a pixel for each line.
     void TestLongGraph()
     {
@@ -705,6 +734,7 @@ void TestDifficultyPanel()
     TestPanel();
     TestFastClicks();
     TestGraphImage();
+    TestMoved();
     TestLongGraph();
     TestInSongSelect();
     std::cout << "Difficulty panel: empty, measured, choices, graph, parameters and song select passed.\n";

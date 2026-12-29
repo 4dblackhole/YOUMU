@@ -2,6 +2,7 @@
 #include "DifficultyTable.h"
 #include "PhantomCore.h"
 #include "Presentation/UiTheme.h"
+#include <cstdint>
 #include <span>
 #include <vector>
 
@@ -17,6 +18,8 @@ class DifficultyParameterList final
     void SetVisible(bool visible);
     // The numbers do not change while the game runs, so the first call makes the rows.
     void Show(std::span<const DifficultyParameter> parameters);
+    // Changes when the rows scroll.
+    [[nodiscard]] std::uint64_t ScrollRevision() const;
 
   private:
     PhantomCore::Borrowed<const UiTheme> theme_;

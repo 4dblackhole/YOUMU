@@ -334,6 +334,7 @@
 - 그래프를 재는 동안과 이루지 못하는 목표: 그래프는 축만, 값은 `—`.
 - 그래프의 선과 축은 결과 화면의 그래프처럼 [한 번만 그린 이미지](Gameplay/Results.md)로 보인다(`Presentation/DrawnOnce`). 타법·목표·단위나 창 크기가
   바뀌어 그래프가 달라질 때만 다시 그린다. `Parameters`를 보는 동안에는 그리지 않고, 창을 닫거나 곡 선택을 떠나면 이미지를 놓는다.
+- 멈춘 포인터 아래의 컨트롤은 창의 내용이 바뀌거나 목록이 스크롤됐을 때만 다시 찾는다. 찾을 때마다 화면의 모든 노드를 보므로 Update마다 하지 않는다.
 - `Done`, `Enter`, `Esc`로 닫는다.
 
 검증: DifficultyTests(TestDifficultyTable, TestDifficultyDetails), RunMusicSelectViewTests(TestDifficultyPanel).
