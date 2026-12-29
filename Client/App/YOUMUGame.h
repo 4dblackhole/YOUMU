@@ -7,6 +7,7 @@
 #include "GameFlow/ChartLoadJob.h"
 #include "Records/RecordWriter.h"
 #include "GameFlow/GameplayLaunchStore.h"
+#include "GameFlow/OsuChartReader.h"
 #include "GameFlow/PlayResultSlot.h"
 #include "GameFlow/SongLibrary.h"
 #include "Texts/TextCatalog.h"
@@ -119,6 +120,8 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // Lent to the Scenes and their views like texts_, and to the song libraries and the volume overlay declared
     // after it.
     OptionSettings optionSettings_;
+    // Lent to difficulties_, declared after it.
+    const OsuChartReader osuCharts_;
     // One per process: measures the listed charts' difficulties while a song select is shown and keeps them. Lent to the
     // song libraries declared after it.
     ChartDifficulties difficulties_;

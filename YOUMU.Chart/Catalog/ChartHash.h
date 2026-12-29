@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -27,5 +28,12 @@ struct HashFailure
 // pattern without an effect file has its own. Nothing when the system SHA-256 provider fails.
 [[nodiscard]] std::optional<std::string> ChartVersionOf(std::string_view patternHash,
                                                        std::optional<std::string_view> effectHash);
+// Counts the changes to what a .osu file plays as: its bytes stay the same when the reading rules change (the
+// OsuTaikoConverter library's ReadOsuChart). Raise it with a change that gives a file another play; the records before it
+// then belong to an earlier version, as after an edit. One that gives other notes also raises DifficultyNotesRevision.
+inline constexpr std::uint32_t OsuReadingRevision = 1;
+// The chart version of a .osu file by its hash (ChartBytesHash), in the form ChartVersionOf gives. Nothing when the
+// system SHA-256 provider fails.
+[[nodiscard]] std::optional<std::string> OsuChartVersionOf(std::string_view osuHash);
 // 64 hex digits, either case.
 [[nodiscard]] bool IsChartHash(std::string_view text) noexcept;

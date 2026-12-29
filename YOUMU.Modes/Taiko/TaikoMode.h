@@ -1,11 +1,13 @@
 #pragma once
 
 #include "Mode/PlayGameMode.h"
+#include "Model/Submodules/TimedChart.h"
 #include "Taiko/Submodules/TaikoNoteDefinition.h"
 #include "Taiko/Submodules/TaikoSoundIds.h"
 
 #include <array>
 #include <cstddef>
+#include <variant>
 
 class TaikoMode final : public IPlayGameMode
 {
@@ -19,6 +21,8 @@ class TaikoMode final : public IPlayGameMode
         const std::filesystem::path &patternPath,
         const std::optional<std::filesystem::path> &effectPath = std::nullopt,
         std::stop_token stop = {}) const override;
+    [[nodiscard]] ModeLoadResult LoadOsuSession(const std::filesystem::path &path, const IOsuChartReader &reader,
+                                                std::stop_token stop = {}) const override;
     [[nodiscard]] ModeLoadResult CreateSession(
         const PatternDocument &pattern,
         const EffectDocument &effects = {},
@@ -33,5 +37,14 @@ class TaikoMode final : public IPlayGameMode
     [[nodiscard]] std::string_view TieBreakJudgement() const noexcept override;
 
   private:
+    // What a session is built with besides its chart: the player's options, with Taiko's own at their defaults where the
+    // player chose none, and the keys. Or why those do not fit.
+    struct SessionSetup
+    {
+        PlaySessionOptions options;
+        ModeInputLayout layout;
+    };
+    [[nodiscard]] std::variant<SessionSetup, std::string> PrepareSetup() const;
+
     PlaySessionOptions options_;
 };

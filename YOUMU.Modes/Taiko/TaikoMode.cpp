@@ -1,6 +1,7 @@
 #include "Taiko/TaikoMode.h"
 #include "Automation/EffectValidation.h"
 #include "Catalog/ChartHash.h"
+#include "Catalog/OsuChartFile.h"
 #include "Parsing/ChartParser.h"
 #include "Parsing/LoadCancellation.h"
 #include "Timing/MusicalTimeline.h"
@@ -96,31 +97,63 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
         return ModeLoadResult::Cancelled();
     // A problem that stops the session is reported at the chart's first line.
     const auto failed = [&pattern](std::string message) {
-        ModeLoadResult result;
-        result.diagnostics.push_back({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, std::move(message)});
-        return result;
+        return ModeLoadResult::Failed({DiagnosticSeverity::Error, {pattern.sourcePath, 1, 1}, std::move(message)});
     };
     auto resolved = effects;
     if (auto error = TryResolveEffectInterpolations(resolved))
         return failed(std::move(error->message));
     if (auto error = CheckEffectDocument(resolved))
         return failed(std::move(error->message));
-    // The player's keys may not fit the layout; that is reported like a chart problem.
-    auto layout = ResolveInputLayout(InputLayout(), options_.inputKeys);
-    if (auto *problem = std::get_if<std::string>(&layout))
+    // Options that do not fit are reported like a chart problem.
+    auto prepared = PrepareSetup();
+    if (auto *problem = std::get_if<std::string>(&prepared))
         return failed(std::move(*problem));
-    if (auto problem = options_.play.Problem())
-        return failed(std::move(*problem));
-    // The session plays (and its result and record keep) Taiko's own options, a missing one at its default.
-    // The copy is the session's; options_ keeps what the player chose.
-    PlaySessionOptions prepared = options_;
-    if (auto problem = PrepareOptions(prepared.play.modeOptions))
-        return failed(std::move(*problem));
-    auto chart = ReadTaikoChart(pattern, resolved, prepared, stop);
+    auto &setup = std::get<SessionSetup>(prepared);
+    auto chart = ReadTaikoChart(pattern, resolved, setup.options, stop);
     if (auto *refused = std::get_if<ModeLoadResult>(&chart))
         return std::move(*refused);
-    return TaikoSessionBuilder::CreateSession(std::get<TimedChart>(std::move(chart)), prepared,
-                                              std::get<ModeInputLayout>(std::move(layout)), stop);
+    return TaikoSessionBuilder::CreateSession(std::get<TimedChart>(std::move(chart)), setup.options,
+                                              std::move(setup.layout), stop);
+}
+
+ModeLoadResult TaikoMode::LoadOsuSession(const std::filesystem::path &path, const IOsuChartReader &reader,
+                                         std::stop_token stop) const
+{
+    if (ChartLoadStopped(stop))
+        return ModeLoadResult::Cancelled();
+    auto prepared = PrepareSetup();
+    if (auto *problem = std::get_if<std::string>(&prepared))
+        return ModeLoadResult::Failed({DiagnosticSeverity::Error, {path, 1, 1}, std::move(*problem)});
+    auto &setup = std::get<SessionSetup>(prepared);
+    auto file = ReadOsuChartFile(path);
+    if (auto *unread = std::get_if<Diagnostic>(&file))
+        return ModeLoadResult::Failed(std::move(*unread));
+    const auto &[text, hash] = std::get<OsuChartText>(file);
+    if (ChartLoadStopped(stop))
+        return ModeLoadResult::Cancelled();
+    auto chart = reader.Read(text, path, setup.options);
+    if (auto *refused = std::get_if<Diagnostic>(&chart))
+        return ModeLoadResult::Failed(std::move(*refused));
+    auto created = TaikoSessionBuilder::CreateSession(std::get<TimedChart>(std::move(chart)), setup.options,
+                                                      std::move(setup.layout), stop);
+    if (created.session && hash)
+        created.session->SetChartVersion(OsuChartVersionOf(*hash));
+    return created;
+}
+
+std::variant<TaikoMode::SessionSetup, std::string> TaikoMode::PrepareSetup() const
+{
+    auto layout = ResolveInputLayout(InputLayout(), options_.inputKeys);
+    if (auto *problem = std::get_if<std::string>(&layout))
+        return std::move(*problem);
+    if (auto problem = options_.play.Problem())
+        return std::move(*problem);
+    // The session plays (and its result and record keep) Taiko's own options, a missing one at its default.
+    // The copy is the session's; options_ keeps what the player chose.
+    SessionSetup setup{options_, std::get<ModeInputLayout>(std::move(layout))};
+    if (auto problem = PrepareOptions(setup.options.play.modeOptions))
+        return std::move(*problem);
+    return setup;
 }
 
 std::optional<std::vector<PlayedNote>> TaikoMode::PlayedNotes(const PatternDocument &pattern) const

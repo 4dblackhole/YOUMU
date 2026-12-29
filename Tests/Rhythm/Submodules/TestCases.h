@@ -15,6 +15,10 @@ namespace tests
     void TestPlayedNotes();
     void TestChartBeats();
     void TestTimedChart();
+    void TestOsuChartLoading();
+    void TestOsuRecordReplay();
+    void TestOsuDifficulty();
+    void TestOsuChartLoadingRepeats();
     void TestDifficultyMeasure();
     void TestDifficultyTable();
     void TestDifficultyDetails();

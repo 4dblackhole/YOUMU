@@ -1,4 +1,5 @@
 #pragma once
+#include "Mode/IOsuChartReader.h"
 #include "Mode/Replay/ReplayPlayback.h"
 #include "Mode/Submodules/PlaySession.h"
 #include "Records/PlayRecordStore.h"
@@ -16,9 +17,11 @@ struct OpenedReplay
 };
 
 // Opens the replay `record` keeps, with its detail, when it still plays exactly the recorded result; otherwise why not
-// (see CheckRecordReplay). Nothing when `stop` cancelled it.
+// (see CheckRecordReplay). Nothing when `stop` cancelled it. `osuCharts` opens the record of a .osu chart; without one its
+// chart does not open.
 [[nodiscard]] std::optional<std::variant<OpenedReplay, ReplayProblem>> OpenRecordReplay(
-    const PlayRecord &record, const std::optional<std::filesystem::path> &effectPath, std::stop_token stop);
+    const PlayRecord &record, const std::optional<std::filesystem::path> &effectPath, std::stop_token stop,
+    const IOsuChartReader *osuCharts = nullptr);
 
 // Whether a record's replay still plays exactly the recorded result: the pattern and effect files are the ones that
 // were played (the record's chart version), and judging the whole log again gives the record's columns and detail.
@@ -29,4 +32,4 @@ struct OpenedReplay
 // the one the chart names. Loads the chart and judges the attempt, so it belongs on a worker thread.
 [[nodiscard]] std::optional<ReplayProblem> CheckRecordReplay(
     const PlayRecord &record, const RecordedReplay &replay,
-    const std::optional<std::filesystem::path> &effectPath = std::nullopt);
+    const std::optional<std::filesystem::path> &effectPath = std::nullopt, const IOsuChartReader *osuCharts = nullptr);

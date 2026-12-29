@@ -148,6 +148,12 @@ std::optional<std::string> ChartVersionOf(const std::string_view patternHash,
     return ChartBytesHash(identity);
 }
 
+std::optional<std::string> OsuChartVersionOf(const std::string_view osuHash)
+{
+    // The first line is no file hash, so no YMP has the same version.
+    return ChartBytesHash("osu " + std::to_string(OsuReadingRevision) + '\n' + std::string(osuHash));
+}
+
 std::variant<std::string, HashFailure> AudioFileHash(const std::filesystem::path &path)
 {
     return FileHash(path, "audio");

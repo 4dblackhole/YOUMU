@@ -78,7 +78,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(IntDir)Generated;$(ProjectDir);$(ProjectDir)..\Dependencies\PhantomCore\Engine\SDK;$(ProjectDir)..\YOUMU.Rhythm;$(ProjectDir)..\YOUMU.Chart;$(ProjectDir)..\YOUMU.Modes;$(ProjectDir)..\YOUMU.Difficulty;$(ProjectDir)..\YOUMU.Assets\Public;$(ProjectDir)..\YOUMU.Editor;$(ProjectDir)..\YOUMU.Diagnostics;$(ProjectDir)..\YOUMU.Text;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(IntDir)Generated;$(ProjectDir);$(ProjectDir)..\Dependencies\PhantomCore\Engine\SDK;$(ProjectDir)..\YOUMU.Rhythm;$(ProjectDir)..\YOUMU.Chart;$(ProjectDir)..\YOUMU.Modes;$(ProjectDir)..\YOUMU.Difficulty;$(ProjectDir)..\YOUMU.Assets\Public;$(ProjectDir)..\YOUMU.Editor;$(ProjectDir)..\YOUMU.Diagnostics;$(ProjectDir)..\YOUMU.Text;$(ProjectDir)..\..\OsuTaikoConverter\Core;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;UNICODE;_UNICODE;YOUMU_GRAPHICS_SWITCHES=$(YoumuGraphicsSwitchesValue);%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level4</WarningLevel>
       <SDLCheck>true</SDLCheck>
@@ -97,6 +97,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\OsuTaikoConverter\OsuTaikoConverter.Core.vcxproj">
+      <Project>{C1111111-1111-4111-8111-111111111111}</Project>
+    </ProjectReference>
     <ProjectReference Include="..\..\OsuTaikoConverter\OsuTaikoConverter.vcxproj">
       <Project>{C2222222-2222-4222-8222-222222222222}</Project>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
@@ -457,6 +460,8 @@
     <ClCompile Include="GameFlow\Submodules\ReplayInputSource.cpp" />
     <ClInclude Include="GameFlow\GameplayReplay.h" />
     <ClCompile Include="GameFlow\GameplayReplay.cpp" />
+    <ClInclude Include="GameFlow\OsuChartReader.h" />
+    <ClCompile Include="GameFlow\OsuChartReader.cpp" />
     <ClCompile Include="Presentation\Gameplay\GameplayInputView.cpp" />
     <ClCompile Include="Presentation\Gameplay\GameplayHighlightView.cpp" />
     <ClCompile Include="Presentation\Gameplay\GameplayGearView.cpp" />
