@@ -306,6 +306,8 @@ int main(const int argumentCount, char *arguments[])
         {"TestChartPartialEdits", TestChartPartialEdits},
         {"TestEditorAudioAnalysis", TestEditorAudioAnalysis},
         {"TestSpectrumClipOffsets", TestSpectrumClipOffsets},
+        {"TestAnalysisStatedLength", TestAnalysisStatedLength},
+        {"TestChartNoteVisit", TestChartNoteVisit},
     };
     if (catalogRoot)
     {

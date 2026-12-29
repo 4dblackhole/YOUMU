@@ -191,6 +191,48 @@ namespace tests
             Require(document.Dirty(), "Redo beyond the save point must mark the chart dirty.");
         }
     } // namespace
+    // VisitNotes hands over what Notes() holds, in its order, after every kind of note edit.
+    void TestChartNoteVisit()
+    {
+        PatternDocument pattern;
+        pattern.baseBpm = 120;
+        auto editor = MakeEditor(pattern);
+        std::size_t checked{};
+        const auto check = [&](const std::size_t expected) {
+            // Visited first, so that the visit cannot lean on a copy Notes() made.
+            std::vector<std::pair<std::size_t, int>> visited;
+            editor.VisitNotes([&](const CompiledPatternNote &each) {
+                visited.emplace_back(each.note.sourceOrder, each.note.actionType);
+            });
+            std::vector<std::pair<std::size_t, int>> copied;
+            for (const auto &each : editor.Notes())
+                copied.emplace_back(each.note.sourceOrder, each.note.actionType);
+            Require(visited == copied && visited.size() == expected,
+                    "VisitNotes must hand over the notes of Notes() in its order, at check " +
+                        std::to_string(checked));
+            ++checked;
+        };
+        check(0);
+        RequireEdit(editor.AddNote({1, {}}, 1));
+        RequireEdit(editor.AddNote({0, {1, 4}}, 2));
+        check(2);
+        RequireEdit(editor.AddNote({2, {}}, 11, MusicalPosition{3, {}}, {"8"}));
+        check(4);
+        editor.Undo();
+        check(2);
+        editor.Redo();
+        check(4);
+        std::size_t head{};
+        editor.VisitNotes([&](const CompiledPatternNote &each) {
+            if (each.note.keyType == 11 && each.note.actionType != LongNoteTailAction)
+                head = each.note.sourceOrder;
+        });
+        editor.DeleteNote(head);
+        check(2);
+        editor.Undo();
+        check(4);
+    }
+
     void TestChartEditorIndices()
     {
         CheckEditorHistory();
