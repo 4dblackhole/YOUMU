@@ -271,7 +271,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         const SkinSetSelection skin(assets);
         GameplayAudioSession session(playback, skin);
-        // No mode, no chart sounds and no music: only the buses are made.
+        // No mode, no chart sounds and no music: only the buses and the play screen's own failure sound are made.
+        nextClip = std::make_shared<ClipProbe>();
         PlaySession play;
         Check(!play.SetPlayOptions(PlayOptions{}, 120), "The default options play a 120 BPM chart.");
         GameplayLaunchRequest request;

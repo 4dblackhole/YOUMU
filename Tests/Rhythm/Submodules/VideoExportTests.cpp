@@ -47,6 +47,9 @@ namespace tests
         Require(plan.Progress(0) == 0.0, "Nothing is written at first.");
         Require(std::abs(plan.Progress(174) - 0.5) < 0.01, "Half of the frames are half of the progress.");
         Require(plan.Progress(100'000) == 1.0, "The progress never passes its end.");
+        // A failure's 1.8 s after the play are 108 frames more, whatever the play's speed.
+        const ExportPlan failed(microseconds{10'000'000}, 2.0, 1.8);
+        Require(std::abs(failed.Progress(174 + 54) - 0.5) < 0.01, "What follows the play counts in the video's own time.");
 
         Require(VideoBitsPerSecond(1920, 1080) == 16'000'000, "Full HD takes 16 Mbps.");
         Require(VideoBitsPerSecond(3840, 2160) == 64'000'000, "Four times the pixels take four times the bits.");

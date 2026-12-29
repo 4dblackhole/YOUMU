@@ -49,6 +49,8 @@ struct PlayEnd
 {
     RhythmTime time{};
     PlayEndReason reason{PlayEndReason::Completed};
+    // The recorded play failed (ReplayScript::failed).
+    bool failed{};
 };
 
 // Where a play's input comes from. The source makes every call that judges a running play (PlaySession::ProcessInput

@@ -152,18 +152,68 @@ void GameplaySessionController::EnterGameplay(const std::int64_t startTicks)
     attemptStarted_ = true;
 }
 
+void GameplaySessionController::Finish(const PlayEndReason reason, const bool failed)
+{
+    if (failed && reason == PlayEndReason::Completed && !debugMode_)
+        EnterFailing();
+    else
+        EnterEnding(reason);
+}
+
+void GameplaySessionController::EnterFailing()
+{
+    state_ = PlayState::Failing;
+    failingElapsed_ = 0;
+    playbackRequested_ = false;
+    playbackStart_.reset();
+    pauseMenuOpen_ = false;
+    // A restart key already held goes on counting; a rest's skip does not.
+    skipHold_.reset();
+    // time_ stays where the play failed; nothing is judged from here on.
+    timer_.Stop();
+    audio_.Fail();
+}
+
+void GameplaySessionController::LeaveFailing()
+{
+    if (state_ != PlayState::Failing)
+        return;
+    state_ = PlayState::Pause;
+    restartHold_.reset();
+    audio_.PauseMusicAndStopSamples();
+}
+
+void GameplaySessionController::UpdateFailing(const UpdateContext &context)
+{
+    // As in a play: held for its time, the restart key starts the attempt over, and the failed one leaves no result.
+    if (RestartHoldCompleted(context))
+    {
+        ResetTimeline();
+        return;
+    }
+    if (std::isfinite(context.deltaSeconds))
+        failingElapsed_ += std::max(context.deltaSeconds, 0.0);
+    const bool skipped = context.input.WasKeyPressed(VK_ESCAPE) || context.input.WasKeyPressed(VK_RETURN);
+    // A restart key that is being held is not cut off by the end of the failure.
+    const bool over = failingElapsed_ >= FailingDuration && !restartHold_;
+    if (skipped || over)
+        EnterEnding(PlayEndReason::Completed);
+}
+
 void GameplaySessionController::EnterEnding(PlayEndReason reason)
 {
     if (state_ == PlayState::Ending)
         return;
+    // The music of a play that failed was cut where it failed.
+    const bool failed = state_ == PlayState::Failing;
     state_ = PlayState::Ending;
     playbackRequested_ = false;
     playbackStart_.reset();
     pauseMenuOpen_ = false;
     // A completed play's music goes on into the result screen; a retired one was paused and stops with the rest, and so
-    // do a replay at another speed than the song's and a play its gauge ended in the middle of the song.
+    // do a replay at another speed than the song's and a play that failed.
     const bool ownSpeed = playbackRate_ == session_->Options().accelerate;
-    const bool playedThrough = reason == PlayEndReason::Completed && !session_->HpRanOut();
+    const bool playedThrough = reason == PlayEndReason::Completed && !failed;
     if (playedThrough && ownSpeed)
         continuingMusic_ = audio_.ReleaseMusic(time_, playbackRate_);
     audio_.StopAllVoices();

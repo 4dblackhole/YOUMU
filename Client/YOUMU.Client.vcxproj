@@ -483,6 +483,8 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.cpp" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.h" />
     <ClCompile Include="Presentation\Gameplay\PlayBackground.cpp" />
+    <ClCompile Include="Presentation\Gameplay\ScreenCut.cpp" />
+    <ClInclude Include="Presentation\Gameplay\ScreenCut.h" />
     <ClInclude Include="Presentation\Gameplay\PlayBackground.h" />
     <ClCompile Include="GameFlow\Submodules\GameplayState.cpp" />
     <ClCompile Include="GameFlow\Submodules\GameplaySessionController.cpp" />
@@ -708,6 +710,8 @@
     <ClInclude Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultRing.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayFailView.h" />
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayFailView.cpp" />
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayHpView.h" />
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayHpView.cpp" />
     <ClInclude Include="Presentation\Gameplay\GameplayStatisticsView.h" />

@@ -22,3 +22,5 @@ New-Item -ItemType Directory -Path $objectDirectory -Force | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Video export test build failed.' }
 & "./bin/x64/$Configuration/VideoExportTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Video export test failed.' }
+& "./bin/x64/$Configuration/VideoExportTests.exe" --failed
+if ($LASTEXITCODE -ne 0) { throw 'Failed play video export test failed.' }

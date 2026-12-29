@@ -9,7 +9,7 @@ $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/
 $units = @('Pch', 'GameplaySessionController', 'GameplaySessionFactory', 'GameplayInput', 'KeyboardInputSource', 'ReplayInputSource', 'ReplayStage', 'ReplayControls', 'ReplayMarks', 'UiKit', 'UiTheme', 'GameplayAudioSession', 'AudioDriftLog', 'ModePresentation',
     'GameplayState', 'GameplayPause', 'GameplayPauseMenu', 'GameplayPauseLayout', 'PauseTexts', 'GameplayAudioRouter', 'ContinuingMusic', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent',
     'RhythmTestScene', 'PlayPresentation', 'UiErrorLine', 'GameplayScreenFade', 'GameplayOffsetNotice', 'GameplaySkipButton', 'GameplayLoadingSettings', 'LoadingStartWait', 'OptionSettings', 'GameDataPaths', 'GameplayPresenter', 'PlayBackground', 'ScreenImageRead', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility', 'GameplayFeedbackVisuals',
-    'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView', 'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts')
+    'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView', 'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayFailView', 'ScreenCut', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts')
 $objects = Get-ClientObjects $Configuration $units
 $libraries = @('Rhythm', 'Chart', 'Modes', 'Assets', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $objectDirectory = "build/obj/GameplayPauseTests/$Configuration"
@@ -38,6 +38,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Unreadable music warning test failed.' }
 
 & "./bin/x64/$Configuration/GameplayPauseTests.exe" --skip-scene
 if ($LASTEXITCODE -ne 0) { throw 'SKIP scene test failed.' }
+
+& "./bin/x64/$Configuration/GameplayPauseTests.exe" --fail-scene
+if ($LASTEXITCODE -ne 0) { throw 'Failure scene test failed.' }
 
 & "./bin/x64/$Configuration/GameplayPauseTests.exe" --rest-skip-scene
 if ($LASTEXITCODE -ne 0) { throw 'Rest SKIP scene test failed.' }

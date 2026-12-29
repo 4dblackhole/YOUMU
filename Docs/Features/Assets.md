@@ -168,7 +168,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | 섹션 | 이미지 항목 |
 | --- | --- |
 | `Logo` | `Background`, `Sky.Feather`, `Menu.Button`, `Menu.ButtonSelected`, `SelectionCursor`, `Player.ArtFrame`·`PlayButton`·`SeekTrack`·`SeekFill`·`SeekKnob` |
-| `InGame` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛(주 키의 `KeyPressFlash`, 보조 키의 `KeySubPressFlash`), `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Progress.*`, `Hud.HpGauge.Frame/FillLow/FillClear/Fill/ClearMarker/Lock`, `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `Highlight.Glow/Ring`, `PauseBackdrop`, `Pause.*`, `Skip`, `Skip.Hovered` |
+| `InGame` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛(주 키의 `KeyPressFlash`, 보조 키의 `KeySubPressFlash`), `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Progress.*`, `Hud.HpGauge.Frame/FillLow/FillClear/Fill/ClearMarker/Lock`, `Fail.Slash/Line/WordUpper/WordLower`([실패 연출](Gameplay/Presentation.md#실패-연출)), `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `Highlight.Glow/Ring`, `PauseBackdrop`, `Pause.*`, `Skip`, `Skip.Hovered` |
 | `MusicSelect` | `Background`, `Panels.*`, `Detail.*`, `Records.*`, 탭·검색·정렬·곡 카드·난이도 행, 하단 띠(`Back`, `ModeSelector`, `PlayOptions`, `OptionSelect`, `Go`, `GoError`) |
 | `Result` | `Background.Sky`, `Panels.*`, `Banner`, `BottomBar`, `ModeBadge`, `Mode.Taiko`, `Rank.*`, `Options.*`, 버튼 셋 |
 | `Loading` | `Card`, `BarTrack`, `BarFill` |
@@ -201,6 +201,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 - 버튼 모양·슬라이더 그림이 디코딩되지 않으면 다른 스킨 그림처럼 기본 스킨의 같은 이름 그림을 쓰고, 그것도 안 되면 색으로 그린다.
 - 누름 영역은 그림과 무관하게 컨트롤의 사각형이다.
 - 히트사운드도 파일별로 대체한다. 예: 풍선 완료 효과음 `HitSounds/TaikoMode/pop.wav`가 스킨에 없으면 내장 소리를 쓴다.
+  실패 소리 `InGame/Sounds/Fail.wav`도 같다.
 - 판정 글자·진행바의 표시 계약은 [Presentation](Gameplay/Presentation.md)이다.
 
 선택과 갱신:

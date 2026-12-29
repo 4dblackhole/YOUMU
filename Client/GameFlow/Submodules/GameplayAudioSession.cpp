@@ -80,6 +80,11 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
                 hitSoundError = std::move(failed);
         }
     }
+    // Read with the other sounds, before the play starts: nothing is read at the moment the play fails.
+    if (auto failed = router_.RegisterSound("Gameplay.Fail", PlayScreenSound(*skin_, L"Fail.wav"), AudioLoadMode::SampleAsync,
+                                            false))
+        if (!hitSoundError)
+            hitSoundError = std::move(failed);
     if (request.musicPath)
     {
         auto musicError =
@@ -103,6 +108,12 @@ std::optional<ContinuingMusic> GameplayAudioSession::ReleaseMusic(const RhythmTi
         router_.ReleaseMusic(*musicPath_, static_cast<std::uint64_t>(source.count()), rate);
     musicRegistered_ = false;
     return music;
+}
+
+void GameplayAudioSession::Fail()
+{
+    router_.FadeOutMusicAndStopSamples(MusicFailFadeSeconds);
+    router_.PlayNow(std::span<const AudioCueRequest>{&fail_, 1});
 }
 
 void GameplayAudioSession::PlayWithoutMusic(std::string reason)

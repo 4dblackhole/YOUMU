@@ -8,6 +8,7 @@
 #include <string_view>
 #include <utility>
 #include <iterator>
+#include <limits>
 
 using namespace PhantomCore;
 
@@ -402,6 +403,7 @@ std::shared_ptr<AudioBus> GameplayAudioRouter::MusicBus() const
 
 bool GameplayAudioRouter::StartPreparedMusic(RhythmTime sourceStart, const RhythmTimer &timer)
 {
+    EndMusicFadeOut();
     if (musicPastEnd_ || !musicVoice_)
         return true; // No source audio remains beyond the song's end.
     auto *voice = FindMusicVoice();
@@ -498,8 +500,9 @@ std::optional<GameplayAudioRouter::ResolvedCue> GameplayAudioRouter::Resolve(con
     }
     AudioPlaybackSettings settings;
     settings.volume = std::max(cue.volume, 0.0F);
-    const bool metronome = cue.sound.View().starts_with("Gameplay.Metronome.");
-    settings.pitch = std::max(cue.pitch * (metronome ? 1.0F : hitSoundPitch_), 0.01F);
+    // The play screen's own sounds (the metronome, the failure sound) keep their pitch; the chart's follow Accelerate.
+    const bool ownSound = cue.sound.View().starts_with("Gameplay.");
+    settings.pitch = std::max(cue.pitch * (ownSound ? 1.0F : hitSoundPitch_), 0.01F);
     const auto bus = buses_.find(cue.bus.View());
     if (bus == buses_.end())
         return ResolvedCue{sound->second, settings, nullptr, {}};
@@ -660,6 +663,44 @@ void GameplayAudioRouter::ApplyAutomation(const std::span<const AutomationValue>
         ApplyAutomationValue(value, time);
 }
 
+void GameplayAudioRouter::StopSamples()
+{
+    for (const AudioPlaybackId id : voices_)
+        if (id != musicVoice_)
+            static_cast<void>(playback_->Stop(id));
+    std::erase_if(voices_, [this](const AudioPlaybackId id) { return id != musicVoice_; });
+    sampleVoices_.clear();
+    restartGate_.Clear();
+    scheduledVoices_.clear();
+}
+
+void GameplayAudioRouter::FadeOutMusicAndStopSamples(const double seconds)
+{
+    StopSamples();
+    AudioBus *const music = FindBus("Music");
+    if (audioSystem_ == nullptr || music == nullptr)
+        return;
+    // The bus's envelope is 1 up to the first point and a straight line to the next: full now, silent `seconds` on.
+    const AudioClockSnapshot clock = audioSystem_->CaptureClockSnapshot();
+    const auto frames = static_cast<std::uint64_t>(std::max(seconds, 0.0) * std::max(clock.sampleRate, 0));
+    auto failed = music->AddFadePoint(clock.dspClock, 1.0F, false);
+    if (!failed)
+        failed = music->AddFadePoint(clock.dspClock + frames, 0.0F, false);
+    musicFadedOut_ = true;
+    // A bus that takes no fade points leaves the music at its volume; the play's end stops it.
+    if (failed)
+        lastError_ = std::move(*failed);
+}
+
+void GameplayAudioRouter::EndMusicFadeOut()
+{
+    if (!musicFadedOut_)
+        return;
+    musicFadedOut_ = false;
+    if (AudioBus *const music = FindBus("Music"))
+        static_cast<void>(music->ClearFadePoints(0, std::numeric_limits<std::uint64_t>::max()));
+}
+
 void GameplayAudioRouter::PauseMusicAndStopSamples()
 {
     for (const auto id : voices_)
@@ -688,6 +729,7 @@ void GameplayAudioRouter::PauseMusicAndStopSamples()
     restartGate_.Clear();
     scheduledVoices_.clear();
     appliedValues_.clear();
+    EndMusicFadeOut();
 }
 
 void GameplayAudioRouter::StopAllVoices() noexcept
@@ -706,6 +748,7 @@ void GameplayAudioRouter::StopAllVoices() noexcept
     restartGate_.Clear();
     scheduledVoices_.clear();
     appliedValues_.clear();
+    EndMusicFadeOut();
 }
 
 void GameplayAudioRouter::Update()

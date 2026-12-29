@@ -21,6 +21,10 @@
 - YME 표가 실제로 참조한 항목만 로드한다. 히트사운드 표는 YME가 소유하고 파일은 YME 폴더 기준이다. YMP는 Effect file과
   노트별 표 인덱스만 참조한다.
 - 풍선 완료 cue는 고른 스킨의 `HitSounds/TaikoMode/pop.wav`, 없으면 내장 기본 스킨의 같은 파일.
+- 실패 소리(FAIL-01.7)는 고른 스킨의 `InGame/Sounds/Fail.wav`, 없으면 내장 기본 스킨의 같은 파일이다. 다른 소리와 함께
+  플레이 전에 읽고, 플레이가 실패하는 순간 한 번 낸다(`GameplayAudioSession::Fail`). 효과음 음량을 따르고 Accelerate로 높이가
+  바뀌지 않는다. 그 순간 플레이의 다른 소리는 멈추고, 음악은 Music bus의 fade point로 믹서 시계에서 0.05초에 0이 된다.
+  음악을 멈추거나 다시 시작하면 그 fade point를 지운다.
 - 재생이 끝나기 전에 같은 Sample을 다시 요청하면 새 Voice 없이 그 Voice를 다시 시작한다([AUDIO-01.1](../../Design/Decisions.md#audio-01-히트사운드-채널),
   channel 동작은 [엔진 오디오](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#하나의-dsp-기준-타임라인)).
 - 즉시 재생의 다시 시작은 `SampleRestartGate`를 거친다([PERF-01.3](../../Design/Decisions.md#perf-01-밀집-틱의-표시와-소리)). 믹서 시계가 마지막

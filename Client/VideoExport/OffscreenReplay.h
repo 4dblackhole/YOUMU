@@ -63,6 +63,11 @@ class OffscreenReplay final
 
     // The play's length in chart time and how fast it runs; valid once prepared.
     [[nodiscard]] RhythmDuration Length() const noexcept { return end_ - start_; }
+    // Seconds of video after the play's end: the failure of a play that failed.
+    [[nodiscard]] double SecondsAfterPlay() const noexcept
+    {
+        return failed_ ? GameplaySessionController::FailingDuration : 0.0;
+    }
     [[nodiscard]] double Rate() const noexcept { return controller_.PlaybackRate(); }
 
     static constexpr int SoundRate = 48'000;
@@ -91,6 +96,7 @@ class OffscreenReplay final
     PhantomCore::EngineServices services_;
     RecordedHp hp_;
     RhythmTime start_{}, end_{};
+    bool failed_{}; // The recorded play failed.
     PlayBackground background_;
     GameplaySessionController controller_;
     GameplayPresenter view_;

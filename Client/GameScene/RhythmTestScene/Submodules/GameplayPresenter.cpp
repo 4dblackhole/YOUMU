@@ -46,6 +46,9 @@ bool GameplayPresenter::PrepareAssets()
                                 L"Judgements.Recovery.GREAT",
                                 L"Judgements.Recovery.GOOD"})
             paths.push_back(InGameSkinAssetPath(*skin_, file));
+        // Read before the play, so nothing is read at the moment it fails.
+        for (const wchar_t *const file : GameplayFailView::ImageNames)
+            paths.push_back(InGameSkinAssetPath(*skin_, file));
         preparingImages_.reserve(paths.size());
         // Every read is asked for now; the renderer's worker reads them in this order.
         for (auto &path : paths)
@@ -150,6 +153,7 @@ RhythmTime GameplayPresenter::InitialTimelineTime() const
 
 void GameplayPresenter::Shutdown() noexcept
 {
+    failView_.Shutdown();
     judgementView_.Shutdown();
     progressView_.Shutdown();
     hpView_.Shutdown();
@@ -195,7 +199,19 @@ void GameplayPresenter::UpdatePresentation(const RhythmTime time, AutomationPlay
 #if defined(_DEBUG)
     UpdateDebugPresentation(time);
 #endif
-    gear_.Update(time, automation);
+    // A failed play's notes stand where they were when it failed: the session has settled every one of them, and the
+    // gear would take them all away.
+    if (!failView_.Shown())
+        gear_.Update(time, automation);
+    failView_.Capture(*nodes_->canvas);
+}
+
+void GameplayPresenter::PresentFailure(const std::optional<double> seconds)
+{
+    if (seconds)
+        failView_.Present(*seconds);
+    else
+        failView_.Hide();
 }
 
 void GameplayPresenter::UpdateInputPresentation(const PlayKeyState &keys, const double deltaSeconds)

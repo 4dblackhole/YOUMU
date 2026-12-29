@@ -1,3 +1,4 @@
+#include "GameFlow/GameplaySessionController.h"
 #include "Texts/PlayOptionMarks.h"
 #include <Windows.h>
 #include "YOUMUAssets.h"
@@ -1670,6 +1671,9 @@ namespace
                 Check(summary.endReason == PlayEndReason::Completed && summary.processedNotes == 1 &&
                       summary.unprocessedNotes == 0, "All notes must finalize before the three-second Result delay.");
                 Check(context.totalSeconds >= 4.9, "All notes must finalize before the three-second Result delay.");
+                // The play failed (its only note was missed): its failure showed before the result (FAIL-01).
+                Check(summary.IsFailed() && context.totalSeconds >= 4.9 + GameplaySessionController::FailingDuration - 0.2,
+                      "A failed play shows its failure before its result.");
                 Check(summary.hpGauges.size() == 1 && summary.hpGauges.front().applicable &&
                       summary.hpGauges.front().percent == 0,
                       "An automatic MISS must transfer its final HP and fail the clear gate.");
@@ -1678,8 +1682,8 @@ namespace
                       "The moved result must survive gameplay Scene/Canvas destruction.");
                 Check(!ScreenVisuals().FindCanvas(1),
                       "The moved result must survive gameplay Scene/Canvas destruction.");
-                // The first attempt owns loading Canvas 1 and gameplay Canvas 2.
-                auto *canvas = ScreenVisuals().FindCanvas(3);
+                // The first attempt owns loading Canvas 1, gameplay Canvas 2 and its failure's Canvas 3.
+                auto *canvas = ScreenVisuals().FindCanvas(4);
                 if (!canvas)
                     throw std::runtime_error("The production Result Canvas must be active.");
                 Check(canvas->ViewportSize().width == static_cast<float>(ResizedWindow.width) &&
@@ -1720,12 +1724,12 @@ namespace
             {
                 Check(sessionCreations_ == 2 && resultCreations_ == 1 && pending_.Empty(),
                       "Retry must construct a fresh session and destroy the old Result Canvas.");
-                Check(!ScreenVisuals().FindCanvas(3),
+                Check(!ScreenVisuals().FindCanvas(4),
                       "Retry must construct a fresh session and destroy the old Result Canvas.");
                 // Gameplay creates its Canvas only after asynchronous resources
                 // are ready. Scene entry alone is not presentation readiness.
-                // Retry owns loading Canvas 4 while asynchronously preparing 5.
-                auto *gameplay = ScreenVisuals().FindCanvas(5);
+                // Retry owns loading Canvas 5 while asynchronously preparing 6.
+                auto *gameplay = ScreenVisuals().FindCanvas(6);
                 if (!gameplay) return;
                 Check(ScreenVisuals().CanvasCount() == 2 && FindNode(gameplay->Root(), "Hud.HP.Fill") &&
                           !FindNode(gameplay->Root(), "Hud.HP.Fill")->IsVisible(),

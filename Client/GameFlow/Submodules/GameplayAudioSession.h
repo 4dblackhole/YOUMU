@@ -94,6 +94,11 @@ class GameplayAudioSession final
     // A replay's speed on top of Accelerate; the music takes it when it is prepared next.
     void SetMusicSpeed(double speed) noexcept { router_.SetMusicSpeed(speed); }
     void PauseMusicAndStopSamples() { router_.PauseMusicAndStopSamples(); }
+    // The play failed (FAIL-01): the sounds of the play stop, the music fades out over MusicFailFadeSeconds, and the
+    // skin's failure sound plays once, at the effects volume.
+    void Fail();
+    // Short enough to be heard as a stop, long enough that the music does not end in a click.
+    static constexpr double MusicFailFadeSeconds = 0.05;
     void StopAllVoices() noexcept { router_.StopAllVoices(); }
     // A completed play's music, still playing at chart time `time` and `rate` (Accelerate), leaves the session to go on
     // into the result screen; empty without playing music. The session then has no music.
@@ -139,5 +144,6 @@ class GameplayAudioSession final
                                      .bus = metronomeNames_.Intern("UI")};
     AudioCueRequest metronomeBeat_{.sound = metronomeNames_.Intern("Gameplay.Metronome.Beat"),
                                    .bus = metronomeNames_.Intern("UI")};
+    AudioCueRequest fail_{.sound = metronomeNames_.Intern("Gameplay.Fail"), .bus = metronomeNames_.Intern("UI")};
     RhythmDuration musicLead_{};
 };

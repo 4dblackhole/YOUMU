@@ -31,6 +31,12 @@
     return skin.Image("InGame", file.generic_string());
 }
 
+// The sounds of the play screen itself, which no chart and no mode names (the failure sound).
+[[nodiscard]] inline std::filesystem::path PlayScreenSound(const SkinSetSelection &skin, const std::filesystem::path &file)
+{
+    return skin.Resolve(std::filesystem::path(L"InGame") / L"Sounds" / file);
+}
+
 // Built-in hit sounds live in one skin folder per mode under HitSounds.
 [[nodiscard]] inline std::filesystem::path ModeHitSound(
     const SkinSetSelection &skin, const std::wstring_view modeFolder,

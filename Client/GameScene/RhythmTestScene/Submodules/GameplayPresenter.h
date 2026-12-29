@@ -4,6 +4,7 @@
 #include "GameFlow/PlayInputSource.h"
 #include "GameplayJudgementView.h"
 #include "GameplayProgressView.h"
+#include "GameplayFailView.h"
 #include "GameplayHpView.h"
 #include "Presentation/Gameplay/GameplayStatisticsView.h"
 #include "PhantomCore.h"
@@ -25,7 +26,7 @@ class GameplayPresenter final
     // skin, fonts: the game client's, which outlive every Scene and the views they own.
     GameplayPresenter(PhantomCore::ScreenVisual2DManager &visuals, const TextCatalog &texts,
                       const SkinSetSelection &skin, const UiFonts &fonts)
-        : screenVisuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), judgementView_(skin, fonts),
+        : screenVisuals_(visuals), texts_(texts), skin_(skin), fonts_(fonts), judgementView_(skin, fonts), failView_(visuals, skin),
           gear_(skin, fonts)
     {
     }
@@ -80,6 +81,9 @@ class GameplayPresenter final
     void ApplyFeedback(GameplayVisualReset) noexcept;
     // automation: the session's effects, lent for this call.
     void UpdatePresentation(RhythmTime time, AutomationPlayback &automation);
+    // The play's failure `seconds` after it failed (FAIL-01), over the play screen as it stood then; none of it without
+    // seconds. The screen's picture is taken at the next UpdatePresentation, which shows that moment.
+    void PresentFailure(std::optional<double> seconds);
     void UpdateHp(const GameplayHpState &state) { hpView_.Update(state); }
     // The first skin image that could not be read and why; it shows the Default Skin image or nothing.
     [[nodiscard]] const std::optional<std::string> &SkinWarning() const noexcept
@@ -149,6 +153,8 @@ class GameplayPresenter final
     GameplayJudgementView judgementView_;
     GameplayProgressView progressView_;
     GameplayHpView hpView_;
+    // The play's failure, on a Canvas of its own above this one.
+    GameplayFailView failView_;
     GameplayStatisticsView statisticsView_;
     GameplayGearView gear_;
     // Leases the file the image shows now (the skin's, or the Default Skin's once that replaced it). A file that

@@ -44,7 +44,7 @@ OffscreenReplay::OffscreenReplay(const Parts &parts, const GameplayLaunchRequest
                                  const IPlayResult &result, const EngineServices &services, const WindowResolution size)
     : size_(size), renderer_(*services.offscreen),
       services_{services.meshRendering, services.textRendering, services.visual2DRendering, audio_, size_},
-      hp_(std::move(replay.script.hp)), start_(replay.script.start), end_(replay.script.end),
+      hp_(std::move(replay.script.hp)), start_(replay.script.start), end_(replay.script.end), failed_(replay.script.failed),
       background_(screens_, launch.backgroundPath),
       controller_(launch, playback_, parts.skin, parts.workers, false, std::move(replay.session),
                   MakeReplayInput(replay.script)),

@@ -68,6 +68,7 @@ ReplayScript MakeReplayScript(const PlayResultSummary &played, ReplayRun run)
     // Retire after a Resume ends the attempt before the latest time it reached.
     script.end = script.steps.empty() ? played.endTime : std::max(played.endTime, script.steps.back().playsAt);
     script.endReason = played.endReason;
+    script.failed = played.IsFailed();
     script.recordedOffset = played.globalOffset;
     return script;
 }
