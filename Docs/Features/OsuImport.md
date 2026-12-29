@@ -54,11 +54,14 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
 osu! 팩은 여러 곡을 한 폴더에 담고 제목에 팩 이름, 아티스트에 `Various Artists`를 적는다. 그대로 변환하면 모든 곡이 팩 이름으로 들어온다.
 
 1. `OsuPackNames.exe`가 난이도명(`아티스트 // 제목`)과 osu! Songs의 다른 곡에서 이름을 추측해 목록 파일을 쓴다.
+   업로드 제한 때문에 넣은 빈 채보(노트 1~2개, 마지막 노트가 5분 이후)는 목록에서 제외(`Convert: no`)한다.
 2. 사람이 목록을 고친다.
-3. `OsuTaikoConverter.exe --names <목록>`이 그 이름으로 변환한다. 검사와 배치는 보통 곡과 같다.
+3. `OsuTaikoConverter.exe --names <목록>`이 그 이름으로 변환한다. 제외한 채보는 종료 코드 7로 끝나고 아무것도 쓰지 않는다.
+   검사와 배치는 보통 곡과 같다.
 
 추측 규칙·목록 형식·JSON은 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#팩-이름-추측)가 기준이다.
-지금은 사용자가 명령줄에서 실행한다. 게임의 가져오기(`EditorOsuImport`)는 목록을 쓰지 않고 팩도 팩 이름으로 들여온다.
+지금은 사용자가 명령줄에서 실행한다. 게임의 가져오기(`EditorOsuImport`)는 목록을 쓰지 않아 팩도 팩 이름으로 들여오고
+빈 채보도 난이도 목록에 나온다.
 
 ## 검사와 배치
 
