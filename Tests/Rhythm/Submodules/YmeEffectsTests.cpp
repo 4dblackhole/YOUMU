@@ -884,8 +884,9 @@ void TestOverallSpeed()
     auto loaded = TaikoMode{}.CreateSession(pattern, effects);
     Require(loaded.Succeeded(), "The Overall speed fixture loads.");
     const auto &session = *loaded.session;
-    const auto at = [&session](const std::int64_t measure, const Rational fraction) {
-        return session.Timeline().Compile({measure, fraction});
+    const auto timeline = MakeTimeline(pattern);
+    const auto at = [&timeline](const std::int64_t measure, const Rational fraction) {
+        return timeline.Compile({measure, fraction});
     };
     Require(session.OverallSpeedAt(at(0, {1, 2})) == 1 && session.OverallSpeedAt(at(1, {})) == 2,
             "Overall speed is 1 before its first change and an instant change holds at once.");
@@ -998,7 +999,7 @@ void TestYmeEffects(const std::filesystem::path &songsRoot)
                     "following microsecond.");
         }
     }
-    const auto &timeline = session.Timeline();
+    const auto timeline = MakeTimeline(pattern.document);
     const auto time = [&timeline](long long measure) { return timeline.Compile({measure - 1, {}}); };
     AutomationPlayback automation(session);
     Require(!automation.IsHighlightActive(time(3) - RhythmDuration{1}) && automation.IsHighlightActive(time(3)) &&

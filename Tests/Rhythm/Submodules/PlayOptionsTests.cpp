@@ -1235,9 +1235,10 @@ namespace tests
             return ids;
         }
         std::optional<std::size_t> PositionIn(const PlayRecordStore &store, const std::filesystem::path &pattern,
-                                              const std::string &condition, const std::int64_t id)
+                                              const std::string &condition, const std::int64_t id,
+                                              const std::string &version = record_results::TestChartVersion)
         {
-            return record_results::Expect(store.PositionOf(record_results::Chart(pattern), "Taiko", condition, id));
+            return record_results::Expect(store.PositionOf({pattern, version}, "Taiko", condition, id));
         }
         // Every record the condition lets through, read `size` at a time as the record list turns its pages.
         std::vector<PlayRecord> AllPages(const PlayRecordStore &store, const std::filesystem::path &pattern,
@@ -1328,17 +1329,16 @@ namespace tests
         }
         Require(PositionIn(store, pattern, "", 1).has_value() && !PositionIn(store, pattern, "Random = true", 1),
                 "A record the condition leaves out has no position.");
-        const auto other = directory.Path() / "other.ymp";
-        std::ofstream(other) << "fixture";
-        Require(!PositionIn(store, pattern, "", 999) && !PositionIn(store, other, "", 1),
+        const std::string changed(64, 'd');
+        Require(!PositionIn(store, pattern, "", 999) && !PositionIn(store, directory.Path() / "other.ymp", "", 1, changed),
                 "A record that is gone, or another chart's, has no position.");
         Require(!PositionIn(PlayRecordStore(directory.Path() / "missing.sqlite3"), pattern, "", 1),
                 "A database that was never written has no positions.");
         Require(!record_results::RecordProblem(store.PositionOf(record_results::Chart(pattern), "Taiko", "FakeOption = 1", 1)).empty(),
                 "A condition Query refuses is refused here too.");
         // The chart changed: its earlier records are hidden and have no position.
-        Require(!store.UpdateChartVersions(std::array{ChartSighting{pattern, std::string(64, 'd')}}) &&
-                    !PositionIn(store, pattern, "", 1),
+        Require(!store.UpdateChartVersions(std::array{ChartSighting{pattern, changed}}) &&
+                    !PositionIn(store, pattern, "", 1, changed),
                 "A hidden record has no position.");
     }
 

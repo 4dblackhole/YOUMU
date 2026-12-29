@@ -77,5 +77,6 @@
   <ItemGroup>
     <ClCompile Include="Submodules\HpGaugeTests.cpp" />
     <ClCompile Include="Submodules\DifficultyTests.cpp" />
+    <ClCompile Include="Submodules\TimedChartTests.cpp" />
   </ItemGroup>
 </Project>

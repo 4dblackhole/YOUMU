@@ -13,6 +13,8 @@ namespace tests
     void TestSongFavoriteSelection();
     void TestSongDeletionPlan();
     void TestPlayedNotes();
+    void TestChartBeats();
+    void TestTimedChart();
     void TestDifficultyMeasure();
     void TestDifficultyTable();
     void TestDifficultyDetails();

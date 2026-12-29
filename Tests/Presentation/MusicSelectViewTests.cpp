@@ -1732,8 +1732,7 @@ namespace
         {
             const PlayRecordStore store(database);
             const auto count = record_results::Records(store.Query(listed, "Taiko", "", 0, 10)).size();
-            Check(record_results::Detail(store.LoadDetail(1)).empty() == (count == 0),
-                  "A record's detail is read exactly while the record is listed.");
+            Check(count == 0 || !record_results::Detail(store.LoadDetail(1)).empty(), "A listed record's detail is read.");
             return count;
         };
         const auto first = scan();
@@ -1751,7 +1750,8 @@ namespace
         Check(shown() == 1, "A scan of unchanged files keeps the record shown.");
         write(effect, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=3\n");
         static_cast<void>(scan());
-        Check(shown() == 0, "A scan that reads an edited YME hides the record of the files before.");
+        Check(shown() == 0 && record_results::Detail(PlayRecordStore(database).LoadDetail(1)).empty(),
+              "A scan that reads an edited YME hides the record of the files before, with its detail.");
         Check(offsets.Get(listed) == 15, "The edited chart keeps its local offset.");
         write(effect, speeds);
         static_cast<void>(scan());

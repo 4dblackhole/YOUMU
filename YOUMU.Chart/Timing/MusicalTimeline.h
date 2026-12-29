@@ -3,6 +3,7 @@
 #include "Automation/AutomationFallback.h"
 #include "Model/Submodules/CompiledChart.h"
 #include "Model/Submodules/EditError.h"
+#include "Timing/ChartTiming.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -81,7 +82,12 @@ class MusicalTimeline final
     // Exact musical displacement, independent of BPM/delay. Compile the
     // resulting position through the tempo prefix index only for playback.
     [[nodiscard]] MusicalPosition AddWholeNotes(MusicalPosition, const Rational &delta) const;
-    [[nodiscard]] long double WholeNotesAtTime(RhythmTime time) const noexcept;
+    [[nodiscard]] long double WholeNotesAtTime(const RhythmTime time) const noexcept
+    {
+        return beats_.WholeNotesAt(time);
+    }
+    // What play needs of this timeline once every position has its time.
+    [[nodiscard]] ChartTiming Timing() const;
     [[nodiscard]] RhythmTime TimeAtWholeNotes(long double beat) const;
     [[nodiscard]] double BaseBpm() const noexcept
     {
@@ -130,6 +136,7 @@ class MusicalTimeline final
     [[nodiscard]] TimelineRejection RejectDirective(std::size_t directive, std::string message) const;
     [[nodiscard]] std::optional<TimelineRejection> BuildMeasurePrefixSums(const PatternDocument &pattern);
     [[nodiscard]] std::optional<TimelineRejection> BuildTimePoints();
+    [[nodiscard]] ChartBeats BuildBeats() const;
     std::pair<Rational, long double> RemoveElapsedInterval(const Rational &, RhythmTime target,
                                                            long double after);
     struct RemovedSpan
@@ -164,6 +171,7 @@ class MusicalTimeline final
     // Historical anchors preserve old endpoint times. Surviving anchors own
     // forward tempo state and inverse seeking after a negative time jump.
     std::vector<TimePoint> activeTimePoints_;
+    ChartBeats beats_;
     std::vector<RemovedSpan> removedSpans_;
     std::vector<MeasureTimeSpan> measureSpans_;
 };

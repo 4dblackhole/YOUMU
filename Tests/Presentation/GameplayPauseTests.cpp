@@ -948,7 +948,7 @@ namespace
             if (ChartLoadStopped(stop))
                 return ModeLoadResult::Cancelled();
             auto session = std::make_unique<PlaySession>();
-            session->SetTimeline(MakeTimeline(pattern, {}));
+            session->SetTiming(MakeTimeline(pattern, {}).Timing());
             const AccuracyRange &profile = session->AddAccuracyRange(AccuracyRange{});
             session->Gear().CreateLane().AddNote(std::make_unique<RuleBasedNote>(
                 1, RhythmTime{}, profile, std::make_unique<TapInputRule>(1)));
@@ -4420,10 +4420,12 @@ namespace
         }
         void CheckConfirmedRewindExample(const UpdateContext &ctx)
         {
-            auto loaded = TaikoMode{}.CreateSession(Pattern());
+            const auto pattern = Pattern();
+            auto loaded = TaikoMode{}.CreateSession(pattern);
             Check(loaded.Succeeded(), "Confirmed measure example must load.");
-            const auto start = loaded.session->Timeline().Compile({9, {3, 4}});
-            const auto expected = loaded.session->Timeline().Compile({5, {}});
+            const auto timeline = MakeTimeline(pattern);
+            const auto start = timeline.Compile({9, {3, 4}});
+            const auto expected = timeline.Compile({5, {}});
             GameplaySessionController example(
                 GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                 std::move(loaded.session));
