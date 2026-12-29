@@ -106,7 +106,6 @@ class OptionsPanel final : private OptionsContext
     void CreateSectionHeader(std::size_t index);
     void RefreshRail();
     void UpdateRailExpansion();
-    void ForgetRailStay();
     void ApplyRailWidth();
     void ScrollToSection(std::size_t index);
     void SpySection();
@@ -173,7 +172,8 @@ class OptionsPanel final : private OptionsContext
     float layoutCursor_{};
     // The view's revision the body layout last took up.
     std::uint64_t followedRevision_{};
-    bool railPointerInside_{}, railExpanded_{};
+    // railStayed_: the engine told that the pointer stayed on the rail long enough to expand it.
+    bool railPointerInside_{}, railStayed_{}, railExpanded_{};
     // Layout changes outside ProcessInput invalidate the router's hit test on its next call.
     bool hitTestDirty_{};
     // Rail names and the close key; it runs in ProcessInput.

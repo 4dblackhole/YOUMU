@@ -17,22 +17,6 @@ namespace
     constexpr float SectionSpyMargin = 24;
     // The body counts as scrolled to its end this far before it.
     constexpr float EndTolerance = 2;
-
-    // Whether the pointer stayed on the rail long enough to expand it.
-    class RailDwellComponent final : public Visual2DComponent
-    {
-      public:
-        [[nodiscard]] std::optional<double> DwellSeconds() const noexcept override
-        {
-            return ui_dwell::RailExpandSeconds;
-        }
-        void OnPointerDwell(const PointerEvent &, std::vector<Action> &) override { stayed_ = true; }
-        void Forget() noexcept { stayed_ = false; }
-        [[nodiscard]] bool Stayed() const noexcept { return stayed_; }
-
-      private:
-        bool stayed_{};
-    };
 } // namespace
 
 void OptionsPanel::CreateRail()
@@ -42,8 +26,10 @@ void OptionsPanel::CreateRail()
     SetPanelColor(*rail_, RailColor);
     BindPart(*rail_, "Rail");
     rail_->AddComponent<RectangleCollider2DComponent>();
-    rail_->AddComponent<PointerReceiverComponent>();
-    rail_->AddComponent<RailDwellComponent>();
+    auto &receiver = rail_->AddComponent<PointerReceiverComponent>([this](const PointerEvent &event, std::vector<Action> &) {
+        railStayed_ = railStayed_ || event.Type() == PointerEventType::Dwell;
+    });
+    receiver.SetDwellSeconds(ui_dwell::RailExpandSeconds);
     for (std::size_t i = 0; i < sections_.size(); ++i)
     {
         auto &section = sections_[i];
@@ -158,16 +144,11 @@ void OptionsPanel::RefreshRail()
     }
 }
 
-void OptionsPanel::ForgetRailStay()
-{
-    ui_node::Require<RailDwellComponent>(*rail_).Forget();
-}
-
 void OptionsPanel::UpdateRailExpansion()
 {
     if (!railPointerInside_ || ModalCategory() != nullptr)
-        ForgetRailStay();
-    const bool expand = targetOpen_ && ui_node::Require<RailDwellComponent>(*rail_).Stayed();
+        railStayed_ = false;
+    const bool expand = targetOpen_ && railStayed_;
     if (expand == railExpanded_)
         return;
     railExpanded_ = expand;

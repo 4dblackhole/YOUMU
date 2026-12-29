@@ -77,9 +77,10 @@ OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatal
 
 OptionsPanel::~OptionsPanel()
 {
-    // The Canvas goes after this panel; the categories drop what its nodes would call back.
+    // The Canvas goes after this panel; the categories and the rail drop what its nodes would call back.
     for (const auto &category : categories_)
         category->Shutdown();
+    ui_node::Require<PointerReceiverComponent>(*rail_).SetHandler({});
 }
 
 void OptionsPanel::CreateFrame()
@@ -195,7 +196,7 @@ void OptionsPanel::Toggle()
     CollapseCombos();
     railPointerInside_ = false;
     // EndPresses above also ended the stay the router knows, so a new one is told.
-    ForgetRailStay();
+    railStayed_ = false;
     outsidePress_.reset();
     if (railExpanded_)
     {
