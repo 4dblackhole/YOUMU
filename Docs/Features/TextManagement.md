@@ -3,8 +3,8 @@
 고정 UI 문구(UTF-8 INI), 언어별 글꼴, 옵션 패널, `Option.ini`, 공용 UI 부품(툴팁·드롭다운·스크롤바·경고 대화상자)의 계약이다.
 
 - 항목명·버튼·단위·값 형식은 영어다. 설명·도움말·오류 안내만 영어/한국어/일본어로 바뀐다.
-  예외: 일시정지 메뉴의 Resume·Rewind 값 형식은 선택 언어를 따른다([Pause](Gameplay/Pause.md)). 타법 이름(`[DifficultyStyles]`)도 선택 언어를
-  따르며 지금은 세 언어 파일이 모두 한국어 이름이다([난이도 상세](SongSelect.md#난이도-상세)).
+  예외: 일시정지 메뉴의 Resume·Rewind 값 형식은 선택 언어를 따른다([Pause](Gameplay/Pause.md)). 타법 이름(`[DifficultyStyles]`)은 번역하지 않고
+  `en.ini`에만 둔다([난이도 상세](SongSelect.md#난이도-상세)).
 - 첫 실행의 언어는 Windows 사용자 UI 언어다(한국어·일본어가 아니거나 확인할 수 없으면 영어). 저장된 언어가 우선한다.
 - `YOUMUGame`이 `TextCatalog` 하나를 소유하고 View·Presenter에 빌려준다. 고른 언어가 모든 화면에 이어진다.
 
