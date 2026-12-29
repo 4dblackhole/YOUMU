@@ -116,13 +116,13 @@ bool GameplaySessionController::RewindFromPause(const UpdateContext &context, st
         return false;
     if (measures == 0)
         FailContract("Rewind requires at least one measure.");
-    const auto &spans = session_->Timeline().MeasureSpans();
+    const auto &starts = session_->Timing().measureStarts;
     RhythmTime target = std::min(initialTime_, time_);
-    if (!spans.empty() && time_ >= spans.front().begin)
+    if (!starts.empty() && time_ >= starts.front())
     {
-        const auto next = std::ranges::upper_bound(spans, time_, {}, &MusicalTimeline::MeasureTimeSpan::begin);
-        const auto index = static_cast<std::size_t>(std::distance(spans.begin(), next) - 1);
-        target = spans[index > measures ? index - measures : 0].begin;
+        const auto next = std::ranges::upper_bound(starts, time_);
+        const auto index = static_cast<std::size_t>(std::distance(starts.begin(), next) - 1);
+        target = starts[index > measures ? index - measures : 0];
     }
     // Use compiled measure starts, not a fixed duration or the current BPM.
     session_->Rewind(time_, target);

@@ -2,10 +2,9 @@
 #include "Mode/PlayOptions.h"
 #include "TaikoNoteDefinition.h"
 #include "TaikoNoteKinds.h"
-#include "TaikoNoteOptions.h"
 #include <random>
 
-// Called once per accepted logical note, after long-note pairing. Mirror is
+// Called once per note a chart plays, in the chart's order. Mirror is
 // applied first; Random then attempts a uniform assignment within that group.
 class TaikoNoteTransform final
 {
@@ -15,7 +14,7 @@ class TaikoNoteTransform final
           randomAttemptProbability_(options.random.attemptProbability), random_(options.random.seed)
     {
     }
-    void Apply(PatternNote &note)
+    void Apply(TimedNote &note)
     {
         // Only a note with a Don/Kat side (a small, big or Buzz note with a readable Action) draws.
         const ITaikoNoteKind &kind = TaikoNoteKindOf(note.keyType);

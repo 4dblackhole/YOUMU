@@ -2,7 +2,7 @@
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
 #include "Gauge/HpGaugeSet.h"
-#include "Timing/MetronomeBeats.h"
+#include "Timing/ChartTiming.h"
 #include "Mode/ModeInputLayout.h"
 #include "Mode/Replay/AttemptLog.h"
 #include "Mode/Results/IPlayResultCollector.h"
@@ -56,9 +56,9 @@ class PlaySession final
     const AccuracyRange &AddAccuracyRange(AccuracyRange range);
     ScrollGear &Gear() noexcept;
     [[nodiscard]] const ScrollGear &Gear() const noexcept;
-    void SetTimeline(MusicalTimeline timeline);
+    void SetTiming(ChartTiming timing);
     std::vector<MetronomeBeat> metronomeBeats;
-    [[nodiscard]] const MusicalTimeline &Timeline() const;
+    [[nodiscard]] const ChartTiming &Timing() const;
     // Set the layout after creating its lanes.
     void SetInputLayout(ModeInputLayout layout);
     const ModeInputLayout &InputLayout() const noexcept
@@ -218,7 +218,7 @@ class PlaySession final
     // Declared before gear_ so the ranges outlive the notes that borrow them; a deque keeps their addresses.
     std::deque<AccuracyRange> accuracyRanges_;
     ScrollGear gear_;
-    std::optional<MusicalTimeline> timeline_;
+    std::optional<ChartTiming> timing_;
     std::map<PhysicalKey, NoteAction> inputMapping_;
     std::vector<NoteAction> heldActions_;
     std::vector<PhysicalKey> heldPhysicalKeys_;

@@ -6,6 +6,7 @@
 #include "Timing/MusicalTimeline.h"
 #include <variant>
 #include "Taiko/Submodules/TaikoChartNotes.h"
+#include "Taiko/Submodules/TaikoChartReading.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
 #include "Taiko/Submodules/TaikoSessionBuilder.h"
 #include "Taiko/TaikoAutoPlay.h"
@@ -115,8 +116,11 @@ ModeLoadResult TaikoMode::CreateSession(const PatternDocument &pattern,
     PlaySessionOptions prepared = options_;
     if (auto problem = PrepareOptions(prepared.play.modeOptions))
         return failed(std::move(*problem));
-    return TaikoSessionBuilder::CreateSession(pattern, resolved, prepared,
-                                              std::move(std::get<ModeInputLayout>(layout)), stop);
+    auto chart = ReadTaikoChart(pattern, resolved, prepared, stop);
+    if (auto *refused = std::get_if<ModeLoadResult>(&chart))
+        return std::move(*refused);
+    return TaikoSessionBuilder::CreateSession(std::get<TimedChart>(std::move(chart)), prepared,
+                                              std::get<ModeInputLayout>(std::move(layout)), stop);
 }
 
 std::optional<std::vector<PlayedNote>> TaikoMode::PlayedNotes(const PatternDocument &pattern) const

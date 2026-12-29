@@ -64,7 +64,7 @@ void GameplayHighlightView::Update(const PlaySession &session, AutomationPlaybac
         strength_ = target > strength_ ? std::min(target, strength_ + step) : std::max(target, strength_ - step);
     }
     lastTime_ = time;
-    const long double beats = session.Timeline().WholeNotesAtTime(time) * 4.0L;
+    const long double beats = session.Timing().beats.WholeNotesAt(time) * 4.0L;
     const float phase = static_cast<float>(beats - std::floor(beats));
     Present((1.0F - phase) * (1.0F - phase));
 }

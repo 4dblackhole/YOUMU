@@ -5,7 +5,8 @@
 ## 세션과 입력
 
 1. [IPlayGameMode](../../YOUMU.Modes/Mode/PlayGameMode.h)의 `Id`, `InputLayout`, `LoadSession`, `CreateSession`을 구현한다.
-   - `LoadSession`은 채보·효과 데이터를 읽고 `CreateSession`은 세션을 만든다(본보기 `TaikoSessionBuilder`).
+   - `LoadSession`은 채보·효과 데이터를 읽고 `CreateSession`은 세션을 만든다. `CreateSession`은 두 단계다: 박자 위치를
+     시각으로 바꿔 `TimedChart`를 만들고(본보기 `ReadTaikoChart`), 그것만으로 세션을 만든다(본보기 `TaikoSessionBuilder`).
    - 둘 다 단계 사이에서 `std::stop_token`을 `ChartLoadStopped`로 확인하고, 멈췄으면 `ModeLoadResult::Cancelled()`를
      돌려준다(예외·진단 없음). 세션에는 취소 토큰을 보관하지 않는다([로딩 계약](../Features/ResourceLoading.md)).
 2. `ScrollGear`에 레인과 노트를 구성하고, 레인을 확정한 뒤 `SetInputLayout`을 부른다
