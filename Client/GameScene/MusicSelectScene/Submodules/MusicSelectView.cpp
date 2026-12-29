@@ -345,8 +345,8 @@ bool MusicSelectView::ProcessDifficultyPanel(const InputState &input)
     difficultyPanel_->ProcessInput(input, keys_);
     if (!difficultyPanel_->IsVisible())
         inputRouter_.Reset(*canvas_);
-    else
-        inputRouter_.InvalidateHitTest(); // The rows may have moved.
+    else if (difficultyPanel_->TakeMoved()) // Finding what is under the pointer visits every node of the screen.
+        inputRouter_.InvalidateHitTest();
     return true;
 }
 

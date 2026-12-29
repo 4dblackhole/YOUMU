@@ -1,5 +1,5 @@
 #include "TaikoResultView.h"
-#include "Presentation/RectangleBatchVisual.h"
+#include "Presentation/DrawnOnce.h"
 #include "Presentation/NodeParts.h"
 #include "Presentation/RankName.h"
 #include "App/AssetPaths.h"
@@ -10,7 +10,6 @@
 #include "Texts/GameScene/ResultScene/ResultTexts.h"
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
 #include <string_view>
 #include <variant>
@@ -247,32 +246,13 @@ void TaikoResultView::ShowDrawnOnce(Visual2DNode &root, const Rect area, std::ve
 {
     if (rectangles.empty())
         return;
-    // The image covers whole pixels of the window, so each of its pixels is shown as it was drawn: the area grows to the
-    // pixels it touches. The root's corner is measured from the window's corner, from the bottom like the Canvas.
-    const float scale = PixelsPerUnit();
     const auto logical = canvas_->LogicalSize();
-    const Point corner{(logical.width * 0.5F + contentOrigin_.x) * canvas_->PixelScale(),
-                       (logical.height * 0.5F + contentOrigin_.y) * canvas_->PixelScale()};
-    const float left = std::floor(corner.x + area.x * scale), bottom = std::floor(corner.y + area.y * scale);
-    const float width = std::max(std::ceil(corner.x + (area.x + area.width) * scale) - left, 1.0F);
-    const float height = std::max(std::ceil(corner.y + (area.y + area.height) * scale) - bottom, 1.0F);
-    const Rect covered{(left - corner.x) / scale, (bottom - corner.y) / scale, width / scale, height / scale};
-
-    Visual2DCanvas picture{{covered.width, covered.height}};
-    picture.SetViewportSize({width, height});
-    auto &parts = picture.CreateNode(Anchor::BottomLeft, name);
-    parts.SetBounds({-covered.x, -covered.y, covered.width, covered.height});
-    parts.AddComponent<RectangleBatchVisual>(rectangles);
-    auto drawn = visuals_->LeaseCanvasImage(picture, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
-    if (auto *const image = std::get_if<ImageLease>(&drawn); image != nullptr && *image)
-    {
-        CreateSprite(root, covered, image->Get(), std::move(name)).GetComponent<SpriteVisualComponent>()->SetTint(White);
-        images_.drawnOnce.push_back(std::move(*image));
-        return;
-    }
-    auto &direct = root.CreateChild(std::move(name));
-    direct.SetSize({columns_.width, Height});
-    direct.AddComponent<RectangleBatchVisual>(std::move(rectangles));
+    const WindowPlace place{{(logical.width * 0.5F + contentOrigin_.x) * canvas_->PixelScale(),
+                             (logical.height * 0.5F + contentOrigin_.y) * canvas_->PixelScale()},
+                            PixelsPerUnit()};
+    auto drawn = ::ShowDrawnOnce(visuals_.Get(), root, place, area, std::move(rectangles), std::move(name));
+    if (drawn.image)
+        images_.drawnOnce.push_back(std::move(drawn.image));
 }
 void TaikoResultView::BuildActions(Visual2DNode &root)
 {

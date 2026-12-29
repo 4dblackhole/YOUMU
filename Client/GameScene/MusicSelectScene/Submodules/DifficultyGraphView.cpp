@@ -1,7 +1,6 @@
 #include "DifficultyGraphView.h"
 #include "Presentation/DisplayText.h"
 #include "Presentation/LineGraph.h"
-#include "Presentation/RectangleBatchVisual.h"
 #include "SongSelectLayout.h"
 #include <algorithm>
 #include <chrono>
@@ -58,8 +57,9 @@ namespace
     }
 } // namespace
 
-DifficultyGraphView::DifficultyGraphView(const UiTheme &theme, Visual2DNode &body)
-    : theme_(theme), body_(body), area_(CreatePanel(body, {}, "Difficulty.Graph"))
+DifficultyGraphView::DifficultyGraphView(const UiTheme &theme, Visual2DCanvas &canvas, Visual2DNode &body,
+                                         ScreenVisual2DManager *const visuals)
+    : theme_(theme), canvas_(canvas), visuals_(visuals), body_(body), area_(CreatePanel(body, {}, "Difficulty.Graph"))
 {
     ApplyFlatStyle(*area_, theme::Chip);
     style_ = CreateCaption(theme_->Fonts(), *area_, {}, L"", LegendSize, 800, theme::Ink, "Style");
@@ -92,6 +92,15 @@ Rect DifficultyGraphView::PlotArea() const
 {
     const auto size = area_->NodeSize();
     return {PlotLeft, PlotBottom, size.width - PlotLeft - PlotRight, size.height - PlotTop - PlotBottom};
+}
+
+WindowPlace DifficultyGraphView::PlaceInWindow() const
+{
+    const auto bounds = area_->BoundsInCanvas();
+    const auto logical = canvas_->LogicalSize();
+    const float pixels = canvas_->PixelScale();
+    return {{(logical.width * 0.5F + bounds.x) * pixels, (logical.height * 0.5F + bounds.y) * pixels},
+            pixels * bounds.width / area_->NodeSize().width};
 }
 
 DifficultyGraphView::Axes DifficultyGraphView::AxesOf(const DifficultyGraph &graph, const DifficultyRules &rules,
@@ -202,14 +211,38 @@ void DifficultyGraphView::MarkValues(const Axes &axes, std::vector<RectanglePrim
 
 void DifficultyGraphView::Draw(std::vector<RectanglePrimitive> rectangles)
 {
-    if (drawn_)
+    Source source{std::move(rectangles), PlaceInWindow()};
+    if (drawn_.node && source == source_)
+        return;
+    Clear();
+    source_ = std::move(source);
+    // The top grid line may stand on the plot's top edge, and the axis under its bottom one.
+    const Rect plot = PlotArea();
+    const Rect lines{plot.x, plot.y - GridThickness, plot.width, plot.height + 2 * GridThickness};
+    drawn_ = ShowDrawnOnce(visuals_.Get(), *area_, source_.place, lines, source_.rectangles, "Lines");
+}
+
+void DifficultyGraphView::Clear() noexcept
+{
+    if (drawn_.node)
     {
-        const auto id = drawn_->Id();
-        drawn_ = {};
+        const auto id = drawn_.node->Id();
+        drawn_.node = {};
         static_cast<void>(area_->RemoveChild(id));
     }
-    auto &node = area_->CreateChild("Lines");
-    node.SetSize(area_->NodeSize());
-    node.AddComponent<RectangleBatchVisual>(std::move(rectangles));
-    drawn_ = node;
+    drawn_ = {};
+    source_ = {};
+}
+
+bool DifficultyGraphView::Source::operator==(const Source &other) const
+{
+    const auto numbers = [](const WindowPlace &where) { return std::array{where.corner.x, where.corner.y, where.scale}; };
+    if (numbers(place) != numbers(other.place))
+        return false;
+    const auto fields = [](const RectanglePrimitive &rectangle) {
+        const auto &[bounds, color, radius] = rectangle;
+        return std::array{bounds.x,  bounds.y,    bounds.width, bounds.height, color.red,
+                          color.green, color.blue, color.alpha,  radius};
+    };
+    return std::ranges::equal(rectangles, other.rectangles, {}, fields, fields);
 }

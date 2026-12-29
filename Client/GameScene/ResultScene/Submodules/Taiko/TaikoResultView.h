@@ -51,9 +51,8 @@ class TaikoResultView final : public IResultView
     void BuildOptions(PhantomCore::Visual2DNode &root);
     void BuildGraphs(PhantomCore::Visual2DNode &root);
     void BuildTimingStatistics(PhantomCore::Visual2DNode &root);
-    // Shows rectangles that stay as they are (a graph, the judgement ring) as one image, drawn once: they are thousands,
-    // and the screen draws every frame. `area` is the part of the content root (Y up) they lie in. Without an image (no
-    // texture for it) the node draws the rectangles themselves.
+    // Shows rectangles, when there are any, with DrawnOnce.h's ShowDrawnOnce and keeps their image. `area` is the part of
+    // the content root (Y up) they lie in.
     void ShowDrawnOnce(PhantomCore::Visual2DNode &root, PhantomCore::Rect area,
                        std::vector<PhantomCore::RectanglePrimitive> rectangles, std::string name);
     // Physical pixels of one unit of the content root.

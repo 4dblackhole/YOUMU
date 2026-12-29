@@ -175,7 +175,7 @@
 | `TaikoResultGraphs`, `TaikoResultRing` | 그래프·HP 곡선 좌표 / 판정 비율 조각과 포인터 조회 |
 
 오차 그래프 둘, HP 그래프, 판정 비율 링은 사각형 수천 개다. 화면에 들어올 때(크기·언어를 바꿀 때 다시) 한 번만 그려 이미지로 두고
-(`TaikoResultView::ShowDrawnOnce`, 엔진 `LeaseCanvasImage`) 프레임마다 이미지로 보인다. 이미지는 화면 픽셀에 맞춰 만들어 바로 그린 것과 같고,
+(`Presentation/DrawnOnce`, 엔진 `LeaseCanvasImage`) 프레임마다 이미지로 보인다. 이미지는 화면 픽셀에 맞춰 만들어 바로 그린 것과 같고,
 결과 화면을 떠나면 놓는다. 이미지를 만들지 못하면 사각형을 직접 그린다.
 
 ## 입력 로그와 종료 시각
