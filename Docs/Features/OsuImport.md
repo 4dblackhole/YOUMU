@@ -1,7 +1,7 @@
 # osu! 가져오기
 
-osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약이다. `.osu` 하나를 YMM·YMP·YME로 바꾸는 일은 별도 저장소의
-변환기가 하고 나머지는 Client가 한다([CONV-01](../Design/Decisions.md#conv-01-변환과-검증)).
+osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약이다. `.osu` 하나를 YMM·YMP·YME로 바꾸는 일과
+팩에 든 곡의 이름을 추측하는 일은 별도 저장소의 변환기가 하고 나머지는 Client가 한다([CONV-01](../Design/Decisions.md#conv-01-변환과-검증)).
 
 - 변환 규칙·명령줄·JSON·종료 코드·OD→JudgeLevel·제한:
   [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md).
@@ -15,12 +15,14 @@ osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약
 | `.osu` → YMM·YMP·YME 내용 변환, 격자·시간·직렬화 왕복 검사 | 변환기 |
 | 세 파일 쓰기(`.osu` 옆 또는 `--output-dir`), 기존 파일을 덮어쓰지 않기 | 변환기 |
 | YMP → `.osu` 변환과 쓰기(`YmpToOsuConverter.exe`). 게임에서 부르는 기능은 아직 없고 사용자가 직접 실행한다 | 변환기 |
+| osu! 팩 폴더의 채보마다 아티스트·제목을 추측해 목록 파일로 쓰기(`OsuPackNames.exe`), 그 목록대로 변환하기(`--names`). 게임에서 부르는 기능은 아직 없다 | 변환기 |
 | osu! 곡 폴더 고르기, `.osu`마다 변환기 실행(임시 폴더) | Client `EditorOsuImport` |
 | JSON v1·파일 참조·행 수·실제 모드 세션의 노트 수 검사 | Client `OsuImportValidation` |
 | 가져올 난이도 고르기 | Client `OsuImportPanel` |
 | 곡 폴더·파일 이름, 같은 음원 재사용, 음원·배경 복사, Songs 잠금, 게시·되돌리기 | Client `OsuSongPlacement` |
 
-변환기는 음원·배경 파일을 열거나 복사하지 않고, Songs 폴더와 곡 폴더 배치(`SongLayout`)를 모른다.
+변환기는 음원·배경 파일을 열거나 복사하지 않고, YOUMU의 Songs 폴더와 곡 폴더 배치(`SongLayout`)를 모른다.
+osu! 폴더를 훑는 것은 `OsuPackNames.exe`뿐이고 읽기만 한다.
 
 ## 저장소와 빌드
 
@@ -30,7 +32,8 @@ osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약
 git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConverter
 ```
 
-- Client 솔루션이 변환기의 Core 라이브러리·콘솔 EXE 두 개·테스트 프로젝트를 포함한다. `YOUMU.Client`는 EXE를 빌드 순서로만 참조하고
+- Client 솔루션이 변환기의 Core 라이브러리·변환 EXE 두 개·테스트 프로젝트를 포함한다. `OsuPackNames.exe`는 변환기 솔루션에만 있고
+  게임 옆에 복사하지 않는다. `YOUMU.Client`는 EXE를 빌드 순서로만 참조하고
   (링크하지 않음) 같은 구성의 `OsuTaikoConverter.exe`·`YmpToOsuConverter.exe`를 자산 루트의 `Submodules/`에 복사한다
   (저장소 `Client/Assets/Submodules`, 출력 폴더 `Asset/Submodules`).
 - 변환기는 엔진과 무관한 Chart/Rhythm 라이브러리, Taiko의 저장 노트 ID·동작 계약, `FailContract` 헤더만 재사용한다.
@@ -45,6 +48,17 @@ git clone https://github.com/4dblackhole/OsuTaikoConverter.git ../OsuTaikoConver
 - stdout(JSON)과 stderr를 함께 읽고, 종료 코드 0과 JSON `success`를 확인한 뒤 결과를 검사한다.
 - worker는 Scene·엔진을 참조하지 않고 복사한 경로만 쓴다. `EditorOsuImport`가 훑기·배치 future를 소유하고, 렌더 스레드는
   종료를 기다리지 않는다. `EditorOsuImport`가 사라질 때는 먼저 취소하고 놓고 있던 난이도 하나만 기다린다.
+
+## 팩의 곡 이름
+
+osu! 팩은 여러 곡을 한 폴더에 담고 제목에 팩 이름, 아티스트에 `Various Artists`를 적는다. 그대로 변환하면 모든 곡이 팩 이름으로 들어온다.
+
+1. `OsuPackNames.exe`가 난이도명(`아티스트 // 제목`)과 osu! Songs의 다른 곡에서 이름을 추측해 목록 파일을 쓴다.
+2. 사람이 목록을 고친다.
+3. `OsuTaikoConverter.exe --names <목록>`이 그 이름으로 변환한다. 검사와 배치는 보통 곡과 같다.
+
+추측 규칙·목록 형식·JSON은 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#팩-이름-추측)가 기준이다.
+지금은 사용자가 명령줄에서 실행한다. 게임의 가져오기(`EditorOsuImport`)는 목록을 쓰지 않고 팩도 팩 이름으로 들여온다.
 
 ## 검사와 배치
 
