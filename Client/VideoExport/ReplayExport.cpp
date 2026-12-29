@@ -23,7 +23,7 @@ namespace
     [[nodiscard]] GameplayLaunchRequest VideoLaunch(const ReplayExport::Source &source)
     {
         GameplayLaunchRequest launch = source.launch;
-        launch.localOffsetMs = LocalOffsetStore(source.localOffsets).Get(launch.patternPath);
+        launch.localOffsetMs = LocalOffsetStore(source.localOffsets).Get(launch.Chart());
         launch.musicLoading = MusicLoading::WholeFile;
         launch.volumes.master = AudioVolumes::MasterMaximum;
         return launch;

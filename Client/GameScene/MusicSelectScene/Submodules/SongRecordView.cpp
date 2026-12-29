@@ -318,13 +318,13 @@ void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOption
     // Compared in place and copied only when the selection changed: this runs every frame.
     const std::string noMode;
     const auto &mode = selected ? selected->pattern.mode : noMode;
-    const bool samePattern = selected ? pattern_ == selected->patternPath : !pattern_;
+    const bool sameChart = selected ? chart_ && chart_->Is(*selected) : !chart_;
     baseBpm_ = selected ? std::optional<double>(selected->pattern.baseBpm) : std::nullopt;
-    if (!samePattern || mode != mode_)
+    if (!sameChart || mode != mode_)
     {
         if (mode != mode_ && !mode.empty())
             UseModeOptions(mode);
-        pattern_ = selected ? std::optional{selected->patternPath} : std::nullopt;
+        chart_ = selected ? std::optional{ShownChart::Of(*selected)} : std::nullopt;
         mode_ = mode;
         offset_ = 0;
         KeepPage();
@@ -359,7 +359,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOption
         for (auto id : ids)
             static_cast<void>(rows_->RemoveChild(id));
         // A song without a chart leaves the record column empty.
-        ShowMessage(pattern_.has_value());
+        ShowMessage(chart_.has_value());
         SetMessage(std::wstring(texts_->Get("Records.loading")));
     }
     if (job_.valid() && job_.wait_for(std::chrono::seconds{0}) == std::future_status::ready)
@@ -378,7 +378,7 @@ void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOption
             ShowMessage(true);
             SetMessage(std::wstring(texts_->Get("Records.loadError")) + DecodeDisplayText(*page.loadError));
         }
-        else if (current && pattern_)
+        else if (current && chart_)
             Show(page.rows);
     }
     FitOptions();
@@ -386,11 +386,23 @@ void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOption
     {
         jobRevision_ = revision_;
         const auto deleteId = std::exchange(pendingDelete_, std::nullopt);
-        if (!pattern_ && !deleteId)
+        if (!chart_ && !deleteId)
             return;
         job_ = std::async(std::launch::async, Read,
-                          PageRequest{database_, pattern_, mode_, query_, offset_, deleteId, target_});
+                          PageRequest{database_, chart_ ? std::optional{chart_->sighting} : std::nullopt, mode_, query_, offset_,
+                                      deleteId, target_});
     }
+}
+
+SongRecordView::ShownChart SongRecordView::ShownChart::Of(const SongCatalogPattern &pattern)
+{
+    return {{pattern.patternPath, ChartVersionOf(pattern).value_or(std::string{})}, pattern.chartHash, pattern.effectHash};
+}
+
+bool SongRecordView::ShownChart::Is(const SongCatalogPattern &pattern) const
+{
+    const bool sameFiles = chartHash == pattern.chartHash && effectHash == pattern.effectHash;
+    return sameFiles && sighting.pattern == pattern.patternPath;
 }
 
 SongRecordView::Page SongRecordView::Read(const PageRequest &request)
@@ -406,11 +418,11 @@ SongRecordView::Page SongRecordView::Read(const PageRequest &request)
         if (auto *problem = std::get_if<std::string>(&deleted))
             page.deleteError = std::move(*problem);
     }
-    if (!request.pattern)
+    if (!request.chart)
         return page;
     if (request.target)
     {
-        auto position = store.PositionOf(*request.pattern, request.mode, request.condition, *request.target);
+        auto position = store.PositionOf(*request.chart, request.mode, request.condition, *request.target);
         if (auto *problem = std::get_if<std::string>(&position))
         {
             page.loadError = std::move(*problem);
@@ -419,7 +431,7 @@ SongRecordView::Page SongRecordView::Read(const PageRequest &request)
         if (const auto &found = std::get<std::optional<std::size_t>>(position))
             page.offset = *found - *found % PageSize;
     }
-    auto queried = store.Query(*request.pattern, request.mode, request.condition, page.offset, PageSize + 1);
+    auto queried = store.Query(*request.chart, request.mode, request.condition, page.offset, PageSize + 1);
     // The page carries each row's judgement counts (its tooltip's); the detail is read only when a record is opened.
     if (auto *problem = std::get_if<std::string>(&queried))
         page.loadError = std::move(*problem);

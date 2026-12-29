@@ -51,7 +51,7 @@ gh pr list -R 4dblackhole/PhantomCore
 기준은 [PLAN-01](Design/Decisions.md#plan-01-제안과-미구현-범위)이다. 작업 지시가 아니다.
 
 - 리플레이 데이터 파일 내보내기([Replay](Features/Gameplay/Replay.md)). 저장 기능이 생기기 전의 플레이는 리플레이가 없다.
-- 예전 배치 Songs의 이전 도구. 곡 폴더를 옮기거나 이름을 바꿀 때 기록·개별 오프셋 연결 유지.
+- 예전 배치 Songs의 이전 도구.
 - 음원·채보 해시 검증.
 - PhantomAudio의 ASIO 출력
   ([AUDIO-02](Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)).

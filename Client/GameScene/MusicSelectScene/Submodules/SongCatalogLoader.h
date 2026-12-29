@@ -6,6 +6,7 @@
 #include "GameLog/GameLog.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "PhantomCore.h"
+#include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
 #include <atomic>
 #include <cwctype>
@@ -20,10 +21,16 @@
 class SongCatalogLoader final
 {
 public:
-    // The workers belong to the game client, which outlives every song library. recordDatabase: the play records that
-    // each finished scan brings up to the chart versions it read (DATA-01.15); none leaves records alone.
-    SongCatalogLoader(ChartLoadWorkers& workers, std::optional<std::filesystem::path> recordDatabase)
-        : workers_(workers), recordDatabase_(std::move(recordDatabase)) {}
+    // The player's files that each finished scan brings up to the chart versions it read: the play records (DATA-01.15)
+    // and the local offsets (TIME-01.9).
+    struct ChartFiles
+    {
+        std::filesystem::path records;
+        std::filesystem::path localOffsets;
+    };
+    // The workers belong to the game client, which outlives every song library. Without files a scan leaves them alone.
+    SongCatalogLoader(ChartLoadWorkers& workers, std::optional<ChartFiles> files)
+        : workers_(workers), files_(std::move(files)) {}
     bool Refresh(const std::filesystem::path& root)
     {
         if (job_.Busy() && loadingRoot_ == root) return false;
@@ -39,7 +46,7 @@ public:
         progress_ = std::make_shared<Progress>();
         const auto cache = cache_;
         const auto progress = progress_;
-        job_ = StartChartLoad(workers_, [cache, progress, root, records = recordDatabase_](std::stop_token stop)
+        job_ = StartChartLoad(workers_, [cache, progress, root, files = files_](std::stop_token stop)
         {
             PhantomCore::BackgroundWork work("read song list");
             // The folder as this scan begins reading it; a later check compares with it.
@@ -61,8 +68,8 @@ public:
             });
             if (result.cancelled)
                 work.Cancelled();
-            else if (records)
-                UpdateRecordVersions(*records, result);
+            else if (files)
+                FollowCharts(*files, result);
             return result;
         });
         return true;
@@ -115,17 +122,20 @@ public:
     }
 
 private:
-    // The records follow the files as the scan read them, before the list is shown: a changed pattern's old records
-    // are hidden or deleted. A pattern whose files could not be hashed is left as it is.
-    static void UpdateRecordVersions(const std::filesystem::path &database, const SongCatalogLoadResult &result)
+    // The records and local offsets follow the charts as the scan read them, before the list is shown: a changed
+    // pattern's old records are hidden or deleted, and a moved chart keeps its own. A pattern whose files could not be
+    // hashed is left as it is.
+    static void FollowCharts(const ChartFiles &files, const SongCatalogLoadResult &result)
     {
         std::vector<ChartSighting> sightings;
         for (const auto &song : result.songs)
             for (const auto &pattern : song.patterns)
                 if (auto version = ChartVersionOf(pattern))
                     sightings.push_back({pattern.patternPath, std::move(*version)});
-        if (auto problem = PlayRecordStore(database).UpdateChartVersions(sightings))
+        if (auto problem = PlayRecordStore(files.records).UpdateChartVersions(sightings))
             game_log::Write("record versions: " + *problem);
+        if (auto problem = LocalOffsetStore(files.localOffsets).See(sightings))
+            game_log::Write("local offsets: " + *problem);
     }
     struct Progress
     {
@@ -146,7 +156,7 @@ private:
         return *directory / L"SongCatalog" / (std::to_string(hash) + ".bin");
     }
     ChartLoadWorkers& workers_;
-    std::optional<std::filesystem::path> recordDatabase_;
+    std::optional<ChartFiles> files_;
     // Shared with the job: Cancel does not wait for the worker, so a cancelled generation keeps its own
     // until it finishes there.
     std::shared_ptr<SongCatalog> cache_;

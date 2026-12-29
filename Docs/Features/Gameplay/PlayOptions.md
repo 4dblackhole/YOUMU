@@ -128,7 +128,7 @@
 - 기록 목록 툴팁에 보이는 값은 모두 상세 밖에 저장한다. 상세에서만 나오던 판정 개수는 저장할 때 결과가 정한 이름과 순서
   (`IPlayResult::JudgementCounts`)로 `PlayJudgements`에 따로 쓴다.
 - 목록 조회는 상세와 리플레이를 읽지 않는다. `PlayRecordStore::LoadDetail`·`LoadReplay`가 기록을 열 때 하나의 것만 읽는다.
-- 기록칸 = 패턴의 정규화된 절대 경로 + 모드. 파일을 옮기면 새 경로의 칸이다. 같은 경로라도 지금 채보 버전의 기록만 보인다.
+- 기록칸 = 채보 버전 + 모드. 채보를 다른 폴더로 옮기거나 복사해도 같은 칸이다. 같은 경로라도 지금 채보 버전의 기록만 보인다.
 - 기록은 원본에서 복구할 수 없으므로 다시 만들지 않는다. 자동으로 지우는 것은 [채보 버전](#채보-버전) 규칙이 지우는
   오래된 버전의 기록과 옛 스키마의 기록뿐이다. 그 밖에는 사용자가 곡 선택에서 확인한 기록 하나만 `PlayRecordStore::Delete`로 지운다
   ([기록 삭제](../SongSelect.md#기록-삭제)).
@@ -141,12 +141,12 @@
 
 - 채보 버전 = YMP 바이트의 SHA-256과 YME 바이트의 SHA-256을 묶은 SHA-256(`ChartVersionOf`). YME가 없는 패턴은 YMP만이다.
   바이트가 하나라도 다르면 다른 버전이다. YMM은 보지 않는다.
-- 보이는 기록은 지금 버전의 것뿐이다. 기록 목록, 결과 상세, 리플레이, 필터 등 기록을 읽는 모든 곳이 같은 규칙이다
-  (`VisiblePlays` 하나로 읽는다).
-- 패턴마다 지금 버전과 이전 버전을 적어 둔다(`PatternVersions`). 이전 버전의 기록은 숨겨 두고, 그보다 오래된 버전의 기록은
-  리플레이·옵션 줄과 함께 지운다.
+- 보이는 기록은 지금 버전의 것뿐이다. 기록 목록, 결과 상세, 리플레이, 필터 등 기록을 읽는 모든 곳이 같은 규칙이다.
+  어디서 친 기록인지는 보지 않는다.
+- 패턴의 경로마다 지금 버전과 이전 버전을 적어 둔다(`PatternVersions`). 이전 버전의 기록은 숨겨 두고, 그보다 오래된 버전의 기록은
+  리플레이·옵션 줄과 함께 지운다. 다른 경로의 지금·이전 버전이면 지우지 않는다. 파일이 없어진 경로의 줄도 남겨 둔다.
 
-새 버전 V를 처음 볼 때(위에서부터 먼저 맞는 줄):
+그 경로에서 새 버전 V를 처음 볼 때(위에서부터 먼저 맞는 줄):
 
 | 조건 | 지금 버전 | 이전 버전 |
 | --- | --- | --- |
@@ -166,7 +166,8 @@
 | 결과 저장 | 플레이가 읽은 파일의 버전(세션이 파일마다 파싱 직전에 해시). 기록을 넣는 트랜잭션에서 먼저 |
 
 - 판단할 수 없으면 아무것도 바꾸지 않는다: 목록에 없는 패턴(파일 없음·잠김·파싱 실패), 해시하지 못한 파일, 경로 키를 만들지 못한 패턴.
-- 기록이 없는 패턴은 `PatternVersions`에 줄을 만들지 않는다. 첫 기록이 줄을 만든다.
+- 그 버전의 기록이 없는 경로는 `PatternVersions`에 줄을 만들지 않는다. 첫 기록이나, 기록이 있는 채보를 탐색이 그 경로에서 처음 본 때가
+  줄을 만든다.
 - 에디터 저장은 기록이 지워질 때만 먼저 묻는다([에디터](../ChartEditor.md)).
 - 리플레이 일치 검사는 기록의 채보 버전과 지금 파일로 만든 세션의 버전을 비교한다([리플레이](Replay.md)).
 
@@ -178,9 +179,13 @@
 - `Plays`: 지금 [판정·점수 규칙](Rules.md#판정과-점수)의 기록. 모드별 열이 없다. `ChartVersion TEXT NOT NULL`은 기록의
   채보 버전이다. 마지막 열 `JudgedHpGauge INTEGER NOT NULL DEFAULT 0`은 결과가 된 게이지의 번호(`HpGauge`와 같은 번호)다.
   Floating으로 친 플레이는 성공한 가장 높은 게이지, 모두 실패하면 Easy다.
-- `PatternVersions(Pattern TEXT PRIMARY KEY, CurrentVersion TEXT NOT NULL, PreviousVersion TEXT)`: 패턴(기록칸과 같은 키)의
-  지금·이전 버전. 색인 `PlayVersions ON Plays(Pattern, ChartVersion)`.
-- `VisiblePlays`: `Plays` 중 그 패턴의 지금 버전인 기록만 보이는 view. 조회·상세·리플레이 읽기는 이것만 읽는다.
+- `Plays.Pattern`은 친 자리(정규화된 절대 경로, 소문자)다. 기록을 찾는 데 쓰지 않는다. 색인 `ChartPlays ON Plays(ChartVersion, Mode)`로
+  찾는다. 색인이 없는 DB(전에 만든 것)는 열 때 더하고, 쓸 수 없는 DB면 색인 없이 읽는다.
+- `PatternVersions(Pattern TEXT PRIMARY KEY, CurrentVersion TEXT NOT NULL, PreviousVersion TEXT)`: 경로(`Plays.Pattern`과 같은 키)의
+  지금·이전 버전.
+- 색인 `PlayVersions ON Plays(Pattern, ChartVersion)`와 view `VisiblePlays`(그 경로에서 친 지금 버전의 기록)는 기록을 경로로 찾는
+  빌드만 읽는다. 스키마가 같아 두 빌드가 한 DB를 함께 쓴다. 그 빌드는 옮긴 채보의 기록을 보이지 않고, 한 경로의 세 번째 버전에서 복사본이
+  쓰는 기록도 지운다.
 - `PlayModeOptions(PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, Key TEXT NOT NULL,
   Value INTEGER NOT NULL, PRIMARY KEY(PlayId, Key))`: 기록마다 그 모드의 모드 옵션 줄(Taiko `maxStrokes`).
 - `Replays(PlayId INTEGER PRIMARY KEY REFERENCES Plays(Id) ON DELETE CASCADE, ChartHash TEXT NOT NULL, Data BLOB NOT NULL)`:

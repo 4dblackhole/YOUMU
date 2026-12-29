@@ -140,6 +140,8 @@
 - **TIME-01.8** (구현 선택) DSP 기준점과 재생 위치는 같은 clock snapshot 추정값으로 읽는다. 예약 시각이 지났는지는 날 DSP clock과 비교한다.
 - **TIME-01.9** 개별 오프셋은 패턴마다 저장하고 글로벌 오프셋에 더해 컴파일한다(osu!와 같음). 첫 노트 전에만 `+`/`-`로
   5 ms(Ctrl 1 ms, Shift 20 ms)씩 바꾼다. 재생 중인 음악은 두고 차트 시계만 옮긴다.
+  - (사용자 결정) 채보 내용으로 찾는다. 채보를 다른 폴더로 옮기거나 복사해도 그 오프셋을 쓴다. 이유: 곡 폴더를 여러 개 쓰면 곡을 옮기는 일이 잦다.
+  - (구현 선택) 채보를 고치면 같은 위치의 오프셋을 이어받는다.
 
 상세: [Rules](../Features/Gameplay/Rules.md), [Audio](../Features/Gameplay/Audio.md).
 검증: InputOrderingTests, PlayPauseTests, GameplayPauseTests.
@@ -198,8 +200,7 @@
 **곡 정보 고치기**
 
 - **FMT-01.19** 에디터에서 YMM의 곡명·아티스트를 고쳐도 곡 폴더 이름과 YMM 파일 이름은 바꾸지 않는다.
-  이유: 폴더 이름은 뜻을 해석하지 않는 관례이고(`FMT-01.10`) 기존 폴더 이름은 바꾸지 않으며(`FMT-01.11`),
-  기록·개별 오프셋이 YMP 경로로 이어져 이름이 바뀌면 끊긴다([PLAN-01](#plan-01-제안과-미구현-범위)).
+  이유: 폴더 이름은 뜻을 해석하지 않는 관례이고(`FMT-01.10`) 기존 폴더 이름은 바꾸지 않는다(`FMT-01.11`).
 
 **속도 효과**
 
@@ -786,8 +787,7 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
 - **DATA-01.8** 기록 필터: 옵션, 결과 상태(Completed·Cleared·Pause menu used), 범위, 시드, Max strokes(Any/1~4)를 지정한 것만 AND로 결합한다.
   미지정은 제한 없음이다. 끈 줄은 값을 남긴 채 조건에서 빠진다. 적용 전에는 조건이 바뀌지 않고
   닫기·Escape·Scene 숨김은 편집을 취소한다.
-- **DATA-01.9** (구현 선택) 스키마는 9다. 표는 `Plays`, `PlayModeOptions`, `PlayJudgements`, `Replays`, `PatternVersions`이고,
-  기록은 view `VisiblePlays`로만 읽는다.
+- **DATA-01.9** (구현 선택) 스키마는 10이다. 표는 `Plays`, `PlayModeOptions`, `PlayJudgements`, `Replays`, `PatternVersions`이다.
 - **DATA-01.10** 모드에만 있는 옵션은 모드가 `IPlayGameMode::OptionDefinitions`로 선언하고 공통
   `PlayOptions::modeOptions`에 키로 담으며, 기록은 `PlayModeOptions` 줄로 저장한다(기록을 Taiko에서 분리).
   Play options·기록 필터·기록 줄은 현재 모드의 정의로 줄을 만든다.
@@ -802,8 +802,10 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
   속도 변경이 더 어려워졌는데 옛 기록이 그대로 보이면 불공평하다.
   - 기록마다 채보 버전을 저장하고, 보이는 기록은 지금 버전의 것뿐이다. 기록 목록·최고 기록·랭크·통계·실력 측정·리플레이 등
     기록을 읽는 모든 곳이 같다.
-  - DB에는 지금 버전과 바로 이전 버전 하나의 기록만 남긴다. 이전 버전으로 되돌리면 그 기록이 다시 보인다. 더 오래된 버전의
-    기록은 지운다.
+  - 기록은 채보 내용(채보 버전)으로 찾는다. 채보를 다른 폴더로 옮기거나 복사해도 그 기록이 보인다. 이유: 곡 폴더를 여러 개 쓰면
+    곡을 옮기는 일이 잦다.
+  - DB에는 위치마다 지금 버전과 바로 이전 버전 하나의 기록만 남긴다. 이전 버전으로 되돌리면 그 기록이 다시 보인다. 더 오래된 버전의
+    기록은 어느 위치도 그 버전을 남기지 않을 때 지운다. 파일이 지금 없는 위치도 센다. 이유: 뺀 드라이브의 채보가 돌아올 수 있다.
   - 이전 버전은 바로 전에 지금이었던 버전이다. 기록이 없는 버전은 이전 버전이 되지 않는다.
   - 채보 버전은 YMP·YME 파일 바이트의 해시다. 메타데이터나 공백만 바뀌어도 새 버전이고 YMM은 보지 않는다. 이유: 랭크시키기
     전에는 수정이 자주 일어나고 랭크시킨 뒤에는 수정이 일어나선 안 되므로 바이트 해시로 충분하다.
@@ -1128,7 +1130,6 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 | 리플레이 데이터 파일 내보내기(다른 PC에서 재생) | 미구현 |
 | 랭크 콘텐츠, 서버·라이선스 인증, 공용 미디어 ID, BGA | [검토 제안](Proposals/RankedContent.md), 미구현. 공용 미디어 저장소는 채택하지 않음(곡 폴더가 확정) |
 | 예전 배치 Songs의 이전 도구 | 미구현. 예전 배치 곡은 목록에 나오지 않음 |
-| 곡 이동 때 기록·개별 오프셋 연결 유지 | 미구현. YMP 절대 경로로 이어져 곡 폴더를 옮기거나 이름을 바꾸면 끊김(컬렉션은 채보 해시로 찾아 유지됨) |
 | 음원·채보 해시 검증 | 미구현(기록·리플레이만 기록 DB의 채보 버전으로 확인, DATA-01.15). 곡 파일에는 적지 않기로 확정, 저장 위치는 미정 |
 | Taiko 외의 모드, YMP/YME 외의 편집 형식 | 없음. 확장 인터페이스가 있다고 다른 모드를 추정하지 않음 |
 | Penpot의 나머지 시안 요소 | 시안. 구현 여부는 기능 문서로 확인 |

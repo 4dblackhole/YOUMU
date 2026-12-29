@@ -1,5 +1,6 @@
 #pragma once
 #include "Mode/Results/IPlayResult.h"
+#include "Records/ChartSighting.h"
 #include <cstddef>
 #include <filesystem>
 #include <memory>
@@ -31,8 +32,8 @@ struct PlayRecord
 {
     std::int64_t id{}, playedAtMilliseconds{};
     std::filesystem::path patternPath;
-    // The chart version (ChartVersionOf) of the pattern and effect files played. Only records of the pattern's current
-    // version are read back (DATA-01.15).
+    // The chart version (ChartVersionOf) of the pattern and effect files played. A chart's records are the ones of its
+    // version, wherever its files are (DATA-01.15).
     std::string chartVersion;
     std::string mode;
     AccuracyScore accuracy;
@@ -59,19 +60,17 @@ struct PlayRecord
     // record is gone, or its mode is not installed); the problem when the detail is damaged.
     [[nodiscard]] PlayResultLoad LoadKeptResult(std::string patternName = {}) const;
 };
-// A pattern's files as someone just read them: its path and their chart version (ChartVersionOf).
-struct ChartSighting
-{
-    std::filesystem::path pattern;
-    std::string version;
-};
 class PlayRecordStore final
 {
   public:
-    // Each record keeps the chart version it was played on, and only the records of a pattern's current version are
-    // read back (VisiblePlays); the records of one previous version stay hidden so that going back to it shows them
-    // again, and older ones are deleted (DATA-01.15). PatternVersions keeps each pattern's current and previous
-    // version; a pattern gets a row with its first record.
+    // Each record keeps the chart version it was played on. A chart's records are those of the version its files have
+    // now, whatever folder they were played in, so a moved or copied chart keeps them; the records of one previous
+    // version stay hidden so that going back to it shows them again, and older ones are deleted (DATA-01.15).
+    // PatternVersions keeps each pattern path's current and previous version. A path gets a row with its first record
+    // or when a chart with records is seen there, and keeps it while its file is away. Records are deleted only when no
+    // path has their version as its current or previous one.
+    // Plays.Pattern is where a record was played. Builds before this one find records by it (through the view
+    // VisiblePlays) in the same schema, so both read and write one database.
     // Schema 10 keeps the score, maximum combo, HP gauge, the gauge that decided the play, the mode's result detail and
     // the chart version of plays judged by today's rules (GAME-02, GAME-05) in Plays, each play's mode options (ModeOptionDefinition, such as
     // Taiko's max strokes) as key/value rows in PlayModeOptions, its judgement counts as ordered key/count rows in
@@ -100,18 +99,19 @@ class PlayRecordStore final
     // message.
     [[nodiscard]] static std::optional<std::string> ValidateQuery(std::string_view condition,
                                                                   std::string_view mode = {});
-    // One page (limit 1..100) of the pattern's records of `mode` on its current version, the highest first, with their
-    // mode options and judgement counts but no detail or replay, or why it cannot be read. The order (GAME-02.15) is
+    // One page (limit 1..100) of the chart's records of `mode`, the highest first, with their mode options and judgement
+    // counts but no detail or replay, or why it cannot be read. They are the records of chart.version (none for an
+    // empty one) and carry chart.pattern as their path. The order (GAME-02.15) is
     // the score, then the count of the mode's TieBreakJudgement, then the later play; no two records are equal in it,
     // so pages neither skip nor repeat one.
-    [[nodiscard]] std::variant<std::vector<PlayRecord>, std::string> Query(const std::filesystem::path &pattern,
+    [[nodiscard]] std::variant<std::vector<PlayRecord>, std::string> Query(const ChartSighting &chart,
                                                                            std::string_view mode,
                                                                            std::string_view condition,
                                                                            std::size_t offset, std::size_t limit) const;
-    // How many records come before record `id` in the list Query pages through with the same pattern, mode and
+    // How many records come before record `id` in the list Query pages through with the same chart, mode and
     // condition: its place in it, from 0. Nothing when that list does not have it (the condition leaves it out, it is
     // gone or hidden), or why it cannot be read.
-    [[nodiscard]] std::variant<std::optional<std::size_t>, std::string> PositionOf(const std::filesystem::path &pattern,
+    [[nodiscard]] std::variant<std::optional<std::size_t>, std::string> PositionOf(const ChartSighting &chart,
                                                                                    std::string_view mode,
                                                                                    std::string_view condition,
                                                                                    std::int64_t id) const;
@@ -120,11 +120,11 @@ class PlayRecordStore final
     [[nodiscard]] std::variant<RecordDetail, std::string> LoadDetail(std::int64_t id) const;
     // The replay of record `id` (none when the record keeps none, is gone or is hidden), or why it cannot be read.
     [[nodiscard]] std::variant<std::optional<RecordedReplay>, std::string> LoadReplay(std::int64_t id) const;
-    // The patterns' files were read as these versions (a scan of the Songs folder, an editor save). Each pattern that
-    // has records and a new version moves to it: the version it had becomes the previous one when it has records (a
-    // version nobody played does not), going back to the previous version shows its records again, and the records of
-    // any other version are deleted with their option rows and replays. One transaction; a path whose key cannot be made
-    // is left as it is. Why it failed, or nothing.
+    // The patterns' files were read as these versions (a scan of the Songs folder, an editor save). A path without a row
+    // whose version has records gets one. A path with a row and a new version moves to it: the version it had becomes
+    // the previous one when it has records (a version nobody played does not) and going back to the previous version
+    // shows its records again. The records of a version that no path keeps any more are deleted with their option rows
+    // and replays. One transaction; a path whose key cannot be made is left as it is. Why it failed, or nothing.
     [[nodiscard]] std::optional<std::string> UpdateChartVersions(std::span<const ChartSighting> sightings) const;
     // How many records UpdateChartVersions would delete for this one sighting (the editor asks before it saves), or
     // why that cannot be read.

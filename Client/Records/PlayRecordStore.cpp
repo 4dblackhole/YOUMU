@@ -16,6 +16,7 @@
 #include <memory>
 #include <map>
 #include <ranges>
+#include <set>
 #include <string_view>
 #include <utility>
 
@@ -137,22 +138,27 @@ namespace
     constexpr const char *CreatePlayJudgementsTable =
         "CREATE TABLE IF NOT EXISTS PlayJudgements (PlayId INTEGER NOT NULL REFERENCES Plays(Id) ON DELETE CASCADE, "
         "Position INTEGER NOT NULL, Key TEXT NOT NULL, Count INTEGER NOT NULL, PRIMARY KEY(PlayId, Position))";
-    // DATA-01.15: a pattern's row names its current version and the one previous version whose records are kept hidden
-    // (none when there is none). Every read of records goes through VisiblePlays, the plays of their pattern's current
-    // version.
+    // DATA-01.15: a pattern path's row names its current version and the one previous version whose records are kept
+    // hidden (none when there is none).
     constexpr const char *CreatePatternVersionsTable =
         "CREATE TABLE IF NOT EXISTS PatternVersions (Pattern TEXT PRIMARY KEY, CurrentVersion TEXT NOT NULL, "
         "PreviousVersion TEXT)";
+    // Only builds that find records by path read this index and the view; without them those builds could not open a
+    // database made here, which has the same schema.
     constexpr const char *CreatePlayVersionsIndex =
         "CREATE INDEX IF NOT EXISTS PlayVersions ON Plays(Pattern, ChartVersion)";
     constexpr const char *CreateVisiblePlaysView =
         "CREATE VIEW IF NOT EXISTS VisiblePlays AS SELECT Plays.* FROM Plays JOIN PatternVersions ON "
         "PatternVersions.Pattern = Plays.Pattern AND PatternVersions.CurrentVersion = Plays.ChartVersion";
+    // Records are found by their chart's version.
+    constexpr const char *CreateChartPlaysIndex =
+        "CREATE INDEX IF NOT EXISTS ChartPlays ON Plays(ChartVersion, Mode)";
     void CreateChartVersions(sqlite3 *db, Failure &failure)
     {
         Execute(db, CreatePatternVersionsTable, failure);
         Execute(db, CreatePlayVersionsIndex, failure);
         Execute(db, CreateVisiblePlaysView, failure);
+        Execute(db, CreateChartPlaysIndex, failure);
     }
     void CreateSchema(sqlite3 *db, Failure &failure)
     {
@@ -180,6 +186,25 @@ namespace
         SetSchema(db, PlayRecordStore::SchemaVersion, failure);
         transaction.Commit();
     }
+    // Whether `sql` (SELECT EXISTS(...) with `values` bound in order) answers yes.
+    bool Exists(sqlite3 *db, const char *sql, const std::initializer_list<std::string_view> values, Failure &failure)
+    {
+        auto s = Prepare(db, sql, failure);
+        int column = 1;
+        for (const auto value : values)
+            Text(db, s.get(), column++, value, failure);
+        Step(db, s.get(), failure);
+        return !failure.Failed() && sqlite3_column_int64(s.get(), 0) != 0;
+    }
+    // A database made by a build that found records by path lacks the index. It only makes reading faster, so a
+    // database that cannot be written is read without it.
+    void AddChartPlaysIndex(sqlite3 *db)
+    {
+        Failure unwritable;
+        if (!Exists(db, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='ChartPlays')", {},
+                    unwritable))
+            Execute(db, CreateChartPlaysIndex, unwritable);
+    }
     // The open database at the current schema; null after a failure.
     Database Open(const std::filesystem::path &path, Failure &failure)
     {
@@ -206,6 +231,8 @@ namespace
             CreateSchema(db.get(), failure);
         if (failure.Failed())
             db.reset();
+        else
+            AddChartPlaysIndex(db.get());
         return db;
     }
     // How a pattern path is stored: weakly canonical, lower case (Windows chart identity is case-insensitive),
@@ -339,20 +366,9 @@ namespace
             versions.previous = ReadText(s.get(), 1);
         return versions;
     }
-    // Whether `sql` (SELECT EXISTS(...) with `values` bound in order) answers yes.
-    bool Exists(sqlite3 *db, const char *sql, const std::initializer_list<std::string_view> values, Failure &failure)
+    bool HasRecords(sqlite3 *db, const std::string_view version, Failure &failure)
     {
-        auto s = Prepare(db, sql, failure);
-        int column = 1;
-        for (const auto value : values)
-            Text(db, s.get(), column++, value, failure);
-        Step(db, s.get(), failure);
-        return !failure.Failed() && sqlite3_column_int64(s.get(), 0) != 0;
-    }
-    bool HasRecords(sqlite3 *db, const std::string &pattern, const std::string_view version, Failure &failure)
-    {
-        return Exists(db, "SELECT EXISTS(SELECT 1 FROM Plays WHERE Pattern=? AND ChartVersion=?)", {pattern, version},
-                      failure);
+        return Exists(db, "SELECT EXISTS(SELECT 1 FROM Plays WHERE ChartVersion=?)", {version}, failure);
     }
     // What the pattern keeps once `version` is seen: it becomes current; the version it replaces becomes the previous
     // one when it has records; going back to the previous version leaves none unless the replaced one has records;
@@ -365,38 +381,39 @@ namespace
             return {version, std::nullopt};
         return {version, now.previous};
     }
-    // The plays of the pattern that `kept` does not keep: a version of their own, neither the current nor the previous
-    // one. Bound: the pattern, the current version, the previous one (NULL for none).
-    constexpr std::string_view DroppedPlays =
-        "Pattern=?1 AND ChartVersion<>?2 AND ChartVersion IS NOT ?3";
-    Statement PrepareDropped(sqlite3 *db, const std::string &sql, const std::string &pattern,
-                             const PatternVersions &kept, Failure &failure)
+    // The versions a path's row lets go when it goes from `now` to `kept` and no other path keeps: only their records are
+    // deleted. A copy of the chart in another folder, or one whose file is away, still has its row.
+    std::vector<std::string> DroppedVersions(sqlite3 *db, const std::string &pattern, const PatternVersions &now,
+                                             const PatternVersions &kept, Failure &failure)
     {
-        auto s = Prepare(db, sql, failure);
-        Text(db, s.get(), 1, pattern, failure);
-        Text(db, s.get(), 2, kept.current, failure);
-        OptionalText(db, s.get(), 3, kept.previous, failure);
-        return s;
+        std::vector<std::string> dropped{now.current};
+        if (now.previous)
+            dropped.push_back(*now.previous);
+        std::erase_if(dropped, [&](const std::string &version) {
+            const bool stays = version == kept.current || version == kept.previous;
+            return stays || Exists(db, "SELECT EXISTS(SELECT 1 FROM PatternVersions WHERE Pattern<>?1 AND "
+                                       "?2 IN (CurrentVersion, PreviousVersion))", {pattern, version}, failure);
+        });
+        return dropped;
     }
-    std::size_t CountDropped(sqlite3 *db, const std::string &pattern, const PatternVersions &kept, Failure &failure)
+    std::size_t CountRecords(sqlite3 *db, const std::string &version, Failure &failure)
     {
-        auto s = PrepareDropped(db, std::format("SELECT COUNT(*) FROM Plays WHERE {}", DroppedPlays), pattern, kept,
-                                failure);
+        auto s = Prepare(db, "SELECT COUNT(*) FROM Plays WHERE ChartVersion=?", failure);
+        Text(db, s.get(), 1, version, failure);
         Step(db, s.get(), failure);
         return failure.Failed() ? 0 : static_cast<std::size_t>(sqlite3_column_int64(s.get(), 0));
     }
-    // Deletes those plays with their option rows and replays; the store does not rely on the schema's cascade.
-    void DeleteDropped(sqlite3 *db, const std::string &pattern, const PatternVersions &kept, Failure &failure)
+    // Deletes the version's plays with their option rows and replays; the store does not rely on the schema's cascade.
+    void DeleteRecords(sqlite3 *db, const std::string &version, Failure &failure)
     {
-        for (const auto *table : {"PlayModeOptions", "Replays", "PlayJudgements"})
-        {
-            auto s = PrepareDropped(
-                db, std::format("DELETE FROM {} WHERE PlayId IN (SELECT Id FROM Plays WHERE {})", table, DroppedPlays),
-                pattern, kept, failure);
+        const auto run = [&](const std::string &sql) {
+            auto s = Prepare(db, sql, failure);
+            Text(db, s.get(), 1, version, failure);
             Step(db, s.get(), failure);
-        }
-        auto s = PrepareDropped(db, std::format("DELETE FROM Plays WHERE {}", DroppedPlays), pattern, kept, failure);
-        Step(db, s.get(), failure);
+        };
+        for (const auto *table : {"PlayModeOptions", "Replays", "PlayJudgements"})
+            run(std::format("DELETE FROM {} WHERE PlayId IN (SELECT Id FROM Plays WHERE ChartVersion=?)", table));
+        run("DELETE FROM Plays WHERE ChartVersion=?");
     }
     void WriteVersions(sqlite3 *db, const std::string &pattern, const PatternVersions &versions, Failure &failure)
     {
@@ -407,15 +424,20 @@ namespace
         OptionalText(db, s.get(), 3, versions.previous, failure);
         Step(db, s.get(), failure);
     }
-    // One sighting inside the caller's transaction (UpdateChartVersions). `known` is the pattern's row; a pattern
-    // without one has nothing to keep.
-    void SeeVersion(sqlite3 *db, const ChartSighting &sighting, const std::string &pattern,
-                    const std::optional<PatternVersions> &known, Failure &failure)
+    // One sighting of the path `pattern` inside the caller's transaction (UpdateChartVersions, Save).
+    void SeeVersion(sqlite3 *db, const std::string &pattern, const std::string &version, Failure &failure)
     {
-        if (!known || known->current == sighting.version)
+        const auto known = ReadVersions(db, pattern, failure);
+        if (known && known->current == version)
             return;
-        const auto kept = NextVersions(*known, sighting.version, HasRecords(db, pattern, known->current, failure));
-        DeleteDropped(db, pattern, kept, failure);
+        if (!known)
+        {
+            WriteVersions(db, pattern, {version, std::nullopt}, failure);
+            return;
+        }
+        const auto kept = NextVersions(*known, version, HasRecords(db, known->current, failure));
+        for (const auto &dropped : DroppedVersions(db, pattern, *known, kept, failure))
+            DeleteRecords(db, dropped, failure);
         WriteVersions(db, pattern, kept, failure);
     }
 } // namespace
@@ -498,17 +520,10 @@ std::variant<std::int64_t, std::string> PlayRecordStore::Save(const PlayRecord &
     const auto d = db.get();
     std::int64_t playId{};
     {
-        // The pattern's versions, the play, its option rows and its replay are written together or not at all.
+        // The pattern's versions (its first record makes its row), the play, its option rows and its replay are written
+        // together or not at all.
         Transaction transaction(d, failure);
-        SeeVersion(d, {r.patternPath, r.chartVersion}, pattern, ReadVersions(d, pattern, failure), failure);
-        // The pattern's first record makes its row.
-        {
-            auto first = Prepare(d, "INSERT OR IGNORE INTO PatternVersions (Pattern, CurrentVersion) VALUES (?, ?)",
-                                 failure);
-            Text(d, first.get(), 1, pattern, failure);
-            Text(d, first.get(), 2, r.chartVersion, failure);
-            Step(d, first.get(), failure);
-        }
+        SeeVersion(d, pattern, r.chartVersion, failure);
         auto s = Prepare(d, "INSERT INTO Plays VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          failure);
         const auto integer = [&](int index, std::int64_t value) { Integer(d, s.get(), index, value, failure); };
@@ -643,7 +658,7 @@ namespace
     // The one comparison of two records (GAME-02.15): the higher record first. ?1 is the key of the judgement that
     // ranks equal scores (TieBreakJudgement); a play without that count comes after those with one.
     constexpr const char *HighestFirst =
-        "Score DESC, (SELECT Count FROM PlayJudgements WHERE PlayId=VisiblePlays.Id AND Key=?1) DESC, Id DESC";
+        "Score DESC, (SELECT Count FROM PlayJudgements WHERE PlayId=Plays.Id AND Key=?1) DESC, Id DESC";
     // One value of a condition (RecordCondition::Value).
     void Bind(sqlite3 *db, sqlite3_stmt *statement, const int column, const std::string &value, Failure &failure)
     {
@@ -653,17 +668,17 @@ namespace
     {
         Real(db, statement, column, value, failure);
     }
-    // The records a list shows: a pattern's (?2) of a mode (?3) that the condition lets through.
+    // The records a list shows: those of a chart's version (?2) in a mode (?3) that the condition lets through.
     std::string ListedRecords(const RecordCondition &condition)
     {
-        return " FROM VisiblePlays WHERE Pattern=?2 AND Mode=?3 AND (" + condition.sql + ")";
+        return " FROM Plays WHERE ChartVersion=?2 AND Mode=?3 AND (" + condition.sql + ")";
     }
     // Binds what HighestFirst and ListedRecords name; returns the index of the statement's next value.
-    int BindList(sqlite3 *db, sqlite3_stmt *statement, const std::string &pattern, const std::string_view mode,
+    int BindList(sqlite3 *db, sqlite3_stmt *statement, const std::string &version, const std::string_view mode,
                  const RecordCondition &condition, Failure &failure)
     {
         Text(db, statement, 1, TieBreakJudgement(mode), failure);
-        Text(db, statement, 2, pattern, failure);
+        Text(db, statement, 2, version, failure);
         Text(db, statement, 3, mode, failure);
         int index = 4;
         for (const auto &value : condition.values)
@@ -683,7 +698,7 @@ namespace
         return exists;
     }
 } // namespace
-std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const std::filesystem::path &pattern,
+std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const ChartSighting &chart,
                                                                           std::string_view mode,
                                                                           std::string_view conditionText,
                                                                           std::size_t offset, std::size_t limit) const
@@ -701,7 +716,6 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
     if (exists == false)
         return std::vector<PlayRecord>{};
     auto db = Open(path_, failure);
-    const auto key = PathKey(pattern, failure);
     const auto d = db.get();
     // Every column but the detail, which LoadDetail reads for one record.
     auto s = Prepare(d,
@@ -711,7 +725,7 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
                      "GlobalOffset, Score, MaximumCombo, HpGauge, ChartVersion, JudgedHpGauge" +
                          ListedRecords(expression) + " ORDER BY " + HighestFirst + " LIMIT ? OFFSET ?",
                      failure);
-    const int next = BindList(d, s.get(), key, mode, expression, failure);
+    const int next = BindList(d, s.get(), chart.version, mode, expression, failure);
     Integer(d, s.get(), next, static_cast<std::int64_t>(limit), failure);
     Integer(d, s.get(), next + 1, static_cast<std::int64_t>(offset), failure);
     auto options = Prepare(d, "SELECT Key, Value FROM PlayModeOptions WHERE PlayId=?", failure);
@@ -723,7 +737,7 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
         auto r = ReadRecord(s.get(), failure);
         if (!r)
             break;
-        r->patternPath = pattern;
+        r->patternPath = chart.pattern;
         r->chartVersion = ReadText(s.get(), 27); // After the Plays columns ReadRecord reads.
         r->judgedGauge = StoredHpGauge(sqlite3_column_int64(s.get(), 28));
         r->mode = mode;
@@ -746,7 +760,7 @@ std::variant<std::vector<PlayRecord>, std::string> PlayRecordStore::Query(const 
         return std::move(*problem);
     return records;
 }
-std::variant<std::optional<std::size_t>, std::string> PlayRecordStore::PositionOf(const std::filesystem::path &pattern,
+std::variant<std::optional<std::size_t>, std::string> PlayRecordStore::PositionOf(const ChartSighting &chart,
                                                                                   const std::string_view mode,
                                                                                   const std::string_view conditionText,
                                                                                   const std::int64_t id) const
@@ -760,13 +774,12 @@ std::variant<std::optional<std::size_t>, std::string> PlayRecordStore::PositionO
     if (DatabaseExists(path_, failure) == false)
         return position;
     auto db = Open(path_, failure);
-    const auto key = PathKey(pattern, failure);
     const auto d = db.get();
     auto s = Prepare(d,
                      std::string("SELECT Position FROM (SELECT Id, ROW_NUMBER() OVER (ORDER BY ") + HighestFirst +
                          ") - 1 AS Position" + ListedRecords(expression) + ") WHERE Id=?",
                      failure);
-    Integer(d, s.get(), BindList(d, s.get(), key, mode, expression, failure), id, failure);
+    Integer(d, s.get(), BindList(d, s.get(), chart.version, mode, expression, failure), id, failure);
     const int status = failure.Failed() ? SQLITE_DONE : sqlite3_step(s.get());
     if (status == SQLITE_ROW)
         position = static_cast<std::size_t>(sqlite3_column_int64(s.get(), 0));
@@ -777,7 +790,19 @@ std::variant<std::optional<std::size_t>, std::string> PlayRecordStore::PositionO
 }
 namespace
 {
-    // The patterns with records, each with its current version.
+    // The versions that have records.
+    std::set<std::string> PlayedVersions(sqlite3 *db, Failure &failure)
+    {
+        std::set<std::string> versions;
+        auto s = Prepare(db, "SELECT DISTINCT ChartVersion FROM Plays", failure);
+        int status{};
+        while (!failure.Failed() && (status = sqlite3_step(s.get())) == SQLITE_ROW)
+            versions.insert(ReadText(s.get(), 0));
+        if (!failure.Failed())
+            failure.Check(db, status);
+        return versions;
+    }
+    // The pattern paths with a row, each with its current version.
     std::map<std::string, std::string> KeptPatterns(sqlite3 *db, Failure &failure)
     {
         std::map<std::string, std::string> patterns;
@@ -798,24 +823,31 @@ std::optional<std::string> PlayRecordStore::UpdateChartVersions(const std::span<
         return std::nullopt;
     auto db = Open(path_, failure);
     const auto d = db.get();
-    // The keys are made before the write lock is taken (each asks the file system), and only for patterns with
-    // something to keep: a scan sees every pattern of the Songs folder. A pattern still at its version needs no write,
-    // so a scan of unchanged files takes no write lock.
+    // The keys are made before the write lock is taken (each asks the file system), and only when there are records to
+    // keep: a scan sees every pattern of the Songs folder. A pattern still at its version needs no write, so a scan of
+    // unchanged files takes no write lock.
     const auto kept = KeptPatterns(d, failure);
+    const auto played = PlayedVersions(d, failure);
     std::vector<std::pair<const ChartSighting *, std::string>> seen;
     for (const auto &sighting : sightings)
     {
+        const bool nothingKept = kept.empty() && played.empty();
         Failure keyFailure;
-        auto key = kept.empty() || sighting.version.empty() ? std::string{} : PathKey(sighting.pattern, keyFailure);
-        const auto found = keyFailure.Failed() ? kept.end() : kept.find(key);
-        if (found != kept.end() && found->second != sighting.version)
+        auto key = nothingKept || sighting.version.empty() ? std::string{} : PathKey(sighting.pattern, keyFailure);
+        if (key.empty() || keyFailure.Failed())
+            continue;
+        const auto found = kept.find(key);
+        const bool moves = found == kept.end() ? played.contains(sighting.version) : found->second != sighting.version;
+        if (moves)
             seen.emplace_back(&sighting, std::move(key));
     }
     if (!seen.empty())
     {
         Transaction transaction(d, failure);
+        // The new paths first: a chart moved or copied there keeps its records when its old path changes in this scan.
+        std::ranges::stable_partition(seen, [&kept](const auto &path) { return !kept.contains(path.second); });
         for (const auto &[sighting, key] : seen)
-            SeeVersion(d, *sighting, key, ReadVersions(d, key, failure), failure);
+            SeeVersion(d, key, sighting->version, failure);
         transaction.Commit();
     }
     return failure.Take();
@@ -833,8 +865,9 @@ std::variant<std::size_t, std::string> PlayRecordStore::CountDeletedBy(const Cha
     std::size_t count{};
     if (known && known->current != sighting.version)
     {
-        const bool currentHasRecords = HasRecords(d, key, known->current, failure);
-        count = CountDropped(d, key, NextVersions(*known, sighting.version, currentHasRecords), failure);
+        const auto next = NextVersions(*known, sighting.version, HasRecords(d, known->current, failure));
+        for (const auto &dropped : DroppedVersions(d, key, *known, next, failure))
+            count += CountRecords(d, dropped, failure);
     }
     if (auto problem = failure.Take())
         return std::move(*problem);
@@ -864,6 +897,13 @@ std::variant<bool, std::string> PlayRecordStore::Delete(const std::int64_t id) c
     return deleted;
 }
 
+namespace
+{
+    // Whether a play (of Plays) is one a chart's list shows now: some path has its version as the current one.
+    constexpr std::string_view IsShown =
+        "EXISTS(SELECT 1 FROM PatternVersions WHERE CurrentVersion=Plays.ChartVersion)";
+} // namespace
+
 std::variant<RecordDetail, std::string> PlayRecordStore::LoadDetail(std::int64_t id) const
 {
     Failure failure;
@@ -872,7 +912,7 @@ std::variant<RecordDetail, std::string> PlayRecordStore::LoadDetail(std::int64_t
         return RecordDetail{};
     auto db = Open(path_, failure);
     const auto d = db.get();
-    auto s = Prepare(d, "SELECT Detail FROM VisiblePlays WHERE Id=?", failure);
+    auto s = Prepare(d, std::format("SELECT Detail FROM Plays WHERE Id=? AND {}", IsShown), failure);
     Integer(d, s.get(), 1, id, failure);
     const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());
     if (!failure.Failed())
@@ -890,7 +930,7 @@ std::variant<std::optional<RecordedReplay>, std::string> PlayRecordStore::LoadRe
         return std::nullopt;
     auto db = Open(path_, failure);
     const auto d = db.get();
-    auto s = Prepare(d, "SELECT Data FROM Replays WHERE PlayId=?1 AND EXISTS(SELECT 1 FROM VisiblePlays WHERE Id=?1)",
+    auto s = Prepare(d, std::format("SELECT Data FROM Replays JOIN Plays ON Plays.Id=PlayId WHERE PlayId=? AND {}", IsShown),
                      failure);
     Integer(d, s.get(), 1, id, failure);
     const int status = failure.Failed() ? SQLITE_ERROR : sqlite3_step(s.get());

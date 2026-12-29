@@ -7,6 +7,7 @@
 #include "Catalog/SongLayout.h"
 #include "Mode/PlayOptions.h"
 #include "Common/RhythmTypes.h"
+#include "Records/ChartSighting.h"
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -64,6 +65,8 @@ struct GameplayLaunchRequest
     // plate). Only the hidden stress route turns it off: its window can open under the pointer, which would keep
     // every attempt on the loading screen.
     bool loadingStartWait{true};
+    // The pattern's chart version as the song list read it (ChartVersionOf); empty when it is not known.
+    std::string chartVersion;
 
     // The song folder this request works in (SongLayout): the pattern's own, or the song a
     // new difficulty will be created in. Empty when the files are outside a song folder.
@@ -71,6 +74,12 @@ struct GameplayLaunchRequest
     {
         return editorNewDifficulty ? SongLayout::SongFolderOfMusic(editorNewDifficulty->metadataPath)
                                    : SongLayout::SongFolderOfPattern(patternPath);
+    }
+
+    // What finds this chart's local offset.
+    [[nodiscard]] ChartSighting Chart() const
+    {
+        return {patternPath, chartVersion};
     }
 
     // The offset compiled into the session's note and effect times.
@@ -87,6 +96,7 @@ struct GameplayLaunchRequest
     void Clear() noexcept
     {
         patternPath.clear();
+        chartVersion.clear();
         effectPath.reset();
         musicPath.reset();
         mode.clear();
@@ -121,6 +131,7 @@ struct GameplayLaunchRequest
 {
     GameplayLaunchRequest request;
     request.patternPath = pattern.patternPath;
+    request.chartVersion = ChartVersionOf(pattern).value_or(std::string{});
     request.effectPath = pattern.effectPath;
     request.musicPath = AudioPathOf(song);
     request.mode = pattern.pattern.mode;

@@ -2976,7 +2976,7 @@ Dip: 1-3*u*(1-u)
         state.UseRecords(database);
         const auto shown = [&]
         {
-            return record_results::Records(PlayRecordStore(database).Query(chart, "Taiko", "", 0, 10)).size();
+            return record_results::Records(PlayRecordStore(database).Query(record_results::ChartOfFiles(chart), "Taiko", "", 0, 10)).size();
         };
         const auto play = [&]
         {

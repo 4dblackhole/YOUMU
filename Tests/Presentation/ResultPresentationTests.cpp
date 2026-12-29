@@ -1193,7 +1193,7 @@ namespace
         Check(last->Finished()&&!last->Error(),"The record writer finishes its queue before it is destroyed.");
         Check(last->RecordId()==3,"A finished save names the record it stored.");
         Check(refused->Finished()&&refused->Error()&&!refused->RecordId(),"A failed save names no record.");
-        Check(record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==3,"Every queued record is kept.");
+        Check(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(patternPath,record.chartVersion),"Taiko","",0,10)).size()==3,"Every queued record is kept.");
         const auto replay=record_results::Replay(PlayRecordStore(database).LoadReplay(3));
         Check(replay&&replay->data==record.replay->data,
               "The writer keeps each record's replay.");
@@ -1229,7 +1229,7 @@ namespace
         }
         Check(failures()==1,"A record that could not be saved is logged once.");
         save();
-        Check(failures()==1&&record_results::Records(PlayRecordStore(database).Query(record.patternPath,"Taiko","",0,10)).size()==2,
+        Check(failures()==1&&record_results::Records(PlayRecordStore(database).Query(record_results::Chart(record.patternPath,record.chartVersion),"Taiko","",0,10)).size()==2,
               "The next save works and logs nothing.");
     }
     // A window that holds one finished drag, as the engine's does until the game takes it.
@@ -1281,7 +1281,7 @@ namespace
         const auto storedRecords = [&] {
             // One page, the largest Query gives, holds every record this test stores (1 + 2 + Rounds).
             constexpr std::size_t LargestPage = 100;
-            return record_results::Records(PlayRecordStore(database).Query(patternPath, "Taiko", "", 0, LargestPage)).size();
+            return record_results::Records(PlayRecordStore(database).Query(record_results::Chart(patternPath, record.chartVersion), "Taiko", "", 0, LargestPage)).size();
         };
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(file, assets);
@@ -1397,14 +1397,14 @@ namespace
             scene.Update({0,0,0,input,audio,{}},manager);
             if(std::filesystem::exists(database))
             {
-                const auto records=record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","JudgeLevel = 65 AND Random = true",0,10));
+                const auto records=record_results::Records(PlayRecordStore(database).Query(record_results::Chart(patternPath),"Taiko","JudgeLevel = 65 AND Random = true",0,10));
                 if(records.size()==1){saved=true;Check(records[0].options.random.seed==123&&!records[0].completed,"Result worker saves actual options and interrupted state.");break;}
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
         Check(saved,"Entering the production result scene persists exactly one local record.");
         for(int i=0;i<5;++i)scene.Update({0,0,0,input,audio,{}},manager);
-        Check(record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==1,"Repeated result updates do not duplicate records.");
+        Check(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(patternPath),"Taiko","",0,10)).size()==1,"Repeated result updates do not duplicate records.");
         {
             const auto save=slot.TakeSave();
             Check(save&&save->Finished()&&save->RecordId()==1,"The result screen leaves its save for song select.");
@@ -1517,7 +1517,7 @@ namespace
                 {
                     scene.Update({0,0,0,idle,audio,{}},manager);
                     saved=std::filesystem::is_regular_file(database)&&
-                          record_results::Records(PlayRecordStore(database).Query(patternPath,"Taiko","",0,10)).size()==1;
+                          record_results::Records(PlayRecordStore(database).Query(record_results::Chart(patternPath),"Taiko","",0,10)).size()==1;
                     std::this_thread::sleep_for(std::chrono::milliseconds{1});
                 }
                 Check(saved&&!alert.IsOpen(),"A retry after the cause is gone saves the record once.");

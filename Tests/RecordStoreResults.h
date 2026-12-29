@@ -1,5 +1,8 @@
 #pragma once
+#include "Catalog/ChartHash.h"
+#include "Parsing/ChartParser.h"
 #include "Records/PlayRecordStore.h"
+#include <filesystem>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -11,8 +14,24 @@
 // it. Tests of failures read the variant themselves (RecordProblem).
 namespace record_results
 {
-    // A chart version for records a test makes by hand; all of one pattern share it, so all of them are read back.
-    inline const std::string TestChartVersion(64, 'c');
+    // A chart version for records a test makes by hand; all of one pattern share it, so all of them are read back. It is
+    // the version of a listed pattern whose chartHash is TestChartHash and that has no effect file.
+    inline const std::string TestChartHash(64, 'c');
+    inline const std::string TestChartVersion = ChartVersionOf(TestChartHash, std::nullopt).value();
+    // The chart whose records are asked for.
+    inline ChartSighting Chart(const std::filesystem::path &pattern, const std::string &version = TestChartVersion)
+    {
+        return {pattern, version};
+    }
+    // The chart as its files are now; without a version when one cannot be read.
+    inline ChartSighting ChartOfFiles(const std::filesystem::path &pattern)
+    {
+        const auto patternHash = TryChartFileHash(pattern);
+        const auto effectFile = ChartParser{}.ParsePatternFile(pattern).document.effectFile;
+        const auto effectHash = effectFile.empty() ? std::nullopt : TryChartFileHash(pattern.parent_path() / effectFile);
+        const bool hashed = patternHash && (effectFile.empty() || effectHash);
+        return {pattern, hashed ? ChartVersionOf(*patternHash, effectHash).value_or(std::string{}) : std::string{}};
+    }
     template <class Value> Value Expect(std::variant<Value, std::string> result)
     {
         if (auto *problem = std::get_if<std::string>(&result))

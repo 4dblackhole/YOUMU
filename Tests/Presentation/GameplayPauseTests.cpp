@@ -2154,7 +2154,7 @@ namespace
             Check(summary.replay->localOffsetChange == RhythmDuration{5'000}, "The replay keeps the offset change.");
             const PlayRecordStore store(database);
             record_results::Saved(store, PlayRecord::From(*result));
-            auto records = record_results::Records(store.Query(chart, "Taiko", "", 0, 10));
+            auto records = record_results::Records(store.Query(record_results::ChartOfFiles(chart), "Taiko", "", 0, 10));
             Check(records.size() == 1, "The play is recorded once.");
             records.front().detail = record_results::Detail(store.LoadDetail(records.front().id));
             const auto replay = record_results::Replay(store.LoadReplay(records.front().id));

@@ -234,8 +234,8 @@ namespace
             Next();
             // The key binds as a value, like the number; only the fixed text below becomes SQL.
             output_.values.push_back(modeOption->key);
-            // The condition reads the shown records (PlayRecordStore::Query reads VisiblePlays).
-            return Comparison("EXISTS (SELECT 1 FROM PlayModeOptions o WHERE o.PlayId = VisiblePlays.Id AND "
+            // The condition is on Plays (PlayRecordStore::Query).
+            return Comparison("EXISTS (SELECT 1 FROM PlayModeOptions o WHERE o.PlayId = Plays.Id AND "
                               "o.Key = ? AND o.Value",
                               Number, ")");
         }

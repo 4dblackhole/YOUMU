@@ -77,7 +77,7 @@ IResultLaunch::Progress GameplayReplay::Advance(SceneManager &scenes, std::uniqu
     // A replay lines its music up with the offsets of now (ReplayMusicLead), and its -/+ keys add to the saved local
     // offset. That may have changed during the attempt, so it is read again, as for a retry.
     auto played = store_.Snapshot();
-    played.localOffsetMs = LocalOffsetStore(localOffsets_).Get(played.patternPath);
+    played.localOffsetMs = LocalOffsetStore(localOffsets_).Get(played.Chart());
     store_.Set(std::move(played));
     store_.SetReplay({std::get<OpenedReplay>(std::move(*finished->replay)), "Replay.tag", std::move(result),
                       std::move(finished->record), true});

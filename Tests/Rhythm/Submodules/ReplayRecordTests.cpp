@@ -84,7 +84,7 @@ namespace tests
             [[nodiscard]] PlayRecord LatestRecord() const
             {
                 const PlayRecordStore store(Database());
-                auto records = record_results::Records(store.Query(Chart(), "Taiko", "", 0, 1));
+                auto records = record_results::Records(store.Query(record_results::ChartOfFiles(Chart()), "Taiko", "", 0, 1));
                 Require(records.size() == 1, "The play must be recorded.");
                 records.front().detail = record_results::Detail(store.LoadDetail(records.front().id));
                 return std::move(records.front());

@@ -104,12 +104,20 @@ private:
         std::optional<std::string> deleteError;
         std::optional<std::string> loadError; // Why the page could not be read; then it has no rows.
     };
+    // The selected chart as the song list read its files. Its version is made once for them: Update compares every frame.
+    struct ShownChart
+    {
+        ChartSighting sighting;
+        std::optional<std::string> chartHash, effectHash;
+        [[nodiscard]] static ShownChart Of(const SongCatalogPattern &pattern);
+        [[nodiscard]] bool Is(const SongCatalogPattern &pattern) const;
+    };
     // Reads a page on the worker thread (see Page), of the list `condition` leaves, from `offset` on or from the start
     // of the page that has `target`.
     struct PageRequest
     {
         std::filesystem::path database;
-        std::optional<std::filesystem::path> pattern;
+        std::optional<ChartSighting> chart;
         std::string mode, condition;
         std::size_t offset{};
         std::optional<std::int64_t> deleteId, target;
@@ -142,7 +150,7 @@ private:
     std::optional<std::string> deleteError_;
     // MusicSelectView's (SetTooltip); it outlives this view's use of it.
     PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
-    std::optional<std::filesystem::path> pattern_; // The selected chart; none while the song has none.
+    std::optional<ShownChart> chart_; // The selected chart; none while the song has none.
     // The selected chart's base BPM, which turns a record's Overall Speed multiplier into the BPM it played at.
     std::optional<double> baseBpm_;
     std::string mode_, query_;
