@@ -13,7 +13,9 @@ namespace
 
 void GameplaySessionController::OpenPauseMenu(const UpdateContext &context)
 {
-    if (pauseMenuOpen_ || state_ == PlayState::Ending)
+    // The play is over once it fails: no menu opens over the failure.
+    const bool over = state_ == PlayState::Ending || state_ == PlayState::Failing;
+    if (pauseMenuOpen_ || over)
         return;
     PauseAt(context.audio.CaptureClockSnapshot().performanceCounterTicks, true);
 }
@@ -74,7 +76,9 @@ bool GameplaySessionController::ContinueAt(const UpdateContext &context, const R
 }
 void GameplaySessionController::Stop(const UpdateContext &context)
 {
-    if (attemptStarted_ && state_ != PlayState::Ending)
+    // A failure runs its own time: stopping the play does not stop it.
+    const bool over = state_ == PlayState::Ending || state_ == PlayState::Failing;
+    if (attemptStarted_ && !over)
         StopClockAt(context.audio.CaptureClockSnapshot().performanceCounterTicks);
 }
 void GameplaySessionController::Continue(const UpdateContext &context)
@@ -84,6 +88,7 @@ void GameplaySessionController::Continue(const UpdateContext &context)
 }
 void GameplaySessionController::MoveTo(const UpdateContext &context, const RhythmTime time, const bool play)
 {
+    LeaveFailing();
     Stop(context);
     if (!attemptStarted_ || !CanContinue())
         return;

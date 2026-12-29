@@ -33,6 +33,7 @@ gh pr list -R 4dblackhole/PhantomCore
 | 오토플레이(Play options의 Auto, 재생, 결과의 `AUTO PLAY`) | [AutoPlay](Features/Gameplay/AutoPlay.md) |
 | 결과 화면에서 리플레이를, Play options에서 오토플레이를 MP4로 만들기(취소, 나갈 때 확인, 알림) | [VideoExport](Features/Gameplay/VideoExport.md) |
 | HP 게이지 네 가지(Easy·Normal·Hard·Lunatic)와 Floating | [YMP의 HP](Formats/Ymp.md#hp-게이지) |
+| 실패 연출(Failing 상태, 화면 베기, 실패 소리) | [Presentation](Features/Gameplay/Presentation.md#실패-연출) |
 | 곡 선택(검색·필터·정렬·컬렉션·미리듣기) | [SongSelect](Features/SongSelect.md) |
 | 채보 난이도(곡 선택에 있는 동안 재어 저장, 단위와 기준 고르기, 타법별 상세 패널) | [Difficulty](Features/Difficulty.md) |
 | 차트 에디터, 새 난이도, osu! 가져오기 | [ChartEditor](Features/ChartEditor.md), [EditorSongSelect](Features/EditorSongSelect.md) |

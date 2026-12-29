@@ -1595,6 +1595,7 @@ namespace
                 CheckAutomaticFocus(ctx);
                 CheckDebugTimeline(ctx);
                 CheckRestartHold(ctx);
+                CheckFailing(ctx);
                 CheckSkip(ctx);
                 CheckSkipStress(ctx);
                 CheckSkipEdges(ctx);
@@ -3113,6 +3114,326 @@ namespace
             CheckChosenRestartKey(ctx);
         }
 
+        // Failing (FAIL-01): a play that failed stands still while its failure shows, then gives its result.
+        // The fixture's notes are a tenth of a second apart, so a chosen Lunatic gauge is empty after the sixth miss.
+        struct FailingPlay
+        {
+            std::unique_ptr<PlaySession> session;
+            GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
+        };
+        [[nodiscard]] static PatternDocument FailingPattern(const std::int64_t notes)
+        {
+            constexpr std::int64_t NotesInMeasure = 20;
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            for (std::int64_t note = 0; note < notes; ++note)
+                pattern.notes.push_back({.position = {note / NotesInMeasure, {note % NotesInMeasure, NotesInMeasure}}, .keyType = 1});
+            return pattern;
+        }
+        [[nodiscard]] static std::unique_ptr<PlaySession> FailingSession(const HpGaugeKind gauge, const std::int64_t notes)
+        {
+            PlaySessionOptions options;
+            options.play.hpGauge = gauge;
+            auto loaded = TaikoMode{options}.CreateSession(FailingPattern(notes));
+            Check(loaded.Succeeded(), "The failing fixture must load.");
+            return std::move(loaded.session);
+        }
+        // Runs the controller on the clock, with no input, until `done` or two seconds; false when the time ran out.
+        template <class Done>
+        bool RunUntil(GameplaySessionController &controller, const UpdateContext &ctx, const double frameSeconds, Done done)
+        {
+            const InputState none;
+            const auto started = std::chrono::steady_clock::now();
+            while (!done())
+            {
+                if (std::chrono::steady_clock::now() - started > std::chrono::seconds{4})
+                    return false;
+                controller.Update({frameSeconds, ctx.totalSeconds, ctx.updateIndex, none, ctx.audio, {}});
+                playback_.Update();
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+            return true;
+        }
+        // A controller of the fixture, on the heap: the checks keep their stack small.
+        [[nodiscard]] std::unique_ptr<GameplaySessionController> FailingController(const HpGaugeKind gauge, const std::int64_t notes,
+                                                                                   std::unique_ptr<IPlayInputSource> input = {})
+        {
+            auto controller = std::make_unique<GameplaySessionController>(
+                GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
+                FailingSession(gauge, notes), std::move(input));
+            controller->InitializeSession();
+            return controller;
+        }
+        static constexpr std::int64_t FailingNotes = 20;
+        static constexpr RhythmTime FailingStart{-200'000};
+        [[nodiscard]] static bool IsFailing(const GameplaySessionController &controller)
+        {
+            return controller.CurrentState() == PlayState::Failing;
+        }
+        // Starts the play with its gauge lent and runs it, untouched, until every note is settled.
+        void PlayUntouched(GameplaySessionController &controller, HpGaugeSet &gauge, const UpdateContext &ctx)
+        {
+            controller.SetHp(&gauge);
+            controller.Start(*services_, FailingStart);
+            WaitForGameplay(controller, ctx);
+            const auto total = controller.Session().PlayableNoteCount();
+            Check(RunUntil(controller, ctx, 0.0, [&] { return controller.Session().FinalizedNoteCount() == total; }),
+                  "The untouched play settles every note.");
+        }
+        void FrameOf(GameplaySessionController &controller, const UpdateContext &ctx, const InputState &input, const double seconds)
+        {
+            controller.Update({seconds, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}});
+        }
+        void CheckFailing(const UpdateContext &ctx)
+        {
+            const auto failure = CheckFailingWhereTheGaugeEnds(ctx);
+            CheckFailingSkipped(ctx);
+            CheckFailingRestarted(ctx);
+            CheckFailingAtTheEnd(ctx);
+            CheckPlaysThatDoNotFail(ctx);
+            CheckFailingReplay(ctx, *failure);
+        }
+        // The gauge runs out: the play stands still for FailingDuration, takes nothing, then gives its result.
+        [[nodiscard]] std::unique_ptr<IPlayResult> CheckFailingWhereTheGaugeEnds(const UpdateContext &ctx)
+        {
+            const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
+            auto &controller = *owned;
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayUntouched(controller, gauge, ctx);
+            const auto &session = controller.Session();
+            Check(IsFailing(controller) && session.HpRanOut(), "A play whose chosen gauge ran out fails, with every note left settled.");
+            Check(controller.FailingSeconds() == 0.0 && !controller.ShouldShowResult() && !controller.TakeResult(),
+                  "A failing play has no result yet.");
+            const RhythmTime at = controller.Time();
+            const auto steps = session.JudgedSteps().size();
+            const auto score = session.Score();
+            constexpr std::uint16_t Don = 'C';
+            InputState input;
+            for (int frames = 0; frames < 5; ++frames)
+            {
+                const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Press(input, Don, ticks);
+                InputStateTestAccess::Release(input, Don, ticks + 1);
+                FrameOf(controller, ctx, input, 0.1);
+                Check(controller.Feedback().empty(), "Keys pressed after the play failed are not judged and make no sound.");
+            }
+            Check(IsFailing(controller) && controller.Time() == at, "The clock stands where the play failed.");
+            Check(std::abs(controller.FailingSeconds() - 0.5) < 1e-9, "The failure counts the time it is given.");
+            Check(session.JudgedSteps().size() == steps && session.Score() == score, "Nothing changes after the play failed.");
+            controller.OpenPauseMenu(ctx);
+            Check(IsFailing(controller) && !controller.PauseMenuOpen(), "No pause menu opens over a failure.");
+            InputStateTestAccess::Begin(input);
+            FrameOf(controller, ctx, input, 1.2);
+            Check(IsFailing(controller), "The failure lasts its whole time.");
+            FrameOf(controller, ctx, input, 0.2);
+            Check(controller.CurrentState() == PlayState::Ending && controller.ShouldShowResult(),
+                  "After FailingDuration the play gives its result.");
+            Check(!controller.TakeContinuingMusic(), "The music of a play that failed does not go on into the result.");
+            auto failure = controller.TakeResult();
+            const auto &summary = failure->Summary();
+            Check(summary.endReason == PlayEndReason::Completed && summary.IsFailed() && summary.EndedByHp(),
+                  "The result is a completed play that failed where its gauge ended.");
+            const bool whole = summary.processedNotes == static_cast<std::size_t>(FailingNotes);
+            Check(!summary.IsCleared() && summary.endTime == at && whole, "It is the result of the moment the play failed.");
+            Check(summary.replay && StepTime(summary.replay->log.Steps().back()) == *session.HpRanOutAt(),
+                  "The attempt's log ends with the step the gauge ran out at: the keys pressed after it are not in it.");
+            controller.Shutdown();
+            return failure;
+        }
+        // Esc and Enter skip what is left of the failure.
+        void CheckFailingSkipped(const UpdateContext &ctx)
+        {
+            for (const std::uint16_t key : {static_cast<std::uint16_t>(VK_ESCAPE), static_cast<std::uint16_t>(VK_RETURN)})
+            {
+                const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
+                auto &controller = *owned;
+                HpGaugeSet gauge = CreateSessionHp(controller.Session());
+                PlayUntouched(controller, gauge, ctx);
+                InputState input;
+                FrameOf(controller, ctx, input, 0.3);
+                Check(IsFailing(controller), "The failure is not over by itself yet.");
+                InputStateTestAccess::Begin(input);
+                InputStateTestAccess::Press(input, key, ctx.audio.CaptureClockSnapshot().performanceCounterTicks);
+                FrameOf(controller, ctx, input, 0.0);
+                Check(controller.ShouldShowResult() && controller.TakeResult()->Summary().IsFailed(),
+                      "Esc and Enter end the failure at once, with the same result.");
+                controller.Shutdown();
+            }
+        }
+        // The restart key works as in a play, again and again: the failed attempt leaves no result and nothing behind.
+        // A hold that began before the failure's end is not cut off by it.
+        void CheckFailingRestarted(const UpdateContext &ctx)
+        {
+            const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
+            auto &controller = *owned;
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayUntouched(controller, gauge, ctx);
+            InputState input;
+            const auto hold = [&](const bool down)
+            {
+                const auto ticks = ctx.audio.CaptureClockSnapshot().performanceCounterTicks;
+                InputStateTestAccess::Begin(input);
+                if (down) InputStateTestAccess::Press(input, VK_OEM_3, ticks);
+                else InputStateTestAccess::Release(input, VK_OEM_3, ticks);
+                FrameOf(controller, ctx, input, 0.0);
+            };
+            const auto idle = [&](const double seconds)
+            {
+                InputStateTestAccess::Begin(input);
+                FrameOf(controller, ctx, input, seconds);
+            };
+            constexpr int Restarts = 5;
+            const auto voices = playback_.PlaybackCount();
+            for (int restart = 0; restart < Restarts; ++restart)
+            {
+                Check(IsFailing(controller), "The untouched attempt fails.");
+                idle(1.7);
+                hold(true);
+                idle(0.3);
+                Check(IsFailing(controller), "A restart key being held is not cut off by the failure's end.");
+                std::this_thread::sleep_for(std::chrono::milliseconds{600});
+                idle(0.0);
+                Check(controller.CurrentState() == PlayState::Loading && !controller.ShouldShowResult(),
+                      "Held for its time, the restart key starts the attempt over.");
+                Check(!controller.TakeResult() && controller.FailingSeconds() == 0.0, "The failed attempt leaves no result.");
+                const bool fresh = controller.Session().FinalizedNoteCount() == 0 && !controller.Session().HpRanOut();
+                Check(fresh && gauge.Shown()->percent == 100.0, "The new attempt starts from the beginning with a full gauge.");
+                hold(false);
+                WaitForGameplay(controller, ctx);
+                const auto total = controller.Session().PlayableNoteCount();
+                Check(RunUntil(controller, ctx, 0.0, [&] { return controller.Session().FinalizedNoteCount() == total; }),
+                      "The new attempt is played like the first.");
+            }
+            Check(playback_.PlaybackCount() <= voices + 2, "Failing and restarting again and again leaves no voices behind.");
+            hold(true);
+            hold(false);
+            idle(1.9);
+            Check(controller.ShouldShowResult(), "A restart key let go early leaves the failure to end.");
+            controller.Shutdown();
+        }
+        // A play that reaches its end below its clear line fails there, after the wait every play ends with; so does a
+        // Floating play that passed no gauge.
+        void CheckFailingAtTheEnd(const UpdateContext &ctx)
+        {
+            for (const HpGaugeKind kind : {HpGaugeKind::Normal, HpGaugeKind::Floating})
+            {
+                const auto owned = FailingController(kind, FailingNotes);
+                auto &controller = *owned;
+                HpGaugeSet gauge = CreateSessionHp(controller.Session());
+                PlayUntouched(controller, gauge, ctx);
+                Check(controller.CurrentState() == PlayState::Gameplay, "A gauge with a clear line never ends the play before its last note.");
+                InputState input;
+                FrameOf(controller, ctx, input, 2.9);
+                Check(controller.CurrentState() == PlayState::Gameplay, "The play waits after its last note.");
+                FrameOf(controller, ctx, input, 0.2);
+                Check(IsFailing(controller), "With no gauge passed at the end, the play fails.");
+                FrameOf(controller, ctx, input, 2.0);
+                const auto result = controller.TakeResult();
+                Check(result && result->Summary().IsFailed() && !result->Summary().EndedByHp(),
+                      "Its result is a failure at the chart's end.");
+                Check(!controller.TakeContinuingMusic(), "Its music was cut where it failed.");
+                controller.Shutdown();
+            }
+        }
+        // A play that cleared goes to its result as before, and so does one whose HP was turned off and one that is
+        // left early.
+        void CheckPlaysThatDoNotFail(const UpdateContext &ctx)
+        {
+            InputState input;
+            {
+                constexpr std::int64_t Few = 4; // Four misses leave a Hard gauge at 64%.
+                const auto owned = FailingController(HpGaugeKind::Hard, Few);
+                auto &cleared = *owned;
+                HpGaugeSet gauge = CreateSessionHp(cleared.Session());
+                PlayUntouched(cleared, gauge, ctx);
+                FrameOf(cleared, ctx, input, 3.1);
+                Check(cleared.ShouldShowResult() && cleared.TakeResult()->Summary().IsCleared(), "A cleared play does not fail.");
+                Check(cleared.TakeContinuingMusic().has_value(), "Its music goes on into the result.");
+                cleared.Shutdown();
+            }
+            {
+                const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
+                auto &off = *owned;
+                HpGaugeSet gauge = CreateSessionHp(off.Session());
+                off.SetHp(&gauge);
+                off.Start(*services_, FailingStart);
+                WaitForGameplay(off, ctx);
+                off.OpenPauseMenu(ctx);
+                Check(off.ResumeFromPause(ctx, RhythmDuration{}), "The pause menu resumes.");
+                WaitForGameplay(off, ctx);
+                const auto total = off.Session().PlayableNoteCount();
+                Check(RunUntil(off, ctx, 0.0, [&] { return off.Session().FinalizedNoteCount() == total; }) && !IsFailing(off),
+                      "A play whose HP the pause menu turned off does not fail where its gauge would have ended.");
+                FrameOf(off, ctx, input, 3.1);
+                const auto result = off.TakeResult();
+                Check(result && !result->Summary().IsFailed() && !result->Summary().IsCleared(),
+                      "It goes to its result, neither cleared nor failed.");
+                off.Shutdown();
+            }
+            const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
+            auto &retired = *owned;
+            HpGaugeSet gauge = CreateSessionHp(retired.Session());
+            retired.SetHp(&gauge);
+            retired.Start(*services_, FailingStart);
+            WaitForGameplay(retired, ctx);
+            retired.OpenPauseMenu(ctx);
+            retired.RetireFromPause();
+            Check(retired.ShouldShowResult() && !retired.TakeResult()->Summary().IsFailed(), "A play left early goes to its result.");
+            retired.Shutdown();
+        }
+        // The replay of a play that failed fails at the same place, with no keyboard: it can be moved elsewhere, which
+        // ends the failure, and stopping it does not stop the failure.
+        void CheckFailingReplay(const UpdateContext &ctx, const IPlayResult &failure)
+        {
+            const auto &played = failure.Summary();
+            const auto checkSession = FailingSession(HpGaugeKind::Lunatic, FailingNotes);
+            auto run = RunCheckedReplay(*checkSession, *played.replay, failure);
+            Check(std::holds_alternative<ReplayRun>(run), "The failed play's replay must check.");
+            ReplayScript script = MakeReplayScript(played, std::get<ReplayRun>(std::move(run)));
+            Check(script.failed && script.end == played.endTime, "The script says the play failed, and where it ended.");
+            const RhythmTime start = script.start, end = script.end;
+            const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes, MakeReplayInput(script));
+            auto &controller = *owned;
+            const auto failing = [&] { return IsFailing(controller); };
+            controller.Start(*services_, start);
+            WaitForGameplay(controller, ctx);
+            Check(RunUntil(controller, ctx, 0.0, failing) && controller.Time() >= end, "The replay fails where the play did.");
+            const InputState none;
+            FrameOf(controller, ctx, none, 0.5);
+            controller.Stop(ctx);
+            FrameOf(controller, ctx, none, 0.5);
+            Check(failing() && std::abs(controller.FailingSeconds() - 1.0) < 1e-9, "Stopping the replay does not stop its failure.");
+            controller.SetSpeed(ctx, 2.0);
+            FrameOf(controller, ctx, none, 0.2);
+            Check(failing() && std::abs(controller.FailingSeconds() - 1.2) < 1e-9, "Another speed does not change the failure's time.");
+            controller.SetSpeed(ctx, 1.0);
+            // Moved back while it plays: the failure is over and the play goes on from there to fail again.
+            constexpr int Moves = 8;
+            for (int move = 0; move < Moves; ++move)
+            {
+                controller.MoveTo(ctx, start, true);
+                Check(!failing() && controller.FailingSeconds() == 0.0 && controller.Time() == start,
+                      "Moving a failing replay elsewhere ends the failure.");
+                WaitForGameplay(controller, ctx);
+                Check(RunUntil(controller, ctx, 0.0, failing), "From there it plays on and fails again.");
+                Check(controller.FailingSeconds() == 0.0, "The failure begins anew.");
+            }
+            // Moved while stopped: it stands there, stopped.
+            const RhythmTime place = start + RhythmDuration{100'000};
+            controller.MoveTo(ctx, place, false);
+            Check(controller.CurrentState() == PlayState::Pause && controller.Time() == place,
+                  "A failing replay moved without playing stands at the place asked for.");
+            controller.Continue(ctx);
+            WaitForGameplay(controller, ctx);
+            Check(RunUntil(controller, ctx, 0.0, failing), "Continued, it fails again.");
+            FrameOf(controller, ctx, none, 1.9);
+            Check(controller.ShouldShowResult() && !controller.TakeContinuingMusic(), "The replay's failure ends in its result.");
+            const auto again = controller.TakeResult();
+            Check(again && again->Summary().endReason == PlayEndReason::Completed, "It ends the way the play did.");
+            controller.Shutdown();
+        }
         // A restart key chosen in the options replaces backquote for the attempt it launches.
         void CheckChosenRestartKey(const UpdateContext &ctx)
         {
@@ -4666,6 +4987,12 @@ namespace
         std::variant<ImageHandle, std::string> CreatePixelImage(std::uint32_t w, std::uint32_t h,
                                                                 std::span<const std::uint8_t> rgba8) override
         { return inner_.CreatePixelImage(w, h, rgba8); }
+        std::variant<ImageHandle, std::string> CreateCanvasImage(const Visual2DCanvas &canvas, std::uint32_t w,
+                                                                 std::uint32_t h) override
+        {
+            ++canvasImages;
+            return inner_.CreateCanvasImage(canvas, w, h);
+        }
         void ReleaseImage(ImageHandle image) noexcept override
         {
             slowHandles_.erase(image.value);
@@ -4700,6 +5027,7 @@ namespace
             return seen;
         }
         bool skipDrawn{}, menuDrawn{}, loadingDrawn{};
+        std::size_t canvasImages{}; // Canvases drawn once into pictures so far.
         std::filesystem::path slowImage;
         std::chrono::steady_clock::time_point slowUntil{};
 
@@ -4716,17 +5044,20 @@ namespace
         {
             EngineConfig c;
             c.showWindow = false;
+            c.windowWidth = window_.width;
+            c.windowHeight = window_.height;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
             UseTestAudioMiddleware(c);
+            Configure(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
         {
             services_.emplace(services);
             rendering_ = std::make_unique<DrawnPanels>(services.visual2DRendering);
-            visuals_.Initialize(*rendering_, {1280, 720});
-            auto loaded = TaikoMode{}.CreateSession(pattern_);
+            visuals_.Initialize(*rendering_, {static_cast<float>(window_.width), static_cast<float>(window_.height)});
+            auto loaded = TaikoMode{options_}.CreateSession(pattern_);
             Check(loaded.Succeeded(), "The play scene fixture must load.");
             // The stress route's launch: the loading screen does not hold the start, so the attempt starts in the
             // hidden test window (never active, which would hold it) with no key pressed.
@@ -4779,10 +5110,15 @@ namespace
 
       protected:
         // backgroundBrightness: the play screen's plain background, from black (0) to its own light colour (100).
-        explicit PlaySceneClient(PatternDocument pattern, const int backgroundBrightness = 100)
-            : pattern_(std::move(pattern)), backgroundBrightness_(backgroundBrightness)
+        explicit PlaySceneClient(PatternDocument pattern, const int backgroundBrightness = 100,
+                                 const PlaySessionOptions &options = {}, const WindowResolution window = {1280, 720})
+            : pattern_(std::move(pattern)), backgroundBrightness_(backgroundBrightness), options_(options), window_(window)
         {
         }
+        // Canvases the Scene had drawn into pictures so far (the failure's screen and its halves).
+        [[nodiscard]] std::size_t CanvasImages() const noexcept { return rendering_ ? rendering_->canvasImages : 0; }
+        // What the fixture changes of the engine's settings; nothing by default.
+        virtual void Configure(EngineConfig &) const {}
         // One step per frame; each waits for what the last frames drew.
         virtual void Step(bool skipShown, bool menuShown, std::int64_t ticks) = 0;
         [[nodiscard]] virtual bool Verified() const = 0;
@@ -4820,6 +5156,8 @@ namespace
       private:
         PatternDocument pattern_;
         int backgroundBrightness_;
+        PlaySessionOptions options_;
+        WindowResolution window_;
         std::optional<EngineServices> services_;
         std::unique_ptr<DrawnPanels> rendering_;
         ChartLoadWorkers workers_;
@@ -4832,6 +5170,149 @@ namespace
         TextCatalog texts_{assets_};
         PlayResultSlot result_;
         std::unique_ptr<RhythmTestScene> scene_;
+    };
+    // A play whose chosen Lunatic gauge runs out, on the real renderer (FAIL-01): the failure shows over the play screen,
+    // the screen's picture and its two halves are made once, and the halves take the screen's place within a few frames.
+    // With a file name prefix it saves the frames named in Captures as <prefix><name>.png. It ends before the failure
+    // does: this fixture has no result Scene to go to.
+    class FailSceneClient final : public PlaySceneClient
+    {
+      public:
+        FailSceneClient(bool &verified, std::filesystem::path capturePrefix = {}, const WindowResolution window = {1280, 720})
+            : PlaySceneClient(DensePattern(), 100, Lunatic(), window), verified_(verified),
+              capturePrefix_(std::move(capturePrefix)), size_(window)
+        {
+        }
+
+      private:
+        struct Capture
+        {
+            double seconds{};
+            const char *name{};
+        };
+        // Moments of the failure, in seconds since it showed.
+        static constexpr std::array<Capture, 8> Captures{{{0.05, "1-dim"},  {0.16, "2-slash"}, {0.28, "3-still"}, {0.50, "4-slide"},
+                                                          {0.74, "5-word"}, {0.95, "6-word"},  {1.30, "7-apart"}, {1.66, "8-dark"}}};
+        static constexpr double EndSeconds = 1.72; // Before GameplaySessionController::FailingDuration.
+        [[nodiscard]] static PlaySessionOptions Lunatic()
+        {
+            PlaySessionOptions options;
+            options.play.hpGauge = HpGaugeKind::Lunatic;
+            return options;
+        }
+        // Notes of every small kind an eighth of a second apart, so the screen is full of them when the sixth is missed.
+        [[nodiscard]] static PatternDocument DensePattern()
+        {
+            constexpr std::int64_t Notes = 96, NotesInMeasure = 16;
+            PatternDocument pattern;
+            pattern.mode = "Taiko";
+            pattern.baseBpm = 120;
+            for (std::int64_t note = 0; note < Notes; ++note)
+                pattern.notes.push_back({.position = {note / NotesInMeasure, {note % NotesInMeasure, NotesInMeasure}},
+                                         .keyType = note % 3 == 2 ? 2 : 1});
+            return pattern;
+        }
+        [[nodiscard]] bool Verified() const override { return verified_; }
+        // Every update is drawn, as in a window in front: a hidden window is behind every other one, and its slower
+        // drawing would say nothing of a frame's cost.
+        void Configure(EngineConfig &config) const override { config.backgroundRenderRateHz = std::nullopt; }
+        [[nodiscard]] bool Shown(const std::string_view name) const
+        {
+            const auto *node = FindOnCanvases(visuals_, name);
+            for (const auto *at = node; at != nullptr; at = at->Parent())
+                if (!at->IsVisible())
+                    return false;
+            return node != nullptr;
+        }
+        void Step(bool, bool, std::int64_t) override
+        {
+            const auto now = std::chrono::steady_clock::now();
+            // What the frame before this one took, from its Step to this one.
+            const double frame = std::chrono::duration<double, std::milli>(now - std::exchange(lastStep_, now)).count();
+            if (phase_ == 0)
+            {
+                if (!Shown("Gameplay.Fail"))
+                {
+                    Check(CanvasImages() == 0, "No picture of the screen is made before the play fails.");
+                    // The frames of the play itself, once it runs: what a frame of the failure is measured against.
+                    if (Shown("Hud.GameProgress") && ++playFrames_ > WarmUpFrames)
+                    {
+                        playSum_ += frame;
+                        longestPlay_ = std::max(longestPlay_, frame);
+                    }
+                    return;
+                }
+                // The frame that just ended is the one the play failed in: the failure's nodes are made in it.
+                longestStart_ = frame;
+                began_ = now;
+                phase_ = 1;
+                return;
+            }
+            ++framesFailing_;
+            const double seconds = std::chrono::duration<double>(now - began_).count();
+            // The start of the failure makes its nodes, the screen's picture and the two halves; the rest only moves them.
+            double &longest = seconds < StartSeconds ? longestStart_ : longestRest_;
+            longest = std::max(longest, frame);
+            // The screen's picture is taken with the frame the play failed in and the halves follow at once: long before
+            // the cut needs them (the halves first move 0.20 s into the failure).
+            const bool cut = Shown("Gameplay.Fail.Upper") && Shown("Gameplay.Fail.Lower");
+            constexpr double NeededAtSeconds = 0.20;
+            if (cut && cutFrames_ == 0)
+            {
+                Check(CanvasImages() == 3, "The screen's picture and its two halves are made once.");
+                cutAfter_ = seconds;
+                cutFrames_ = framesFailing_;
+            }
+            Check(cut || seconds < NeededAtSeconds, "The screen's halves are there before they move.");
+            Check(!Shown("Pause.Panel"), "No pause menu opens over a failure.");
+            if (captured_ < Captures.size() && seconds >= Captures[captured_].seconds)
+                wanted_ = Captures[captured_++].name;
+            if (seconds < EndSeconds || !SavesFinished())
+                return;
+            Check(CanvasImages() == 3, "Nothing more is drawn into pictures while the failure shows.");
+            Check(Shown("Gameplay.Fail.WordUpper") && Shown("Gameplay.Fail.WordLower"), "The word stands on the cut screen.");
+            std::printf("Failure on the play Scene: halves shown %.1f ms after it began (%d frames), %d frames in %.2f s\n",
+                        cutAfter_ * 1000.0, cutFrames_, framesFailing_, seconds);
+            const int counted = std::max(playFrames_ - WarmUpFrames, 1);
+            std::printf("window %ux%u: a frame of the play %.2f ms on average, %.2f ms at most; the longest frame of the failure "
+                        "%.2f ms in its first %.2f s, %.2f ms after that\n",
+                        size_.width, size_.height, playSum_ / counted, longestPlay_, longestStart_, StartSeconds, longestRest_);
+            verified_ = true;
+        }
+        void Rendered(const RenderContext &context) override
+        {
+            const std::string name = std::exchange(wanted_, {});
+            if (name.empty() || capturePrefix_.empty())
+                return;
+            auto file = capturePrefix_;
+            file += name + ".png";
+            std::error_code ignored;
+            std::filesystem::remove(file, ignored); // A save never replaces a file.
+            saves_.push_back(context.SaveImageFile(file));
+        }
+        [[nodiscard]] bool SavesFinished() const
+        {
+            const auto finished = [](const auto &save) { return save->Finished(); };
+            if (!std::ranges::all_of(saves_, finished))
+                return false;
+            for (const auto &save : saves_)
+                Check(save->Result().outcome == ImageFileOutcome::Saved, "A capture of the failure must be saved.");
+            return true;
+        }
+        bool &verified_;
+        std::filesystem::path capturePrefix_;
+        std::string wanted_; // The capture to save from this frame.
+        std::vector<std::shared_ptr<const ImageFileSave>> saves_;
+        std::chrono::steady_clock::time_point began_{}, lastStep_{std::chrono::steady_clock::now()};
+        std::size_t captured_{};
+        int framesFailing_{}, cutFrames_{};
+        double cutAfter_{};
+        // Frame times in milliseconds: of the play, and the longest of the failure's start and of the rest of it.
+        static constexpr int WarmUpFrames = 30;
+        static constexpr double StartSeconds = 0.25;
+        WindowResolution size_;
+        int playFrames_{};
+        double playSum_{}, longestPlay_{}, longestStart_{}, longestRest_{};
     };
     // Before a late first note: SKIP shows, hides under the menu, loses to ESC in one frame and skips once on a click.
     class SkipSceneClient final : public PlaySceneClient
@@ -5695,6 +6176,21 @@ int main(int argc, char **argv)
             Check(Run(std::make_unique<SkipSceneClient>(verified)) == 0 && verified,
                   "The play Scene's SKIP button must follow the controller, the menu and ESC.");
             std::puts("SKIP shows before a late first note, hides under the menu, loses to ESC and skips once on a click.");
+            return 0;
+        }
+        if (argc > 1 && std::string_view{argv[1]} == "--fail-scene")
+        {
+            // Optional: a file name prefix takes captures of the failure's moments ("-" for none), and a width and a
+            // height after it are the window's, for the frame times it prints.
+            const std::string_view prefix = argc > 2 ? std::string_view{argv[2]} : std::string_view{};
+            const std::filesystem::path capturePrefix = prefix == "-" ? std::filesystem::path{} : std::filesystem::path{prefix};
+            WindowResolution window{1280, 720};
+            if (argc > 4)
+                window = {static_cast<std::uint32_t>(std::atoi(argv[3])), static_cast<std::uint32_t>(std::atoi(argv[4]))};
+            bool verified{};
+            Check(Run(std::make_unique<FailSceneClient>(verified, capturePrefix, window)) == 0 && verified,
+                  "The play Scene must show a failed play's failure over its cut screen.");
+            std::puts("A failed play's screen is cut in two on the real renderer and its failure shows over it.");
             return 0;
         }
         if (argc > 1 && std::string_view{argv[1]} == "--rest-skip-scene")

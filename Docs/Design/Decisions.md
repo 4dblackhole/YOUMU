@@ -16,7 +16,7 @@
 | 1. 제품·구조·오류 | [ID-01](#id-01-제품과-이름) 제품과 이름, [ARC-01](#arc-01-구조와-소유권) 구조와 소유권, [ARC-02](#arc-02-빌린-포인터-검사) 빌린 포인터 검사, [ERR-01](#err-01-계약-위반) 계약 위반 |
 | 2. 시간·파일·로딩·변환 | [TIME-01](#time-01-시간과-입력) 시간과 입력, [FMT-01](#fmt-01-파일-형식과-편집-원본) 파일 형식과 편집 원본, [LOAD-01](#load-01-로딩과-캐시) 로딩과 캐시, [CONV-01](#conv-01-변환과-검증) 변환과 검증 |
 | 3. 판정·점수·HP | [GAME-01](#game-01-rpg-포커스) RPG 포커스, [GAME-02](#game-02-판정과-정확도) 판정과 정확도, [GAME-03](#game-03-poor) POOR, [GAME-04](#game-04-buzz와-틱) Buzz와 틱, [GAME-05](#game-05-bad-복귀-판정) BAD 복귀 판정, [GAME-06](#game-06-한-레인의-롱노트-겹침) 한 레인의 롱노트 겹침, [HP-01](#hp-01-hp-게이지) HP 게이지, [HP-02](#hp-02-hp-구조) HP 구조|
-| 4. 플레이 기능 | [PLAY-01](#play-01-플레이-옵션) 플레이 옵션, [AUTO-01](#auto-01-오토플레이) 오토플레이, [PAUSE-01](#pause-01-일시정지와-복원) 일시정지와 복원, [DEBUG-01](#debug-01-디버그-조작) 디버그 조작, [PERF-01](#perf-01-밀집-틱의-표시와-소리) 밀집 틱의 표시와 소리, [AUDIO-01](#audio-01-히트사운드-채널) 히트사운드 채널, [AUDIO-02](#audio-02-소리-라이브러리와-어긋남-로그) 소리 라이브러리와 어긋남 로그 |
+| 4. 플레이 기능 | [PLAY-01](#play-01-플레이-옵션) 플레이 옵션, [AUTO-01](#auto-01-오토플레이) 오토플레이, [PAUSE-01](#pause-01-일시정지와-복원) 일시정지와 복원, [FAIL-01](#fail-01-실패-연출) 실패 연출, [DEBUG-01](#debug-01-디버그-조작) 디버그 조작, [PERF-01](#perf-01-밀집-틱의-표시와-소리) 밀집 틱의 표시와 소리, [AUDIO-01](#audio-01-히트사운드-채널) 히트사운드 채널, [AUDIO-02](#audio-02-소리-라이브러리와-어긋남-로그) 소리 라이브러리와 어긋남 로그 |
 | 5. 결과·기록 | [DATA-01](#data-01-결과와-기록) 결과와 기록 |
 | 6. 에디터 | [EDIT-01](#edit-01-에디터) 에디터, [EDIT-02](#edit-02-오디오-뷰) 오디오 뷰 |
 | 7. 화면·UI | [UI-01](#ui-01-화면과-키-설정) 화면과 키 설정, [UI-02](#ui-02-ui-리디자인) UI 리디자인 |
@@ -54,7 +54,7 @@
 - **ARC-01.3** 플레이 Scene은 `DestroyOnExit`다. 들어갈 때는 값 snapshot, 나올 때는 결과 데이터와, 끝까지 마친 플레이라면 아직 재생 중인
   음악 객체(`ContinuingMusic`: voice·clip·Music bus와 그 효과) 하나만 넘긴다. 음악은 소유자가 하나이고 move로 넘어간다
   (플레이 router → `PlayResultSlot` → 곡 선택 재생기). 이유: 결과 화면과 곡 선택에서 남은 곡을 끊지 않고 이어 듣는다
-  (osu!와 같음). Retire한 플레이와 게이지가 0%가 되어 끝난 플레이(HP-01.11)는 넘기지 않는다. 동작: [플레이 결과](../Features/Gameplay/Results.md#음악),
+  (osu!와 같음). Retire한 플레이와 실패한 플레이(FAIL-01.9)는 넘기지 않는다. 동작: [플레이 결과](../Features/Gameplay/Results.md#음악),
   [곡 선택](../Features/SongSelect.md#미리듣기와-타이틀-플레이어).
 - **ARC-01.4** 노트는 `INote`/`INoteRule`/`INoteSoundPolicy`와 의미 이벤트로 확장한다.
 - **ARC-01.5** 새 모드는 `IPlayGameMode`, 에디터 모드는 `IEditorMode`와 `IEditorDocument`를 구현한다.
@@ -515,9 +515,9 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
   결과이고, 모두 실패하면 Easy의 실패다. 결과 화면과 저장하는 곡선은 결과가 된 게이지의 것이다.
 - **HP-01.10** 허용하는 미스 비율(고르게 놓쳤을 때 Normal 5%, Easy 8%)은 HP-01.1의 숫자를 정한 기준이며 성공 조건이 아니다.
   Hard·Lunatic의 숫자는 놓친 노트 하나를 회복하는 노트 수(40, 100)로 정했다.
-- **HP-01.11** (사용자 결정) Floating이 아닌 Hard·Lunatic이 0%가 되면 남은 노트를 모두 MISS로 확정하고 그 자리에서 끝내 결과 화면으로
-  간다. `Completed`이고 `Cleared`가 아닌 플레이로 기록하고, 음악은 결과 화면으로 넘기지 않는다. 리플레이와 MP4도 같은 지점에서
-  끝난다. HP가 꺼진 플레이([PAUSE-01.11](#pause-01-일시정지와-복원))는 끝내지 않는다. 이유: 결과 화면·램프·기록 조건식의
+- **HP-01.11** (사용자 결정) Floating이 아닌 Hard·Lunatic이 0%가 되면 남은 노트를 모두 MISS로 확정하고 그 자리에서 실패한다
+  ([FAIL-01](#fail-01-실패-연출)). `Completed`이고 `Cleared`가 아닌 플레이로 기록하고, 음악은 결과 화면으로 넘기지 않는다.
+  리플레이와 MP4도 같은 지점에서 끝난다. HP가 꺼진 플레이([PAUSE-01.11](#pause-01-일시정지와-복원))는 끝내지 않는다. 이유: 결과 화면·램프·기록 조건식의
   기존 규칙(DATA-01.2, UI-02.30)을 바꾸지 않고 실패로 보인다.
 - **HP-01.12** 이 게이지들 이전의 기록은 그대로 둔다(`HpGaugeKind::Legacy`: 시작 0%, 60% 이상 성공). 클리어 여부와 곡선은 저장된
   값을 보이고 다시 계산하지 않는다. 램프는 Normal과 같은 색이다. 리플레이의 일치 검사는 그런 기록에서만 HP를 빼고 비교한다.
@@ -637,6 +637,40 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 상세: [Pause](../Features/Gameplay/Pause.md), [SKIP](../Features/Gameplay/Presentation.md#skip),
 [Audio](../Features/Gameplay/Audio.md).
 검증: PlayPauseTests, GameplayPauseTests(TestSkipButton, CheckSkip, CheckSkipStress), ResultPresentationTests.
+
+### FAIL-01 실패 연출
+
+구현: 구현.
+
+- **FAIL-01.1** 플레이 화면의 상태는 Loading, Gameplay, Pause, Failing, Ending이다. 실패한 플레이는 Failing을 거쳐 1.8초 뒤
+  결과 화면으로 간다. 클리어한 플레이와 Retire는 Failing 없이 바로 결과 화면으로 간다.
+- **FAIL-01.2** 실패는 끝(또는 게이지가 끝난 곳)까지 간 플레이가 HP가 켜진 채로 결과가 된 게이지를 통과하지 못한 것이다:
+  Floating이 아닌 Hard·Lunatic이 0%가 됨(HP-01.11), 곡 끝에 Easy·Normal이 60% 미만, Floating에서 Easy까지 실패.
+  곡 끝의 실패는 마지막 노트 뒤 3초(모든 플레이가 기다리는 시간)를 기다린 다음 시작한다. HP가 꺼진 플레이(PAUSE-01.11)는
+  실패가 아니다.
+- **FAIL-01.3** Failing에 들어가는 순간 노트·시계·점수가 멈추고 결과가 확정된다. 그 뒤의 입력은 판정하지 않고 소리도 내지 않는다.
+  음악은 0.05초 만에 줄여 끊고(갑자기 끊으면 나는 소리를 막는 길이) 실패 소리를 한 번 낸다.
+- **FAIL-01.4** Failing에서 ESC와 Enter는 남은 연출을 건너뛴다. 재시작 키는 플레이 중과 같이 누르고 있으면 다시 시작하고,
+  실패한 시도의 기록은 남지 않는다. 일시정지 메뉴는 열리지 않는다.
+- **FAIL-01.5** 연출은 화면 베기다: 화면이 조금 어두워지고, 검광이 왼쪽 아래에서 오른쪽 위로 지나가고, 잠깐 멈춘 뒤 화면의 두 쪽이
+  선을 따라 미끄러지며 벌어지고, `FAILED`가 같은 선으로 베인 채 나타난다. 온 화면이 밝아지는 것은 한 번, 16%까지다.
+  시간과 거리는 [Presentation](../Features/Gameplay/Presentation.md#실패-연출)이 소유한다.
+- **FAIL-01.6** 베이는 것은 플레이 화면뿐이다. 리플레이의 조작 띠, 토스트, 음량 표시, 오류 줄은 베이지 않고 그대로 보인다.
+- **FAIL-01.7** 실패 소리는 스킨의 `InGame/Sounds/Fail.wav`이고 없으면 기본 스킨의 것이다. 히트사운드 음량을 따른다.
+- **FAIL-01.8** 리플레이와 MP4는 같은 지점에서 같은 연출과 소리를 낸다. MP4는 그만큼 1.8초 길다. 리플레이는 키보드를 보지 않고,
+  시간 막대를 옮기면 연출을 끝내고 그 자리에서 이어 간다. 연출의 길이는 재생 속도와 상관없고, 정지 버튼은 연출을 멈추지 않는다.
+  이 게이지들 이전의 기록(HP-01.12)도 같은 규칙으로 실패를 보인다.
+- **FAIL-01.9** 실패한 플레이의 음악은 결과 화면으로 넘기지 않는다(ARC-01.3).
+- **FAIL-01.10** (구현 선택) 결과의 값은 Failing에 들어가는 순간 정해지고, 결과 객체는 Ending에서 꺼낸다. 이유: 재시작 키가
+  같은 세션으로 다시 시작한다. 재시작 키를 누르고 있는 동안에는 1.8초가 지나도 결과 화면으로 가지 않는다.
+- **FAIL-01.11** (구현 선택) 화면의 두 쪽은 그래픽 장치에서 만든다(`ScreenCut`): 플레이 화면의 Canvas를 그림 한 장으로 그리고,
+  그 그림을 2픽셀 폭의 세로 조각으로 선까지 그려 위쪽과 아래쪽 두 장을 만든다. 장치에서 읽어 오지 않으므로 다음 프레임에
+  준비된다. 그림을 만들 수 없는 렌더러에서는 화면을 그대로 두고 나머지만 그린다.
+- **FAIL-01.12** (구현 선택) Debug 플레이는 실패하지 않는다(손으로만 끝낸다, DEBUG-01).
+
+상세: [Presentation](../Features/Gameplay/Presentation.md#실패-연출), [Pause](../Features/Gameplay/Pause.md),
+[Replay](../Features/Gameplay/Replay.md), [Audio](../Features/Gameplay/Audio.md).
+검증: GameplayPauseTests(CheckFailing, CheckFailingReplay), GameplayJudgementTests, ReplaySceneTests, VideoExportTests.
 
 ### DEBUG-01 디버그 조작
 

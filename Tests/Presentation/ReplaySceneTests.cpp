@@ -122,6 +122,8 @@ namespace
             AutoPlayToEnd,   // Its result, Retry and what is not saved.
             AutoPlayRepeats, // Started and left again and again.
             OwnPlay,         // A player's play after them, saved as ever.
+            FailedPlay,      // A player's play that fails: its failure, then its result.
+            FailedReplay,    // Its replay fails at the same place, and can be moved back out of it.
             RetryBrightness, // Its Retry keeps the saved brightness too, left on its loading screen.
             StoppedLoads,    // Cancelled and broken loads.
             Done
@@ -220,6 +222,8 @@ namespace
       private:
         static constexpr std::array<std::uint16_t, 9> PlayKeys{
             'C', 'D', 'K', 'M', VK_OEM_PLUS, VK_OEM_MINUS, VK_F9, VK_RETURN, VK_UP};
+        // Starts an attempt from its loading screen and is no key of the play.
+        static constexpr std::uint16_t StartKey = 'Q';
         static constexpr int RepeatRounds = 130;
         // Over the 70 rounds measured: wider than the 57 MB the lowest of ten rounds swings by in 300 rounds, and what
         // 1 MB lost a round adds up to.
@@ -378,7 +382,8 @@ namespace
                 &ReplayClient::BackAtOnce,
                 &ReplayClient::Repeat,         &ReplayClient::ChangeChart,    &ReplayClient::LoseMusic,
                 &ReplayClient::LeaveAutoPlay,  &ReplayClient::FinishAutoPlay, &ReplayClient::RepeatAutoPlay,
-                &ReplayClient::PlayByHand,     &ReplayClient::RetryKeepsBrightness,
+                &ReplayClient::PlayByHand,     &ReplayClient::FailByHand,     &ReplayClient::ReplayFailure,
+                &ReplayClient::RetryKeepsBrightness,
                 &ReplayClient::StopLoads};
             if (step_ != Step::Done)
                 (this->*steps[static_cast<std::size_t>(step_)])();
@@ -963,6 +968,100 @@ namespace
                 return NextPhase();
             }
             default:
+                return Next(Step::FailedPlay);
+            }
+        }
+
+        // A player's play that fails (FAIL-01): no key takes a note, so its Normal gauge is below the clear line at the
+        // chart's end. The failure shows over the play screen, cut in two, for its time; then its result is saved like
+        // any play's.
+        void FailByHand()
+        {
+            switch (phase_)
+            {
+            case 0:
+            {
+                expectsRecord_ = true;
+                PlayOptions options;
+                options.hpGauge = HpGaugeKind::Normal;
+                if (Start(options))
+                    NextPhase();
+                return;
+            }
+            case 1:
+                Check(!OnResult(), "A play that ends below its clear line shows its failure before its result.");
+                if (!Shown("Gameplay.Fail"))
+                {
+                    // A key that plays no note starts the attempt from its loading screen (the hidden window holds it).
+                    if (frames_ % 10 == 0)
+                        Press(StartKey);
+                    return Check(MayWait(), "The play fails at its end.");
+                }
+                failureBegan_ = now_;
+                cutShown_ = wordShown_ = false;
+                return NextPhase();
+            case 2:
+                if (!OnResult())
+                {
+                    cutShown_ = cutShown_ || (Shown("Gameplay.Fail.Upper") && Shown("Gameplay.Fail.Lower"));
+                    wordShown_ = wordShown_ || Shown("Gameplay.Fail.WordUpper");
+                    // Keys of the play, the pause menu's and the Debug freeze: none does anything to a failure.
+                    constexpr std::array<std::uint16_t, 5> Keys{'C', 'D', 'K', 'M', VK_F9};
+                    for (const std::uint16_t key : Keys)
+                        Press(key);
+                    return Check(MayWait(), "The failure ends in the result.");
+                }
+                Check(now_ - failureBegan_ > GameplaySessionController::FailingDuration - 0.2, "The failure lasts its time.");
+                Check(cutShown_ && wordShown_, "The screen was shown cut in two, and then the word.");
+                return NextPhase();
+            case 3:
+            {
+                if (frames_ < 3)
+                    return;
+                const auto &summary = shownResult_->Summary();
+                Check(summary.IsFailed() && !summary.EndedByHp() && summary.maximumCombo == 0,
+                      "Its result is the failure at the chart's end, with nothing the keys pressed afterwards.");
+                Check(!Shown("Gameplay.Fail") && playback_.PlaybackCount() == 0, "The failure and its sounds went with the play.");
+                constexpr std::size_t RecordsNow = 3;
+                if (Records().size() < RecordsNow)
+                    return Check(MayWait(), "Its record is saved.");
+                Check(Records().size() == RecordsNow, "A failed play is one record.");
+                failed_ = shownResult_;
+                return NextPhase();
+            }
+            default:
+                return Next(Step::FailedReplay);
+            }
+        }
+
+        // Its replay fails at the same place, with the replay's controls over the failure. The bar moved back ends the
+        // failure: the replay plays on from there, fails again and then returns to the result.
+        void ReplayFailure()
+        {
+            switch (phase_)
+            {
+            case 0:
+                if (EnterReplay())
+                    NextPhase();
+                return;
+            case 1:
+                if (!Shown("Gameplay.Fail"))
+                    return Check(MayWait() && InReplay(), "The replay shows the failure where the play failed.");
+                Check(Shown("Replay.Strip") != nullptr, "The replay's controls stay over the failure.");
+                Press(VK_LEFT);
+                return NextPhase();
+            case 2:
+                if (frames_ == 1)
+                    Check(!Shown("Gameplay.Fail") && InReplay(), "Moving the bar back ends the failure.");
+                if (!Shown("Gameplay.Fail"))
+                    return Check(MayWait() && InReplay(), "From there the replay plays on and fails again.");
+                return NextPhase();
+            case 3:
+                if (!OnResult())
+                    return Check(MayWait(), "The replay's failure ends in the result.");
+                Check(shownResult_ == failed_, "Leaving the replay shows the very result it was started from.");
+                return NextPhase();
+            default:
                 return Next(Step::RetryBrightness);
             }
         }
@@ -1003,6 +1102,9 @@ namespace
         std::size_t canvases_{}, leases_{};
         std::size_t bytes_{std::numeric_limits<std::size_t>::max()}, lastBytes_{bytes_};
         std::wstring stoppedAt_;
+        double failureBegan_{};          // When the failure of the failed play showed.
+        bool cutShown_{}, wordShown_{};  // What its failure showed.
+        const IPlayResult *failed_{};    // The failed play's result, compared as an address only.
         const IPlayResult *played_{}, *shownResult_{}; // Compared as addresses only.
         const ResultScene *resultScene_{};             // The current result screen while OnResult().
         const ScopedTestFolder folder_{std::filesystem::temp_directory_path(), L"YOUMU-replay-scene"};

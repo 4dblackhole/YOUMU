@@ -33,5 +33,5 @@ class ReplayInputSource final : public IPlayInputSource
 [[nodiscard]] inline std::unique_ptr<IPlayInputSource> MakeReplayInput(ReplayScript &script)
 {
     return std::make_unique<ReplayInputSource>(ReplayPlayback(std::move(script.steps)),
-                                               PlayEnd{script.end, script.endReason}, std::move(script.cues));
+                                               PlayEnd{script.end, script.endReason, script.failed}, std::move(script.cues));
 }

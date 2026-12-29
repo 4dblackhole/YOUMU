@@ -42,6 +42,8 @@ void PresentStep(const GameplaySessionController &controller, GameplayPresenter 
         view.UpdateInputPresentation(controller.Keys(), deltaSeconds);
     else if (recorded) // Stopped, perhaps at a place the bar went to: the keys held there, none of them new.
         view.UpdateInputPresentation({controller.Keys().held, {}}, deltaSeconds);
+    const bool failing = controller.CurrentState() == PlayState::Failing;
+    view.PresentFailure(failing ? std::optional{controller.FailingSeconds()} : std::nullopt);
 }
 
 GameplayHpState RecordedHpState(const RecordedHp &hp, const RhythmTime time)

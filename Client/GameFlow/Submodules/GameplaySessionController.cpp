@@ -120,7 +120,8 @@ void GameplaySessionController::Update(const UpdateContext &context)
     using StateUpdate = void (GameplaySessionController::*)(const UpdateContext &);
     static constexpr std::array<StateUpdate, PlayStateCount> updates{
         &GameplaySessionController::UpdateLoading, &GameplaySessionController::UpdateGameplay,
-        &GameplaySessionController::UpdatePause, &GameplaySessionController::UpdateEnding};
+        &GameplaySessionController::UpdatePause, &GameplaySessionController::UpdateFailing,
+        &GameplaySessionController::UpdateEnding};
     (this->*updates[static_cast<std::size_t>(state_)])(context);
     // Keep events timestamped after the scheduled start even when this is the
     // update that finishes Loading/Pause. Earlier preparation input is ignored.
@@ -158,7 +159,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
         WatchAudioDrift(clock);
     // At an exit the held keys are the ones before ESC, so later releases cannot fail a Buzz tick at the exit time.
     JudgeInput(input, judged, end, time_);
-    if (EndWhenHpRanOut())
+    if (FailWhenHpRanOut())
         return;
     audio_.ApplyAutomation(automation_->Evaluate(time_), time_);
     if (!exitTicks && timer_.CurrentState() == RhythmTimer::State::Running)
@@ -166,7 +167,7 @@ void GameplaySessionController::UpdateGameplay(const UpdateContext &context)
     if (exitTicks)
     {
         if (IsPatternComplete())
-            EnterEnding(PlayEndReason::Completed);
+            Finish(PlayEndReason::Completed, session_->HpFailed());
         else
             PauseAt(*exitTicks, true);
         return;
@@ -209,13 +210,13 @@ std::optional<std::int64_t> GameplaySessionController::ExitTicks(const InputStat
             return event.performanceCounterTicks;
     return std::nullopt;
 }
-bool GameplaySessionController::EndWhenHpRanOut()
+bool GameplaySessionController::FailWhenHpRanOut()
 {
     // A Debug play is stopped by hand only.
     if (debugMode_ || !session_->HpRanOut())
         return false;
     // Where the chosen gauge ended, at once: no wait after the last note, and no ESC or SKIP of this Update.
-    EnterEnding(PlayEndReason::Completed);
+    Finish(PlayEndReason::Completed, true);
     return true;
 }
 void GameplaySessionController::UpdateCompletion(const double deltaSeconds)
@@ -226,14 +227,14 @@ void GameplaySessionController::UpdateCompletion(const double deltaSeconds)
     if (const auto end = inputSource_->End())
     {
         if (time_ >= end->time)
-            EnterEnding(end->reason);
+            Finish(end->reason, end->failed);
         return;
     }
     if (debugMode_ || !IsPatternComplete())
         return;
     completedElapsedSeconds_ += deltaSeconds;
     if (completedElapsedSeconds_ >= std::chrono::duration<double>(PlaySession::CompletionDelay).count())
-        EnterEnding(PlayEndReason::Completed);
+        Finish(PlayEndReason::Completed, session_->HpFailed());
 }
 std::string_view GameplaySessionController::ErrorMessage() const noexcept
 {

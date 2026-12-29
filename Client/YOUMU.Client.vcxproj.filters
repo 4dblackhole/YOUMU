@@ -352,6 +352,8 @@
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayPresenter.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
     <ClCompile Include="Presentation\Gameplay\PlayBackground.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>
+    <ClCompile Include="Presentation\Gameplay\ScreenCut.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>
+    <ClInclude Include="Presentation\Gameplay\ScreenCut.h"><Filter>Presentation\Gameplay</Filter></ClInclude>
     <ClInclude Include="Presentation\Gameplay\PlayBackground.h"><Filter>Presentation\Gameplay</Filter></ClInclude>
     <ClCompile Include="GameFlow\Submodules\GameplayState.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
     <ClCompile Include="GameFlow\Submodules\GameplaySessionController.cpp"><Filter>GameFlow\Submodules</Filter></ClCompile>
@@ -571,6 +573,8 @@
     <ClInclude Include="GameScene\ResultScene\Submodules\Taiko\TaikoResultRing.h"><Filter>GameScene\ResultScene\Submodules\Taiko</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayFailView.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
+    <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayFailView.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClInclude Include="GameScene\RhythmTestScene\Submodules\GameplayHpView.h"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClInclude>
     <ClCompile Include="GameScene\RhythmTestScene\Submodules\GameplayHpView.cpp"><Filter>GameScene\RhythmTestScene\Submodules</Filter></ClCompile>
     <ClInclude Include="Presentation\Gameplay\GameplayStatisticsView.h"><Filter>Presentation\Gameplay</Filter></ClInclude>
