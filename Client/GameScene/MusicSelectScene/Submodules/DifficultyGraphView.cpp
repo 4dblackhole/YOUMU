@@ -1,7 +1,6 @@
 #include "DifficultyGraphView.h"
 #include "Presentation/DisplayText.h"
 #include "Presentation/LineGraph.h"
-#include "Presentation/RectangleBatchVisual.h"
 #include "SongSelectLayout.h"
 #include <algorithm>
 #include <chrono>
@@ -58,8 +57,9 @@ namespace
     }
 } // namespace
 
-DifficultyGraphView::DifficultyGraphView(const UiTheme &theme, Visual2DNode &body)
-    : theme_(theme), body_(body), area_(CreatePanel(body, {}, "Difficulty.Graph"))
+DifficultyGraphView::DifficultyGraphView(const UiTheme &theme, Visual2DCanvas &canvas, Visual2DNode &body,
+                                         ScreenVisual2DManager *const visuals)
+    : theme_(theme), canvas_(canvas), visuals_(visuals), body_(body), area_(CreatePanel(body, {}, "Difficulty.Graph"))
 {
     ApplyFlatStyle(*area_, theme::Chip);
     style_ = CreateCaption(theme_->Fonts(), *area_, {}, L"", LegendSize, 800, theme::Ink, "Style");
@@ -202,14 +202,38 @@ void DifficultyGraphView::MarkValues(const Axes &axes, std::vector<RectanglePrim
 
 void DifficultyGraphView::Draw(std::vector<RectanglePrimitive> rectangles)
 {
-    if (drawn_)
+    Source source{std::move(rectangles), area_->BoundsInCanvas(), canvas_->PixelScale()};
+    if (drawn_.node && source == source_)
+        return;
+    Clear();
+    source_ = std::move(source);
+    // The top grid line may stand on the plot's top edge, and the axis under its bottom one.
+    const Rect plot = PlotArea();
+    const Rect lines{plot.x, plot.y - GridThickness, plot.width, plot.height + 2 * GridThickness};
+    drawn_ = ShowDrawnOnce(visuals_.Get(), *canvas_, *area_, lines, source_.rectangles, "Lines");
+}
+
+void DifficultyGraphView::Clear() noexcept
+{
+    if (drawn_.node)
     {
-        const auto id = drawn_->Id();
-        drawn_ = {};
+        const auto id = drawn_.node->Id();
+        drawn_.node = {};
         static_cast<void>(area_->RemoveChild(id));
     }
-    auto &node = area_->CreateChild("Lines");
-    node.SetSize(area_->NodeSize());
-    node.AddComponent<RectangleBatchVisual>(std::move(rectangles));
-    drawn_ = node;
+    drawn_ = {};
+    source_ = {};
+}
+
+bool DifficultyGraphView::Source::operator==(const Source &other) const
+{
+    const auto parts = [](const Rect &rect) { return std::array{rect.x, rect.y, rect.width, rect.height}; };
+    if (parts(place) != parts(other.place) || pixelScale != other.pixelScale)
+        return false;
+    const auto fields = [&](const RectanglePrimitive &rectangle) {
+        const auto &color = rectangle.color;
+        return std::pair{parts(rectangle.bounds),
+                         std::array{color.red, color.green, color.blue, color.alpha, rectangle.cornerRadius}};
+    };
+    return std::ranges::equal(rectangles, other.rectangles, {}, fields, fields);
 }

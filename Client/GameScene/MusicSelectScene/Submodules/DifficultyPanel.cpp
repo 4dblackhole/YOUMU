@@ -68,7 +68,7 @@ DifficultyPanel::DifficultyPanel(Visual2DCanvas &canvas, const TextCatalog &text
       buzzLabel_(CreateCaption(theme.Fonts(), modal_.Body(), {}, L"", 13, 700, theme::Ink, "Difficulty.MonoBuzzLabel")),
       buzz_(ui_kit::Switch(theme, modal_.Body(), {}, "Difficulty.MonoBuzz")),
       tabs_(ui_kit::Tabs(theme.FormTabs(), modal_.Body(), TabGap, "Difficulty.Tabs")), styles_(theme, modal_.Body()),
-      graph_(theme, modal_.Body()), parameters_(theme, modal_.Body())
+      graph_(theme, canvas, modal_.Body(), visuals), parameters_(theme, modal_.Body())
 {
     CreateGoals();
     Dismiss();
@@ -110,6 +110,7 @@ void DifficultyPanel::Open(const DifficultyView &view)
 void DifficultyPanel::Dismiss() noexcept
 {
     modal_.SetVisible(false);
+    graph_.Clear();
 }
 
 void DifficultyPanel::RefreshTexts()
@@ -201,9 +202,10 @@ void DifficultyPanel::Refresh(DifficultyDetails &details)
     const auto *const chosen = grades != nullptr ? &(*grades)[*style_] : nullptr;
     ShowGoals(chosen, rules);
     details.Choose(chosen != nullptr ? std::optional<DifficultyGraphChoice>({*style_, (*chosen)[GoalIndex()].way}) : std::nullopt);
-    const auto name = chosen != nullptr ? DifficultyStyleName(*texts_, DifficultyRules::Styles()[*style_].name) : std::wstring{};
-    graph_.Show(name, details.Graph(), rules, scale_);
-    if (tab_ == Tab::Parameters)
+    if (tab_ == Tab::Graph)
+        graph_.Show(chosen != nullptr ? DifficultyStyleName(*texts_, DifficultyRules::Styles()[*style_].name) : std::wstring{},
+                    details.Graph(), rules, scale_);
+    else
         parameters_.Show(rules.Parameters());
     graph_.SetVisible(tab_ == Tab::Graph);
     parameters_.SetVisible(tab_ == Tab::Parameters);

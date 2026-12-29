@@ -13,7 +13,7 @@ if ($Effects) { $runtime += '/DTEST_YME_EFFECTS' }
 $units = @('Pch', 'GameplayPresenter', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility', 'ModePresentation',
     'GameplayFeedbackVisuals', 'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView', 'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts',
     'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameplayAudioRouter', 'ContinuingMusic',
-    'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'LineGraph', 'TaikoResultPanels', 'TaikoResultGraphView',
+    'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'LineGraph', 'DrawnOnce', 'TaikoResultPanels', 'TaikoResultGraphView',
     'TaikoResultHero', 'TaikoResultRing', 'ExportProgressView', 'ResultTexts', 'UiTheme', 'UiKit')
 $objects = Get-ClientObjects $Configuration $units
 $libraries = @('Rhythm', 'Chart', 'Modes', 'Assets', 'ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }

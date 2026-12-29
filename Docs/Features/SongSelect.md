@@ -332,6 +332,8 @@
 - 타법 이름은 모든 언어에서 한국어다(`[DifficultyStyles]`, [문구 관리](TextManagement.md)). 표에 없는 새 타법은 측정기의 이름을 보인다.
 - 아직 재지 않은 채보: 타법 이름과 `—`, 그래프는 축만. 고른 채보라 다음에 재지고, 값이 나오면 채운다.
 - 그래프를 재는 동안과 이루지 못하는 목표: 그래프는 축만, 값은 `—`.
+- 그래프의 선과 축은 결과 화면의 그래프처럼 [한 번만 그린 이미지](Gameplay/Results.md)로 보인다(`Presentation/DrawnOnce`). 타법·목표·단위나 창 크기가
+  바뀌어 그래프가 달라질 때만 다시 그린다. `Parameters`를 보는 동안에는 그리지 않고, 창을 닫거나 곡 선택을 떠나면 이미지를 놓는다.
 - `Done`, `Enter`, `Esc`로 닫는다.
 
 검증: DifficultyTests(TestDifficultyTable, TestDifficultyDetails), RunMusicSelectViewTests(TestDifficultyPanel).
