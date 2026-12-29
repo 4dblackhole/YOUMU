@@ -63,6 +63,7 @@ using namespace PhantomCore;
 
 void TestDifficultyPanel();
 void TestPlayOptionsPanel();
+void TestStillPointer();
 
 namespace
 {
@@ -5953,6 +5954,7 @@ int main()
         TestNativeSongSearch();
         TestDifficultyPanel();
         TestPlayOptionsPanel();
+        TestStillPointer();
         std::cout << "Music selection viewport, catalog worker and native Unicode search tests passed.\n";
         return 0;
     }

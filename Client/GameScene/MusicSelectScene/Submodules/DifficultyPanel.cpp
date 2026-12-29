@@ -221,13 +221,12 @@ void DifficultyPanel::Refresh(DifficultyDetails &details)
     ui_kit::TabsOf(*strokes_).SetChosen(static_cast<std::size_t>(strokeChoice_));
     ui_kit::TabsOf(*tabs_).SetChosen(static_cast<std::size_t>(tab_));
     ui_kit::ShowSwitch(*buzz_, monoBuzz_, true);
-    ++filled_;
+    ++revision_;
 }
 
-bool DifficultyPanel::TakeMoved()
+std::uint64_t DifficultyPanel::Revision() const
 {
-    const Places places{filled_, styles_.ScrollRevision(), parameters_.ScrollRevision()};
-    return std::exchange(places_, places) != places;
+    return revision_ + styles_.ScrollRevision() + parameters_.ScrollRevision();
 }
 
 void DifficultyPanel::ShowGoals(const StyleGrades *const grades, const DifficultyRules &rules)

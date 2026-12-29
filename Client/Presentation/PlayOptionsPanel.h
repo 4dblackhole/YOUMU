@@ -6,6 +6,7 @@
 #include "Texts/TextCatalog.h"
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -73,6 +74,9 @@ class PlayOptionsPanel final
     void RefreshTexts();
     [[nodiscard]] bool IsVisible() const noexcept { return modal_.IsVisible(); }
     [[nodiscard]] Pane ShownPane() const noexcept { return pane_; }
+    // Grows when controls of the panel are placed, filled, shown or hidden other than by the player's input: another one
+    // may then be under a pointer that does not move.
+    [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
     bool ProcessAction(const PhantomCore::Action &action);
     // keys: what a focused text field or number box took in this Update (the Scene's keyboard router). F1 and F2 work
     // even while one has the focus.
@@ -209,6 +213,7 @@ class PlayOptionsPanel final
     [[nodiscard]] bool SeedReachable() const noexcept { return draft_.random.enabled || invalidSeed_; }
     std::uint32_t height_{720};
     Pane pane_{Pane::General};
+    std::uint64_t revision_{};
     bool overrideJudge_{};
     // The boxes the player moved, stepped or that took a unit change since the panel opened or reset.
     std::array<bool, BoxCount> touched_{};

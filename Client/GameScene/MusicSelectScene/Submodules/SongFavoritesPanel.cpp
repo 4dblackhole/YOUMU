@@ -128,6 +128,7 @@ void SongFavoritesPanel::Close() noexcept
 {
     if (nameDialog_) nameDialog_->Close();
     if (modal_) modal_->Close();
+    ++revision_;
     applied_.reset();
 }
 void SongFavoritesPanel::Shutdown() noexcept
@@ -208,6 +209,7 @@ void SongFavoritesPanel::RefreshTexts()
 }
 void SongFavoritesPanel::RefreshRows()
 {
+    ++revision_;
     std::vector<NodeId> children;
     for (const auto &child : list_->Children()) children.push_back(child->Id());
     for (const auto id : children) static_cast<void>(list_->RemoveChild(id));

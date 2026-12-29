@@ -255,6 +255,7 @@ void PlayOptionsPanel::Layout()
 {
     if (height_ == 0)
         return;
+    ++revision_;
     modal_.Layout(BodyHeight);
     LayoutNavigation();
     LayoutGeneral(pane_ == Pane::General);

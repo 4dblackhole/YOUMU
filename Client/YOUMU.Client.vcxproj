@@ -425,6 +425,7 @@
     <ClInclude Include="Presentation\RectangleBatchVisual.h" />
     <ClInclude Include="Presentation\DrawnOnce.h" />
     <ClCompile Include="Presentation\DrawnOnce.cpp" />
+    <ClInclude Include="Presentation\SeenRevisions.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\DifficultyGraphView.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\DifficultyPanel.cpp" />
