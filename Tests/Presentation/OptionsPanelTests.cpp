@@ -3714,7 +3714,8 @@ namespace
         Check(gains({100, 0, 0}, 0, 0) && gains({100, 0, 200}, 0, 1) && gains({100, 200, 0}, 1, 0),
               "A volume at 0% stays silent beside one above 100%.");
         const BuiltInAssets assets = InstallTestAssets();
-        OptionSettings settings(folder / "Volumes.ini", assets);
+        const auto settingsOwner = std::make_unique<OptionSettings>(folder / "Volumes.ini", assets); // On the heap, as the Canvas.
+        OptionSettings &settings = *settingsOwner;
         std::string error;
         Check(!settings.Load() && settings.Values().volumes == AudioVolumes{}, "First-run volumes are all 100%.");
         AudioSystem audio;

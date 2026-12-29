@@ -1650,12 +1650,15 @@ namespace
             Check(button && button->GetComponent<TextVisualComponent>()->TextColor().alpha==1,
                   "Translucent control surfaces keep opaque captions.");
             {
-                // The search field shares the sort selector's left edge and the filter button's right edge.
-                const auto *search=Find(canvas->Root(),"SearchField"), *sort=Find(canvas->Root(),"SortSelector");
-                if (!search || !sort || !button) throw std::runtime_error("Song-select search, sort or filter parts missing.");
-                const auto field=search->BoundsInCanvas(), sorted=sort->BoundsInCanvas(), filter=button->BoundsInCanvas();
-                Check(std::abs(field.x-sorted.x)<.01F && std::abs(field.x+field.width-(filter.x+filter.width))<.01F,
-                      "The search field lines up with the sort selector on the left and the filter button on the right.");
+                // The Songs folder drop-down shares the sort selector's left edge, the search field the filter button's right edge.
+                const auto *folder=Find(canvas->Root(),"SongFolderSelector"), *search=Find(canvas->Root(),"SearchField");
+                const auto *sort=Find(canvas->Root(),"SortSelector");
+                if (!folder || !search) throw std::runtime_error("Song-select folder or search parts missing.");
+                if (!sort || !button) throw std::runtime_error("Song-select sort or filter parts missing.");
+                const auto folders=folder->BoundsInCanvas(), field=search->BoundsInCanvas();
+                const auto sorted=sort->BoundsInCanvas(), filter=button->BoundsInCanvas();
+                Check(std::abs(folders.x-sorted.x)<.01F && std::abs(field.x+field.width-(filter.x+filter.width))<.01F,
+                      "The folder drop-down lines up with the sort selector on the left, the search field with the filter button on the right.");
             }
             {
                 // The jacket frame picture is the jacket's square (196) with a shadow band of 10 along its right and
