@@ -42,7 +42,7 @@ class OptionsSongFolders final
     // The nodes of one row; a folder that goes hides its row, and the next one takes it up.
     struct Row
     {
-        PhantomCore::Borrowed<PhantomCore::Visual2DNode> box, star, starIcon, name, place, edit, remove;
+        PhantomCore::Borrowed<PhantomCore::Visual2DNode> box, star, starIcon, name, place, edit, remove, removeIcon;
     };
     [[nodiscard]] const SongFolders &Folders() const noexcept { return context_.Settings().Values().songFolders; }
     [[nodiscard]] static std::size_t ShownRows(std::size_t folders) noexcept;
@@ -61,7 +61,8 @@ class OptionsSongFolders final
 
     OptionsContext &context_;
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_, frame_, view_, add_, up_, down_, upIcon_, downIcon_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_, frame_, view_, add_, up_, down_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> addIcon_, upIcon_, downIcon_;
     std::vector<Row> rows_; // As many as there ever were folders.
     std::unique_ptr<SongFolderDialog> dialog_; // From Create until Shutdown.
     std::optional<std::size_t> chosen_; // The row the arrows move.

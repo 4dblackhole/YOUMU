@@ -21,17 +21,28 @@ namespace
     constexpr float NameTop = 9, NameHeight = 18, PlaceTop = 28, PlaceHeight = 14, NameSize = 14, PlaceSize = 11;
     constexpr auto RowColor = ui_colors::Rgb(0xFCFDFF), RowHover = ui_colors::Rgb(0xFFFFFF);
     constexpr auto RowChosen = ui_colors::Rgb(0xDCE9FB), StarOff = ui_colors::Rgb(0xC3D2E8);
-    constexpr Color Transparent{1, 1, 1, 0};
     constexpr float DisabledShare = .35F;
 
-    [[nodiscard]] Visual2DNode &IconButton(OptionsContext &context, Visual2DNode &parent, const Rect bounds,
-                                           const float iconSize, std::string icon, const Color tint, std::string name)
+    // A square button of a row, `left` from the row's left edge.
+    [[nodiscard]] Visual2DNode &RowButton(OptionsContext &context, Visual2DNode &row, const float left, std::string name)
     {
-        auto &button = ui_kit::Button(context.Theme().GhostButton(), parent, TopLeft(bounds, parent.NodeSize().height),
-                                      L"", std::move(name));
-        const float inset = (bounds.width - iconSize) / 2, rise = (bounds.height - iconSize) / 2;
-        context.CreateIcon(button, {inset, rise, iconSize, iconSize}, std::move(icon), tint, "Icon");
-        return button;
+        constexpr float ButtonTop = (RowHeight - IconButtonSize) / 2;
+        return ui_kit::Button(context.Theme().GhostButton(), row, {left, ButtonTop, IconButtonSize, IconButtonSize}, L"",
+                              std::move(name));
+    }
+    // An icon in the middle of a button.
+    [[nodiscard]] Visual2DNode &MiddleIcon(OptionsContext &context, Visual2DNode &button, const float size, std::string key,
+                                           const Color tint)
+    {
+        const auto room = button.NodeSize();
+        return context.CreateIcon(button, {(room.width - size) / 2, (room.height - size) / 2, size, size}, std::move(key),
+                                  tint, "Icon");
+    }
+    // Switches a button and shows it on its icon, which has no disabled colour of its own.
+    void ShowEnabled(Visual2DNode &button, Visual2DNode &icon, const Color tint, const bool enabled)
+    {
+        button.SetEnabled(enabled);
+        TintIcon(icon, enabled ? tint : ui_colors::Faded(tint, DisabledShare));
     }
 
     void ShowCut(const UiFonts &fonts, Visual2DNode &label, const std::wstring_view text, const float size,
@@ -85,12 +96,11 @@ void OptionsSongFolders::CreateButtons()
     down_ = button("Options.SongFolders.Down", ArrowWidth);
     StyleCaption(context_.Fonts(), ui_node::Require<TextVisualComponent>(*add_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
-    constexpr float Icon = 14, IconTop = (ButtonHeight - Icon) / 2, ArrowIconLeft = (ArrowWidth - Icon) / 2;
-    context_.CreateIcon(*add_, {22, IconTop, Icon, Icon}, "Icons.plus", ui_colors::theme::BrandText, "Icon");
-    upIcon_ = context_.CreateIcon(*up_, {ArrowIconLeft, IconTop, Icon, Icon}, "Icons.chev-up",
-                                  ui_colors::theme::BrandText, "Icon");
-    downIcon_ = context_.CreateIcon(*down_, {ArrowIconLeft, IconTop, Icon, Icon}, "Icons.chev-down",
-                                    ui_colors::theme::BrandText, "Icon");
+    constexpr float Icon = 14;
+    addIcon_ = context_.CreateIcon(*add_, {22, (ButtonHeight - Icon) / 2, Icon, Icon}, "Icons.plus",
+                                   ui_colors::theme::BrandText, "Icon");
+    upIcon_ = MiddleIcon(context_, *up_, Icon, "Icons.chev-up", ui_colors::theme::BrandText);
+    downIcon_ = MiddleIcon(context_, *down_, Icon, "Icons.chev-down", ui_colors::theme::BrandText);
 }
 
 void OptionsSongFolders::Place()
@@ -131,18 +141,16 @@ void OptionsSongFolders::CreateRow()
     Row row;
     row.box = CreateButton(View().Content(), {0, 0, RowWidth, RowHeight}, L"", name);
     row.star = ui_kit::Button(context_.Theme().GhostButton(), *row.box, {0, 0, StarBox, RowHeight}, L"", name + ".Star");
-    row.starIcon = context_.CreateIcon(*row.star, {(StarBox - StarSize) / 2, (RowHeight - StarSize) / 2, StarSize, StarSize},
-                                       "Icons.star", StarOff, "Icon");
+    row.starIcon = MiddleIcon(context_, *row.star, StarSize, "Icons.star", StarOff);
     row.name = CreateCaption(fonts, *row.box, {TextLeft, NameTop, TextWidth, NameHeight}, NameSize, 700, HeadingColor,
                              name + ".Name");
     row.place = CreateCaption(fonts, *row.box, {TextLeft, PlaceTop, TextWidth, PlaceHeight}, PlaceSize, 600,
                               ui_colors::theme::Caption, name + ".Place");
-    constexpr float ButtonTop = (RowHeight - IconButtonSize) / 2;
     constexpr float RemoveLeft = RowWidth - RowPadding - IconButtonSize;
-    row.edit = IconButton(context_, *row.box, {RemoveLeft - IconButtonSize, ButtonTop, IconButtonSize, IconButtonSize},
-                          EditIcon, "Icons.pencil", ui_colors::theme::Caption, name + ".Edit");
-    row.remove = IconButton(context_, *row.box, {RemoveLeft, ButtonTop, IconButtonSize, IconButtonSize}, RemoveIcon,
-                            "Icons.x", ui_colors::theme::Caption, name + ".Remove");
+    row.edit = RowButton(context_, *row.box, RemoveLeft - IconButtonSize, name + ".Edit");
+    static_cast<void>(MiddleIcon(context_, *row.edit, EditIcon, "Icons.pencil", ui_colors::theme::Caption));
+    row.remove = RowButton(context_, *row.box, RemoveLeft, name + ".Remove");
+    row.removeIcon = MiddleIcon(context_, *row.remove, RemoveIcon, "Icons.x", ui_colors::theme::Caption);
     rows_.push_back(std::move(row));
 }
 
@@ -163,7 +171,7 @@ void OptionsSongFolders::Refresh()
     Place();
     for (std::size_t index = 0; index < rows_.size(); ++index)
         ShowRow(index);
-    add_->SetEnabled(count < SongFolders::MaximumFolders);
+    ShowEnabled(*add_, *addIcon_, ui_colors::theme::BrandText, count < SongFolders::MaximumFolders);
     ShowArrows();
     dialog_->RefreshTexts();
 }
@@ -197,17 +205,13 @@ void OptionsSongFolders::ShowRow(const std::size_t index)
     else
         ShowCut(fonts, *row.place, shown, PlaceSize, ui_colors::theme::Caption);
     // The game's own folder alone comes back when it is removed, so there is nothing to remove.
-    row.remove->SetEnabled(folders != SongFolders{});
+    ShowEnabled(*row.remove, *row.removeIcon, ui_colors::theme::Caption, folders != SongFolders{});
 }
 
 void OptionsSongFolders::ShowArrows()
 {
-    const auto show = [](Visual2DNode &button, Visual2DNode &icon, const bool enabled) {
-        button.SetEnabled(enabled);
-        TintIcon(icon, enabled ? ui_colors::theme::BrandText : ui_colors::Faded(ui_colors::theme::BrandText, DisabledShare));
-    };
-    show(*up_, *upIcon_, chosen_ && *chosen_ > 0);
-    show(*down_, *downIcon_, chosen_ && *chosen_ + 1 < Folders().All().size());
+    ShowEnabled(*up_, *upIcon_, ui_colors::theme::BrandText, chosen_ && *chosen_ > 0);
+    ShowEnabled(*down_, *downIcon_, ui_colors::theme::BrandText, chosen_ && *chosen_ + 1 < Folders().All().size());
 }
 
 bool OptionsSongFolders::ProcessAction(const Action &action)
@@ -331,6 +335,6 @@ void OptionsSongFolders::Shutdown() noexcept
 {
     dialog_.reset();
     rows_.clear();
-    for (auto *node : {&label_, &frame_, &view_, &add_, &up_, &down_, &upIcon_, &downIcon_})
+    for (auto *node : {&label_, &frame_, &view_, &add_, &up_, &down_, &addIcon_, &upIcon_, &downIcon_})
         node->Reset();
 }
