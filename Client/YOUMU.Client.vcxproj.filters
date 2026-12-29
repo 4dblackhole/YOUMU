@@ -83,10 +83,12 @@
     <ClCompile Include="App\SkinSetSelection.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\SkinSetSelection.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\OptionSettings.cpp"><Filter>App</Filter></ClCompile>
+    <ClCompile Include="App\TaikoSettings.cpp"><Filter>App</Filter></ClCompile>
     <ClCompile Include="App\ExitSave.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\ExitSave.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\EditorLayoutSettings.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\OptionSettings.h"><Filter>App</Filter></ClInclude>
+    <ClInclude Include="App\TaikoSettings.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\AudioVolumes.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\FileProgress.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="App\ControlKeys.h"><Filter>App</Filter></ClInclude>
@@ -528,6 +530,8 @@
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsAudio.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsInput.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsModes.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsTaiko.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsCategory.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsPercentSlider.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
@@ -535,6 +539,8 @@
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsDisplay.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsAudio.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsInput.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsModes.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsTaiko.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsPanelStyle.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><Filter Include="Presentation\OptionsPanel"/><Filter Include="Presentation\OptionsPanel\Submodules"/></ItemGroup>
   <ItemGroup>

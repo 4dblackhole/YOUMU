@@ -3,6 +3,7 @@
 #include "OptionsPanel/Submodules/OptionsDisplay.h"
 #include "OptionsPanel/Submodules/OptionsGeneral.h"
 #include "OptionsPanel/Submodules/OptionsInput.h"
+#include "OptionsPanel/Submodules/OptionsModes.h"
 #include "OptionsPanel/Submodules/OptionsPanelStyle.h"
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiKit.h"
@@ -15,6 +16,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -26,6 +29,18 @@ namespace
 {
     constexpr Color Transparent{1, 1, 1, 0};
     constexpr float StatusTextWidth = 282, StatusLineHeight = 18;
+
+    // The common categories in rail order, then the game modes' own.
+    [[nodiscard]] std::vector<std::unique_ptr<OptionsCategory>> CreateCategories(OptionsContext &context)
+    {
+        std::vector<std::unique_ptr<OptionsCategory>> categories;
+        categories.push_back(std::make_unique<OptionsGeneral>(context));
+        categories.push_back(std::make_unique<OptionsDisplay>(context));
+        categories.push_back(std::make_unique<OptionsAudio>(context));
+        categories.push_back(std::make_unique<OptionsInput>(context));
+        std::ranges::move(CreateModeOptions(context), std::back_inserter(categories));
+        return categories;
+    }
 
     // Takes every press over its node and lets the wheel through to what lies below.
     class ScreenCoverComponent final : public Visual2DComponent
@@ -44,14 +59,13 @@ OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatal
                            SkinSetSelection &skin, const UiTheme &theme, IWindowControl *window,
                            ScreenVisual2DManager *visuals)
     // The categories see the panel only as OptionsContext, a private base converted here inside the class.
-    : categories_{std::make_unique<OptionsGeneral>(static_cast<OptionsContext &>(*this)),
-                  std::make_unique<OptionsDisplay>(static_cast<OptionsContext &>(*this)),
-                  std::make_unique<OptionsAudio>(static_cast<OptionsContext &>(*this)),
-                  std::make_unique<OptionsInput>(static_cast<OptionsContext &>(*this))},
+    : categories_(CreateCategories(static_cast<OptionsContext &>(*this))), sections_(categories_.size()),
       tooltip_(canvas,
                theme.Tooltip()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
       audio_(audio), window_(window), canvas_(canvas)
 {
+    for (std::size_t i = 0; i < sections_.size(); ++i)
+        sections_[i].title = categories_[i]->Title();
     for (const auto &category : categories_)
         category->Load();
     CreateFrame();
@@ -451,11 +465,9 @@ void OptionsPanel::RefreshTexts()
 {
     const OptionTextSet &text = Options(*texts_);
     SetCaption(theme_->Fonts(), *title_, std::wstring(text.title));
-    constexpr std::array SectionTextKeys{"Options.sections.General", "Options.sections.Display",
-                                         "Options.sections.Audio", "Options.sections.Input"};
     for (std::size_t i = 0; i < sections_.size(); ++i)
     {
-        const std::wstring name(texts_->Get(SectionTextKeys[i]));
+        const std::wstring name(texts_->Get(sections_[i].title.textKey));
         SetCaption(theme_->Fonts(), *sections_[i].headerLabel, name);
         SetCaption(theme_->Fonts(), *sections_[i].railLabel, name);
         tooltip_.Set(*sections_[i].railButton, {name});

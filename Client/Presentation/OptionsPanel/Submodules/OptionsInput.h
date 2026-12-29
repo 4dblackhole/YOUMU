@@ -13,6 +13,11 @@ class OptionsInput final : public OptionsCategory
   public:
     using OptionsCategory::OptionsCategory;
 
+    [[nodiscard]] OptionsCategoryTitle Title() const override
+    {
+        return {"Input", "Icons.keyboard", "Options.sections.Input"};
+    }
+
     void Load() override;
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;

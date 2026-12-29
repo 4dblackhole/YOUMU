@@ -11,12 +11,12 @@ using namespace PhantomCore;
 using namespace options_ui;
 namespace
 {
-    constexpr std::array SectionNames{"General", "Display", "Audio", "Input"};
-    constexpr std::array SectionIcons{"Icons.settings", "Icons.display", "Icons.volume", "Icons.keyboard"};
     constexpr Color Transparent{1, 1, 1, 0};
     constexpr auto RailHover = ui_colors::Rgb(0xFFFFFF, .07F), RailOn = ui_colors::Rgb(0xFFFFFF, .11F);
     // A rail click scrolls a section's top to the body's top; the spy uses the same margin.
     constexpr float SectionSpyMargin = 24;
+    // The body counts as scrolled to its end this far before it.
+    constexpr float EndTolerance = 2;
 } // namespace
 
 void OptionsPanel::CreateRail()
@@ -33,7 +33,7 @@ void OptionsPanel::CreateRail()
         const float top = RailButtonTop + RailButtonHeight * static_cast<float>(i);
         // Buttons keep the expanded width; the rail's clip shows only the icon column while collapsed.
         section.railButton = CreateButton(*rail_, TopLeft({0, top, RailExpandedWidth, RailButtonHeight}, PanelHeight),
-                                           L"", std::string("Options.Rail.") + SectionNames[i]);
+                                           L"", "Options.Rail." + section.title.name);
         SetColors(*section.railButton, Transparent, RailHover, RailOn, Transparent);
         BindPart(*section.railButton, "RailButton");
         auto &marker = CreateSprite(*section.railButton, TopLeft({0, 0, 4, RailButtonHeight}, RailButtonHeight), {},
@@ -41,7 +41,7 @@ void OptionsPanel::CreateRail()
         SetPanelColor(marker, ui_colors::theme::Sun);
         section.railIcon = CreateIcon(*section.railButton, {20, (RailButtonHeight - RailIconSize) * 0.5F,
                                                              RailIconSize, RailIconSize},
-                                       SectionIcons[i], RailIdleColor, "Icon");
+                                       section.title.iconKey, RailIdleColor, "Icon");
         section.railLabel = CreateCaption(theme_->Fonts(), *section.railButton, {62, 0, RailExpandedWidth - 74,
                                                                                  RailButtonHeight}, 15,
                                            800, ui_colors::White, "Label");
@@ -88,17 +88,16 @@ void OptionsPanel::CreateSectionHeader(const std::size_t index)
     if (index > 0)
     {
         section.rule = CreateSprite(*content_, TopLeft({ContentLeft, top, FieldWidth, 1}, contentHeight_), {},
-                                     std::string("Options.Section.") + SectionNames[index] + ".Rule");
+                                     "Options.Section." + section.title.name + ".Rule");
         SetPanelColor(*section.rule, ui_colors::theme::Rule);
     }
     const float headerTop = top + SectionPaddingTop;
-    section.headerIcon = CreateIcon(*content_, {ContentLeft, headerTop + 2, 22, 22}, SectionIcons[index],
-                                     ui_colors::theme::Brand,
-                                     std::string("Options.Section.") + SectionNames[index] + ".Icon");
+    section.headerIcon = CreateIcon(*content_, {ContentLeft, headerTop + 2, 22, 22}, section.title.iconKey,
+                                     ui_colors::theme::Brand, "Options.Section." + section.title.name + ".Icon");
     section.headerLabel = CreateCaption(theme_->Fonts(), *content_, {ContentLeft + 32, headerTop, FieldWidth - 32,
                                                                      SectionHeaderHeight},
                                          20, 900, HeadingColor,
-                                         std::string("Options.Section.") + SectionNames[index]);
+                                         "Options.Section." + section.title.name);
 }
 
 float OptionsPanel::NextField(const float controlHeight)
@@ -188,16 +187,25 @@ void OptionsPanel::SpySection()
         activeSection_ = *heldSection_;
         return;
     }
-    // The section hanging at the top is lit; at the very bottom the last one is.
-    const float maximum = View().MaximumOffset(), offset = View().Offset();
+    // The last section the body has come to is lit.
+    const float offset = View().Offset();
     std::size_t current = 0;
-    if (maximum > 0.0F && offset >= maximum - 2.0F)
-        current = sections_.size() - 1;
-    else
-        for (std::size_t i = 0; i < sections_.size(); ++i)
-            if (sections_[i].top <= offset + SectionSpyMargin)
-                current = i;
+    for (std::size_t i = 0; i < sections_.size(); ++i)
+        if (ReachedSection(i, offset))
+            current = i;
     activeSection_ = current;
+}
+
+// A section is reached when its top hangs at the body's top. One so near the end that its top never gets there (the last
+// one, and any short ones before it) is reached when all of it shows, which for the last one is the very bottom.
+bool OptionsPanel::ReachedSection(const std::size_t index, const float offset) const
+{
+    const auto &section = sections_[index];
+    if (section.top <= offset + SectionSpyMargin)
+        return true;
+    const float maximum = View().MaximumOffset() - EndTolerance;
+    const bool hangs = section.top <= maximum + SectionSpyMargin;
+    return maximum > 0.0F && !hangs && section.top + section.height <= offset + EndTolerance + viewportHeight_;
 }
 
 std::vector<PhantomCore::Visual2DNode *> OptionsPanel::Combos() const

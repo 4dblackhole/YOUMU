@@ -135,8 +135,8 @@ struct ChartDifficulties::State
             }
             if (values != nullptr)
             {
-                Publish({taken.chart.key, values->difficulty});
-                unsaved.push_back({{std::move(taken.chart.key), values->difficulty}, values->table});
+                Publish({taken.chart.key, TotalsOf(values->table)});
+                unsaved.push_back({std::move(taken.chart.key), *values});
             }
             if (waiting.empty())
                 Settle();
@@ -273,7 +273,7 @@ ChartDifficulties::News ChartDifficulties::Poll()
     for (auto &value : published)
     {
         news.charts.insert(value.key.chartHash);
-        values_.insert_or_assign(std::move(value.key), value.difficulty);
+        values_.insert_or_assign(std::move(value.key), std::move(value.totals));
     }
     return news;
 }
@@ -284,7 +284,7 @@ std::optional<DifficultyKey> ChartDifficulties::Measuring() const
     return state_->running;
 }
 
-const ChartDifficulty *ChartDifficulties::Find(const DifficultyKey &key) const
+const StyleTotals *ChartDifficulties::Find(const DifficultyKey &key) const
 {
     const auto found = values_.find(key);
     return found != values_.end() ? &found->second : nullptr;
@@ -294,8 +294,8 @@ std::optional<DifficultyTable> ChartDifficulties::UnsavedTable(const DifficultyK
 {
     const std::scoped_lock lock(state_->mutex);
     const auto found = std::ranges::find(state_->unsaved, key,
-                                         [](const DifficultyRecord &record) -> const DifficultyKey & { return record.value.key; });
-    return found != state_->unsaved.end() ? std::optional{found->table} : std::nullopt;
+                                         [](const DifficultyRecord &record) -> const DifficultyKey & { return record.key; });
+    return found != state_->unsaved.end() ? std::optional{found->values.table} : std::nullopt;
 }
 
 std::variant<std::optional<DifficultyTable>, std::string> ChartDifficulties::LoadTable(const DifficultyKey &key) const

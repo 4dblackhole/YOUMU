@@ -2,7 +2,7 @@
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$BuildOnly,
-    # Passed to ScreenCapture.exe: --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>],
+    # Passed to ScreenCapture.exe: --screen options-audio|options-taiko --options <Option.ini> --out <picture.png> [--open <list>],
     # or --screen hp-gauge|hp-result|hp-result-failed|hp-lamps --out <picture.png>
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$CaptureArguments
 )

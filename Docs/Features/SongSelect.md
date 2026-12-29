@@ -291,7 +291,7 @@
 - `Apply`·조합 밖 Enter: 확정. `Reset`: 편집 중인 조건만 비움(적용해야 반영). `Cancel`·✕·조합 밖 Escape·Scene 숨김: 취소.
 - 열린 동안 뒤쪽 검색·목록·플레이·옵션 단축키를 막는다.
 - 조건은 선곡 상태에만 두고 파일로 저장하지 않는다.
-- 난이도의 단위나 기준을 바꿔도 Difficulty 범위의 숫자는 그대로다.
+- 난이도의 단위나 기준, 기준 타법을 바꿔도 Difficulty 범위의 숫자는 그대로다.
 
 검증: `SceneStateTests`(검색, BPM 정렬, 필터 AND), `RunMusicSelectViewTests`(검색칸 입력·IME·키 차단·짧은 스트레스, 드롭다운, 필터 창과
 줄 스위치, 모달 격리), `SongCatalogTests`(채보 길이, 캐시 복원). 실제 IME 후보 선택과 클립보드는 자동 검사 밖이다.
@@ -301,12 +301,12 @@
 재는 규칙과 저장은 [채보 난이도](Difficulty.md)다. 곡 선택은 `SongDifficulties`로 값을 목록에 넣는다. `SongLibrary`마다 하나이고
 재기와 값은 `YOUMUGame`의 `ChartDifficulties` 하나를 함께 쓴다.
 
-- 보이는 값은 옵션의 단위와 기준([Option.ini](TextManagement.md#optionini)), 플레이 옵션의 Max Stroke가 정한다. 바꾸면 곧바로 모든 자리가 바뀌고
-  다시 재지 않는다.
+- 보이는 값은 옵션의 단위·기준과 기준 타법([Option.ini](TextManagement.md#optionini), [재는 값](Difficulty.md#재는-값)), 플레이 옵션의
+  Max Stroke가 정한다. 바꾸면 곧바로 모든 자리(목록, 난이도 줄, 툴팁, 난이도순, Difficulty 필터)가 바뀌고 다시 재지 않는다.
 - 곡 선택을 보이는 동안 잰다. 플레이·에디터·기록을 여는 중에는 멈추고, 화면을 떠나면 멈춘다. 목록 탐색이 끝난 뒤에 시작한다.
 - 새로 잰 값은 숫자만 채운다. 난이도순이거나 Difficulty 필터를 쓰는 목록은 아래 때에만 다시 만든다.
   - 화면에 들어올 때, 정렬·검색·필터·컬렉션 탭을 바꿀 때
-  - 난이도의 단위·기준이나 Max Stroke를 바꿀 때
+  - 난이도의 단위·기준·기준 타법이나 Max Stroke를 바꿀 때
   - 저장된 값을 다 읽었을 때, 요청한 채보를 모두 쟀을 때
 - 저절로 다시 만들 때 선택 곡과 패턴은 그대로이고, 선택 카드는 화면의 같은 자리에 남는다. 선택 카드가 화면 밖이면 스크롤 위치를 유지한다.
 - 플레이·기록 요청은 고른 순간에 보이던 값을 `GameplayLaunchRequest::difficulty`로 넘긴다. 로딩과 결과가 그 값을 보인다.
@@ -323,11 +323,11 @@
 | 오른쪽 아래 `Graph` | 고른 타법의 노트별 세 값. 선마다 한 픽셀에 사각형 하나라 노트 수와 상관없이 그리는 양이 같다 |
 | 오른쪽 아래 `Parameters` | 측정기의 설정값. 이름은 설정 파일의 글자 그대로다. 소수는 유효 숫자 네 자리까지 보인다(재는 값은 그대로) |
 
-- 열 때 단위와 목표는 옵션을, 스트로크는 Max Stroke를 따르고 키보드·모노버즈 켬·`Graph`에서 시작한다. 여기서 바꾼 것은 목록에 영향이 없고
-  닫으면 사라진다.
+- 열 때 단위와 목표는 옵션을, 도구와 타법은 옵션의 기준 타법을, 스트로크는 Max Stroke를 따르고 모노버즈 켬·`Graph`에서 시작한다.
+  고른 타법이 스트로크 2의 것이면 Max Stroke가 1이어도 `Stroke 2`로 열린다. 여기서 바꾼 것은 목록에 영향이 없고 닫으면 사라진다.
 - 타법의 자리는 곡, 목표, 모노버즈, 값이 나왔는지에 따라 바뀌지 않는다. 도구와 스트로크는 보일 타법만 고르고 그 안의 순서는 같다.
-- 처음에는 고른 목표의 `Total`이 가장 낮은 타법을 고른다(같으면 위의 것). 목표나 조건을 바꿔도 고른 타법이 남아 있으면 그대로이고,
-  없으면 가장 쉬운 것으로 간다.
+- 기준 타법이 `Easiest`면 처음에 고른 목표의 `Total`이 가장 낮은 타법을 고른다(같으면 위의 것). 타법 하나면 그 타법을 고른다. 목표나
+  조건을 바꿔도 고른 타법이 남아 있으면 그대로이고, 없으면 가장 쉬운 것으로 간다.
 - `Stroke 2`는 한 번에 두 타를 치는 타법을 더한다. 스트로크 1의 타법도 함께 보인다.
 - 타법 이름은 모든 언어에서 한국어다(`[DifficultyStyles]`, [문구 관리](TextManagement.md)). 표에 없는 새 타법은 측정기의 이름을 보인다.
 - 아직 재지 않은 채보: 타법 이름과 `—`, 그래프는 축만. 고른 채보라 다음에 재지고, 값이 나오면 채운다.
@@ -337,7 +337,7 @@
 - 멈춘 포인터 아래의 컨트롤은 창의 내용이 바뀌거나 목록이 스크롤됐을 때만 다시 찾는다. 찾을 때마다 화면의 모든 노드를 보므로 Update마다 하지 않는다.
 - `Done`, `Enter`, `Esc`로 닫는다.
 
-검증: DifficultyTests(TestDifficultyTable, TestDifficultyDetails), RunMusicSelectViewTests(TestDifficultyPanel).
+검증: DifficultyTests(TestDifficultyTable, TestDifficultyDetails, TestDifficultyBasis), RunMusicSelectViewTests(TestDifficultyPanel).
 
 ## 우클릭 메뉴
 

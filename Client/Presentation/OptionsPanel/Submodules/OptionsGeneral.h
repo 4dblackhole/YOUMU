@@ -7,6 +7,11 @@ class OptionsGeneral final : public OptionsCategory
   public:
     using OptionsCategory::OptionsCategory;
 
+    [[nodiscard]] OptionsCategoryTitle Title() const override
+    {
+        return {"General", "Icons.settings", "Options.sections.General"};
+    }
+
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
     void Refresh() override;

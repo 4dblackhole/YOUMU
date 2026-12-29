@@ -3,10 +3,10 @@
 // mouse or keyboard input is sent and no window comes to the front: the screen is driven with actions, as the
 // Presentation tests drive theirs.
 //
-//   ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]
+//   ScreenCapture.exe --screen options-audio|options-taiko --options <Option.ini> --out <picture.png> [--open <list>]
 //   ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-easy|hp-result-failed|hp-lamps --out <picture.png>
 //
-// --screen   options-audio: the options drawer, open on its Audio section.
+// --screen   options-audio, options-taiko: the options drawer, open on its Audio or its Taiko section.
 //            hp-...: the HP gauge screens (ScreenCaptureHp.h); they need no Option.ini.
 // --options  the Option.ini the screen is made from. It is read and never written. The audio system starts on its
 //            middleware, output and buffer, as the game's does, on the real device; nothing is played.
@@ -26,6 +26,8 @@
 #include "Texts/TextCatalog.h"
 
 #include <Windows.h>
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -48,7 +50,18 @@ namespace
     constexpr double OpenSeconds = 1.0;
     // When --open's list is opened: the rows are laid out by then, and the picture is taken well after.
     constexpr double OpenListSeconds = 1.0;
-    constexpr std::string_view OptionsAudioScreen = "options-audio";
+    // The options drawer's screens: the name asked for and the rail button of the section it opens on.
+    struct OptionsScreen
+    {
+        std::string_view name, railButton;
+    };
+    constexpr std::array OptionsScreens{OptionsScreen{"options-audio", "Options.Rail.Audio"},
+                                        OptionsScreen{"options-taiko", "Options.Rail.Taiko"}};
+    [[nodiscard]] const OptionsScreen *FindOptionsScreen(const std::string_view name)
+    {
+        const auto found = std::ranges::find(OptionsScreens, name, &OptionsScreen::name);
+        return found != OptionsScreens.end() ? &*found : nullptr;
+    }
 
     struct Request
     {
@@ -117,9 +130,10 @@ namespace
             panel_.emplace(canvas, services.audio, texts_, settings_, skin_, theme_, services.windowControl, &visuals_);
             panel_->Toggle();
             panel_->Update(OpenSeconds);
-            Visual2DNode *const section = Find(canvas.Root(), "Options.Rail.Audio");
+            const OptionsScreen *const screenAsked = FindOptionsScreen(request_.screen);
+            Visual2DNode *const section = screenAsked != nullptr ? Find(canvas.Root(), screenAsked->railButton) : nullptr;
             if (section == nullptr)
-                throw std::runtime_error("The options drawer has no Audio section.");
+                throw std::runtime_error("The options drawer has no such section.");
             Action click;
             click.change = Action::Clicked{};
             click.source = section->Id();
@@ -229,7 +243,7 @@ namespace
                 return std::nullopt;
         }
         // The options drawer is made from an Option.ini; the HP screens need none.
-        const bool needsOptions = request.screen == OptionsAudioScreen;
+        const bool needsOptions = FindOptionsScreen(request.screen) != nullptr;
         if (request.out.empty() || request.options.empty() == needsOptions)
             return std::nullopt;
         return request;
@@ -241,7 +255,7 @@ int main(const int argc, char **argv)
     const std::optional<Request> request = ParseRequest(argc, argv);
     if (!request)
     {
-        std::fputs("ScreenCapture.exe --screen options-audio --options <Option.ini> --out <picture.png> [--open <list>]\n"
+        std::fputs("ScreenCapture.exe --screen options-audio|options-taiko --options <Option.ini> --out <picture.png> [--open <list>]\n"
                    "ScreenCapture.exe --screen hp-gauge|hp-result|hp-result-easy|hp-result-failed|hp-lamps --out <picture.png>\n",
                    stderr);
         return 2;
@@ -254,7 +268,7 @@ int main(const int argc, char **argv)
         std::filesystem::remove(request->out, ignored);
         Outcome outcome;
         std::unique_ptr<IGameClient> client = MakeHpCapture(request->screen, request->out, outcome);
-        if (client == nullptr && request->screen != OptionsAudioScreen)
+        if (client == nullptr && FindOptionsScreen(request->screen) == nullptr)
         {
             std::fprintf(stderr, "No such screen: %s\n", request->screen.c_str());
             return 2;

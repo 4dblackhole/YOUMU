@@ -219,10 +219,12 @@
     <ClCompile Include="App\SkinSetSelection.cpp" />
     <ClInclude Include="App\SkinSetSelection.h" />
     <ClCompile Include="App\OptionSettings.cpp" />
+    <ClCompile Include="App\TaikoSettings.cpp" />
     <ClCompile Include="App\ExitSave.cpp" />
     <ClInclude Include="App\ExitSave.h" />
     <ClInclude Include="App\EditorLayoutSettings.h" />
     <ClInclude Include="App\OptionSettings.h" />
+    <ClInclude Include="App\TaikoSettings.h" />
     <ClInclude Include="App\AudioVolumes.h" />
     <ClInclude Include="App\FileProgress.h" />
     <ClInclude Include="App\ControlKeys.h" />
@@ -664,6 +666,8 @@
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsAudio.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsInput.cpp" /></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsModes.cpp" /></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsTaiko.cpp" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsCategory.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsPercentSlider.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.h" /></ItemGroup>
@@ -671,6 +675,8 @@
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsDisplay.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsAudio.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsInput.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsModes.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsTaiko.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsPanelStyle.h" /></ItemGroup>
   <ItemGroup>
     <ClInclude Include="EditorScene\Submodules\EditorMetronome.h" />

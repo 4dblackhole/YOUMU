@@ -31,6 +31,13 @@ enum class OptionsPointer
 
 class OptionsCategory;
 
+// What the rail and the section header show of a category: the name its nodes carry (Options.Rail.<name>,
+// Options.Section.<name>), its skin icon and the text key of its name.
+struct OptionsCategoryTitle
+{
+    std::string name, iconKey, textKey;
+};
+
 // What the options panel lends its categories: the shared services, the layout cursor of the body being
 // built, saving and the footer notice, and the panel-wide edit rules (one keyboard edit, one open drop-down).
 class OptionsContext
@@ -87,9 +94,10 @@ class OptionsContext
     virtual void BindPart(PhantomCore::Visual2DNode &node, std::string key) = 0;
 };
 
-// One section of the options body (General, Display, Audio, Input). It owns its controls from creation to
-// shutdown, says how tall its fields are so the panel can lay the sections out, and applies and saves its own
-// options. Adding an option changes only its category.
+// One section of the options body (General, Display, Audio, Input, then each game mode's own). It names itself for
+// the rail, owns its controls from creation to shutdown, says how tall its fields are so the panel can lay the sections
+// out, and applies and saves its own options. Adding an option changes only its category, and adding a category only
+// the list the panel makes them from.
 class OptionsCategory
 {
   public:
@@ -98,6 +106,7 @@ class OptionsCategory
     OptionsCategory(const OptionsCategory &) = delete;
     OptionsCategory &operator=(const OptionsCategory &) = delete;
 
+    [[nodiscard]] virtual OptionsCategoryTitle Title() const = 0;
     // Reads what the fields depend on (the Input category's key layouts) before the layout is measured.
     virtual void Load() {}
     // Field heights in creation order, each including its gap above; Create must take exactly these.
@@ -143,6 +152,8 @@ class OptionsCategory
     virtual void UpdateModal(PhantomCore::NodeId hoveredNode);
 
   protected:
+    // A white drop-down box with its 2px field line, `top` below the body's top.
+    PhantomCore::Visual2DNode &CreateCombo(const std::string &name, float top, std::vector<std::wstring> items = {});
     // A caption with a white drop-down box under it and the 2px field line, at the next field's top.
     PhantomCore::Visual2DNode &CreateComboField(const std::string &name,
                                                 PhantomCore::Borrowed<PhantomCore::Visual2DNode> &label,
@@ -155,6 +166,8 @@ class OptionsCategory
     // the tabs (ShowSegmentTabs) and the chosen one.
     PhantomCore::Visual2DNode &CreateTabField(const std::string &name,
                                               PhantomCore::Borrowed<PhantomCore::Visual2DNode> &label);
+    // A row of segmented tabs, `top` below the body's top.
+    PhantomCore::Visual2DNode &CreateTabs(const std::string &name, float top);
 
     OptionsContext &context_;
 };

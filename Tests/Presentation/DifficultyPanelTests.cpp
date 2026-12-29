@@ -316,7 +316,7 @@ namespace
         Check(NamesIn(f.Root()) == places && std::ranges::none_of(rows, none), "The values come without moving a row.");
         const auto easiest = [&](const std::vector<StyleGrades> &grades, const DifficultyGoal goal, const DifficultyTool tool,
                                  const DifficultyStrokes strokes) { return EasiestIn(f.texts, grades, goal, tool, strokes); };
-        const auto listed = f.difficulties.Find(key)->GradeFor(view.strokes, view.goal);
+        const auto listed = GradesFor(*f.difficulties.Find(key), view.basis, view.strokes)[static_cast<std::size_t>(view.goal)];
         const auto first = ChosenIn(f.Root());
         Check(first.name == easiest(table.buzzing, view.goal, DifficultyTool::Keyboard, view.strokes) && first.name != places.front(),
               "The easiest is chosen first, wherever its row is.");
@@ -392,15 +392,60 @@ namespace
             InputStateTestAccess::Key(input, static_cast<std::uint16_t>(closing), true);
             f.panel->ProcessInput(input, {});
             Check(!f.panel->IsVisible(), "Escape and Enter close the panel.");
-            f.panel->Open({DifficultyScale::Stars, DifficultyGoal::Accuracy85, DifficultyStrokes::One});
+            f.panel->Open({DifficultyScale::Stars, DifficultyGoal::Accuracy85, {}, DifficultyStrokes::One});
             f.Frame();
         }
-        const auto stars = f.difficulties.Find(key)->GradeFor(DifficultyStrokes::One, DifficultyGoal::Accuracy85);
+        const auto stars = GradesFor(*f.difficulties.Find(key), {}, DifficultyStrokes::One)[static_cast<std::size_t>(DifficultyGoal::Accuracy85)];
         Check(ChosenIn(f.Root()).values[2] == f.Shown(stars, DifficultyScale::Stars) && graph.IsVisible() &&
                   ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
               "It opens with the song list's view and nothing left of the last time.");
         f.Click("Difficulty.Apply");
         Check(!f.panel->IsVisible(), "Done closes the panel.");
+
+        // The options' tool and way of playing: the panel opens on them, with the number the song list shows.
+        const auto styleOf = [&styles](const DifficultyTool tool, const DifficultyStrokes strokes) {
+            const auto found = std::ranges::find_if(
+                styles, [=](const DifficultyStyle &style) { return style.tool == tool && style.strokes == strokes; });
+            return static_cast<std::size_t>(found - styles.begin());
+        };
+        const auto chosenTab = [&f](const std::string_view group) { return ui_kit::TabsOf(Need(f.Root(), group)).Chosen(); };
+        const auto opens = [&](const DifficultyBasis &basis, const DifficultyStrokes played, const DifficultyStrokes shown,
+                               const std::string &what) {
+            const DifficultyView chosen{DifficultyScale::Level, DifficultyGoal::Accuracy96, basis, played};
+            f.panel->Open(chosen);
+            f.Frame();
+            const auto row = ChosenIn(f.Root());
+            const auto number = f.Shown(GradesFor(*f.difficulties.Find(key), basis, played)[static_cast<std::size_t>(chosen.goal)], chosen.scale);
+            const auto name = basis.style ? DifficultyStyleName(f.texts, styles[*basis.style].name)
+                                          : easiest(table.buzzing, chosen.goal, basis.tool, played);
+            Check(chosenTab("Difficulty.Tool") == static_cast<std::size_t>(basis.tool) &&
+                      chosenTab("Difficulty.Strokes") == static_cast<std::size_t>(shown) &&
+                      NamesIn(f.Root()) == NamesOf(f.texts, basis.tool, shown),
+                  (what + " (tool, strokes and rows)").c_str());
+            Check(row.name == name && row.values[2] == number && f.Goal("96") == number,
+                  (what + " (chosen row and its number)").c_str());
+            // The graph of the way of playing it opened on comes and is drawn, in place of the one shown before.
+            f.Until("The graph of the opened way of playing comes.", [&] { return f.details.Graph() != nullptr; });
+            Check(TextOf(Need(graph, "Style")) == name && RectanglesIn(graph) > 100, (what + " (its graph is drawn)").c_str());
+        };
+        const auto oneStroke = styleOf(DifficultyTool::Keyboard, DifficultyStrokes::One);
+        const auto twoStrokes = styleOf(DifficultyTool::Keyboard, DifficultyStrokes::Two);
+        const auto drum = styleOf(DifficultyTool::Drum, DifficultyStrokes::One);
+        Check(std::max({oneStroke, twoStrokes, drum}) < styles.size(), "The module has such ways of playing.");
+        opens({DifficultyTool::Drum, std::nullopt}, DifficultyStrokes::One, DifficultyStrokes::One, "The drum's easiest opens on the drum");
+        opens({DifficultyTool::Drum, drum}, DifficultyStrokes::Two, DifficultyStrokes::Two, "A way of playing of the drum opens chosen");
+        opens({DifficultyTool::Keyboard, oneStroke}, DifficultyStrokes::Two, DifficultyStrokes::Two,
+              "A one-stroke way of playing opens chosen under the played strokes");
+        opens({DifficultyTool::Keyboard, twoStrokes}, DifficultyStrokes::One, DifficultyStrokes::Two,
+              "A two-stroke way of playing opens on Stroke 2 whatever is played");
+        opens({DifficultyTool::Keyboard, twoStrokes}, DifficultyStrokes::Two, DifficultyStrokes::Two,
+              "A two-stroke way of playing opens chosen");
+        // What is chosen in the panel afterwards is the panel's alone, and the easiest takes over as before.
+        f.Pick("Difficulty.Strokes", 0);
+        Check(ChosenIn(f.Root()).name == easiest(table.buzzing, DifficultyGoal::Accuracy96, DifficultyTool::Keyboard, DifficultyStrokes::One),
+              "Leaving the strokes of the opened way of playing gives its place to the easiest.");
+        opens({}, DifficultyStrokes::Two, DifficultyStrokes::Two, "Nothing chosen opens on the keyboard's easiest again");
+        f.panel->Dismiss();
         // Another chart: its values in the same places.
         const auto other = WriteChart(f.folder.Path() / "other.ymp", 40);
         f.details.Show(other.patternPath, DifficultyKeyOf(other).value());

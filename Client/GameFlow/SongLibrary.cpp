@@ -1,5 +1,6 @@
 #include "SongLibrary.h"
 #include "App/GameDataPaths.h"
+#include "App/TaikoSettings.h"
 #include "Catalog/SongLayout.h"
 #include "YOUMUAssets.h"
 #include <algorithm>
@@ -85,7 +86,8 @@ bool SongLibrary::PollCatalog()
 DifficultyView SongLibrary::CurrentDifficultyView() const
 {
     const auto &values = options_->Values();
-    return {values.difficultyScale, values.difficultyGoal, DifficultyStrokesFor(selection_.CurrentPlayOptions())};
+    return {values.difficultyScale, values.difficultyGoal, TaikoDifficultyBasis(values),
+            DifficultyStrokesFor(selection_.CurrentPlayOptions())};
 }
 
 void SongLibrary::EnterDifficulties()

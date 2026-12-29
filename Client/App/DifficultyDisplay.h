@@ -27,6 +27,12 @@ inline constexpr std::array<DifficultyChoice<DifficultyGoal>, DifficultyGoalCoun
     {DifficultyGoal::Accuracy85, "85", "Difficulty.goal85"},
 }};
 
+// In the order of DifficultyTool.
+inline constexpr std::array<DifficultyChoice<DifficultyTool>, DifficultyToolCount> DifficultyToolChoices{{
+    {DifficultyTool::Keyboard, "keyboard", "Difficulty.keyboard"},
+    {DifficultyTool::Drum, "drum", "Difficulty.drum"},
+}};
+
 // The choice of `value` in one of the lists above; every value has one.
 template <class Choices, class Value>
 [[nodiscard]] constexpr const auto &DifficultyChoiceOf(const Choices &choices, const Value value)

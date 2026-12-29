@@ -20,8 +20,9 @@ struct DifficultyChart
 };
 
 // The difficulties of the charts song select lists: it measures the ones not measured yet on its own thread, one at a
-// time, and keeps every value in memory and in a DifficultyStore. The game client owns one for the process and lends it
-// to both song selects; only their thread (the main thread) calls it, and no call waits for a measurement or the disk.
+// time, and keeps what the list shows of every chart (StyleTotals) in memory and every value in a DifficultyStore. The
+// game client owns one for the process and lends it to both song selects; only their thread (the main thread) calls
+// it, and no call waits for a measurement or the disk.
 //
 // Order: the chosen chart first, then the others from the fewest notes up. A chart whose measurement was stopped starts
 // over: the first time ahead of the others, after that in its place by notes, so a long one that keeps being stopped
@@ -64,8 +65,9 @@ class ChartDifficulties final
     [[nodiscard]] News Poll();
     // The chart being measured right now; none before the first, between two and after a Stop has taken effect.
     [[nodiscard]] std::optional<DifficultyKey> Measuring() const;
-    // The value of a chart as of the last Poll; null while it has none. It lives until the next Poll.
-    [[nodiscard]] const ChartDifficulty *Find(const DifficultyKey &key) const;
+    // What a list shows of a chart as of the last Poll (GradesFor picks the shown grades from it); null while the chart
+    // has no value. It lives until the next Poll.
+    [[nodiscard]] const StyleTotals *Find(const DifficultyKey &key) const;
     [[nodiscard]] const DifficultyRules &Rules() const noexcept;
     // The table of a chart that has a value (DifficultyDetails shows it): UnsavedTable copies the one still waiting to be
     // saved, and without one LoadTable reads the file, which takes a moment, so another thread than the main one calls
@@ -75,7 +77,7 @@ class ChartDifficulties final
 
   private:
     struct State;
-    std::map<DifficultyKey, ChartDifficulty> values_;
+    std::map<DifficultyKey, StyleTotals> values_;
     std::optional<DifficultyKey> resting_; // The chosen chart, and for how long.
     double restedSeconds_{};
     // Behind a pointer so it never moves under its thread.

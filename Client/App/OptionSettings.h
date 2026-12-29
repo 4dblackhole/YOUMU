@@ -13,6 +13,7 @@
 
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -58,6 +59,9 @@ inline constexpr int MaxPauseRewindMeasures = 65535;
 {
     return measures >= 1 && measures <= MaxPauseRewindMeasures;
 }
+
+// [Mode.<mode id>] <name>=<text>: what each game mode keeps for itself, by mode id, as the file spells it.
+using ModeSettings = std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>>;
 
 struct OptionValues
 {
@@ -128,6 +132,10 @@ struct OptionValues
     // ignores it); empty for none, which the file writes as 0. A crash experiment switch like the ones above.
     std::optional<std::uint32_t> renderRateOverrideHz;
     std::map<std::string, std::map<std::string, std::vector<std::uint16_t>>> modeKeys;
+    // [Mode.<mode id>] The options a game mode has of its own. Only the mode's own code names and reads its entries
+    // (App/TaikoSettings.h), and takes one it cannot use as missing: the file keeps any text, so an entry here never
+    // costs another option.
+    ModeSettings modeSettings;
 };
 
 // Option.ini's names for the audio outputs it can save; NoSound is never saved.

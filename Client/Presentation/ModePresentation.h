@@ -4,6 +4,7 @@
 #include "PhantomCore.h"
 
 #include <span>
+#include <string>
 #include <string_view>
 
 // Client-only presentation registered per game mode id. Judgement, notes and
@@ -69,6 +70,12 @@ struct ModePresentation
 };
 
 extern const ModePresentation TaikoPresentation;
+
+// The text key of a mode's name: Modes.<mode id>.
+[[nodiscard]] inline std::string ModeNameTextKey(const std::string_view modeId)
+{
+    return "Modes." + std::string(modeId);
+}
 
 [[nodiscard]] std::span<const ModePresentation *const> ModePresentations() noexcept;
 [[nodiscard]] const ModePresentation *FindModePresentation(std::string_view modeId) noexcept;

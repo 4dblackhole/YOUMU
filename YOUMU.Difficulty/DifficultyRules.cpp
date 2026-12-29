@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <utility>
 
 namespace
@@ -246,6 +247,13 @@ std::span<const DifficultyStyle> DifficultyRules::Styles()
     return styles;
 }
 
+std::optional<std::size_t> DifficultyRules::FindStyle(const std::string_view name)
+{
+    const auto styles = Styles();
+    const auto found = std::ranges::find(styles, name, &DifficultyStyle::name);
+    return found != styles.end() ? std::optional{static_cast<std::size_t>(found - styles.begin())} : std::nullopt;
+}
+
 std::vector<DifficultyParameter> DifficultyRules::Parameters() const
 {
     std::vector<DifficultyParameter> parameters;
@@ -264,4 +272,31 @@ std::optional<double> DifficultyRules::Shown(const double grade, const Difficult
 DifficultyStrokes DifficultyStrokesFor(const PlayOptions &options)
 {
     return TaikoMaxStrokes(options) == TaikoMinimumStrokes ? DifficultyStrokes::One : DifficultyStrokes::Two;
+}
+
+StyleTotals TotalsOf(const DifficultyTable &table)
+{
+    StyleTotals totals(table.buzzing.size());
+    for (std::size_t style = 0; style < totals.size(); ++style)
+        for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+            totals[style][goal] = table.buzzing[style][goal].total;
+    return totals;
+}
+
+GoalGrades GradesFor(const StyleTotals &totals, const DifficultyBasis &basis, const DifficultyStrokes strokes)
+{
+    GoalGrades lowest;
+    lowest.fill(std::numeric_limits<double>::infinity());
+    if (basis.style)
+        return *basis.style < totals.size() ? totals[*basis.style] : lowest;
+    const auto styles = DifficultyRules::Styles();
+    const std::size_t counted = std::min(styles.size(), totals.size());
+    for (std::size_t style = 0; style < counted; ++style)
+    {
+        if (!Plays(styles[style], basis.tool, strokes))
+            continue;
+        for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+            lowest[goal] = std::min(lowest[goal], totals[style][goal]);
+    }
+    return lowest;
 }
