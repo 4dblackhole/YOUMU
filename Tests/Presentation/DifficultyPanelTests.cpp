@@ -5,6 +5,7 @@
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/DisplayText.h"
+#include "Presentation/NodeParts.h"
 #include "Presentation/RectangleBatchVisual.h"
 #include "Presentation/UiKit.h"
 #include "ScopedTestFolder.h"
@@ -147,9 +148,46 @@ namespace
         return batch != nullptr ? batch->rectangles->size() : 0;
     }
 
+    // Draws nothing; every picture is there.
+    class Renderer final : public Visual2DRenderSystem
+    {
+      public:
+        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
+        {
+            return ImageHandle{++id_};
+        }
+        std::variant<ImageHandle, std::string> CreateCanvasImage(const Visual2DCanvas &, const std::uint32_t width,
+                                                                 const std::uint32_t height) override
+        {
+            if (full)
+                return std::string("No descriptor is free.");
+            ++drawn;
+            pixels = {width, height};
+            return ImageHandle{++id_};
+        }
+        std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
+        void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
+        void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
+        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
+        {
+            return {};
+        }
+        void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
+
+        // The images made of a Canvas: how many, and the last one's pixels.
+        std::size_t drawn{};
+        std::array<std::uint32_t, 2> pixels{};
+        bool full{}; // No image can be made of a Canvas.
+
+      private:
+        std::uint64_t id_{};
+    };
+
     // The panel on its own Canvas over charts of its own, which it measures.
     struct Fixture
     {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
         std::unique_ptr<Visual2DCanvas> canvas = std::make_unique<Visual2DCanvas>(Size{1280, 720}, CanvasScaleMode::Fixed);
         TextCatalog texts{"Client/Texts/Languages"};
         const BuiltInAssets assets = InstallTestAssets();
@@ -161,7 +199,13 @@ namespace
         DifficultyDetails details{difficulties};
         std::optional<DifficultyPanel> panel;
 
-        Fixture() { panel.emplace(*canvas, texts, skin, *theme); }
+        // With pictures, the graph is an image of the renderer's.
+        explicit Fixture(const bool pictures = false)
+        {
+            if (pictures)
+                visuals.Initialize(renderer, {1280, 720});
+            panel.emplace(*canvas, texts, skin, *theme, pictures ? &visuals : nullptr);
+        }
         ~Fixture()
         {
             panel.reset();
@@ -409,13 +453,147 @@ namespace
                   << std::chrono::duration<double, std::milli>(longest).count() << " ms.\n";
     }
 
+    // The graph is one image, drawn again only when the graph is another one, and let go with the panel.
+    void TestGraphImage()
+    {
+        Fixture f(true);
+        const auto chart = WriteChart(f.folder.Path() / "chart.ymp", 96);
+        const auto key = DifficultyKeyOf(chart).value();
+        const auto closed = f.visuals.LiveLeases();
+        f.difficulties.SetCharts({{chart.patternPath, key, *chart.noteCount}});
+        f.difficulties.Start();
+        f.details.Show(chart.patternPath, key);
+        f.panel->Open({});
+        f.Until("The graph comes.", [&] { return f.details.Graph() != nullptr; });
+        const auto lines = [&]() -> Visual2DNode & { return Need(Need(f.Root(), "Difficulty.Graph"), "Lines"); };
+        const auto shown = [&] { return ui_node::Require<SpriteVisualComponent>(lines()).Style().normalImage; };
+        Check(shown() && lines().GetComponent<RectangleBatchVisual>() == nullptr && f.visuals.LiveLeases() == closed + 1,
+              "The graph is one image and no rectangle.");
+        const auto bounds = lines().BoundsInCanvas();
+        const auto same = [](const float value, const float other) { return std::abs(value - other) < .001F; };
+        Check(same(bounds.x, std::round(bounds.x)) && same(bounds.y, std::round(bounds.y)), "The image starts at a pixel of the window.");
+        Check(same(bounds.width, static_cast<float>(f.renderer.pixels[0])) && same(bounds.height, static_cast<float>(f.renderer.pixels[1])),
+              "Each pixel of the image is a pixel of the window.");
+
+        // What leaves the graph as it is leaves its image.
+        const auto unchanged = [&](const char *const what, const auto &change) {
+            const auto image = shown();
+            const auto drawn = f.renderer.drawn;
+            change();
+            f.Frame();
+            Check(f.renderer.drawn == drawn && shown().value == image.value, what);
+        };
+        unchanged("Frames draw it no more.", [&] { f.Frame(); });
+        unchanged("Clicking the chosen row keeps it.", [&] {
+            const auto rows = RowsIn(f.Root());
+            f.ClickRow(static_cast<std::size_t>(std::ranges::find_if(rows, &ShownRow::chosen) - rows.begin()));
+        });
+        unchanged("A look at the parameters keeps it.", [&] {
+            f.Pick("Difficulty.Tabs", 1);
+            f.Pick("Difficulty.Tabs", 0);
+        });
+        unchanged("The same texts and window keep it.", [&] { f.panel->RefreshTexts(); });
+        // What changes the graph draws it again, in one image as before.
+        const auto changed = [&](const char *const what, const auto &change) {
+            const auto image = shown();
+            change();
+            f.Until(what, [&] { return f.details.Graph() != nullptr; });
+            Check(shown().value != image.value && f.visuals.LiveLeases() == closed + 1, what);
+        };
+        changed("Another way of playing has its own.", [&] { f.ClickRow(RowsIn(f.Root()).size() - 1); });
+        changed("A smaller window has its own.", [&] {
+            f.canvas->SetFixedLogicalSize({800, 720});
+            f.panel->Layout();
+        });
+        // While the parameters are shown nothing is drawn for the graph; it is there when it is shown.
+        f.Pick("Difficulty.Tabs", 1);
+        const auto before = f.renderer.drawn;
+        f.ClickRow(0);
+        f.Until("The hidden graph comes.", [&] { return f.details.Graph() != nullptr; });
+        Check(f.renderer.drawn == before, "A hidden graph draws no image.");
+        f.Pick("Difficulty.Tabs", 0);
+        Check(f.renderer.drawn == before + 1 && TextOf(Need(f.Root(), "Style")) == RowsIn(f.Root())[0].name,
+              "Showing the graph draws the chosen one.");
+
+        // Closing lets it go; opening again draws it.
+        f.panel->Dismiss();
+        Check(f.visuals.LiveLeases() == closed && Find(f.Root(), "Lines") == nullptr, "The closed panel has no image.");
+        f.panel->Open({});
+        f.Frame();
+        Check(f.visuals.LiveLeases() == closed + 1, "The open panel has one again.");
+
+        // Every row, goal and choice, again and again.
+        std::size_t most = 0;
+        for (std::size_t turn = 0; turn < 40; ++turn)
+        {
+            for (std::size_t row = 0; row < RowsIn(f.Root()).size(); ++row)
+            {
+                f.ClickRow(row);
+                most = std::max(most, f.visuals.LiveLeases());
+            }
+            f.Click("Difficulty.Goal." + std::string(DifficultyGoalChoices[turn % DifficultyGoalChoices.size()].name));
+            f.Pick("Difficulty.Tool", turn % 2);
+            f.Click("Difficulty.MonoBuzz");
+            f.Until("The graph of the turn comes.", [&] { return f.details.Graph() != nullptr; });
+            most = std::max(most, f.visuals.LiveLeases());
+            if (turn % 4 != 0)
+                continue;
+            f.panel->Dismiss();
+            Check(f.visuals.LiveLeases() == closed, "Closing in the middle leaves nothing.");
+            f.panel->Open({});
+            f.Frame();
+        }
+        Check(most == closed + 1, "There is never a second image.");
+        std::cout << "Difficulty graph image: " << f.renderer.drawn << " drawn over 40 turns of every choice, at most one alive.\n";
+
+        // Without room for an image the rectangles are drawn themselves.
+        f.panel->Dismiss();
+        f.renderer.full = true;
+        f.panel->Open({});
+        f.Frame(); // Asks for the easiest way's graph in place of the last one's.
+        f.Until("The graph comes without an image.", [&] { return f.details.Graph() != nullptr; });
+        Check(RectanglesIn(Need(f.Root(), "Difficulty.Graph")) > 100 && f.visuals.LiveLeases() == closed,
+              "A graph without an image draws its rectangles.");
+        f.panel.reset();
+        Check(f.visuals.LiveLeases() == 0, "The panel's end lets every image go.");
+    }
+
+    // A still pointer is looked for again only when something under it may have changed.
+    void TestMoved()
+    {
+        Fixture f;
+        const auto chart = WriteChart(f.folder.Path() / "chart.ymp", 48);
+        const auto key = DifficultyKeyOf(chart).value();
+        f.difficulties.SetCharts({{chart.patternPath, key, *chart.noteCount}});
+        f.difficulties.Start();
+        f.details.Show(chart.patternPath, key);
+        f.panel->Open({});
+        f.Until("The graph comes.", [&] { return f.details.Graph() != nullptr; });
+        const auto moved = [&](const char *const what, const auto &change) {
+            static_cast<void>(f.panel->TakeMoved());
+            change();
+            f.Frame();
+            f.canvas->Update(1.0 / 60);
+            Check(f.panel->TakeMoved(), what);
+            f.Frame();
+            f.canvas->Update(1.0 / 60);
+            Check(!f.panel->TakeMoved(), "Nothing moves by itself.");
+        };
+        moved("Opening shows other controls.", [&] { f.panel->Open({}); });
+        moved("Another tool has other rows.", [&] { f.Pick("Difficulty.Tool", 1); });
+        moved("The parameters take the graph's place.", [&] { f.Pick("Difficulty.Tabs", 1); });
+        moved("Their rows scroll under the pointer.", [&] {
+            Check(ui_kit::View(Need(Need(f.Root(), "Difficulty.Parameters"), "View")).ScrollBy(30), "The parameters scroll.");
+        });
+    }
+
     // A chart of tens of thousands of notes draws one rectangle a pixel for each line.
     void TestLongGraph()
     {
         Fixture f;
         Visual2DNode &body = f.canvas->CreateNode(Anchor::BottomLeft, "Body");
         body.SetSize({952, 480});
-        DifficultyGraphView view(*f.theme, body);
+        DifficultyGraphView view(*f.theme, *f.canvas, body, nullptr);
         view.RefreshTexts(f.texts);
         view.Layout({440, 108, 512, 372}, 0.5F);
         DifficultyGraph graph;
@@ -446,27 +624,6 @@ namespace
         std::cout << "Difficulty graph of 30000 notes: " << rectangles << " rectangles in "
                   << std::chrono::duration<double, std::milli>(took).count() << " ms.\n";
     }
-
-    // Draws nothing; every picture is there.
-    class Renderer final : public Visual2DRenderSystem
-    {
-      public:
-        std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &, ImageFit) override
-        {
-            return ImageHandle{++id_};
-        }
-        std::optional<Size> GetImageSize(ImageHandle) const noexcept override { return Size{96, 96}; }
-        void SubmitScreen(const Visual2DCanvas &, const RenderContext &, Point, std::uint32_t) override {}
-        void SubmitPlane(const Visual2DCanvas &, const RenderContext &, const Float4x4 &, Size, const Float4x4 &) override {}
-        std::variant<RenderTargetTextureHandle, std::string> CreateCanvasRenderTarget(std::uint32_t, std::uint32_t) override
-        {
-            return {};
-        }
-        void RenderToTexture(const Visual2DCanvas &, const RenderTargetTextureHandle &, const RenderContext &) override {}
-
-      private:
-        std::uint64_t id_{};
-    };
 
     // The footer's button and what the open panel keeps from song select.
     void TestInSongSelect()
@@ -540,6 +697,8 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
         static_cast<void>(frame(idle));
+        const auto open = visuals.LiveLeases();
+        Check(Find(root, "Lines") != nullptr, "The graph is shown.");
         Check(ChosenIn(root).values[2] == display_text::Difficulty(state.SelectedPattern()->calculatedDifficulty),
               "The panel's easiest value is the list's.");
         InputState escape;
@@ -547,10 +706,13 @@ namespace
         Check(!frame(escape) && !Need(root, "Difficulty.Overlay").IsVisible(), "Escape closes the panel and stays in song select.");
         static_cast<void>(frame(idle));
         Check(difficulties.Details().Table() == nullptr, "Closing the panel lets its values go.");
+        Check(visuals.LiveLeases() == open - 1, "And its graph's image.");
 
         // Leaving song select with the panel open.
         view.OpenDifficulty(difficulties);
+        Check(visuals.LiveLeases() == open, "The panel opened again has its image.");
         view.SetVisible(false);
+        Check(visuals.LiveLeases() == open - 1, "Leaving song select lets it go.");
         difficulties.Leave();
         Check(!Need(root, "Difficulty.Overlay").IsVisible() && difficulties.Details().Table() == nullptr, "Leaving closes it.");
         view.SetVisible(true);
@@ -572,6 +734,8 @@ void TestDifficultyPanel()
     TestStyleNames();
     TestPanel();
     TestFastClicks();
+    TestGraphImage();
+    TestMoved();
     TestLongGraph();
     TestInSongSelect();
     std::cout << "Difficulty panel: empty, measured, choices, graph, parameters and song select passed.\n";

@@ -119,6 +119,11 @@ void DifficultyStyleList::ScrollToTop()
     static_cast<void>(ui_kit::View(*view_).SetOffset(0));
 }
 
+std::uint64_t DifficultyStyleList::ScrollRevision() const
+{
+    return ui_kit::View(*view_).Revision();
+}
+
 std::optional<std::size_t> DifficultyStyleList::Clicked(const Action &action) const
 {
     if (action.Type() != ActionType::Clicked)

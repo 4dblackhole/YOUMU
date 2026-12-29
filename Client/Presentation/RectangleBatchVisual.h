@@ -4,9 +4,8 @@
 #include <utility>
 #include <vector>
 
-// Immutable rectangle geometry shared with the draw packets, in one node however many rectangles there are: the result
-// screen's graphs and judgement ring (drawn into their images, TaikoResultView::ShowDrawnOnce) and the difficulty
-// panel's graph.
+// Immutable rectangle geometry shared with the draw packets, in one node however many rectangles there are. Rectangles
+// that stay on the screen are shown through DrawnOnce.h.
 class RectangleBatchVisual final : public PhantomCore::Visual2DComponent
 {
   public:

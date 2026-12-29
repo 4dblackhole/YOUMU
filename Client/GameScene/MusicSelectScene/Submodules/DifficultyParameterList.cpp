@@ -87,3 +87,8 @@ void DifficultyParameterList::Show(const std::span<const DifficultyParameter> pa
     }
     view.SetContentLength(top);
 }
+
+std::uint64_t DifficultyParameterList::ScrollRevision() const
+{
+    return ui_kit::View(*view_).Revision();
+}

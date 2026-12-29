@@ -38,6 +38,9 @@ class DifficultyPanel final
     void ProcessAction(const PhantomCore::Action &action);
     // keys: what a focused text field took in this Update (the Scene's keyboard router).
     void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
+    // Whether another control than at the last call may stand under a pointer that did not move: a list scrolled, or
+    // the panel shows something else.
+    [[nodiscard]] bool TakeMoved();
 
   private:
     enum class Tab : std::uint8_t
@@ -81,4 +84,12 @@ class DifficultyPanel final
     // The way of playing whose goals and graph are shown; none until there is a table.
     std::optional<std::size_t> style_;
     std::optional<std::uint64_t> seen_; // The details' revision that is shown.
+    // Where the controls stand: how often the panel was filled, and how far its lists are scrolled.
+    struct Places
+    {
+        std::uint64_t filled{}, styles{}, parameters{};
+        [[nodiscard]] bool operator==(const Places &) const = default;
+    };
+    std::uint64_t filled_{};
+    Places places_; // At the last TakeMoved.
 };
