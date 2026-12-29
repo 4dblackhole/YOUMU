@@ -64,6 +64,7 @@ void YOUMULogoScene::Update(const UpdateContext &context,
     library_->PollCatalog();
     library_->ChooseTitleTrack();
     ShowPlayer();
+    view_.ShowMissingSongsFolders(library_->Selection().Catalog().missingRoots);
     const auto command = view_.Update(context.input, context.deltaSeconds);
     if (command.player)
         std::visit([this](const auto kind) { Run(kind); }, *command.player);

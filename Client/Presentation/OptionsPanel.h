@@ -9,9 +9,11 @@
 #include "Texts/TextCatalog.h"
 
 #include <array>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 // The left options drawer (UI-02): a category rail and one scrolling body in which the General, Display,
@@ -41,11 +43,20 @@ class OptionsPanel final : private OptionsContext
     void Toggle();
     void Update(double deltaSeconds);
     // True consumes a panel keyboard command, including the closing frame.
+    // keys: what the screen's keyboard router took this Update (a text field of the drawer keeps Escape and Enter).
     bool ProcessInput(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> canvasPointer,
-                      PhantomCore::NodeId hoveredNode, PhantomCore::Visual2DInputRouter &inputRouter);
+                      PhantomCore::NodeId hoveredNode, PhantomCore::Visual2DInputRouter &inputRouter,
+                      const PhantomCore::KeyboardResult &keys = {});
+    // A text field to give the keyboard focus, once (ui_modal::FocusField); a screen asks before its keyboard router runs.
+    [[nodiscard]] std::optional<PhantomCore::NodeId> TakeFocusRequest() noexcept;
     bool HandleKey(std::uint16_t virtualKey, PhantomCore::Visual2DInputRouter &inputRouter);
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action);
     void RefreshTexts() override;
+    // The Songs folders the screen's last scan did not find; its list says so.
+    void ShowMissingSongsFolders(std::span<const std::filesystem::path> folders);
+    // Replaces the Windows folder dialog; tests answer without a window.
+    using FolderPicker = std::function<std::optional<std::filesystem::path>()>;
+    void SetFolderPicker(FolderPicker picker) { folderPicker_ = std::move(picker); }
     // A number being typed or a key being captured in any category.
     [[nodiscard]] bool OwnsKeyboard() const noexcept;
     [[nodiscard]] bool IsVisible() const noexcept;
@@ -81,6 +92,12 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] float ContentHeight() const noexcept override { return contentHeight_; }
     [[nodiscard]] float NextField(float controlHeight) override;
     [[nodiscard]] float NextInlineRows(std::size_t rows) override;
+    void FieldHeightsChanged() override;
+    [[nodiscard]] std::span<const std::filesystem::path> MissingSongsFolders() const noexcept override
+    {
+        return missingSongsFolders_;
+    }
+    [[nodiscard]] std::optional<std::filesystem::path> PickFolder(const std::wstring &title) override;
     bool Save(const OptionValues &candidate) override;
     void SetStatus(OptionsStatus status) noexcept override { status_ = status; }
     [[nodiscard]] OptionsStatus Status() const noexcept override { return status_; }
@@ -177,6 +194,8 @@ class OptionsPanel final : private OptionsContext
     float railHoverSeconds_{};
     // Layout changes outside ProcessInput invalidate the router's hit test on its next call.
     bool hitTestDirty_{};
+    std::vector<std::filesystem::path> missingSongsFolders_;
+    FolderPicker folderPicker_;
     // Rail names and the close key; it runs in ProcessInput with the frame time Update saw.
     PhantomCore::Tooltip tooltip_;
     double frameSeconds_{};

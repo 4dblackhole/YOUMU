@@ -86,7 +86,7 @@ LogoCommand LogoView::Update(const InputState &rawInput, const double deltaSecon
         options_->Toggle();
     ProcessPointer(rawInput);
     tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !options_->IsOpen());
-    if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_))
+    if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_, keys_))
     {
         player_.CancelSeek();
         // The drawer took this frame's input; only its own actions (a list's choice among them) still count.

@@ -142,6 +142,14 @@ namespace ui_modal
         return input.WasKeyPressed(virtualKey) && !keys.Captures(virtualKey);
     }
 
+    void FocusField(Visual2DKeyboardRouter &router, Visual2DCanvas &canvas, const NodeId field, ITextInputHost *const host)
+    {
+        if (!router.Focus(canvas, field, host))
+            return;
+        if (auto *node = canvas.FindNode(field))
+            node->GetComponent<TextFieldComponent>()->SelectAll();
+    }
+
     void SetFieldText(Visual2DNode &field, const std::wstring_view text)
     {
         FieldInput(field).SetText(text);

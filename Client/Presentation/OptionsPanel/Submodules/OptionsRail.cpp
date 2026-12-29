@@ -81,6 +81,32 @@ void OptionsPanel::CreateSections()
     UpdateContentLayout();
 }
 
+void OptionsPanel::FieldHeightsChanged()
+{
+    const auto before = sections_;
+    const float height = contentHeight_;
+    LayoutSections();
+    const float grown = contentHeight_ - height;
+    if (grown == 0.0F)
+        return;
+    // Nodes are placed from the body's bottom, so what lies below the section that grew stays as it is and the rest,
+    // that section's own fields too, moves up with the body's top.
+    std::size_t changed = 0;
+    while (changed + 1 < sections_.size() && sections_[changed].height == before[changed].height)
+        ++changed;
+    const float below = height - before[changed].top - before[changed].height;
+    for (const auto &child : content_->Children())
+    {
+        auto bounds = child->Bounds();
+        if (bounds.y < below)
+            continue;
+        bounds.y += grown;
+        child->SetBounds(bounds);
+    }
+    UpdateContentLayout();
+    hitTestDirty_ = true;
+}
+
 void OptionsPanel::CreateSectionHeader(const std::size_t index)
 {
     auto &section = sections_[index];
