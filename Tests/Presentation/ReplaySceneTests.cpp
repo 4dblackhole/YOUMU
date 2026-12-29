@@ -105,11 +105,41 @@ namespace
         const char *file;
         const char *text;
         const char *oneMoreNote; // Appended for a changed chart.
+        // Charts no play starts from, each for its own reason.
+        std::vector<std::string> (*broken)();
     };
+    std::vector<std::string> BrokenPatterns()
+    {
+        const std::string header = "Version: 1\nPattern Name: Broken\nMode: Taiko\nBase BPM: 120\n[Pattern]\n";
+        return {header + "0/0,1,0\n", header + "not a note\n", "Mode: Taiko\nBase BPM: none\n[Pattern]\n0/1,1,0\n"};
+    }
+    // What the osu! charts that are refused are refused for.
+    std::vector<std::string> BrokenOsuCharts()
+    {
+        const auto map = [](const std::string_view timing, const std::string_view objects)
+        {
+            return "osu file format v14\n\n[General]\nAudioFilename: music.wav\nMode: 1\n\n[Difficulty]\n"
+                   "OverallDifficulty:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n" +
+                   std::string(timing) + "\n\n[HitObjects]\n" + std::string(objects) + "\n";
+        };
+        constexpr std::string_view Red = "0,500,4,1,0,100,1,0", Don = "256,192,0,1,0";
+        return {"",
+                map(Red, ""),
+                map("-500,-100,4,1,0,100,0,0\n0,500,4,1,0,100,1,0", Don),
+                map("0,0.5,4,1,0,100,1,0", Don),
+                map("0,NaN,4,1,0,100,1,0", Don),
+                map("0,500,4,1,0,100,1,0\n0,400,4,1,0,100,1,0", Don),
+                map(Red, "256,192,0,2,0,L|300:192,1,-5"),
+                map("0,60000000,4,1,0,100,1,0", "256,192,0,2,0,L|300:192,9000,1000"),
+                map(Red, "256,192,1000,12,0,900"),
+                map(Red, "256,192,0,12,0,8000000"),
+                map(Red, "256,192,90000000,1,0"),
+                map(Red, "256,192")};
+    }
     constexpr ChartFixture PatternChart{
         "replay.ymp",
         "Version: 1\nPattern Name: Replay\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n1/4,2,0\n1/2,1,0\n3/4,2,0\n",
-        "--\n0/1,1,0\n"};
+        "--\n0/1,1,0\n", &BrokenPatterns};
     // Its times are 25 ms earlier: a .osu chart plays that much later than it says.
     constexpr ChartFixture OsuChart{
         "replay.osu",
@@ -117,7 +147,7 @@ namespace
         "Creator:Test\nVersion:Oni\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:5\nApproachRate:5\n"
         "SliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n-25,500,4,1,0,100,1,0\n\n[HitObjects]\n"
         "256,192,-25,1,0,0:0:0:0:\n256,192,475,1,8,0:0:0:0:\n256,192,975,1,0,0:0:0:0:\n256,192,1475,1,8,0:0:0:0:\n",
-        "256,192,1975,1,0,0:0:0:0:\n"};
+        "256,192,1975,1,0,0:0:0:0:\n", &BrokenOsuCharts};
 
     class SongSelectStub final : public GameScene
     {
@@ -150,6 +180,7 @@ namespace
             FailedReplay,    // Its replay fails at the same place, and can be moved back out of it.
             RetryBrightness, // Its Retry keeps the saved brightness too, left on its loading screen.
             StoppedLoads,    // Cancelled and broken loads.
+            BrokenCharts,    // A play Scene entered with a chart that does not open: it says why, and Esc leaves.
             Done
         };
 
@@ -404,7 +435,7 @@ namespace
                 &ReplayClient::LeaveAutoPlay,  &ReplayClient::FinishAutoPlay, &ReplayClient::RepeatAutoPlay,
                 &ReplayClient::PlayByHand,     &ReplayClient::FailByHand,     &ReplayClient::ReplayFailure,
                 &ReplayClient::RetryKeepsBrightness,
-                &ReplayClient::StopLoads};
+                &ReplayClient::StopLoads,      &ReplayClient::ShowBrokenCharts};
             if (step_ != Step::Done)
                 (this->*steps[static_cast<std::size_t>(step_)])();
         }
@@ -984,7 +1015,9 @@ namespace
                 record.replay = record_results::Replay(store.LoadReplay(record.id));
                 Check(record.score == summary.score && record.replay && !record.options.autoPlay,
                       "The record is the play's, with its replay.");
-                Check(!CheckRecordReplay(record, *record.replay), "The saved replay gives the same play.");
+                const OsuChartReader osuCharts;
+                Check(!CheckRecordReplay(record, *record.replay, std::nullopt, &osuCharts),
+                      "The saved replay gives the same play.");
                 return NextPhase();
             }
             default:
@@ -1108,7 +1141,71 @@ namespace
                 return;
             Check(std::holds_alternative<std::string>(*loaded) && !std::get<std::string>(*loaded).empty(),
                   "A chart that does not open says why.");
-            Next(Step::Done);
+            Next(Step::BrokenCharts);
+        }
+
+        // Song select's Go gets the reason and stays there. The play Scene opens the chart itself after a Retry, whose
+        // file may have been changed since: it shows the same reason on its loading screen and waits for Esc.
+        void ShowBrokenCharts()
+        {
+            constexpr int Phases = 3;
+            const auto broken = fixture_.broken();
+            const auto round = static_cast<std::size_t>(phase_ / Phases);
+            if (round == broken.size())
+            {
+                WriteChart();
+                Check(Records().size() == 3, "A chart that does not open leaves no record.");
+                return Next(Step::Done);
+            }
+            switch (phase_ % Phases)
+            {
+            case 0:
+            {
+                std::ofstream(chart_, std::ios::binary) << broken[round];
+                auto request = store_.Snapshot();
+                request.playOptions = {};
+                loader_.Start(request);
+                store_.Set(std::move(request));
+                return NextPhase();
+            }
+            case 1:
+            {
+                const auto loaded = loader_.Poll();
+                if (!loaded)
+                    return Check(MayWait(), "The load ends.");
+                const auto *const problem = std::get_if<std::string>(&*loaded);
+                Check(problem != nullptr && !problem->empty(), "Song select is told why the chart does not open.");
+                refusal_ = utf8::ToWideOr(*problem, L"");
+                Check(scenes_.ChangeScene(RhythmTestSceneId), "The play Scene is entered.");
+                return NextPhase();
+            }
+            default:
+                if (OnSongSelect())
+                {
+                    if (frames_ < 3)
+                        return;
+                    Check(leaving_ && results_.Empty(), "Only Esc leaves, to song select and with no result.");
+                    leaving_ = false;
+                    return NextPhase();
+                }
+                if (leaving_)
+                    return Check(MayWait(), "Esc leaves the chart that does not open.");
+                if (!Shown("Hud.Error.Cause"))
+                    return Check(MayWait(), "The loading screen shows an error.");
+                Check(TextOf("Hud.Error.Kind") == texts_.Get("Gameplay.errorChart") &&
+                          TextOf("Hud.Error.Location") == chart_.filename().wstring(),
+                      "The line names the chart.");
+                Check(!refusal_.empty() && TextOf("Hud.Error.Cause") == refusal_, "It gives the reason.");
+                // Keys of the play and of its menus do nothing here.
+                for (const std::uint16_t key : PlayKeys)
+                    Press(key);
+                constexpr int StaysFrames = 20;
+                if (frames_ < StaysFrames)
+                    return;
+                Press(VK_ESCAPE);
+                leaving_ = true;
+                return;
+            }
         }
 
         bool &verified_;
@@ -1123,6 +1220,8 @@ namespace
         std::size_t canvases_{}, leases_{};
         std::size_t bytes_{std::numeric_limits<std::size_t>::max()}, lastBytes_{bytes_};
         std::wstring stoppedAt_;
+        std::wstring refusal_; // Why the broken chart shown now does not open.
+        bool leaving_{};       // Esc was pressed on it.
         double failureBegan_{};          // When the failure of the failed play showed.
         bool cutShown_{}, wordShown_{};  // What its failure showed.
         const IPlayResult *failed_{};    // The failed play's result, compared as an address only.
@@ -1166,7 +1265,8 @@ int main(const int argumentCount, char *arguments[])
         std::puts(osu ? "On a .osu chart:" : "On a YMP:");
         std::puts("Replay from the result screen: to the end, stop, jump, looks dropped, short music, brightness, back, repeats, "
                   "changed chart, no music. "
-                  "Autoplay from song select: back, to the end, Retry, repeats, nothing saved, a play by hand after.");
+                  "Autoplay from song select: back, to the end, Retry, repeats, nothing saved, a play by hand after. "
+                  "Charts that do not open.");
         return 0;
     }
     catch (const std::exception &error)

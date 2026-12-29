@@ -24,7 +24,9 @@
 #include <iostream>
 #include <map>
 #include <mutex>
+#include <numeric>
 #include <optional>
+#include <random>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -166,6 +168,74 @@ namespace
               "A file that is gone does not open.");
     }
 
+    // A file may write its objects in any order; osu! plays them by time, and of two at one time the first written one.
+    // The play, its result and its difficulty are those of the same objects in time order.
+    void CheckUnorderedObjects()
+    {
+        const ScopedTestFolder folder(fs::temp_directory_path(), L"YOUMU-osu-order");
+        const auto chart = folder.Path() / "order.osu";
+        const std::vector<std::string> ordered{
+            "256,192,100,1,0",        "256,192,333,1,8",  "256,192,611,1,4",
+            "256,192,611,1,8",        "256,192,850,1,12", "256,192,1100,2,0,L|396:192,1,140",
+            "256,192,1300,1,8", // Under the roll.
+            "256,192,2100,12,0,3100", "256,192,3601,1,0", "256,192,3701,1,8"};
+        struct Opened
+        {
+            std::vector<std::string> notes;
+            std::string detail;
+            DifficultyValues difficulty;
+        };
+        const OsuChartReader reader;
+        const DifficultyRules rules(&reader);
+        const auto open = [&](const std::vector<std::size_t> &order)
+        {
+            std::string text(Header);
+            for (const auto object : order)
+                text += ordered[object] + '\n';
+            Write(chart, text);
+            const TaikoMode mode;
+            const auto loaded = LoadChartSession(mode, chart, std::nullopt, &reader);
+            Check(loaded.Succeeded(), "Objects in any order open.");
+            Opened opened;
+            for (const auto &note : loaded.session->Gear().Lanes().front().Notes())
+            {
+                const auto *const look = loaded.session->FindNotePresentation(note.Id());
+                if (look == nullptr)
+                    throw std::runtime_error("Every note has its look.");
+                opened.notes.push_back(std::format("{} {} {} {}", note.Id(), note.Timing().count(),
+                                                   static_cast<int>(look->visualKind), look->tickTimes.size()));
+            }
+            auto playing = LoadChartSession(mode, chart, std::nullopt, &reader);
+            const auto launch = OpenAutoPlay(mode, *loaded.session, std::move(playing.session));
+            Check(launch && IsPerfectPlay(launch->result->Summary()), "The auto play hits everything in any order.");
+            opened.detail = PlayRecord::From(*launch->result).detail;
+            const auto measured = rules.MeasureFile(chart, TryChartFileHash(chart).value(), {});
+            Check(std::holds_alternative<DifficultyValues>(measured), "The chart has a difficulty in any order.");
+            opened.difficulty = std::get<DifficultyValues>(measured);
+            return opened;
+        };
+        std::vector<std::size_t> order(ordered.size());
+        std::iota(order.begin(), order.end(), std::size_t{});
+        const auto expected = open(order);
+        Check(expected.notes.size() == ordered.size() - 2, "One of two at one time and one under a roll are no notes.");
+        constexpr unsigned Shuffles = 20;
+        std::mt19937 random(1);
+        for (unsigned shuffle = 0; shuffle < Shuffles; ++shuffle)
+        {
+            std::ranges::shuffle(order, random);
+            // The two at 611 ms keep their order: it says which of them is the note.
+            const auto first = std::ranges::find(order, 2U), second = std::ranges::find(order, 3U);
+            if (second < first)
+                std::iter_swap(first, second);
+            const auto opened = open(order);
+            Check(opened.notes == expected.notes, "The notes are numbered and timed as in time order.");
+            Check(opened.detail == expected.detail, "The result and its timing graph are the same.");
+            Check(opened.difficulty.difficulty == expected.difficulty.difficulty &&
+                      opened.difficulty.table == expected.difficulty.table,
+                  "The difficulty is the same.");
+        }
+    }
+
     // Loads started, dropped and started again, as a player walking through a list does it: nothing is left over.
     void CheckRepeatedLoads()
     {
@@ -229,6 +299,7 @@ namespace
     struct FolderTotals
     {
         std::size_t charts{}, sessions{}, notes{}, wrongTimes{}, imperfect{}, brokenReplays{}, measured{}, unmeasured{};
+        std::size_t unexplained{}; // Refused without a reason, or measured all the same.
         std::map<std::string, std::size_t> refusals;
         double openTotal{}, openLongest{}, measureTotal{}, measureLongest{};
         std::string slowestOpen, slowestMeasure;
@@ -249,9 +320,13 @@ namespace
         const std::string name = utf8::PathToUtf8Lossy(path);
         if (!loaded.Succeeded())
         {
+            const bool explained = !loaded.cancelled && !loaded.Problem().empty();
+            const auto hash = ChartBytesHash(text);
+            const auto measured = DifficultyRules(&reader).MeasureFile(path, hash.value_or(""), {});
             const std::scoped_lock lock(mutex);
             ++totals.charts;
             ++totals.refusals[loaded.Problem()];
+            totals.unexplained += !explained || !std::holds_alternative<DifficultyUnknown>(measured);
             return;
         }
         std::size_t wrong = 0;
@@ -354,7 +429,7 @@ namespace
                                      totals.measured, totals.measureTotal / 1000, totals.measureLongest,
                                      totals.slowestMeasure);
         std::cout << std::format("run {:.1f} s\n", Milliseconds(Clock::now() - began).count() / 1000);
-        Check(totals.wrongTimes + totals.imperfect + totals.brokenReplays + totals.unmeasured == 0,
+        Check(totals.wrongTimes + totals.imperfect + totals.brokenReplays + totals.unmeasured + totals.unexplained == 0,
               "Some charts do not play as their file says.");
     }
 } // namespace
@@ -378,6 +453,7 @@ int wmain(const int argumentCount, wchar_t *arguments[])
                     "Usage: OsuPlayTests [--folder <folder of .osu files> [--difficulty <every Nth>]]");
         }
         CheckPlayAndReplay();
+        CheckUnorderedObjects();
         CheckRepeatedLoads();
         if (folder)
             RunFolder(*folder, measureEvery);
