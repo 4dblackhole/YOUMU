@@ -1,5 +1,6 @@
 #include "Catalog/ChartHash.h"
 #include "Catalog/OsuChartFile.h"
+#include "Catalog/SongCatalog.h"
 #include "ChartBuilder.h"
 #include "Difficulty/ChartDifficulties.h"
 #include "Mode/ChartLoading.h"
@@ -197,6 +198,15 @@ namespace tests
                 "Every note of the file plays.");
         Require(loaded.session->ChartVersion() == OsuChartVersionOf(TryChartFileHash(file.Path()).value()),
                 "The session keeps the version of the bytes it was read from.");
+        // What a song list knows of the file: records and offsets are looked up by this version.
+        SongCatalogPattern listed;
+        listed.patternPath = file.Path();
+        Require(!ChartVersionOf(listed), "A listed file without a hash has no version.");
+        listed.chartHash = TryChartFileHash(file.Path());
+        Require(ChartVersionOf(listed) == loaded.session->ChartVersion(),
+                "The song list and the session give one version.");
+        listed.patternPath.replace_extension(".OSU");
+        Require(ChartVersionOf(listed) == loaded.session->ChartVersion(), "The extension's case does not matter.");
 
         PlaySessionOptions options;
         options.globalOffset = RhythmDuration{7'001};

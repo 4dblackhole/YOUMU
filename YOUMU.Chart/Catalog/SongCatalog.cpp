@@ -1,6 +1,7 @@
 #include "Catalog/SongCatalog.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/OrderedReads.h"
+#include "Catalog/OsuChartFile.h"
 
 #include "Catalog/SongLayout.h"
 #include "Parsing/ChartParser.h"
@@ -573,6 +574,8 @@ std::optional<std::string> ChartVersionOf(const SongCatalogPattern &pattern)
 {
     if (!pattern.chartHash)
         return std::nullopt;
+    if (IsOsuChartFile(pattern.patternPath))
+        return OsuChartVersionOf(*pattern.chartHash);
     if (!pattern.effectPath)
         return ChartVersionOf(*pattern.chartHash, std::nullopt);
     if (!pattern.effectHash)
