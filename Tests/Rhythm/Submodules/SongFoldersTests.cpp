@@ -1,6 +1,7 @@
 #include "App/SongFolders.h"
 #include "Catalog/SongCatalog.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
+#include "Mode/PlayGameModeFactory.h"
 #include "TestCases.h"
 #include "TestSupport.h"
 #include <array>
@@ -219,8 +220,8 @@ namespace tests
         const auto index = fixture.Path() / "second.bin";
         const auto scan = [&]
         {
-            auto one = SongCatalog::MetadataIndex(std::nullopt, {});
-            auto two = SongCatalog::MetadataIndex(index, {});
+            auto one = SongCatalog::MetadataIndex(std::nullopt, CountPlayableNotes);
+            auto two = SongCatalog::MetadataIndex(index, CountPlayableNotes);
             return MergeCatalogs({one.Load(first), two.Load(second)});
         };
         const auto both = scan();
