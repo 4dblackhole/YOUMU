@@ -56,6 +56,7 @@ namespace tests
     void TestRecordOrderManyRecords();
     void TestRecordOptionText();
     void TestLocalOffsetStore();
+    void TestLocalOffsetFollowsChart();
     void TestTimerTimelineShift();
     void TestRecordFilters();
     void TestCurrentOptionsCompared();
@@ -131,6 +132,7 @@ namespace tests
     void TestChartVersionTransitions();
     void TestChartVersionSources();
     void TestChartVersionStress();
+    void TestRecordsFollowChart();
     void TestReplayRecordStore();
     void TestYmeSyntax();
     void TestOverallSpeed();

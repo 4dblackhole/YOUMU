@@ -11,6 +11,8 @@
 #include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
 #include "../../RecordStoreResults.h"
+#include <thread>
+#include <map>
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -337,12 +339,12 @@ namespace tests
         r.options.random.enabled = false;
         r.options.judgeLevel.reset();
         record_results::Saved(PlayRecordStore(database), r);
-        auto all = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        auto all = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         Require(all.size() == 2 && all[0].id > all[1].id, "A new store instance sees persistent records, the later of two equal ones first.");
         Require(std::ranges::none_of(all, [](const PlayRecord &read) { return read.options.autoPlay; }),
                 "A record played again is a player's play.");
         const auto filtered =
-            record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "JudgeLevel >= 60 AND Random = true", 0, 10));
+            record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "JudgeLevel >= 60 AND Random = true", 0, 10));
         Require(filtered.size() == 1 && filtered[0].accuracy.Units() == 99'123'456 &&
                     filtered[0].options.random.seed == std::numeric_limits<std::uint64_t>::max(),
                 "Condition query preserves exact accuracy, full uint64 seed and actual effective level.");
@@ -350,30 +352,30 @@ namespace tests
                     filtered[0].options.accelerate == 1.5,
                 "Records preserve independent pitch and JudgeLevel settings.");
         Require(record_results::Records(PlayRecordStore(database)
-                        .Query(pattern, "Taiko", "NOT (Random = false) OR JudgeLevel < 60", 0, 10))
+                        .Query(record_results::Chart(pattern), "Taiko", "NOT (Random = false) OR JudgeLevel < 60", 0, 10))
                         .size() == 2,
                 "Boolean precedence and nested conditions work.");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "RandomSeed = 18446744073709551615", 0, 10)).size() ==
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "RandomSeed = 18446744073709551615", 0, 10)).size() ==
                     2,
                 "Seed equality uses the full integer range without floating-point loss.");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 1, 1)).size() == 1,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 1, 1)).size() == 1,
                 "History pagination does not hide older records.");
         for (const auto invalid : {"JudgeLevel >= 60; DELETE FROM Plays", "FakeOption = 1", "Random > true",
                                    "Random = 2", "JudgeLevel = nan", "(Random=true", "RandomSeed > 1"})
         {
             Require(PlayRecordStore::ValidateQuery(invalid).has_value(), "Invalid query is rejected before execution.");
         }
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 2,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).size() == 2,
                 "Invalid queries never mutate stored records.");
         // Refusals come back as values, and the next good call works.
         const PlayRecordStore store(database);
-        Require(record_results::RecordProblem(store.Query(pattern, "Taiko", "FakeOption = 1", 0, 10)) ==
+        Require(record_results::RecordProblem(store.Query(record_results::Chart(pattern), "Taiko", "FakeOption = 1", 0, 10)) ==
                     PlayRecordStore::ValidateQuery("FakeOption = 1").value_or(std::string{}),
                 "Query returns the same reason ValidateQuery gives.");
-        Require(record_results::RecordProblem(store.Query(pattern, "Taiko", "", 0, 0)) == "Invalid record page." &&
-                    record_results::RecordProblem(store.Query(pattern, "Taiko", "", 0, 101)) == "Invalid record page.",
+        Require(record_results::RecordProblem(store.Query(record_results::Chart(pattern), "Taiko", "", 0, 0)) == "Invalid record page." &&
+                    record_results::RecordProblem(store.Query(record_results::Chart(pattern), "Taiko", "", 0, 101)) == "Invalid record page.",
                 "A page of 0 or more than 100 records is refused.");
-        Require(record_results::Records(store.Query(pattern, "Taiko", "", 0, 100)).size() == 2, "A page of 100 reads.");
+        Require(record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", "", 0, 100)).size() == 2, "A page of 100 reads.");
         auto inconsistent = r;
         inconsistent.processedNotes = inconsistent.totalNotes + 1;
         Require(record_results::RecordProblem(store.Save(inconsistent)) == "Inconsistent play record summary.",
@@ -385,7 +387,7 @@ namespace tests
         unversioned.chartVersion.clear();
         Require(record_results::RecordProblem(store.Save(unversioned)) == unrecorded, "A record without a chart version is refused.");
         const auto good = record_results::Saved(store, r);
-        const auto kept = record_results::Records(store.Query(pattern, "Taiko", "", 0, 10));
+        const auto kept = record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         Require(kept.size() == 3 && good == kept.front().id, "A good record saves after refused ones and says its id.");
     }
 
@@ -413,7 +415,7 @@ namespace tests
         r.totalNotes = 10;
         r.processedNotes = 10;
         record_results::Saved(PlayRecordStore(database), r);
-        const auto read = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        const auto read = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         Require(read.size() == 1 && read[0].options.ignoreScrollEffects &&
                     RecordOptionTokens(read[0].options, Marks, 130.0) ==
                         std::vector<std::wstring>{L"J30.00", L"NSV", L"OS195"},
@@ -452,7 +454,7 @@ namespace tests
         };
         writeSchemaOne();
         const auto pattern = directory.Path() / "pattern.ymp";
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).empty(),
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).empty(),
                 "Opening a schema-1 database starts the records over.");
         const auto files = std::ranges::distance(std::filesystem::directory_iterator(database.parent_path()));
         Require(files == 1 && schemaOf(database) == PlayRecordStore::SchemaVersion,
@@ -464,7 +466,7 @@ namespace tests
         std::filesystem::remove(database);
         writeSchemaOne();
         record_results::Saved(PlayRecordStore(database), record);
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 1,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).size() == 1,
                 "Saving into a schema-1 database keeps only the new record.");
     }
 
@@ -509,7 +511,7 @@ namespace tests
         {
             std::filesystem::remove(database);
             writeOld(schema);
-            Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).empty(),
+            Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).empty(),
                     "A schema-2 or schema-3 database starts the records over.");
             Require(!exists("plays.v2.sqlite3") && !exists("plays.v3.sqlite3"),
                     "The old file is deleted, not kept beside the new one.");
@@ -536,7 +538,7 @@ namespace tests
         record_results::Saved(PlayRecordStore(database), record);
         Require(std::ranges::none_of(setAside, exists), "Every set-aside database file is deleted.");
         Require(std::ranges::all_of(unrelated, exists), "Files of any other name are left alone.");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 1,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).size() == 1,
                 "The current database keeps its record.");
         // A database of the schema before this one, with a record judged by its rules (a PERFECT under 100%), goes the
         // same way with everything beside the record.
@@ -544,14 +546,14 @@ namespace tests
         {
             run(database, "PRAGMA user_version=" + std::to_string(schema));
             std::ofstream(directory.Path() / "plays.sqlite3-journal") << "";
-            Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).empty() &&
+            Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).empty() &&
                         scalar(database, "PRAGMA user_version") == PlayRecordStore::SchemaVersion,
                     "A database of any earlier schema starts the records over.");
             for (const auto *table : {"Plays", "PlayModeOptions", "PlayJudgements", "Replays", "PatternVersions"})
                 Require(scalar(database, ("SELECT COUNT(*) FROM " + std::string(table)).c_str()) == 0,
                         "Nothing of an earlier database is left.");
             record_results::Saved(PlayRecordStore(database), record);
-            Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 1,
+            Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).size() == 1,
                     "The new database takes new records, and opening it again keeps them.");
         }
         // Another program holds an earlier database open: it cannot be deleted, which is reported, and stays.
@@ -561,19 +563,19 @@ namespace tests
             Require(sqlite3_open16(database.c_str(), &held) == SQLITE_OK &&
                         sqlite3_exec(held, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK,
                     "Another connection holds the database.");
-            const auto refused = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
+            const auto refused = PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10);
             Require(!record_results::RecordProblem(refused).empty(), "A database that cannot be deleted is reported.");
             sqlite3_close_v2(held);
         }
         Require(scalar(database, "SELECT COUNT(*) FROM Plays") == 1, "It stays as it was.");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).empty(),
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).empty(),
                 "The next open deletes it.");
         // A newer schema than this build knows is reported and left alone, with the files beside it.
         std::filesystem::remove(database);
         writeFiles(setAside);
         run(database, "CREATE TABLE Plays (Id INTEGER PRIMARY KEY); PRAGMA user_version=" +
                           std::to_string(PlayRecordStore::SchemaVersion + 1));
-        const auto newer = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
+        const auto newer = PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10);
         Require(record_results::RecordProblem(newer) ==
                         "Unsupported local record database version. Existing records were preserved." &&
                     scalar(database, "PRAGMA user_version") == PlayRecordStore::SchemaVersion + 1,
@@ -602,19 +604,19 @@ namespace tests
         record_results::Saved(PlayRecordStore(database), record);
         record.options.modeOptions = {};
         record_results::Saved(PlayRecordStore(database), record);
-        auto saved = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        auto saved = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         ModeOptionValues four;
         four.Set("maxStrokes", 4);
         Require(scalar(database, "PRAGMA user_version") == PlayRecordStore::SchemaVersion,
                 "A new database starts at the current schema.");
         Require(saved.size() == 2 && saved[1].options.modeOptions == four && strokesOf(saved[0]) == 2,
                 "Mode options round-trip; a record without one keeps the default it played with.");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "maxstrokes = 2", 0, 10)).size() == 1,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "maxstrokes = 2", 0, 10)).size() == 1,
                 "The default is stored, so it can be queried.");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "MaxStrokes >= 1 AND maxStrokes != 4", 0, 10)).size() ==
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "MaxStrokes >= 1 AND maxStrokes != 4", 0, 10)).size() ==
                     1,
                 "Mode option fields compare like numbers, in any case.");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "NOT (maxstrokes < 3) OR Mirror = true", 0, 10)).size() ==
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "NOT (maxstrokes < 3) OR Mirror = true", 0, 10)).size() ==
                     1,
                 "Mode option fields combine with NOT, OR and the fixed fields.");
 
@@ -625,7 +627,7 @@ namespace tests
                                       std::to_string(saved[1].id)).c_str()) == 0,
                 "Deleting a record removes its option rows and keeps the others.");
         record_results::Saved(PlayRecordStore(database), record);
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "maxstrokes = 4", 0, 10)).empty(),
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "maxstrokes = 4", 0, 10)).empty(),
                 "A later record never inherits a deleted record's options.");
 
         // Values outside the mode's range are refused on save, and a damaged stored value is reported.
@@ -637,20 +639,20 @@ namespace tests
                         "Invalid play options: max strokes 1..4 required.",
                     "A record with max strokes outside 1..4 is not saved.");
         }
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 2,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).size() == 2,
                 "Refused records leave the stored ones as they were.");
         Require(!PlayRecordStore::ValidateQuery("maxstrokes = 2", "Taiko") &&
                     PlayRecordStore::ValidateQuery("maxstrokes = 2").has_value() &&
                     PlayRecordStore::ValidateQuery("maxstrokes = two", "Taiko").has_value(),
                 "Mode option fields belong to the queried mode and take numbers.");
         run(database, "UPDATE PlayModeOptions SET Value = 9");
-        const auto damaged = PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10);
+        const auto damaged = PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10);
         Require(record_results::RecordProblem(damaged) == "Invalid stored mode option. Records were preserved." &&
                     scalar(database, "SELECT COUNT(*) FROM Plays") == 2,
                 "A stored value outside the range is reported and the records are kept.");
         // A good database reads again after the failure.
         run(database, "UPDATE PlayModeOptions SET Value = 2");
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10)).size() == 2,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10)).size() == 2,
                 "Records read again once the stored value is in range.");
     }
 
@@ -724,7 +726,7 @@ namespace tests
         Require(record.score == 97'531'400 && record.maximumCombo == 175 && !record.detail.empty(),
                 "A record carries the score, the maximum combo and the mode's detail.");
         record_results::Saved(PlayRecordStore(database), record);
-        const auto stored = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        const auto stored = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         Require(stored.size() == 1, "The record is stored once.");
         Require(stored[0].score == 97'531'400 && stored[0].maximumCombo == 175,
                 "Queries return the score and the maximum combo.");
@@ -898,7 +900,7 @@ namespace tests
             const auto plays = ScalarOf(database, "SELECT COUNT(*) FROM Plays");
             for (int open = 0; open < 2; ++open)
             {
-                const auto read = PlayRecordStore(database).Query(database.parent_path() / "no such pattern.ymp", "Taiko", "", 0, 10);
+                const auto read = PlayRecordStore(database).Query(record_results::Chart(database.parent_path() / "no such pattern.ymp"), "Taiko", "", 0, 10);
                 Require(record_results::RecordProblem(read).empty(), name + ": the database opens: " + record_results::RecordProblem(read));
                 Require(ScalarOf(database, "PRAGMA user_version") == PlayRecordStore::SchemaVersion,
                         name + ": it is brought to today's schema.");
@@ -933,8 +935,11 @@ namespace tests
         void ReportOldPlaysOnTodaysGauges(const std::filesystem::path &database)
         {
             const PlayRecordStore store(database);
-            for (const std::string &pattern : TextsOf(database, "SELECT DISTINCT Pattern FROM VisiblePlays ORDER BY Pattern"))
-                for (PlayRecord record : record_results::Records(store.Query(std::filesystem::path(std::u8string(pattern.begin(), pattern.end())), "Taiko", "", 0, 100)))
+            // The version (64 digits), then the path.
+            for (const std::string &chart : TextsOf(database, "SELECT DISTINCT ChartVersion || Pattern FROM VisiblePlays ORDER BY Pattern"))
+            {
+                const auto pattern = std::u8string(chart.begin() + 64, chart.end());
+                for (PlayRecord record : record_results::Records(store.Query(record_results::Chart(pattern, chart.substr(0, 64)), "Taiko", "", 0, 100)))
                 {
                     const auto replay = record_results::Replay(store.LoadReplay(record.id));
                     record.detail = record_results::Detail(store.LoadDetail(record.id));
@@ -966,6 +971,7 @@ namespace tests
                     line += std::format(" | result: {}{}", FindHpGauge(summary.JudgedHp()->kind)->name, summary.IsCleared() ? "" : " failed");
                     std::cout << line << '\n';
                 }
+            }
         }
     } // namespace
 
@@ -1011,7 +1017,7 @@ namespace tests
         std::filesystem::copy_file(database, kept);
 
         RequireUpgradeKeepsEverything(database, "fixture");
-        const auto records = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        const auto records = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         Require(records.size() == 3, "The three old plays are read.");
         for (const PlayRecord &record : records)
             Require(record.judgedGauge == HpGaugeKind::Legacy && record.options.hpGauge == HpGaugeKind::Legacy,
@@ -1035,7 +1041,7 @@ namespace tests
                         static_cast<int>(HpGaugeKind::Floating),
                 "A Floating play is saved with the highest gauge that passed.");
         Require(RowsOf(database, "Plays", PlayColumnsOfNine).starts_with(before), "The old rows are not touched by a new one.");
-        const auto withNew = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        const auto withNew = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         Require(std::ranges::count(withNew, HpGaugeKind::Hard, &PlayRecord::judgedGauge) == 1 &&
                     std::ranges::count(withNew, HpGaugeKind::Legacy, &PlayRecord::judgedGauge) == 3,
                 "Old and new plays are read together.");
@@ -1053,7 +1059,7 @@ namespace tests
             Require(sqlite3_open16(held.c_str(), &other) == SQLITE_OK &&
                         sqlite3_exec(other, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) == SQLITE_OK,
                     "Another connection holds the database.");
-            const auto refused = PlayRecordStore(held).Query(pattern, "Taiko", "", 0, 10);
+            const auto refused = PlayRecordStore(held).Query(record_results::Chart(pattern), "Taiko", "", 0, 10);
             Require(!record_results::RecordProblem(refused).empty(), "An upgrade that cannot start is reported.");
             sqlite3_close_v2(other);
             Require(ScalarOf(held, "PRAGMA user_version") == PlayRecordStore::KeptSchemaVersion && ContentOfNine(held) == nine,
@@ -1077,7 +1083,7 @@ namespace tests
             // A step that fails (here the column is there already) changes nothing and deletes nothing.
             const auto failing = fresh("failing.sqlite3");
             RunSql(failing, "ALTER TABLE Plays ADD COLUMN JudgedHpGauge INTEGER NOT NULL DEFAULT 0");
-            const auto refused = PlayRecordStore(failing).Query(pattern, "Taiko", "", 0, 10);
+            const auto refused = PlayRecordStore(failing).Query(record_results::Chart(pattern), "Taiko", "", 0, 10);
             Require(!record_results::RecordProblem(refused).empty(), "An upgrade whose step fails is reported.");
             Require(ScalarOf(failing, "PRAGMA user_version") == PlayRecordStore::KeptSchemaVersion && ContentOfNine(failing) == nine,
                     "The database is still schema 9 with every record.");
@@ -1155,7 +1161,7 @@ namespace tests
         const auto detailBegin = std::chrono::steady_clock::now();
         for (int page = 0; page < Pages; ++page)
         {
-            auto rows = record_results::Records(store.Query(pattern, "Taiko", "", 0, Shown + 1));
+            auto rows = record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", "", 0, Shown + 1));
             for (std::size_t row = 0; row < Shown; ++row)
             {
                 rows[row].detail = record_results::Detail(store.LoadDetail(rows[row].id));
@@ -1166,7 +1172,7 @@ namespace tests
         const auto pageBegin = std::chrono::steady_clock::now();
         for (int page = 0; page < Pages; ++page)
         {
-            const auto rows = record_results::Records(store.Query(pattern, "Taiko", "", 0, Shown + 1));
+            const auto rows = record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", "", 0, Shown + 1));
             Require(rows.size() == Shown + 1, "The page reads its rows and one more.");
             Require(std::ranges::all_of(rows, [&](const PlayRecord &row) {
                         return row.judgements == expected && row.detail.empty();
@@ -1196,7 +1202,7 @@ namespace tests
                 "A record takes the counts with the names and order its result gives.");
         for (int play = 0; play < 4; ++play)
             record_results::Saved(PlayRecordStore(database), record);
-        auto saved = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 10));
+        auto saved = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 10));
         const auto keepsNamed = [&](const PlayRecord &r) { return r.judgements == named; };
         Require(saved.size() == 4 && std::ranges::all_of(saved, keepsNamed),
                 "The counts round-trip in order.");
@@ -1229,9 +1235,10 @@ namespace tests
             return ids;
         }
         std::optional<std::size_t> PositionIn(const PlayRecordStore &store, const std::filesystem::path &pattern,
-                                              const std::string &condition, const std::int64_t id)
+                                              const std::string &condition, const std::int64_t id,
+                                              const std::string &version = record_results::TestChartVersion)
         {
-            return record_results::Expect(store.PositionOf(pattern, "Taiko", condition, id));
+            return record_results::Expect(store.PositionOf({pattern, version}, "Taiko", condition, id));
         }
         // Every record the condition lets through, read `size` at a time as the record list turns its pages.
         std::vector<PlayRecord> AllPages(const PlayRecordStore &store, const std::filesystem::path &pattern,
@@ -1240,7 +1247,7 @@ namespace tests
             std::vector<PlayRecord> all;
             for (;;)
             {
-                const auto page = record_results::Records(store.Query(pattern, "Taiko", condition, all.size(), size));
+                const auto page = record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", condition, all.size(), size));
                 all.insert(all.end(), page.begin(), page.end());
                 if (page.size() < size)
                     return all;
@@ -1256,7 +1263,7 @@ namespace tests
         std::ofstream(pattern) << "fixture";
         const PlayRecordStore store(directory.Path() / "plays.sqlite3");
         const auto order = [&](const std::string &condition = {})
-        { return IdsOf(record_results::Records(store.Query(pattern, "Taiko", condition, 0, 100))); };
+        { return IdsOf(record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", condition, 0, 100))); };
         // Ids go 1, 2, 3... in the order of the plays.
         record_results::Saved(store, ScoredRecord(pattern, 90'000'000, 50, 0));
         record_results::Saved(store, ScoredRecord(pattern, 95'000'000, 10, 90));
@@ -1286,7 +1293,7 @@ namespace tests
         record_results::Saved(store, other);
         other.judgements.front().count = 1;
         record_results::Saved(store, other);
-        const auto others = record_results::Records(store.Query(pattern, "Other", "", 0, 10));
+        const auto others = record_results::Records(store.Query(record_results::Chart(pattern), "Other", "", 0, 10));
         Require(others.size() == 2 && others[0].judgements.front().count == 1,
                 "Without a tie-break judgement the later of two equal scores is first.");
     }
@@ -1310,7 +1317,7 @@ namespace tests
         { return std::tuple(record.score, record.judgements.front().count, record.id); };
         for (const std::string condition : {"", "Random = true"})
         {
-            const auto whole = record_results::Records(store.Query(pattern, "Taiko", condition, 0, 100));
+            const auto whole = record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", condition, 0, 100));
             Require(whole.size() == (condition.empty() ? Records : Records * 3 / 4), "The filter lets its records through.");
             Require(std::ranges::is_sorted(whole, std::ranges::greater{}, rankOf), "Every record is in the one order.");
             for (const std::size_t size : {1, 6, 7})
@@ -1322,17 +1329,16 @@ namespace tests
         }
         Require(PositionIn(store, pattern, "", 1).has_value() && !PositionIn(store, pattern, "Random = true", 1),
                 "A record the condition leaves out has no position.");
-        const auto other = directory.Path() / "other.ymp";
-        std::ofstream(other) << "fixture";
-        Require(!PositionIn(store, pattern, "", 999) && !PositionIn(store, other, "", 1),
+        const std::string changed(64, 'd');
+        Require(!PositionIn(store, pattern, "", 999) && !PositionIn(store, directory.Path() / "other.ymp", "", 1, changed),
                 "A record that is gone, or another chart's, has no position.");
         Require(!PositionIn(PlayRecordStore(directory.Path() / "missing.sqlite3"), pattern, "", 1),
                 "A database that was never written has no positions.");
-        Require(!record_results::RecordProblem(store.PositionOf(pattern, "Taiko", "FakeOption = 1", 1)).empty(),
+        Require(!record_results::RecordProblem(store.PositionOf(record_results::Chart(pattern), "Taiko", "FakeOption = 1", 1)).empty(),
                 "A condition Query refuses is refused here too.");
         // The chart changed: its earlier records are hidden and have no position.
-        Require(!store.UpdateChartVersions(std::array{ChartSighting{pattern, std::string(64, 'd')}}) &&
-                    !PositionIn(store, pattern, "", 1),
+        Require(!store.UpdateChartVersions(std::array{ChartSighting{pattern, changed}}) &&
+                    !PositionIn(store, pattern, "", 1, changed),
                 "A hidden record has no position.");
     }
 
@@ -1369,7 +1375,7 @@ namespace tests
                 constexpr int Rounds = 10;
                 const auto begin = std::chrono::steady_clock::now();
                 for (int round = 0; round < Rounds; ++round)
-                    Require(record_results::Records(store.Query(pattern, "Taiko", condition, offset, Page)).size() == Page,
+                    Require(record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", condition, offset, Page)).size() == Page,
                             "A page of many records is full.");
                 const std::chrono::duration<double, std::milli> elapsed = std::chrono::steady_clock::now() - begin;
                 std::cout << "perf: page at " << offset << " of " << Records << " records"
@@ -1380,7 +1386,7 @@ namespace tests
         for (const auto &[condition, label] : conditions)
         {
             constexpr int Rounds = 10;
-            const auto last = record_results::Records(store.Query(pattern, "Taiko", condition, Records / 2 - 2 * Page, 1));
+            const auto last = record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", condition, Records / 2 - 2 * Page, 1));
             const auto begin = std::chrono::steady_clock::now();
             for (int round = 0; round < Rounds; ++round)
                 Require(PositionIn(store, pattern, condition, last.front().id) == Records / 2 - 2 * Page,
@@ -1392,30 +1398,140 @@ namespace tests
         }
     }
 
+    namespace
+    {
+        // The offsets as a build before the version lines reads and rewrites them: `<ms>\t<key>` and nothing else.
+        std::map<std::string, int> OffsetsOfEarlierBuild(const std::filesystem::path &file)
+        {
+            std::map<std::string, int> values;
+            std::ifstream stream(file, std::ios::binary);
+            for (std::string line; std::getline(stream, line);)
+            {
+                if (line.ends_with('\r'))
+                    line.pop_back();
+                const auto tab = line.find('\t');
+                Require(tab != std::string::npos, "Every line has the form an earlier build reads.");
+                values[line.substr(tab + 1)] = std::stoi(line.substr(0, tab));
+            }
+            return values;
+        }
+        void WriteAsEarlierBuild(const std::filesystem::path &file, const std::map<std::string, int> &values)
+        {
+            std::ofstream stream(file, std::ios::binary | std::ios::trunc);
+            for (const auto &[key, value] : values)
+                stream << value << '\t' << key << "\r\n";
+        }
+        std::string OffsetKey(const std::filesystem::path &path)
+        {
+            auto key = std::filesystem::weakly_canonical(path).generic_string();
+            for (auto &ch : key)
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            return key;
+        }
+    } // namespace
+
     void TestLocalOffsetStore()
     {
         TemporaryDirectory directory("youmu-local-offsets");
         const auto file = directory.Path() / "Data" / "LocalOffsets.txt";
-        const auto first = directory.Path() / "Songs" / "A" / "Hard.ymp";
-        const auto second = directory.Path() / "Songs" / "B" / "Easy.ymp";
+        const std::string a(64, 'a'), b(64, 'b'), c(64, 'c');
+        const ChartSighting first{directory.Path() / "Songs" / "A" / "Hard.ymp", a};
+        const ChartSighting second{directory.Path() / "Songs" / "B" / "Easy.ymp", b};
         LocalOffsetStore store(file);
         Require(store.Get(first) == 0 && !std::filesystem::exists(file), "Without a file every offset is zero.");
+        Require(!store.See({&first, 1}) && !std::filesystem::exists(file), "A scan without offsets writes nothing.");
         Require(LocalOffsetStore({}).Set(first, 15).has_value(), "A store without a file returns why it did not save.");
         Require(!store.Set(first, 15) && !store.Set(second, -40), "Offsets save.");
         Require(LocalOffsetStore(file).Get(first) == 15 && LocalOffsetStore(file).Get(second) == -40,
-                "A new store instance reads each pattern's offset.");
-        auto spelled = directory.Path() / "songs" / "a" / "." / "HARD.YMP";
-        Require(store.Get(spelled) == 15, "Patterns are matched by their normalized, case-insensitive path.");
+                "A new store instance reads each chart's offset.");
+        Require(store.Get({directory.Path() / "songs" / "a" / "." / "HARD.YMP", {}}) == 15,
+                "Paths are matched normalized and case-insensitively, without a version too.");
         Require(!store.Set(first, 5000) && store.Get(first) == LocalOffsetStore::Limit,
                 "Offsets are clamped to the limit.");
         Require(!store.Set(first, 0) && store.Get(first) == 0 && store.Get(second) == -40,
-                "A zero offset is removed without touching other patterns.");
+                "A zero offset is removed without touching other charts.");
+        Require(OffsetsOfEarlierBuild(file).size() == 2, "It leaves no line behind.");
         {
             std::ofstream damaged(file, std::ios::app | std::ios::binary);
-            damaged << "not-a-number\tsomething\r\n";
+            damaged << "not-a-number\tsomething\r\n0\tchart:short|x\r\n";
         }
         Require(store.Get(second) == -40, "A damaged line is skipped.");
         Require(!std::filesystem::exists(file.string() + ".tmp"), "No temporary file is left.");
+    }
+
+    // An offset follows its chart: to another folder by its version, through an edit by its path, and a copy shares it.
+    void TestLocalOffsetFollowsChart()
+    {
+        TemporaryDirectory directory("youmu-local-offsets-follow");
+        const auto file = directory.Path() / "LocalOffsets.txt";
+        const std::string a(64, 'a'), b(64, 'b'), c(64, 'c');
+        const auto home = directory.Path() / "Songs" / "Song.ymp", other = directory.Path() / "Other" / "Song.ymp";
+        const auto away = directory.Path() / "Unplugged" / "Gone.ymp";
+        const LocalOffsetStore store(file);
+        const auto see = [&store](const std::vector<ChartSighting> &charts)
+        { Require(!store.See(charts), "The scan's charts are applied."); };
+        // A file of an earlier build: offsets by path only, one of a chart that is not here now.
+        WriteAsEarlierBuild(file, {{OffsetKey(home), 15}, {OffsetKey(away), -30}});
+        Require(store.Get({home, a}) == 15 && store.Get({away, b}) == -30, "An earlier build's offsets are read as they are.");
+        Require(store.Get({other, a}) == 0, "Before a scan nothing tells that a moved chart is the same one.");
+        see({{home, a}});
+        Require(store.Get({other, a}) == 15, "Seen once, the chart has its offset in any folder.");
+        Require(store.Get({away, {}}) == -30 && OffsetsOfEarlierBuild(file).at(OffsetKey(away)) == -30,
+                "The offset of a chart that is not here stays.");
+        const auto written = std::filesystem::last_write_time(file);
+        see({{home, a}});
+        Require(std::filesystem::last_write_time(file) == written, "A scan of unchanged charts writes nothing.");
+
+        // Moved, then edited there.
+        see({{other, a}});
+        see({{other, b}});
+        Require(store.Get({other, b}) == 15 && store.Get({home, a}) == 15, "A moved chart keeps its offset through an edit.");
+        // Edited back and forth: the offset is the chart's of now, not the one it had with those bytes before.
+        Require(!store.Set({other, b}, 25), "It is changed after the edit.");
+        Require(store.Get({home, a}) == 15, "The chart at the old path has other bytes and keeps its own.");
+        see({{other, a}});
+        Require(store.Get({other, a}) == 25, "The first bytes again keep the offset of now.");
+
+        // Two copies with an offset each, then one change: from there on they are one chart.
+        Require(store.Get({home, a}) == 15, "Two copies that had different offsets keep them.");
+        Require(!store.Set({home, a}, 5) && store.Get({other, a}) == 5, "An offset set at one copy is the other's too.");
+        Require(!store.Set({other, a}, 0) && store.Get({home, a}) == 0 && store.Get({other, a}) == 0,
+                "Zero is shared as well, and the scan does not bring the old one back.");
+        see({{home, a}, {other, a}});
+        Require(store.Get({home, a}) == 0 && store.Get({other, a}) == 0, "After a scan it is still zero.");
+
+        // An earlier build used in between: it reads every offset, and what it writes counts here.
+        Require(!store.Set({home, a}, 10), "The chart has an offset again.");
+        see({{home, a}});
+        auto earlier = OffsetsOfEarlierBuild(file);
+        Require(earlier.at(OffsetKey(home)) == 10 && earlier.at(OffsetKey(away)) == -30,
+                "An earlier build finds each path's offset.");
+        earlier[OffsetKey(home)] = 20;
+        WriteAsEarlierBuild(file, earlier);
+        Require(store.Get({home, a}) == 20 && store.Get({other, a}) == 20, "Its change is the chart's offset.");
+        earlier.erase(OffsetKey(home));
+        WriteAsEarlierBuild(file, earlier);
+        Require(store.Get({home, a}) == 0 && store.Get({other, a}) == 0, "An offset it set to zero is gone.");
+        Require(store.Get({away, c}) == -30, "The chart that is not here kept its offset through all of it.");
+
+        // The scan's worker and the play Scene change the file at once: no change is lost.
+        constexpr int Charts = 40;
+        const auto chart = [&](const int index)
+        {
+            const auto digits = std::format("{:064x}", index + 1);
+            return ChartSighting{directory.Path() / ("chart" + std::to_string(index) + ".ymp"), digits};
+        };
+        std::vector<ChartSighting> all;
+        for (int i = 0; i < Charts; ++i)
+            all.push_back(chart(i));
+        {
+            const std::jthread scans([&] { for (int i = 0; i < Charts; ++i) static_cast<void>(store.See(all)); });
+            const std::jthread odd([&] { for (int i = 1; i < Charts; i += 2) static_cast<void>(store.Set(all[i], i)); });
+            for (int i = 2; i < Charts; i += 2)
+                static_cast<void>(store.Set(all[i], i));
+        }
+        for (int i = 1; i < Charts; ++i)
+            Require(store.Get(all[i]) == i, "Every change made at once is kept.");
     }
 
     void TestTimerTimelineShift()

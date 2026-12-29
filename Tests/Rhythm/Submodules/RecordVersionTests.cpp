@@ -15,8 +15,8 @@
 #include <winsqlite/winsqlite3.h>
 #pragma comment(lib, "winsqlite3.lib")
 
-// Records follow the chart version of their pattern (DATA-01.15): only the current version's are read, one previous
-// version's stay hidden, and older ones are deleted.
+// Records belong to a chart version (DATA-01.15): a chart's are those of the version its files have, in any folder; one
+// previous version's stay hidden, and older ones are deleted once no path keeps them.
 namespace tests
 {
     namespace
@@ -90,7 +90,8 @@ namespace tests
             }
             [[nodiscard]] std::size_t Shown(std::string_view mode = "Taiko") const
             {
-                return record_results::Records(Store().Query(Chart(), mode, "", 0, 100)).size();
+                const auto current = Scalar(Database(), "SELECT CurrentVersion FROM PatternVersions");
+                return record_results::Records(Store().Query({Chart(), current}, mode, "", 0, 100)).size();
             }
             [[nodiscard]] std::string Count(const std::string &table) const
             {
@@ -300,7 +301,7 @@ namespace tests
                                  p < Changed ? Version('b') : Version('a')});
         // The Songs folder has ten times as many patterns without records.
         for (int p = 0; p < Patterns * 10; ++p)
-            sightings.push_back({folder.Path() / ("unplayed" + std::to_string(p) + ".ymp"), Version('a')});
+            sightings.push_back({folder.Path() / ("unplayed" + std::to_string(p) + ".ymp"), Version('d')});
         const auto started = std::chrono::steady_clock::now();
         Require(!store.UpdateChartVersions(sightings), "A scan's update of many patterns works.");
         const auto elapsed = std::chrono::steady_clock::now() - started;
@@ -321,6 +322,121 @@ namespace tests
             pattern.See(Version(static_cast<char>('a' + (round + 1) % 3)));
             Require(std::stoi(pattern.Count("Plays")) <= 2 && pattern.Count("Replays") == pattern.Count("Plays"),
                     "Flipping versions keeps at most two versions' records, each with its replay.");
+        }
+    }
+
+    // A chart in another folder is the same chart: moved, copied, on a drive that is away, edited at one place only.
+    void TestRecordsFollowChart()
+    {
+        const TemporaryDirectory folder("youmu-records-follow");
+        const auto a = Version('a'), b = Version('b'), c = Version('c'), d = Version('d');
+        const auto home = folder.Path() / "Songs" / "chart.ymp", other = folder.Path() / "Other" / "chart.ymp";
+        int databases = 0;
+        const auto fresh = [&] { return folder.Path() / ("plays" + std::to_string(databases++) + ".sqlite3"); };
+        const auto save = [](const PlayRecordStore &store, const std::filesystem::path &pattern, const std::string &version)
+        {
+            PlayRecord record;
+            record.patternPath = pattern;
+            record.mode = "Taiko";
+            record.chartVersion = version;
+            record.totalNotes = record.processedNotes = 1;
+            record.detail = "detail";
+            record.replay = RecordedReplay{std::vector<std::byte>(16, std::byte{3})};
+            return record_results::Saved(store, record);
+        };
+        const auto shown = [](const PlayRecordStore &store, const std::filesystem::path &pattern, const std::string &version)
+        { return record_results::Records(store.Query({pattern, version}, "Taiko", "", 0, 100)); };
+        const auto see = [](const PlayRecordStore &store, const std::vector<ChartSighting> &charts)
+        { Require(!store.UpdateChartVersions(charts), "The scan's charts are applied."); };
+        {
+            const auto database = fresh();
+            const PlayRecordStore store(database);
+            const auto id = save(store, home, a);
+            const auto moved = shown(store, other, a);
+            Require(moved.size() == 1 && moved.front().patternPath == other, "A moved chart shows its records, as its own.");
+            Require(record_results::Detail(store.LoadDetail(id)) == "detail" && record_results::Replay(store.LoadReplay(id)),
+                    "They open, before a scan has seen the new place too.");
+            Require(record_results::Expect(store.PositionOf({other, a}, "Taiko", "", id)) == 0, "They have their place in its list.");
+            Require(shown(store, other, {}).empty() && shown(store, other, b).empty(), "Another chart there has none.");
+            see(store, {{other, a}});
+            see(store, {{other, b}});
+            Require(shown(store, other, b).empty() && shown(store, home, a).size() == 1, "Edited there, it hides them there.");
+            save(store, other, b);
+            see(store, {{other, c}});
+            see(store, {{other, d}});
+            Require(record_results::Expect(store.CountDeletedBy({other, a})) == 0 && shown(store, home, a).size() == 1,
+                    "The path it was moved from still keeps them: its file may only be away.");
+            Require(Scalar(database, "SELECT COUNT(*) FROM Plays") == "2", "Nothing was deleted.");
+        }
+        {
+            // A copy keeps the records that the edited original lets go, until the copy lets them go as well.
+            const auto database = fresh();
+            const PlayRecordStore store(database);
+            save(store, home, a);
+            see(store, {{home, a}, {other, a}});
+            Require(Scalar(database, "SELECT COUNT(*) FROM PatternVersions") == "2", "The copy is known once it is seen.");
+            see(store, {{home, b}, {other, a}});
+            save(store, home, b);
+            Require(record_results::Expect(store.CountDeletedBy({home, c})) == 0, "A save asks about no record the copy keeps.");
+            see(store, {{home, c}, {other, a}});
+            Require(shown(store, other, a).size() == 1, "Two versions on, the copy still shows its records.");
+            see(store, {{home, c}, {other, d}});
+            save(store, other, d);
+            Require(Scalar(database, "SELECT COUNT(*) FROM Plays") == "3", "Hidden there, they are the previous version's.");
+            Require(record_results::Expect(store.CountDeletedBy({other, b})) == 1, "The next edit would delete them.");
+            see(store, {{home, c}, {other, b}});
+            Require(Scalar(database, "SELECT COUNT(*) FROM Plays WHERE ChartVersion='" + a + "'") == "0" &&
+                        Scalar(database, "SELECT COUNT(*) FROM Plays") == "2" &&
+                        Scalar(database, "SELECT COUNT(*) FROM Replays") == "2",
+                    "Now no path keeps them, and they go with their replays.");
+            Require(shown(store, other, b).size() == 1, "The copy shows the records played at the original with its bytes.");
+        }
+        {
+            // One scan sees the original two versions on and, for the first time, a copy with the oldest bytes.
+            const PlayRecordStore store(fresh());
+            save(store, home, a);
+            save(store, home, b);
+            see(store, {{home, c}, {other, a}});
+            Require(shown(store, other, a).size() == 1, "The copy keeps its records whatever the scan's order.");
+        }
+        {
+            // Builds that find records by path use the same database: what is saved here they show, and a database of
+            // theirs, without the index, reads the same, also when it cannot be written.
+            const auto database = fresh();
+            const PlayRecordStore store(database);
+            save(store, home, a);
+            see(store, {{other, a}});
+            save(store, other, a);
+            Require(Scalar(database, "PRAGMA user_version") == "10" &&
+                        Scalar(database, "SELECT COUNT(*) FROM VisiblePlays WHERE Pattern='" + KeyOf(other) + "'") == "1" &&
+                        Scalar(database, "SELECT COUNT(*) FROM VisiblePlays WHERE Pattern='" + KeyOf(home) + "'") == "1",
+                    "By path each place has the record played there.");
+            Require(shown(store, home, a).size() == 2, "By version both are the chart's.");
+            Run(database, "DROP INDEX ChartPlays");
+            std::filesystem::permissions(database, std::filesystem::perms::owner_write, std::filesystem::perm_options::remove);
+            Require(shown(store, home, a).size() == 2, "A database that cannot be written is read.");
+            std::filesystem::permissions(database, std::filesystem::perms::owner_write, std::filesystem::perm_options::add);
+            Require(shown(store, home, a).size() == 2 &&
+                        Scalar(database, "SELECT COUNT(*) FROM sqlite_master WHERE name='ChartPlays'") == "1",
+                    "One that can be gets the index.");
+        }
+        {
+            // Two copies edited and played in turn: a record goes only when neither path has its version.
+            const auto database = fresh();
+            const PlayRecordStore store(database);
+            const std::array paths{home, other};
+            for (int round = 0; round < 200; ++round)
+            {
+                const auto &path = paths[round % 2];
+                const auto version = Version(static_cast<char>('a' + (round * 7 + round / 3) % 5));
+                see(store, {{path, version}});
+                if (round % 3 != 2)
+                    save(store, path, version);
+                Require(Scalar(database, "SELECT COUNT(*) FROM Plays WHERE NOT EXISTS(SELECT 1 FROM PatternVersions WHERE "
+                                         "Plays.ChartVersion IN (CurrentVersion, PreviousVersion))") == "0" &&
+                            Scalar(database, "SELECT COUNT(DISTINCT ChartVersion) <= 4 FROM Plays") == "1",
+                        "Every record left belongs to a version some path keeps.");
+            }
         }
     }
 } // namespace tests

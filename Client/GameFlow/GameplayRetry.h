@@ -30,7 +30,7 @@ class GameplayRetry final : public IResultLaunch
         if (!loader_.Busy())
         {
             // A retry owns a fresh session; the local offset may have changed during the attempt.
-            played_.localOffsetMs = LocalOffsetStore(localOffsets_).Get(played_.patternPath);
+            played_.localOffsetMs = LocalOffsetStore(localOffsets_).Get(played_.Chart());
             loader_.Start(played_);
         }
         auto loaded = loader_.Poll();

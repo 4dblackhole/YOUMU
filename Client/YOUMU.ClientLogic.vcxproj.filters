@@ -71,6 +71,7 @@
     <ClInclude Include="Presentation\Gameplay\ScreenMarkThinning.h"><Filter>Presentation\Gameplay</Filter></ClInclude>
     <ClCompile Include="Presentation\Gameplay\ScreenMarkThinning.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>
     <ClInclude Include="Records\PlayRecordStore.h"><Filter>Records</Filter></ClInclude>
+    <ClInclude Include="Records\ChartSighting.h"><Filter>Records</Filter></ClInclude>
     <ClCompile Include="Records\PlayRecordStore.cpp"><Filter>Records</Filter></ClCompile>
     <ClInclude Include="Records\RecordReplayCheck.h"><Filter>Records</Filter></ClInclude>
     <ClCompile Include="Records\RecordReplayCheck.cpp"><Filter>Records</Filter></ClCompile>

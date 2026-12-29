@@ -503,7 +503,7 @@ void RhythmTestScene::SaveLocalOffset() noexcept
         return;
     SaveQuietly("Local offset", [this] {
         const LocalOffsetStore store(LocalOffsetFilePath(assets_.ExecutableDirectory()));
-        return store.Set(launch_.patternPath, controller_.LocalOffsetMs());
+        return store.Set(launch_.Chart(), controller_.LocalOffsetMs());
     });
 }
 void RhythmTestScene::PresentScreenFade()

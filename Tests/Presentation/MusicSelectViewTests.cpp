@@ -59,6 +59,7 @@
 #pragma comment(lib, "winsqlite3.lib")
 #include "../TestFailureReporting.h"
 #include "../RecordStoreResults.h"
+#include "Records/LocalOffsetStore.h"
 using namespace PhantomCore;
 
 void TestDifficultyPanel();
@@ -1599,15 +1600,25 @@ namespace
         const std::string speeds = "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=2\n";
         write(effect, speeds);
         ChartLoadWorkers workers;
-        SongCatalogLoader loader(workers, database);
+        const auto offsetFile = folder.Path() / L"LocalOffsets.txt";
+        SongCatalogLoader loader(workers, SongCatalogLoader::ChartFiles{database, offsetFile});
+        // The chart as the list has it; one that is not listed stays as it was listed last.
+        ChartSighting listed;
         const auto scan = [&]
         {
             Check(loader.Refresh(root), "A scan starts.");
-            return AwaitCatalog(loader);
+            auto result = AwaitCatalog(loader);
+            for (const auto &song : result.songs)
+                for (const auto &pattern : song.patterns)
+                    listed = {pattern.patternPath, ChartVersionOf(pattern).value()};
+            return result;
         };
         const auto shown = [&]
         {
-            return record_results::Records(PlayRecordStore(database).Query(chart, "Taiko", "", 0, 10)).size();
+            const PlayRecordStore store(database);
+            const auto count = record_results::Records(store.Query(listed, "Taiko", "", 0, 10)).size();
+            Check(count == 0 || !record_results::Detail(store.LoadDetail(1)).empty(), "A listed record's detail is read.");
+            return count;
         };
         const auto first = scan();
         Check(first.PatternCount() == 1, "The fixture song is listed.");
@@ -1616,12 +1627,17 @@ namespace
         record.mode = "Taiko";
         record.totalNotes = record.processedNotes = 1;
         record.chartVersion = ChartVersionOf(first.songs.front().patterns.front()).value();
+        record.detail = "detail";
         record_results::Saved(PlayRecordStore(database), record);
+        const LocalOffsetStore offsets(offsetFile);
+        Check(!offsets.Set(listed, 15), "The chart has a local offset.");
         static_cast<void>(scan());
         Check(shown() == 1, "A scan of unchanged files keeps the record shown.");
         write(effect, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=3\n");
         static_cast<void>(scan());
-        Check(shown() == 0, "A scan that reads an edited YME hides the record of the files before.");
+        Check(shown() == 0 && record_results::Detail(PlayRecordStore(database).LoadDetail(1)).empty(),
+              "A scan that reads an edited YME hides the record of the files before, with its detail.");
+        Check(offsets.Get(listed) == 15, "The edited chart keeps its local offset.");
         write(effect, speeds);
         static_cast<void>(scan());
         Check(shown() == 1, "The same bytes again show it again.");
@@ -1644,6 +1660,16 @@ namespace
         std::filesystem::remove(effect);
         static_cast<void>(scan());
         Check(shown() == 1, "A pattern that is no longer listed keeps its records.");
+        // The song folder goes to another place: the same files are the same chart, with its records and offset.
+        write(effect, speeds);
+        std::filesystem::rename(root / L"Song", root / L"Renamed song");
+        static_cast<void>(scan());
+        Check(listed.pattern.native().find(L"Renamed song") != std::wstring::npos && shown() == 1 && offsets.Get(listed) == 15,
+              "A moved song keeps its records and local offsets.");
+        const auto moved = listed.pattern.parent_path() / L"chart.yme";
+        write(moved, "Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value=5\n");
+        static_cast<void>(scan());
+        Check(shown() == 0 && offsets.Get(listed) == 15, "Edited there, it hides the records and keeps the offset.");
     }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
@@ -3248,7 +3274,7 @@ namespace
         kept.totalNotes = kept.processedNotes = 1;
         kept.detail = "taiko-result 3 damaged";
         record_results::Saved(PlayRecordStore(records), kept);
-        const auto stored = [&] { return record_results::Records(PlayRecordStore(records).Query(kept.patternPath, "Taiko", "", 0, 20)); };
+        const auto stored = [&] { return record_results::Records(PlayRecordStore(records).Query(record_results::Chart(kept.patternPath), "Taiko", "", 0, 20)); };
         launch.Start({}, records, stored().front(), "chart");
         const auto damaged = wait(launch);
         Check(damaged && std::holds_alternative<std::string>(*damaged) &&
@@ -4546,7 +4572,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options(directory / "Option.ini", assets);
         SongSelectionState selection;SongCatalogEntry song;song.music.names.push_back("Record fixture");
-        SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
+        SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.chartHash=record_results::TestChartHash;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
         song.patterns.push_back(pattern);
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         SkinSetSelection skinSelection{assets};
@@ -4722,8 +4748,8 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings options(directory / "Option.ini", assets);
         SongSelectionState selection;SongCatalogEntry song;song.music.names.push_back("Record fixture");
-        SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
-        song.patterns.push_back(pattern);pattern.patternPath=directory/"other.ymp";song.patterns.push_back(pattern);
+        SongCatalogPattern pattern;pattern.patternPath=patternPath;pattern.chartHash=record_results::TestChartHash;pattern.pattern.mode="Taiko";pattern.pattern.name="Recorded";
+        song.patterns.push_back(pattern);pattern.patternPath=directory/"other.ymp";pattern.chartHash=std::string(64,'d');song.patterns.push_back(pattern);
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         for (int i=0;i<20;++i)
         {
@@ -5026,7 +5052,7 @@ namespace
             record.score = static_cast<std::uint32_t>(90'000'000 + i * 1'000);
             record_results::Saved(PlayRecordStore(database), record);
         }
-        const auto stored = [&] { return record_results::Records(PlayRecordStore(database).Query(patternPath, "Taiko", "", 0, 20)); };
+        const auto stored = [&] { return record_results::Records(PlayRecordStore(database).Query(record_results::Chart(patternPath), "Taiko", "", 0, 20)); };
         Renderer renderer;
         ScreenVisual2DManager visuals;
         visuals.Initialize(renderer, {1280, 720});
@@ -5042,6 +5068,7 @@ namespace
         song.music.names.push_back("Delete fixture");
         SongCatalogPattern pattern;
         pattern.patternPath = patternPath;
+        pattern.chartHash = record_results::TestChartHash;
         pattern.pattern.mode = "Taiko";
         pattern.pattern.name = "Recorded";
         song.patterns.push_back(pattern);
@@ -5228,6 +5255,7 @@ namespace
             {
                 SongCatalogPattern pattern;
                 pattern.patternPath = path;
+                pattern.chartHash = path == chart_ ? record_results::TestChartHash : std::string(64, 'd');
                 pattern.pattern.mode = "Taiko";
                 pattern.pattern.name = "Recorded";
                 song.patterns.push_back(std::move(pattern));

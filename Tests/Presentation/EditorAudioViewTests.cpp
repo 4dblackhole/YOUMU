@@ -3522,7 +3522,7 @@ int main(int argc, char** argv)
             Check(counted, "The records alert gives the count.");
             Check(!frame(VK_ESCAPE) && !alertOpen(), "Escape closes the alert.");
             const auto kept = record_results::Records(
-                PlayRecordStore(database).Query(state.Document().SourcePath(), "Taiko", "", 0, 10));
+                PlayRecordStore(database).Query(record_results::Chart(state.Document().SourcePath(), std::string(64, 'b')), "Taiko", "", 0, 10));
             Check(state.Saves() == saves && state.Document().Dirty() && kept.size() == 1,
                   "Escape on it keeps the records and the edit, and saves nothing.");
             bool left = false;
@@ -3582,7 +3582,7 @@ int main(int argc, char** argv)
             left = frame(VK_RETURN);
             Check(left && !alertOpen() && !state.Document().Dirty(), "Save on the alert leaves without asking about records.");
             Check(TryChartFileHash(source) == before && std::filesystem::last_write_time(source) == writtenAt, "The chart's file is as it was.");
-            Check(record_results::Records(PlayRecordStore(database).Query(source, "Taiko", "", 0, 10)).size() == 1, "The shown record stays.");
+            Check(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(source, std::string(64, 'b')), "Taiko", "", 0, 10)).size() == 1, "The shown record stays.");
             static_cast<void>(frame(0));
         }
         visuals.OnResize(900, 720);

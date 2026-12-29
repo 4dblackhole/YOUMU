@@ -47,7 +47,7 @@ namespace tests
         record.options.mirror = false; record.options.random.enabled = false; record_results::Saved(PlayRecordStore(database), record);
         record.options.random.enabled = true; record.cleared = false; record_results::Saved(PlayRecordStore(database), record);
         record.completed = false; record.options.accelerate = 2; record_results::Saved(PlayRecordStore(database), record);
-        const auto rows = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20));
+        const auto rows = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", filter.Query(), 0, 20));
         Require(rows.size() == 2 && rows[0].judgeLevel == JudgeLevel{70} && rows[1].judgeLevel == JudgeLevel{60},
                 "Real history uses inclusive bounds and ANDs the structured fields.");
         // Play results are Any/On/Off rows too: Random on with Cleared off finds the two plays that were not cleared.
@@ -56,14 +56,14 @@ namespace tests
         results.choices = {};
         results.choices[1] = 1;
         results.choices[8] = 2;
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20)).size() == 2,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", parsed(results).Query(), 0, 20)).size() == 2,
                 "Cleared and Completed choices filter real history.");
         results.choices[7] = 1;
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20)).size() == 1,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", parsed(results).Query(), 0, 20)).size() == 1,
                 "Completed narrows the not-cleared random plays to the finished one.");
         results.choices = {};
         results.choices[9] = 1;
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsed(results).Query(), 0, 20)).empty(),
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", parsed(results).Query(), 0, 20)).empty(),
                 "No stored play used the pause menu.");
         // A switched-off value row keeps its value but stops limiting the records.
         auto switched = draft;
@@ -71,7 +71,7 @@ namespace tests
         switched.SetValue(1, L"71");
         Require(!switched.IsRowOn(0), "Editing a switched-off row keeps it off.");
         filter = parsed(switched);
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", filter.Query(), 0, 20)).size() == 4 &&
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", filter.Query(), 0, 20)).size() == 4 &&
                     !FormatRecordFilter(filter).IsRowOn(0) && FormatRecordFilter(filter).values[1] == L"71",
                 "Switched-off JudgeLevel bounds no longer limit records and survive reopening.");
         auto fresh = RecordFilterDraft{};
@@ -85,7 +85,7 @@ namespace tests
             auto invalid = draft; invalid.values[index] = value;
             Require(refused(invalid), "Invalid numeric drafts cannot become committed record conditions.");
         }
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20)).size() == 8,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 20)).size() == 8,
                 "Filter queries preserve stored records.");
         // Max strokes, a Taiko mode option: Any keeps every count; a count shows only the records played with it.
         const auto taiko = TaikoOptionDefinitions();
@@ -94,17 +94,17 @@ namespace tests
         SetTaikoMaxStrokes(record.options, 3);
         record_results::Saved(PlayRecordStore(database), record);
         RecordFilterDraft strokes;
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20)).size() == 9,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", parsedFor(strokes).Query(taiko), 0, 20)).size() == 9,
                 "Any stroke count keeps every record.");
         strokes.modeOptions["maxStrokes"] = 3;
         const auto byStrokes = parsedFor(strokes);
-        const auto three = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", byStrokes.Query(taiko), 0, 20));
+        const auto three = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", byStrokes.Query(taiko), 0, 20));
         Require(byStrokes.modeOptions.Find("maxStrokes") == 3 && byStrokes.Query(taiko) == "(maxStrokes = 3)",
                 "A stroke count filters on the maxStrokes mode option.");
         Require(three.size() == 1 && TaikoMaxStrokes(three[0].options) == 3,
                 "A stroke count shows only the records played with it.");
         strokes.modeOptions["maxStrokes"] = 2;
-        Require(record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", parsedFor(strokes).Query(taiko), 0, 20)).size() == 8,
+        Require(record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", parsedFor(strokes).Query(taiko), 0, 20)).size() == 8,
                 "Two strokes finds the default-count records.");
         Require(FormatRecordFilter(byStrokes, taiko).modeOptions.at("maxStrokes") == 3,
                 "Reopening keeps the chosen stroke count.");
@@ -116,10 +116,10 @@ namespace tests
 
         // Deleting one record removes that row only; a second delete finds nothing, and a missing database
         // is left missing.
-        const auto before = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20));
+        const auto before = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 20));
         Require(before.size() == 9 && record_results::Deleted(PlayRecordStore(database).Delete(before[3].id)),
                 "A stored record can be deleted.");
-        const auto after = record_results::Records(PlayRecordStore(database).Query(pattern, "Taiko", "", 0, 20));
+        const auto after = record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "", 0, 20));
         const bool gone = std::ranges::none_of(after, [&](const PlayRecord &r) { return r.id == before[3].id; });
         Require(after.size() == 8 && gone && after[3].id == before[4].id, "Only the deleted record is gone.");
         Require(!record_results::Deleted(PlayRecordStore(database).Delete(before[3].id)), "Deleting a record that is gone finds nothing.");
@@ -160,8 +160,7 @@ namespace tests
                 RecordFilter filter;
                 filter.currentOptions = true;
                 std::vector<std::int64_t> ids;
-                for (const auto &record : record_results::Records(store.Query(
-                         pattern, "Taiko", filter.Condition(options, baseBpm, definitions), 0, 100)))
+                for (const auto &record : record_results::Records(store.Query(record_results::Chart(pattern), "Taiko", filter.Condition(options, baseBpm, definitions), 0, 100)))
                     ids.push_back(record.id);
                 return ids;
             }
@@ -235,7 +234,7 @@ namespace tests
         Require(off.size() == 1 && list.Shown(plain, BaseBpm) == off, "Without Random its seed and probability do not count.");
         // The gauge is a number in a condition: 1 is Floating, the default; 4 is Hard; 0 is a record before the gauges.
         const auto gauge = [&](const char *condition)
-        { return record_results::Records(list.store.Query(list.pattern, "Taiko", condition, 0, 100)).size(); };
+        { return record_results::Records(list.store.Query(record_results::Chart(list.pattern), "Taiko", condition, 0, 100)).size(); };
         Require(gauge("HpGauge = 1") == compared.size() && gauge("HpGauge = 4") == 1 && gauge("HpGauge = 0") == 0,
                 "The HP gauge is compared.");
         RecordFilter filter;

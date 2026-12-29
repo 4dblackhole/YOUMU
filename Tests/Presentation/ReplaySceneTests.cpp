@@ -430,7 +430,7 @@ namespace
             switch (phase_)
             {
             case 0:
-                Check(!offsets.Set(chart_, Saved).has_value(), "The play's offset is saved.");
+                Check(!offsets.Set(record_results::Chart(chart_, {}), Saved).has_value(), "The play's offset is saved.");
                 return NextPhase();
             case 1:
                 if (EnterReplay())
@@ -455,9 +455,9 @@ namespace
                 if (frames_ < 3)
                     return;
                 CheckReturned();
-                Check(offsets.Get(chart_) == Changed, "Leaving the replay saves +15, not the entered 0 moved to +5.");
+                Check(offsets.Get(record_results::Chart(chart_, {})) == Changed, "Leaving the replay saves +15, not the entered 0 moved to +5.");
                 // Back to no offset, so the steps after this and other runs start from 0.
-                Check(!offsets.Set(chart_, 0).has_value() && offsets.Get(chart_) == 0, "The offset is cleared.");
+                Check(!offsets.Set(record_results::Chart(chart_, {}), 0).has_value() && offsets.Get(record_results::Chart(chart_, {})) == 0, "The offset is cleared.");
                 return Next(Step::StopAndJump);
             }
         }
@@ -774,7 +774,7 @@ namespace
         // The records saved so far; a play's own result is the only thing that adds one.
         [[nodiscard]] std::vector<PlayRecord> Records() const
         {
-            return record_results::Records(PlayRecordStore(database_).Query(chart_, "Taiko", "", 0, 100));
+            return record_results::Records(PlayRecordStore(database_).Query(record_results::ChartOfFiles(chart_), "Taiko", "", 0, 100));
         }
 
         // Back before the end: song select, with no result. Slow notes, so the first one shows before the log starts.

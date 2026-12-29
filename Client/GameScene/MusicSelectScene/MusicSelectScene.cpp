@@ -406,7 +406,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.songTitle = texts.title;
     request.patternCreator = MakerName(pattern, selection_.Notation());
     request.globalOffsetMs = options_->Values().globalOffsetMs;
-    request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(pattern.patternPath);
+    request.localOffsetMs = LocalOffsetStore(LocalOffsetFilePath(assets_.ExecutableDirectory())).Get(request.Chart());
     request.volumes = options_->Values().volumes;
     request.musicLoading = options_->Values().musicLoading;
     request.patternTitle = PatternName(pattern, selection_.Notation());

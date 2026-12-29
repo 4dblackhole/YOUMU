@@ -69,6 +69,7 @@
     <ClInclude Include="Presentation\Gameplay\ScreenMarkThinning.h" />
     <ClCompile Include="Presentation\Gameplay\ScreenMarkThinning.cpp" />
     <ClInclude Include="Records\PlayRecordStore.h" />
+    <ClInclude Include="Records\ChartSighting.h" />
     <ClCompile Include="Records\PlayRecordStore.cpp" />
     <ClInclude Include="Records\RecordReplayCheck.h" />
     <ClCompile Include="Records\RecordReplayCheck.cpp" />
