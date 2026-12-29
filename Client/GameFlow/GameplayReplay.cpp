@@ -1,4 +1,5 @@
 #include "GameFlow/GameplayReplay.h"
+#include "GameFlow/OsuChartReader.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Records/LocalOffsetStore.h"
 #include "Contract/ContractFailure.h"
@@ -55,7 +56,8 @@ void GameplayReplay::Start(const IPlayResult &result)
                                      effect = effectPath_](const std::stop_token stop) mutable {
         BackgroundWork work("open replay");
         Finished finished{std::move(record), std::nullopt};
-        finished.replay = OpenRecordReplay(finished.record, effect, stop);
+        const OsuChartReader osuCharts;
+        finished.replay = OpenRecordReplay(finished.record, effect, stop, &osuCharts);
         if (finished.replay && std::holds_alternative<ReplayProblem>(*finished.replay))
             work.Failed();
         return finished;

@@ -5,10 +5,12 @@
 #include "App/OptionSettings.h"
 #include "GameFlow/GameplayReplay.h"
 #include "GameFlow/GameplayRetry.h"
+#include "GameFlow/OsuChartReader.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
+#include "Mode/ChartLoading.h"
 #include "Mode/Replay/AutoPlay.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Records/LocalOffsetStore.h"
@@ -25,6 +27,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -95,6 +98,27 @@ namespace
         return counters.PrivateUsage;
     }
 
+    // The chart the checks run on, in one of the kinds of file the game opens. 120 BPM: Don 0 s, Kat 0.5 s, Don 1.0 s,
+    // Kat 1.5 s.
+    struct ChartFixture
+    {
+        const char *file;
+        const char *text;
+        const char *oneMoreNote; // Appended for a changed chart.
+    };
+    constexpr ChartFixture PatternChart{
+        "replay.ymp",
+        "Version: 1\nPattern Name: Replay\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n1/4,2,0\n1/2,1,0\n3/4,2,0\n",
+        "--\n0/1,1,0\n"};
+    // Its times are 25 ms earlier: a .osu chart plays that much later than it says.
+    constexpr ChartFixture OsuChart{
+        "replay.osu",
+        "osu file format v14\n\n[General]\nAudioFilename: music.wav\nMode: 1\n\n[Metadata]\nTitle:Replay\nArtist:Test\n"
+        "Creator:Test\nVersion:Oni\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:5\nApproachRate:5\n"
+        "SliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n-25,500,4,1,0,100,1,0\n\n[HitObjects]\n"
+        "256,192,-25,1,0,0:0:0:0:\n256,192,475,1,8,0:0:0:0:\n256,192,975,1,0,0:0:0:0:\n256,192,1475,1,8,0:0:0:0:\n",
+        "256,192,1975,1,0,0:0:0:0:\n"};
+
     class SongSelectStub final : public GameScene
     {
       public:
@@ -130,7 +154,7 @@ namespace
         };
 
       public:
-        explicit ReplayClient(bool &verified) : verified_(verified) {}
+        ReplayClient(bool &verified, const ChartFixture &chart) : verified_(verified), fixture_(chart) {}
         EngineConfig GetEngineConfig() const override
         {
             EngineConfig config;
@@ -229,16 +253,12 @@ namespace
         // 1 MB lost a round adds up to.
         static constexpr std::size_t MaximumGrowth = 70U << 20;
 
-        // 120 BPM: Don 0 s, Kat 0.5 s, Don 1.0 s, Kat 1.5 s.
-        void WriteChart() const
-        {
-            std::ofstream(chart_, std::ios::binary) << "Version: 1\nPattern Name: Replay\nMode: Taiko\nBase BPM: 120\n"
-                                                       "[Pattern]\n0/1,1,0\n1/4,2,0\n1/2,1,0\n3/4,2,0\n";
-        }
+        void WriteChart() const { std::ofstream(chart_, std::ios::binary) << fixture_.text; }
         // An attempt on the chart's file: a pause, a Rewind, one MISS, then its end.
         [[nodiscard]] std::unique_ptr<IPlayResult> Play()
         {
-            const auto loaded = TaikoMode{}.LoadSession(chart_);
+            const OsuChartReader osuCharts;
+            const auto loaded = LoadChartSession(TaikoMode{}, chart_, std::nullopt, &osuCharts);
             Check(loaded.Succeeded(), "The replay chart loads.");
             auto &session = *loaded.session;
             HpGaugeSet gauge = CreateSessionHp(session);
@@ -719,7 +739,7 @@ namespace
         {
             if (phase_ == 0)
             {
-                std::ofstream(chart_, std::ios::binary | std::ios::app) << "--\n0/1,1,0\n";
+                std::ofstream(chart_, std::ios::binary | std::ios::app) << fixture_.oneMoreNote;
                 return NextPhase();
             }
             Check(OnResult(), "A replay that does not fit the chart keeps the result on screen.");
@@ -1079,7 +1099,7 @@ namespace
                     loader_.Cancel();
                     Check(!loader_.Busy() && !loader_.Poll(), "A cancelled load hands nothing over.");
                 }
-                request.patternPath = folder_.Path() / "gone.ymp";
+                request.patternPath = (folder_.Path() / "gone").replace_extension(chart_.extension());
                 loader_.Start(request);
                 return NextPhase();
             }
@@ -1092,6 +1112,7 @@ namespace
         }
 
         bool &verified_;
+        const ChartFixture fixture_;
         Step step_{Step::ToTheEnd};
         int phase_{}, frames_{}, resultScreens_{};
         bool expectsRecord_{true}; // The next result screen is a play's own.
@@ -1108,7 +1129,7 @@ namespace
         const IPlayResult *played_{}, *shownResult_{}; // Compared as addresses only.
         const ResultScene *resultScene_{};             // The current result screen while OnResult().
         const ScopedTestFolder folder_{std::filesystem::temp_directory_path(), L"YOUMU-replay-scene"};
-        const std::filesystem::path chart_ = folder_.Path() / "replay.ymp", music_ = folder_.Path() / "music.wav",
+        const std::filesystem::path chart_ = folder_.Path() / fixture_.file, music_ = folder_.Path() / "music.wav",
                                     database_ = folder_.Path() / "plays.sqlite3";
         InputState input_;
         Point pointer_{};
@@ -1131,14 +1152,18 @@ namespace
     };
 } // namespace
 
-int main()
+// --osu runs every check on a .osu chart instead of a YMP.
+int main(const int argumentCount, char *arguments[])
 {
     ReportTestFailuresWithoutWindows();
     try
     {
+        const bool osu = argumentCount == 2 && std::string_view(arguments[1]) == "--osu";
+        Check(osu || argumentCount == 1, "Usage: ReplaySceneTests [--osu]");
         bool verified{};
-        Check(Run(std::make_unique<ReplayClient>(verified)) == 0 && verified,
+        Check(Run(std::make_unique<ReplayClient>(verified, osu ? OsuChart : PatternChart)) == 0 && verified,
               "The replay must run from result to result.");
+        std::puts(osu ? "On a .osu chart:" : "On a YMP:");
         std::puts("Replay from the result screen: to the end, stop, jump, looks dropped, short music, brightness, back, repeats, "
                   "changed chart, no music. "
                   "Autoplay from song select: back, to the end, Retry, repeats, nothing saved, a play by hand after.");

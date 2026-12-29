@@ -1,4 +1,5 @@
 #pragma once
+#include "Mode/IOsuChartReader.h"
 #include "Mode/ModeInputLayout.h"
 #include "Mode/ModeOptions.h"
 #include "Mode/PlayedNote.h"
@@ -22,6 +23,8 @@ struct ModeLoadResult
     [[nodiscard]] bool Succeeded() const noexcept;
     // Why a load that did not succeed failed (UTF-8): its first diagnostic.
     [[nodiscard]] std::string Problem() const;
+    // A load that ended with one problem.
+    [[nodiscard]] static ModeLoadResult Failed(Diagnostic problem);
     [[nodiscard]] static ModeLoadResult Cancelled()
     {
         ModeLoadResult result;
@@ -40,6 +43,9 @@ class IPlayGameMode
         const std::filesystem::path &patternPath,
         const std::optional<std::filesystem::path> &effectPath = std::nullopt,
         std::stop_token stop = {}) const = 0;
+    // The same for a .osu file. A mode that plays none refuses it.
+    [[nodiscard]] virtual ModeLoadResult LoadOsuSession(const std::filesystem::path &path, const IOsuChartReader &reader,
+                                                        std::stop_token stop = {}) const;
     [[nodiscard]] virtual ModeLoadResult CreateSession(
         const PatternDocument &pattern,
         const EffectDocument &effects = {},

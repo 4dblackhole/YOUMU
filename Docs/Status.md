@@ -18,7 +18,8 @@ gh pr list -R 4dblackhole/PhantomCore
 - 태고형 리듬 게임(Taiko 모드 하나)과 차트 에디터가 동작한다. 채보 형식은 YMM(음악)·YMP(패턴)·YME(효과)다.
 - [UI-02](Design/Decisions.md#ui-02-ui-리디자인)의 화면을 모두 구현했다: 타이틀, 곡 선택, 로딩, 플레이, 일시정지, 결과,
   옵션, 플레이 옵션, 차트 에디터.
-- osu!taiko `.osu` 가져오기가 동작한다([OsuImport](Features/OsuImport.md)).
+- osu!taiko `.osu` 가져오기가 동작한다([OsuImport](Features/OsuImport.md)). `.osu`를 바로 플레이하는 코드도 있지만 시험 프로그램에서만
+  시작한다.
 
 ## 구현된 것
 

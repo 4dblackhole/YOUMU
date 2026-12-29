@@ -457,14 +457,15 @@ std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason,
     if (!resultCollector_)
         FailContract("The mode has no result collector.");
     PlayOutcome outcome{.endReason = reason, .endTime = time, .score = Score(), .controls = attempt_.Controls()};
+    std::span<const HpHistoryPoint> points;
     if (hp_ != nullptr)
+    {
         outcome.hpGauges = hp_->States();
+        points = hp_->JudgedHistory();
+    }
     // The curve of the gauge that decides the result.
     if (!outcome.hpGauges.empty())
-    {
-        const std::span<const HpHistoryPoint> points = hp_->JudgedHistory();
         outcome.hpHistory.emplace(points.begin(), points.end());
-    }
     else if (recordedHp_)
     {
         outcome.hpGauges = std::move(recordedHp_->gauges);

@@ -9,6 +9,7 @@
 | 코드 | 책임 |
 | --- | --- |
 | `IPlayGameMode::PlayedNotes` | 플레이가 실제로 만드는 노트의 목록(시각, 종류, 롱노트의 끝). 플레이가 무시하는 줄은 뺀다. 모드가 주지 않으면 난이도가 없다 |
+| `PlayedNotesOf` | `.osu`의 같은 목록. `IOsuChartReader`가 옵션 없이 읽은 `TimedChart`에서 뽑는다 |
 | `YOUMU.Difficulty`의 `DifficultyRules` | 모듈을 부르는 유일한 곳. 채보 하나를 재고, 급을 보일 수로 바꾸고, 재는 규칙의 글자를 준다 |
 | `YOUMU.Difficulty`의 `GradesFor` | 기준 타법(`DifficultyBasis`)과 스트로크로 채보의 타법별 값(`StyleTotals`)에서 보일 급 여섯을 고르는 한 곳 |
 | `ChartDifficulties` | 재기 큐, 스레드 하나, 메모리의 값(채보마다 `StyleTotals`). `YOUMUGame`의 값 멤버로 두고 곡 선택에 빌려준다 |
@@ -71,11 +72,11 @@
 
 | 키 | 바뀌는 때 |
 | --- | --- |
-| YMP 파일의 SHA-256 | 채보를 고쳤을 때. 노트와 JudgeLevel이 YMP에만 있어 YME는 넣지 않는다 |
+| 채보 파일(YMP 또는 `.osu`)의 SHA-256 | 채보를 고쳤을 때. 노트와 JudgeLevel이 YMP에만 있어 YME는 넣지 않는다 |
 | GREAT·GOOD의 반폭 | 판정 폭의 규칙이 바뀌었을 때 |
 | 규칙의 글자(`DifficultyRules::Text`) | 측정기의 `MeasureVersion`, 설정값, 게임의 `DifficultyNotesRevision` 중 하나가 바뀌었을 때 |
 
-- `PlayedNotes`나 파서가 바뀌어 같은 파일에서 다른 노트가 나오면 `DifficultyNotesRevision`을 올린다. `TestPlayedNotes`가 노트 목록을 고정한다.
+- `PlayedNotes`나 파서, `.osu`를 읽는 규칙이 바뀌어 같은 파일에서 다른 노트가 나오면 `DifficultyNotesRevision`을 올린다. `TestPlayedNotes`가 노트 목록을 고정한다.
 - 다른 규칙의 값은 지우지 않고 읽지도 않는다. 버전이 다른 게임이 같은 파일을 함께 쓸 수 있다.
 - 채보 하나를 잴 때마다 표와 채보의 값(`ChartDifficulty`)을 함께 저장한다. 채보의 값은 그것만 읽는 빌드를 위한 것이고, 이 빌드는
   표만 읽는다.

@@ -1,6 +1,7 @@
 #include "VideoExport/ExportedPlay.h"
 
 #include "Contract/ContractFailure.h"
+#include "GameFlow/OsuChartReader.h"
 #include "GameFlow/ReplayLaunch.h"
 
 #include <utility>
@@ -22,7 +23,8 @@ RecordedPlay::RecordedPlay(ChartLoadWorkers &workers, const IPlayResult &result,
       opening_(StartChartLoad(workers, [record = RecordOf(result, record),
                                         effectPath = effectPath](const std::stop_token stop) {
           PhantomCore::BackgroundWork work("open replay for a video");
-          Checked opened = OpenRecordReplay(record, effectPath, stop);
+          const OsuChartReader osuCharts;
+          Checked opened = OpenRecordReplay(record, effectPath, stop, &osuCharts);
           if (opened && std::holds_alternative<ReplayProblem>(*opened))
               work.Failed();
           return opened;

@@ -78,9 +78,12 @@ classDiagram
 
 | 단계 | 하는 일 |
 | --- | --- |
-| 읽기(`ReadTaikoChart`) | YMP·YME의 박자 위치를 시각으로 바꾼다: 롱노트 규칙, 틱·타격 수, Syncopation 구간, 효과, 메트로놈. 뺀 노트를 진단으로 알린다 |
+| YMP 읽기(`ReadTaikoChart`) | YMP·YME의 박자 위치를 시각으로 바꾼다: 롱노트 규칙, 틱·타격 수, Syncopation 구간, 효과, 메트로놈. 뺀 노트를 진단으로 알린다 |
+| `.osu` 읽기(`IOsuChartReader`) | 원본의 시각 그대로 만든다. 규칙은 변환기 Core가 소유하고 Client의 `OsuChartReader`가 부른다 |
 | 만들기(`TaikoSessionBuilder`) | `TimedChart`만 받는다: 판정 범위, Mirror·Random, 규칙·소리·모양, 마디선, 입력, 결과 |
 
+- 채보 파일은 모두 `LoadChartSession`(`YOUMU.Modes/Mode/ChartLoading`)으로 연다: 플레이, 오토플레이, 리플레이와 그 확인, 영상.
+  확장자로 형식을 고르고, 세션에 그 파일의 채보 버전을 적는다.
 - 박자 위치가 필요한 계산은 읽기에만 둔다. 다른 형식의 채보는 읽기만 새로 만들고 만들기를 함께 쓴다.
 - 플레이 중에 박자가 필요한 곳(되감기의 마디, Highlight 박동, 스크롤 기준 BPM)은 `PlaySession::Timing()`(`ChartTiming`)을 읽는다.
 

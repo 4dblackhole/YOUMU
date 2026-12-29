@@ -2,6 +2,8 @@
 #
 # A runner links the Client objects that the last normal build left in build/obj/YOUMU.Client/x64/<Configuration>, and the libraries
 # in bin/x64/<Configuration> (YOUMU.*.lib) and Dependencies/PhantomCore/bin/x64/<Configuration> (PhantomCore.lib).
+# A runner that opens charts names the unit OsuChartReader; the converter's library (the sibling folder OsuTaikoConverter) then comes
+# with the objects.
 # Nothing else rebuilds them: `Build.ps1 -Analyze` compiles in its own folder, and merging main or editing a source changes no output.
 # A stale object or library links without an error and makes the test pass or fail for the old code.
 # Get-ClientObjects returns the object paths and stops with one error when any object or any library is older than what it was built from.
@@ -11,7 +13,8 @@
 # <project>/x64/<Configuration>/<project>.tlog/*CL.write.*.tlog (.cpp -> .obj) and *CL.read.*.tlog (.cpp -> files read), and the
 # objects each library was made from into Lib-link.write.*.tlog (objects -> .lib).
 # This is the same data MSBuild uses to decide a rebuild, so after a normal build every output is newer than all of its inputs,
-# and a file that changes only unrelated outputs raises no alarm. Only files under this repository count (not the compiler or SDK).
+# and a file that changes only unrelated outputs raises no alarm. Only files under this repository and the converter's count (not the
+# compiler or SDK).
 # An object's inputs are its own .cpp, the headers it read and the precompiled header (.pch). A library's inputs are the inputs of
 # all of its objects: the library is only rewritten when an object changed, so an edit that rebuilt the object but not the
 # library (or no build at all) leaves the library older than the source.
@@ -64,15 +67,19 @@ function Read-BuildRecord([string]$RecordDirectory) {
     return $record
 }
 
-# The inputs (of the given paths) under the repository that are newer than the output, as paths relative to the repository.
+# The converter's folder beside the repository, as the solution finds it.
+function Get-ConverterRoot([string]$Root) { return [IO.Path]::GetFullPath((Join-Path $Root '../OsuTaikoConverter')) }
+
+# The inputs (of the given paths) under the repository or the converter's folder that are newer than the output, as paths relative to it.
 # $null when none of the paths is a repository source (the record does not know this output).
 function Find-ChangedInputs([string]$Root, [DateTime]$OutputTime, [string[]]$Inputs, [hashtable]$Times) {
-    $prefix = $Root.TrimEnd('\') + '\'
+    $prefixes = @($Root, (Get-ConverterRoot $Root) | ForEach-Object { $_.TrimEnd('\') + '\' })
     $changed = [Collections.Generic.List[string]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $counted = 0
     foreach ($path in $Inputs) {
-        if (-not $path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
+        $prefix = $prefixes | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+        if (-not $prefix) { continue }
         if ($script:ClientObjectSourceExtensions -notcontains [IO.Path]::GetExtension($path).ToLowerInvariant()) { continue }
         if (-not $seen.Add($path)) { continue }
         $counted++
@@ -139,6 +146,7 @@ function Get-LibraryProblems([string]$Root, [string]$Configuration) {
     $sets = @(
         @{ ObjectRoot = Join-Path $Root 'build/obj'; Configuration = $domainConfiguration },
         @{ ObjectRoot = Join-Path $Root 'Dependencies/RhythmDifficulty/build'; Configuration = $domainConfiguration },
+        @{ ObjectRoot = Join-Path (Get-ConverterRoot $Root) 'build'; Configuration = $domainConfiguration },
         @{ ObjectRoot = Join-Path $Root 'Dependencies/PhantomCore/build/obj'; Configuration = $Configuration })
     $times = @{}
     $found = 0
@@ -186,7 +194,8 @@ function Copy-FmodRuntime {
 }
 
 # Configuration is whatever the runner accepted (Debug, Release, QA): the runner's own parameter is the one list of configurations.
-# Returns the object paths; stops when an object or a library is not current (see the top of this file).
+# Returns the object paths, and after them the converter's library when OsuChartReader is one of the units; stops when an object or a
+# library is not current (see the top of this file).
 function Get-ClientObjects {
     param([Parameter(Mandatory)][string]$Configuration, [Parameter(Mandatory)][string[]]$Units, [string]$Root = $script:ClientObjectRoot)
     $directory = "build/obj/YOUMU.Client/x64/$Configuration"
@@ -198,5 +207,9 @@ function Get-ClientObjects {
     $paths = @($Units | ForEach-Object { "$directory/$_.obj" })
     Stop-OnOutOfDate 'Client objects' $Configuration @(Get-ObjectProblems $Root $Configuration $Units)
     Assert-LibrariesCurrent -Configuration $Configuration -Root $Root
+    if ($Units -contains 'OsuChartReader') {
+        $domainConfiguration = if ($Configuration -eq 'QA') { 'Release' } else { $Configuration }
+        $paths += Join-Path (Get-ConverterRoot $Root) "bin/x64/$domainConfiguration/OsuTaikoConverter.Core.lib"
+    }
     return $paths
 }

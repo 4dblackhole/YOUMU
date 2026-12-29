@@ -24,14 +24,15 @@ function Write-File([string]$Path, [DateTime]$Time) {
 # $Folder is where the sources are, under $Root. Sources and headers are old; objects and library are middle.
 function New-FakeProject([string]$Root, [string]$Folder, [string]$Project, [string]$Configuration, [string[]]$Names, [string]$LibraryPath) {
     $objects = Join-Path $Root "build/obj/$Project/x64/$Configuration"
+    if ($Folder -like '../OsuTaikoConverter*') { $objects = [IO.Path]::GetFullPath((Join-Path $Root "../OsuTaikoConverter/build/$Project/x64/$Configuration")) }
     if ($Folder -like 'Dependencies*') { $objects = Join-Path $Root "Dependencies/PhantomCore/build/obj/$Project/x64/$Configuration" }
     $record = Join-Path $objects "$Project.tlog"
     $writes = [Collections.Generic.List[string]]::new()
     $reads = [Collections.Generic.List[string]]::new()
     $objectPaths = [Collections.Generic.List[string]]::new()
     foreach ($name in $Names) {
-        $source = Join-Path $Root "$Folder/$name.cpp"
-        $header = Join-Path $Root "$Folder/$name.h"
+        $source = [IO.Path]::GetFullPath((Join-Path $Root "$Folder/$name.cpp"))
+        $header = [IO.Path]::GetFullPath((Join-Path $Root "$Folder/$name.h"))
         $object = Join-Path $objects "$name.obj"
         Write-File $source $old
         Write-File $header $old
@@ -130,6 +131,20 @@ try {
     Write-File (Join-Path $root 'YOUMU.Assets/Pack.h') $old
     Remove-Item -LiteralPath $assetsLibrary
     Expect 'a missing library with a resource entry is reported' { Assert-LibrariesCurrent -Configuration 'Debug' -Root $root } '(?-i)YOUMU\.Assets\.lib is missing'
+
+    # The converter's library, in the folder beside the repository; its own parent folder keeps it from the trees above.
+    foreach ($config in 'Debug', 'QA') {
+        $built = if ($config -eq 'QA') { 'Release' } else { $config }
+        $root = New-FakeTree "with-converter-$config/YOUMU" $config
+        New-FakeProject $root 'Client' 'YOUMU.Client' $config @('OsuChartReader', 'YOUMU.Diagnostics.GameLog', 'ContractFailureReport') $null
+        $converter = [IO.Path]::GetFullPath((Join-Path $root '../OsuTaikoConverter'))
+        $library = Join-Path $converter "bin/x64/$built/OsuTaikoConverter.Core.lib"
+        New-FakeProject $root '../OsuTaikoConverter/Core' 'OsuTaikoConverter.Core' $built @('Reading') $library
+        $paths = @(Get-ClientObjects -Configuration $config -Root $root -Units @('OsuChartReader'))
+        Expect "the .osu reader brings the converter's library ($config)" { if ($paths[-1] -ne $library) { throw $paths[-1] } } ''
+        Write-File (Join-Path $converter 'Core/Reading.h') $new
+        Expect "a newer converter header makes its library stale ($config)" { Assert-LibrariesCurrent -Configuration $config -Root $root } 'OsuTaikoConverter\.Core\.lib is older than Core\\Reading\.h'
+    }
 } finally {
     Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue
 }

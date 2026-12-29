@@ -1,4 +1,5 @@
 #include "GameplaySessionFactory.h"
+#include "Mode/ChartLoading.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Taiko/TaikoMode.h"
 #include "Contract/ContractFailure.h"
@@ -44,7 +45,8 @@ GameplaySessionFactory::Result GameplaySessionFactory::Create(const GameplayLaun
         TryCreatePlayGameMode(request.mode, {request.CompiledOffset(), request.inputKeys, request.playOptions});
     if (!mode)
         return ChartOpenError{FileName(request.patternPath), "Unsupported game mode: " + request.mode};
-    return TakeLoadedSession(mode->LoadSession(request.patternPath, request.effectPath), request);
+    const OsuChartReader osuCharts;
+    return TakeLoadedSession(LoadChartSession(*mode, request.patternPath, request.effectPath, &osuCharts), request);
 }
 
 std::optional<GameplaySessionFactory::Result> GameplaySessionFactory::Poll(const GameplayLaunchRequest &request)

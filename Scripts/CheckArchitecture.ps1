@@ -62,6 +62,10 @@ foreach ($projectPath in $projectPaths) {
         if ($directory -match 'YOUMU\.(Rhythm|Chart|Modes|Difficulty|Editor)$' -and $reference -match '[\\/](Client|Dependencies)[\\/]') {
             $problems.Add("Domain depends on Client/engine: $projectPath -> $reference")
         }
+        if ($reference -like '*\OsuTaikoConverter.Core.vcxproj' -and $directory -ne $converterRoot -and
+            $projectPath -ne (Join-Path $repoRoot 'Client\YOUMU.Client.vcxproj')) {
+            $problems.Add("Only YOUMU.Client links the converter: $projectPath -> $reference")
+        }
         if ($directory -eq $converterRoot -and $reference -match '[\\/](Client|Dependencies)[\\/]') {
             $problems.Add("Converter depends on Client/engine: $projectPath -> $reference")
         }
@@ -88,6 +92,11 @@ foreach ($source in $sources) {
     if ($body -match '#include\s*[<"][^">]+\.cpp[">]') { $problems.Add("Implementation include: $source") }
     if ($source -notmatch '[\\/]YOUMU\.Difficulty[\\/]' -and $body -match '#include\s*[<"][^">]*RhythmDifficulty/') {
         $problems.Add("Only YOUMU.Difficulty includes the RhythmDifficulty module: $source")
+    }
+    # The rest of the game takes the interface (Mode/IOsuChartReader.h).
+    if ($source.StartsWith($repoRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
+        $source -notmatch '[\\/]GameFlow[\\/]OsuChartReader\.cpp$' -and $body -match '#include\s*[<"][^">]*OsuChartReading\.h[">]') {
+        $problems.Add("Only GameFlow/OsuChartReader includes the converter: $source")
     }
     if ($source -match '[\\/]YOUMU\.(Rhythm|Chart|Modes|Difficulty|Editor)[\\/]' -and
         $body -match '#include\s*[<"](?:PhantomCore|.*(?:Client/|Client\\|Dependencies/|Engine/))') {
