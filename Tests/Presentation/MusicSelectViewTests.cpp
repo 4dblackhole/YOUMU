@@ -2109,8 +2109,8 @@ namespace
         const auto &drums = library.Selection().Catalog().songs.front();
         const auto &chart = drums.patterns.back();
         const auto request = LaunchRequestOf(drums, chart);
-        Check(request.patternPath == osu / "Drums/1.osu" && request.audioPath == osu / "Drums/a.mp3" &&
-                  request.backgroundPath == osu / "Drums/bg.png",
+        Check(request.patternPath == osu / "Drums/1.osu" && request.musicPath == osu / "Drums/a.mp3" &&
+                  chart.backgroundPath == osu / "Drums/bg.png",
               "A play gets the chart, its audio and its background from the osu! folder.");
         editor.Initialize(audio);
         Check(listed(editor) == "Own 1 " && folders().All()[0].osu,

@@ -194,6 +194,11 @@
   - (구현 선택) 이름은 대소문자를 무시하고 서로 달라야 한다. 경로도 서로 다르고 하나가 다른 하나의 안에 있지 않아야 한다.
     이유: 이름으로 고르므로 같은 이름은 가릴 수 없고, 겹친 폴더는 같은 곡이 두 번 나온다.
   - (구현 선택) 새 곡(osu! 가져오기)은 그 가운데 정해 둔 폴더 하나에 넣는다.
+  - (구현 선택) osu! 곡만 있는 폴더에는 osu! 폴더라는 표시를 적어 둔다. 그 폴더에는 새 곡을 넣지 않고 에디터의 드롭다운에도 넣지 않는다.
+    표시는 탐색이 끝날 때마다 읽은 곡에 맞춘다. YOUMU 곡이 생기면 지워지고, 곡이 하나도 없으면(없는 드라이브) 그대로 둔다.
+    게임의 기본 Songs 폴더에는 붙이지 않는다. 이유: 사용자가 종류를 고르지 않아도 되고, 나중에 넣은 YOUMU 곡이 에디터에서 사라지지 않는다.
+  - (구현 선택) 새 곡을 넣던 폴더에 표시가 붙으면 새 곡은 표시가 없는 첫 폴더로 간다. 그런 폴더가 없으면 게임의 기본 Songs 폴더를
+    목록 끝에 더한다. 이유: osu! 폴더에는 아무것도 쓰지 않는다(CONV-01.14).
   - (구현 선택) 지금 없는 폴더(뺀 드라이브)는 목록에 남기고, 그 폴더의 기록·오프셋·목록 캐시도 지우지 않는다.
 
 **음원은 선택 항목**
@@ -301,10 +306,10 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **CONV-01.14** (사용자 결정) `.osu`는 YMP로 바꾸지 않고 바로 플레이할 수 있다. 노트의 시각은 격자에 맞추지 않은 원본 그대로다.
   - `.osu`를 읽는 규칙은 변환기 Core 한 곳에 두고 변환과 함께 쓴다. 게임은 그 라이브러리를 링크한다.
   - osu! 폴더에는 아무것도 쓰지 않는다.
-  - 지금은 시험 프로그램만 `.osu`로 플레이를 시작한다. 곡 목록과 메뉴에는 아직 없다.
+  - osu! 폴더를 Songs 폴더로 더하면 태고 채보가 게임 곡 선택에 곡으로 나온다. 에디터에는 나오지 않는다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).
-검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests.
+검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests, OsuCatalogTests.
 
 ## 3. 판정·점수·HP
 

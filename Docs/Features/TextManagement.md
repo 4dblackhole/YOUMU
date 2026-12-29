@@ -392,7 +392,8 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | | `GlobalOffsetMs` | `0` | int32 정수 ms | |
 | | `SongsPath` | 빈 값 | UTF-8 경로 | 새 곡을 넣는 폴더의 경로. `[Songs]`가 없는 파일에서는 하나뿐인 [Songs 폴더](#songs-폴더) |
 | `Songs` | `Folder1`, `Folder2`, … | `<SongsPath>`와 그 이름 | `<경로>\|<이름>`, 32개까지 | [Songs 폴더](#songs-폴더) |
-| | `ImportFolder` | 첫 폴더 | 폴더 이름 | 새 곡을 넣는 폴더 |
+| | `OsuFolder` | 없음 | 폴더 이름. 폴더마다 한 줄 | osu! 폴더. 게임이 곡 목록을 읽고 적는다([FMT-01.26](../Design/Decisions.md#fmt-01-파일-형식과-편집-원본)) |
+| | `ImportFolder` | 첫 폴더 | 폴더 이름 | 새 곡을 넣는 폴더. osu! 폴더는 될 수 없다 |
 | | `Shown`, `EditorShown` | 빈 값 | 폴더 이름 | 게임·에디터 곡 선택이 보일 폴더. 빈 값은 All |
 | `Display` | `Width`, `Height` | `1280`, `720` | 1~16384 px | 게임 화면(client 영역) 크기 |
 | | `WindowMode` | `windowed` | `windowed`, `borderless` | |

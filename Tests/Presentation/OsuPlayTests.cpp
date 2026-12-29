@@ -190,15 +190,15 @@ namespace
         Check(played.Succeeded() && listed->chart.noteCount == played.session->PlayableNoteCount(),
               "It counts the notes a play has.");
         // From the first note at 100 ms to the last at 3601 ms; the end counts from the start of the song.
-        const auto near = [](const std::optional<double> value, const double expected)
+        const auto isAbout = [](const std::optional<double> value, const double expected)
         { return value && std::abs(*value - expected) < 1e-9; };
-        Check(near(listed->chart.chartLengthSeconds, 3.501) && near(listed->chart.chartEndSeconds, 3.626),
+        Check(isAbout(listed->chart.chartLengthSeconds, 3.501) && isAbout(listed->chart.chartEndSeconds, 3.626),
               "Its length is from the first note to the last.");
         Check(listed->chart.bpmRange == std::pair{120.0, 120.0}, "It has the file's tempo.");
         // A long note at the end counts to its own end.
         const auto spinner = reader.Read(std::string(Header) + "256,192,100,1,0\n256,192,2100,12,0,3100\n", path);
         const auto *const ends = spinner ? std::get_if<OsuListedChart>(&*spinner) : nullptr;
-        Check(ends != nullptr && near(ends->chart.chartEndSeconds, 3.125), "A long note counts to its end.");
+        Check(ends != nullptr && isAbout(ends->chart.chartEndSeconds, 3.125), "A long note counts to its end.");
 
         for (const auto *const other :
              {"osu file format v14\n[General]\nMode: 0\n", "osu file format v14\n[General]\nMode: 3\n", ""})
