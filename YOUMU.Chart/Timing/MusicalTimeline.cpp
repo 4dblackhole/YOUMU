@@ -79,6 +79,7 @@ std::optional<TimelineRejection> MusicalTimeline::Build(const PatternDocument &p
                              });
     if (auto rejection = BuildTimePoints())
         return rejection;
+    beats_ = BuildBeats();
     if (auto rejection = CheckClock())
         return rejection;
     if (auto rejection = CheckNotes(pattern))
@@ -779,24 +780,30 @@ MusicalPosition MusicalTimeline::AddWholeNotes(MusicalPosition position, const R
     return std::get<MusicalPosition>(result);
 }
 
-long double MusicalTimeline::WholeNotesAtTime(const RhythmTime time) const noexcept
+ChartBeats MusicalTimeline::BuildBeats() const
 {
-    const long double microseconds = static_cast<long double>(time.count());
-    const auto secondsToBeats = [](const long double delta, const double bpm)
-    { return delta * static_cast<long double>(bpm) / 240'000'000.0L; };
-    auto firstPoint = activeTimePoints_.begin();
-    if (activeTimePoints_.size() > 1 &&
-        activeTimePoints_[1].timeAfterMicroseconds < firstPoint->timeAfterMicroseconds)
-        ++firstPoint;
-    const auto next = std::upper_bound(firstPoint, activeTimePoints_.end(), microseconds,
-                                       [](long double value, const TimePoint &point)
-                                       { return value < point.timeAfterMicroseconds; });
-    if (next == firstPoint)
-        return secondsToBeats(microseconds - timePoints_.front().timeBeforeMicroseconds, baseBpm_);
-    const TimePoint &current = *std::prev(next);
-    if (next != activeTimePoints_.end() && microseconds >= next->timeBeforeMicroseconds)
-        return next->position.Value();
-    return current.position.Value() + secondsToBeats(microseconds - current.timeAfterMicroseconds, current.bpm);
+    std::vector<BeatSpan> spans;
+    auto point = activeTimePoints_.begin();
+    // A negative delay at the start may leave the second point before the first.
+    if (activeTimePoints_.size() > 1 && activeTimePoints_[1].timeAfterMicroseconds < point->timeAfterMicroseconds)
+        ++point;
+    for (; point != activeTimePoints_.end(); ++point)
+    {
+        // A delay holds the beat it starts at until it is over.
+        if (!spans.empty() && point->timeBeforeMicroseconds < point->timeAfterMicroseconds)
+            spans.push_back({std::max(point->timeBeforeMicroseconds, spans.back().beginMicroseconds),
+                             point->position.Value(), 0});
+        spans.push_back({point->timeAfterMicroseconds, point->position.Value(), point->bpm});
+    }
+    return {{timePoints_.front().timeBeforeMicroseconds, 0, baseBpm_}, std::move(spans)};
+}
+
+ChartTiming MusicalTimeline::Timing() const
+{
+    std::vector<RhythmTime> starts;
+    starts.reserve(measureSpans_.size());
+    for (const auto &span : measureSpans_) starts.push_back(span.begin);
+    return {baseBpm_, std::move(starts), beats_};
 }
 
 RhythmTime MusicalTimeline::TimeAtWholeNotes(const long double beat) const

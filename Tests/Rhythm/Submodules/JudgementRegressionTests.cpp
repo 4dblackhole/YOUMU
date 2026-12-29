@@ -639,14 +639,13 @@ DipNearThird: (u-0.30078)^2-0.000008
             case ScriptKind::Rewind:
             {
                 const auto rewindAt = at(60);
-                const auto &spans = session.Timeline().MeasureSpans();
+                const auto &starts = session.Timing().measureStarts;
                 RhythmTime target = from;
-                if (!spans.empty() && rewindAt >= spans.front().begin)
+                if (!starts.empty() && rewindAt >= starts.front())
                 {
-                    const auto after = std::ranges::upper_bound(spans, rewindAt, {},
-                                                                &MusicalTimeline::MeasureTimeSpan::begin);
-                    const auto index = static_cast<std::size_t>(std::distance(spans.begin(), after) - 1);
-                    target = spans[index > 2 ? index - 2 : 0].begin;
+                    const auto after = std::ranges::upper_bound(starts, rewindAt);
+                    const auto index = static_cast<std::size_t>(std::distance(starts.begin(), after) - 1);
+                    target = starts[index > 2 ? index - 2 : 0];
                 }
                 inputs = CompletedBefore(MashScript(0x5EED'0003, from, to), rewindAt);
                 play.Run(inputs, from, rewindAt);

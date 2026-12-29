@@ -1,3 +1,4 @@
+#include "../ChartFixtures.h"
 #include "App/AssetPaths.h"
 #include "YOUMUAssets.h"
 #include "CanvasQueries.h"
@@ -725,7 +726,7 @@ namespace
         view.SetLayout({0, 0, 1200, view.Height()});
         const auto nodes = NodeCount(canvas.Root());
         const auto loads = renderer.loads;
-        const auto end = loaded.session->Timeline().Compile({2, {}});
+        const auto end = MakeTimeline(pattern).Compile({2, {}});
         view.Update(end / 2);
         Check(Near(Node(canvas.Root(), "Progress.Fill").GetComponent<SpriteVisualComponent>()->UvScale().x, .5F),
               "Progress must use compiled BPM/delay timing rather than authored beat count.");
@@ -1459,7 +1460,7 @@ namespace
         presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
         AutomationPlayback automation(*loaded.session);
         auto &root = visuals.FindCanvas(1)->Root();
-        const auto &timeline = loaded.session->Timeline();
+        const auto timeline = MakeTimeline(pattern);
         const auto start = timeline.Compile({1, {}}), end = timeline.Compile({2, {}});
         const auto gold = [&] { return Node(root, "Lane.JudgementCircle.Highlight").GetComponent<SpriteVisualComponent>()->Style().normal.alpha; };
         presenter.UpdatePresentation(start - RhythmDuration{10'000}, automation);

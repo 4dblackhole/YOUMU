@@ -287,7 +287,7 @@
 | 소유자 | 책임 |
 | --- | --- |
 | `PlayOptions` | 순수 값·검증. `accelerate` 0.5~2.0(`RhythmTimer` 자체는 0.25배속까지 받음) |
-| `TaikoNoteTransform`, `TaikoSessionBuilder` | Mirror·Random 색 추첨 / 판정·스크롤·박 컴파일 |
+| `TaikoNoteTransform`, `TaikoChartReading`, `TaikoSessionBuilder` | Mirror·Random 색 추첨 / NSV·메트로놈 박 컴파일 / 판정·스크롤 |
 | `PlayOptionsPanel`, `PlayOptionsLayout`, `UiModal` | 편집·검증·닫기 적용·Reset / 배치 / 공용 모달 틀 |
 | `RecordFilter`, `RecordFilterPanel` | 입력 검증·줄 스위치·조건 텍스트 / 편집·적용·취소 UI |
 | `PlayRecordStore`, `RecordCondition`, `RecordWriter` | SQLite 저장, 제한된 조건식, 저장 스레드 |

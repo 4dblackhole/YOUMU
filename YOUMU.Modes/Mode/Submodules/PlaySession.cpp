@@ -38,17 +38,17 @@ std::size_t PlaySession::PlayableNoteCount() const noexcept
     return count;
 }
 
-void PlaySession::SetTimeline(MusicalTimeline timeline)
+void PlaySession::SetTiming(ChartTiming timing)
 {
-    timeline_.emplace(std::move(timeline));
+    timing_.emplace(std::move(timing));
     ++presentationRevision_;
 }
 
-const MusicalTimeline &PlaySession::Timeline() const
+const ChartTiming &PlaySession::Timing() const
 {
-    if (!timeline_)
-        FailContract("A play session has no musical timeline.");
-    return *timeline_;
+    if (!timing_)
+        FailContract("A play session has no chart timing.");
+    return *timing_;
 }
 
 void PlaySession::SetInputLayout(ModeInputLayout layout)

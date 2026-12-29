@@ -30,7 +30,9 @@ classDiagram
     GameplayAudioSession *-- GameplayAudioRouter
     GameplaySessionFactory ..> IPlayGameMode : 모드 ID로 생성
     IPlayGameMode <|.. TaikoMode
-    IPlayGameMode ..> PlaySession : 채보에서 만듦
+    IPlayGameMode ..> TimedChart : 채보 파일을 읽음
+    IPlayGameMode ..> PlaySession : TimedChart에서 만듦
+    PlaySession *-- ChartTiming
     PlaySession *-- ScrollGear
     PlaySession *-- AccuracyRange
     PlaySession *-- AttemptLog : 끝나면 결과로 옮김
@@ -68,6 +70,19 @@ classDiagram
 - 결과는 Ending에 들어갈 때 한 번 만들어져 `ResultScene`으로 옮겨진다. 플레이 객체는 결과 화면까지 살아남지 않는다.
   예외는 끝까지 마친 플레이의 음악 하나다: `EnterEnding(Completed)`가 voice를 멈추기 전에 `ContinuingMusic`으로 꺼내
   `PlayResultSlot`으로 옮긴다(Retire는 꺼내지 않음, [ARC-01.3](../Design/Decisions.md#arc-01-구조와-소유권)).
+
+### 채보에서 세션까지
+
+두 단계다. 가운데의 `TimedChart`(`YOUMU.Chart/Model/Submodules/TimedChart.h`)에는 박자 위치가 없고
+플레이할 노트의 시각만 있다.
+
+| 단계 | 하는 일 |
+| --- | --- |
+| 읽기(`ReadTaikoChart`) | YMP·YME의 박자 위치를 시각으로 바꾼다: 롱노트 규칙, 틱·타격 수, Syncopation 구간, 효과, 메트로놈. 뺀 노트를 진단으로 알린다 |
+| 만들기(`TaikoSessionBuilder`) | `TimedChart`만 받는다: 판정 범위, Mirror·Random, 규칙·소리·모양, 마디선, 입력, 결과 |
+
+- 박자 위치가 필요한 계산은 읽기에만 둔다. 다른 형식의 채보는 읽기만 새로 만들고 만들기를 함께 쓴다.
+- 플레이 중에 박자가 필요한 곳(되감기의 마디, Highlight 박동, 스크롤 기준 BPM)은 `PlaySession::Timing()`(`ChartTiming`)을 읽는다.
 
 ### 노트 규칙
 

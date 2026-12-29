@@ -6,7 +6,8 @@
 
 - 규칙·노트: `YOUMU.Rhythm/Note/Submodules`(`RuleBasedNote`, `INoteRule.h`, `NoteTypes.h`, `NoteSoundPolicy.h`).
 - 포커스·판정 범위·시간: `YOUMU.Rhythm`의 `Lane`, `AccuracyRange`, `RhythmTimer`. 세션·집계: `YOUMU.Modes`의 `PlaySession`.
-- Taiko 조립: `YOUMU.Modes/Taiko/Submodules`의 `TaikoSessionBuilder`, `TaikoNoteKinds`(일반), `TaikoLongNoteFactory`(롱노트).
+- Taiko 조립: `YOUMU.Modes/Taiko/Submodules`의 `TaikoChartReading`(YMP를 시각으로), `TaikoSessionBuilder`,
+  `TaikoNoteKinds`(일반), `TaikoLongNoteFactory`(롱노트).
 - 검증(`YOUMU.Rhythm.Tests`): `RhythmCoreTests`, `AccuracyTests`, `JudgementSequenceTests`, `RollFocusTests`, `TaikoModeTests`,
   `TestJudgementRegression`([Debugging](Debugging.md)).
 

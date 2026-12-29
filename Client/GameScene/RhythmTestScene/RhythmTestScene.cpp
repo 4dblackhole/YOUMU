@@ -601,7 +601,7 @@ void RhythmTestScene::UpdatePauseMenu(const UpdateContext &context, SceneManager
     }
     pauseMenu_.SetPreparationFailed(controller_.PreparationFailed());
     pauseMenu_.Show(Window().width, Window().height, controller_.CanContinue(),
-                     controller_.Session().Timeline().MeasureSpans().size());
+                     controller_.Session().Timing().measureStarts.size());
     if (const auto command = pauseMenu_.Update(context.input))
         std::visit([&](const auto kind) { Run(kind, context, scenes); }, *command);
 }

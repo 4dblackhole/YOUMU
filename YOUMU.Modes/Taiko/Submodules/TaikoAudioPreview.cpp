@@ -20,10 +20,9 @@ namespace
         void Append(const PatternNote &source, const TaikoAction action, const RhythmTime time,
                     const bool big) override
         {
-            PatternNote note = source;
-            if (effects_.hitSounds.contains(note.hitSound))
-                note.hitSound = ChartSoundId(note.hitSound);
-            cues_.push_back({time, ResolveSound(NoteSound(note, action, big), time, changes_)});
+            const bool listed = effects_.hitSounds.contains(source.hitSound);
+            const SoundId sound = listed ? ChartSoundId(source.hitSound) : source.hitSound;
+            cues_.push_back({time, ResolveSound(NoteSound(sound, action, big), time, changes_)});
         }
         void Reject(std::string reason) override
         {
