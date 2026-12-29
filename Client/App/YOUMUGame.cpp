@@ -161,7 +161,8 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
       texts_(assets), optionSettings_(OptionSettings::NextToExecutable(assets), assets),
       difficulties_(DifficultyDatabase(smokeTest), DifficultyRules{&osuCharts_}),
       titleLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_, difficulties_, SongFolders::Screen::Gameplay),
-      editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_, difficulties_, SongFolders::Screen::Editor), performanceBand_(fonts_, texts_),
+      editorLibrary_(AudioPlayback(), optionSettings_, assets_, chartLoads_, difficulties_, SongFolders::Screen::Editor),
+      performanceBand_(fonts_, texts_),
       volumeOverlay_(fonts_, texts_, optionSettings_),
                      screenshots_(GameScreenshotDirectory(assets.ExecutableDirectory())),
       toasts_(fonts_, skins_, folderOpener_), diagnostics_(diagnostics), launch_(std::move(launch))

@@ -1903,6 +1903,108 @@ namespace
             Check(all.songs.size() == many.size() - 1 && all.missingRoots == std::vector{many.front()}, "Every folder that is there is listed.");
         }
     }
+    // What a screen asks its library every Update: the options' Songs folders and the shown one take effect in the next
+    // Update, other options start nothing, and the asking costs the same however many folders there are.
+    void TestSongLibraryFollowsOptions()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-folders", L"songs");
+        const auto root = [&folder](const char *name) { return folder.Path() / name; };
+        for (const char *name : {"A", "B", "C"})
+        {
+            std::filesystem::create_directories(root(name) / name / "Music");
+            std::filesystem::create_directories(root(name) / name / "Chart/Set");
+            std::ofstream(root(name) / name / "Music/song.ymm") << "Version: 1\nMusic Name 1: " << name << "\n";
+            std::ofstream(root(name) / name / "Chart/Set/chart.ymp")
+                << "Version: 1\nPattern Name: P\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        }
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(folder.Path() / "Option.ini", assets);
+        auto values = options.Values();
+        const auto places = options.SongPlaces();
+        values.songFolders = SongFolders::Of(root("A"));
+        Check(!values.songFolders.Add({L"B", root("B")}, places) && !options.Save(values), "Two folders are saved.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
+        library.Initialize(audio);
+        // One Update of a screen: whether it started a scan.
+        const auto update = [&library] {
+            const bool scans = library.SongsRootsChanged() && library.RefreshCatalog();
+            static_cast<void>(library.PollCatalog());
+            return scans;
+        };
+        const auto names = [&library] {
+            std::string listed;
+            for (const auto index : library.Selection().VisibleSongs())
+                listed += library.Selection().Catalog().songs[index].music.names.front();
+            return listed;
+        };
+        const auto settle = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            while (library.Selection().CatalogLoading() && std::chrono::steady_clock::now() < deadline)
+            {
+                Check(!update(), "A scan of the same folders is not started again.");
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            return names();
+        };
+        Check(settle() == "AB" && !update(), "Both folders are listed.");
+        const auto save = [&] { Check(!options.Save(values), "The options are saved."); };
+
+        // The shown folder: in the next Update, without a scan, for this library only.
+        values.songFolders.Show(SongFolders::Screen::Gameplay, 1);
+        save();
+        Check(!update() && names() == "B" && !library.Selection().CatalogLoading(), "The shown folder's songs are listed in the next Update.");
+        values.songFolders.Show(SongFolders::Screen::Editor, 0);
+        save();
+        Check(!update() && names() == "B", "The editor's choice is not this one's.");
+        // Order, names and options that are not about folders start nothing.
+        values.songFolders.Move(0, 1);
+        save();
+        Check(!update() && names() == "B" && !library.Selection().CatalogLoading(), "Another order scans nothing.");
+        Check(!values.songFolders.Replace(0, {L"Renamed", root("B")}, places), "The folder is renamed.");
+        values.keyBeamOpacity = 40;
+        values.globalOffsetMs = 7;
+        save();
+        Check(!update() && names() == "B" && !library.Selection().CatalogLoading(), "Neither do a name and options about other things.");
+        // A folder more, a folder less, and one in the place of another.
+        values.songFolders.Show(SongFolders::Screen::Gameplay, std::nullopt);
+        Check(!values.songFolders.Add({L"C", root("C")}, places), "A third folder is taken.");
+        save();
+        Check(update() && names() == "AB", "The next Update scans the folder more, and lists every folder.");
+        Check(settle() == "ABC", "Its song comes with the scan.");
+        values.songFolders.Remove(0);
+        save();
+        Check(update() && names() == "AC", "A folder less leaves the list in the next Update.");
+        Check(settle() == "AC", "And stays away.");
+        Check(!values.songFolders.Replace(1, {L"C", root("B")}, places), "A folder moves.");
+        save();
+        Check(update() && settle() == "AB", "Its new place is scanned.");
+
+        // The cost of asking: one folder and as many as there can be.
+        const auto cost = [&](const std::size_t count) {
+            values.songFolders = SongFolders::Of(root("A"));
+            for (std::size_t index = 1; index < count; ++index)
+                Check(!values.songFolders.Add({L"f" + std::to_wstring(index), root("none") / std::to_string(index)}, places),
+                      "Up to the limit folders are taken.");
+            values.songFolders.Show(SongFolders::Screen::Gameplay, 0);
+            save();
+            Check(update() && settle() == "A", "The folders are scanned.");
+            constexpr int Updates = 100000;
+            const auto start = std::chrono::steady_clock::now();
+            for (int turn = 0; turn < Updates; ++turn)
+                static_cast<void>(update());
+            return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - start).count() / Updates;
+        };
+        const double one = cost(1), many = cost(SongFolders::MaximumFolders);
+        std::cout << "perf: an Update of the song library: " << one << " ns with one folder, " << many << " ns with "
+                  << SongFolders::MaximumFolders << "\n";
+        // Looked up every Update, 32 folders cost some twenty times what one does.
+        Check(many < one * 4 + 200, "An Update costs the same however many folders there are.");
+        library.Shutdown();
+    }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
     // A map with a tempo below 15 BPM imports, and the user is told that it may differ from the map (12-03).
@@ -6054,6 +6156,7 @@ int main()
         TestSortListThroughScreen();
         TestScanRecordVersions();
         TestScanSongFolders();
+        TestSongLibraryFollowsOptions();
         TestSongFolderList(SongSelectPurpose::Gameplay);
         TestSongFolderList(SongSelectPurpose::Editor);
         ChartLoadWorkers workers;

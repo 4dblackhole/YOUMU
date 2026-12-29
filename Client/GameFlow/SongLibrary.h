@@ -8,6 +8,7 @@
 #include "GameScene/MusicSelectScene/Submodules/SongCatalogLoader.h"
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "GameScene/MusicSelectScene/Submodules/SongSelectionState.h"
+#include "Presentation/SeenRevisions.h"
 #include <filesystem>
 #include <random>
 #include <vector>
@@ -65,8 +66,9 @@ class SongLibrary final
     {
         return answeredChecks_ != requestedChecks_ || catalogLoader_.Checking();
     }
-    // The options name other Songs folders than the last scan had; their order does not matter.
-    [[nodiscard]] bool SongsRootsChanged() const;
+    // The options name other Songs folders than the last scan had; their order does not matter. The screens ask every
+    // Update: the folders are looked at again only after an option changed (OptionSettings::Revision).
+    [[nodiscard]] bool SongsRootsChanged();
     // Song select measures the difficulty of the listed charts while it is shown: from EnterDifficulties, which also
     // makes every shown number again (list the songs after it), to LeaveDifficulties.
     void EnterDifficulties();
@@ -107,7 +109,8 @@ class SongLibrary final
     [[nodiscard]] DifficultyView CurrentDifficultyView() const;
     // Which songs of the visible list have a background sound to play.
     [[nodiscard]] std::vector<bool> AudibleSongs() const;
-    // Lists the songs of the folder the options show. Whether that is another one than before.
+    // Lists the songs of the folder the options show, looked up as in SongsRootsChanged. Whether that is another one than
+    // before.
     bool FollowShownFolder();
     // After a scan: a song heard whose audio is no longer in the catalog (its files went) stops.
     void StopVanishedTrack();
@@ -118,6 +121,9 @@ class SongLibrary final
     SongCatalogLoader catalogLoader_;
     const SongFolders::Screen folders_; // Whose choice of folder the list follows.
     std::vector<std::filesystem::path> catalogRoots_; // Of the last scan, sorted.
+    // The option revisions at which the folders and the shown one were last looked at, and what the first look found.
+    SeenRevisions<1> rootsSeen_, shownSeen_;
+    bool rootsChanged_{};
     // The Songs folders as the last finished scan began reading them; none before the first one.
     std::optional<SongCatalogLoader::FolderStamps> catalogStamps_;
     // Requests counted as they come (CheckSongsFolder); the count the running or last listing began for; the count
