@@ -46,6 +46,7 @@ class ChartEditor final : public IEditorDocument
         return lastNotePatch_ ? &*lastNotePatch_ : nullptr;
     }
     [[nodiscard]] const std::vector<CompiledPatternNote> &Notes() const override;
+    void VisitNotes(const std::function<void(const CompiledPatternNote &)> &visit) const override;
     const std::vector<TimingDirective> &Timing() const override;
     void NotesInMeasures(std::int64_t begin, std::int64_t end,
                          std::vector<const CompiledPatternNote *> &notes) const override;

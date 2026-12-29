@@ -19,6 +19,9 @@
 namespace
 {
 
+    // Retained PCM with more spare room than this share of its samples (one in eight) is moved to an exact one.
+    constexpr std::size_t SpareShareKept = 8;
+
     // The overview's window and the longest detail window. Detail windows shrink with the
     // zoom down to MinimumWindow; every size is a power of two between the two.
     constexpr std::size_t Window = 2048;
@@ -232,6 +235,13 @@ namespace
         return frame;
     }
 
+    // A stated length the data did not bear out can leave far more room than samples; that room is given back.
+    void ReleaseSpareRoom(std::vector<float> &samples)
+    {
+        if (samples.capacity() - samples.size() > samples.size() / SpareShareKept)
+            samples.shrink_to_fit();
+    }
+
     [[nodiscard]] bool HasPcmFormat(const AudioPcm &audio) noexcept
     {
         return audio.channels != 0 && audio.sampleRate != 0;
@@ -434,7 +444,7 @@ namespace
 } // namespace
 
 std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::path &path, const std::stop_token stop,
-                                                      const PcmReader &read)
+                                                      const PcmReader &read, const std::uint64_t statedFrames)
 {
     if (stop.stop_requested())
         return AudioAnalysis{};
@@ -502,6 +512,11 @@ std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::pat
             return failure;
         retained->channels = channels;
         retained->sampleRate = rate;
+        // Reserving once spares the copies of a buffer that grows step by step, and the room the last step leaves.
+        const auto room =
+            PcmSamplesToReserve(retained->samples.size() + samples.size(), statedFrames, channels, rate);
+        if (room > retained->samples.capacity())
+            retained->samples.reserve(room);
         retained->samples.insert(retained->samples.end(), samples.begin(), samples.end());
         return std::nullopt;
     };
@@ -525,6 +540,8 @@ std::variant<AudioAnalysis, std::string> AnalyzeAudio(const std::filesystem::pat
         return std::string("Analysis source returned no PCM format.");
     consume(audio, true);
     result.durationSeconds = static_cast<double>(audio.totalFrames) / audio.rate;
+    if (statedFrames != 0)
+        ReleaseSpareRoom(retained->samples);
     BuildWaveformPyramid(*retained, stop);
     if (stop.stop_requested()) return AudioAnalysis{};
     result.pcm = std::move(retained);

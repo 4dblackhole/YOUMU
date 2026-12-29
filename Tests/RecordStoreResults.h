@@ -1,5 +1,6 @@
 #pragma once
 #include "Catalog/ChartHash.h"
+#include "Catalog/SongCatalog.h"
 #include "Parsing/ChartParser.h"
 #include "Records/PlayRecordStore.h"
 #include <filesystem>
@@ -26,11 +27,15 @@ namespace record_results
     // The chart as its files are now; without a version when one cannot be read.
     inline ChartSighting ChartOfFiles(const std::filesystem::path &pattern)
     {
-        const auto patternHash = TryChartFileHash(pattern);
-        const auto effectFile = ChartParser{}.ParsePatternFile(pattern).document.effectFile;
-        const auto effectHash = effectFile.empty() ? std::nullopt : TryChartFileHash(pattern.parent_path() / effectFile);
-        const bool hashed = patternHash && (effectFile.empty() || effectHash);
-        return {pattern, hashed ? ChartVersionOf(*patternHash, effectHash).value_or(std::string{}) : std::string{}};
+        SongCatalogPattern files;
+        files.patternPath = pattern;
+        files.chartHash = TryChartFileHash(pattern);
+        if (const auto effectFile = ChartParser{}.ParsePatternFile(pattern).document.effectFile; !effectFile.empty())
+        {
+            files.effectPath = pattern.parent_path() / effectFile;
+            files.effectHash = TryChartFileHash(*files.effectPath);
+        }
+        return {pattern, ChartVersionOf(files).value_or(std::string{})};
     }
     template <class Value> Value Expect(std::variant<Value, std::string> result)
     {

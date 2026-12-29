@@ -1,6 +1,7 @@
 #include "PhantomCore.h"
 #include "EditorAudioAnalysisIntegrationTests.h"
 #include "../Rhythm/Submodules/TestSupport.h"
+#include "EditorScene/Submodules/EditorAnalysisController.h"
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -125,6 +126,48 @@ namespace
         Require(std::holds_alternative<std::string>(missing),
                 "A source that cannot be opened must be returned as a reason, not thrown.");
     }
+
+    // The editor's own analysis of a file, against one that was told no length.
+    AudioAnalysis SameAsUnsized(const std::filesystem::path &path, std::size_t &unsizedRoom)
+    {
+        auto sized = Analyzed(AnalyzeAudioFile(path, {}));
+        const auto unsized = Analyzed(AnalyzeAudio(path, {}, TryDecodeAudioPcm));
+        tests::RequireSameAnalysis(sized, unsized, "The stated length must not change the analysis: " + path.string());
+        unsizedRoom = unsized.pcm->samples.capacity();
+        return sized;
+    }
+
+    // Ogg Vorbis and MP3 state their length, which the retained PCM is reserved from; a file cut short can state more
+    // than it holds, and a WAV is read whole, so no length is known for it.
+    void TestStatedLengths(const std::filesystem::path &shippedAudio, const std::filesystem::path &soundsRoot)
+    {
+        std::size_t unsizedRoom{};
+        const auto fixture =
+            std::filesystem::path(__FILE__).parent_path().parent_path() / "Rhythm/Fixtures/Audio/OppositePhase.ogg";
+        for (const auto &path : {fixture, shippedAudio})
+        {
+            const auto sized = SameAsUnsized(path, unsizedRoom);
+            const auto samples = sized.pcm->samples.size();
+            Require(sized.pcm->samples.capacity() <= samples + samples / 64,
+                    "A stated length must reserve about the sound's own samples: " + path.string());
+        }
+
+        TemporaryDirectory directory("youmu-cut-short");
+        const auto cut = directory.Path() / "cut.mp3";
+        std::filesystem::copy_file(shippedAudio, cut);
+        std::filesystem::resize_file(cut, std::filesystem::file_size(cut) / 2);
+        const auto half = SameAsUnsized(cut, unsizedRoom);
+        Require(half.pcm->samples.capacity() <= half.pcm->samples.size() + half.pcm->samples.size() / 8,
+                "A file cut short must not keep the room of its full length.");
+
+        if (std::filesystem::is_directory(soundsRoot))
+            for (const auto *name : {"don.wav", "kat.wav", "bigdon.wav", "bigkat.wav"})
+            {
+                const auto hit = SameAsUnsized(soundsRoot / name, unsizedRoom);
+                Require(hit.pcm->samples.capacity() <= unsizedRoom,
+                        "A hit sound must not reserve more than its own decoding needs.");
+            }
+    }
 } // namespace
 
 void RunEditorAudioAnalysisIntegrationTests(const std::filesystem::path &shippedAudio,
@@ -153,4 +196,5 @@ void RunEditorAudioAnalysisIntegrationTests(const std::filesystem::path &shipped
                     "Every default hit sound must produce a non-empty real FFT "
                     "spectrum.");
         }
+    TestStatedLengths(shippedAudio, soundsRoot);
 }

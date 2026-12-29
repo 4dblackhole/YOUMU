@@ -13,6 +13,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+// One file analysed as the editor does it: the engine decodes it, and the length the file states reserves the
+// retained PCM ahead.
+[[nodiscard]] std::variant<AudioAnalysis, std::string> AnalyzeAudioFile(const std::filesystem::path &path,
+                                                                       std::stop_token stop);
 struct AnalysisBatch
 {
     std::map<std::string, AudioAnalysis> sounds;
