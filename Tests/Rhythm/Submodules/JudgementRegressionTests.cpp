@@ -532,24 +532,24 @@ DipNearThird: (u-0.30078)^2-0.000008
             // The second hash is the max stroke 1 cases. A one-stroke big note plays as an ordinary one (GAME-02.16), so they left the
             // first hash, which is otherwise what it was.
             // Floating shows the deciding gauge after the last note (HP-01.9), so the first number of the traced HP lines
-            // from there on is Easy's or Normal's where it was Normal's. With the shown gauge chosen as before every hash
-            // is as it was.
+            // from there on is Easy's or Normal's where it was Normal's. measure-test and all-notes have no
+            // such line and kept their hashes. With the shown gauge chosen as before the others are as they were too.
             return {
-                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x7d1ae6d6f75ed873, 0x891568cdf13c1ceb},
+                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x0ab1f5912ad99bc6, 0xbb3834ee1e211308},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),
                  0xbfe091d28dea8a1b, 0x3319a3a3c35bc916},
-                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x5269ed1426340274, 0x5286f84b481bc92e},
+                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x28ae5256272d25c6, 0xe138bb56980b15b9},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
                  0x1998e0cb1cf0f8c8, 0x27724f513ac4ed52},
                 // effects and broken-automation: the speed effects lost their Whole/Separate targets (FMT-01.21), so
                 // the traced automation lines read "0:=" and "[]" where they read "0:Whole=" and "[Whole]".
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0xc1361b73d70b131a, 0xe4c4499ad4330fed},
+                 0xc925d05d9232e8ef, 0x43bfb3c76c116da6},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
-                 0x8e7d81ffa4bb9181, 0x664df1863e8a760f},
+                 0x9a777025c85e8348, 0xeb60bf8e1f7f60da},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0x2da1529becf5ed05, 0xd57e0c5234d40754},
+                 0x46e8f4c69c559885, 0xf4833efe3327e5ab},
             };
         }
 

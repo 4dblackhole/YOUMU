@@ -77,7 +77,10 @@ namespace
             NoteProcessResult result;
             const RhythmTime time{static_cast<std::int64_t>(note)};
             if (!missed)
-                result.events.push_back({.noteId = notes[note].id, .type = NoteEventType::HitAccepted, .eventTime = time});
+                result.events.push_back({.noteId = notes[note].id,
+                                         .type = NoteEventType::HitAccepted,
+                                         .judgement = {.grade = JudgementGrade::Max},
+                                         .eventTime = time});
             result.events.push_back({.noteId = notes[note].id,
                                      .type = missed ? NoteEventType::Missed : NoteEventType::Completed,
                                      .eventTime = time});

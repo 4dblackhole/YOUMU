@@ -2219,7 +2219,7 @@ namespace
             GameplaySessionController controller(request, playback_, skins_, workers_, false);
             controller.InitializeSession();
             Check(controller.SessionReady(), "The rewind chart must open from its file.");
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             constexpr std::uint16_t Don = 'C';
             constexpr RhythmTime Start{-400'000};

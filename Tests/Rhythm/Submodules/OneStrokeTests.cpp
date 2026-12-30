@@ -1,4 +1,4 @@
-#include "Gauge/HpGaugeSet.h"
+#include "Gauge/PlayHp.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/TaikoModeOptions.h"
@@ -98,7 +98,7 @@ namespace tests
                     "score {} accuracy {} combo {}/{} poor {} ok {} errors {}/{} hp {}", session_->Score(),
                     accuracy ? accuracy->Units() : 0, statistics.combo, statistics.maximumCombo, statistics.poorCount,
                     statistics.okCount, statistics.timingErrorSum.count(), statistics.timingErrorCount,
-                    gauge_->Shown()->percent);
+                    gauge_->Shown()->gauge.percent);
                 for (const auto count : statistics.judgements)
                     state += std::format(" {}", count);
                 for (const auto &note : Notes())
@@ -138,7 +138,7 @@ namespace tests
             }
 
             std::unique_ptr<PlaySession> session_;
-            std::optional<HpGaugeSet> gauge_; // The session borrows it, so it stays until the play is destroyed.
+            std::optional<PlayHp> gauge_; // The session borrows it, so it stays until the play is destroyed.
             RhythmTime first_{};
             std::string heard_;
         };
