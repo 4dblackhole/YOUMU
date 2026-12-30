@@ -101,6 +101,8 @@ class OsuImport final
     // The converter is an external program kept under the user asset root: Client/Assets/Submodules in the
     // repository and Asset/Submodules beside the EXE in a deployment. assets is read only here.
     explicit OsuImport(const BuiltInAssets &assets);
+    // The folder that holds the converter's programs. One that is not there fails the difficulties that need it.
+    explicit OsuImport(std::filesystem::path programs);
     ~OsuImport();
     void StartScan(OsuImportSource source, std::filesystem::path songsRoot);
     std::optional<OsuImportScan> PollScan();
@@ -122,7 +124,7 @@ class OsuImport final
     struct Session;
 
   private:
-    std::filesystem::path programs_; // The folder of the converter's programs.
+    std::filesystem::path programs_;
     // Owned here; the running step's worker borrows it. It outlives that worker: the futures below are
     // destroyed first and wait for it (std::async), and it is replaced or reset only while no step runs.
     std::unique_ptr<Session> session_;

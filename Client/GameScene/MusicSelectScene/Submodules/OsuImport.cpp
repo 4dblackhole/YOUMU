@@ -444,6 +444,12 @@ namespace
             return Difficulty::AlreadyImported{};
         return Difficulty::Ready{};
     }
+    // The list's row of a file that cannot be imported.
+    Difficulty FailedDifficulty(OsuImport::Session &session, const fs::path &map, std::string problem)
+    {
+        session.charts.emplace_back();
+        return {map, std::nullopt, Difficulty::Failed{std::move(problem)}};
+    }
     // The list's row of a file, or nothing for one the name list leaves out. `work` is this file's own folder.
     std::optional<Difficulty> ConvertDifficulty(OsuImport::Session &session, const fs::path &exe, const fs::path &map,
                                                 const fs::path &work)
@@ -451,20 +457,16 @@ namespace
         auto converted = Convert(session, exe, map, work);
         if (std::holds_alternative<LeftOut>(converted))
             return std::nullopt;
+        if (auto *problem = std::get_if<std::string>(&converted))
+            return FailedDifficulty(session, map, std::move(*problem));
         Difficulty row;
         row.source = map;
-        session.charts.emplace_back();
-        if (auto *problem = std::get_if<std::string>(&converted))
-        {
-            row.state = Difficulty::Failed{std::move(*problem)};
-            return row;
-        }
         auto chart = std::get<ConvertedOsuChart>(std::move(converted));
         row.chart = Difficulty::Chart{chart.pattern.name,
                                       chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front().name,
                                       {}};
         row.state = PlacementState(session.songsRoot, chart);
-        session.charts.back() = std::move(chart);
+        session.charts.push_back(std::move(chart));
         return row;
     }
     // Whether two charts say they are of the same song.
@@ -503,10 +505,8 @@ namespace
         if (auto *problem = std::get_if<std::string>(&listed))
             return failed(std::move(*problem));
         const auto &maps = std::get<std::vector<fs::path>>(listed);
+        // Without the names nothing is converted, so no pack comes in under the pack's name unnoticed.
         const auto unnamed = NameSongs(session, programs, maps.front().parent_path());
-        const bool cancelled = session.cancel.stop_requested();
-        if (unnamed && !cancelled)
-            return failed(*unnamed);
         std::vector<Difficulty> difficulties;
         // Cancel is checked before every file and ends the converter that is running.
         for (std::size_t index = 0; index < maps.size(); ++index)
@@ -514,8 +514,9 @@ namespace
             session.Report(index, maps.size(), maps[index].filename().native());
             if (session.cancel.stop_requested())
                 break;
-            if (auto row = ConvertDifficulty(session, programs / ConverterProgram, maps[index],
-                                             session.stage.Path() / std::to_wstring(index)))
+            if (auto row = unnamed ? FailedDifficulty(session, maps[index], *unnamed)
+                                   : ConvertDifficulty(session, programs / ConverterProgram, maps[index],
+                                                       session.stage.Path() / std::to_wstring(index)))
                 difficulties.push_back(std::move(*row));
         }
         if (session.cancel.stop_requested())
@@ -589,7 +590,10 @@ std::variant<std::optional<std::filesystem::path>, std::string> SelectOsuFolder(
 }
 
 OsuImport::OsuImport(const BuiltInAssets &assets)
-    : programs_(assets.UserAssetRoot() / L"Submodules")
+    : OsuImport(assets.UserAssetRoot() / L"Submodules")
+{
+}
+OsuImport::OsuImport(fs::path programs) : programs_(std::move(programs))
 {
 }
 // The futures below wait for their workers when they are destroyed; cancelling first ends a running converter, so

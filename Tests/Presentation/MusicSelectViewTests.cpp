@@ -2451,8 +2451,8 @@ namespace
         Check(labels(whole) == "うた [Pack]|Pack [Nobody knows]|Other [Hard]|", "The blank chart is no row.");
         const auto [wholeResult, wholeSongs] = placed({0, 1, 2}, songs / "folder");
         Check(wholeSongs.songs.size() == 2 && wholeSongs.PatternCount() == 3, "Two audio files are two songs.");
-        Check(wholeResult.firstPlaced && wholeResult.firstPlaced->music.filename() == L"うた.ymm",
-              "The first chart that was placed is told by its new name.");
+        Check(wholeResult.firstPlaced && wholeResult.firstPlaced->music.filename() == L"Song.ymm",
+              "The first chart that was placed is told, by its new name in Latin letters.");
         const auto unknown = std::ranges::find_if(wholeSongs.songs, [](const auto &song) { return song.music.names.front() == "Pack"; });
         Check(unknown != wholeSongs.songs.end() && unknown->music.artists.front() == "Various Artists",
               "What nothing tells keeps the pack's names.");
@@ -2461,6 +2461,24 @@ namespace
         const auto songsOfSet = scanned(set, songs / "set");
         Check(labels(songsOfSet) == "First [Singer // Song]|Second [Oni]|", "A folder that is no pack is not guessed.");
         importer.Discard();
+
+        // Without either of the converter's programs every difficulty says that it cannot be imported, and none is offered.
+        const auto programs = InstallTestAssets().UserAssetRoot() / "Submodules";
+        for (const char *const missing : {"OsuPackNames.exe", "OsuTaikoConverter.exe"})
+        {
+            const auto folder = songs / missing;
+            fs::create_directories(folder);
+            for (const char *const program : {"OsuPackNames.exe", "OsuTaikoConverter.exe"})
+                if (std::string_view(program) != missing)
+                    fs::copy_file(programs / program, folder / program);
+            OsuImport without{folder};
+            without.StartScan(pack, songs / "without");
+            const auto scan = await([&] { return without.PollScan(); });
+            const auto &rows = std::get<Difficulties>(scan);
+            Check(rows.size() == 4 && std::ranges::all_of(rows, [](const auto &row) { return row.Problem() && !row.Problem()->empty(); }),
+                  "A missing program is told on every row.");
+            Check(!fs::exists(songs / "without"), "And nothing reaches Songs.");
+        }
 
         // Cancel while the folders beside the pack are read. A file whose head does not end is read whole, so these keep
         // the converter busy for as long as the test needs; they are one file under many names.
