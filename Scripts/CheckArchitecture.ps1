@@ -93,10 +93,10 @@ foreach ($source in $sources) {
     if ($source -notmatch '[\\/]YOUMU\.Difficulty[\\/]' -and $body -match '#include\s*[<"][^">]*RhythmDifficulty/') {
         $problems.Add("Only YOUMU.Difficulty includes the RhythmDifficulty module: $source")
     }
-    # The rest of the game takes the interface (Mode/IOsuChartReader.h).
+    # The rest of the game takes the interfaces (Mode/IOsuChartReader.h, Catalog/IOsuListReader.h).
     if ($source.StartsWith($repoRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
-        $source -notmatch '[\\/]GameFlow[\\/]OsuChartReader\.cpp$' -and $body -match '#include\s*[<"][^">]*OsuChartReading\.h[">]') {
-        $problems.Add("Only GameFlow/OsuChartReader includes the converter: $source")
+        $source -notmatch '[\\/]GameFlow[\\/]Osu(Chart|List)Reader\.cpp$' -and $body -match '#include\s*[<"][^">]*OsuChartReading\.h[">]') {
+        $problems.Add("Only GameFlow/OsuChartReader and OsuListReader include the converter: $source")
     }
     if ($source -match '[\\/]YOUMU\.(Rhythm|Chart|Modes|Difficulty|Editor)[\\/]' -and
         $body -match '#include\s*[<"](?:PhantomCore|.*(?:Client/|Client\\|Dependencies/|Engine/))') {

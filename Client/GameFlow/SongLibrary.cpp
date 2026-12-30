@@ -10,7 +10,9 @@ SongLibrary::SongLibrary(AudioPlaybackManager &playback, const OptionSettings &o
                          ChartLoadWorkers &workers, ChartDifficulties &difficulties, const SongFolders::Screen folders)
     : options_(options), difficulties_(difficulties, selection_), player_(playback),
       catalogLoader_(workers, SongCatalogLoader::ChartFiles{PlayRecordDatabasePath(assets.ExecutableDirectory()),
-                                                           LocalOffsetFilePath(assets.ExecutableDirectory())}),
+                                                           LocalOffsetFilePath(assets.ExecutableDirectory())},
+                     folders == SongFolders::Screen::Editor ? SongCatalogLoader::Songs::Youmu
+                                                            : SongCatalogLoader::Songs::YoumuAndOsu),
       folders_(folders)
 {
     // Collections sit in the Asset folder to be shared; favorites.json beside Option.ini is the old file.

@@ -332,6 +332,8 @@
     <ClCompile Include="GameFlow\GameplayReplay.cpp"><Filter>GameFlow</Filter></ClCompile>
     <ClInclude Include="GameFlow\OsuChartReader.h"><Filter>GameFlow</Filter></ClInclude>
     <ClCompile Include="GameFlow\OsuChartReader.cpp"><Filter>GameFlow</Filter></ClCompile>
+    <ClInclude Include="GameFlow\OsuListReader.h"><Filter>GameFlow</Filter></ClInclude>
+    <ClCompile Include="GameFlow\OsuListReader.cpp"><Filter>GameFlow</Filter></ClCompile>
     <ClCompile Include="Presentation\Gameplay\GameplayInputView.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>
     <ClCompile Include="Presentation\Gameplay\GameplayHighlightView.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>
     <ClCompile Include="Presentation\Gameplay\GameplayGearView.cpp"><Filter>Presentation\Gameplay</Filter></ClCompile>

@@ -1,6 +1,5 @@
 #include "Catalog/SongCatalog.h"
 #include "Catalog/CatalogIndexFile.h"
-#include "Catalog/ChartHash.h"
 #include "Catalog/SongCatalogCacheVersion.h"
 #include "Contract/ContractFailure.h"
 #include <thread>
@@ -25,18 +24,13 @@ namespace
             if (out.failed)
                 return;
             out.Path(path);
-            out.Number(static_cast<std::int64_t>(entry.modified.time_since_epoch().count()));
+            out.Time(entry.modified);
             out.Number(static_cast<std::uint64_t>(entry.size));
-            out.Number(static_cast<std::uint8_t>(entry.noteCount.has_value()));
-            if (entry.noteCount) out.Number(static_cast<std::uint64_t>(*entry.noteCount));
-            out.Number(static_cast<std::uint8_t>(entry.bpmRange.has_value()));
-            if (entry.bpmRange) { out.Number(entry.bpmRange->first); out.Number(entry.bpmRange->second); }
-            out.Number(static_cast<std::uint8_t>(entry.chartLengthSeconds.has_value()));
-            if (entry.chartLengthSeconds) out.Number(*entry.chartLengthSeconds);
-            out.Number(static_cast<std::uint8_t>(entry.chartEndSeconds.has_value()));
-            if (entry.chartEndSeconds) out.Number(*entry.chartEndSeconds);
-            // The index stores a missing hash as empty text.
-            out.Text(entry.contentHash ? std::string_view{*entry.contentHash} : std::string_view{});
+            out.Optional(entry.noteCount);
+            out.Optional(entry.bpmRange);
+            out.Optional(entry.chartLengthSeconds);
+            out.Optional(entry.chartEndSeconds);
+            out.Hash(entry.contentHash);
             Write(out, entry.parsed.document);
             out.Count(entry.parsed.diagnostics.size());
             for (const auto &d : entry.parsed.diagnostics)
@@ -54,26 +48,13 @@ namespace
         for (std::uint32_t i = 0; i < count; ++i)
         {
             const auto path = in.Path();
-            const auto modified = std::filesystem::file_time_type{
-                std::filesystem::file_time_type::duration{in.Number<std::int64_t>()}};
+            const auto modified = in.Time();
             const auto size = in.Number<std::uint64_t>();
-            const auto hasNoteCount = in.Number<std::uint8_t>();
-            if (hasNoteCount > 1) return in.Fail();
-            std::optional<std::size_t> noteCount;
-            if (hasNoteCount) noteCount = static_cast<std::size_t>(in.Number<std::uint64_t>());
-            std::optional<std::pair<double, double>> bpmRange;
-            if (in.Number<std::uint8_t>()) bpmRange = {in.Number<double>(), in.Number<double>()};
-            std::optional<double> chartLength;
-            if (in.Number<std::uint8_t>()) chartLength = in.Number<double>();
-            std::optional<double> chartEnd;
-            if (in.Number<std::uint8_t>()) chartEnd = in.Number<double>();
-            auto hashText = in.Text();
-            std::optional<std::string> contentHash;
-            if (!hashText.empty())
-            {
-                if (!IsChartHash(hashText)) return in.Fail();
-                contentHash = std::move(hashText);
-            }
+            const auto noteCount = in.Optional<std::size_t>();
+            const auto bpmRange = in.OptionalRange();
+            const auto chartLength = in.Optional<double>();
+            const auto chartEnd = in.Optional<double>();
+            auto contentHash = in.Hash();
             decltype(Cache::mapped_type::parsed) parsed;
             parsed.document.sourcePath = path;
             Read(in, parsed.document);

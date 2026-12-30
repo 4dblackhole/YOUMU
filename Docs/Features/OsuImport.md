@@ -123,7 +123,7 @@ Taiko는 노트마다 고정되는 속도(`#NoteSpeed`)를 쓴다. 건반 모드
 
 가져오지 않고 `.osu`를 그대로 플레이한다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)). 지금은 시험 프로그램만 이렇게 시작한다.
 
-- 플레이, 오토플레이, 리플레이, 영상, 난이도 재기가 `.osu`를 연다. osu! 폴더에는 아무것도 쓰지 않는다.
+- 플레이, 오토플레이, 리플레이, 영상, 난이도 재기가 `.osu`를 연다. `.osu` 파일은 읽기만 한다.
 - 무엇으로 읽는지는 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#바로-플레이할-채보로-읽기)가 기준이다.
   가져온 YMP와 노트의 시각, 롤 틱, 마디선이 조금 다를 수 있다.
 - 읽는 규칙이 바뀌면 `OsuReadingRevision`(`YOUMU.Chart/Catalog/ChartHash.h`)을 올린다. 그 전의 기록은 옛 버전의 것이 된다

@@ -49,6 +49,8 @@ struct SongCatalogPattern
 
 struct SongCatalogEntry
 {
+    // The YMM, which tells the song apart from every other. An osu! song has none; its audio file's name in its folder
+    // stands for it, whether the file is there or not.
     std::filesystem::path metadataPath;
     // The background sound; empty when the YMM names none or its file is not there. The song is playable either way.
     std::filesystem::path audioPath;
@@ -58,6 +60,8 @@ struct SongCatalogEntry
     std::filesystem::path songsRoot;
     // The song's own folder in songsRoot, which "Open folder" shows.
     std::filesystem::path folder;
+    // Its files are osu!'s (OsuCatalog): the game reads them and never adds to, changes or deletes them.
+    bool osu{};
 };
 
 // The song's background sound, or none when the YMM names none or its file is not there (audioPath is empty then).
@@ -70,6 +74,8 @@ struct SongCatalogLoadResult
     std::vector<Diagnostic> diagnostics;
     std::size_t discoveredMusicFiles{};
     std::size_t discoveredPatternFiles{};
+    // .osu files, of any osu! mode.
+    std::size_t discoveredOsuFiles{};
     // The Songs folders that are not there (a drive that is away): nothing of them is listed, and their disk index stays.
     std::vector<std::filesystem::path> missingRoots;
     // The scan stopped early because it was cancelled (Parsing/LoadCancellation.h): the songs so far are
@@ -92,19 +98,30 @@ inline constexpr std::size_t ProcessorsPerReadThread = 2;
 // The reading threads for a PC with `processors` logical processors (0: unknown): 1 to MaximumReadThreads.
 [[nodiscard]] std::size_t CatalogReadThreads(std::size_t processors) noexcept;
 
+// Reads one kind of song from a Songs folder. A folder may hold several kinds: each reader takes its own files and
+// leaves the others alone.
+class ISongCatalog
+{
+  public:
+    // One song at a time, to merge by metadataPath and patternPath; Load still returns the full catalog. Called on
+    // Load's thread.
+    using ProgressHandler = std::function<void(SongCatalogEntry)>;
+
+    virtual ~ISongCatalog() = default;
+    // Updates what the reader keeps of the files, so one catalog runs one Load at a time.
+    [[nodiscard]] virtual SongCatalogLoadResult Load(const std::filesystem::path &songsRoot, std::stop_token stop = {},
+                                                     ProgressHandler progress = {}) = 0;
+};
+
 // Scans the song folders of the runtime Songs root (SongLayout) and attaches each
 // YMP to the YMM of the song folder it is stored in. The catalog owns the parsed
 // documents, so Scenes can safely retain selections after scanning ends.
-class SongCatalog final
+class SongCatalog final : public ISongCatalog
 {
 public:
     // Called on the scan's reading threads, on several at once: it must not change what it shares.
     using PatternNoteCounter = std::function<
         std::optional<std::size_t>(const PatternDocument&, const EffectDocument&, std::stop_token)>;
-    // Metadata first (no patterns), then one validated pattern per delta.
-    // Consumers merge by metadataPath/patternPath; Load still returns the full catalog. Called on Load's thread.
-    using ProgressHandler = std::function<void(SongCatalogEntry)>;
-
     SongCatalog() = default;
     explicit SongCatalog(PatternNoteCounter countNotes)
         : countNotes_(std::move(countNotes)) {}
@@ -116,11 +133,11 @@ public:
     [[nodiscard]] static SongCatalog MetadataIndex(
         std::optional<std::filesystem::path> cacheFile, PatternNoteCounter countNotes,
         std::optional<std::size_t> readThreads = std::nullopt);
-    // Updates the parse caches and the disk index, so one catalog runs one Load at a time. The reading threads live only
-    // during the call.
+    // Updates the parse caches and the disk index. Progress is the metadata first (no patterns), then one validated
+    // pattern per delta. The reading threads live only during the call.
     [[nodiscard]] SongCatalogLoadResult Load(
         const std::filesystem::path& songsRoot, std::stop_token stop = {},
-        ProgressHandler progress = {});
+        ProgressHandler progress = {}) override;
 
   private:
     using DiscoveredFiles = std::map<std::filesystem::path, std::filesystem::directory_entry>;

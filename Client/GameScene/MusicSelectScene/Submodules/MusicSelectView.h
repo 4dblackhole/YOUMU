@@ -159,6 +159,8 @@ class MusicSelectView final
     // Runs the song menu's chosen item; false for an action that is not the menu's choice.
     bool ProcessSongMenuAction(const PhantomCore::Action &action);
     void OpenSongMenu(const SongListView::ContextTarget &target);
+    // What changes a song's files: only for the game's own.
+    void AddOwnSongEntries(bool onDifficulty);
     // One item of the open menu and what choosing it does.
     struct SongMenuEntry
     {

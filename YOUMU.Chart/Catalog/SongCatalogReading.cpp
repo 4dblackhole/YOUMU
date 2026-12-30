@@ -1,6 +1,7 @@
 // How SongCatalog reads chart files: what the caches still hold, one file read into a cache entry, and keeping it. The
 // Read functions run on the reading threads (OrderedReads) and touch no cache; the others belong to the scan's thread.
 #include "Catalog/SongCatalog.h"
+#include "Catalog/CatalogScan.h"
 #include "Catalog/ChartHash.h"
 #include "Parsing/ChartParser.h"
 #include "Parsing/Submodules/ParserSupport.h"
@@ -11,6 +12,8 @@
 #include <system_error>
 #include <utility>
 #include <variant>
+
+using namespace catalog_scan;
 
 namespace
 {
@@ -33,26 +36,6 @@ namespace
             return parseText(text, source);
         });
         return read;
-    }
-
-    struct FileTimes
-    {
-        std::filesystem::file_time_type modified;
-        std::uintmax_t size{};
-        friend bool operator==(const FileTimes &, const FileTimes &) = default;
-    };
-
-    // The write time and size as the scan listed them; nothing for an entry Windows cannot read.
-    [[nodiscard]] std::optional<FileTimes> TimesOf(const std::filesystem::directory_entry &file)
-    {
-        std::error_code error;
-        const auto modified = file.last_write_time(error);
-        if (error)
-            return std::nullopt;
-        const auto size = file.file_size(error);
-        if (error)
-            return std::nullopt;
-        return FileTimes{modified, size};
     }
 
     // The effect file as the scan listed it, so its times are not asked again; one outside the chart set folders is asked

@@ -55,8 +55,8 @@ flowchart LR
   도메인 CI는 FMOD 없이 돈다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,
   음악 플레이어 상태, 목록 로딩 작업, 난이도 재기 큐와 저장, 난이도 상세의 표와 그래프 읽기, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
-- 변환기의 Core를 링크하는 것은 `YOUMU.Client`뿐이고, 그 헤더는 `GameFlow/OsuChartReader.cpp`만 include한다. `.osu`를 바로 여는 데만
-  쓴다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)). 나머지는 인터페이스 `IOsuChartReader`(`YOUMU.Modes`)를 받으므로 도메인 라이브러리와
+- 변환기의 Core를 링크하는 것은 `YOUMU.Client`뿐이고, 그 헤더는 `GameFlow/OsuChartReader.cpp`와 `OsuListReader.cpp`만 include한다. `.osu`를 바로
+  열고 목록에 띄우는 데만 쓴다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)). 나머지는 인터페이스 `IOsuChartReader`(`YOUMU.Modes`)와 `IOsuListReader`(`YOUMU.Chart`)를 받으므로 도메인 라이브러리와
   `YOUMU.ClientLogic`은 변환기 없이 빌드된다.
 - `OsuTaikoConverter.exe`와 `YmpToOsuConverter.exe`는 자산 루트의 `Submodules/`에 복사한다.
   `.osu` 가져오기(`EditorOsuImport`)가 앞의 것을 별도 프로세스로 실행한다. 뒤의 것은 아직 게임이 실행하지 않는다. `OsuPackNames.exe`는 복사하지 않는다.

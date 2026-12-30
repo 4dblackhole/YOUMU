@@ -1,8 +1,11 @@
 #pragma once
 #include "App/GameDataPaths.h"
+#include "Catalog/OsuCatalog.h"
+#include "Catalog/OsuChartFile.h"
 #include "Catalog/SongCatalog.h"
 #include "Catalog/SongsFolderStamp.h"
 #include "GameFlow/ChartLoadJob.h"
+#include "GameFlow/OsuListReader.h"
 #include "GameLog/GameLog.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "PhantomCore.h"
@@ -30,9 +33,15 @@ public:
         std::filesystem::path records;
         std::filesystem::path localOffsets;
     };
+    // Which songs a scan lists.
+    enum class Songs : std::uint8_t
+    {
+        Youmu,
+        YoumuAndOsu, // The .osu charts of the folders too (OsuCatalog).
+    };
     // The workers belong to the game client, which outlives every song library. Without files a scan leaves them alone.
-    SongCatalogLoader(ChartLoadWorkers& workers, std::optional<ChartFiles> files)
-        : workers_(workers), files_(std::move(files)) {}
+    SongCatalogLoader(ChartLoadWorkers& workers, std::optional<ChartFiles> files, const Songs songs = Songs::Youmu)
+        : workers_(workers), files_(std::move(files)), songs_(songs) {}
     // The Songs folders as one listing: each folder's stamp, in the folders' order by path.
     using FolderStamps = std::vector<SongsFolderStamp>;
     // Scans the folders one after another on one worker, so the other stays free for a play; the first ones are listed
@@ -49,10 +58,10 @@ public:
         std::vector<Folder> folders;
         for (auto& root : roots)
         {
-            auto& cache = caches_[root];
-            if (!cache)
-                cache = std::make_shared<SongCatalog>(SongCatalog::MetadataIndex(CachePath(root), CountPlayableNotes));
-            folders.push_back({std::move(root), cache});
+            auto& catalogs = caches_[root];
+            if (catalogs.empty())
+                catalogs = CatalogsOf(root);
+            folders.push_back({std::move(root), catalogs});
         }
         loadingRoots_ = set;
         progress_ = std::make_shared<Progress>();
@@ -67,19 +76,27 @@ public:
                 progress->stamps = std::move(stamps);
             }
             std::vector<SongCatalogLoadResult> read;
-            for (const auto& folder : folders)
-                read.push_back(folder.cache->Load(folder.root, stop, [progress, stop](SongCatalogEntry entry)
+            const auto publish = [progress, stop](SongCatalogEntry entry)
+            {
+                // After a stop nothing more is published; the scan returns a cancelled result at its next stage.
+                if (ChartLoadStopped(stop))
+                    return;
                 {
-                    // After a stop nothing more is published; the scan returns a cancelled result at its next stage.
-                    if (ChartLoadStopped(stop))
-                        return;
-                    {
-                        const std::scoped_lock lock(progress->mutex);
-                        progress->entries.push_back(std::move(entry));
-                    }
-                    progress->pending.store(true, std::memory_order_release);
-                }));
+                    const std::scoped_lock lock(progress->mutex);
+                    progress->entries.push_back(std::move(entry));
+                }
+                progress->pending.store(true, std::memory_order_release);
+            };
+            for (const auto& folder : folders)
+                for (const auto& catalog : folder.catalogs)
+                {
+                    read.push_back(catalog->Load(folder.root, stop, publish));
+                    // One reader is enough to say that the folder is not there.
+                    if (!read.back().missingRoots.empty())
+                        break;
+                }
             auto result = MergeCatalogs(std::move(read));
+            LogRefusedOsuCharts(result);
             if (result.cancelled)
                 work.Cancelled();
             else if (files)
@@ -144,13 +161,32 @@ public:
     }
 
 private:
-    // One folder of a scan and what its last scans read. The cache is shared with the job: Cancel does not wait for the
-    // worker, so a cancelled scan keeps its own until it finishes there.
+    // The readers of one folder with what their last scans read. They are shared with the job: Cancel does not wait for
+    // the worker, so a cancelled scan keeps its own until it finishes there.
+    using Catalogs = std::vector<std::shared_ptr<ISongCatalog>>;
+    // One folder of a scan.
     struct Folder
     {
         std::filesystem::path root;
-        std::shared_ptr<SongCatalog> cache; // Shared with caches_ (see above).
+        Catalogs catalogs; // Shared with caches_ (see above).
     };
+    [[nodiscard]] Catalogs CatalogsOf(const std::filesystem::path& root) const
+    {
+        Catalogs catalogs{std::make_shared<SongCatalog>(
+            SongCatalog::MetadataIndex(CachePath(root, L".bin"), CountPlayableNotes))};
+        if (songs_ == Songs::YoumuAndOsu)
+            catalogs.push_back(std::make_shared<OsuCatalog>(CachePath(root, L".osu.bin"),
+                                                            std::make_unique<OsuListReader>()));
+        return catalogs;
+    }
+    // A chart the game cannot play is not in the list; only the log can say why. The scan that read it names it.
+    static void LogRefusedOsuCharts(const SongCatalogLoadResult& result)
+    {
+        for (const auto& diagnostic : result.diagnostics)
+            if (IsOsuChartFile(diagnostic.location.file))
+                game_log::Write("osu! chart not listed: " + utf8::PathToUtf8Lossy(diagnostic.location.file) + ":" +
+                                std::to_string(diagnostic.location.line) + ": " + diagnostic.message);
+    }
     [[nodiscard]] static FolderStamps TakeStamps(const std::vector<std::filesystem::path>& roots)
     {
         FolderStamps stamps;
@@ -181,8 +217,9 @@ private:
         std::vector<SongCatalogEntry> entries;
         std::optional<FolderStamps> stamps; // Set when the scan begins.
     };
-    // The index file of a Songs root; none (an index in memory only) without a user cache directory.
-    static std::optional<std::filesystem::path> CachePath(const std::filesystem::path &root)
+    // The index file of one reader of a Songs root; none (an index in memory only) without a user cache directory.
+    static std::optional<std::filesystem::path> CachePath(const std::filesystem::path &root,
+                                                          const std::wstring_view ending)
     {
         const auto directory = GameCacheDirectory();
         if (!directory)
@@ -190,12 +227,13 @@ private:
         std::uint64_t hash = 14695981039346656037ULL;
         for (const auto character : root.lexically_normal().generic_wstring())
             hash = (hash ^ static_cast<std::uint64_t>(std::towlower(character))) * 1099511628211ULL;
-        return *directory / L"SongCatalog" / (std::to_string(hash) + ".bin");
+        return *directory / L"SongCatalog" / (std::to_wstring(hash) + std::wstring(ending));
     }
     ChartLoadWorkers& workers_;
     std::optional<ChartFiles> files_;
+    const Songs songs_;
     // By Songs folder. Shared with the job, as a Folder is: a cancelled scan keeps its own until it finishes there.
-    std::map<std::filesystem::path, std::shared_ptr<SongCatalog>> caches_;
+    std::map<std::filesystem::path, Catalogs> caches_;
     std::shared_ptr<Progress> progress_; // Shared like a cache; the job publishes scanned songs into it.
     ChartLoadJob<SongCatalogLoadResult> job_;
     // A listing of the Songs folders to compare with the last scan's (SongLibrary::CheckSongsFolder).

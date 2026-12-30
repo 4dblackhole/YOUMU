@@ -221,6 +221,10 @@ namespace tests
     void TestSongCatalogIndex();
     void TestChartFileHashFailures();
     void TestSongCatalogIndexDamage();
+    void TestOsuCatalogSongs();
+    void TestOsuCatalogIndex();
+    void TestOsuCatalogStop();
+    void TestOsuCatalogManySongs();
     void TestSongCatalogReadsEffectOnce();
     void TestSongCatalogScale();
     void TestOrderedReads();
