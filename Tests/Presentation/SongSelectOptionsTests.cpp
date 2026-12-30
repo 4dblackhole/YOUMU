@@ -6,11 +6,14 @@
 #include "GameFlow/SongLibrary.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "GameScene/MusicSelectScene/MusicSelectScene.h"
+#include "Presentation/UiModal.h"
 #include "MusicSelectTestInput.h"
 #include "OptionsTestPoints.h"
 #include "QuietTextHost.h"
 #include "ScopedTestFolder.h"
 #include "TestAssets.h"
+#include "../CountedSeeds.h"
+#include "../SongSelectionEdits.h"
 #include "../TestFailureReporting.h"
 
 #include <algorithm>
@@ -132,7 +135,7 @@ namespace
             scenes.Initialize(services_);
             Check(scenes.RegisterScene(std::string(LobbySceneId), SceneRetention::KeepAlive, [this] {
                 return std::make_unique<MusicSelectScene>(visuals, library, launch, workers, SongSelectPurpose::Gameplay,
-                                                          texts, options, skin_, theme_, assets_, &results_);
+                                                          texts, options, skin_, theme_, assets_, seeds, &results_);
             }), "Song select registers.");
             for (const auto id : {LogoSceneId, RhythmTestSceneId, EditorSceneId, ResultSceneId})
                 Check(scenes.RegisterScene(std::string(id), SceneRetention::KeepAlive,
@@ -307,6 +310,7 @@ namespace
         ChartDifficulties difficulties{std::nullopt, DifficultyRules{}};
         SongLibrary library{playback_, options, assets_, workers, difficulties, SongFolders::Screen::Gameplay};
         GameplayLaunchStore launch;
+        CountedSeeds seeds;
         ScreenVisual2DManager visuals;
         SceneManager scenes;
         InputState input;
@@ -349,6 +353,45 @@ namespace
             Check(game->OnSongSelect() && game->Node("Options.Panel").IsVisible(),
                   "Opening the options panel while the chart opens drops the start.");
         }
+    }
+
+    // Every start of a play without a chosen seed draws one, and the opened session plays with the drawn one. The choice
+    // stays open, so the next start draws again.
+    void TestEachStartDrawsASeed()
+    {
+        const auto owned = std::make_unique<Game>();
+        Game &game = *owned;
+        // Starts the selected chart, checks that its request and its session have one seed and gives that seed.
+        const auto start = [&game] {
+            game.Key(VK_RETURN);
+            game.Until([&game] { return !game.OnSongSelect(); }, "The chart starts.");
+            const auto session = game.launch.TakeValidatedSession();
+            const auto options = game.launch.Snapshot().playOptions;
+            Check(session && session->Options().randomSeed == options.randomSeed, "The session plays with the request's seed.");
+            Check(game.scenes.ChangeScene(LobbySceneId), "Back to song select.");
+            game.Settle();
+            return options.randomSeed;
+        };
+        auto &selection = game.library.Selection();
+        Check(start() == 0 && game.seeds.Draws() == 0, "A play without Random draws no seed.");
+        EditPlayOptions(selection, [](auto &options) { options.random.enabled = true; });
+        constexpr std::uint64_t Starts = 12;
+        for (std::uint64_t play = 0; play < Starts; ++play)
+        {
+            Check(start() == CountedSeeds::First + play, "Each start has the next drawn seed.");
+            Check(game.seeds.Draws() == play + 1, "One start draws one seed.");
+            Check(!selection.CurrentPlayOptions().randomSeed, "The choice stays without a seed.");
+        }
+        game.Key(VK_F1);
+        auto &field = *game.Screen().FindNode(game.Node("PlayOptions.seed.Field").Id());
+        Check(ui_modal::FieldInput(field).Text().empty(), "Play options still shows an empty seed.");
+        game.Key(VK_F1);
+        game.Settle();
+        EditPlayOptions(selection, [](auto &options) { options.randomSeed = 0; });
+        Check(start() == 0, "The seed 0 is played as chosen.");
+        Check(start() == 0 && game.seeds.Draws() == Starts, "A chosen seed is played each time and nothing is drawn.");
+        EditPlayOptions(selection, [](auto &options) { options.randomSeed.reset(); });
+        Check(start() == CountedSeeds::First + Starts, "Without it a start draws again.");
     }
 
     // The save a play's result left goes to the record list, which opens that record's page (TestSavedRecordPage).
@@ -626,6 +669,7 @@ int main()
     try
     {
         TestOpeningOptionsDropsTheStart();
+        TestEachStartDrawsASeed();
         TestSaveIsTakenOnReturn();
         TestClicksOutsideClose();
         TestDragsAcrossTheEdge();

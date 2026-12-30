@@ -175,7 +175,7 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
         tiles.push_back({"random", images_.options.random.Get(), FormatPercent(percent, units),
                          {option("random"), {},
                           std::format(L"{} {} · {} {}", option("probability"), FormatPercent(percent, units),
-                                      option("seed"), o.random.seed)}});
+                                      option("seed"), o.randomSeed)}});
     }
     if (o.judgeLevel)
     {

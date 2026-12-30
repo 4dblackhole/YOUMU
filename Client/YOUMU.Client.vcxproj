@@ -335,6 +335,7 @@
     <ClInclude Include="EditorScene\Submodules\EditorPlayback.h" />
     <ClInclude Include="GameFlow\YOUMUSceneIds.h" />
     <ClInclude Include="GameFlow\GameplayLaunchRequest.h" />
+    <ClInclude Include="GameFlow\RandomSeeds.h" />
     <ClInclude Include="GameFlow\GameplayLaunchStore.h" />
     <ClInclude Include="GameFlow\GameplayRetry.h" />
     <ClInclude Include="GameFlow\AudioDeviceHold.h" />

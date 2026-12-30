@@ -35,9 +35,10 @@ MusicSelectScene::MusicSelectScene(ScreenVisual2DManager &visuals,
                                    SongLibrary &library, GameplayLaunchStore &request, ChartLoadWorkers &workers,
                                    SongSelectPurpose purpose,
                                    TextCatalog &texts, OptionSettings &options, SkinSetSelection &skin,
-                                   const UiTheme &theme, const BuiltInAssets &assets,
+                                   const UiTheme &theme, const BuiltInAssets &assets, IRandomSeeds &seeds,
                                    PlayResultSlot *recordedResults, ToastStack *toasts)
-    : launchRequest_(request), role_(CreateSongSelectRole(purpose)), options_(options), texts_(texts), assets_(assets), library_(library),
+    : launchRequest_(request), role_(CreateSongSelectRole(purpose)), options_(options), texts_(texts), assets_(assets), seeds_(seeds),
+      library_(library),
       selection_(library_->Selection()),
       view_(visuals, selection_, role_->Features(), texts, options, skin, theme,
             PlayRecordDatabasePath(assets.ExecutableDirectory())),
@@ -158,10 +159,9 @@ bool MusicSelectScene::UpdateQuestion(const InputState &input, SceneManager &sce
 }
 bool MusicSelectScene::Run(SongSelectCommand::ExportAuto &command, SceneManager &)
 {
-    auto launch = SelectedLaunchRequest();
+    auto launch = SelectedPlayRequest(command.options);
     if (!launch)
         return false;
-    launch->playOptions = std::move(command.options);
     launch->playOptions.autoPlay = true;
     const auto &home = assets_.ExecutableDirectory();
     auto play = std::make_unique<AutoPlayed>(exportParts_.workers, *launch);
@@ -189,7 +189,7 @@ bool MusicSelectScene::Run(SongSelectCommand::Launch &, SceneManager &)
 {
     if (LaunchBusy())
         return false;
-    if (auto request = SelectedLaunchRequest())
+    if (auto request = SelectedPlayRequest(selection_.CurrentPlayOptions()))
         role_->Launch(*this, std::move(*request));
     return false;
 }
@@ -427,7 +427,6 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.skipKey = options_->Values().skipKey;
     request.keyBeamOpacity = options_->Values().keyBeamOpacity;
     request.backgroundBrightness = options_->Values().backgroundBrightness;
-    request.playOptions = selection_.CurrentPlayOptions();
     request.songsRoot = song.songsRoot;
     request.backgroundPath = pattern.backgroundPath;
     request.backgroundOffsetX = pattern.pattern.backgroundOffsetX;
@@ -435,6 +434,14 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.songArtist = ShownArtist(texts.artist);
     if (const auto keys = options_->Values().modeKeys.find(request.mode); keys != options_->Values().modeKeys.end())
         request.inputKeys = keys->second;
+    return request;
+}
+
+std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedPlayRequest(const ChosenPlayOptions &options)
+{
+    auto request = SelectedLaunchRequest();
+    if (request)
+        request->playOptions = OptionsForPlay(options, seeds_);
     return request;
 }
 

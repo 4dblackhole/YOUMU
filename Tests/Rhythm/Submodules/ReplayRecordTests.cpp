@@ -59,7 +59,7 @@ namespace tests
                 options.globalOffset = RhythmDuration{-12'000};
                 options.play.mirror = true;
                 options.play.random.enabled = true;
-                options.play.random.seed = std::numeric_limits<std::uint64_t>::max();
+                options.play.randomSeed = std::numeric_limits<std::uint64_t>::max();
                 options.play.random.attemptProbability = .37;
                 options.play.judgeLevel = JudgeLevel{42.5};
                 options.play.accelerate = 1.25;

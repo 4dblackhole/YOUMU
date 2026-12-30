@@ -40,8 +40,9 @@ struct RecordFilter
     // filter without a Problem; otherwise it ends the process with that problem (FailContract).
     [[nodiscard]] std::string Query(std::span<const ModeOptionDefinition> definitions = {}) const;
     // The condition the record list reads with: Query, or with currentOptions the records whose play had the same
-    // scoring options (DATA-01.18) as `options` have on a chart of this base BPM. Same rule about a Problem.
-    [[nodiscard]] std::string Condition(const PlayOptions &options, double baseBpm,
+    // scoring options (DATA-01.18) as `options` have on a chart of this base BPM; without a chosen seed, any seed.
+    // Same rule about a Problem.
+    [[nodiscard]] std::string Condition(const ChosenPlayOptions &options, double baseBpm,
                                         std::span<const ModeOptionDefinition> definitions = {}) const;
     // Whether Condition limits the records at all.
     [[nodiscard]] bool Limits() const { return currentOptions || !ConditionText().empty(); }

@@ -10,18 +10,17 @@
 #include <optional>
 #include <string>
 
-// Random sides. The seed and the probability keep their values while it is off, so switching it on again brings them
-// back (user decision 12-03).
+// Random sides. The probability, like the seed beside it (ChosenPlayOptions), keeps its value while it is off, so
+// switching it on again brings them back (user decision 12-03).
 struct RandomOption
 {
     bool enabled{};
-    // The same seed gives the same notes.
-    std::uint64_t seed{};
     double attemptProbability{1.0};
 };
 
-// Value snapshot for one attempt. No option mutates a source chart.
-struct PlayOptions
+// Every play option but the Random seed, which only a play always has (PlayOptions) and a player may leave open
+// (ChosenPlayOptions). What reads no seed takes this. No option mutates a source chart.
+struct PlayOptionValues
 {
     enum class ScrollUnit
     {
@@ -105,4 +104,17 @@ struct PlayOptions
             return std::nullopt;
         return value;
     }
+};
+
+// The options of one attempt: its session, result, record and replay. Its seed is always the one it plays with.
+struct PlayOptions : PlayOptionValues
+{
+    // The same seed gives the same notes.
+    std::uint64_t randomSeed{};
+};
+
+// The options a player chose for the plays to come. Without a seed each play draws its own (OptionsForPlay).
+struct ChosenPlayOptions : PlayOptionValues
+{
+    std::optional<std::uint64_t> randomSeed;
 };

@@ -123,7 +123,7 @@ namespace
     void TestFunctionKeysWhileTyping()
     {
         Fixture f;
-        PlayOptions options;
+        ChosenPlayOptions options;
         options.scrollSpeed = 2;
         f.panel->Open(options, Taiko());
         const KeyboardResult typing{true};
@@ -264,7 +264,7 @@ namespace
     void TestEachSwitchKeepsItsOwnOption()
     {
         constexpr std::size_t ModePaneSwitches = 2;
-        const auto values = [](const PlayOptions &options) {
+        const auto values = [](const PlayOptionValues &options) {
             return std::array<bool, 7>{options.mirror,          options.random.enabled,       options.ignoreScrollEffects,
                                        options.metronome,       options.preserveMusicPitch,   options.preserveHitSoundPitch,
                                        options.autoPlay};
@@ -292,7 +292,7 @@ namespace
             const auto before = values(PlayOptions{});
             const bool shownBefore = SwitchOn(*f.canvas, names[slot]);
             press();
-            const PlayOptions pressed = applied();
+            const ChosenPlayOptions pressed = applied();
             const auto after = values(pressed);
             for (std::size_t other = 0; other < after.size(); ++other)
                 Check((after[other] != before[other]) == (other == slot), "A switch changes its own option and no other.");
@@ -357,7 +357,7 @@ namespace
         // Short stress: turned 1,001 times, with its mode changing.
         for (int round = 0; round < 1001; ++round)
         {
-            panel.Open(panel.TakeApplied().value_or(PlayOptions{}), {"Other", {}, 130.0, false});
+            panel.Open(panel.TakeApplied().value_or(ChosenPlayOptions{}), {"Other", {}, 130.0, false});
             panel.Close();
             panel.Open(panel.TakeApplied().value(), Taiko());
             f.Click("PlayOptions.autoPlay");
@@ -437,13 +437,77 @@ namespace
         std::cout << "Play options Auto export: place, options, progress, refusals passed." << std::endl;
     }
 
+    // An empty seed field, the default, leaves the seed open; 0 is a seed like any other. The field shows what was chosen.
+    void TestOpenSeed()
+    {
+        Fixture f;
+        auto &canvas = *f.canvas;
+        auto &panel = *f.panel;
+        auto subject = Taiko();
+        subject.canExportAuto = true;
+        const auto applied = [&panel] {
+            panel.Close();
+            return panel.TakeApplied();
+        };
+        const auto open = [&](const ChosenPlayOptions &options) {
+            panel.Open(options, subject);
+            f.Click("PlayOptions.Tab.Mode");
+            canvas.Update(0.0);
+        };
+        open({});
+        Check(Seed(canvas).Text().empty(), "The seed starts empty.");
+        f.Click("PlayOptions.random");
+        const auto unseeded = applied();
+        Check(unseeded && unseeded->random.enabled && !unseeded->randomSeed,
+              "Done takes an empty seed: Random is on without one.");
+        for (const auto &[text, seed] : {std::pair{L"0", std::uint64_t{0}}, std::pair{L"18446744073709551615", UINT64_MAX}})
+        {
+            open(*unseeded);
+            Check(Seed(canvas).Text().empty(), "Opened again, a seed left open is still empty.");
+            Seed(canvas).SetText(text);
+            const auto chosen = applied();
+            Check(chosen && chosen->randomSeed == seed, "A number, 0 too, is the seed.");
+            open(*chosen);
+            Check(Seed(canvas).Text() == text, "Opened again, the field shows the chosen seed.");
+            // Random turned off and on again keeps it, within one edit and across two.
+            f.Click("PlayOptions.random");
+            Check(Seed(canvas).Text() == text, "With Random off the field keeps its seed.");
+            const auto off = applied();
+            Check(off && !off->random.enabled && off->randomSeed == seed, "The seed stays chosen with Random off.");
+            open(*off);
+            f.Click("PlayOptions.random");
+            Check(Seed(canvas).Text() == text, "Random turned on again brings the seed back.");
+            Seed(canvas).SetText(L"");
+            const auto cleared = applied();
+            Check(cleared && cleared->random.enabled && !cleared->randomSeed, "A cleared field leaves the seed open again.");
+        }
+        // A refused seed is repaired by clearing it.
+        open(*unseeded);
+        Seed(canvas).SetText(L"x");
+        Check(!applied() && panel.IsVisible(), "A seed that is no number is refused.");
+        Seed(canvas).SetText(L"");
+        Check(applied() && !panel.IsVisible(), "Clearing the refused seed lets the panel close.");
+        // Reset empties the field, and the export takes an open seed too.
+        ChosenPlayOptions seeded = *unseeded;
+        seeded.randomSeed = 7;
+        open(seeded);
+        Check(panel.ProcessAction(ActionFor(canvas, "PlayOptions.Reset")) && Seed(canvas).Text().empty(),
+              "Reset empties the seed.");
+        panel.Open(*unseeded, subject);
+        canvas.Update(0.0);
+        Check(panel.ProcessAction(ActionFor(canvas, "PlayOptions.ExportAuto")), "The export takes the press.");
+        const auto exported = panel.TakeExport();
+        Check(exported && exported->random.enabled && !exported->randomSeed, "The export asks with the seed left open.");
+        std::cout << "Play options seed: empty, 0, greatest, refused, Random off and on passed." << std::endl;
+    }
+
     // BPM and x turn into each other through the selected chart's base BPM (130 BPM at x1.20 is 156), and the value in
     // the other unit stands beside each box. Without a chart the number stays and nothing stands beside it.
     void TestUnits()
     {
         Fixture f;
         auto &canvas = *f.canvas;
-        PlayOptions options;
+        ChosenPlayOptions options;
         options.scrollSpeed = 1.2;
         options.accelerate = 1.1;
         f.panel->Open(options, Taiko());
@@ -512,7 +576,7 @@ namespace
     {
         Fixture f;
         auto &canvas = *f.canvas;
-        PlayOptions odd;
+        ChosenPlayOptions odd;
         odd.scrollSpeed = 0.03;
         odd.accelerate = 1.125;
         odd.random.attemptProbability = .125;
@@ -523,7 +587,7 @@ namespace
         Check(kept && kept->scrollSpeed == 0.03 && kept->accelerate == 1.125, "Untouched speeds keep their values.");
         Check(kept->random.attemptProbability == .125 && kept->judgeLevel == JudgeLevel{72.5},
               "Untouched Random and JudgeLevel keep their values.");
-        PlayOptions fast;
+        ChosenPlayOptions fast;
         fast.scrollSpeed = 12;
         f.panel->Open(fast, Taiko());
         Check(Box(canvas, 0).Value() == 10, "The box shows the most it holds.");
@@ -545,7 +609,7 @@ namespace
     {
         Fixture f;
         auto &canvas = *f.canvas;
-        PlayOptions defaults;
+        ChosenPlayOptions defaults;
         f.panel->Open(defaults, Taiko());
         Check(SwitchOn(canvas, "PlayOptions.musicPitch") && !defaults.preserveMusicPitch,
               "By default the BGM follows Accelerate's pitch: its Pitch switch is on.");
@@ -606,7 +670,7 @@ namespace
               "Done applies the speed in BPM.");
         Check(applied->random.enabled && applied->mirror, "Done applies Random and Mirror.");
         Check(applied->metronome && applied->ignoreScrollEffects, "Done applies Metronome and NSV.");
-        Check(applied->random.seed == UINT64_MAX && applied->random.attemptProbability == .35,
+        Check(applied->randomSeed == UINT64_MAX && applied->random.attemptProbability == .35,
               "Done applies the Random details with uint64 precision.");
         Check(applied->accelerate == 1.5 && applied->preserveMusicPitch && applied->preserveHitSoundPitch,
               "Done applies Accelerate and its pitch switches.");
@@ -651,7 +715,7 @@ namespace
               "Esc applies every default.");
         Check(defaults->accelerate == 1 && defaults->random.enabled, "Esc applies the default rate and the Random just turned on.");
         Check(!defaults->mirror && !defaults->metronome, "Esc applies the default switches.");
-        Check(!defaults->ignoreScrollEffects && defaults->random.seed == 0 && defaults->random.attemptProbability == 1,
+        Check(!defaults->ignoreScrollEffects && !defaults->randomSeed && defaults->random.attemptProbability == 1,
               "Esc applies every default.");
         Check(!defaults->preserveMusicPitch && defaults->preserveHitSoundPitch, "Esc applies the default pitch switches.");
         Check(!defaults->judgeLevel && TaikoMaxStrokes(*defaults) == 2, "Esc applies the chart's JudgeLevel and Max Stroke 2.");
@@ -874,6 +938,7 @@ void TestPlayOptionsPanel()
     TestAutoPlaySwitch();
     TestAutoExport();
     TestEachSwitchKeepsItsOwnOption();
+    TestOpenSeed();
     TestUnits();
     TestUntouchedValuesKept();
     TestPitchSwitches();

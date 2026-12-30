@@ -184,7 +184,7 @@ namespace tests
             options.play.mirror = seed % 2 == 0;
             options.play.random.enabled = seed != 0; // Seed 0: Mirror alone.
             options.play.random.attemptProbability = 1;
-            options.play.random.seed = seed;
+            options.play.randomSeed = seed;
             const auto session = SessionOf(pattern, options);
             for (std::size_t i = 0; i < count; ++i)
             {

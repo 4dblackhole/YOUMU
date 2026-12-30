@@ -576,7 +576,7 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 | PLAY-01.1 | Overall Speed | 배율 또는 BPM. NSV(ignore scroll effects)는 YME 속도 효과 셋만 무시하고 음악·판정 시각은 그대로 |
 | PLAY-01.2 | Metronome | 컴파일한 4분음표 박과 마디 강조 |
 | PLAY-01.3 | Mirror | 작은 동/캇, 큰 동/큰 캇, 동/캇 Buzz를 반전. 보라·롤·풍선·뎅뎅은 그대로 |
-| PLAY-01.4 | Random | 그룹 안의 **재배치 시도 확률**. 100%도 반드시 다른 색은 아님. 같은 uint64 시드는 같은 결과. 롱노트는 한 번만 추첨 |
+| PLAY-01.4 | Random | 그룹 안의 **재배치 시도 확률**. 100%도 반드시 다른 색은 아님. 같은 uint64 시드는 같은 결과. 시드를 정하지 않으면(기본) 플레이마다 무작위로 뽑음. 롱노트는 한 번만 추첨 |
 | PLAY-01.5 | Accelerate | 0.5~2.0x 또는 목표 BPM(Base BPM으로 나눈 배수). 판정 폭은 기본/배속이며 판정 프로필을 또 나누지 않음 |
 | PLAY-01.6 | 음정 | BGM·HIT 음정 유지를 따로 선택 |
 | PLAY-01.7 | JudgeLevel | 채보 기본값 또는 0.01 단위 덮어쓰기. 실제 사용 값을 결과·기록에 보존 |
@@ -584,7 +584,8 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 | PLAY-01.9 | Auto | 모드가 스스로 친다([AUTO-01](#auto-01-오토플레이)). 저장하지 않음 |
 
 - **PLAY-01.10** 순서는 Mirror 다음 Random이다.
-- **PLAY-01.11** 선택은 앱 실행 중 유지하고, 플레이 시작 때 값으로 복사한다. Retry는 방금의 옵션·시드를 다시 쓴다.
+- **PLAY-01.11** 선택은 앱 실행 중 유지하고, 플레이 시작 때 값으로 복사한다. 정하지 않은 시드는 이때 하나를 뽑아
+  그 플레이의 옵션에 넣고, 선택은 정하지 않은 채로 둔다. Retry·다시 시작·기록에서 다시 플레이는 그 플레이의 옵션·시드를 다시 쓴다.
 - **PLAY-01.12** 원본 YMM·YMP·YME는 고치지 않는다.
 - **PLAY-01.13** Play options는 화면 가운데 모달이다. 탭은 General(모든 모드의 옵션)과 고른 모드의 탭(그 모드의 옵션과 노트 배치 Mirror·Random)
   이다. 이유: 적용 범위로 나누면 새 모드를 더해도 General은 그대로이고, 한 화면의 항목이 줄어든다.
@@ -843,8 +844,8 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
   - 오토플레이는 결과 화면이 아니라 Play options의 Auto 카드에 있는 `Export Auto MP4`로 만든다. 영상의 차례와 형식, 나갈 때의 질문은 같다.
 - **DATA-01.18** (사용자 결정) 기록 필터의 `Current options` 스위치를 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 끄면 창의
   다른 줄대로다. 비교하는 것은 점수와 관련된 옵션뿐이다.
-  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률과 시드도), 그 모드의 모드 옵션
-    모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
+  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률도, 시드를 정했으면
+    시드도), 그 모드의 모드 옵션 모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
   - 비교하지 않음: Overall Speed(단위와 값), Metronome, BGM·Hitsound 음정.
 
 상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md),
