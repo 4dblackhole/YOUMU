@@ -53,10 +53,18 @@ struct DifficultyTable
     friend bool operator==(const DifficultyTable &, const DifficultyTable &) = default;
 };
 
-// What a list of charts keeps of each table: the grade of every goal for each way of playing, in the order of
-// DifficultyRules::Styles(), of a player who may buzz (StyleGrade::total in DifficultyTable::buzzing).
-using StyleTotals = std::vector<GoalGrades>;
-[[nodiscard]] StyleTotals TotalsOf(const DifficultyTable &table);
+// What a list of charts keeps of one way of playing: the grades of every goal it may show, of a player who may buzz
+// (StyleGrade in DifficultyTable::buzzing).
+struct ListedStyle
+{
+    // The reading grades are never shown: a RateConversion works the totals of another rate out from both sides.
+    GoalGrades total{}, physical{}, reading{};
+
+    friend bool operator==(const ListedStyle &, const ListedStyle &) = default;
+};
+// Of each table, in the order of DifficultyRules::Styles().
+using ListedStyles = std::vector<ListedStyle>;
+[[nodiscard]] ListedStyles ListedStylesOf(const DifficultyTable &table);
 
 // The way of playing a chart's shown difficulty is of.
 struct DifficultyBasis

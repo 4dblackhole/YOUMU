@@ -14,6 +14,6 @@ inline constexpr int TaikoMinimumStrokes = 1, TaikoMaximumStrokes = 4, TaikoDefa
 
 [[nodiscard]] std::vector<ModeOptionDefinition> TaikoOptionDefinitions();
 // The max strokes `options` play with: the chosen count, or the default 2 when none was chosen.
-[[nodiscard]] int TaikoMaxStrokes(const PlayOptions &options);
+[[nodiscard]] int TaikoMaxStrokes(const PlayOptionValues &options);
 // Chooses `count` max strokes in `options`; the mode checks the range when it prepares them.
-void SetTaikoMaxStrokes(PlayOptions &options, int count);
+void SetTaikoMaxStrokes(PlayOptionValues &options, int count);

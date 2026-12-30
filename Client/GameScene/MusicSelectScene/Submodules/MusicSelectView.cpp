@@ -355,10 +355,11 @@ void MusicSelectView::OpenDifficulty(SongDifficulties &difficulties)
     if (!difficultyPanel_ || pattern == nullptr)
         return;
     auto key = DifficultyKeyOf(*pattern);
-    if (!key)
+    const auto multiplier = difficulties.View().MultiplierFor(*pattern);
+    if (!key || !multiplier)
         return;
     LeaveSearch();
-    difficulties.Details().Show(pattern->patternPath, std::move(*key));
+    difficulties.Details().Show(pattern->patternPath, std::move(*key), *multiplier);
     difficultyFollowed_ = true;
     difficultyPanel_->Open(difficulties.View());
     difficultyPanel_->Follow(difficulties.Details());

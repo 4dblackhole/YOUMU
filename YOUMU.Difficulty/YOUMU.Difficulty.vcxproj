@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ChartDifficulty.h" />
+    <ClInclude Include="DifficultyRate.h" />
     <ClInclude Include="DifficultyRules.h" />
     <ClInclude Include="DifficultyTable.h" />
     <ClCompile Include="DifficultyRules.cpp" />

@@ -2,6 +2,9 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <iterator>
 #include <mutex>
 #include <set>
 #include <stop_token>
@@ -19,6 +22,10 @@ struct ChartDifficulties::State
         // The place in the queue (see the class).
         [[nodiscard]] auto Order() const noexcept { return std::pair{interruptions != 1, chart.noteCount}; }
     };
+    [[nodiscard]] static bool SameMeasurement(const DifficultyChart &one, const DifficultyChart &other) noexcept
+    {
+        return one.rate == other.rate && one.key == other.key;
+    }
 
     State(std::optional<std::filesystem::path> database, DifficultyRules measuring) : rules(std::move(measuring))
     {
@@ -42,12 +49,49 @@ struct ChartDifficulties::State
     void PreferChosen()
     {
         const bool yields = running && givenUp < MaximumGivenUp;
-        if (yields && chosen && FindWaiting(*chosen) != waiting.end())
-            static_cast<void>(measurement.request_stop());
+        if (yields && chosen && Waits(*chosen))
+            static_cast<void>(work.request_stop());
+    }
+    // In the list the thread works on, or in the one it takes next.
+    [[nodiscard]] bool Waits(const DifficultyKey &key) const
+    {
+        const auto isKey = [&key](const DifficultyChart &chart) { return chart.key == key; };
+        return asked ? std::ranges::any_of(*asked, isKey) : std::ranges::any_of(waiting, isKey, &Waiting::chart);
     }
     [[nodiscard]] bool HasWork() const noexcept
     {
-        return active && (reading || !waiting.empty());
+        const bool listed = asked || !waiting.empty();
+        return active && (reading || listed);
+    }
+    // Takes the list asked for in place of the one before. The mutex is let go for the sorting.
+    void Arrange(std::unique_lock<std::mutex> &lock)
+    {
+        auto charts = std::move(*asked);
+        asked.reset();
+        const auto before = std::exchange(waiting, {});
+        seeking = !charts.empty();
+        const auto turnTaken = turn;
+        lock.unlock();
+        std::map<DifficultyKey, const Waiting *> interrupted;
+        for (const auto &entry : before)
+            if (entry.interruptions > 0)
+                interrupted.emplace(entry.chart.key, &entry);
+        std::ranges::sort(charts, {}, [](const DifficultyChart &chart) { return std::tie(chart.noteCount, chart.key); });
+        std::vector<Waiting> arranged;
+        arranged.reserve(charts.size());
+        for (auto &chart : charts)
+        {
+            // Copies of one chart file share a key, and so a value. They have the same notes and stand together.
+            if (!arranged.empty() && arranged.back().chart.key == chart.key)
+                continue;
+            const auto found = interrupted.find(chart.key);
+            const bool again = found != interrupted.end() && SameMeasurement(found->second->chart, chart);
+            arranged.push_back({std::move(chart), again ? found->second->interruptions : 0});
+        }
+        std::ranges::stable_sort(arranged, {}, &Waiting::Order);
+        lock.lock();
+        // Another list asked for meanwhile replaces this one, and keeps count of what was interrupted.
+        waiting = turn == turnTaken ? std::move(arranged) : before;
     }
     [[nodiscard]] Waiting Take()
     {
@@ -56,14 +100,13 @@ struct ChartDifficulties::State
             next = waiting.begin();
         auto taken = std::move(*next);
         waiting.erase(next);
-        running = taken.chart.key;
+        running = taken.chart;
         givenUp = taken.interruptions;
-        measurement = std::stop_source{};
+        work = std::stop_source{};
         return taken;
     }
     void Publish(StoredDifficulty value)
     {
-        measured.insert(value.key);
         published.push_back(std::move(value));
         news.store(true, std::memory_order_release);
     }
@@ -89,14 +132,25 @@ struct ChartDifficulties::State
             static_cast<void>(wake.wait(lock, stop, [this] { return HasWork(); }));
             if (stop.stop_requested())
                 return;
+            // The list first: the first reading then says what of it is stored.
+            if (asked)
+            {
+                Arrange(lock);
+                continue;
+            }
             if (reading)
             {
                 lock.unlock();
                 ReadStored();
                 continue;
             }
+            if (seeking && !waiting.empty())
+            {
+                Seek(std::move(lock));
+                continue;
+            }
             auto next = Take();
-            const auto stopped = measurement.get_token();
+            const auto stopped = work.get_token();
             lock.unlock();
             Finish(std::move(next), stopped);
         }
@@ -115,30 +169,112 @@ struct ChartDifficulties::State
             return;
         }
         unread = false;
-        for (auto &value : std::get<std::vector<StoredDifficulty>>(loaded))
-            Publish(std::move(value));
-        std::erase_if(waiting, [this](const Waiting &entry) { return measured.contains(entry.chart.key); });
+        auto &values = std::get<std::vector<StoredDifficulty>>(loaded);
+        std::set<DifficultyKey> kept;
+        for (const auto &value : values)
+            kept.insert(value.key);
+        for (auto &entry : waiting)
+            if (!entry.chart.known && kept.contains(entry.chart.key))
+                entry.chart.known = DifficultyRate{};
+        std::erase_if(waiting, [&kept](const Waiting &entry) {
+            return entry.chart.rate.IsOriginal() && kept.contains(entry.chart.key);
+        });
+        stored.assign(std::make_move_iterator(values.begin()), std::make_move_iterator(values.end()));
+        news.store(true, std::memory_order_release);
         Settle();
+    }
+    // Looks for values nearer to what is asked for than the ones the list has, in the file and among the unsaved ones. The
+    // charts it finds at their rate need no measurement.
+    void Seek(std::unique_lock<std::mutex> lock)
+    {
+        seeking = false;
+        work = std::stop_source{};
+        const auto stopped = work.get_token();
+        const auto searched = turn;
+        const bool fileFails = unread;
+        std::vector<DifficultyRequest> requests;
+        requests.reserve(waiting.size());
+        for (const auto &entry : waiting)
+            requests.push_back({entry.chart.key, entry.chart.rate, entry.chart.known});
+        lock.unlock();
+        // A file that could not be read is tried again with the next save, not for every list.
+        auto loaded = store && !fileFails ? store->LoadNearest(requests, stopped) : DifficultyStore::Loaded{};
+        auto *const why = std::get_if<std::string>(&loaded);
+        auto found = why == nullptr ? std::move(std::get<std::vector<StoredDifficulty>>(loaded)) : std::vector<StoredDifficulty>{};
+        AddUnsaved(requests, found);
+        lock.lock();
+        if (why != nullptr)
+        {
+            unread = true;
+            Tell(std::move(*why));
+        }
+        // Another list was asked for meanwhile; its own search comes next.
+        if (turn != searched || stopped.stop_requested())
+        {
+            seeking = true;
+            return;
+        }
+        const bool any = !found.empty();
+        std::map<DifficultyKey, DifficultyRate> rates;
+        for (auto &value : found)
+        {
+            rates.emplace(value.key, value.rate);
+            Publish(std::move(value));
+        }
+        for (auto &entry : waiting)
+            if (const auto had = rates.find(entry.chart.key); had != rates.end())
+                entry.chart.known = had->second;
+        std::erase_if(waiting, [](const Waiting &entry) { return entry.chart.known == entry.chart.rate; });
+        if (any)
+            Settle();
+    }
+    // The unsaved values that are nearer than what was found and known. Without the mutex: only this thread changes them.
+    void AddUnsaved(const std::vector<DifficultyRequest> &requests, std::vector<StoredDifficulty> &found) const
+    {
+        if (unsaved.empty())
+            return;
+        std::map<DifficultyKey, std::pair<DifficultyRate, std::optional<DifficultyRate>>> best;
+        for (const auto &request : requests)
+            best.emplace(request.key, std::pair{request.wanted, request.known});
+        for (const auto &value : found)
+            best.at(value.key).second = value.rate;
+        for (const auto &record : unsaved)
+        {
+            const auto request = best.find(record.key);
+            if (request == best.end())
+                continue;
+            auto &[wanted, nearest] = request->second;
+            if (nearest && !record.rate.IsNearer(wanted, *nearest))
+                continue;
+            nearest = record.rate;
+            std::erase_if(found, [&record](const StoredDifficulty &value) { return value.key == record.key; });
+            found.push_back({record.key, ListedStylesOf(record.values.table), record.rate});
+        }
     }
     void Finish(Waiting taken, const std::stop_token &stopped)
     {
-        const auto result = rules.MeasureFile(taken.chart.pattern, taken.chart.key.chartHash, stopped);
+        const auto &chart = taken.chart;
+        const auto result = rules.MeasureFile(chart.pattern, chart.key.chartHash, chart.rate, stopped);
         const auto *const values = std::get_if<DifficultyValues>(&result);
         {
             const std::scoped_lock lock(mutex);
+            // SetCharts takes the running chart away when nobody asks for it any more.
+            const bool wanted = running.has_value();
             running.reset();
             if (std::holds_alternative<DifficultyStopped>(result))
             {
                 ++taken.interruptions;
-                Insert(std::move(taken));
+                if (wanted)
+                    Insert(std::move(taken));
                 return;
             }
             if (values != nullptr)
             {
-                Publish({taken.chart.key, TotalsOf(values->table)});
-                unsaved.push_back({std::move(taken.chart.key), *values});
+                if (wanted)
+                    Publish({chart.key, ListedStylesOf(values->table), chart.rate});
+                unsaved.push_back({chart.key, *values, chart.rate});
             }
-            if (waiting.empty())
+            if (wanted && waiting.empty() && !asked)
                 Settle();
         }
         if (values != nullptr)
@@ -157,7 +293,9 @@ struct ChartDifficulties::State
             return;
         }
         unsaved.clear();
-        reading = unread;
+        // The file can be written again: what could not be read before is tried anew. A search asked for meanwhile stays.
+        if (unread)
+            reading = seeking = true;
     }
 
     const DifficultyRules rules;
@@ -171,13 +309,16 @@ struct ChartDifficulties::State
     bool active{};
     bool reading{}; // The stored values are to be read next.
     bool unread{};  // Reading them failed.
+    bool seeking{}; // The values for the waiting charts are to be looked for next.
+    std::optional<std::vector<DifficultyChart>> asked; // The newest list, as it came; the thread takes it next.
     std::vector<Waiting> waiting; // In Order.
+    std::uint64_t turn{}; // Counts SetCharts.
     std::optional<DifficultyKey> chosen;
-    std::optional<DifficultyKey> running;
+    std::optional<DifficultyChart> running;
     std::size_t givenUp{}; // How often the running chart was stopped before.
-    std::stop_source measurement{std::nostopstate}; // The running measurement's.
-    std::set<DifficultyKey> measured;               // Every chart with a value.
-    std::vector<StoredDifficulty> published;        // Values Poll has not taken yet.
+    std::stop_source work{std::nostopstate}; // The running measurement's or search's.
+    // Values Poll has not taken yet: the first reading's, and then the ones for the charts asked for.
+    std::deque<StoredDifficulty> stored, published;
     bool settled{};
     std::optional<std::string> problem;
     std::string told; // The last problem.
@@ -210,30 +351,25 @@ void ChartDifficulties::Stop() noexcept
 {
     const std::scoped_lock lock(state_->mutex);
     state_->active = false;
-    static_cast<void>(state_->measurement.request_stop());
+    static_cast<void>(state_->work.request_stop());
 }
 
 void ChartDifficulties::SetCharts(std::vector<DifficultyChart> charts)
 {
-    std::ranges::sort(charts, {}, [](const DifficultyChart &chart) { return std::tie(chart.noteCount, chart.key); });
     {
         const std::scoped_lock lock(state_->mutex);
-        const auto before = std::exchange(state_->waiting, {});
-        std::map<DifficultyKey, std::size_t> interruptions;
-        for (const auto &entry : before)
-            if (entry.interruptions > 0)
-                interruptions.emplace(entry.chart.key, entry.interruptions);
-        state_->waiting.reserve(charts.size());
-        for (auto &chart : charts)
+        // What was found or measured for the list before is of its rates. The thread looks for it again where it is asked for.
+        state_->published.clear();
+        ++state_->turn;
+        state_->asked = std::move(charts);
+        const bool runs = state_->running && std::ranges::any_of(*state_->asked, [this](const DifficultyChart &chart) {
+                              return State::SameMeasurement(*state_->running, chart);
+                          });
+        if (!runs)
         {
-            // Copies of one chart file share a key, and so a value. They have the same notes and stand together.
-            const bool copy = !state_->waiting.empty() && state_->waiting.back().chart.key == chart.key;
-            if (copy || state_->measured.contains(chart.key) || state_->running == chart.key)
-                continue;
-            const auto found = interruptions.find(chart.key);
-            state_->waiting.push_back({std::move(chart), found != interruptions.end() ? found->second : 0});
+            state_->running.reset();
+            static_cast<void>(state_->work.request_stop());
         }
-        std::ranges::stable_sort(state_->waiting, {}, &State::Waiting::Order);
         state_->PreferChosen();
     }
     state_->wake.notify_one();
@@ -262,18 +398,34 @@ ChartDifficulties::News ChartDifficulties::Poll()
 {
     if (!state_->news.exchange(false, std::memory_order_acq_rel))
         return {};
-    std::vector<StoredDifficulty> published;
+    std::vector<StoredDifficulty> stored, published;
     News news;
     {
         const std::scoped_lock lock(state_->mutex);
-        published.swap(state_->published);
-        news.settled = std::exchange(state_->settled, false);
+        const auto take = [&](std::deque<StoredDifficulty> &from, std::vector<StoredDifficulty> &to) {
+            for (; !from.empty() && stored.size() + published.size() < MaximumTaken; from.pop_front())
+                to.push_back(std::move(from.front()));
+        };
+        take(state_->stored, stored);
+        take(state_->published, published);
         news.problem = std::exchange(state_->problem, std::nullopt);
+        if (state_->stored.empty() && state_->published.empty())
+            news.settled = std::exchange(state_->settled, false);
+        else
+            state_->news.store(true, std::memory_order_release);
     }
+    // The first reading knows nothing of the rates asked for: what the list has already stays.
+    for (auto &value : stored)
+        if (const auto [kept, isNew] = values_.try_emplace(std::move(value.key), value.rate, std::move(value.styles)); isNew)
+            news.charts.insert(kept->first.chartHash);
     for (auto &value : published)
     {
-        news.charts.insert(value.key.chartHash);
-        values_.insert_or_assign(std::move(value.key), std::move(value.totals));
+        const auto [kept, isNew] = values_.try_emplace(std::move(value.key), value.rate, std::move(value.styles));
+        if (!isNew && kept->second.rate == value.rate)
+            continue; // Looked for again, and the same.
+        if (!isNew)
+            kept->second = {value.rate, std::move(value.styles)};
+        news.charts.insert(kept->first.chartHash);
     }
     return news;
 }
@@ -281,28 +433,30 @@ ChartDifficulties::News ChartDifficulties::Poll()
 std::optional<DifficultyKey> ChartDifficulties::Measuring() const
 {
     const std::scoped_lock lock(state_->mutex);
-    return state_->running;
+    return state_->running ? std::optional{state_->running->key} : std::nullopt;
 }
 
-const StyleTotals *ChartDifficulties::Find(const DifficultyKey &key) const
+const ListedDifficulty *ChartDifficulties::Find(const DifficultyKey &key) const
 {
     const auto found = values_.find(key);
     return found != values_.end() ? &found->second : nullptr;
 }
 
-std::optional<DifficultyTable> ChartDifficulties::UnsavedTable(const DifficultyKey &key) const
+std::optional<DifficultyTable> ChartDifficulties::UnsavedTable(const DifficultyKey &key, const DifficultyRate rate) const
 {
     const std::scoped_lock lock(state_->mutex);
-    const auto found = std::ranges::find(state_->unsaved, key,
-                                         [](const DifficultyRecord &record) -> const DifficultyKey & { return record.key; });
+    const auto found = std::ranges::find_if(state_->unsaved, [&](const DifficultyRecord &record) {
+        return record.rate == rate && record.key == key;
+    });
     return found != state_->unsaved.end() ? std::optional{found->values.table} : std::nullopt;
 }
 
-std::variant<std::optional<DifficultyTable>, std::string> ChartDifficulties::LoadTable(const DifficultyKey &key) const
+std::variant<std::optional<DifficultyTable>, std::string> ChartDifficulties::LoadTable(const DifficultyKey &key,
+                                                                                       const DifficultyRate rate) const
 {
     if (!state_->store)
         return std::optional<DifficultyTable>{};
-    return state_->store->LoadTable(key);
+    return state_->store->LoadTable(key, rate);
 }
 
 const DifficultyRules &ChartDifficulties::Rules() const noexcept

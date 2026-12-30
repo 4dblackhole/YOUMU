@@ -10,6 +10,7 @@ $units = @('Pch', 'TaikoResultHero', 'TaikoResultRing', 'ResultScene', 'RecordWr
     'GameplayState', 'GameplayPause', 'GameplayPauseMenu', 'GameplayPauseLayout', 'PauseTexts',
     'GameplayPresenter', 'PlayBackground', 'ScreenImageRead', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility', 'GameplayFeedbackVisuals', 'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView',
     'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayFailView', 'ScreenCut', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts', 'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameplayAudioRouter', 'ContinuingMusic',
+    'RecordLaunch',
     # The result screen makes videos.
     'ReplayExport', 'ScreenExport', 'ExportedPlay', 'ExportProgressView', 'OffscreenReplay', 'ExportNotice', 'ToastStack', 'FolderOpener')
 $objects = Get-ClientObjects $Configuration $units

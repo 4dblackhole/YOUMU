@@ -232,6 +232,7 @@
 
 - 프레임마다 노트의 상태에서 정한다(`NotePresentationInfo::VisualNow`). Rewind·Retry·리플레이 이동 뒤에도 그 시점의 그림이다.
 - 남은 입력은 `INoteRule::LastHitAction`, 그 입력의 노트 종류는 모드의 표(`TaikoLastHitVisuals`)다. 여러 번 치는 노트가 한 번만 남았을 때다.
+- [Max Stroke 1](Rules.md#큰-노트와-max-stroke)의 큰 동·큰 캇은 한 번 치는 노트라 작은 그림으로 바뀌지 않는다.
 - 인정되지 않은 입력은 그림을 바꾸지 않는다. 끝난 노트와 MISS가 된 노트는 다른 노트처럼 사라진다.
 - 있던 노드의 그림·크기·색만 바꾼다(`INoteLook::ShowHead`). 노트 중심은 그대로다. 스킨의 `note`·`noteoverlay`를 쓴다.
 - 플레이·리플레이·오토플레이·MP4·에디터 Preview가 같다. 롤·풍선·뎅뎅·Buzz와 에디터의 편집용 레인은 바뀌지 않는다.

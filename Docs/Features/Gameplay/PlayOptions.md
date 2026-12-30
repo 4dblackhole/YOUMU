@@ -6,7 +6,8 @@
 - 게임용 곡 선택 하단에 Game mode(등록 모드, 지금 Taiko)와 Play options가 있다. 전역 설정은 Ctrl+O.
 - 옵션은 앱 실행 동안 곡 선택 Scene이 들고, 시작할 때 `GameplayLaunchRequest` → `PlaySessionOptions` → `PlaySession`/
   `PlayResultSummary`로 복사한다. 파일에 저장하지 않고 YMM/YMP/YME를 고치지 않는다.
-- Result의 Retry는 선택 화면의 현재 값이 아니라 방금 플레이한 옵션·시드를 쓴다.
+- Seed를 정하지 않았으면(빈 칸) 곡 선택에서 플레이를 시작할 때마다 하나를 뽑는다([Random](#옵션과-기본값)).
+- Result의 Retry, 플레이 중 다시 시작, 기록에서 다시 플레이는 선택 화면의 현재 값이 아니라 그 플레이의 옵션·시드를 쓴다.
 
 ## 플레이 옵션 패널
 
@@ -50,9 +51,9 @@
 | --- | --- |
 | 열기 | 하단 `Play options` 또는 `F1`(다른 패널·옵션 서랍이 닫혀 있을 때). 마지막 적용값을 보임 |
 | 닫기 | `Done`·`F1`·Esc·Enter(Esc·Enter는 숫자 상자·입력칸 밖에서: 입력 중이면 먼저 그 입력이 받는다). 편집값 전체를 검증해 한 번 반영 |
-| Reset | 버튼 또는 `F2`. 편집값 전체를 `PlayOptions{}` 기본값으로. 닫을 때 적용. `Option.ini`는 안 건드림 |
+| Reset | 버튼 또는 `F2`. 편집값 전체를 `ChosenPlayOptions{}` 기본값으로. 닫을 때 적용. `Option.ini`는 안 건드림 |
 
-- 숫자 상자는 범위 안의 값만 가지므로 닫을 때 거절할 수 있는 것은 Seed뿐이다. Seed가 0..18446744073709551615의 정수가 아니면
+- 숫자 상자는 범위 안의 값만 가지므로 닫을 때 거절할 수 있는 것은 Seed뿐이다. Seed가 비어 있지 않고 0..18446744073709551615의 정수도 아니면
   창을 열어 둔 채 모드 탭으로 가서 Seed에 포커스를 두고 오류 줄에 표시한다. 마지막 적용값은 보존하고 Random은 켜지 않는다.
   입력 중인 숫자 상자의 글은 Enter와 같이 받는다(숫자면 범위에 맞춘 값, 아니면 원래 값).
 - 열린 동안 선곡·검색·스크롤·플레이 진입·Ctrl+O를 막는다. 여닫은 프레임의 키를 선곡 화면이 다시 읽지 않는다.
@@ -71,7 +72,7 @@
 | JudgeLevel 덮어쓰기 | 1.00..100.00, 0.01 간격 | 없음(채보 값) |
 | HP gauge | `HpGauges` | Floating |
 | Mirror, NSV(ignore scroll effects), Metronome, Auto | 켬·끔 | 끔 |
-| Random | 시드 uint64, 시도 확률 0..100% | 끔, 시드 0, 100% |
+| Random | 시드 uint64 또는 정하지 않음(빈 칸), 시도 확률 0..100% | 끔, 시드 정하지 않음, 100% |
 | Max Stroke(Taiko) | 1..4 | 2 |
 
 - 패널의 Pitch 스위치(BGM, Hitsound)는 "음높이가 바뀐다"로 읽는다: 켜면 Accelerate만큼 음높이가 바뀌고 끄면 유지한다([PLAY-01.18](../../Design/Decisions.md#play-01-플레이-옵션)).
@@ -88,6 +89,9 @@
   히트사운드는 그대로다.
 - **Random**: 값은 **재배치 시도 확률**이다. 시도한 작은/큰/버즈 노트를 같은 그룹의 두 종류에서 균등 추첨한다(같은 색 가능).
   보라 제외. 롱노트를 짝지은 뒤 한 번만 추첨한다. uint64 시드와 정의된 `mt19937_64` draw. Mirror 먼저, Random 다음.
+  - 0을 포함해 숫자를 적으면 그 시드다. 비워 두면 플레이 요청을 만들 때 uint64 전체에서 하나를 뽑는다(`OptionsForPlay`). 칸은 빈 채로 남는다.
+  - 뽑은 시드는 그 플레이의 옵션에 들어가 세션·결과·기록·리플레이가 같은 값을 갖는다. `Export Auto MP4`도 영상마다 하나를 뽑는다.
+  - Random이 꺼져 있으면 뽑지 않는다. 기록에는 적어 둔 시드가, 정하지 않았으면 0이 남는다.
 - **Accelerate**
   - 목표 BPM은 채보 Base BPM(YMP `baseBpm`)으로 나눠 배수로 바꾸고 0.5..2.0x로 맞춘다(`PlayOptions::AccelerateMultiplier`).
     세션·오디오·결과·기록은 배수만 쓴다.
@@ -98,7 +102,8 @@
 - **JudgeLevel**: 일반·Syncopation 판정과 결과·기록의 실제 JudgeLevel이 같은 값을 쓴다.
 - **Max Stroke**: 각 열(Left Kat·Left Don·Right Don·Right Kat)에서 실제로 쓰는 할당 키 수. 기본 2 = 주 키와 첫 보조 키.
   슬롯 순서대로 할당된 키만 세고 빈 슬롯은 건너뛴다. 넘는 키는 그 시도 동안 판정·자유 타격음·키 점등이 없다
-  (`LimitKeysPerBinding`). 키 설정(`Option.ini`)과 판정·점수 규칙은 그대로다.
+  (`LimitKeysPerBinding`). 키 설정(`Option.ini`)은 그대로다. 1이면 큰 동·큰 캇이 그림만 큰 일반 노트가 된다
+  ([Rules](Rules.md#큰-노트와-max-stroke)). 그 밖의 판정·점수 규칙은 같다.
 
 ### 모드 옵션
 
@@ -231,6 +236,7 @@
 - 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 비교하는 옵션은 `DATA-01.18`이고 코드에서는 `RecordFilter.cpp`의
   `SameScoringOptions` 한 곳이다.
 - 켠 동안 아래 줄은 모두 비활성이고 조건에 쓰지 않는다. 값은 남아서 끄면 그대로 다시 쓰인다. 적용할 때 값의 검사는 켜져 있어도 한다.
+- Random이 켜져 있고 시드를 정하지 않았으면 시드는 비교하지 않는다. 확률이 같은 Random 기록은 시드와 상관없이 모두 보인다.
 - Accelerate가 목표 BPM이면 고른 채보의 Base BPM으로 바꾼 배수로 비교한다. 채보가 바뀌면 조건도 다시 만든다.
 - Play options에서 비교하는 옵션을 바꾸면 목록을 첫 쪽부터 다시 읽는다. 비교하지 않는 옵션만 바꾸면 보던 쪽 그대로다.
 
@@ -286,7 +292,9 @@
 
 | 소유자 | 책임 |
 | --- | --- |
-| `PlayOptions` | 순수 값·검증. `accelerate` 0.5~2.0(`RhythmTimer` 자체는 0.25배속까지 받음) |
+| `PlayOptionValues` | 시드를 뺀 모든 옵션의 순수 값·검증. `accelerate` 0.5~2.0(`RhythmTimer` 자체는 0.25배속까지 받음) |
+| `ChosenPlayOptions` / `PlayOptions` | 곡 선택에서 고른 옵션(시드가 없을 수 있음) / 플레이 하나의 옵션(시드가 늘 있음) |
+| `GameFlow/RandomSeeds` | 고른 옵션을 플레이 하나의 옵션으로 바꿈. 시드를 뽑는 곳은 여기뿐이고 `YOUMUGame`이 난수원을 소유한다 |
 | `TaikoNoteTransform`, `TaikoChartReading`, `TaikoSessionBuilder` | Mirror·Random 색 추첨 / NSV·메트로놈 박 컴파일 / 판정·스크롤 |
 | `PlayOptionsPanel`, `PlayOptionsLayout`, `UiModal` | 편집·검증·닫기 적용·Reset / 배치 / 공용 모달 틀 |
 | `RecordFilter`, `RecordFilterPanel` | 입력 검증·줄 스위치·조건 텍스트 / 편집·적용·취소 UI |
@@ -299,4 +307,4 @@ BGM PCM 변환은 엔진 `PrepareTimeStretch`([Signalsmith Stretch](https://gith
 ## 검증
 
 `Tests/Rhythm/Submodules/PlayOptionsTests.cpp`·`RecordFilterTests.cpp`, `Tests/Presentation/PlayOptionsPanelTests.cpp`·
-`MusicSelectViewTests.cpp`.
+`MusicSelectViewTests.cpp`·`SongSelectOptionsTests.cpp`(시작마다 뽑는 시드).

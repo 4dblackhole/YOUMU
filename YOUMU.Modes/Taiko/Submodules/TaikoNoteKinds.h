@@ -52,6 +52,9 @@ class ITaikoNoteKind
     // to tail exactly; GAME-06 drops one they cannot. True for a type with no long form.
     [[nodiscard]] virtual bool TicksComputable(const PatternNote &head, const PatternNote &tail,
                                                const MusicalTimeline &timeline) const = 0;
+    // With max strokes 1 the note is judged, heard and counted as this type and only keeps its own look (GAME-02.16);
+    // nothing for a type that plays as itself.
+    [[nodiscard]] virtual std::optional<TaikoNoteType> OneStrokeType() const noexcept { return std::nullopt; }
     // The Don/Kat side Mirror and Random may swap; nothing for a note they leave alone.
     [[nodiscard]] virtual std::optional<bool> KatSide(const TimedNote &note) const = 0;
     // Called only for a note KatSide answered.

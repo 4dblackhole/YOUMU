@@ -191,7 +191,7 @@ void PlayOptionsPanel::ShowExport(const std::optional<double> progress)
     exportView_.Show(progress, *texts_);
 }
 
-std::optional<PlayOptions> PlayOptionsPanel::TakeExport()
+std::optional<ChosenPlayOptions> PlayOptionsPanel::TakeExport()
 {
     return std::exchange(exported_, std::nullopt);
 }
@@ -293,7 +293,7 @@ void PlayOptionsPanel::RemoveModeOptionCards() noexcept
     modeOptionIcons_.clear();
 }
 
-void PlayOptionsPanel::Open(const PlayOptions &options, PlayOptionsSubject subject)
+void PlayOptionsPanel::Open(const ChosenPlayOptions &options, PlayOptionsSubject subject)
 {
     ShowModeOptions(std::move(subject.modeOptions));
     subject_ = std::move(subject);
@@ -353,7 +353,7 @@ void PlayOptionsPanel::RefreshValues()
                             draft_.random.attemptProbability * 100};
     for (std::size_t i = 0; i < boxes_.size(); ++i)
         BoxOf(*boxes_[i]).SetValue(values[i]);
-    SetFieldText(*seed_, std::to_wstring(draft_.random.seed));
+    SetFieldText(*seed_, draft_.randomSeed ? std::to_wstring(*draft_.randomSeed) : std::wstring{});
     ui_kit::DropdownOf(*gauge_).SetSelectedIndex(GaugeIndex(draft_.hpGauge));
     for (std::size_t i = 0; i < flags_.size(); ++i)
     {
@@ -440,7 +440,7 @@ void PlayOptionsPanel::Close()
     }
 }
 
-std::optional<PlayOptions> PlayOptionsPanel::Edited()
+std::optional<ChosenPlayOptions> PlayOptionsPanel::Edited()
 {
     ui_kit::DropdownOf(*gauge_).Close();
     // A box the player moved, stepped or typed in gives its value; the others keep the value they were opened with,
@@ -457,9 +457,10 @@ std::optional<PlayOptions> PlayOptionsPanel::Edited()
         // The box keeps its number on the level grid, so a level always comes out.
         candidate.judgeLevel = JudgeLevel::From(ChangedValue(Judge).value_or(opened));
     }
-    // The boxes keep their numbers within range; only the seed is typed freely.
-    const std::optional<std::uint64_t> seed = SeedOf(FieldInput(*seed_).Text());
-    if (!seed)
+    // The boxes keep their numbers within range; only the seed is typed freely. An empty field leaves it open.
+    const std::wstring_view seedText = FieldInput(*seed_).Text();
+    candidate.randomSeed = SeedOf(seedText);
+    if (!candidate.randomSeed && !seedText.empty())
     {
         invalidSeed_ = true;
         pane_ = Pane::Mode;
@@ -470,7 +471,6 @@ std::optional<PlayOptions> PlayOptionsPanel::Edited()
                 focusRequest_ = child->Id();
         return std::nullopt;
     }
-    candidate.random.seed = *seed;
     return candidate;
 }
 
@@ -653,7 +653,7 @@ void PlayOptionsPanel::ProcessInput(const InputState &input, const KeyboardResul
         Close();
 }
 
-std::optional<PlayOptions> PlayOptionsPanel::TakeApplied()
+std::optional<ChosenPlayOptions> PlayOptionsPanel::TakeApplied()
 {
     return std::exchange(applied_, std::nullopt);
 }

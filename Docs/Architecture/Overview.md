@@ -73,7 +73,7 @@ flowchart LR
 | `YOUMU.Rhythm` | `RhythmTimer`·`AccuracyRange`·`INote`/`INoteRule`·`Lane`·`ScrollGear`·`IHpGauge` | 엔진·UI·파일 형식을 모르는 시간·판정·이벤트 값 |
 | `YOUMU.Chart` | YMM/YMP/YME 파서·타이밍 컴파일(`MusicalTimeline`)·시각이 끝난 채보(`TimedChart`)·`SongCatalog`·`ChartEditor`(편집 원본·곡 YMM을 함께 저장) | 모드별 노트 의미와 화면·장치를 모른다 |
 | `YOUMU.Modes` | `IPlayGameMode`·`PlaySession`·Taiko 노트 구성·사운드 정책·결과·리플레이 로그와 형식·오토플레이·세션의 HP 게이지 생성(`CreateSessionHpGauge`) | 채보를 모드 노트로 만든다. 순수 세션 상태만 소유 |
-| `YOUMU.Difficulty` | 채보 난이도의 값(`ChartDifficulty`), 타법별 표와 그래프(`DifficultyTable`), 기준 타법으로 보일 값 고르기(`GradesFor`), 재는 규칙(`DifficultyRules`) | 계산은 RhythmDifficulty 저장소가 소유한다. 언제 재고 어디에 두는지는 모른다 |
+| `YOUMU.Difficulty` | 채보 난이도의 값(`ChartDifficulty`), 타법별 표와 그래프(`DifficultyTable`), 기준 타법으로 보일 값 고르기(`GradesFor`), 재는 규칙(`DifficultyRules`), 재는 배속의 단위와 다른 배속으로 옮기기(`DifficultyRate`, `RateConversion`) | 계산은 RhythmDifficulty 저장소가 소유한다. 언제 재고 어디에 두는지는 모른다 |
 | `YOUMU.Editor` | 주입받은 PCM의 파형·FFT 분석 | 엔진 디코더·Scene·UI를 모른다 |
 | Client | App·Scene·Controller·Presenter·옵션·기록·자산 연결 | 엔진은 `PhantomCore.h`/`PhantomCore.vcxproj`로만 쓴다 |
 | `YOUMU.Assets` | 기본 스킨·글꼴·라이선스·기본 제공곡 | 사용자 편집본·개인 곡·설정·기록과 분리 |

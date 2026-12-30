@@ -13,7 +13,7 @@ struct GameplayPauseChoice
 struct GameplayPauseCommand final
 {
     struct Resume { RhythmDuration leadIn; };
-    struct Rewind { std::size_t measures; };
+    struct Rewind { std::size_t measures; RhythmDuration leadIn; };
     struct Retry {};
     struct Retire {};
     using Any = std::variant<Resume, Rewind, Retry, Retire>;

@@ -150,7 +150,7 @@ namespace
         Check(opens(), "The same bytes are the same chart again.");
 
         const DifficultyRules rules(&reader);
-        const auto measured = rules.MeasureFile(chart, hash, {});
+        const auto measured = rules.MeasureFile(chart, hash, {}, {});
         Check(std::holds_alternative<DifficultyValues>(measured), "The chart has a difficulty.");
 
         for (const auto &[broken, why] : std::vector<std::pair<std::string, std::string>>{
@@ -275,7 +275,7 @@ namespace
             const auto launch = OpenAutoPlay(mode, *loaded.session, std::move(playing.session));
             Check(launch && IsPerfectPlay(launch->result->Summary()), "The auto play hits everything in any order.");
             opened.detail = PlayRecord::From(*launch->result).detail;
-            const auto measured = rules.MeasureFile(chart, TryChartFileHash(chart).value(), {});
+            const auto measured = rules.MeasureFile(chart, TryChartFileHash(chart).value(), {}, {});
             Check(std::holds_alternative<DifficultyValues>(measured), "The chart has a difficulty in any order.");
             opened.difficulty = std::get<DifficultyValues>(measured);
             return opened;
@@ -388,7 +388,7 @@ namespace
         {
             const bool explained = !loaded.cancelled && !loaded.Problem().empty();
             const auto hash = ChartBytesHash(text);
-            const auto measured = DifficultyRules(&reader).MeasureFile(path, hash.value_or(""), {});
+            const auto measured = DifficultyRules(&reader).MeasureFile(path, hash.value_or(""), {}, {});
             const std::scoped_lock lock(mutex);
             ++totals.charts;
             ++totals.refusals[loaded.Problem()];
@@ -416,7 +416,7 @@ namespace
         {
             const auto start = Clock::now();
             const auto hash = ChartBytesHash(text);
-            hasDifficulty = hash && std::holds_alternative<DifficultyValues>(rules->MeasureFile(path, *hash, {}));
+            hasDifficulty = hash && std::holds_alternative<DifficultyValues>(rules->MeasureFile(path, *hash, {}, {}));
             measuring = Milliseconds(Clock::now() - start).count();
         }
         const std::scoped_lock lock(mutex);

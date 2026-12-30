@@ -29,9 +29,10 @@ class DifficultyDetails final
     DifficultyDetails(const DifficultyDetails &) = delete;
     DifficultyDetails &operator=(const DifficultyDetails &) = delete;
 
-    // Shows this chart, without a table until it has one: a chart not measured yet gets it when the list's measurement
-    // is done with it.
-    void Show(std::filesystem::path pattern, DifficultyKey key);
+    // Shows this chart played at `multiplier`, without a table until it has one: a chart not measured yet gets it when the
+    // list's measurement is done with it. Table and graph are of the rate the list has a value at, carried over to the
+    // multiplier (RateConversion); they are read and measured again when the list gets a nearer one.
+    void Show(std::filesystem::path pattern, DifficultyKey key, double multiplier);
     // Shows no chart and gives up what is being read or measured.
     void Close() noexcept;
     // The graph to show, or none. The shown one goes; the same choice again changes nothing.
@@ -40,7 +41,7 @@ class DifficultyDetails final
     void Poll();
 
     // Null while there is none. They live until the next call that changes this.
-    [[nodiscard]] const DifficultyTable *Table() const noexcept { return table_ ? &*table_ : nullptr; }
+    [[nodiscard]] const DifficultyTable *Table() const noexcept { return table_ ? &table_->table : nullptr; }
     [[nodiscard]] const DifficultyGraph *Graph() const noexcept { return graph_ ? &*graph_ : nullptr; }
     // Changes with the table and the graph, for who draws them.
     [[nodiscard]] std::uint64_t Revision() const noexcept { return revision_; }
@@ -51,18 +52,29 @@ class DifficultyDetails final
     {
         std::filesystem::path pattern;
         DifficultyKey key;
+        double multiplier{1.0};
+    };
+    // A table of the shown chart, carried over from the rate it was measured at.
+    struct RatedTable
+    {
+        DifficultyTable table;
+        DifficultyRate rate{};
     };
     struct State;
-    // Asks for the table once the chart has a value.
+    // Asks for the table once the chart has a value, and again when it has one at another rate.
     void FollowTable();
+    // Shows it in place of the one before, whose graph goes too.
+    void TakeTable(RatedTable table);
+    // Asks for the chosen graph at the rate of the shown table, once there is one; gives up any other.
+    void AskGraph();
     [[nodiscard]] State &Worker();
 
     const ChartDifficulties &source_;
     std::optional<Chart> chart_;
     std::optional<DifficultyGraphChoice> choice_;
-    std::optional<DifficultyTable> table_;
+    std::optional<RatedTable> table_;
     std::optional<DifficultyGraph> graph_;
-    bool tableAsked_{};
+    std::optional<DifficultyRate> asked_; // The rate the last table was asked for at.
     std::uint64_t revision_{};
     // Null until the first request; behind a pointer so it never moves under its thread.
     std::unique_ptr<State> state_;

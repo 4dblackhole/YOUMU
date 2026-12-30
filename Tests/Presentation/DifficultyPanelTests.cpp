@@ -293,7 +293,7 @@ namespace
         const auto chart = WriteChart(f.folder.Path() / "chart.ymp", 96);
         const auto key = DifficultyKeyOf(chart).value();
         const DifficultyView view;
-        f.details.Show(chart.patternPath, key);
+        f.details.Show(chart.patternPath, key, 1.0);
         f.panel->Open(view);
         f.Frame();
         auto &graph = Need(f.Root(), "Difficulty.Graph");
@@ -328,7 +328,7 @@ namespace
         Check(NamesIn(f.Root()) == places && std::ranges::none_of(rows, none), "The values come without moving a row.");
         const auto easiest = [&](const std::vector<StyleGrades> &grades, const DifficultyGoal goal, const DifficultyTool tool,
                                  const DifficultyStrokes strokes) { return EasiestIn(f.texts, grades, goal, tool, strokes); };
-        const auto listed = GradesFor(*f.difficulties.Find(key), view.basis, view.strokes)[static_cast<std::size_t>(view.goal)];
+        const auto listed = GradesFor(f.difficulties.Find(key)->styles, view.basis, view.strokes, view.type)[static_cast<std::size_t>(view.goal)];
         const auto first = ChosenIn(f.Root());
         Check(first.name == easiest(table.buzzing, view.goal, DifficultyTool::Keyboard, view.strokes) && first.name != places.front(),
               "The easiest is chosen first, wherever its row is.");
@@ -403,10 +403,10 @@ namespace
             InputStateTestAccess::Key(input, static_cast<std::uint16_t>(closing), true);
             f.panel->ProcessInput(input, {});
             Check(!f.panel->IsVisible(), "Escape and Enter close the panel.");
-            f.panel->Open({DifficultyScale::Stars, DifficultyGoal::Accuracy85, {}, DifficultyStrokes::One});
+            f.panel->Open({DifficultyScale::Stars, DifficultyGoal::Accuracy85, DifficultyType::Physical, {}, DifficultyStrokes::One});
             f.Frame();
         }
-        const auto stars = GradesFor(*f.difficulties.Find(key), {}, DifficultyStrokes::One)[static_cast<std::size_t>(DifficultyGoal::Accuracy85)];
+        const auto stars = GradesFor(f.difficulties.Find(key)->styles, {}, DifficultyStrokes::One, DifficultyType::Total)[static_cast<std::size_t>(DifficultyGoal::Accuracy85)];
         Check(ChosenIn(f.Root()).values[2] == f.Shown(stars, DifficultyScale::Stars) && graph.IsVisible() &&
                   ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
               "It opens with the song list's view and nothing left of the last time.");
@@ -422,11 +422,14 @@ namespace
         const auto chosenTab = [&f](const std::string_view group) { return ui_kit::TabsOf(Need(f.Root(), group)).Chosen(); };
         const auto opens = [&](const DifficultyBasis &basis, const DifficultyStrokes played, const DifficultyStrokes shown,
                                const std::string &what) {
-            const DifficultyView chosen{DifficultyScale::Level, DifficultyGoal::Accuracy96, basis, played};
+            DifficultyView chosen{DifficultyScale::Level, DifficultyGoal::Accuracy96, DifficultyType::Total, basis, played};
+            const auto listedAs = [&](const DifficultyType type) {
+                return f.Shown(GradesFor(f.difficulties.Find(key)->styles, basis, played, type)[static_cast<std::size_t>(chosen.goal)], chosen.scale);
+            };
             f.panel->Open(chosen);
             f.Frame();
             const auto row = ChosenIn(f.Root());
-            const auto number = f.Shown(GradesFor(*f.difficulties.Find(key), basis, played)[static_cast<std::size_t>(chosen.goal)], chosen.scale);
+            const auto number = listedAs(DifficultyType::Total);
             const auto name = basis.style ? DifficultyStyleName(f.texts, styles[*basis.style].name)
                                           : easiest(table.buzzing, chosen.goal, basis.tool, played);
             Check(chosenTab("Difficulty.Tool") == static_cast<std::size_t>(basis.tool) &&
@@ -435,6 +438,14 @@ namespace
                   (what + " (tool, strokes and rows)").c_str());
             Check(row.name == name && row.values[2] == number && f.Goal("96") == number,
                   (what + " (chosen row and its number)").c_str());
+            Check(row.values[0] == listedAs(DifficultyType::Physical), (what + " (its Physical is the list's)").c_str());
+            // The list's type changes nothing here: the same row, its three values and its goals' totals.
+            chosen.type = DifficultyType::Physical;
+            f.panel->Open(chosen);
+            f.Frame();
+            const auto again = ChosenIn(f.Root());
+            Check(again.name == row.name && again.values == row.values && f.Goal("96") == number,
+                  (what + " (whatever the list's type)").c_str());
             // The graph of the way of playing it opened on comes and is drawn, in place of the one shown before.
             f.Until("The graph of the opened way of playing comes.", [&] { return f.details.Graph() != nullptr; });
             Check(TextOf(Need(graph, "Style")) == name && RectanglesIn(graph) > 100, (what + " (its graph is drawn)").c_str());
@@ -459,7 +470,7 @@ namespace
         f.panel->Dismiss();
         // Another chart: its values in the same places.
         const auto other = WriteChart(f.folder.Path() / "other.ymp", 40);
-        f.details.Show(other.patternPath, DifficultyKeyOf(other).value());
+        f.details.Show(other.patternPath, DifficultyKeyOf(other).value(), 1.0);
         f.panel->Open(view);
         f.Frame();
         Check(NamesIn(f.Root()) == places, "A chart without values has the same rows.");
@@ -475,6 +486,77 @@ namespace
         Check(bounds.width <= 800.5F && bounds.x >= -400.5F, "A window narrower than the panel scales it down.");
     }
 
+    // At another Accelerate the panel shows the values the list has, carried over, and the measured ones once they are there:
+    // table, goals and graph change together.
+    void TestPanelRates()
+    {
+        Fixture f;
+        const auto chart = WriteChart(f.folder.Path() / "chart.ymp", 96);
+        const auto key = DifficultyKeyOf(chart).value();
+        const auto &rules = f.details.Rules();
+        const auto measure = [&](const DifficultyRate rate) {
+            f.difficulties.SetCharts({{chart.patternPath, key, *chart.noteCount, rate}});
+            f.Until("The chart is measured at the rate.", [&] {
+                const auto *const value = f.difficulties.Find(key);
+                return value != nullptr && value->rate == rate;
+            });
+        };
+        f.difficulties.Start();
+        measure({});
+        const auto kept = f.difficulties.Find(key)->styles;
+        const DifficultyView view;
+        // The chosen row and the goals are what the list shows at the multiplier, worked out from a rate's values.
+        const auto shows = [&](const ListedStyles &styles, const DifficultyRate measured, const double multiplier, const std::string &what) {
+            f.Until("The graph comes.", [&] { return f.details.Graph() != nullptr; });
+            const auto row = ChosenIn(f.Root());
+            const auto conversion = rules.ConversionTo(multiplier, measured);
+            for (const auto type : {DifficultyType::Total, DifficultyType::Physical})
+            {
+                const auto grades = GradesFor(styles, view.basis, view.strokes, type, conversion);
+                const auto number = f.Shown(grades[static_cast<std::size_t>(view.goal)], view.scale);
+                Check(row.values[type == DifficultyType::Physical ? 0 : 2] == number, (what + " (row)").c_str());
+                Check(type == DifficultyType::Physical || f.Goal("96") == number, (what + " (goal)").c_str());
+            }
+            double hardest = 0;
+            for (const auto &hit : f.details.Graph()->hits)
+                hardest = std::max(hardest, hit.total);
+            return hardest;
+        };
+        const auto open = [&](const double multiplier) {
+            f.details.Show(chart.patternPath, key, multiplier);
+            f.panel->Open(view);
+            f.Until("The table comes.", [&] { return f.details.Table() != nullptr; });
+        };
+        open(1.0);
+        const auto plain = shows(kept, {}, 1.0, "The chart as it is");
+        const auto end = f.details.Graph()->hits.back().time;
+        open(1.02);
+        const auto slightly = shows(kept, {}, 1.02, "Between two steps");
+        const auto fast = DifficultyRate::Nearest(1.5);
+        open(1.52);
+        const auto estimated = shows(kept, {}, 1.52, "Before it is measured");
+        Check(plain < slightly && slightly < estimated, "A faster play asks more of every hit.");
+        // The list's measurement ends while the panel is open: the chosen row stays and takes its measured values.
+        const auto row = ChosenIn(f.Root()).name;
+        const auto styles = DifficultyRules::Styles();
+        const auto style = static_cast<std::size_t>(std::ranges::find_if(styles, [&](const DifficultyStyle &each) {
+                                                        return DifficultyStyleName(f.texts, each.name) == row;
+                                                    }) - styles.begin());
+        measure(fast);
+        const auto measured = f.difficulties.Find(key)->styles;
+        Check(measured != kept, "The faster chart has its own values.");
+        f.Until("The panel takes them.", [&] {
+            const auto grades = GradesFor(measured, {view.basis.tool, style}, view.strokes, view.type, rules.ConversionTo(1.52, fast));
+            const auto chosen = ChosenIn(f.Root());
+            return chosen.name == row && chosen.values[2] == f.Shown(grades[static_cast<std::size_t>(view.goal)], view.scale);
+        });
+        // Opened again it starts from the easiest one of the measured values, as the list does.
+        open(1.52);
+        static_cast<void>(shows(measured, fast, 1.52, "Measured"));
+        Check(f.details.Graph()->hits.size() == *chart.noteCount && std::abs((f.details.Graph()->hits.back().time - end).count()) <= 1,
+              "Its graph stands in the chart's own time.");
+    }
+
     // Opening, clicking every row and closing again and again: what is shown is always the last thing asked for.
     void TestFastClicks()
     {
@@ -488,7 +570,7 @@ namespace
         for (std::size_t turn = 0; turn < 60; ++turn)
         {
             const auto began = std::chrono::steady_clock::now();
-            f.details.Show(chart.patternPath, key);
+            f.details.Show(chart.patternPath, key, 1.0);
             f.panel->Open({});
             f.Frame();
             for (std::size_t row = 0; row < RowsIn(f.Root()).size(); ++row)
@@ -498,7 +580,7 @@ namespace
             f.details.Close();
             longest = std::max(longest, std::chrono::steady_clock::now() - began);
         }
-        f.details.Show(chart.patternPath, key);
+        f.details.Show(chart.patternPath, key, 1.0);
         f.panel->Open({});
         f.Frame();
         f.ClickRow(5);
@@ -518,7 +600,7 @@ namespace
         const auto closed = f.visuals.LiveLeases();
         f.difficulties.SetCharts({{chart.patternPath, key, *chart.noteCount}});
         f.difficulties.Start();
-        f.details.Show(chart.patternPath, key);
+        f.details.Show(chart.patternPath, key, 1.0);
         f.panel->Open({});
         f.Until("The graph comes.", [&] { return f.details.Graph() != nullptr; });
         const auto lines = [&]() -> Visual2DNode & { return Need(Need(f.Root(), "Difficulty.Graph"), "Lines"); };
@@ -760,6 +842,7 @@ void TestDifficultyPanel()
 {
     TestStyleNames();
     TestPanel();
+    TestPanelRates();
     TestFastClicks();
     TestGraphImage();
     TestLongGraph();

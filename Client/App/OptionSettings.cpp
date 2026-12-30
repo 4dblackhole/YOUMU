@@ -397,7 +397,8 @@ namespace
         const auto offers = [](const auto &choices, const auto value) {
             return std::ranges::any_of(choices, [value](const auto &choice) { return choice.value == value; });
         };
-        if (!offers(DifficultyScaleChoices, values.difficultyScale) || !offers(DifficultyGoalChoices, values.difficultyGoal))
+        if (!offers(DifficultyScaleChoices, values.difficultyScale) || !offers(DifficultyGoalChoices, values.difficultyGoal) ||
+            !offers(DifficultyTypeChoices, values.difficultyType))
             return "Invalid difficulty option.";
         if (!IsScreenPercent(values.keyBeamOpacity))
             return "Key beam opacity must be a whole percentage within 0..100.";
@@ -656,6 +657,8 @@ namespace
         else if (key == "DifficultyGoal")
             return ReadChoice(values.difficultyGoal, DifficultyGoalChoices, value,
                               "DifficultyGoal must be perfect, fullcombo, 99, 96, 90 or 85.");
+        else if (key == "DifficultyType")
+            return ReadChoice(values.difficultyType, DifficultyTypeChoices, value, "DifficultyType must be total or physical.");
         else if (key == "KeyBeamOpacity")
             return ReadInto(values.keyBeamOpacity, value);
         else if (key == "BackgroundBrightness")
@@ -1048,6 +1051,7 @@ namespace
              << "\r\nNotation=" << (values.notation == TextNotation::Romanized ? "romanized" : "first")
              << "\r\nDifficultyScale=" << DifficultyChoiceOf(DifficultyScaleChoices, values.difficultyScale).name
              << "\r\nDifficultyGoal=" << DifficultyChoiceOf(DifficultyGoalChoices, values.difficultyGoal).name
+             << "\r\nDifficultyType=" << DifficultyChoiceOf(DifficultyTypeChoices, values.difficultyType).name
              << "\r\nKeyBeamOpacity=" << values.keyBeamOpacity
              << "\r\nBackgroundBrightness=" << values.backgroundBrightness
              << "\r\nRenderRate=" << RenderRateName(values.renderRate).value()
@@ -1109,7 +1113,8 @@ std::optional<std::string> OptionSettings::WriteFile()
 {
     if (!unwritten_)
         return std::nullopt;
-    if (ReplaceWholeFile(path_, {OptionText(values_)}))
+    const auto text = OptionText(values_);
+    if (ReplaceWholeFile(path_, {text}))
         return "Unable to save Option.ini beside the executable."; // The values stay unwritten.
     unwritten_ = false;
     ++fileWrites_;

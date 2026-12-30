@@ -42,7 +42,7 @@ public:
     void RefreshTexts();
     // selected: the selected chart, or null. options: the play options chosen now, read only when the list's condition
     // is made (the filter's Current options).
-    void Update(const SongCatalogPattern* selected, const PlayOptions& options);
+    void Update(const SongCatalogPattern* selected, const ChosenPlayOptions& options);
     // Moves the lamps of the 100% plays on screen on through their cycle.
     void AnimateLamps(double deltaSeconds);
     // The play options changed: the next Update makes the condition again, and reads the list from its first page when
@@ -94,7 +94,7 @@ public:
 private:
     void Layout();
     // Makes query_ from the filter, the chosen options and the selected chart; another one starts the list again.
-    void RefreshCondition(const SongCatalogPattern &selected, const PlayOptions &options);
+    void RefreshCondition(const SongCatalogPattern &selected, const ChosenPlayOptions &options);
     // A filter that limits the records shows the query button inverted: cobalt fill, white icon.
     void RefreshQueryButton();
     // One worker run: a pending delete first, then the page read again.

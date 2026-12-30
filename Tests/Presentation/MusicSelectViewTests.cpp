@@ -14,6 +14,7 @@
 #include "SongSearchInputTests.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImport.h"
 #include "GameScene/MusicSelectScene/Submodules/JudgementWindowHint.h"
+#include "GameScene/MusicSelectScene/Submodules/DifficultyHint.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "GameScene/MusicSelectScene/Submodules/RecordPerfectLamp.h"
@@ -3534,6 +3535,123 @@ namespace
               "A chart without a Preview Time starts at the beginning.");
         library.Shutdown();
     }
+    // The options' Difficulty type reaches what every screen shows of a chart in the next Update: its number, the hint of
+    // every goal, the list's order and the number a play takes along.
+    void TestSongLibraryDifficultyType()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-type", L"songs");
+        const auto root = folder.Path() / "Songs";
+        for (std::size_t song = 0; song < 3; ++song)
+        {
+            const auto name = std::string(1, static_cast<char>('A' + song));
+            std::filesystem::create_directories(root / name / "Music");
+            std::filesystem::create_directories(root / name / "Chart/Set");
+            std::ofstream(root / name / "Music/song.ymm") << "Version: 1\nMusic Name 1: " << name << "\n";
+            std::ofstream chart(root / name / "Chart/Set/chart.ymp");
+            chart << "Version: 1\nPattern Name: P\nBase BPM: 170\n[Difficulty]\nMode: Taiko\nJudgeLevel: 50.00\n[Pattern]\n";
+            const std::size_t notes = 32 + 16 * song, run = song + 1; // Runs of one colour, another length in each.
+            for (std::size_t note = 0; note < notes; ++note)
+                chart << std::format("{}/16,{},0\n{}", note % 16, note / run % 2 + 1, note % 16 == 15 ? "--\n" : "");
+        }
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(folder.Path() / "Option.ini", assets);
+        auto values = options.Values();
+        values.songFolders = SongFolders::Of(root);
+        Check(!options.Save(values), "The folder is saved.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        SongLibrary library(playback, options, assets, workers, difficulties, SongFolders::Screen::Gameplay);
+        library.Initialize(audio);
+        library.EnterDifficulties();
+        const TextCatalog texts("Client/Texts/Languages");
+        const auto &songs = library.Selection().Catalog().songs;
+        const auto measured = [&songs] {
+            return songs.size() == 3 && std::ranges::all_of(songs, [](const SongCatalogEntry &song) {
+                       return song.patterns.front().calculatedDifficulty.has_value();
+                   });
+        };
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
+        while (!measured() || library.Selection().CatalogLoading())
+        {
+            Check(std::chrono::steady_clock::now() < deadline, "The charts are measured.");
+            static_cast<void>(library.PollCatalog());
+            static_cast<void>(library.UpdateDifficulties(1.0 / 60, true));
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        static_cast<void>(library.UpdateDifficulties(1.0 / 60, true));
+        // The shown numbers, checked to be the ones of the options and the play options over what was measured.
+        const auto numbers = [&] {
+            std::vector<double> shown;
+            const auto &play = library.Selection().CurrentPlayOptions();
+            for (const auto &song : songs)
+            {
+                const auto &pattern = song.patterns.front();
+                const auto &rules = difficulties.Rules();
+                const auto &value = *difficulties.Find(DifficultyKeyOf(pattern).value());
+                const auto conversion = rules.ConversionTo(play.AccelerateMultiplier(pattern.pattern.baseBpm), value.rate);
+                const auto grades =
+                    GradesFor(value.styles, {}, DifficultyStrokesFor(play), options.Values().difficultyType, conversion);
+                std::vector<std::optional<double>> goals;
+                std::wstring hint;
+                for (const auto &goal : DifficultyGoalChoices)
+                {
+                    goals.push_back(rules.Shown(grades[static_cast<std::size_t>(goal.value)], DifficultyScale::Level));
+                    hint += (hint.empty() ? L"" : L"\n") + texts.Format("Difficulty.hintFormat", texts.Get(goal.textKey),
+                                                                       display_text::Difficulty(goals.back()));
+                }
+                Check(pattern.difficultyGoals == goals && song_select::DifficultyHint(pattern, texts).label == hint,
+                      "Every goal and its hint show the chosen type.");
+                Check(pattern.calculatedDifficulty == goals[static_cast<std::size_t>(DifficultyGoal::Accuracy96)] &&
+                          LaunchRequestOf(song, pattern).difficulty == pattern.calculatedDifficulty,
+                      "So do the list's number and the one a play takes along.");
+                shown.push_back(pattern.calculatedDifficulty.value());
+            }
+            return shown;
+        };
+        const auto totals = numbers();
+        std::vector<double> physicals;
+        for (const auto type : {DifficultyType::Physical, DifficultyType::Total, DifficultyType::Physical, DifficultyType::Total})
+        {
+            values.difficultyType = type;
+            Check(!options.Save(values), "The type is saved.");
+            Check(library.UpdateDifficulties(1.0 / 60, true) == SongDifficulties::Change::List,
+                  "The next Update asks for the list in its new order.");
+            const auto shown = numbers();
+            Check(type == DifficultyType::Physical || shown == totals, "Total comes back as it was.");
+            if (type == DifficultyType::Physical)
+                physicals = shown;
+            library.Selection().RebuildVisibleSongs();
+            Check(std::ranges::is_sorted(library.Selection().VisibleSongs(), {}, [&shown](const std::size_t song) { return shown[song]; }),
+                  "The easiest song by the type comes first.");
+        }
+        Check(std::ranges::equal(physicals, totals, std::less_equal{}) && physicals != totals,
+              "The physical difficulty is never over the total one, and another number.");
+
+        // The play options' Accelerate, as a multiplier and as a target BPM: in the next Update, before anything is measured.
+        const auto plays = [&](const PlayOptions::ScrollUnit unit, const double value) {
+            auto play = library.Selection().CurrentPlayOptions();
+            play.accelerateUnit = unit;
+            play.accelerate = value;
+            library.Selection().SetPlayOptions(play);
+            static_cast<void>(library.UpdateDifficulties(1.0 / 60, false));
+            return numbers();
+        };
+        const auto slightly = plays(PlayOptions::ScrollUnit::Multiplier, 1.02), fast = plays(PlayOptions::ScrollUnit::Multiplier, 1.5);
+        Check(std::ranges::equal(totals, slightly, std::less{}) && std::ranges::equal(slightly, fast, std::less{}), "A faster play is harder.");
+        Check(plays(PlayOptions::ScrollUnit::Bpm, 255) == fast, "The same speed as a target BPM is the same number.");
+        // A record shows its own Accelerate, whatever is chosen now.
+        PlayOptions recorded;
+        for (std::size_t song = 0; song < songs.size(); ++song)
+        {
+            Check(library.Difficulties().NumberWith(songs[song].patterns.front(), recorded) == totals[song],
+                  "A record played at 1.00 shows the number of 1.00.");
+        }
+        Check(plays(PlayOptions::ScrollUnit::Multiplier, 1.0) == totals, "Back at 1.00 every number is what it was.");
+        library.LeaveDifficulties();
+        library.Shutdown();
+    }
     // A chart's measured difficulty in the list and the song's information, with every goal's number under the pointer;
     // a list ordered by it keeps the focused card in place when the numbers change the order.
     void TestDifficultyView()
@@ -4025,7 +4143,7 @@ namespace
                 Check(ShownBands(canvas->Root()).empty(), "Length has no window hint.");
 
                 // The play options' JudgeLevel does not change the chart's windows (user decision).
-                PlayOptions forced = selection.CurrentPlayOptions();
+                ChosenPlayOptions forced = selection.CurrentPlayOptions();
                 forced.judgeLevel = JudgeLevel{25};
                 selection.SetPlayOptions(forced);
                 view.RefreshSelectionPresentation();
@@ -6737,6 +6855,7 @@ int main()
         TestFavoriteFolders();
         TestHpInformation();
         TestSongLibraryPreviewStart();
+        TestSongLibraryDifficultyType();
         TestSongLibraryInitializeAgain();
         TestSongLibraryRefreshIfChanged();
         TestRecordHistoryView();

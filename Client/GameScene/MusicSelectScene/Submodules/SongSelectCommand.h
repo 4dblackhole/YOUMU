@@ -18,7 +18,7 @@ struct SongSelectCommand final
     struct EditPattern {};                                   // Right-click menu: open the selected difficulty.
     struct DeleteFiles { SongDeletion deletion; };           // The delete was confirmed.
     struct OpenFolder { std::filesystem::path folder; };     // Right-click menu: the song's folder.
-    struct ExportAuto { PlayOptions options; };              // Play options: an MP4 of the selected chart's auto play.
+    struct ExportAuto { ChosenPlayOptions options; };        // Play options: an MP4 of the selected chart's auto play.
     struct CancelExport {};
     struct ShowDifficulty {};                                // The footer: every value of the selected chart.
 

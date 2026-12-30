@@ -67,6 +67,7 @@
 - `RunVideoExportTests`: 실제 결과 화면에서 만든 파일을 다시 읽어 크기·프레임 수와 간격·정지한 결과·고른 겹침·히트사운드의 시각·소리 크기를
   확인한다. 나갈 때의 질문(Stay·Leave), 24번 시작·취소 뒤 남는 파일·Canvas·이미지·그림 버퍼 없음. 끝난 뒤에도 그림 버퍼가 남지 않는다.
   이어서 실제 곡 선택에서 `Export Auto MP4`로 만든 파일, 패널을 닫아도 계속됨, 12번 시작·취소, GO·Back의 질문.
+  영상 하나에 Random 시드 하나를 뽑는지도 본다.
 - `TestAutoExport`(MusicSelectViewTests): 버튼의 자리와 상태, 편집 중인 옵션, 진행 표시, 잘못된 Seed.
 - 엔진 `--offscreen-frames`, `--offline-audio`, `--video-files`.
 - 사람이 볼 것: 실제 곡의 리플레이와 오토플레이 영상을 재생해 화면과 소리가 플레이와 같은지.

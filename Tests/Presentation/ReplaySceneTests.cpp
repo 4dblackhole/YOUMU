@@ -8,6 +8,7 @@
 #include "GameFlow/OsuChartReader.h"
 #include "GameFlow/PlaySessionLoader.h"
 #include "GameFlow/YOUMUSceneIds.h"
+#include "GameScene/MusicSelectScene/Submodules/RecordLaunch.h"
 #include "GameScene/ResultScene/ResultScene.h"
 #include "GameScene/RhythmTestScene/RhythmTestScene.h"
 #include "Mode/ChartLoading.h"
@@ -178,6 +179,7 @@ namespace
             FailedPlay,      // A player's play that fails: its failure, then its result.
             FailedReplay,    // Its replay fails at the same place, and can be moved back out of it.
             RetryBrightness, // Its Retry keeps the saved brightness too, left on its loading screen.
+            RecordRetry,     // A record opened from song select, and its Retry with the record's options.
             StoppedLoads,    // Cancelled and broken loads.
             BrokenCharts,    // A play Scene entered with a chart that does not open: it says why, and Esc leaves.
             Done
@@ -319,6 +321,7 @@ namespace
             shownResult_ = taken.result.get();
             const auto launch = store_.Snapshot();
             ResultViewContext display{L"Replay fixture", L"Regression", launch.IsValid()};
+            display.difficulty = launch.difficulty;
             if (!taken.recorded)
                 display.recordDatabase = database_;
             const bool hasReplay = GameplayReplay::HasReplay(*taken.result, taken.record);
@@ -432,7 +435,7 @@ namespace
                 &ReplayClient::Repeat,         &ReplayClient::ChangeChart,    &ReplayClient::LoseMusic,
                 &ReplayClient::LeaveAutoPlay,  &ReplayClient::FinishAutoPlay, &ReplayClient::RepeatAutoPlay,
                 &ReplayClient::PlayByHand,     &ReplayClient::FailByHand,     &ReplayClient::ReplayFailure,
-                &ReplayClient::RetryKeepsBrightness,
+                &ReplayClient::RetryKeepsBrightness, &ReplayClient::RetryRecord,
                 &ReplayClient::StopLoads,      &ReplayClient::ShowBrokenCharts};
             if (step_ != Step::Done)
                 (this->*steps[static_cast<std::size_t>(step_)])();
@@ -701,7 +704,80 @@ namespace
                 return;
             Check(OnSongSelect(), "Esc on the loading screen leads to song select.");
             Check(options_.Values().backgroundBrightness == SavedBrightness, "A Retry keeps the saved brightness.");
-            Next(Step::StoppedLoads);
+            Next(Step::RecordRetry);
+        }
+
+        // Whether the result's banner shows the difficulty of the record's Accelerate.
+        [[nodiscard]] bool ResultShowsRecordDifficulty() const
+        {
+            const auto *const badge = Shown("Result.LevelBadge");
+            return badge != nullptr && std::ranges::any_of(badge->Parent()->Children(), [](const auto &child) {
+                       const auto *const text = child->template GetComponent<TextVisualComponent>();
+                       return text != nullptr && text->Text() == L"12.34";
+                   });
+        }
+        // A record played at another Accelerate than the chosen one: its result, the loading screen of its Retry and the
+        // result after that show the one number the record was opened with, and the Retry plays at the record's Accelerate.
+        void RetryRecord()
+        {
+            constexpr double RecordAccelerate = 1.25, RecordDifficulty = 12.34;
+            switch (phase_)
+            {
+            case 0:
+            {
+                auto request = store_.Snapshot();
+                request.playOptions = {};
+                request.difficulty = RecordDifficulty; // As song select works it out for the record.
+                auto record = Records().front();
+                record.options.accelerate = RecordAccelerate;
+                opening_.Start(std::move(request), database_, std::move(record), "Replay");
+                return NextPhase();
+            }
+            case 1:
+            {
+                auto finished = opening_.Poll();
+                if (!finished)
+                    return Check(MayWait(), "The record is read.");
+                auto *const opened = std::get_if<RecordLaunch::Opened>(&*finished);
+                if (opened == nullptr)
+                    throw std::runtime_error("The record does not open.");
+                store_.Set(std::move(opened->request));
+                results_.PutRecorded(std::move(opened->result), std::move(opened->record));
+                Check(scenes_.ChangeScene(ResultSceneId), "Its result is entered.");
+                return NextPhase();
+            }
+            case 2:
+                if (!OnResult() || frames_ < 3)
+                    return Check(MayWait(), "The record's result shows.");
+                Check(ResultShowsRecordDifficulty(), "It shows the difficulty of the record's Accelerate.");
+                expectsRecord_ = true;
+                Click("Result.Retry");
+                return NextPhase();
+            case 3:
+                if (!InReplay())
+                    return Check(MayWait(), "Its Retry enters the play Scene.");
+                Check(TextOf("Loading.Pattern").find(L"12.34") != std::wstring::npos, "The loading screen shows the same difficulty.");
+                return NextPhase();
+            case 4:
+                if (!OnResult())
+                {
+                    if (frames_ % 10 == 0) // Starts the attempt from its loading screen, as in FailByHand.
+                        Press(StartKey);
+                    return Check(MayWait(), "The Retry ends in its result.");
+                }
+                if (frames_ < 3)
+                    return;
+                Check(shownResult_->Summary().playOptions.accelerate == RecordAccelerate, "It was played at the record's Accelerate.");
+                Check(ResultShowsRecordDifficulty(), "And shows the same difficulty.");
+                if (Records().size() < 4)
+                    return Check(MayWait(), "It is saved like any play.");
+                Press(VK_ESCAPE);
+                return NextPhase();
+            default:
+                if (!OnSongSelect())
+                    return Check(MayWait(), "Back leads to song select.");
+                return Next(Step::StoppedLoads);
+            }
         }
 
         void BackAtOnce()
@@ -876,7 +952,8 @@ namespace
             {
                 PlayOptions options;
                 options.autoPlay = options.mirror = true;
-                options.random = {true, 77, 0.5};
+                options.random = {true, 0.5};
+                options.randomSeed = 77;
                 options.accelerate = 2;
                 if (Start(options))
                     NextPhase();
@@ -917,7 +994,7 @@ namespace
             Check(IsPerfectPlay(summary) && summary.score == 100'000'000, "Every note was hit.");
             const auto &played = summary.playOptions;
             Check(played.autoPlay && played.mirror && played.accelerate == 2, "Each retry plays the same options.");
-            Check(played.random.enabled && played.random.seed == 77, "Its Random keeps the seed.");
+            Check(played.random.enabled && played.randomSeed == 77, "Its Random keeps the seed.");
             Check(Shown("Result.AutoPlay") != nullptr, "The result says it is an autoplay.");
             Check(!Shown("Result.RecordStatus"), "It has no line about a saved record.");
             Check(!Shown("Result.Replay")->IsEnabled() && Shown("Result.Retry")->IsEnabled(),
@@ -1152,7 +1229,7 @@ namespace
             if (round == broken.size())
             {
                 WriteChart();
-                Check(Records().size() == 3, "A chart that does not open leaves no record.");
+                Check(Records().size() == 4, "A chart that does not open leaves no record.");
                 return Next(Step::Done);
             }
             switch (phase_ % Phases)
@@ -1234,6 +1311,7 @@ namespace
         ScreenVisual2DManager visuals_;
         ChartLoadWorkers workers_;
         PlaySessionLoader loader_{workers_};
+        RecordLaunch opening_;
         const BuiltInAssets assets_ = InstallTestAssets();
         const UiFonts fonts_{assets_};
         UiTheme theme_{fonts_};
@@ -1264,6 +1342,7 @@ int main(const int argumentCount, char *arguments[])
         std::puts("Replay from the result screen: to the end, stop, jump, looks dropped, short music, brightness, back, repeats, "
                   "changed chart, no music. "
                   "Autoplay from song select: back, to the end, Retry, repeats, nothing saved, a play by hand after. "
+                  "A record opened and played again. "
                   "Charts that do not open.");
         return 0;
     }

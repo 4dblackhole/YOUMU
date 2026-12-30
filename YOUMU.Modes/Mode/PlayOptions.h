@@ -10,18 +10,17 @@
 #include <optional>
 #include <string>
 
-// Random sides. The seed and the probability keep their values while it is off, so switching it on again brings them
-// back (user decision 12-03).
+// Random sides. The probability, like the seed beside it (ChosenPlayOptions), keeps its value while it is off, so
+// switching it on again brings them back (user decision 12-03).
 struct RandomOption
 {
     bool enabled{};
-    // The same seed gives the same notes.
-    std::uint64_t seed{};
     double attemptProbability{1.0};
 };
 
-// Value snapshot for one attempt. No option mutates a source chart.
-struct PlayOptions
+// Every play option but the Random seed, which only a play always has (PlayOptions) and a player may leave open
+// (ChosenPlayOptions). What reads no seed takes this. No option mutates a source chart.
+struct PlayOptionValues
 {
     enum class ScrollUnit
     {
@@ -83,13 +82,22 @@ struct PlayOptions
     double AccelerateMultiplier(double baseBpm) const
     {
         Validate();
-        if (accelerateUnit != ScrollUnit::Bpm)
-            return accelerate;
         // A target BPM is at least 1 (the panel's range) and a base BPM is positive and finite (the parser), so the
         // ratio is too.
-        const double ratio = accelerate / baseBpm;
-        if (!std::isfinite(ratio) || ratio <= 0)
+        const auto multiplier = AccelerateMultiplier(accelerateUnit, accelerate, baseBpm);
+        if (!multiplier)
             FailContract("Accelerate BPM cannot be represented for this chart.");
+        return *multiplier;
+    }
+    // The same for values that are not in options; nothing where the target BPM gives no ratio.
+    [[nodiscard]] static std::optional<double> AccelerateMultiplier(const ScrollUnit unit, const double value,
+                                                                    const double baseBpm)
+    {
+        if (unit != ScrollUnit::Bpm)
+            return value;
+        const double ratio = value / baseBpm;
+        if (!std::isfinite(ratio) || ratio <= 0)
+            return std::nullopt;
         return std::clamp(ratio, MinimumAccelerate, MaximumAccelerate);
     }
     // Why a chart has no ScrollMultiplier: its base BPM is so small or so large that a scroll speed in BPM gives a
@@ -105,4 +113,17 @@ struct PlayOptions
             return std::nullopt;
         return value;
     }
+};
+
+// The options of one attempt: its session, result, record and replay. Its seed is always the one it plays with.
+struct PlayOptions : PlayOptionValues
+{
+    // The same seed gives the same notes.
+    std::uint64_t randomSeed{};
+};
+
+// The options a player chose for the plays to come. Without a seed each play draws its own (OptionsForPlay).
+struct ChosenPlayOptions : PlayOptionValues
+{
+    std::optional<std::uint64_t> randomSeed;
 };

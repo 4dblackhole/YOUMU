@@ -85,7 +85,7 @@ namespace tests
                 change(cases.back().options);
             };
             add("mirror", [](auto &o) { o.play.mirror = true; });
-            add("random", [](auto &o) { o.play.random = {true, 0xC0FFEE, .5}; });
+            add("random", [](auto &o) { o.play.random = {true, .5}; o.play.randomSeed = 0xC0FFEE; });
             add("judge 1", [](auto &o) { o.play.judgeLevel = JudgeLevel{1}; });
             add("judge 100", [](auto &o) { o.play.judgeLevel = JudgeLevel{100}; });
             add("accelerate 2", [](auto &o) { o.play.accelerate = 2; });
