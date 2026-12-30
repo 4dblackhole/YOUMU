@@ -11,7 +11,7 @@
 #include "ScopedTestFolder.h"
 #include "Catalog/ChartHash.h"
 #include "SongSearchInputTests.h"
-#include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
+#include "GameScene/MusicSelectScene/Submodules/OsuImport.h"
 #include "GameScene/MusicSelectScene/Submodules/JudgementWindowHint.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
@@ -2261,7 +2261,7 @@ namespace
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
     // A map with a tempo below 15 BPM imports, and the user is told that it may differ from the map (12-03).
     template <typename Await>
-    void CheckSlowTempoImport(EditorOsuImport &importer, const Await &await, const std::filesystem::path &directory,
+    void CheckSlowTempoImport(OsuImport &importer, const Await &await, const std::filesystem::path &directory,
                               const TextCatalog &texts)
     {
         namespace fs = std::filesystem;
@@ -2294,14 +2294,14 @@ namespace
         Check(alert->message == texts.Get("MusicSelect.importDiffersMessage") && alert->detail.find(L"Slow:") == 0,
               "The warning says why and names the difficulty.");
         // With a failure in the same import one alert carries both; a cancel alone shows nothing.
-        EditorOsuImportResult both{
+        OsuImportResult both{
             .firstPlaced = placed.firstPlaced, .failures = "Hard: broken\n", .differences = placed.differences};
         const auto mixed = OsuImportAlert(both, texts);
         Check(mixed && mixed->kind == AlertKind::Error && mixed->detail.find(L"Hard: broken") == 0, "A failure comes first.");
         Check(mixed->detail.find(L"Slow:") != std::wstring::npos &&
                   mixed->message.find(texts.Get("MusicSelect.importDiffersMessage")) != std::wstring::npos,
               "The failure alert also names the difficulty that may differ.");
-        Check(!OsuImportAlert(EditorOsuImportResult{}, texts), "A cancel alone shows no alert.");
+        Check(!OsuImportAlert(OsuImportResult{}, texts), "A cancel alone shows no alert.");
         importer.Discard();
     }
     void TestConverterProcess()
@@ -2346,7 +2346,7 @@ namespace
         };
         Check(sourceFiles() == 5, "Fixture folder holds three maps, the audio and the image.");
         const BuiltInAssets assets = InstallTestAssets();
-        EditorOsuImport importer{assets};
+        OsuImport importer{assets};
         const auto await = [&](const auto &poll)
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{30};

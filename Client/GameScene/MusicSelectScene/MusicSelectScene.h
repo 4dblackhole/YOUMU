@@ -10,7 +10,7 @@
 #include "Presentation/UiTheme.h"
 #include "YOUMUAssets.h"
 #include "Submodules/EditorDocumentLoader.h"
-#include "Submodules/EditorOsuImport.h"
+#include "Submodules/OsuImport.h"
 #include "Submodules/MusicSelectView.h"
 #include "Submodules/OsuImportPanel.h"
 #include "Submodules/PendingLaunch.h"
@@ -112,7 +112,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     void ShowOsuScan(OsuScanCancelled);
     void AnswerOsuImport(const OsuImportChosen &choice);
     void AnswerOsuImport(OsuImportCancelled);
-    void FinishOsuImport(const EditorOsuImportResult &result);
+    void FinishOsuImport(const OsuImportResult &result);
     void ShowImportAlert(const char *messageKey, const std::string &detail);
     // An error alert with an OK button; detail is UTF-8.
     void ShowErrorAlert(const char *titleKey, const char *messageKey, std::string_view detail);
@@ -136,7 +136,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     bool firstEntry_{true};
     // Returning to the title keeps the song playing; every other exit silences it.
     bool keepPlaybackOnExit_{};
-    EditorOsuImport osuImport_;
+    OsuImport osuImport_;
     std::wstring osuImportFolder_; // Name of the osu! song folder being imported, for the list's heading.
     PendingLaunch<PlaySessionLoader> play_;
     PendingLaunch<EditorDocumentLoader> editor_;

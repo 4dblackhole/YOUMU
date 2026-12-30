@@ -2,7 +2,7 @@
 #include "SongSelectionText.h"
 #include "Texts/TextCatalog.h"
 
-std::optional<AlertContent> OsuImportAlert(const EditorOsuImportResult &result, const TextCatalog &texts)
+std::optional<AlertContent> OsuImportAlert(const OsuImportResult &result, const TextCatalog &texts)
 {
     // A Cancel alone is no failure.
     const bool failed = !result.failures.empty();

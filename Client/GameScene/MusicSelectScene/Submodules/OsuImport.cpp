@@ -1,4 +1,4 @@
-#include "EditorOsuImport.h"
+#include "OsuImport.h"
 #include "App/FileAccess.h"
 #include "App/FolderDialog.h"
 #include "Contract/ContractFailure.h"
@@ -141,7 +141,7 @@ namespace
     {
         constexpr DWORD SliceMilliseconds = 50;
         constexpr DWORD TerminateWaitMilliseconds = 5000;
-        const auto deadline = std::chrono::steady_clock::now() + EditorOsuImport::ConverterTimeLimit;
+        const auto deadline = std::chrono::steady_clock::now() + OsuImport::ConverterTimeLimit;
         for (;;)
         {
             const DWORD waited = WaitForSingleObject(process, SliceMilliseconds);
@@ -288,7 +288,7 @@ namespace
 
 // Owned by the object and borrowed by its worker. The worker fills `charts` and the object reads it only
 // after that worker's future is ready, so no lock is needed.
-struct EditorOsuImport::Session
+struct OsuImport::Session
 {
     Capture stage; // Every converter output of this import; made by the scan, deleted with the session.
     fs::path songsRoot;
@@ -329,7 +329,7 @@ namespace
     }
     // Runs the converter on one .osu in its own subfolder of the session and checks what it wrote. The converter
     // writes three files there and nothing into the osu! folder.
-    std::variant<ConvertedOsuChart, std::string> Convert(EditorOsuImport::Session &session, const fs::path &exe,
+    std::variant<ConvertedOsuChart, std::string> Convert(OsuImport::Session &session, const fs::path &exe,
                                                          const fs::path &map, const fs::path &work)
     {
         const auto output = work / L"files";
@@ -362,7 +362,7 @@ namespace
             return Difficulty::AlreadyImported{};
         return Difficulty::Ready{};
     }
-    Difficulty ConvertDifficulty(EditorOsuImport::Session &session, const fs::path &exe, const fs::path &map)
+    Difficulty ConvertDifficulty(OsuImport::Session &session, const fs::path &exe, const fs::path &map)
     {
         Difficulty row;
         row.source = map;
@@ -383,7 +383,7 @@ namespace
         session.charts.back() = std::move(chart);
         return row;
     }
-    OsuImportScan Scan(EditorOsuImport::Session &session, const fs::path &folder, const fs::path &exe)
+    OsuImportScan Scan(OsuImport::Session &session, const fs::path &folder, const fs::path &exe)
     {
         PhantomCore::BackgroundWork work("convert osu! folder");
         const auto failed = [&work](std::string problem) -> OsuImportScan {
@@ -415,10 +415,10 @@ namespace
         session.Report(maps.size(), maps.size(), {});
         return difficulties;
     }
-    EditorOsuImportResult Place(EditorOsuImport::Session &session, const std::vector<std::size_t> &chosen)
+    OsuImportResult Place(OsuImport::Session &session, const std::vector<std::size_t> &chosen)
     {
         PhantomCore::BackgroundWork work("place converted charts");
-        EditorOsuImportResult result;
+        OsuImportResult result;
         bool cancelled = false;
         // Cancel is checked between difficulties, so a song folder is never left half copied.
         for (std::size_t done = 0; done < chosen.size(); ++done)
@@ -450,7 +450,7 @@ namespace
             if (!result.firstPlaced)
             {
                 const auto &placement = std::get<OsuPlacement>(placed);
-                result.firstPlaced = EditorOsuImportResult::PlacedChart{placement.musicFile, placement.patternFile};
+                result.firstPlaced = OsuImportResult::PlacedChart{placement.musicFile, placement.patternFile};
             }
             if (chart.slowTempoPoints != 0)
                 result.differences += label + ": BPM < 15 x " + std::to_string(chart.slowTempoPoints) + "\n";
@@ -476,22 +476,22 @@ std::variant<std::optional<std::filesystem::path>, std::string> SelectOsuFolder(
     return std::get<std::optional<fs::path>>(std::move(chosen));
 }
 
-EditorOsuImport::EditorOsuImport(const BuiltInAssets &assets)
+OsuImport::OsuImport(const BuiltInAssets &assets)
     : converter_(assets.UserAssetRoot() / L"Submodules" / L"OsuTaikoConverter.exe")
 {
 }
 // The futures below wait for their workers when they are destroyed; cancelling first ends a running converter, so
 // that wait is one wait slice rather than the rest of a conversion (risk report item 9).
-EditorOsuImport::~EditorOsuImport()
+OsuImport::~OsuImport()
 {
     Cancel();
 }
-void EditorOsuImport::Cancel() noexcept
+void OsuImport::Cancel() noexcept
 {
     if (session_)
         static_cast<void>(session_->cancel.request_stop());
 }
-std::optional<OsuImportProgress> EditorOsuImport::Progress() const
+std::optional<OsuImportProgress> OsuImport::Progress() const
 {
     if (!Busy() || !session_)
         return {};
@@ -499,7 +499,7 @@ std::optional<OsuImportProgress> EditorOsuImport::Progress() const
     return session_->progress;
 }
 
-void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::path songsRoot)
+void OsuImport::StartScan(std::filesystem::path folder, std::filesystem::path songsRoot)
 {
     if (Busy())
         FailContract("An osu! import is already running.");
@@ -510,7 +510,7 @@ void EditorOsuImport::StartScan(std::filesystem::path folder, std::filesystem::p
                        [&session = *session_, folder = std::move(folder), exe = converter_]
                        { return Scan(session, folder, exe); });
 }
-std::optional<OsuImportScan> EditorOsuImport::PollScan()
+std::optional<OsuImportScan> OsuImport::PollScan()
 {
     if (!scan_.valid() || scan_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
         return {};
@@ -520,7 +520,7 @@ std::optional<OsuImportScan> EditorOsuImport::PollScan()
         return OsuScanCancelled{};
     return scan;
 }
-void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
+void OsuImport::StartPlacement(std::vector<std::size_t> chosen)
 {
     if (Busy() || !session_)
         FailContract("An osu! import can place difficulties only after its scan finished.");
@@ -528,7 +528,7 @@ void EditorOsuImport::StartPlacement(std::vector<std::size_t> chosen)
     placement_ = std::async(std::launch::async,
                             [&session = *session_, chosen = std::move(chosen)] { return Place(session, chosen); });
 }
-std::optional<EditorOsuImportResult> EditorOsuImport::PollPlacement()
+std::optional<OsuImportResult> OsuImport::PollPlacement()
 {
     if (!placement_.valid() || placement_.wait_for(std::chrono::seconds{0}) != std::future_status::ready)
         return {};
@@ -536,7 +536,7 @@ std::optional<EditorOsuImportResult> EditorOsuImport::PollPlacement()
     session_.reset(); // The converter outputs are no longer needed.
     return result;
 }
-void EditorOsuImport::Discard() noexcept
+void OsuImport::Discard() noexcept
 {
     if (!Busy())
         session_.reset();

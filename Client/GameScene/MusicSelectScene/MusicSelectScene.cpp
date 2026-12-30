@@ -272,7 +272,7 @@ void MusicSelectScene::AnswerOsuImport(const OsuImportChosen &choice)
     selection_.SetCatalogLoading(true);
     view_.RebuildVisibleSongs();
 }
-void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
+void MusicSelectScene::FinishOsuImport(const OsuImportResult &result)
 {
     view_.HideOsuProgress();
     // Imported difficulties appear in the list without a completion message; failures and charts that may differ

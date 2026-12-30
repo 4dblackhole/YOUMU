@@ -10,7 +10,7 @@
 #include "CanvasQueries.h"
 #include "DrawPacketQueries.h"
 #include "Difficulty/SongDifficulties.h"
-#include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
+#include "GameScene/MusicSelectScene/Submodules/OsuImport.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "Catalog/ChartHash.h"
 #include "Parsing/ChartParser.h"

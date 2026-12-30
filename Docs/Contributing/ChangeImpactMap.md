@@ -33,7 +33,7 @@
 | 곡·채보 표기(로마자 줄) | `Chart/Model/Submodules/NotationText`, MusicParser, PatternParser, SongSelectionText.h, OptionsDisplay, 변환기 | TestRomanizedNotation, TestRomanizedMakers, TestSongSelectionNotation, RunMusicSelectViewTests, RunOptionsPanelTests, RunOsuImportValidationTests |
 | 우클릭 메뉴·삭제 | 엔진 PopupMenu·PopupList, UiTheme(ContextMenu), SongContextMenu, SongDeletionPrompt, SongSelectMenu.cpp, SongSelectCommand.h, `GameFlow/SongDeletion` | SongDeletionTests, TestSongContextMenu, TestDeletionPrompt |
 | 난이도 상세 패널 | DifficultyPanel, DifficultyStyleList, DifficultyGraphView, DifficultyParameterList, SongSelectFooter, `Presentation/LineGraph`(결과의 HP 곡선도 씀), `Presentation/DrawnOnce`(결과의 그래프·링도 씀), `App/DifficultyDisplay`·`[DifficultyStyles]`(타법 이름) | TestDifficultyTable, TestDifficultyDetails, RunMusicSelectViewTests(TestDifficultyPanel), RunResultPresentationTests |
-| 새 난이도·.osu 가져오기 | `EditorScene/Submodules/EditorPatternCreation`, EditorOsuImport, OsuImportValidation(JsonReader), OsuSongPlacement(`App/FileAccess`), OsuImportPanel, OsuImportAlert, OsuImportButton, 가져온 곡 포커스(SongSelectionState `FocusWhenListed`) | RunNewDifficultyTests, TestNewDifficultyDraft, RunOsuImportValidationTests, RunMusicSelectViewTests, TestSongCatalogImportFocus |
+| 새 난이도·.osu 가져오기 | `EditorScene/Submodules/EditorPatternCreation`, OsuImport, OsuImportValidation(JsonReader), OsuSongPlacement(`App/FileAccess`), OsuImportPanel, OsuImportAlert, OsuImportButton, 가져온 곡 포커스(SongSelectionState `FocusWhenListed`) | RunNewDifficultyTests, TestNewDifficultyDraft, RunOsuImportValidationTests, RunMusicSelectViewTests, TestSongCatalogImportFocus |
 
 ## 옵션·공용 UI·자산
 

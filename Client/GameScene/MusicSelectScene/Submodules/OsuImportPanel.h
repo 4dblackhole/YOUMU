@@ -1,5 +1,5 @@
 #pragma once
-#include "EditorOsuImport.h"
+#include "OsuImport.h"
 #include "PhantomCore.h"
 #include "Presentation/UiTheme.h"
 #include "Texts/TextCatalog.h"
