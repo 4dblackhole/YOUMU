@@ -212,11 +212,11 @@ bool MusicSelectScene::Run(SongSelectCommand::ConvertOsu &, SceneManager &)
 bool MusicSelectScene::Run(SongSelectCommand::ImportListed &command, SceneManager &)
 {
     const bool busy = selection_.CatalogLoading() || osuImport_.Busy();
-    if (busy || LaunchBusy() || command.charts.empty())
+    if (busy || LaunchBusy() || command.files.empty())
         return false;
     library_->ReleaseAudio();
-    const auto folder = command.charts.front().file.parent_path();
-    StartOsuScan(folder, std::move(command.charts));
+    const auto folder = command.files.front().parent_path();
+    StartOsuScan(folder, std::move(command.files));
     return false;
 }
 void MusicSelectScene::StartOsuScan(const std::filesystem::path &folder, OsuImportSource source)

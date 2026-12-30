@@ -206,51 +206,32 @@ namespace
         const auto broken = reader.Read(std::string(Header) + "1,2\n", path);
         Check(broken.chart && std::holds_alternative<Diagnostic>(*broken.chart),
               "A taiko chart that cannot be played is refused.");
-        Check(broken.names.title == "Direct" && broken.names.version == "Oni" && broken.names.audio == "a.mp3",
-              "Its names are read all the same.");
+        Check(broken.audio == "a.mp3", "Its audio file is read all the same.");
+        Check(reader.Read("osu file format v14\n[General]\nAudioFilename: b.ogg\nMode: 3\n", path).audio == "b.ogg",
+              "So is another mode's.");
     }
 
-    // The rules for packs and blank charts are the converter's: a pack's charts get the names a conversion with a
-    // guessed name list gives them.
-    void CheckListedPack()
+    // A chart of an osu! pack has the names of its file, and the converter's rule tells a blank chart.
+    void CheckListedPackChart()
     {
         const OsuListReader reader;
-        const auto chart = [&reader](const std::string &artist, const std::string &title, const std::string &version,
-                                     const std::string &audio, const std::string &objects)
+        const auto chart = [&reader](const std::string &objects)
         {
-            std::string text =
-                "osu file format v14\n[General]\nAudioFilename: " + audio + "\nMode: 1\n[Metadata]\nTitle:" + title +
-                "\nArtist:" + artist + "\nCreator:Test\nVersion:" + version +
-                "\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:5\nApproachRate:5\n"
+            const auto read = reader.Read(
+                "osu file format v14\n[General]\nAudioFilename: a.mp3\nMode: 1\n[Metadata]\nTitle:Pack 1\n"
+                "Artist:Various Artists\nCreator:Test\nVersion:Singer // Song\n"
+                "[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:5\nApproachRate:5\n"
                 "SliderMultiplier:1.4\nSliderTickRate:1\n[TimingPoints]\n100,500,4,1,0,100,1,0\n[HitObjects]\n" +
-                objects;
-            return reader.Read(text, "Test/pack.osu");
+                    objects,
+                "Test/pack.osu");
+            return std::get<OsuListedChart>(read.chart.value());
         };
-        const std::string notes = "256,192,100,1,0\n256,192,600,1,0\n256,192,1100,1,0\n";
-        const auto various = [&](const std::string &version, const std::string &audio, const std::string &objects)
-        { return chart("Various Artists", "Pack 1", version, audio, objects); };
-        std::vector files{various("Singer // Song", "a.mp3", notes), various("Rain", "b.mp3", notes),
-                          various("Nobody knows", "c.mp3", notes), various("asdf", "d.mp3", "256,192,600100,1,0\n"),
-                          chart("Weather", "Rain", "Oni", "rain.mp3", notes)};
-        std::vector<const OsuFileNames *> library;
-        for (const auto &file : files)
-            library.push_back(&file.names);
-        const auto pack = std::span(library).first(4), song = std::span(library).last(1);
-        Check(reader.KindOf(pack).pack && reader.KindOf(pack).severalAudios, "Songs of various artists are a pack.");
-        Check(!reader.KindOf(song).pack && !reader.KindOf(song).severalAudios, "One song is not.");
-        std::vector<OsuPackChart> charts;
-        for (std::size_t file = 0; file < pack.size(); ++file)
-            charts.push_back({files[file].names, std::get<OsuListedChart>(files[file].chart.value())});
-        Check(!charts[0].chart.blank && charts[3].chart.blank, "One note after ten minutes is a blank chart.");
-        reader.NamePackCharts(library, charts);
-        const auto shown = [&charts](const std::size_t index)
-        {
-            const auto &[music, listed, blank] = charts[index].chart;
-            return music.artists.front() + " / " + music.names.front() + " / " + listed.pattern.name;
-        };
-        Check(shown(0) == "Singer / Song / Pack 1", "The difficulty name tells artist and title.");
-        Check(shown(1) == "Weather / Rain / Pack 1", "Another song tells the artist of a title.");
-        Check(shown(2) == "Various Artists / Pack 1 / Nobody knows", "What nothing tells stays as it is.");
+        const auto listed = chart("256,192,100,1,0\n256,192,600,1,0\n256,192,1100,1,0\n");
+        Check(listed.music.names == std::vector<std::string>{"Pack 1"} &&
+                  listed.music.artists == std::vector<std::string>{"Various Artists"},
+              "The song has the title and the artist its file gives.");
+        Check(listed.chart.pattern.name == "Singer // Song" && !listed.blank, "The chart has its difficulty name.");
+        Check(chart("256,192,600100,1,0\n").blank, "One note after ten minutes is a blank chart.");
     }
 
     // A file may write its objects in any order; osu! plays them by time, and of two at one time the first written one.
@@ -539,7 +520,7 @@ int wmain(const int argumentCount, wchar_t *arguments[])
         }
         CheckPlayAndReplay();
         CheckListedChart();
-        CheckListedPack();
+        CheckListedPackChart();
         CheckUnorderedObjects();
         CheckRepeatedLoads();
         if (folder)
