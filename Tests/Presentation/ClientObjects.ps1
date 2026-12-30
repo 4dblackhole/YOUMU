@@ -2,8 +2,7 @@
 #
 # A runner links the Client objects that the last normal build left in build/obj/YOUMU.Client/x64/<Configuration>, and the libraries
 # in bin/x64/<Configuration> (YOUMU.*.lib) and Dependencies/PhantomCore/bin/x64/<Configuration> (PhantomCore.lib).
-# A runner that opens charts names the unit OsuChartReader; the converter's library (the sibling folder OsuTaikoConverter) then comes
-# with the objects.
+# A runner that names a unit of $ConverterUnits gets the converter's library (the sibling folder OsuTaikoConverter) with the objects.
 # Nothing else rebuilds them: `Build.ps1 -Analyze` compiles in its own folder, and merging main or editing a source changes no output.
 # A stale object or library links without an error and makes the test pass or fail for the old code.
 # Get-ClientObjects returns the object paths and stops with one error when any object or any library is older than what it was built from.
@@ -66,6 +65,9 @@ function Read-BuildRecord([string]$RecordDirectory) {
     }
     return $record
 }
+
+# The Client units that call the converter's library.
+$script:ConverterUnits = @('OsuChartReader', 'OsuListReader', 'OsuImportSource')
 
 # The converter's folder beside the repository, as the solution finds it.
 function Get-ConverterRoot([string]$Root) { return [IO.Path]::GetFullPath((Join-Path $Root '../OsuTaikoConverter')) }
@@ -194,7 +196,7 @@ function Copy-FmodRuntime {
 }
 
 # Configuration is whatever the runner accepted (Debug, Release, QA): the runner's own parameter is the one list of configurations.
-# Returns the object paths, and after them the converter's library when OsuChartReader is one of the units; stops when an object or a
+# Returns the object paths, and after them the converter's library when a unit calls it ($ConverterUnits); stops when an object or a
 # library is not current (see the top of this file).
 function Get-ClientObjects {
     param([Parameter(Mandatory)][string]$Configuration, [Parameter(Mandatory)][string[]]$Units, [string]$Root = $script:ClientObjectRoot)
@@ -207,7 +209,7 @@ function Get-ClientObjects {
     $paths = @($Units | ForEach-Object { "$directory/$_.obj" })
     Stop-OnOutOfDate 'Client objects' $Configuration @(Get-ObjectProblems $Root $Configuration $Units)
     Assert-LibrariesCurrent -Configuration $Configuration -Root $Root
-    if ($Units -contains 'OsuChartReader') {
+    if (@($Units | Where-Object { $script:ConverterUnits -contains $_ }).Count) {
         $domainConfiguration = if ($Configuration -eq 'QA') { 'Release' } else { $Configuration }
         $paths += Join-Path (Get-ConverterRoot $Root) "bin/x64/$domainConfiguration/OsuTaikoConverter.Core.lib"
     }
