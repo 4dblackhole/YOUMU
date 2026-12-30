@@ -262,7 +262,7 @@ namespace
 
     void TestStyleNames()
     {
-        const TextCatalog texts("Client/Texts/Languages");
+        TextCatalog texts("Client/Texts/Languages");
         const auto styles = DifficultyRules::Styles();
         for (const auto &style : styles)
         {
@@ -271,8 +271,20 @@ namespace
                   "Every way of playing the module measures has a name in the texts.");
         }
         Check(DifficultyStyleTexts.size() == styles.size(), "The texts name no way of playing that is not measured.");
-        Check(DifficultyStyleName(texts, "kkdd1") == L"kkdd1" && DifficultyStyleName(texts, "new way") == L"new way",
+        Check(DifficultyStyleName(texts, "kkdd1") == L"kkdd 1" && DifficultyStyleName(texts, "new way") == L"new way",
               "A way of playing the texts do not know shows the module's name.");
+        std::vector<std::wstring> names;
+        for (const auto &style : styles)
+            names.push_back(DifficultyStyleName(texts, style.name));
+        std::ranges::sort(names);
+        Check(std::ranges::adjacent_find(names) == names.end(), "No two ways of playing have one name.");
+        const auto english = NamesOf(texts, DifficultyTool::Keyboard, DifficultyStrokes::Two);
+        for (const auto language : {Language::Korean, Language::Japanese})
+        {
+            texts.SetLanguage(language);
+            Check(NamesOf(texts, DifficultyTool::Keyboard, DifficultyStrokes::Two) == english,
+                  "The names of the ways of playing are the same in every language.");
+        }
     }
 
     void TestPanel()
@@ -289,7 +301,7 @@ namespace
         auto rows = RowsIn(f.Root());
         const auto dash = std::wstring(display_text::NoValue);
         const auto none = [&](const ShownRow &row) { return std::ranges::all_of(row.values, [&](const auto &value) { return value == dash; }); };
-        Check(rows.size() == 19 && rows.front().name == L"원핸드" && std::ranges::all_of(rows, none),
+        Check(rows.size() == 19 && rows.front().name == L"One Handed" && std::ranges::all_of(rows, none),
               "A chart not measured yet lists the ways of playing without values.");
         Check(std::ranges::none_of(rows, &ShownRow::chosen) && f.Goal("96") == dash, "Nothing is chosen and no goal has a value.");
         Check(VisibleNamed(graph, "Time") == 0 && VisibleNamed(graph, "Value") == 0 && RectanglesIn(graph) == 1,
@@ -347,10 +359,9 @@ namespace
         Check(ChosenIn(f.Root()).name == easiest(table.buzzing, DifficultyGoal::Perfect, DifficultyTool::Keyboard, DifficultyStrokes::One),
               "The easiest takes the place of a double stroke.");
         f.Pick("Difficulty.Tool", 1);
-        rows = RowsIn(f.Root());
         Check(NamesIn(f.Root()) == NamesOf(f.texts, DifficultyTool::Drum, DifficultyStrokes::One) &&
                   ChosenIn(f.Root()).name == easiest(table.buzzing, DifficultyGoal::Perfect, DifficultyTool::Drum, DifficultyStrokes::One) &&
-                  std::ranges::all_of(rows, [](const ShownRow &row) { return row.name.starts_with(L"마이바찌"); }),
+                  std::ranges::all_of(RowsIn(f.Root()), [](const ShownRow &row) { return row.name.starts_with(L"Stick "); }),
               "Drums have their own ways of playing, and the easiest takes the place of one they lack.");
         f.Pick("Difficulty.Strokes", 1);
         f.Pick("Difficulty.Tool", 0);

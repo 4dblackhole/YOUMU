@@ -7,6 +7,7 @@
 #include "Texts/Submodules/ExplanationKeys.h"
 #include "ScopedTestFolder.h"
 #include <Windows.h>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <format>
@@ -132,6 +133,11 @@ int main()
             for (const auto key : ExplanationTextKeys)
                 Check(shipped.Get(key) == shipped.Get(language, key), "Every explanation key uses the selected language.");
         }
+        // The names of the ways of playing are not translated: they are in en.ini only.
+        for (const auto *file : {"Client/Texts/Languages/ko.ini", "Client/Texts/Languages/ja.ini"})
+            Check(std::ranges::none_of(ReadLanguageFile(file).entries,
+                                       [](const auto &entry) { return entry.first.starts_with("DifficultyStyles."); }),
+                  "A way of playing has one name, in en.ini only.");
         // Screen words the code reads from the table (not written in code) are all there, in every language.
         shipped.SetLanguage(Language::Korean);
         for (const auto key : {"Common.millisecondsSuffix", "Common.bpmSuffix", "Common.multiplierSuffix", "Common.percentSuffix", "MusicSelect.baseBpmLabel",
