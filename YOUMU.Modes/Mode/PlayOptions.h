@@ -1,7 +1,7 @@
 #pragma once
 // Here, not in a .cpp as ContractFailure.h asks: the checks below are inline in this header-only type.
 #include "Contract/ContractFailure.h"
-#include "Gauge/HpGaugeKind.h"
+#include "Gauge/IHpGaugeSet.h"
 #include "Judgement/JudgeLevel.h"
 #include "Mode/ModeOptions.h"
 #include <algorithm>
@@ -41,7 +41,7 @@ struct PlayOptionValues
     bool preserveMusicPitch{};
     bool preserveHitSoundPitch{true};
     std::optional<JudgeLevel> judgeLevel;
-    HpGaugeKind hpGauge{HpGauges.front()};
+    HpGaugeKind hpGauge{DefaultHpGauge()};
     // The mode plays the chart itself (Mode/Replay/AutoPlay.h) and nothing of it is saved, so a record never holds
     // this. Off in a session of a mode that cannot (PlayOptionsIn).
     bool autoPlay{};

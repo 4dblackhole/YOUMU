@@ -2,7 +2,7 @@
 #include "PlaySession.h"
 #include <vector>
 
-HpGaugeSet CreateSessionHp(const PlaySession &session)
+PlayHp CreateSessionHp(const PlaySession &session)
 {
     std::vector<HpNoteDefinition> notes;
     notes.reserve(session.PlayableNoteCount());
@@ -10,5 +10,6 @@ HpGaugeSet CreateSessionHp(const PlaySession &session)
         for (const auto &note : lane.Notes())
             notes.push_back({note.Id(), note.Accuracy().target, note.Profile().HalfWindow(JudgementGrade::Great),
                              note.Profile().HalfWindow(JudgementGrade::Good)});
-    return HpGaugeSet(session.Options().hpGauge, notes);
+    const HpGaugeKind chosen = session.Options().hpGauge;
+    return PlayHp(HpGaugeSetOf(chosen), chosen, notes);
 }

@@ -92,12 +92,13 @@ namespace tests
     {
         // HP gauge choice (UI-02 Play options): Floating first, then the four gauges.
         PlayOptions gauge;
-        Require(gauge.hpGauge == HpGaugeKind::Floating && HpGauges.size() == 5 && HpGauges.back() == HpGaugeKind::Lunatic,
+        const auto choices = HpGaugeSetOf(gauge.hpGauge).Choices();
+        Require(gauge.hpGauge == HpGaugeKind::Floating && choices.size() == 5 && choices.back() == HpGaugeKind::Lunatic,
                 "Play options start with Floating and offer five gauges.");
         gauge.hpGauge = static_cast<HpGaugeKind>(7);
         Require(gauge.Problem().has_value(), "An unknown HP gauge is not a valid play option.");
         gauge.hpGauge = HpGaugeKind::Legacy;
-        Require(!gauge.Problem().has_value() && std::ranges::find(HpGauges, HpGaugeKind::Legacy) == HpGauges.end(),
+        Require(!gauge.Problem().has_value() && std::ranges::find(choices, HpGaugeKind::Legacy) == choices.end(),
                 "The gauge of the old records is read, and cannot be chosen.");
         PatternDocument pattern;
         pattern.mode = "Taiko";
@@ -809,6 +810,7 @@ namespace tests
                       {PlayControlType::Resume, RhythmTime{5'000}, RhythmTime{4'000}, 3, false},
                       {PlayControlType::Skip, RhythmTime{-1'000'000}, RhythmTime{8'000'000}, 3, false}};
         s.hpGauges = {{HpGaugeKind::Normal, 83.25, true, true}};
+        s.judgedHpGauge = HpGaugeKind::Normal;
         s.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{0}, 0.0}, {RhythmTime{1'500'000}, 12.5}};
         result.judgements = {302, 62, 30, 2, 0, 6};
         result.okCount = 12;
@@ -1103,6 +1105,7 @@ namespace tests
             s.accuracy = AccuracyScore::FromUnits(static_cast<std::uint32_t>(percent * 1'000'000));
             s.score = s.accuracy.Units();
             s.hpGauges = {{HpGaugeKind::Normal, percent, true, passed}};
+            s.judgedHpGauge = HpGaugeKind::Normal;
             record_results::Saved(PlayRecordStore(made), PlayRecord::From(result));
         }
         RunSql(database, SchemaNine);
@@ -1136,6 +1139,7 @@ namespace tests
         const auto before = RowsOf(database, "Plays", PlayColumnsOfNine);
         s.hpGauges = {{HpGaugeKind::Lunatic, 0.0, true, false}, {HpGaugeKind::Hard, 37.0, true, true},
                       {HpGaugeKind::Normal, 80.0, true, true}, {HpGaugeKind::Easy, 100.0, true, true}};
+        s.judgedHpGauge = HpGaugeKind::Hard;
         s.playOptions.hpGauge = HpGaugeKind::Floating;
         const auto added = record_results::Saved(PlayRecordStore(database), PlayRecord::From(result));
         Require(ScalarOf(database, ("SELECT JudgedHpGauge FROM Plays WHERE Id=" + std::to_string(added)).c_str()) ==

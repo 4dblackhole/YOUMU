@@ -48,7 +48,6 @@ void PresentStep(const GameplaySessionController &controller, GameplayPresenter 
 
 GameplayHpState RecordedHpState(const RecordedHp &hp, const RhythmTime time)
 {
-    const HpShownPoint shown = hp.At(time);
-    return {shown.percent, shown.kind, hp.OffAt(time)};
+    return {hp.At(time), hp.OffAt(time)};
 }
 } // namespace play_presentation

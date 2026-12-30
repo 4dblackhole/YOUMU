@@ -208,6 +208,7 @@ namespace
             result.summary.endTime = RhythmTime{4'000'000};
             result.summary.pauseMenuUsed = fixture.paused;
             if (fixture.hpAvailable) result.summary.hpGauges.push_back(fixture.hp);
+            result.summary.judgedHpGauge = fixture.hp.kind;
             result.summary.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{1'000'000}, fixture.hp.percent}};
             if (fixture.rewound) result.summary.controls.push_back({PlayControlType::Rewind, RhythmTime{2'000'000}, {}});
             const BuiltInAssets assets = InstallTestAssets();
@@ -263,6 +264,7 @@ namespace
             result.summary.pauseMenuUsed = (mask & 1U) != 0;
             result.summary.endTime = RhythmTime{4'000'000};
             result.summary.hpGauges = {{HpGaugeKind::Normal, 60, true, true}};
+            result.summary.judgedHpGauge = HpGaugeKind::Normal;
             result.summary.hpHistory = std::vector<HpHistoryPoint>{{RhythmTime{500'000}, 30}, {RhythmTime{1'000'000}, 60}};
             if ((mask & 1U) != 0)
                 result.summary.controls.push_back({PlayControlType::Pause, RhythmTime{1'500'000}, RhythmTime{1'500'000}, 0, true});
@@ -318,6 +320,7 @@ namespace
         PlayResultSummary summary;
         summary.endTime = RhythmTime{4'000'000};
         summary.hpGauges = {{HpGaugeKind::Normal, 75, true, true}};
+        summary.judgedHpGauge = HpGaugeKind::Normal;
         const Rect plot{10, 20, 400, 100};
         Check(taiko_result_ui::BuildHpCurve(summary, plot).empty(), "Unavailable HP history is never invented.");
         summary.hpHistory.emplace();
@@ -351,6 +354,7 @@ namespace
         PlayResultSummary dense;
         dense.endTime = RhythmTime{130'000'000};
         dense.hpGauges = {{HpGaugeKind::Normal, 75, true, true}};
+        dense.judgedHpGauge = HpGaugeKind::Normal;
         dense.hpHistory.emplace();
         constexpr int Changes = 20'000;
         for (int change = 0; change < Changes; ++change)

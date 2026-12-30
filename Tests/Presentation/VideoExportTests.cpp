@@ -348,7 +348,7 @@ namespace
             const auto loaded = TaikoMode{}.LoadSession(Chart());
             Check(loaded.Succeeded(), "The chart loads.");
             auto &session = *loaded.session;
-            HpGaugeSet gauge = CreateSessionHp(session);
+            PlayHp gauge = CreateSessionHp(session);
             session.SetHp(&gauge);
             session.SetResultInitialTime(Start);
             constexpr std::array<PhysicalKey, 4> Keys{'C', 'D', 'C', 'D'};
@@ -369,7 +369,7 @@ namespace
             const auto loaded = TaikoMode{options}.LoadSession(Chart());
             Check(loaded.Succeeded(), "The failing chart loads.");
             auto &session = *loaded.session;
-            HpGaugeSet gauge = CreateSessionHp(session);
+            PlayHp gauge = CreateSessionHp(session);
             session.SetHp(&gauge);
             session.SetResultInitialTime(Start);
             constexpr RhythmDuration Frame{4'000};
@@ -389,7 +389,7 @@ namespace
             const TaikoMode mode;
             const auto loaded = mode.LoadSession(sample_->pattern);
             Check(loaded.Succeeded(), "The sample chart loads.");
-            HpGaugeSet gauge = CreateSessionHp(*loaded.session);
+            PlayHp gauge = CreateSessionHp(*loaded.session);
             loaded.session->SetHp(&gauge);
             auto run = RunAutoPlay(mode, *loaded.session, RhythmTime{-2'000'000});
             Check(run.has_value(), "The mode plays the sample.");

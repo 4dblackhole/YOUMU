@@ -170,7 +170,7 @@ namespace tests
                 held_.push_back(key);
         }
         std::unique_ptr<PlaySession> session_;
-        HpGaugeSet gauge_; // Lent to session_, which is not used after it.
+        PlayHp gauge_; // Lent to session_, which is not used after it.
         std::vector<PhysicalKey> held_;
     };
 } // namespace tests

@@ -16,10 +16,11 @@ struct HpGaugeState
     bool applicable{};
     // At or above its clear line now; for a gauge that ends when empty, not empty yet.
     bool passed{};
+    friend bool operator==(const HpGaugeState &, const HpGaugeState &) = default;
 };
 
 // One gauge of a play. It takes the notes' shares, which are worked out once for every gauge (HpNoteShares), and
-// keeps its own percent. HpGaugeSet owns the gauges of a play.
+// keeps its own percent. PlayHp owns the gauges of a play.
 class IHpGauge
 {
   public:

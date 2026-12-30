@@ -19,6 +19,7 @@ HpNoteShares::HpNoteShares(const std::span<const HpNoteDefinition> notes)
 
 void HpNoteShares::Reset() noexcept
 {
+    settledNotes_ = 0;
     for (auto &[id, state] : notes_)
     {
         // A hit that was not taken counts as lost.
@@ -67,6 +68,9 @@ void HpNoteShares::ConsumeEvent(HpNoteState &state, const NoteEvent &event, cons
     // Timing pairs and count rolls settle once at logical completion. Ticks
     // already settled above retain their original order, including saturation.
     const bool decreases = state.rejected || event.type == NoteEventType::Missed;
-    add(kind.Settle(state, decreases));
+    const std::optional<double> settled = kind.Settle(state, decreases);
     state.finalized = true;
+    const bool last = ++settledNotes_ == notes_.size();
+    if (settled || last)
+        shares.push_back({event.eventTime, settled.value_or(0.0), last});
 }

@@ -9,6 +9,8 @@ struct HpShare
 {
     RhythmTime time{};
     double share{};
+    // The last note of the chart settled with it. That note always gives a share, of 0 when it changes nothing.
+    bool last{};
 };
 
 // The notes of a play and what each recovers or loses as its events come (HP-01.3 to HP-01.8: the GOOD
@@ -26,4 +28,5 @@ class HpNoteShares final
   private:
     void ConsumeEvent(HpNoteState &state, const NoteEvent &event, bool keyPressed, std::vector<HpShare> &shares);
     std::map<NoteId, HpNoteState> notes_;
+    std::size_t settledNotes_{};
 };

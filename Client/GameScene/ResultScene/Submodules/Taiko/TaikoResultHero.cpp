@@ -200,7 +200,7 @@ void TaikoResultView::BuildOptions(Visual2DNode &root)
                          {option("maxStrokes"), {}, std::to_wstring(strokes)}});
     // The default gauge is a plain play, and a record played before today's gauges chose none; another chosen gauge
     // shows its name.
-    const bool chosen = o.hpGauge != HpGauges.front() && o.hpGauge != HpGaugeKind::Legacy;
+    const bool chosen = o.hpGauge != DefaultHpGauge() && o.hpGauge != HpGaugeKind::Legacy;
     if (const auto *gauge = FindHpGauge(o.hpGauge); gauge && chosen)
         tiles.push_back({"hpGauge", {}, std::wstring(texts_->Get(std::string("HpGauge.") + std::string(gauge->name))),
                          {option("hpGauge")}, Brand, White, text("Result.hp")});

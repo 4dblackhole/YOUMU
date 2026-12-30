@@ -71,11 +71,11 @@ std::variant<ReplayRun, ReplayProblem> RunReplay(PlaySession &session, const Att
 {
     if (!UseReplayKeys(session, replay))
         return ReplayProblem::Damaged;
-    HpGaugeSet hp = CreateSessionHp(session);
+    PlayHp hp = CreateSessionHp(session);
     session.SetHp(&hp);
     // The gauge of a record played before today's gauges is not counted any more: its result keeps the HP it had.
     if (session.Options().hpGauge == HpGaugeKind::Legacy)
-        session.KeepRecordedHp({recorded.hpGauges, recorded.hpHistory});
+        session.KeepRecordedHp({recorded.hpGauges, recorded.judgedHpGauge, recorded.hpHistory});
     session.SetResultInitialTime(recorded.initialTime);
     for (const auto &step : replay.log.Steps())
         RunAttemptStep(session, step);

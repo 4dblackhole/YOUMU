@@ -1992,8 +1992,11 @@ namespace
         auto &fill = Node(canvas.Root(), "Hud.HP.Fill");
         auto &marker = Node(canvas.Root(), "Hud.HP.ClearMarker");
         auto &lock = Node(canvas.Root(), "Hud.HP.Lock");
-        Check(NodeCount(canvas.Root()) == baseline + 4 && frame.Children().size() == 3,
-              "HP consists of the frame, one fill, the clear marker and the lock.");
+        auto &behind = Node(canvas.Root(), "Hud.HP.FillBehind");
+        Check(NodeCount(canvas.Root()) == baseline + 5 && frame.Children().size() == 4,
+              "HP consists of the frame, the fill, the one behind it, the clear marker and the lock.");
+        const auto shown = [](const HpGaugeKind kind, const double percent)
+        { return HpShown{{.kind = kind, .percent = percent}, std::nullopt}; };
         Check(Near(frame.Bounds().x, -640) && Near(frame.Bounds().y, 176) && Near(frame.Bounds().width, 490),
               "The HP frame starts at the left screen edge, 16 above the gear.");
         Check(Near(frame.Bounds().height, 24), "The HP frame starts at the left screen edge, 16 above the gear.");
@@ -2010,7 +2013,7 @@ namespace
         for (const HpGaugeKind kind : {HpGaugeKind::Easy, HpGaugeKind::Normal, HpGaugeKind::Legacy})
             for (const auto percent : {30.0, 59.9, 60.0, 100.0, 0.0})
             {
-                view.Update({percent, kind, false});
+                view.Update({shown(kind, percent), false});
                 const auto *sprite = fill.GetComponent<SpriteVisualComponent>();
                 Check(Near(fill.Bounds().x, 32) && Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)) &&
                           Near(sprite->UvScale().x, static_cast<float>(percent / 100)),
@@ -2027,7 +2030,7 @@ namespace
         for (const HpGaugeKind kind : {HpGaugeKind::Hard, HpGaugeKind::Lunatic})
             for (const auto percent : {10.0, 64.0, 100.0})
             {
-                view.Update({percent, kind, false});
+                view.Update({shown(kind, percent), false});
                 Check(image(fill) == L"Fill.png" && sameColour(tint(), HpGaugeColor(kind)),
                       "Hard and Lunatic show the plain fill in their colour.");
                 Check(!marker.IsVisible() && Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)),
@@ -2043,7 +2046,35 @@ namespace
             Check(!sameColour(theme::EasyGauge, theme::HardGauge) && !sameColour(theme::EasyGauge, theme::LunaticGauge),
                   "The gauges' colours differ.");
         }
-        view.Update({60, HpGaugeKind::Normal, true});
+        // The gauge behind: under the fill, seen through, in its own colour below its clear line and gold from it.
+        struct Layered
+        {
+            double percent, behind;
+            const wchar_t *picture;
+            Color colour;
+        };
+        for (const auto &[percent, reach, picture, colour] :
+             {Layered{20, 38, L"Fill.png", ui_colors::theme::EasyGauge}, Layered{45, 66, L"FillClear.png", ui_colors::White},
+              Layered{72, 86, L"FillClear.png", ui_colors::White}, Layered{0, 60, L"FillClear.png", ui_colors::White}})
+        {
+            HpShown layered = shown(HpGaugeKind::Normal, percent);
+            layered.behind = HpGaugeState{.kind = HpGaugeKind::Easy, .percent = reach};
+            view.Update({layered, false});
+            const Color behindTint = behind.GetComponent<SpriteVisualComponent>()->Style().normal;
+            Check(behind.IsVisible() && image(behind) == picture && sameColour(behindTint, colour), "Easy behind it has its own colour.");
+            Check(Near(behindTint.alpha, HpGaugeBehindOpacity) && Near(tint().alpha, 1), "Only the gauge behind is seen through.");
+            Check(Near(behind.Bounds().width, 454 * static_cast<float>(reach / 100)) && Near(behind.Bounds().x, 32) &&
+                      Near(fill.Bounds().width, 454 * static_cast<float>(percent / 100)),
+                  "Each fill is cropped at its own gauge.");
+            const auto &children = frame.Children();
+            const auto place = [&](const Visual2DNode &node)
+            { return std::ranges::find_if(children, [&node](const auto &child) { return &*child == &node; }) - children.begin(); };
+            Check(place(behind) < place(fill) && behind.ZIndex() == fill.ZIndex(), "It is drawn first, under the fill.");
+            Check(fill.IsVisible() == (percent > 0) && marker.IsVisible(), "The clear marker is the shown gauge's.");
+        }
+        view.Update({shown(HpGaugeKind::Hard, 50), false});
+        Check(!behind.IsVisible(), "Without a gauge behind there is one fill.");
+        view.Update({shown(HpGaugeKind::Normal, 60), true});
         Check(marker.IsVisible() && image(fill) == L"FillClear.png" && lock.IsVisible(),
               "The lock appears once HP is disabled.");
         view.SetLayout(800, 160);

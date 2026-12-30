@@ -1,4 +1,4 @@
-#include "Gauge/HpGaugeSet.h"
+#include "Gauge/PlayHp.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Mode/Submodules/AutomationPlayback.h"
 #include "Taiko/Submodules/TaikoInputBinding.h"
@@ -109,7 +109,7 @@ namespace tests
                 TraceAccuracy(trace, "A", accuracy);
         }
 
-        void TraceSessionState(JudgementTrace &trace, const PlaySession &session, const HpGaugeSet &gauges)
+        void TraceSessionState(JudgementTrace &trace, const PlaySession &session, const PlayHp &gauges)
         {
             const auto statistics = session.Statistics();
             const auto rate = session.AccuracyRate();
@@ -121,7 +121,7 @@ namespace tests
             if (const auto &last = session.LastNoteAccuracy())
                 TraceAccuracy(trace, "L", *last);
             // The gauge on screen, then every gauge the play counts.
-            const HpGaugeState hp = gauges.Shown().value_or(HpGaugeState{});
+            const HpGaugeState hp = gauges.Shown().value_or(HpShown{}).gauge;
             trace.Line("H {} {} {} {} {} {} {} {}", static_cast<int>(hp.kind), hp.percent, hp.applicable, hp.passed,
                        gauges.JudgedHistory().size(), session.CanUseHp(), session.HpDisabled(), session.HpRanOut());
             for (const HpGaugeState &state : gauges.States())
@@ -144,7 +144,7 @@ namespace tests
         {
           public:
             // Both are borrowed for one case; the case owns them and outlives this player.
-            ScriptedPlay(PlaySession &session, const HpGaugeSet &gauge, JudgementTrace &trace)
+            ScriptedPlay(PlaySession &session, const PlayHp &gauge, JudgementTrace &trace)
                 : session_(session), automation_(session), gauge_(gauge), trace_(trace)
             {
             }
@@ -193,7 +193,7 @@ namespace tests
 
             PlaySession &session_;
             AutomationPlayback automation_;
-            const HpGaugeSet &gauge_;
+            const PlayHp &gauge_;
             JudgementTrace &trace_;
             std::vector<PhysicalKey> held_;
         };
@@ -604,7 +604,7 @@ DipNearThird: (u-0.30078)^2-0.000008
             auto &session = *loaded.session;
             // The session borrows its HP for this case only; both end with it. The options' default gauge, Floating,
             // counts all four.
-            HpGaugeSet gauge = CreateSessionHp(session);
+            PlayHp gauge = CreateSessionHp(session);
             session.SetHp(&gauge);
 
             const auto notes = ScriptNotes(session);

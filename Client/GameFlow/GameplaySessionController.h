@@ -152,7 +152,7 @@ class GameplaySessionController final : private IPlayStepReceiver
     // The session's effects in this attempt; the views borrow it while they draw.
     [[nodiscard]] AutomationPlayback &Automation() { return *automation_; }
     [[nodiscard]] const AutomationPlayback &Automation() const { return *automation_; }
-    void SetHp(HpGaugeSet *hp) noexcept { session_->SetHp(hp); }
+    void SetHp(PlayHp *hp) noexcept { session_->SetHp(hp); }
     // True once the pause menu or Rewind disabled HP for this attempt.
     [[nodiscard]] bool HpDisabled() const noexcept { return session_ && session_->HpDisabled(); }
     RhythmTime Time() const noexcept

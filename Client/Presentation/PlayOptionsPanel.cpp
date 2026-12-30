@@ -10,6 +10,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <span>
 #include <utility>
 
 using namespace PhantomCore;
@@ -71,10 +72,16 @@ namespace
     {
         return {text.begin(), text.end()};
     }
+    // The gauges the list offers: those of the chosen gauge's set.
+    [[nodiscard]] std::span<const HpGaugeKind> GaugeChoices(const HpGaugeKind chosen) noexcept
+    {
+        return HpGaugeSetOf(chosen).Choices();
+    }
     [[nodiscard]] std::size_t GaugeIndex(const HpGaugeKind kind) noexcept
     {
-        const auto found = std::ranges::find(HpGauges, kind);
-        return found == HpGauges.end() ? 0 : static_cast<std::size_t>(found - HpGauges.begin());
+        const auto choices = GaugeChoices(kind);
+        const auto found = std::ranges::find(choices, kind);
+        return found == choices.end() ? 0 : static_cast<std::size_t>(found - choices.begin());
     }
     // A known base BPM, or none.
     [[nodiscard]] std::optional<double> UsableBase(const std::optional<double> base) noexcept
@@ -155,7 +162,7 @@ PlayOptionsPanel::PlayOptionsPanel(Visual2DCanvas &canvas, const TextCatalog &te
     seed_ = Borrowed<Visual2DNode>(CreateField(*theme_, body, "PlayOptions.seed.Field", true));
 
     // Named by ApplyTexts.
-    std::vector<std::wstring> gauges(HpGauges.size());
+    std::vector<std::wstring> gauges(GaugeChoices(draft_.hpGauge).size());
     gauge_ = Borrowed<Visual2DNode>(ui_kit::Dropdown(theme_->FormDropdown(), body, {}, std::move(gauges),
                                                      "PlayOptions.HpGauge"));
     gauge_->SetZIndex(20);
@@ -518,7 +525,7 @@ void PlayOptionsPanel::RefreshTexts()
     SetText(fonts, *seedLabel_, get("seed"));
     // Each gauge by its name.
     std::vector<std::wstring> gauges;
-    for (const HpGaugeKind kind : HpGauges)
+    for (const HpGaugeKind kind : GaugeChoices(draft_.hpGauge))
         gauges.emplace_back(texts_->Get(std::string("HpGauge.") + std::string(FindHpGauge(kind)->name)));
     auto &dropdown = ui_kit::DropdownOf(*gauge_);
     if (dropdown.Items() != gauges)
@@ -548,8 +555,9 @@ bool PlayOptionsPanel::ProcessAction(const Action &action)
     }
     if (const auto selected = action.SelectedIndex(); selected && action.source == gauge_->Id())
     {
-        if (*selected < HpGauges.size())
-            draft_.hpGauge = HpGauges[*selected];
+        const auto choices = GaugeChoices(draft_.hpGauge);
+        if (*selected < choices.size())
+            draft_.hpGauge = choices[*selected];
         return true;
     }
     if (ProcessChoice(action))
