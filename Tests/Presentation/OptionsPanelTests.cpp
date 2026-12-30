@@ -684,7 +684,7 @@ namespace
                                    "StrictClockSync=1\r\nMusicLoading=double\r\n";
         const auto file = [&](const std::string &audio) {
             return "[General]\r\nLanguage=en\r\nGlobalOffsetMs=-37\r\n\r\n[Audio]\r\n" + audio + others +
-                   "\r\n[Controls]\r\nRestartKey=119\r\n\r\n[Keys.Taiko]\r\nLeftDon=70,71\r\nRightDon=74\r\n";
+                   "\r\n[Controls]\r\nRestartKey=119\r\n\r\n[Keys.Taiko]\r\nLeftDon=83,71\r\nRightDon=76\r\n";
         };
         // Every value of that file but the output and the device, as one text to compare.
         const auto othersOf = [](const OptionValues &values) {
@@ -703,7 +703,7 @@ namespace
                                keysOf("RightDon"));
         };
         const auto keepsTheOthers = [&](const OptionValues &values) {
-            return othersOf(values) == "en offset -37 volumes 35 40 70 buffer 128 clock true music true restart 119 keys 70 71 / 74 ";
+            return othersOf(values) == "en offset -37 volumes 35 40 70 buffer 128 clock true music true restart 119 keys 83 71 / 76 ";
         };
 
         // FMOD on WASAPI: its device stays the chosen one.
