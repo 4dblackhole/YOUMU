@@ -7,7 +7,7 @@ using namespace PhantomCore;
 
 using namespace logo_ui;
 
-void LogoView::ProcessPointer(const InputState &input)
+void LogoView::ProcessPointer(const InputState &input, const double deltaSeconds)
 {
     canvasPointer_ = input.IsMouseInsideWindow()
                          ? MapScreenPointer(
@@ -22,6 +22,7 @@ void LogoView::ProcessPointer(const InputState &input)
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
     pointer.timestampTicks = LatestPointerTimestamp(input);
+    pointer.elapsedSeconds = deltaSeconds;
     // Only an open drop-down list takes the wheel through the router; the options drawer reads it itself.
     if (nodes_->canvas->Overlays().KeyboardHeldBy(OverlayTier::Popup))
         pointer.wheelDelta = SceneWheelDelta(input);

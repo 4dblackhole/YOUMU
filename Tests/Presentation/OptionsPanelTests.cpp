@@ -3309,12 +3309,17 @@ namespace
         canvas.SetFixedLogicalSize({1280, 720});
         // Showing an alert closes an open hint too.
         {
+            alert.Hide(); // It covers the hinted control.
             Tooltip tip(canvas, themeOwner->Tooltip());
             auto &hinted = CreateButton(canvas.Root(), {300, -300, 80, 40}, L"", "Hinted");
             TooltipContent hint;
             hint.label = L"Hint";
             tip.Set(hinted, hint);
-            tip.Update(1.0, idle, hinted.Id());
+            PointerInput rest;
+            rest.position = centre(hinted);
+            rest.elapsedSeconds = 1.0;
+            router.Process(canvas, rest);
+            tip.Update(idle, router);
             Check(tip.IsShown(), "A hint shows before the alert.");
             alert.Show(unsaved);
             Check(!tip.IsShown(), "Showing an alert closes an open hint.");
@@ -3657,17 +3662,67 @@ namespace
         InputState move;
         InputStateTestAccess::Move(move);
         const auto railBounds = rail.BoundsInCanvas();
-        const Point onRail{railBounds.x + 20, railBounds.y + 300};
-        static_cast<void>(panel.ProcessInput(move, onRail, {}, router));
-        panel.Update(.2);
+        const Point onRail{railBounds.x + 20, railBounds.y + 300}, onBody{railBounds.x + 300, railBounds.y + 300};
+        // Some Updates of a screen with the pointer at a place: the drawer, the router, then the drawer's input. The last
+        // one takes no time and shows what the others led to.
+        const auto stay = [&](const Point at, const double seconds)
+        {
+            for (const double elapsed : {seconds, 0.0})
+            {
+                panel.Update(elapsed);
+                PointerInput pointer;
+                pointer.position = at;
+                pointer.elapsedSeconds = elapsed;
+                router.Process(canvas, pointer);
+                static_cast<void>(panel.ProcessInput(move, at, router.HoveredNode().value_or(NodeId{}), router));
+            }
+            canvas.Update(0.0);
+        };
+        const auto expanded = [&] { return rail.BoundsInCanvas().width == 184; };
+        stay(onBody, .5);
+        stay(onRail, 0.0);
+        stay(onRail, .2);
         Check(rail.BoundsInCanvas().width == 64, "The rail waits before expanding under the pointer.");
-        panel.Update(.15);
-        Check(rail.BoundsInCanvas().width == 184 &&
-                  FindNode(FindNode(canvas.Root(), "Options.Rail.Audio"), "Label").IsVisible(),
+        stay(onRail, .15);
+        Check(expanded() && FindNode(FindNode(canvas.Root(), "Options.Rail.Audio"), "Label").IsVisible(),
               "Resting on the rail expands it over the body with section names.");
-        static_cast<void>(panel.ProcessInput(move, Point{railBounds.x + 300, railBounds.y + 300}, {}, router));
-        panel.Update(.016);
+        stay(onRail, 5.0);
+        Check(expanded(), "The rail stays expanded while the pointer rests there.");
+        stay(onBody, .016);
         Check(rail.BoundsInCanvas().width == 64, "Leaving the expanded rail folds it at once.");
+        // From one rail button to the next the stay goes on; off the rail and back it starts again.
+        const auto button = [&](const std::string_view name)
+        {
+            const auto bounds = FindNode(canvas.Root(), "Options.Rail." + std::string(name)).BoundsInCanvas();
+            return Point{bounds.x + 20, bounds.y + bounds.height / 2};
+        };
+        stay(button("Audio"), 0.0);
+        stay(button("Audio"), .2);
+        stay(button("Display"), .08);
+        Check(!expanded(), "The rail does not expand before its time.");
+        stay(button("Audio"), .03);
+        Check(expanded(), "Moving between the rail's buttons keeps the stay.");
+        stay(onBody, 0.0);
+        stay(button("Audio"), 0.0);
+        stay(button("Audio"), .2);
+        stay(onBody, 0.0);
+        stay(button("Audio"), 0.0);
+        stay(button("Audio"), .2);
+        Check(!expanded(), "Leaving the rail for a moment starts the stay again.");
+        // Closed and opened again under a pointer at rest, the rail waits its whole time again.
+        stay(button("Audio"), .15);
+        Check(expanded(), "The rail expands again.");
+        const Point still = button("Audio");
+        panel.Toggle();
+        stay(still, .05);
+        panel.Toggle();
+        Check(rail.BoundsInCanvas().width == 64, "Reopening starts with the rail folded.");
+        stay(still, .05);
+        stay(still, .2);
+        Check(!expanded(), "After reopening the rail waits again.");
+        stay(still, .15);
+        Check(expanded(), "And then it expands.");
+        stay(onBody, .2);
 
         // Errors stay in the footer outside the scrolling body; reopening keeps the place.
         backend->rejectAsio = true;
@@ -3859,7 +3914,7 @@ namespace
     }
 
     // The game's half of a hint: a shortcut written L"Ctrl+O" or L"Esc / Enter" becomes key chips and joins, drawn
-    // by the engine tooltip in the theme's look (its timing and placement are the engine's tests).
+    // by the engine tooltip in the theme's look and with its times (how they are kept and the placement are the engine's tests).
     void TestTooltipHints()
     {
         const auto keysOf = [](const PhantomCore::TooltipContent &content) {
@@ -3887,7 +3942,23 @@ namespace
         auto &button = CreateButton(canvas.Root(), {-100, -20, 80, 40}, L"", "Target");
         tooltip.Set(button, ui_kit::Hint(L"Options", L"Ctrl+O"));
         const InputState idle;
-        tooltip.Update(.6, idle, button.Id());
+        Visual2DInputRouter router;
+        const auto rest = [&](const double seconds)
+        {
+            const auto bounds = button.BoundsInCanvas();
+            PointerInput pointer;
+            pointer.position = {bounds.x + bounds.width / 2, bounds.y + bounds.height / 2};
+            pointer.elapsedSeconds = seconds;
+            router.Process(canvas, pointer);
+            tooltip.Update(idle, router);
+        };
+        rest(0.0);
+        rest(.49);
+        Check(!tooltip.IsShown(), "The game's hints wait half a second.");
+        rest(.02);
+        const auto &times = themeOwner->Tooltip();
+        Check(tooltip.IsShown() && times.warmDelaySeconds == .06 && times.warmSeconds == .3,
+              "The next hint comes 0.06 s after the pointer when the last one went less than 0.3 s ago.");
         std::size_t chips = 0, joins = 0;
         for (const auto &child : FindNode(canvas.Root(), "Tooltip").Children())
         {

@@ -127,11 +127,11 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    ProcessPointer(rawInput);
+    ProcessPointer(rawInput, deltaSeconds);
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
     const bool covered = IsSelectionModalVisible() || options_->IsOpen() || songMenu_.IsOpen();
     songList_.RefreshNameHints();
-    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !covered, canvasPointer_);
+    tooltip_->Update(input, inputRouter_, !covered);
     // Panels are processed in order; the first one that consumes input stops the rest.
     if (ProcessOsuImportPanel(input))
     {

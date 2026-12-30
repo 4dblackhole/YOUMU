@@ -322,9 +322,10 @@ void ReplayControls::ProcessPointer(const InputState &input, const double deltaS
     pointer.leftButtonDown = down;
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = released;
+    pointer.elapsedSeconds = deltaSeconds;
     router_.Process(*handle_.Get(), pointer);
     marks_.ShowHint(position, *hints_);
-    hints_->Update(deltaSeconds, input, router_.HoveredNode(), !Dragging(), position);
+    hints_->Update(input, router_, !Dragging());
 }
 
 void ReplayControls::TakeActions(const ReplayControlsState &state, ReplayCommands &commands)

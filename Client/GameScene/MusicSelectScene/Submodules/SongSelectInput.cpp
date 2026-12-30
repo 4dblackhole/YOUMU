@@ -64,10 +64,11 @@ void MusicSelectView::FollowPanels(const InputState &input)
         inputRouter_.InvalidateHitTest();
 }
 
-void MusicSelectView::ProcessPointer(const InputState &input)
+void MusicSelectView::ProcessPointer(const InputState &input, const double deltaSeconds)
 {
     FollowPanels(input);
-    const auto pointer = CanvasPointerInput(input);
+    auto pointer = CanvasPointerInput(input);
+    pointer.elapsedSeconds = deltaSeconds;
     inputRouter_.Process(*canvas_, pointer);
     if (const auto field = options_->TakeFocusRequest())
         ui_modal::FocusField(keyboardRouter_, *canvas_, *field, textInput_.Get());

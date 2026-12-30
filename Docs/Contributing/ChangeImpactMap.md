@@ -57,7 +57,7 @@
 | 해상도 드롭다운·너비·높이 상자 | 엔진 NumberBox·WindowControl, OptionsNumberBox, OptionsDisplay·OptionsDisplayResolution, OptionsPanelStyle(`NumberBoxLook`) | 엔진 TestVisual2DButtons(숫자 상자), `--window-control`, RunOptionsPanelTests(TestExtraOptions) |
 | 프레임 제한 탭 | 엔진 TabGroup, OptionsCategory(`CreateTabField`), OptionsDisplay, OptionsPanelStyle(`SegmentedTabsLook`), `App/OptionSettings`(`RenderRate` 기본값) | 엔진 TestVisual2DButtons(탭), RunOptionsPanelTests(TestExtraOptions·TestOptionPersistence) |
 | 컨트롤 스타일·만들기(입력칸, 스크롤바) | UiTheme, UiKit | RunMusicSelectViewTests, RunOptionsPanelTests, RunSkinTests, RunEditorPresentationTests |
-| 툴팁 | 엔진 Tooltip, UiTheme(Tooltip), UiKit(Hint), `[Tooltips]` 문구 | 엔진 TestVisual2DHints, RunOptionsPanelTests(TestTooltipHints), RunMusicSelectViewTests, RunResultPresentationTests |
+| 툴팁, 포인터가 머문 시간 | 엔진 Tooltip·Visual2DInputRouter, UiTheme(Tooltip, `ui_dwell`), UiKit(Hint), `[Tooltips]` 문구 | 엔진 TestVisual2DHints, RunOptionsPanelTests(TestTooltipHints, 분류 막대), RunMusicSelectViewTests(StillPointerTests), RunResultPresentationTests, RunReplayControlsTests |
 | 스크롤(곡 목록·폴더 탭·옵션 본문) | 엔진 ScrollView·Scrollbar, SongListView, SongFavoriteTabs, OptionsPanel | TestSongListScrolling(RunMusicSelectViewTests), RunOptionsPanelTests, 엔진 TestVisual2DControls |
 | F7 성능 띠 | PerformanceBand, YOUMUGame | TestPerformanceBand, smoke |
 | F12 스크린샷·토스트 | `Client/Screenshots`, ToastStack, ToastMotion, FolderOpener, YOUMUGame(F12·ClaimsPointer·렌더 훅), GameDataPaths, `[Screenshot]` 문구, 엔진 `RenderContext::SaveImageFile`·`ClaimsPointer` | TestScreenshotNames·TestScreenshotNotices·TestToastMotion, RunMusicSelectViewTests(TestCornerToasts), `--stress=cycle --stress-screenshots`, 엔진 `--image-files`·`--pointer-claim` |

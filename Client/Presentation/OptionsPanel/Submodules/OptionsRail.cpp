@@ -26,7 +26,10 @@ void OptionsPanel::CreateRail()
     SetPanelColor(*rail_, RailColor);
     BindPart(*rail_, "Rail");
     rail_->AddComponent<RectangleCollider2DComponent>();
-    rail_->AddComponent<PointerReceiverComponent>();
+    auto &receiver = rail_->AddComponent<PointerReceiverComponent>(
+        [this](Visual2DNode &, const PointerEvent &event, std::vector<Action> &)
+        { railStayed_ = railStayed_ || event.Type() == PointerEventType::Dwell; });
+    receiver.SetDwellSeconds(ui_dwell::RailExpandSeconds);
     for (std::size_t i = 0; i < sections_.size(); ++i)
     {
         auto &section = sections_[i];
@@ -167,14 +170,11 @@ void OptionsPanel::RefreshRail()
     }
 }
 
-void OptionsPanel::UpdateRailExpansion(const double deltaSeconds)
+void OptionsPanel::UpdateRailExpansion()
 {
-    if (railPointerInside_ && ModalCategory() == nullptr)
-        railHoverSeconds_ += static_cast<float>(deltaSeconds);
-    else
-        railHoverSeconds_ = 0.0F;
-    const bool hovered = railHoverSeconds_ >= RailExpandDelaySeconds;
-    const bool expand = targetOpen_ && hovered;
+    if (!railPointerInside_ || ModalCategory() != nullptr)
+        railStayed_ = false;
+    const bool expand = targetOpen_ && railStayed_;
     if (expand == railExpanded_)
         return;
     railExpanded_ = expand;

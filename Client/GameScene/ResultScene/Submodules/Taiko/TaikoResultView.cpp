@@ -326,7 +326,7 @@ void TaikoResultView::SetVisible(bool visible) noexcept
         tooltip_->Hide();
     static_cast<void>(canvasHandle_.SetVisible(visible));
 }
-void TaikoResultView::ProcessPointer(const InputState &input)
+void TaikoResultView::ProcessPointer(const InputState &input, const double deltaSeconds)
 {
     const auto position = input.IsMouseInsideWindow()
                               ? MapScreenPointer({static_cast<float>(input.MousePositionX()),
@@ -339,6 +339,7 @@ void TaikoResultView::ProcessPointer(const InputState &input)
     pointer.leftButtonDown = input.IsMouseButtonDown(MouseButton::Left);
     pointer.leftButtonPressed = input.WasMouseButtonPressed(MouseButton::Left);
     pointer.leftButtonReleased = input.WasMouseButtonReleased(MouseButton::Left);
+    pointer.elapsedSeconds = deltaSeconds;
     router_.Process(*canvas_, pointer);
     UpdateRingTooltip(position);
 }
@@ -349,8 +350,8 @@ std::optional<ResultCommand::Any> TaikoResultView::Update(const InputState &inpu
     if (textRevision_ != texts_->Revision())
         Build();
     PlaceAccuracyPercent();
-    ProcessPointer(input);
-    tooltip_->Update(deltaSeconds, input, router_.HoveredNode());
+    ProcessPointer(input, deltaSeconds);
+    tooltip_->Update(input, router_);
     for (const auto &action : canvas_->TakeActions())
     {
         if (action.Type() != ActionType::Clicked)

@@ -128,7 +128,7 @@ class MusicSelectView final
     // Looks again for what is under a still pointer when a panel changed (its Revision) or, while one is open, the
     // player did something.
     void FollowPanels(const PhantomCore::InputState &input);
-    void ProcessPointer(const PhantomCore::InputState &input);
+    void ProcessPointer(const PhantomCore::InputState &input, double deltaSeconds);
     bool ProcessAlert(const PhantomCore::InputState &input);
     bool ProcessActions();
     // One Canvas action: the answer ProcessActions returns, or empty when no control here took it. The groups
