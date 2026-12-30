@@ -163,6 +163,7 @@ bool MusicSelectScene::Run(SongSelectCommand::ExportAuto &command, SceneManager 
     if (!launch)
         return false;
     launch->playOptions.autoPlay = true;
+    launch->difficulty = library_->Difficulties().NumberWith(*selection_.SelectedPattern(), launch->playOptions);
     const auto &home = assets_.ExecutableDirectory();
     auto play = std::make_unique<AutoPlayed>(exportParts_.workers, *launch);
     export_.Start({exportParts_, std::move(*launch), LocalOffsetFilePath(home), GameVideoDirectory(home)}, std::move(play));
@@ -494,9 +495,13 @@ bool MusicSelectScene::Run(SongSelectCommand::OpenRecord &command, SceneManager 
     if (recordedResults_ == nullptr || LaunchBusy())
         return false;
     std::string patternName;
-    if (auto request = SelectedLaunchRequest(&patternName))
-        record_.Start(std::move(*request), PlayRecordDatabasePath(assets_.ExecutableDirectory()),
-                      std::move(command.record), std::move(patternName));
+    auto request = SelectedLaunchRequest(&patternName);
+    if (!request)
+        return false;
+    // The result shows the record's options and its Retry plays them, so the number is of the record's Accelerate.
+    request->difficulty = library_->Difficulties().NumberWith(*selection_.SelectedPattern(), command.record.options);
+    record_.Start(std::move(*request), PlayRecordDatabasePath(assets_.ExecutableDirectory()), std::move(command.record),
+                  std::move(patternName));
     return false;
 }
 

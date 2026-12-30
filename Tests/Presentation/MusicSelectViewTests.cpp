@@ -3422,15 +3422,18 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
         static_cast<void>(library.UpdateDifficulties(1.0 / 60, true));
+        // The shown numbers, checked to be the ones of the options and the play options over what was measured.
         const auto numbers = [&] {
             std::vector<double> shown;
+            const auto &play = library.Selection().CurrentPlayOptions();
             for (const auto &song : songs)
             {
                 const auto &pattern = song.patterns.front();
                 const auto &rules = difficulties.Rules();
-                const auto grades = GradesFor(*difficulties.Find(DifficultyKeyOf(pattern).value()), {},
-                                              DifficultyStrokesFor(library.Selection().CurrentPlayOptions()),
-                                              options.Values().difficultyType);
+                const auto &value = *difficulties.Find(DifficultyKeyOf(pattern).value());
+                const auto conversion = rules.ConversionTo(play.AccelerateMultiplier(pattern.pattern.baseBpm), value.rate);
+                const auto grades =
+                    GradesFor(value.styles, {}, DifficultyStrokesFor(play), options.Values().difficultyType, conversion);
                 std::vector<std::optional<double>> goals;
                 std::wstring hint;
                 for (const auto &goal : DifficultyGoalChoices)
@@ -3466,6 +3469,27 @@ namespace
         }
         Check(std::ranges::equal(physicals, totals, std::less_equal{}) && physicals != totals,
               "The physical difficulty is never over the total one, and another number.");
+
+        // The play options' Accelerate, as a multiplier and as a target BPM: in the next Update, before anything is measured.
+        const auto plays = [&](const PlayOptions::ScrollUnit unit, const double value) {
+            auto play = library.Selection().CurrentPlayOptions();
+            play.accelerateUnit = unit;
+            play.accelerate = value;
+            library.Selection().SetPlayOptions(play);
+            static_cast<void>(library.UpdateDifficulties(1.0 / 60, false));
+            return numbers();
+        };
+        const auto slightly = plays(PlayOptions::ScrollUnit::Multiplier, 1.02), fast = plays(PlayOptions::ScrollUnit::Multiplier, 1.5);
+        Check(std::ranges::equal(totals, slightly, std::less{}) && std::ranges::equal(slightly, fast, std::less{}), "A faster play is harder.");
+        Check(plays(PlayOptions::ScrollUnit::Bpm, 255) == fast, "The same speed as a target BPM is the same number.");
+        // A record shows its own Accelerate, whatever is chosen now.
+        PlayOptions recorded;
+        for (std::size_t song = 0; song < songs.size(); ++song)
+        {
+            Check(library.Difficulties().NumberWith(songs[song].patterns.front(), recorded) == totals[song],
+                  "A record played at 1.00 shows the number of 1.00.");
+        }
+        Check(plays(PlayOptions::ScrollUnit::Multiplier, 1.0) == totals, "Back at 1.00 every number is what it was.");
         library.LeaveDifficulties();
         library.Shutdown();
     }

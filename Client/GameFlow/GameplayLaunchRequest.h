@@ -31,7 +31,7 @@ struct GameplayLaunchRequest
     // Result/retry uses this snapshot rather than reopening metadata files.
     std::wstring songTitle;
     std::wstring patternCreator;
-    // The chart's difficulty as song select showed it; none for a chart without one.
+    // The chart's difficulty as song select showed it, at the Accelerate of playOptions; none for a chart without one.
     std::optional<double> difficulty;
     // Freeze settings for this attempt, including a Result retry.
     std::int32_t globalOffsetMs{};

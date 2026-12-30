@@ -1,11 +1,13 @@
 #pragma once
 #include "ChartDifficulty.h"
 #include "Common/RhythmTypes.h"
+#include "DifficultyRate.h"
 #include "DifficultyTable.h"
 #include "Judgement/JudgeLevel.h"
 #include "Mode/IOsuChartReader.h"
 #include "Mode/PlayOptions.h"
 #include "Model/Submodules/PatternDocument.h"
+#include <algorithm>
 #include <compare>
 #include <cstdint>
 #include <filesystem>
@@ -43,6 +45,33 @@ struct DifficultyValues
 };
 using DifficultyMeasurement = std::variant<DifficultyValues, DifficultyStopped, DifficultyUnknown>;
 
+// Carries grades measured at one rate over to another: a hand that moves k times as fast asks k^p of the physical grade and
+// notes that come k times as fast k^r of the reading grade, and the total follows the two joined as the module joins them.
+// The physical power is the module's own; the reading one was fitted to charts measured at both rates. An estimate: the way
+// each value was reached stays the one of the measured rate. Of one rate to itself it changes nothing at all.
+class RateConversion final
+{
+  public:
+    // Changes nothing.
+    RateConversion() = default;
+
+    // The grades of one goal (StyleGrade) or one hit (DifficultyGraph::Hit), in place. As in a table no side comes out over
+    // the total.
+    void Convert(double &physical, double &reading, double &total) const noexcept;
+    void Convert(DifficultyTable &table) const noexcept;
+    void Convert(DifficultyGraph &graph) const noexcept;
+    // No total comes out under its measured one times this.
+    [[nodiscard]] double LeastFactor() const noexcept { return std::min(physical_, reading_); }
+
+  private:
+    friend class DifficultyRules;
+    RateConversion(double physical, double reading, double joinPower) noexcept;
+    // The factors of the two sides, and the power they are joined with; 1 and 1 change nothing.
+    double physical_{1.0}, reading_{1.0}, joinPower_{1.0};
+    // The factors to that power: a list converts tens of thousands of grades on one frame.
+    double physicalPart_{1.0}, readingPart_{1.0};
+};
+
 // Counts the changes to which notes the game gives the measurement (IPlayGameMode::PlayedNotes and the parsing before
 // it, and what a .osu file is read into). Raise it with a change that gives a chart file other notes; every chart is then
 // measured again.
@@ -66,18 +95,21 @@ class DifficultyRules final
     // DifficultyNotesRevision and every number.
     [[nodiscard]] const std::string &Text() const noexcept;
 
-    // Measures the chart at rate 1 with its own JudgeLevel. Takes seconds for a long chart; `stop` ends it early.
-    [[nodiscard]] DifficultyMeasurement Measure(const PatternDocument &pattern, std::stop_token stop) const;
+    // Measures the chart at `rate` with its own JudgeLevel: its notes come that much closer together and its windows are
+    // that much narrower in the time the player has, as in a play. Takes seconds for a long chart; `stop` ends it early.
+    [[nodiscard]] DifficultyMeasurement Measure(const PatternDocument &pattern, DifficultyRate rate, std::stop_token stop) const;
     // The same for a chart file, as long as its bytes are still the ones `chartHash` (ChartBytesHash) names.
     [[nodiscard]] DifficultyMeasurement MeasureFile(const std::filesystem::path &pattern, std::string_view chartHash,
-                                                    std::stop_token stop) const;
+                                                    DifficultyRate rate, std::stop_token stop) const;
 
     // The graph of one way of playing (an index of Styles()) for a chart file whose bytes are still the ones `chartHash`
-    // names. Takes a small part of the whole measurement. Nothing when `stop` ended it or the chart cannot be read or
-    // played.
+    // names, at `rate` and in the chart's own time. Takes a small part of the whole measurement. Nothing when `stop` ended
+    // it or the chart cannot be read or played.
     [[nodiscard]] std::optional<DifficultyGraph> MeasureGraph(const std::filesystem::path &pattern,
-                                                              std::string_view chartHash, std::size_t style,
+                                                              std::string_view chartHash, DifficultyRate rate, std::size_t style,
                                                               const DifficultyWay &way, std::stop_token stop) const;
+    // Carries grades measured at `measured` over to an Accelerate multiplier.
+    [[nodiscard]] RateConversion ConversionTo(double multiplier, DifficultyRate measured) const noexcept;
 
     // Every way of playing the module measures, in its order.
     [[nodiscard]] static std::span<const DifficultyStyle> Styles();
@@ -109,6 +141,6 @@ class DifficultyRules final
 // The grades a chart is shown with: those of `type` of one way of playing for each goal. With a way of playing chosen
 // that one, whatever the strokes. Without one the way that asks the least in total, whatever the type, among the ways of
 // the basis's tool that a hand of `strokes` plays (Plays); the first of equal ones. Infinite where `styles` has no such
-// way of playing or no skill reaches the goal.
+// way of playing or no skill reaches the goal. `conversion` carries `styles` over to the shown rate first.
 [[nodiscard]] GoalGrades GradesFor(const ListedStyles &styles, const DifficultyBasis &basis, DifficultyStrokes strokes,
-                                   DifficultyType type);
+                                   DifficultyType type, const RateConversion &conversion = {});

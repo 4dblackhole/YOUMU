@@ -11,7 +11,14 @@ struct DifficultyDetails::State
     struct GraphRequest
     {
         Chart chart;
+        DifficultyRate rate{};
         DifficultyGraphChoice choice;
+    };
+    struct TableRequest
+    {
+        DifficultyKey key;
+        DifficultyRate rate{};
+        RateConversion conversion;
     };
 
     explicit State(const ChartDifficulties &from)
@@ -22,11 +29,14 @@ struct DifficultyDetails::State
     State(const State &) = delete;
     State &operator=(const State &) = delete;
 
-    void AskTable(DifficultyKey key)
+    // In place of a table asked for before.
+    void AskTable(TableRequest request)
     {
         {
             const std::scoped_lock lock(mutex);
-            tableAsked = std::move(key);
+            table.reset();
+            ++tableTurn;
+            tableAsked = std::move(request);
         }
         wake.notify_one();
     }
@@ -64,29 +74,35 @@ struct DifficultyDetails::State
             static_cast<void>(wake.wait(lock, stop, [this] { return tableAsked || graphAsked; }));
             if (stop.stop_requested())
                 return;
-            if (auto key = std::exchange(tableAsked, std::nullopt))
-                ReadTable(std::move(lock), *key);
+            if (auto wanted = std::exchange(tableAsked, std::nullopt))
+                ReadTable(std::move(lock), *wanted);
             else if (auto request = std::exchange(graphAsked, std::nullopt))
                 MeasureGraph(std::move(lock), *request);
         }
     }
-    void ReadTable(std::unique_lock<std::mutex> lock, const DifficultyKey &key)
+    void ReadTable(std::unique_lock<std::mutex> lock, const TableRequest &request)
     {
         const auto turn = tableTurn;
         lock.unlock();
-        auto loaded = source.LoadTable(key);
+        auto loaded = source.LoadTable(request.key, request.rate);
         auto *const found = std::get_if<std::optional<DifficultyTable>>(&loaded);
+        const bool read = found != nullptr && found->has_value();
+        if (read)
+            request.conversion.Convert(**found);
         lock.lock();
-        if (turn == tableTurn && found != nullptr)
-            table = std::move(*found);
+        if (turn == tableTurn && read)
+            table = RatedTable{std::move(**found), request.rate};
     }
     void MeasureGraph(std::unique_lock<std::mutex> lock, const GraphRequest &request)
     {
         measurement = std::stop_source{};
         const auto stopped = measurement.get_token();
         lock.unlock();
-        const auto &[chart, choice] = request;
-        auto measured = source.Rules().MeasureGraph(chart.pattern, chart.key.chartHash, choice.style, choice.way, stopped);
+        const auto &[chart, rate, choice] = request;
+        const auto &rules = source.Rules();
+        auto measured = rules.MeasureGraph(chart.pattern, chart.key.chartHash, rate, choice.style, choice.way, stopped);
+        if (measured)
+            rules.ConversionTo(chart.multiplier, rate).Convert(*measured);
         lock.lock();
         if (!stopped.stop_requested())
             graph = std::move(measured);
@@ -96,11 +112,11 @@ struct DifficultyDetails::State
     std::mutex mutex;
     std::condition_variable_any wake;
     // Guarded by mutex.
-    std::optional<DifficultyKey> tableAsked;
+    std::optional<TableRequest> tableAsked;
     std::optional<GraphRequest> graphAsked;
     std::uint64_t tableTurn{}; // A read of an earlier turn is not taken.
     std::stop_source measurement{std::nostopstate}; // The running graph's.
-    std::optional<DifficultyTable> table;           // Done and not taken yet.
+    std::optional<RatedTable> table;                // Done and not taken yet.
     std::optional<DifficultyGraph> graph;
     // Last, so it stops and joins before what it uses is destroyed.
     std::jthread thread;
@@ -119,10 +135,10 @@ DifficultyDetails::State &DifficultyDetails::Worker()
     return *state_;
 }
 
-void DifficultyDetails::Show(std::filesystem::path pattern, DifficultyKey key)
+void DifficultyDetails::Show(std::filesystem::path pattern, DifficultyKey key, const double multiplier)
 {
     Close();
-    chart_.emplace(std::move(pattern), std::move(key));
+    chart_.emplace(std::move(pattern), std::move(key), multiplier);
     FollowTable();
 }
 
@@ -134,7 +150,7 @@ void DifficultyDetails::Close() noexcept
     choice_.reset();
     table_.reset();
     graph_.reset();
-    tableAsked_ = false;
+    asked_.reset();
     ++revision_;
 }
 
@@ -143,10 +159,15 @@ void DifficultyDetails::Choose(const std::optional<DifficultyGraphChoice> &graph
     if (!chart_ || graph == choice_)
         return;
     choice_ = graph;
+    AskGraph();
+}
+
+void DifficultyDetails::AskGraph()
+{
     graph_.reset();
     ++revision_;
-    if (choice_)
-        Worker().AskGraph({*chart_, *choice_});
+    if (choice_ && table_)
+        Worker().AskGraph({*chart_, table_->rate, *choice_});
     else if (state_)
     {
         const std::scoped_lock lock(state_->mutex);
@@ -156,14 +177,24 @@ void DifficultyDetails::Choose(const std::optional<DifficultyGraphChoice> &graph
 
 void DifficultyDetails::FollowTable()
 {
-    if (tableAsked_ || source_.Find(chart_->key) == nullptr)
+    const auto *const value = source_.Find(chart_->key);
+    if (value == nullptr || asked_ == value->rate)
         return;
-    tableAsked_ = true;
-    table_ = source_.UnsavedTable(chart_->key);
-    if (table_)
-        ++revision_;
+    asked_ = value->rate;
+    const auto conversion = Rules().ConversionTo(chart_->multiplier, value->rate);
+    if (auto unsaved = source_.UnsavedTable(chart_->key, value->rate))
+    {
+        conversion.Convert(*unsaved);
+        TakeTable({std::move(*unsaved), value->rate});
+    }
     else
-        Worker().AskTable(chart_->key);
+        Worker().AskTable({chart_->key, value->rate, conversion});
+}
+
+void DifficultyDetails::TakeTable(RatedTable table)
+{
+    table_ = std::move(table);
+    AskGraph();
 }
 
 void DifficultyDetails::Poll()
@@ -173,15 +204,16 @@ void DifficultyDetails::Poll()
     FollowTable();
     if (!state_)
         return;
-    const std::scoped_lock lock(state_->mutex);
-    if (state_->table)
+    std::optional<RatedTable> table;
     {
-        table_ = std::exchange(state_->table, std::nullopt);
-        ++revision_;
+        const std::scoped_lock lock(state_->mutex);
+        table = std::exchange(state_->table, std::nullopt);
+        if (state_->graph)
+        {
+            graph_ = std::exchange(state_->graph, std::nullopt);
+            ++revision_;
+        }
     }
-    if (state_->graph)
-    {
-        graph_ = std::exchange(state_->graph, std::nullopt);
-        ++revision_;
-    }
+    if (table)
+        TakeTable(std::move(*table));
 }
