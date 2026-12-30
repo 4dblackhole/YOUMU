@@ -64,6 +64,8 @@
     <ClCompile Include="Utility\RationalNumber.cpp" />
     <ClInclude Include="Utility\RationalNumber.h" />
     <ClInclude Include="Utility\IntervalIndex.h" />
+    <ClCompile Include="Utility\SharedFile.cpp" />
+    <ClInclude Include="Utility\SharedFile.h" />
   </ItemGroup>
   <ItemGroup><ClInclude Include="Editing\IEditorDocument.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Editing\EditorDisplayValues.h" /></ItemGroup>

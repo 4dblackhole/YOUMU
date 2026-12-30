@@ -3,6 +3,7 @@
 #include "YOUMUAssets.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 #include <algorithm>
 
 #include <Windows.h>
@@ -10,7 +11,6 @@
 #include <cctype>
 #include <charconv>
 #include <format>
-#include <fstream>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -870,16 +870,6 @@ namespace
 
 }
 
-namespace
-{
-    [[nodiscard]] bool FlushToDisk(const std::filesystem::path &path) noexcept
-    {
-        const UniqueHandle handle(
-            CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
-        return handle && FlushFileBuffers(handle.Get()) != FALSE;
-    }
-}
-
 std::optional<std::string_view> AudioOutputName(const AudioOutputBackend output) noexcept
 {
     return NameIn(SavedAudioOutputs, output);
@@ -964,8 +954,9 @@ std::optional<std::string> OptionSettings::Load()
         ++revision_;
         return std::nullopt;
     }
-    std::ifstream file(path_, std::ios::binary);
-    if (!file) return unusable("Unable to read Option.ini.");
+    auto bytes = ReadWholeFile(path_);
+    if (!bytes) return unusable("Unable to read Option.ini.");
+    std::istringstream file(std::move(*bytes));
     // A value that cannot be used keeps its default and the rest of the file still counts (risk report
     // item 11). The file as it was read is kept as Option.ini.bad before the next save replaces it.
     std::vector<std::string> problems;
@@ -1014,9 +1005,6 @@ std::optional<std::string> OptionSettings::Load()
             problems.push_back(section + "." + std::string(key) + ": " + *problem);
         }
     }
-    if (!file.eof())
-        problems.push_back("the rest of the file could not be read");
-    file.close();
     // Its device is one of ASIO's list, which no output has now.
     if (formerOutput)
         candidate.audioDriver = DefaultAudioDriver{};
@@ -1121,22 +1109,8 @@ std::optional<std::string> OptionSettings::WriteFile()
 {
     if (!unwritten_)
         return std::nullopt;
-    auto temporary = path_;
-    temporary += L".tmp";
-    // The values stay unwritten; a half-written temporary file goes.
-    const auto failed = [&temporary](std::string message) -> std::optional<std::string> {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        return message;
-    };
-    std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-    file << OptionText(values_);
-    file.close();
-    // The new contents reach the disk before the rename publishes them, so a power cut leaves the old file or
-    // the new one, never an empty Option.ini.
-    if (!file || !FlushToDisk(temporary) ||
-        !MoveFileExW(temporary.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        return failed("Unable to save Option.ini beside the executable.");
+    if (ReplaceWholeFile(path_, {OptionText(values_)}))
+        return "Unable to save Option.ini beside the executable."; // The values stay unwritten.
     unwritten_ = false;
     ++fileWrites_;
     return std::nullopt;

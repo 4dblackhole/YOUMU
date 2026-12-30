@@ -7,6 +7,7 @@
 #include "Model/Submodules/LongNotePairing.h"
 #include "Parsing/ChartParser.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 
 #include <algorithm>
 #include <array>
@@ -1367,9 +1368,7 @@ class SaveTransaction final
     [[nodiscard]] static std::optional<EditError> Move(const std::filesystem::path &from,
                                                        const std::filesystem::path &to)
     {
-        std::error_code error;
-        std::filesystem::rename(from, to, error);
-        if (error)
+        if (const auto error = MoveFileOver(from, to))
             return EditError{"Could not replace the chart files: " + error.message()};
         return std::nullopt;
     }
@@ -1394,7 +1393,7 @@ class SaveTransaction final
                 std::filesystem::remove(files_[index].target, ignored);
         for (std::size_t index = 0; index < files_.size(); ++index)
             if (backed_[index])
-                std::filesystem::rename(files_[index].backup, files_[index].target, ignored);
+                static_cast<void>(MoveFileOver(files_[index].backup, files_[index].target));
         for (const auto &file : files_)
             std::filesystem::remove(file.temp, ignored);
     }
