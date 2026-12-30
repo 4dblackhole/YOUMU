@@ -387,7 +387,7 @@ namespace tests
                 }
                 attempt.Run(now, now + FrameStep);
                 now += FrameStep;
-                const auto move = pick(3);
+                const auto move = pick(4); // 1: a Resume; 2: a Rewind; 3: a Rewind that counts in.
                 if (move == 0)
                     continue;
                 attempt.Pause(now);
@@ -395,6 +395,12 @@ namespace tests
                 const auto to = now - RhythmDuration{pick(move == 1 ? 500'000 : 1'500'000)};
                 move == 1 ? attempt.Session().RecordResume(now, to) : attempt.Session().Rewind(now, to);
                 now = to;
+                if (move == 3)
+                {
+                    const auto from = to - RhythmDuration{pick(500'000)};
+                    attempt.Session().RecordResume(to, from);
+                    now = from;
+                }
             }
             attempt.Run(now, Finish);
             const auto result = attempt.End(PlayEndReason::Completed, Finish);
