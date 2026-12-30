@@ -22,7 +22,7 @@
 | `IOsuListReader` | `.osu` 글자에서 목록에 보일 값을 읽는 것. 구현(`OsuListReader`)은 변환기 Core를 부르므로 Client에 있다 |
 | `OrderedReads` | 탐색 한 번 동안 바뀐 파일을 읽는 스레드들. `Load`의 지역 값이라 탐색이 끝나거나 멈추면 join됨 |
 | `SongCatalogIndex` | YOUMU 곡의 디스크 캐시에 담는 것(문서·진단·노트 수). 루트가 다르면 버림 |
-| `CatalogIndexFile` | 디스크 캐시 파일의 형식: 종류·버전·체크섬 검증, 임시 파일로 써서 바꿔치기, 값 읽고 쓰기 |
+| `CatalogIndexFile` | 디스크 캐시 파일의 형식: 종류·버전·체크섬 검증, `SharedFile`로 읽고 바꾸기([ARC-01.11](../Design/Decisions.md#arc-01-구조와-소유권)), 값 읽고 쓰기 |
 | `PlaySessionLoader` | 선택 YMP/YME 파싱·검증·모드 세션 생성 |
 | `MusicSelectScene` | 오래된 진입 결과를 버리고 성공한 세션을 launch store로 넘김 |
 | `GameplaySessionController` | 검증된 세션 재사용, 직접 진입·Retry의 비동기 로딩, 자원 준비 뒤 clock 시작 |

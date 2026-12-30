@@ -75,6 +75,15 @@
 - **ARC-01.10** 1280×720 논리 화면은 `ui_canvas::ReferenceSize`(`Presentation/UiCanvas.h`) 한 곳이다. Canvas를 만드는 코드와 화면 배치는
   숫자를 다시 쓰지 않고 이것을 쓴다. 차트 BG offset의 기준 높이(`ChartBackgroundReferenceHeight`)는 차트 형식의 값이라
   따로 둔다.
+- **ARC-01.11** 게임이 바꿔 쓰는 파일(YMP·YME, 목록 캐시, 개별 오프셋, `Option.ini`, 컬렉션)은 `YOUMU.Chart/Utility/SharedFile.h`로만
+  읽고 바꾼다. 이유: Windows는 다른 스레드가 읽는 파일의 교체를 거절한다. 읽는 쪽이 삭제를 공유하고 바꾸는 쪽이 POSIX 이름
+  바꾸기를 써야 하므로 한쪽만 고쳐서는 되지 않는다.
+  - 읽던 쪽은 연 파일을 끝까지 읽고, 그 뒤에 여는 쪽은 새 파일을 읽는다.
+  - 새 내용은 옆의 임시 파일에 쓰고 디스크까지 내린 뒤 이름을 바꾼다. 실패하면 옛 파일이 그대로이고 임시 파일은 남지 않는다.
+    에디터 저장은 YMP·YME를 함께 바꾸므로 자기 임시 파일과 백업을 쓰고, 이름 바꾸기만 `MoveFileOver`를 쓴다.
+  - 다른 프로그램이 잡고 있으면 10 ms 간격으로 3번까지 하고 오류를 돌려준다. 메인 스레드에서도 부르기 때문이다.
+  - 읽기 전용 파일은 바꾸지 않는다. POSIX 이름 바꾸기가 없는 드라이브(FAT 등)에서는 `MoveFileExW`를 쓴다.
+  - 기록 DB(SQLite)와 로그는 이 규칙의 대상이 아니다.
 
 상세: [ExecutionFlow](../Architecture/ExecutionFlow.md). 검증: CheckArchitecture, SceneStateTests.
 

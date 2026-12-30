@@ -4,7 +4,7 @@
 #include "Presentation/UiKit.h"
 #include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
-#include "App/FileAccess.h"
+#include "Utility/SharedFile.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
 #include "CanvasQueries.h"
@@ -3643,6 +3643,102 @@ namespace
                   << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count() << " ms.\n";
         view.Shutdown();
     }
+    // Putting charts in collections one after another, with the focused card anywhere in the list: the list stays where
+    // it is. The song that leaves the shown collection is the one case that moves it.
+    void TestCollectionKeepsListPlace()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/collection-place-unused.ini", assets);
+        SongSelectionState state;
+        constexpr std::size_t Songs = 40;
+        EditCatalog(state, [](auto &catalog) {
+            for (std::size_t index = 0; index < Songs; ++index)
+            {
+                SongCatalogEntry song;
+                song.metadataPath = std::format("place-{}.ymm", index);
+                song.music.names = {std::format("Song {:02}", index)};
+                song.patterns.resize(1);
+                song.patterns[0].chartHash = ChartBytesHash(std::format("place-{}", index)).value();
+                catalog.songs.push_back(std::move(song));
+            }
+        });
+        SongFavoritesValues values;
+        static_cast<void>(values.Create(L"Kept"));
+        for (std::size_t index = 0; index < Songs; ++index)
+            if (index != Songs / 2)
+                static_cast<void>(values.SetMembership(1, *state.Catalog().songs[index].patterns[0].chartHash, true));
+        Check(!state.SaveFavorites(values), "Seed in-memory favorites.");
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto viewOwner = std::make_unique<MusicSelectView>(
+            visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection,
+            *themeOwner, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        auto &view = *viewOwner;
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
+        auto *canvas = visuals.FindCanvas(1);
+        if (!canvas) throw std::runtime_error("Collection Canvas missing.");
+        InputState input;
+        const auto toggle = [&](const char *member) {
+            for (const char *const name : {"Favorites.Manage", member, "Favorites.Apply"})
+            {
+                Click(*canvas, Need(Find(canvas->Root(), name), "The collection controls exist."));
+                InputState none;
+                static_cast<void>(view.Update(none, 0));
+            }
+            Check(!Need(Find(canvas->Root(), "Favorites.Overlay"), "The panel exists.").IsVisible(), "Apply closes the panel.");
+        };
+        const auto content = [&] { return Need(Find(canvas->Root(), "SongContent"), "The list exists.").BoundsInCanvas(); };
+        const auto wheel = [&](const float turns) {
+            Wheel(view, input, Centre(Need(Find(canvas->Root(), "SongViewport"), "The list exists.")), turns);
+        };
+        const auto keeps = [&](const char *when) {
+            for (int time = 0; time < 4; ++time)
+            {
+                const auto before = content();
+                const auto focused = state.FocusedPosition();
+                toggle("Favorites.Member.1");
+                Check(std::abs(content().y - before.y) < .01F && state.FocusedPosition() == focused, when);
+            }
+        };
+        const auto focus = [&](const std::size_t position) {
+            state.SelectVisibleSong(position);
+            view.RefreshCatalogPresentation();
+        };
+        focus(Songs / 2);
+        wheel(-1.0F);
+        keeps("The list stays with the focused card inside it.");
+        for (int turn = 0; turn < 8; ++turn)
+            wheel(1.0F);
+        keeps("And with the focused card scrolled away.");
+        focus(Songs - 1);
+        keeps("And at its end.");
+        focus(0);
+        keeps("And at its top.");
+
+        // In the collection itself: another collection's change moves nothing, and leaving it goes to a listed song.
+        canvas->Update(0.0); // The saves made the tabs anew; an Update places them.
+        Click(*canvas, Need(Find(canvas->Root(), "Favorites.Tab.1"), "The collection has a tab."));
+        InputState none;
+        static_cast<void>(view.Update(none, 0));
+        Check(state.FavoriteFolder() == 1, "The tab shows its collection.");
+        Check(state.VisibleSongs().size() == Songs - 1, "The tab lists its charts.");
+        focus(20);
+        const auto gone = state.VisibleSongs()[20];
+        toggle("Favorites.Member.1");
+        Check(state.VisibleSongs().size() == Songs - 2 && std::ranges::find(state.VisibleSongs(), gone) == state.VisibleSongs().end(),
+              "The chart left the collection and the list.");
+        Check(HasCard(canvas->Root(), state.FocusedPosition()), "The song chosen instead is shown.");
+        view.Shutdown();
+    }
     // The song library borrows the audio system for its preview from Initialize to Shutdown, and a library shut down
     // and initialized again borrows it again (Shutdown does not leave it half initialized).
     void TestSongLibraryInitializeAgain()
@@ -6618,6 +6714,7 @@ int main()
         TestMetadataLines();
         TestBaseBpmSortView();
         TestDifficultyView();
+        TestCollectionKeepsListPlace();
         TestFilterProjection();
         TestFavoriteFolders();
         TestHpInformation();

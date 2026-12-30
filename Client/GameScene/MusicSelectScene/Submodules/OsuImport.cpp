@@ -7,6 +7,7 @@
 #include "Texts/GameScene/MusicSelectScene/MusicSelectTexts.h"
 #include "YOUMUAssets.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 #include <Windows.h>
 #include <algorithm>
 #include <charconv>

@@ -3,6 +3,7 @@
 #include "App/FileAccess.h"
 #include "Catalog/ChartHash.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -12,75 +13,6 @@
 
 namespace
 {
-    // Deletes the temporary file it names unless Keep is called once it took the real file's place.
-    class TemporaryFile final
-    {
-      public:
-        explicit TemporaryFile(const std::filesystem::path &path) noexcept : path_(path) {}
-        ~TemporaryFile()
-        {
-            if (!kept_) DeleteFileW(path_.c_str());
-        }
-        TemporaryFile(const TemporaryFile &) = delete;
-        TemporaryFile &operator=(const TemporaryFile &) = delete;
-        void Keep() noexcept { kept_ = true; }
-
-      private:
-        const std::filesystem::path &path_; // The caller's, declared before this guard.
-        bool kept_{};
-    };
-    // Closes the file it owns, at the latest when it goes out of scope.
-    class WrittenFile final
-    {
-      public:
-        explicit WrittenFile(const HANDLE file) noexcept : file_(file) {}
-        ~WrittenFile() { Close(); }
-        WrittenFile(const WrittenFile &) = delete;
-        WrittenFile &operator=(const WrittenFile &) = delete;
-        [[nodiscard]] HANDLE Get() const noexcept { return file_; }
-        void Close() noexcept
-        {
-            if (file_ != INVALID_HANDLE_VALUE) CloseHandle(std::exchange(file_, INVALID_HANDLE_VALUE));
-        }
-
-      private:
-        HANDLE file_;
-    };
-
-    // Why the file could not be replaced, or nothing when it was. A failure leaves the old file as it was.
-    std::optional<std::string> ReplaceFile(const std::filesystem::path &path, const std::string &source)
-    {
-        // CREATE_NEW refuses a name another writer holds, so counting attempts is enough to find a free one.
-        std::uint64_t attempt = 0;
-        std::filesystem::path temporary;
-        HANDLE created = INVALID_HANDLE_VALUE;
-        do
-        {
-            temporary = path;
-            temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(++attempt) + L".tmp";
-            created = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        } while (created == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS);
-        if (created == INVALID_HANDLE_VALUE) return "Cannot create a temporary collection file.";
-        // Declared in this order so a failure closes the file before it is deleted.
-        TemporaryFile removal(temporary);
-        WrittenFile file(created);
-        std::size_t offset{};
-        while (offset < source.size())
-        {
-            const auto count = static_cast<DWORD>((std::min)(source.size() - offset, static_cast<std::size_t>(MAXDWORD)));
-            DWORD written{};
-            if (!WriteFile(file.Get(), source.data() + offset, count, &written, nullptr) || written == 0)
-                return "Cannot write a collection file.";
-            offset += written;
-        }
-        if (!FlushFileBuffers(file.Get())) return "Cannot flush a collection file.";
-        file.Close();
-        if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-            return "Cannot replace a collection file.";
-        removal.Keep();
-        return std::nullopt;
-    }
-
     // Collections are listed by name, letter case aside and numbers by value ("Folder 2" before "Folder 10").
     bool NameBefore(const SongFavoriteFolder &first, const SongFavoriteFolder &second)
     {
@@ -245,7 +177,9 @@ std::optional<std::string> SongFavorites::WriteCollectionFile(const std::filesys
 {
     const auto source = WriteSongCollectionJson(collection);
     if (!source) return std::string(InvalidCollectionFile);
-    return ReplaceFile(path, *source);
+    if (const auto failure = ReplaceWholeFile(path, {*source}))
+        return "Cannot " + std::string(failure->step) + " a collection file.";
+    return std::nullopt;
 }
 
 struct SongFavorites::Scan

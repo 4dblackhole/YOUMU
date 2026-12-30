@@ -62,6 +62,12 @@ namespace tests
     void TestRecordOptionText();
     void TestLocalOffsetStore();
     void TestLocalOffsetFollowsChart();
+    void TestReplaceWholeFile();
+    void TestReplaceFromManyThreads();
+    void TestLocalOffsetSetWhileRead();
+    void TestLocalOffsetUnreadable();
+    void TestChartSaveWhileRead();
+    void TestDifficultyOfSavedFile();
     void TestTimerTimelineShift();
     void TestRecordFilters();
     void TestCurrentOptionsCompared();

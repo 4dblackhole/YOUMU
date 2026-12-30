@@ -5,6 +5,7 @@
 #include "Model/Submodules/NotationText.h"
 #include "Parsing/ChartParser.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 #include <Windows.h>
 #include <algorithm>
 #include <chrono>

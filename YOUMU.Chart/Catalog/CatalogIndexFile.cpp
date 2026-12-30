@@ -1,42 +1,16 @@
 #include "Catalog/CatalogIndexFile.h"
 #include "Catalog/ChartHash.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 
 #include <algorithm>
-#include <chrono>
-#include <fstream>
-#include <functional>
 #include <system_error>
-#include <thread>
 #include <utility>
 
 namespace
 {
-    constexpr std::size_t ChunkBytes = 64 * 1024; // One read or write of the file.
     // The kind, the schema, the revision and the checksum.
     constexpr std::size_t HeaderBytes = 2 * sizeof(std::uint64_t) + 2 * sizeof(std::uint32_t);
-
-    // Owns a staged index file until it replaces the index; removes it on every other way out of WriteCatalogIndex.
-    class TemporaryFile final
-    {
-      public:
-        explicit TemporaryFile(std::filesystem::path path) noexcept : path_(std::move(path)) {}
-        ~TemporaryFile()
-        {
-            if (path_.empty())
-                return;
-            std::error_code ignored;
-            std::filesystem::remove(path_, ignored);
-        }
-        TemporaryFile(const TemporaryFile &) = delete;
-        TemporaryFile &operator=(const TemporaryFile &) = delete;
-        [[nodiscard]] const std::filesystem::path &Path() const noexcept { return path_; }
-        // The file was renamed into place; nothing is left to remove.
-        void Release() noexcept { path_.clear(); }
-
-      private:
-        std::filesystem::path path_;
-    };
 
     [[nodiscard]] std::uint64_t Checksum(const std::string_view bytes)
     {
@@ -44,16 +18,6 @@ namespace
         for (const unsigned char byte : bytes)
             value = (value ^ byte) * 1099511628211ULL;
         return value;
-    }
-
-    // The time and the writing thread keep temporary names apart without a shared counter: one thread writes one index
-    // at a time.
-    [[nodiscard]] std::filesystem::path TemporaryPathOf(const std::filesystem::path &file)
-    {
-        auto path = file;
-        path += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." +
-                std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + ".tmp";
-        return path;
     }
 } // namespace
 
@@ -266,21 +230,10 @@ void CatalogIndexReader::Document(PatternDocument &document)
 
 std::optional<std::string> ReadCatalogIndex(const std::filesystem::path &file, const CatalogIndexVersion &version)
 {
-    std::ifstream stream(file, std::ios::binary | std::ios::ate);
-    if (!stream)
+    auto read = ReadWholeFile(file, MaximumIndexBytes);
+    if (!read || read->size() < HeaderBytes)
         return std::nullopt;
-    const auto end = static_cast<std::streamoff>(stream.tellg());
-    if (end < static_cast<std::streamoff>(HeaderBytes) || end > static_cast<std::streamoff>(MaximumIndexBytes))
-        return std::nullopt;
-    std::string bytes(static_cast<std::size_t>(end), '\0');
-    stream.seekg(0);
-    for (std::size_t offset = 0; offset < bytes.size();)
-    {
-        const auto size = std::min(ChunkBytes, bytes.size() - offset);
-        if (!stream.read(bytes.data() + offset, static_cast<std::streamsize>(size)))
-            return std::nullopt;
-        offset += size;
-    }
+    std::string bytes = std::move(*read);
     CatalogIndexReader header{bytes};
     const CatalogIndexVersion written{header.Number<std::uint64_t>(), header.Number<std::uint32_t>(),
                                       header.Number<std::uint32_t>()};
@@ -309,30 +262,5 @@ bool WriteCatalogIndex(const std::filesystem::path &file, const CatalogIndexVers
     std::filesystem::create_directories(file.parent_path(), error);
     if (error)
         return false;
-    TemporaryFile temporary(TemporaryPathOf(file));
-    {
-        std::ofstream stream(temporary.Path(), std::ios::binary | std::ios::trunc);
-        stream.write(header.bytes.data(), static_cast<std::streamsize>(header.bytes.size()));
-        for (std::size_t offset = 0; offset < payload.size();)
-        {
-            const auto size = std::min(ChunkBytes, payload.size() - offset);
-            stream.write(payload.data() + offset, static_cast<std::streamsize>(size));
-            offset += size;
-        }
-        stream.close();
-        if (!stream)
-            return false;
-    }
-    std::filesystem::rename(temporary.Path(), file, error);
-    if (error)
-    {
-        // Windows rename doesn't replace an existing file. A concurrent
-        // reader may rebuild during this gap; it never receives partial data.
-        std::filesystem::remove(file, error);
-        std::filesystem::rename(temporary.Path(), file, error);
-        if (error)
-            return false;
-    }
-    temporary.Release();
-    return true;
+    return !ReplaceWholeFile(file, {header.bytes, payload});
 }
