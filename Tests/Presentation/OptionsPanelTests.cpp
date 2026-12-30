@@ -97,8 +97,8 @@ namespace
             std::set<std::string_view> soundIds;
             for (const auto &sound : presentation->hitSounds)
             {
-                Check(!sound.soundIds.empty() && !sound.file.empty() && !presentation->hitSoundFolder.empty(),
-                      "Hit sound entries need a skin folder, a file and at least one sound id.");
+                Check(!sound.soundIds.empty() && sound.skinSound.starts_with(std::string(presentation->modeId) + "."),
+                      "Hit sound entries need a skin key of their mode and at least one sound id.");
                 for (const char *id : sound.soundIds)
                     Check(id && *id && soundIds.insert(id).second, "A sound id is registered by one file only.");
             }

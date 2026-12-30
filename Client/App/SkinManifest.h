@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+// Every file skin.ini names: pictures and, under [HitSounds], hit sounds.
 // Resolved once per skin selection, never from the rendering loop. Empty
 // paths represent UI elements whose default is drawn procedurally.
 struct SkinImages

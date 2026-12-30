@@ -1,8 +1,25 @@
 #include "App/SkinSetSelection.h"
+#include "GameLog/GameLog.h"
+#include "Utf8/Utf8.h"
 
 #include <Windows.h>
 #include <algorithm>
 #include <utility>
+
+namespace
+{
+    constexpr std::string_view HitSoundSection = "HitSounds";
+
+    // Whether the engine reads the file as sound: the decoder that loads it for playing, run to the end.
+    [[nodiscard]] bool Decodes(const std::filesystem::path &file)
+    {
+        bool heard = false;
+        const auto failed = PhantomCore::TryDecodeAudioPcm(
+            file, {}, [&heard](std::uint32_t, std::uint32_t, const std::span<const float> samples)
+            { heard = heard || !samples.empty(); });
+        return !failed && heard;
+    }
+} // namespace
 
 std::filesystem::path SkinSetSelection::SkinsRoot() const
 {
@@ -69,6 +86,7 @@ void SkinSetSelection::Initialize(const std::wstring &savedName)
     ++revision_;
     images_.reset();
     resolved_.clear();
+    sounds_.clear();
 }
 
 const std::wstring &SkinSetSelection::CurrentName() const noexcept { return currentName_; }
@@ -85,6 +103,7 @@ std::optional<std::string> SkinSetSelection::Select(const std::wstring &name)
         ++revision_;
         images_.reset();
         resolved_.clear();
+        sounds_.clear();
     }
     return std::nullopt;
 }
@@ -96,6 +115,22 @@ std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &rel
         return found->second;
     auto path = assets_.ResolveSkin(SkinsRoot() / currentName_, relativePath);
     resolved_.emplace(relativePath, path);
+    return path;
+}
+
+std::filesystem::path SkinSetSelection::Sound(const std::string_view key) const
+{
+    if (const auto found = sounds_.find(key); found != sounds_.end())
+        return found->second;
+    auto path = Image(HitSoundSection, key);
+    const auto &defaults = Defaults().paths;
+    const auto fallback = defaults.find(SkinImageKey(HitSoundSection, key));
+    if (fallback != defaults.end() && path != fallback->second && !Decodes(path))
+    {
+        game_log::Write("skin sound does not decode, using the default: " + utf8::PathToUtf8Lossy(path));
+        path = fallback->second;
+    }
+    sounds_.emplace(std::string(key), path);
     return path;
 }
 

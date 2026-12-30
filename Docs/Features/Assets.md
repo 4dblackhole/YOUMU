@@ -129,9 +129,9 @@ demo/
 
 ## skin.ini와 씬별 이미지
 
-스킨 루트에 UTF-8 `skin.ini`를 두고 씬별 폴더를 같은 레벨에 둔다. 전체 키와 기본 경로의 원본은
+스킨 루트에 UTF-8 `skin.ini`를 두고 씬별 폴더를 같은 레벨에 둔다. [히트사운드](#히트사운드)도 같은 파일에 적는다. 전체 키와 기본 경로의 원본은
 [`Default Skin/skin.ini`](../../YOUMU.Assets/Assets/Skins/Default%20Skin/skin.ini)다.
-사용자 스킨은 `<자산 루트>/Skins/<스킨 이름>`에 INI를 복사하고 바꿀 PNG만 넣는다.
+사용자 스킨은 `<자산 루트>/Skins/<스킨 이름>`에 INI를 복사하고 바꿀 PNG와 소리만 넣는다.
 
 ```ini
 [Folders]
@@ -202,17 +202,42 @@ Menu.Button.Hovered=Menu/bar-hover.png
   플레이 화면은 로딩 단계에서 같은 규칙을 따로 적용해 오류 줄에 알린다([Presentation](Gameplay/Presentation.md)).
 - 버튼 모양·슬라이더 그림이 디코딩되지 않으면 다른 스킨 그림처럼 기본 스킨의 같은 이름 그림을 쓰고, 그것도 안 되면 색으로 그린다.
 - 누름 영역은 그림과 무관하게 컨트롤의 사각형이다.
-- 히트사운드도 파일별로 대체한다. 예: 풍선 완료 효과음 `HitSounds/TaikoMode/pop.wav`가 스킨에 없으면 내장 소리를 쓴다.
-  실패 소리 `InGame/Sounds/Fail.wav`도 같다.
 - 판정 글자·진행바의 표시 계약은 [Presentation](Gameplay/Presentation.md)이다.
+
+### 히트사운드
+
+모드의 기본 히트사운드는 `[HitSounds]`의 `<모드 ID>.<이름>` 키로 정한다. 폴더는 `[Folders] HitSounds`다.
+
+| 키 | 기본 파일(`HitSounds/` 아래) | 소리 |
+| --- | --- | --- |
+| `Taiko.Don` | `TaikoMode/don.wav` | 동 |
+| `Taiko.Kat` | `TaikoMode/kat.wav` | 캇 |
+| `Taiko.BigDon` | `TaikoMode/bigdon.wav` | 큰 동 |
+| `Taiko.BigKat` | `TaikoMode/bigkat.wav` | 큰 캇 |
+| `Taiko.BalloonPop` | `TaikoMode/pop.wav` | 풍선 터지는 소리 |
+
+```ini
+[Folders]
+HitSounds=Sounds
+
+[HitSounds]
+Taiko.BalloonPop=burst.ogg
+```
+
+- 문법, 찾는 순서, 잘못된 항목과 없는 파일의 대체는 위 그림과 같다. 그래서 `[HitSounds]`가 없는 스킨도 기본 자리
+  (`HitSounds/TaikoMode/pop.wav` 등)에 넣은 파일을 쓴다.
+- 파일 형식은 `wav`, `mp3`, `ogg`(Vorbis)다.
+- 디코딩되지 않는 스킨 파일은 기본 스킨의 같은 소리를 쓰고 게임 로그에 한 줄 남긴다.
+- 플레이, 에디터 미리듣기·분석, MP4가 같은 파일을 쓴다(`SkinSetSelection::Sound`).
+- 실패 소리 `InGame/Sounds/Fail.wav`는 키가 없다. 파일 이름으로만 바꾸고, 스킨에 없으면 내장 소리를 쓴다.
 
 선택과 갱신:
 
 - `SkinSetSelection`(`YOUMUGame`의 값 멤버)이 INI와 파일 경로를 선택당 한 번 캐시한다(지연 캐시). 시작할 때·다른 세트를
   고를 때는 캐시를 비우기만 하고, 그 뒤 처음 그림을 물을 때 한 번 읽는다. Default Skin의 표는 처음 쓸 때 한 번 읽고 둔다.
   옵션 창의 스킨 변경만 그것을 바꾼다.
-- 파일 하나의 경로(`Resolve`: 에디터 도구 그림, 히트사운드)도 세트를 고른 뒤 처음 물을 때 한 번 찾고 둔다. 그 뒤 스킨 폴더에
-  넣은 파일은 세트를 다시 고르면 쓴다.
+- 파일 하나의 경로(`Resolve`: 에디터 도구 그림, 실패 소리·메트로놈)와 히트사운드(`Sound`: 디코딩 확인까지)도 세트를 고른
+  뒤 처음 물을 때 한 번 찾고 둔다. 그 뒤 스킨 폴더에 넣은 파일은 세트를 다시 고르면 쓴다.
 - 살아 있는 타이틀·곡 선택은 스킨 변경 때 그림을 갱신한다(`SkinVisualComponent`). 플레이·에디터·리절트는 화면 진입 때 읽는다.
   스킨 부품은 보인 키의 그림을 지금 스킨 동안 `ImageLease`로 갖고, 스킨이 바뀌면 새 그림을 받은 뒤 앞 스킨의 `ImageLease`를 끝낸다.
   숨은 노드는 Update를 건너뛰므로 다시 보일 때 바뀐다(그때까지 앞 스킨 그림 하나의 `ImageLease`를 갖는다).

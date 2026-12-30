@@ -4,7 +4,6 @@
 #include <algorithm>
 using namespace editor_ui;
 
-#include "App/AssetPaths.h"
 #include "Presentation/ModePresentation.h"
 #include "Taiko/Submodules/TaikoAudioPreview.h"
 #include "Taiko/Submodules/TaikoChartAudio.h"
@@ -23,12 +22,9 @@ AudioFileList TaikoEditorMode::AudioFiles(const IEditorDocument &document, const
     const bool named = !music->audioFile.empty();
     if (named && std::filesystem::is_regular_file(audio, error))
         files["Music"] = audio;
-    for (const auto &[id, file] : std::array<std::pair<const char *, const wchar_t *>, 4>{
-             {{DonHit, L"don.wav"},
-              {KatHit, L"kat.wav"},
-              {BigDonFirstHit, L"bigdon.wav"},
-              {BigKatFirstHit, L"bigkat.wav"}}})
-        files[id] = ModeHitSound(skin, TaikoPresentation.hitSoundFolder, file);
+    // The preview asks for the first sound id of each of the mode's hit sounds.
+    for (const ModeHitSoundFile &sound : TaikoPresentation.hitSounds)
+        files[sound.soundIds.front()] = skin.Sound(sound.skinSound);
     for (const auto &[id, path] : document.Effects().hitSounds)
         files[ChartSoundId(id)] = document.Effects().sourcePath.parent_path() / path;
     return {std::move(files), std::nullopt};

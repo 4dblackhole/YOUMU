@@ -17,6 +17,7 @@
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteLook.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorNoteInspector.h"
 #include "Presentation/DisplayText.h"
+#include "Presentation/ModePresentation.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorPlacement.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoEditorTool.h"
 #include "EditorScene/Submodules/Modes/Taiko/TaikoPlayableNotes.h"
@@ -32,6 +33,7 @@
 #include "Presentation/BackgroundLayout.h"
 #include "ScopedTestFolder.h"
 #include "Taiko/Submodules/TaikoChartNotes.h"
+#include "Taiko/Submodules/TaikoSoundIds.h"
 #include "TestAssets.h"
 #include "Taiko/TaikoMode.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
@@ -3110,6 +3112,22 @@ Dip: 1-3*u*(1-u)
               "Create saves the song values typed before it into the YMM.");
         Check(!withSong->Creating() && !withSong->Document().Dirty(),
               "After Create the song values are saved with the new pair.");
+
+        // The editor's preview and analysis take the mode's hit sounds from the chosen skin, as play does (Assets.md).
+        const auto soundSkin = assets.UserAssetRoot() / "Skins" / "Editor Sound Skin";
+        fs::create_directories(soundSkin / "Own");
+        fs::copy_file(assets.Root() / "assets/skins/Default Skin/HitSounds/TaikoMode/kat.wav", soundSkin / "Own/don.wav",
+                      fs::copy_options::overwrite_existing);
+        std::ofstream(soundSkin / "skin.ini", std::ios::binary) << "[Folders]\nHitSounds=Own\n[HitSounds]\nTaiko.Don=don.wav\n";
+        SkinSetSelection chosen{assets};
+        chosen.Initialize(L"Editor Sound Skin");
+        const auto listed = withSong->Mode().AudioFiles(withSong->Document(), request, chosen);
+        for (const ModeHitSoundFile &sound : TaikoPresentation.hitSounds)
+            Check(listed.files.at(sound.soundIds.front()) == chosen.Sound(sound.skinSound),
+                  "The editor lists every hit sound of the mode as the skin names it.");
+        Check(listed.files.at(DonHit) == soundSkin / "Own/don.wav",
+              "The editor plays and analyses the chosen skin's own hit sound.");
+        fs::remove_all(soundSkin);
     }
     // The tool bar's keys (L8): Q and W pick a side and 1..5 a tool of the current side; the current tool's key cycles
     // its variants; each side comes back with the tool it had. Keys the current side has no tool for do nothing.

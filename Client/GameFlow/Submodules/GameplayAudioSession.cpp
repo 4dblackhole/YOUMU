@@ -26,7 +26,7 @@ namespace
         {
             const std::vector<SoundId> ids(sound.soundIds.begin(), sound.soundIds.end());
             const auto failed = router.RegisterSoundAliases(
-                ids, ModeHitSound(skin, presentation.hitSoundFolder, sound.file), AudioLoadMode::SampleAsync);
+                ids, skin.Sound(sound.skinSound), AudioLoadMode::SampleAsync);
             if (failed && !firstError)
                 firstError = ids.front() + ": " + *failed;
         }
