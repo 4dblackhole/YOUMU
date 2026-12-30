@@ -290,6 +290,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestSongCatalogIndexDamage", TestSongCatalogIndexDamage},
         {"TestOsuCatalogSongs", TestOsuCatalogSongs},
         {"TestOsuCatalogIndex", TestOsuCatalogIndex},
+        {"TestOsuCatalogPacks", TestOsuCatalogPacks},
         {"TestOsuCatalogStop", TestOsuCatalogStop},
         {"TestOsuCatalogManySongs", TestOsuCatalogManySongs},
         {"TestSongCatalogReadsEffectOnce", TestSongCatalogReadsEffectOnce},

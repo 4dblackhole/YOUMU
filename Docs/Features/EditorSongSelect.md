@@ -112,10 +112,10 @@ native Taiko(`Mode: 1`)만 가져온다. osu! 곡 폴더는 읽기만 한다. �
 | 클래스 | 책임 |
 | --- | --- |
 | `OsuImportButton` | 왼쪽 열의 가져오기 버튼 |
-| `EditorOsuImport` | 폴더 대화창, 두 백그라운드 작업(자식 프로세스 포함), 임시 폴더의 수명 |
+| `OsuImport` | 폴더 대화창, 두 백그라운드 작업(자식 프로세스 포함), 임시 폴더의 수명 |
 | `OsuImportPanel` | 난이도 목록 창과 진행 창 |
 | `OsuImportAlert` | 실패·변환 차이 알림 |
-| Scene | 결과에 따라 창을 열고 카탈로그를 갱신하며 처음 들어간 난이도(`EditorOsuImportResult::firstPlaced`)로 포커스를 청함. 프레임에서 변환·음원 비교를 기다리지 않음 |
+| Scene | 결과에 따라 창을 열고 카탈로그를 갱신하며 처음 들어간 난이도(`OsuImportResult::firstPlaced`)로 포커스를 청함. 프레임에서 변환·음원 비교를 기다리지 않음 |
 | `SongSelectionState` | 포커스 요청(`FocusWhenListed`)을 갱신마다 적용하고 사용자 조작이나 끝난 탐색에서 버림 |
 
 검증: `MusicSelectViewTests`(`RunMusicSelectViewTests.ps1`), 포커스는 `TestSongCatalogImportFocus`(로직 테스트).

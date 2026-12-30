@@ -206,15 +206,27 @@ bool MusicSelectScene::Run(SongSelectCommand::ConvertOsu &, SceneManager &)
         return false;
     }
     if (const auto &folder = std::get<std::optional<std::filesystem::path>>(chosen))
-    {
-        osuImportFolder_ = folder->filename().native();
-        // The scan converts into a temporary folder; Songs changes only after the user chose.
-        osuImport_.StartScan(*folder, options_->SongsRoot());
-        selection_.SetCatalogLoading(true);
-        selection_.ClearLaunchError();
-        view_.RebuildVisibleSongs();
-    }
+        StartOsuScan(*folder, *folder);
     return false;
+}
+bool MusicSelectScene::Run(SongSelectCommand::ImportListed &command, SceneManager &)
+{
+    const bool busy = selection_.CatalogLoading() || osuImport_.Busy();
+    if (busy || LaunchBusy() || command.charts.empty())
+        return false;
+    library_->ReleaseAudio();
+    const auto folder = command.charts.front().file.parent_path();
+    StartOsuScan(folder, std::move(command.charts));
+    return false;
+}
+void MusicSelectScene::StartOsuScan(const std::filesystem::path &folder, OsuImportSource source)
+{
+    osuImportFolder_ = folder.filename().native();
+    // The scan converts into a temporary folder; Songs changes only after the user chose.
+    osuImport_.StartScan(std::move(source), options_->SongsRoot());
+    selection_.SetCatalogLoading(true);
+    selection_.ClearLaunchError();
+    view_.RebuildVisibleSongs();
 }
 void MusicSelectScene::PollOsuImport()
 {
@@ -272,7 +284,7 @@ void MusicSelectScene::AnswerOsuImport(const OsuImportChosen &choice)
     selection_.SetCatalogLoading(true);
     view_.RebuildVisibleSongs();
 }
-void MusicSelectScene::FinishOsuImport(const EditorOsuImportResult &result)
+void MusicSelectScene::FinishOsuImport(const OsuImportResult &result)
 {
     view_.HideOsuProgress();
     // Imported difficulties appear in the list without a completion message; failures and charts that may differ

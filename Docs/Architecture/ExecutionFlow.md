@@ -74,7 +74,7 @@ flowchart TD
 
 - EditorSongSelect는 Lobby와 같은 코드를 쓰되 기록 패널이 없고 자기 `SongLibrary`를 갖는다.
 - 새 난이도는 진입 요청의 `editorNewDifficulty`로 같은 Editor 전환을 쓴다. 에디터의 Create가 새 YMP/YME를 쓴다.
-- osu! 가져오기(`EditorOsuImport`)는 백그라운드에서 `.osu`마다 변환기를 실행·검사하고 고른 난이도만 Songs에 배치한다.
+- osu! 가져오기(`OsuImport`)는 백그라운드에서 `.osu`마다 변환기를 실행·검사하고 고른 난이도만 Songs에 배치한다.
   KeepAlive Scene이 future를 소유한다.
 - `EditorWorkspace`가 문서(`IEditorDocument`)·모드(`IEditorMode`)·분석·재생의 수명을 소유한다. 모드는 `IEditorContext`,
   분석은 읽기 전용 `IEditorAudioSource`만 본다.

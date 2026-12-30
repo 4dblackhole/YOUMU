@@ -10,7 +10,7 @@
 #include "Presentation/UiTheme.h"
 #include "YOUMUAssets.h"
 #include "Submodules/EditorDocumentLoader.h"
-#include "Submodules/EditorOsuImport.h"
+#include "Submodules/OsuImport.h"
 #include "Submodules/MusicSelectView.h"
 #include "Submodules/OsuImportPanel.h"
 #include "Submodules/PendingLaunch.h"
@@ -91,6 +91,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     // The editor song select's + and both song selects' right-click menus start a new difficulty.
     [[nodiscard]] bool Run(SongSelectCommand::CreateDifficulty &, PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool Run(SongSelectCommand::ConvertOsu &, PhantomCore::SceneManager &);
+    [[nodiscard]] bool Run(SongSelectCommand::ImportListed &command, PhantomCore::SceneManager &);
     // A clicked record: its detail loads on a worker, then the result screen opens with Back and
     // Retry (the selected pattern), without saving the record again.
     [[nodiscard]] bool Run(SongSelectCommand::OpenRecord &command, PhantomCore::SceneManager &);
@@ -104,6 +105,8 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     [[nodiscard]] bool Run(SongSelectCommand::CancelExport &, PhantomCore::SceneManager &);
     [[nodiscard]] bool Run(SongSelectCommand::ShowDifficulty &, PhantomCore::SceneManager &);
     [[nodiscard]] bool PollRecordOpen(PhantomCore::SceneManager &scenes);
+    // `folder` is the one the list window names.
+    void StartOsuScan(const std::filesystem::path &folder, OsuImportSource source);
     void PollOsuImport();
     void FinishOsuScan(OsuImportScan scan);
     // How a scan ended, and what the user answered to its list.
@@ -112,7 +115,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     void ShowOsuScan(OsuScanCancelled);
     void AnswerOsuImport(const OsuImportChosen &choice);
     void AnswerOsuImport(OsuImportCancelled);
-    void FinishOsuImport(const EditorOsuImportResult &result);
+    void FinishOsuImport(const OsuImportResult &result);
     void ShowImportAlert(const char *messageKey, const std::string &detail);
     // An error alert with an OK button; detail is UTF-8.
     void ShowErrorAlert(const char *titleKey, const char *messageKey, std::string_view detail);
@@ -136,8 +139,8 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     bool firstEntry_{true};
     // Returning to the title keeps the song playing; every other exit silences it.
     bool keepPlaybackOnExit_{};
-    EditorOsuImport osuImport_;
-    std::wstring osuImportFolder_; // Name of the osu! song folder being imported, for the list's heading.
+    OsuImport osuImport_;
+    std::wstring osuImportFolder_; // Name of the folder being imported from, for the list's heading.
     PendingLaunch<PlaySessionLoader> play_;
     PendingLaunch<EditorDocumentLoader> editor_;
     PhantomCore::Borrowed<PlayResultSlot> recordedResults_; // See the constructor.

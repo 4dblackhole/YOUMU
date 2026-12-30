@@ -283,7 +283,7 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   입력 옆이나 지정 폴더에 쓰고, 기존 파일을 덮어쓰지 않으며, 음원·배경을 열거나 복사하지 않고 `SongLayout`을 쓰지 않는다.
 - **CONV-01.3** 변환기는 직접 고칠 수 있는 외부 라이브러리처럼 다룬다. 독립 저장소지만 Client 솔루션이 함께 빌드하고
   EXE를 게임 옆에 복사한다.
-- **CONV-01.4** Client의 입력은 osu! 곡 폴더다. 임시 폴더에서 변환하고, 사용자가 목록 창에서 고른 난이도만 Songs에 배치한다.
+- **CONV-01.4** Client의 입력은 osu! 곡 폴더나 목록의 `.osu` 채보(CONV-01.15)다. 임시 폴더에서 변환하고, 사용자가 목록 창에서 고른 난이도만 Songs에 배치한다.
   이름 정하기, 음원·배경 복사, 같은 음원 재사용, Songs 잠금, 게시·되돌리기는 `OsuSongPlacement`가 한다.
 - **CONV-01.5** (구현 선택) 검증 분담: 변환기는 입력·시간 계산·직렬화 왕복·참조 경로 안전성. `OsuImportValidation`은 배치 전에
   참조, 노트 행·원본 객체 수, 모드 세션 생성, 누락을 본다. 진단이 하나라도 있으면 그 난이도를 거절한다.
@@ -305,6 +305,8 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   - `.osu`를 읽는 규칙은 변환기 Core 한 곳에 두고 변환과 함께 쓴다. 게임은 그 라이브러리를 링크한다.
   - 게임은 `.osu` 파일을 읽기만 한다. 고치거나 지우지 않는다.
   - 어느 Songs 폴더에서든 태고 채보인 `.osu`가 게임 곡 선택에 곡으로 나온다(FMT-01.26). 에디터의 목록에는 나오지 않는다.
+- **CONV-01.15** (사용자 결정) 목록의 `.osu` 곡은 우클릭 메뉴의 `Import`로 가져온다. 곡 카드에서는 그 곡의 채보 모두, 난이도 줄에서는
+  그 채보만이다. 가져온 곡의 이름은 목록에 보이던 이름이고, 별을 붙인 Songs 폴더에 넣는다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).
 검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests, OsuCatalogTests.

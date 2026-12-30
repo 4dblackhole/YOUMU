@@ -59,7 +59,7 @@ flowchart LR
   열고 목록에 띄우는 데만 쓴다([CONV-01.14](../Design/Decisions.md#conv-01-변환과-검증)). 나머지는 인터페이스 `IOsuChartReader`(`YOUMU.Modes`)와 `IOsuListReader`(`YOUMU.Chart`)를 받으므로 도메인 라이브러리와
   `YOUMU.ClientLogic`은 변환기 없이 빌드된다.
 - `OsuTaikoConverter.exe`와 `YmpToOsuConverter.exe`는 자산 루트의 `Submodules/`에 복사한다.
-  `.osu` 가져오기(`EditorOsuImport`)가 앞의 것을 별도 프로세스로 실행한다. 뒤의 것은 아직 게임이 실행하지 않는다. `OsuPackNames.exe`는 복사하지 않는다.
+  `.osu` 가져오기(`OsuImport`)가 앞의 것을 별도 프로세스로 실행한다. 뒤의 것은 아직 게임이 실행하지 않는다. `OsuPackNames.exe`는 복사하지 않는다.
   변환기는 YOUMU를 형제 폴더 `../YOUMU/`로 찾는다.
 - Presentation 회귀 러너(`Tests/Presentation/Run*.ps1`)는 솔루션 프로젝트가 아니다. 스크립트가 실제 Client 오브젝트를
   링크한 테스트 실행 파일을 만든다.

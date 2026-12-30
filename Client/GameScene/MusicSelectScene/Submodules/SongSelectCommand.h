@@ -1,5 +1,6 @@
 #pragma once
 #include "GameFlow/SongDeletion.h"
+#include "OsuImportSource.h"
 #include "Mode/PlayOptions.h"
 #include "Records/PlayRecordStore.h"
 #include <filesystem>
@@ -12,6 +13,7 @@ struct SongSelectCommand final
     struct Launch {};
     struct CreateDifficulty {};
     struct ConvertOsu {};
+    struct ImportListed { std::vector<ListedOsuChart> charts; }; // Right-click menu: .osu charts of the list.
     struct OpenRecord { PlayRecord record; };                // A record row was clicked.
     struct EditPattern {};                                   // Right-click menu: open the selected difficulty.
     struct DeleteFiles { SongDeletion deletion; };           // The delete was confirmed.
@@ -20,6 +22,6 @@ struct SongSelectCommand final
     struct CancelExport {};
     struct ShowDifficulty {};                                // The footer: every value of the selected chart.
 
-    using Any = std::variant<Back, Launch, CreateDifficulty, ConvertOsu, OpenRecord, EditPattern, DeleteFiles, OpenFolder,
-                             ExportAuto, CancelExport, ShowDifficulty>;
+    using Any = std::variant<Back, Launch, CreateDifficulty, ConvertOsu, ImportListed, OpenRecord, EditPattern,
+                             DeleteFiles, OpenFolder, ExportAuto, CancelExport, ShowDifficulty>;
 };

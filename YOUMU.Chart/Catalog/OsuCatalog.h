@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -13,12 +14,14 @@
 
 // Raise when what the list keeps of a .osu file changes: the converter library's ReadOsuListing or ReadOsuMode, or the
 // numbers the game makes from it (OsuListReader). A rise of OsuReadingRevision counts by itself.
-inline constexpr std::uint32_t OsuListRevision = 1;
-inline constexpr std::uint32_t OsuListCacheSchema = 1;
+inline constexpr std::uint32_t OsuListRevision = 2;
+inline constexpr std::uint32_t OsuListCacheSchema = 2;
 
 // Lists the .osu charts of a Songs folder: the ones directly in it and in its direct children, whatever else is there,
 // with the audio and the pictures they name beside them. The charts of one folder that name the same audio file are one
-// song, so a folder of several audio files is several songs. The files are only read.
+// song, so a folder of several audio files is several songs; its blank charts are left out. The charts of an osu! pack
+// are called by their own songs' names as far as the files of the Songs folder tell them (IOsuListReader). The files
+// are only read.
 class OsuCatalog final : public ISongCatalog
 {
   public:
@@ -28,7 +31,8 @@ class OsuCatalog final : public ISongCatalog
     OsuCatalog(std::optional<std::filesystem::path> cacheFile, std::unique_ptr<const IOsuListReader> reader,
                std::optional<std::size_t> readThreads = std::nullopt);
 
-    // Progress is one whole song at a time, once every chart of its folder was read. A file that is refused is left
+    // Progress is one whole song at a time, once every chart of its folder was read; the songs of packs come last, as
+    // their names need every file read. A file that is refused is left
     // out, and the scan that read it says why; later scans leave it out without a word. A scan that was cancelled keeps
     // what it read, in the disk index too, so the next one goes on from there.
     [[nodiscard]] SongCatalogLoadResult Load(const std::filesystem::path &songsRoot, std::stop_token stop = {},
@@ -40,7 +44,9 @@ class OsuCatalog final : public ISongCatalog
     {
         std::filesystem::file_time_type modified;
         std::uintmax_t size{};
-        // None for another mode's file and for one that was refused. Its paths are left out: SongsOf adds them.
+        OsuFileNames names;
+        // None for another mode's file and for one that was refused. Its paths are left out (SongsOf adds them), and a
+        // pack's names are the file's: the guesses change with the other files, so every scan makes them again.
         std::optional<OsuListedChart> listed;
     };
     using Files = std::unordered_map<std::filesystem::path, CachedFile>;
@@ -58,6 +64,18 @@ class OsuCatalog final : public ISongCatalog
         std::filesystem::path path;
         std::vector<std::filesystem::directory_entry> files;
     };
+    // A chart of a folder as it is listed. A copy, so the names a pack's chart is given stay out of the cache.
+    struct FolderChart
+    {
+        std::reference_wrapper<const std::filesystem::path> path;
+        std::reference_wrapper<const OsuFileNames> names;
+        OsuListedChart listed;
+    };
+    struct Pack
+    {
+        std::reference_wrapper<const Folder> folder;
+        std::vector<FolderChart> charts;
+    };
 
     [[nodiscard]] bool LoadFolders(const std::filesystem::path &songsRoot, std::stop_token stop,
                                    const ProgressHandler &progress, SongCatalogLoadResult &result);
@@ -69,8 +87,11 @@ class OsuCatalog final : public ISongCatalog
     // On the reading threads: opens files and touches no cache.
     [[nodiscard]] FileRead ReadFile(const std::filesystem::directory_entry &file) const;
     void Keep(FileRead read, SongCatalogLoadResult &result);
-    // The songs of a folder from what the cache holds of its files.
-    [[nodiscard]] std::vector<SongCatalogEntry> SongsOf(const Folder &folder) const;
+    // From what the cache holds of the folder's files.
+    [[nodiscard]] OsuFolderKind KindOf(const Folder &folder) const;
+    [[nodiscard]] std::vector<FolderChart> ChartsOf(const Folder &folder, bool severalAudios) const;
+    void NamePacks(std::span<Pack> packs) const;
+    [[nodiscard]] std::vector<SongCatalogEntry> SongsOf(const Folder &folder, std::vector<FolderChart> charts) const;
     void ReadIndex();
     void WriteIndex();
 

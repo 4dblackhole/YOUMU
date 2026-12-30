@@ -11,7 +11,7 @@
 #include "ScopedTestFolder.h"
 #include "Catalog/ChartHash.h"
 #include "SongSearchInputTests.h"
-#include "GameScene/MusicSelectScene/Submodules/EditorOsuImport.h"
+#include "GameScene/MusicSelectScene/Submodules/OsuImport.h"
 #include "GameScene/MusicSelectScene/Submodules/JudgementWindowHint.h"
 #include "GameScene/MusicSelectScene/Submodules/OsuImportAlert.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
@@ -2261,7 +2261,7 @@ namespace
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
     // A map with a tempo below 15 BPM imports, and the user is told that it may differ from the map (12-03).
     template <typename Await>
-    void CheckSlowTempoImport(EditorOsuImport &importer, const Await &await, const std::filesystem::path &directory,
+    void CheckSlowTempoImport(OsuImport &importer, const Await &await, const std::filesystem::path &directory,
                               const TextCatalog &texts)
     {
         namespace fs = std::filesystem;
@@ -2294,14 +2294,62 @@ namespace
         Check(alert->message == texts.Get("MusicSelect.importDiffersMessage") && alert->detail.find(L"Slow:") == 0,
               "The warning says why and names the difficulty.");
         // With a failure in the same import one alert carries both; a cancel alone shows nothing.
-        EditorOsuImportResult both{
+        OsuImportResult both{
             .firstPlaced = placed.firstPlaced, .failures = "Hard: broken\n", .differences = placed.differences};
         const auto mixed = OsuImportAlert(both, texts);
         Check(mixed && mixed->kind == AlertKind::Error && mixed->detail.find(L"Hard: broken") == 0, "A failure comes first.");
         Check(mixed->detail.find(L"Slow:") != std::wstring::npos &&
                   mixed->message.find(texts.Get("MusicSelect.importDiffersMessage")) != std::wstring::npos,
               "The failure alert also names the difficulty that may differ.");
-        Check(!OsuImportAlert(EditorOsuImportResult{}, texts), "A cancel alone shows no alert.");
+        Check(!OsuImportAlert(OsuImportResult{}, texts), "A cancel alone shows no alert.");
+        importer.Discard();
+    }
+    // Charts of the song list come in under the names the list shows, whatever their files say, and only the asked ones.
+    template <typename Await>
+    void CheckListedImport(OsuImport &importer, const Await &await, const std::filesystem::path &source,
+                           const std::filesystem::path &root)
+    {
+        SongCatalogEntry song;
+        song.osu = true;
+        song.music = {.romanizedName = "Tomo", .names = {"友"}, .artists = {"Singer: One"}};
+        song.patterns.resize(2);
+        song.patterns[0].patternPath = source / "a [Oni].osu";
+        song.patterns[0].pattern.name = "Pack 1";
+        song.patterns[1].patternPath = source / "b [Hard].osu";
+        song.patterns[1].pattern.name = "Hard";
+        const auto import = [&](const std::optional<std::size_t> pattern)
+        {
+            importer.StartScan(ListedOsuCharts(song, pattern), root);
+            const auto scan = await([&] { return importer.PollScan(); });
+            Check(std::holds_alternative<std::vector<OsuImportDifficulty>>(scan), "The charts are converted.");
+            return std::get<std::vector<OsuImportDifficulty>>(scan);
+        };
+        const auto one = import(0);
+        Check(one.size() == 1 && one.front().IsReady() && one.front().chart->name == "Pack 1",
+              "One chart is one row, by the name the list shows.");
+        importer.StartPlacement({0});
+        const auto placed = await([&] { return importer.PollPlacement(); });
+        Check(placed.Changed() && placed.failures.empty(), placed.failures.c_str());
+        const auto listed = SongCatalog{}.Load(root);
+        Check(listed.Succeeded() && listed.songs.size() == 1 && listed.PatternCount() == 1, "Only that chart comes.");
+        const auto &music = listed.songs.front().music;
+        Check(music.names == song.music.names && music.romanizedName == "Tomo", "The song has the list's title.");
+        Check(music.artists == song.music.artists && music.romanizedArtist.empty(), "And the list's artist.");
+        // The whole song: what is there already is said, the rest joins it.
+        const auto all = import(std::nullopt);
+        Check(all.size() == 2 && all[0].IsAlreadyImported() && all[1].IsReady(), "The song's card is all its charts.");
+        importer.StartPlacement({1});
+        const auto rest = await([&] { return importer.PollPlacement(); });
+        Check(rest.failures.empty() && SongCatalog{}.Load(root).PatternCount() == 2, "The other chart joins the song.");
+        // A song without an artist cannot go in the name list; its charts keep the names of their files.
+        song.music.artists.clear();
+        const auto kept = import(1);
+        Check(kept.size() == 1 && kept.front().chart && kept.front().chart->name == "Hard", "It is converted all the same.");
+        importer.Discard();
+        importer.StartScan(std::vector{ListedOsuChart{source / "gone.osu", song.music, "Gone"}}, root);
+        const auto gone = await([&] { return importer.PollScan(); });
+        const auto &rows = std::get<std::vector<OsuImportDifficulty>>(gone);
+        Check(rows.size() == 1 && rows.front().Problem() != nullptr, "A file that is gone says so on its row.");
         importer.Discard();
     }
     void TestConverterProcess()
@@ -2346,7 +2394,7 @@ namespace
         };
         Check(sourceFiles() == 5, "Fixture folder holds three maps, the audio and the image.");
         const BuiltInAssets assets = InstallTestAssets();
-        EditorOsuImport importer{assets};
+        OsuImport importer{assets};
         const auto await = [&](const auto &poll)
         {
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{30};
@@ -2424,6 +2472,8 @@ namespace
         Check(hard != mergedPatterns.end() && hard->pattern.notes.size() == occupiedStartsRows,
               "A map whose objects start where earlier ones are imports with those objects skipped.");
         CheckSlowTempoImport(importer, await, directory, alertTexts);
+        CheckListedImport(importer, await, source, directory / "ListedSongs");
+        Check(sourceFiles() == 5, "An import from the list writes nothing beside the .osu files either.");
         importer.StartScan(directory / "missing", root);
         const auto missing = await([&] { return importer.PollScan(); });
         Check(std::holds_alternative<std::string>(missing) && !std::get<std::string>(missing).empty(), "An unreadable folder fails the scan with a reason.");
@@ -4116,17 +4166,27 @@ namespace
         Check( whole->wholeSong && whole->paths == std::vector<std::filesystem::path>{songFolder},
               "A confirmed song delete recycles the whole song folder.");
 
-        // osu!'s files are only read: nothing that would change them is offered, on the card or on a difficulty.
+        // .osu files are only read: nothing that would change them is offered, on the card or on a difficulty. Import
+        // takes every chart of the song on its card, and the one chart on its row.
         EditCatalog(selection, [](auto &catalog) { catalog.songs.front().osu = true; });
         static_cast<void>(view.Update(input, 0));
         for (const char *const target : {"Difficulty.1", "Song.0"})
         {
             rightClick(std::string_view(target) == "Song.0" ? songCard() : *Find(canvas->Root(), target));
-            Check(menu() && item("openFolder") && item("collections"),
-                  "An osu! song's menu opens its folder and its collections.");
+            for (const char *const offered : {"import", "openFolder", "collections"})
+                Check(menu() && item(offered), "A .osu song's menu imports it and opens its folder and its collections.");
             for (const char *const change : {"newDifficulty", "edit", "deleteDifficulty", "deleteSong"})
                 Check(!item(change), "It offers nothing that changes a file.");
-            static_cast<void>(escape());
+            const auto asked = leftClick(*item("import"));
+            Check(Asks<SongSelectCommand::ImportListed>(asked), "Import asks for the charts.");
+            const auto &charts = std::get<SongSelectCommand::ImportListed>(*asked).charts;
+            const auto &chosen = *selection.FocusedSong();
+            const bool onCard = std::string_view(target) == "Song.0";
+            Check(charts.size() == (onCard ? chosen.patterns.size() : 1), "A card is its whole song, a row its chart.");
+            const auto &first = chosen.patterns[onCard ? 0 : 1];
+            Check(charts.front().file == first.patternPath, "The charts come in the song's order.");
+            Check(charts.front().chartName == first.pattern.name && charts.front().music == chosen.music,
+                  "They go with the names the list shows.");
         }
         view.Shutdown();
     }
