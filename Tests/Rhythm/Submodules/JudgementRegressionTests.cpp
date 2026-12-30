@@ -531,6 +531,9 @@ DipNearThird: (u-0.30078)^2-0.000008
             // the result detail names each gauge's kind. Every other line stayed as it was.
             // The second hash is the max stroke 1 cases. A one-stroke big note plays as an ordinary one (GAME-02.16), so they left the
             // first hash, which is otherwise what it was.
+            // Floating shows the deciding gauge after the last note (HP-01.9), so the first number of the traced HP lines
+            // from there on is Easy's or Normal's where it was Normal's. With the shown gauge chosen as before every hash
+            // is as it was.
             return {
                 {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x7d1ae6d6f75ed873, 0x891568cdf13c1ceb},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),

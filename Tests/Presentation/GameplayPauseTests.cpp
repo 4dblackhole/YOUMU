@@ -16,6 +16,7 @@
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplaySkipButton.h"
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
+#include "GameScene/RhythmTestScene/Submodules/PlayPresentation.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Note/Submodules/RuleBasedNote.h"
 #include "Note/Submodules/TapInputRule.h"
@@ -3465,6 +3466,24 @@ namespace
             Check(controller.ShouldShowResult(), "A restart key let go early leaves the failure to end.");
             controller.Shutdown();
         }
+        // The replay's screen and the MP4 read what a play showed through RecordedHpState: at every change it is the same.
+        void CheckRecordedHp(const IPlayResult &result, const PlayHp &played)
+        {
+            const PlayResultSummary &summary = result.Summary();
+            const auto session = FailingSession(summary.playOptions.hpGauge, FailingNotes);
+            const auto opened = OpenReplay(*session, *summary.replay, result);
+            const auto *const script = std::get_if<ReplayScript>(&opened);
+            if (script == nullptr)
+                throw std::runtime_error("The failed play has a replay.");
+            std::size_t layered = 0;
+            for (const HpShownPoint &point : played.ShownHistory())
+            {
+                const GameplayHpState state = play_presentation::RecordedHpState(script->hp, point.time);
+                Check(state.shown == point.shown && !state.locked, "The recorded play shows what the play showed.");
+                layered += state.shown.behind ? 1U : 0U;
+            }
+            Check((layered > 0) == (summary.playOptions.hpGauge == HpGaugeKind::Floating), "Only Floating has a gauge behind Normal.");
+        }
         // A play that reaches its end below its clear line fails there, after the wait every play ends with; so does a
         // Floating play that passed no gauge.
         void CheckFailingAtTheEnd(const UpdateContext &ctx)
@@ -3477,14 +3496,21 @@ namespace
                 PlayUntouched(controller, gauge, ctx);
                 Check(controller.CurrentState() == PlayState::Gameplay, "A gauge with a clear line never ends the play before its last note.");
                 InputState input;
+                // Floating has come down to Normal and past the last note: Easy, which decides, shows alone until the result.
+                const HpShown ended = *gauge.Shown();
+                const bool floating = kind == HpGaugeKind::Floating;
+                Check(ended.gauge.kind == (floating ? HpGaugeKind::Easy : kind) && !ended.behind, "After the last note the deciding gauge shows.");
                 FrameOf(controller, ctx, input, 2.9);
                 Check(controller.CurrentState() == PlayState::Gameplay, "The play waits after its last note.");
+                Check(gauge.Shown() == ended, "The wait does not change it.");
                 FrameOf(controller, ctx, input, 0.2);
                 Check(IsFailing(controller), "With no gauge passed at the end, the play fails.");
                 FrameOf(controller, ctx, input, 2.0);
                 const auto result = controller.TakeResult();
                 Check(result && result->Summary().IsFailed() && !result->Summary().EndedByHp(),
                       "Its result is a failure at the chart's end.");
+                Check(*result->Summary().JudgedHp() == ended.gauge && gauge.Shown() == ended, "What it showed is the result's gauge.");
+                CheckRecordedHp(*result, gauge);
                 Check(!controller.TakeContinuingMusic(), "Its music was cut where it failed.");
                 controller.Shutdown();
             }

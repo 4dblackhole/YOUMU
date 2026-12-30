@@ -974,11 +974,13 @@ namespace tests
         std::array<std::size_t, HpGaugeDescriptions.size()> ended{};
         for (int play = 0; play < 400; ++play)
         {
-            const std::size_t notes = 1 + next() / 65'536 % 120, missOf = 2 + next() / 65'536 % 30;
+            // Half of the first notes are missed, so that Lunatic and Hard end in some plays, then one in missOf.
+            const std::size_t notes = 1 + next() / 65'536 % 500, hard = next() / 65'536 % 40, missOf = 5 + next() / 65'536 % 60;
             PlayHp hp = HpOf(HpGaugeKind::Floating, TimingNotes(notes));
             for (std::size_t note = 1; note <= notes; ++note)
             {
-                Settle(hp, static_cast<NoteId>(note), next() / 65'536 % missOf != 0, static_cast<std::int64_t>(note));
+                const std::size_t oneIn = note <= hard ? 2 : missOf;
+                Settle(hp, static_cast<NoteId>(note), next() / 65'536 % oneIn != 0, static_cast<std::int64_t>(note));
                 const auto states = hp.States();
                 const HpShown shown = *hp.Shown();
                 Require(hp.Judged()->kind == ExpectedJudged(states), "The deciding gauge is the highest that passed, else Easy.");
