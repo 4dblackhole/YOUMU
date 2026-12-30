@@ -195,10 +195,14 @@ class MusicSelectView final
     bool ProcessKeyboard(const PhantomCore::InputState &input);
     // The footer button and F1 open Play options with the current selection's options.
     void OpenPlayOptions();
-    void FocusSearch(bool selectAll);
+    // Ctrl+F: the whole search selected, so that typing replaces it.
+    void SelectSearch();
+    void ClearSearch();
+    // Commits what the search box composes and takes the keyboard from it, before something covers the screen.
     void LeaveSearch();
     void SynchronizeSearchText();
-    void UpdateSearchInputVisibility();
+    // The search box has the keyboard whenever the screen is in front, and not while anything covers it.
+    void HoldSearchFocus();
     void MoveSongFocus(const int delta);
     void MoveDifficultyFocus(const int delta);
     void SelectVisibleSong(const std::size_t visiblePosition);

@@ -5,6 +5,7 @@
 #include <string>
 
 // The search field above the song list: an engine text field on the drawn plate, and the count of listed songs.
+// The field is a search box (the caret stays at the end; Enter, Escape and the arrows stay the screen's).
 // It reports the text the user typed; the song select changes the search and moves the keyboard focus.
 // The Canvas owns the nodes.
 class SongSearchBar final
@@ -12,10 +13,6 @@ class SongSearchBar final
   public:
     // text: the search to begin with.
     SongSearchBar(PhantomCore::Visual2DNode &browser, const SongSelectUi &ui, const std::wstring &text);
-    // A click on the plate outside the text (the magnifier, the count).
-    [[nodiscard]] bool IsClick(const PhantomCore::Action &action) const noexcept;
-    // An action of the text field itself.
-    [[nodiscard]] bool IsInput(const PhantomCore::Action &action) const noexcept;
     [[nodiscard]] PhantomCore::NodeId InputId() const noexcept { return input_->Id(); }
     [[nodiscard]] PhantomCore::TextFieldComponent &Input();
     [[nodiscard]] const PhantomCore::TextFieldComponent &Input() const;
@@ -23,6 +20,8 @@ class SongSearchBar final
     [[nodiscard]] std::optional<std::wstring> TakeText();
     // text: the search in use, shown unless the user is typing. songs: how many songs are listed.
     void Show(const std::wstring &text, std::size_t songs);
+    // Empties the field, as if the user had deleted the search; TakeText reports it.
+    void Clear();
 
   private:
     const SongSelectUi ui_;

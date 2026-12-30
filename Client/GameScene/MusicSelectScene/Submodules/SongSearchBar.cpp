@@ -31,7 +31,9 @@ namespace
     {
         const Rect bounds{TextLeft, 0.0F, layout::SearchField.width - TextLeft - CountRoom, layout::SearchField.height};
         auto &input = ui_kit::SearchField(*ui.theme, field, bounds, "SearchInput");
-        RequireComponent<TextFieldComponent>(input).SetText(text);
+        auto &edit = RequireComponent<TextFieldComponent>(input);
+        edit.SetSearchBox(true);
+        edit.SetText(text);
         return input;
     }
 } // namespace
@@ -44,16 +46,6 @@ SongSearchBar::SongSearchBar(Visual2DNode &browser, const SongSelectUi &ui, cons
                                12.0F, 500, theme::Caption, "SearchCount", TextAlignment::Trailing, false)),
       input_(CreateInput(*field_, ui, text)), reported_(text)
 {
-}
-
-bool SongSearchBar::IsClick(const Action &action) const noexcept
-{
-    return action.Type() == ActionType::Clicked && action.source == field_->Id();
-}
-
-bool SongSearchBar::IsInput(const Action &action) const noexcept
-{
-    return action.source == input_->Id();
 }
 
 TextFieldComponent &SongSearchBar::Input()
@@ -73,6 +65,11 @@ std::optional<std::wstring> SongSearchBar::TakeText()
         return std::nullopt;
     reported_ = text;
     return reported_;
+}
+
+void SongSearchBar::Clear()
+{
+    Input().SetText(L"");
 }
 
 void SongSearchBar::Show(const std::wstring &text, const std::size_t songs)

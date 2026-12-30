@@ -82,7 +82,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
     UpdateResponsiveLayout();
     selection_.SetNotation(settings_->Values().notation);
     ShowRebuiltSongs();
-    UpdateSearchInputVisibility();
+    HoldSearchFocus();
 }
 
 std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &rawInput,
@@ -96,7 +96,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     parts_->information.FitMeasuredText();
     if (ProcessAlert(rawInput))
     {
-        UpdateSearchInputVisibility();
+        HoldSearchFocus();
         return std::exchange(command_, std::nullopt);
     }
     // While an open drop-down list holds the keyboard the routers give it the keys and the wheel (ProcessPointer
@@ -123,7 +123,7 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     if (playOptionsShortcut && !IsSelectionModalVisible() && !options_->IsOpen())
     {
         OpenPlayOptions();
-        UpdateSearchInputVisibility();
+        HoldSearchFocus();
         return std::exchange(command_, std::nullopt);
     }
     ProcessPointer(rawInput, deltaSeconds);
@@ -134,14 +134,14 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
     // Panels are processed in order; the first one that consumes input stops the rest.
     if (ProcessOsuImportPanel(input))
     {
-        UpdateSearchInputVisibility();
+        HoldSearchFocus();
         return std::exchange(command_, std::nullopt);
     }
     const bool panelConsumed =
         ProcessPlayOptionsPanel(input) || ProcessRecordFilterPanel(input) || ProcessFavoritesPanel(input);
     if (panelConsumed || ProcessDifficultyPanel(input) || ProcessFilterPanel(input))
     {
-        UpdateSearchInputVisibility();
+        HoldSearchFocus();
         return std::exchange(command_, std::nullopt);
     }
     if (options_->ProcessInput(input, canvasPointer_, inputRouter_.HoveredNode().value_or(NodeId{}), inputRouter_, keys_))
@@ -149,17 +149,17 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         // The drawer took this frame's input; only its own actions (a list's choice among them) still count.
         for (const Action &action : canvas_->TakeActions())
             static_cast<void>(ApplyOptionsAction(action));
-        UpdateSearchInputVisibility();
+        HoldSearchFocus();
         return std::exchange(command_, std::nullopt);
     }
     if (ProcessSongMenu(input))
     {
-        UpdateSearchInputVisibility();
+        HoldSearchFocus();
         return std::exchange(command_, std::nullopt);
     }
     if (!ProcessActions())
         ProcessKeyboard(input);
-    UpdateSearchInputVisibility();
+    HoldSearchFocus();
     return std::exchange(command_, std::nullopt);
 }
 
@@ -179,7 +179,7 @@ void MusicSelectView::SetVisible(const bool visible)
     if (visible)
         records_.Invalidate();
     static_cast<void>(canvasHandle_.SetVisible(visible));
-    UpdateSearchInputVisibility();
+    HoldSearchFocus();
 }
 
 void MusicSelectView::CloseCovers()
@@ -253,7 +253,7 @@ void MusicSelectView::OpenAlert(AlertContent content)
     tooltip_->Hide();
     inputRouter_.Reset(*canvas_);
     alert_->Show(std::move(content));
-    UpdateSearchInputVisibility();
+    HoldSearchFocus();
 }
 
 void MusicSelectView::RebuildVisibleSongs()
@@ -364,7 +364,7 @@ void MusicSelectView::OpenDifficulty(SongDifficulties &difficulties)
     difficultyPanel_->Open(difficulties.View());
     difficultyPanel_->Follow(difficulties.Details());
     inputRouter_.Reset(*canvas_);
-    UpdateSearchInputVisibility();
+    HoldSearchFocus();
 }
 
 void MusicSelectView::FollowDifficulty(DifficultyDetails &details)
@@ -547,7 +547,7 @@ void MusicSelectView::OpenOsuImportPanel(std::wstring folder, std::vector<OsuImp
     LeaveSearch();
     osuImportPanel_.Open(std::move(folder), std::move(difficulties));
     inputRouter_.Reset(*canvas_);
-    UpdateSearchInputVisibility();
+    HoldSearchFocus();
 }
 
 void MusicSelectView::ShowOsuProgress(const std::wstring &folder, const OsuImportProgress &progress)
@@ -558,7 +558,7 @@ void MusicSelectView::ShowOsuProgress(const std::wstring &folder, const OsuImpor
         return;
     LeaveSearch();
     inputRouter_.Reset(*canvas_);
-    UpdateSearchInputVisibility();
+    HoldSearchFocus();
 }
 
 bool MusicSelectView::ProcessOsuImportPanel(const InputState &input)
@@ -574,14 +574,16 @@ bool MusicSelectView::ProcessOsuImportPanel(const InputState &input)
     return true;
 }
 
-void MusicSelectView::FocusSearch(const bool selectAll)
+void MusicSelectView::SelectSearch()
 {
-    auto &search = parts_->browser.Search();
-    const bool focused = keyboardRouter_.FocusedNode() == search.InputId() ||
-                         keyboardRouter_.Focus(*canvas_, search.InputId(), textInput_.Get());
-    if (focused && selectAll)
-        search.Input().SelectAll();
-    RefreshSearchPresentation();
+    HoldSearchFocus();
+    parts_->browser.Search().Input().SelectAll();
+}
+
+void MusicSelectView::ClearSearch()
+{
+    parts_->browser.Search().Clear();
+    SynchronizeSearchText();
 }
 
 void MusicSelectView::LeaveSearch()
@@ -601,13 +603,20 @@ void MusicSelectView::SynchronizeSearchText()
     ShowRebuiltSongs();
 }
 
-void MusicSelectView::UpdateSearchInputVisibility()
+void MusicSelectView::HoldSearchFocus()
 {
     if (!parts_)
         return;
-    // Whatever covers the field takes the keyboard from it.
-    const bool covered = IsSelectionModalVisible() || options_->IsOpen() || alert_->IsOpen();
-    const bool editing = keyboardRouter_.FocusedNode() == parts_->browser.Search().InputId();
-    if ((covered || !visible_) && editing)
-        LeaveSearch();
+    const NodeId search = parts_->browser.Search().InputId();
+    const bool window = IsSelectionModalVisible() || alert_->IsOpen();
+    const bool covered = window || options_->IsOpen() || songMenu_.IsOpen();
+    if (covered || !visible_)
+    {
+        if (keyboardRouter_.FocusedNode() == search)
+            LeaveSearch();
+        return;
+    }
+    // An open drop-down list confines the keyboard to itself, so Focus refuses the box while one is open.
+    if (!keyboardRouter_.HasFocus())
+        static_cast<void>(keyboardRouter_.Focus(*canvas_, search, textInput_.Get()));
 }

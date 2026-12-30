@@ -72,7 +72,8 @@ void MusicSelectView::ProcessPointer(const InputState &input, const double delta
     inputRouter_.Process(*canvas_, pointer);
     if (const auto field = options_->TakeFocusRequest())
         ui_modal::FocusField(keyboardRouter_, *canvas_, *field, textInput_.Get());
-    // A press on the search field focuses it; a press elsewhere blurs it and still reaches what it hit.
+    // A press on a field focuses it; a press elsewhere blurs it, which still reaches what it hit, and the search box
+    // takes the keyboard back at the end of the Update (HoldSearchFocus).
     const KeyboardCanvas keyboardCanvas{canvas_.Get(), &inputRouter_, {}};
     keys_ = keyboardRouter_.Process({&keyboardCanvas, 1}, {input.TextEvents(), textInput_.Get()});
     // What was typed in this Update filters the list in this Update.
@@ -148,15 +149,6 @@ std::optional<bool> MusicSelectView::ProcessOptionsAction(const Action &action)
 
 std::optional<bool> MusicSelectView::ProcessBrowserAction(const Action &action)
 {
-    // Enter and Escape in the search field end editing; the field's other reports need nothing here.
-    if (parts_->browser.Search().IsInput(action))
-    {
-        const bool leaves = action.Type() == ActionType::TextSubmitted || action.Type() == ActionType::TextCanceled;
-        if (!leaves)
-            return std::nullopt;
-        LeaveSearch();
-        return false;
-    }
     if (const auto tab = favoriteTabs_.ProcessAction(action))
     {
         selection_.SelectFavoriteFolder(tab->folder);
@@ -213,12 +205,6 @@ std::optional<bool> MusicSelectView::ProcessFooterAction(const Action &action)
     {
         command_ = SongSelectCommand::Launch{};
         return true;
-    }
-    if (parts_->browser.Search().IsClick(action))
-    {
-        FocusSearch(false);
-        RefreshSearchPresentation();
-        return false;
     }
     return std::nullopt;
 }
@@ -304,14 +290,20 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
     const bool controlDown = input.IsKeyDown(VK_LCONTROL) || input.IsKeyDown(VK_RCONTROL);
     if (controlDown && input.WasKeyPressed(static_cast<std::uint16_t>('F')))
     {
-        FocusSearch(true);
+        SelectSearch();
         return false;
     }
-    // The keys below (Escape, arrows, Enter, Space) are a focused field's, IME commits and cancels included.
-    if (keys_.Captures(VK_ESCAPE))
-        return false;
-    if (input.WasKeyPressed(VK_ESCAPE))
+    // The keys below are the screen's also while the search box has the keyboard, unless the IME had them; Space is
+    // never one of them, the box types it.
+    const auto pressed = [&](const std::uint16_t key) { return ui_modal::ScreenKeyPressed(input, keys_, key); };
+    if (pressed(VK_ESCAPE))
     {
+        // One press either empties the search or leaves the screen.
+        if (!selection_.SearchText().empty())
+        {
+            ClearSearch();
+            return false;
+        }
         command_ = SongSelectCommand::Back{};
         return true;
     }
@@ -320,24 +312,24 @@ bool MusicSelectView::ProcessKeyboard(const InputState &input)
         return false;
     }
 
-    if (input.WasKeyPressed(VK_LEFT))
+    if (pressed(VK_LEFT))
     {
         MoveSongFocus(-1);
     }
-    else if (input.WasKeyPressed(VK_RIGHT))
+    else if (pressed(VK_RIGHT))
     {
         MoveSongFocus(1);
     }
-    else if (input.WasKeyPressed(VK_UP))
+    else if (pressed(VK_UP))
     {
         MoveDifficultyFocus(-1);
     }
-    else if (input.WasKeyPressed(VK_DOWN))
+    else if (pressed(VK_DOWN))
     {
         MoveDifficultyFocus(1);
     }
 
-    if (input.WasKeyPressed(VK_RETURN) || input.WasKeyPressed(VK_SPACE))
+    if (pressed(VK_RETURN))
     {
         command_ = SongSelectCommand::Launch{};
         return true;
