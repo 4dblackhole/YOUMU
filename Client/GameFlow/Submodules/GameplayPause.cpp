@@ -9,6 +9,12 @@ namespace
 {
     // A resume counts in for at most 3 seconds.
     constexpr RhythmDuration MaximumResumeLeadIn{3'000'000};
+
+    void RequireLeadIn(const RhythmDuration leadIn) noexcept
+    {
+        if (leadIn < RhythmDuration{} || leadIn > MaximumResumeLeadIn)
+            FailContract("Resume lead-in must be between 0 and 3 seconds.");
+    }
 } // namespace
 
 void GameplaySessionController::OpenPauseMenu(const UpdateContext &context)
@@ -43,8 +49,7 @@ void GameplaySessionController::StopClockAt(const std::int64_t ticks)
 }
 bool GameplaySessionController::ResumeFromPause(const UpdateContext &context, RhythmDuration leadIn)
 {
-    if (leadIn < RhythmDuration{} || leadIn > MaximumResumeLeadIn)
-        FailContract("Resume lead-in must be between 0 and 3 seconds.");
+    RequireLeadIn(leadIn);
     if (!pauseMenuOpen_ || !CanContinue())
         return false;
     // Preserve note rules, judgement history and score. Only the transport moves; a zero lead-in
@@ -110,8 +115,10 @@ void GameplaySessionController::SetSpeed(const UpdateContext &context, const dou
     if (playing)
         Continue(context);
 }
-bool GameplaySessionController::RewindFromPause(const UpdateContext &context, std::size_t measures)
+bool GameplaySessionController::RewindFromPause(const UpdateContext &context, const std::size_t measures,
+                                                const RhythmDuration leadIn)
 {
+    RequireLeadIn(leadIn);
     if (!pauseMenuOpen_ || !CanContinue())
         return false;
     if (measures == 0)
@@ -125,8 +132,12 @@ bool GameplaySessionController::RewindFromPause(const UpdateContext &context, st
         target = starts[index > measures ? index - measures : 0];
     }
     // Use compiled measure starts, not a fixed duration or the current BPM.
+    // The count-in before the target is that of a Resume from there, but never before the time a Rewind can go to.
+    const auto start = std::max(target - leadIn, std::min({initialTime_, time_, target}));
     session_->Rewind(time_, target);
-    return ContinueAt(context, target);
+    if (start < target)
+        session_->RecordResume(target, start);
+    return ContinueAt(context, start);
 }
 const SkipSpan *GameplaySessionController::SkipSpanAt(const RhythmTime time) const noexcept
 {

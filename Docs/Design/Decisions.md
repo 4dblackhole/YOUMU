@@ -646,6 +646,8 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 - **PAUSE-01.2** Resume은 판정 상태를 유지하고 0~3초(기본 0.5초, 0초는 멈춘 시각) 앞에서 재개한다.
 - **PAUSE-01.3** Rewind는 기본 4마디(조절 가능) 전의 마디 시작으로 가고 대상 시각 **이상**의 판정을 취소한다.
   이전 헤드·틱·물리 상태와 전체 입력·제어 마커는 보존한다.
+  (사용자 결정) 재생은 대상 시각보다 Resume 값만큼 앞에서 시작한다. 그 자리에서 Resume한 것과 같은 카운트인이다.
+  이유: 되감은 자리의 노트가 곧바로 나오지 않고 준비할 시간을 준다.
 - **PAUSE-01.4** Resume 값과 Rewind 마디 수는 마지막 값을 Option.ini에 기억한다. 표시는 한국어 "n초"·"n마디", 영어 "ns"·"n bars"다.
 - **PAUSE-01.5** 메뉴 행 이름은 아이콘과 이름이 함께 든 스킨 그림이다. 설명 글은 두지 않는다. 카드 폭은 시안(440)의 2/3다.
 - **PAUSE-01.6** SKIP(osu! 방식): 첫 노트가 3초 이상 뒤면 시계가 흐르는 동안 첫 노트 2초 전으로 옮길 수 있다. Space(`[Controls] SkipKey`)나
@@ -666,7 +668,7 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
   이유: 긴 간주를 기다리지 않게 하되, 한 번 스친 입력으로는 넘어가지 않게 한다.
 - **PAUSE-01.13** (사용자 결정) 카운트인 동안 친 입력은 그 구간 안으로 Rewind한 뒤의 판정에 쓰지 않는다. 카운트인이 끝난 뒤의 입력과
   카운트인 없는 Resume은 다른 입력과 같다. 이유: 카운트인 중의 입력은 이미 판정된 노트를 따라 친 것이라, Rewind로 되살아난 노트를
-  치기도 전에 판정하면 안 된다.
+  치기도 전에 판정하면 안 된다. Rewind가 대상 시각 앞에 두는 카운트인(PAUSE-01.3)에도 같다.
 
 상세: [Pause](../Features/Gameplay/Pause.md), [SKIP](../Features/Gameplay/Presentation.md#skip),
 [Audio](../Features/Gameplay/Audio.md).
