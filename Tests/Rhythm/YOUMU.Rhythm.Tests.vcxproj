@@ -49,6 +49,7 @@
     <ClCompile Include="Submodules\SongCatalogThreadTests.cpp" />
     <ClCompile Include="Submodules\ChartLoadingTests.cpp" />
     <ClCompile Include="Submodules\SoundPolicyTests.cpp" />
+    <ClCompile Include="Submodules\OneStrokeTests.cpp" />
     <ClCompile Include="Submodules\TaikoModeTests.cpp" />
     <ClInclude Include="Submodules\TestCases.h" />
     <ClInclude Include="Submodules\AllNotesReplay.h" />

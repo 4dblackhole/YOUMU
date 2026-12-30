@@ -98,7 +98,8 @@
 - **JudgeLevel**: 일반·Syncopation 판정과 결과·기록의 실제 JudgeLevel이 같은 값을 쓴다.
 - **Max Stroke**: 각 열(Left Kat·Left Don·Right Don·Right Kat)에서 실제로 쓰는 할당 키 수. 기본 2 = 주 키와 첫 보조 키.
   슬롯 순서대로 할당된 키만 세고 빈 슬롯은 건너뛴다. 넘는 키는 그 시도 동안 판정·자유 타격음·키 점등이 없다
-  (`LimitKeysPerBinding`). 키 설정(`Option.ini`)과 판정·점수 규칙은 그대로다.
+  (`LimitKeysPerBinding`). 키 설정(`Option.ini`)은 그대로다. 1이면 큰 동·큰 캇이 그림만 큰 일반 노트가 된다
+  ([Rules](Rules.md#큰-노트와-max-stroke)). 그 밖의 판정·점수 규칙은 같다.
 
 ### 모드 옵션
 

@@ -31,6 +31,7 @@
     <ClCompile Include="Submodules\SongCatalogThreadTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\ChartLoadingTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\SoundPolicyTests.cpp"><Filter>Submodules</Filter></ClCompile>
+    <ClCompile Include="Submodules\OneStrokeTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClCompile Include="Submodules\TaikoModeTests.cpp"><Filter>Submodules</Filter></ClCompile>
     <ClInclude Include="Submodules\TestCases.h"><Filter>Submodules</Filter></ClInclude>
     <ClInclude Include="Submodules\AllNotesReplay.h"><Filter>Submodules</Filter></ClInclude>

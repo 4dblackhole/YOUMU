@@ -366,7 +366,7 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 
 | ID | 노트 | 정확도 |
 | --- | --- | --- |
-| GAME-02.4 | 큰·보라 | 두 입력을 각 1/2로 평균 |
+| GAME-02.4 | 큰·보라 | 두 입력을 각 1/2로 평균(Max Stroke 1의 큰 동·큰 캇은 GAME-02.16) |
 | GAME-02.5 | 연타 | min(인정 입력 / 목표 입력, 1) |
 | GAME-02.6 | 틱형 | 성공 틱 / 전체 틱 |
 | GAME-02.7 | Buzz | 헤드 1/2 + 몸통 성공률 1/2. 몸통 틱이 없으면 헤드만 |
@@ -381,6 +381,8 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **GAME-02.13** 한쪽만 치고 다른 쪽을 놓친 큰 노트는 MISS 하나, 정확도 0, HP는 MISS 감소다. Retire로 끝나도 MISS 하나다.
   early BAD만 있고 그 뒤가 없는 큰 노트도 MISS다.
 - **GAME-02.14** 점수·HP·콤보는 노트가 끝날 때 한 번 반영한다. 판정 글자와 타이밍 표본은 타격마다 남는다.
+- **GAME-02.16** (사용자 결정) Max Stroke 1이면 큰 동·큰 캇은 그림만 큰 일반 노트다. 한 번으로 끝나고 판정·점수·HP·소리·
+  결과 집계가 Don/Kat과 같다. 두 손 동시 타격은 따로 다루지 않는다. 보라 노트와 Max Stroke 2~4는 바뀌지 않는다.
 - **GAME-02.15** (사용자 결정) 두 기록은 점수가 높은 쪽이 더 높은 기록이다. 점수가 같으면 MAX 개수가 많은 쪽이다.
   SCORE 값에는 MAX 개수를 더하지 않는다. 이유: 정확도가 낮은 기록이 MAX 개수로 앞서지 않게 한다.
   - (구현 선택) MAX 개수까지 같으면 늦게 한 플레이를 위에 놓는다.
@@ -591,7 +593,7 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 | PLAY-01.5 | Accelerate | 0.5~2.0x 또는 목표 BPM(Base BPM으로 나눈 배수). 판정 폭은 기본/배속이며 판정 프로필을 또 나누지 않음 |
 | PLAY-01.6 | 음정 | BGM·HIT 음정 유지를 따로 선택 |
 | PLAY-01.7 | JudgeLevel | 채보 기본값 또는 0.01 단위 덮어쓰기. 실제 사용 값을 결과·기록에 보존 |
-| PLAY-01.8 | Max Stroke | Taiko 열마다 쓰는 할당 키 수 1~4, 기본 2. 넘는 키는 입력 없음. 판정·점수 불변 |
+| PLAY-01.8 | Max Stroke | Taiko 열마다 쓰는 할당 키 수 1~4, 기본 2. 넘는 키는 입력 없음. 1이면 큰 동·큰 캇이 일반 노트가 된다([GAME-02.16](#game-02-판정과-정확도)). 그 밖의 판정·점수는 같다 |
 | PLAY-01.9 | Auto | 모드가 스스로 친다([AUTO-01](#auto-01-오토플레이)). 저장하지 않음 |
 
 - **PLAY-01.10** 순서는 Mirror 다음 Random이다.
