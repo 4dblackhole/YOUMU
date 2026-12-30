@@ -289,38 +289,38 @@ namespace tests
         const auto hash = TryChartFileHash(file.Path()).value();
         Require(rules.Text() == DifficultyRules{}.Text(), "Reading .osu files does not measure the YMPs again.");
 
-        const auto measured = rules.MeasureFile(file.Path(), hash, {});
+        const auto measured = rules.MeasureFile(file.Path(), hash, {}, {});
         const auto pattern = file.Folder() / "same.ymp";
         WriteTextFile(pattern, SamePattern(NoteCount));
-        const auto same = rules.MeasureFile(pattern, TryChartFileHash(pattern).value(), {});
+        const auto same = rules.MeasureFile(pattern, TryChartFileHash(pattern).value(), {}, {});
         const auto *const values = std::get_if<DifficultyValues>(&measured);
         const auto *const expected = std::get_if<DifficultyValues>(&same);
         Require(values != nullptr && expected != nullptr, "Both files are measured.");
         Require(values->difficulty == expected->difficulty && values->table == expected->table,
                 "The same notes have the same difficulty, whichever file they come from.");
-        const auto graph = rules.MeasureGraph(file.Path(), hash, 0, {}, {});
+        const auto graph = rules.MeasureGraph(file.Path(), hash, {}, 0, {}, {});
         Require(graph && graph->hits.size() == NoteCount && graph->hits[1].time == RhythmTime{NoteStep},
                 "The graph has the file's notes.");
 
         const auto unknown = [](const DifficultyMeasurement &result)
         { return std::holds_alternative<DifficultyUnknown>(result); };
-        Require(unknown(DifficultyRules{}.MeasureFile(file.Path(), hash, {})) &&
-                    !DifficultyRules{}.MeasureGraph(file.Path(), hash, 0, {}, {}),
+        Require(unknown(DifficultyRules{}.MeasureFile(file.Path(), hash, {}, {})) &&
+                    !DifficultyRules{}.MeasureGraph(file.Path(), hash, {}, 0, {}, {}),
                 "Rules without a reader measure no .osu file.");
-        Require(unknown(rules.MeasureFile(file.Path(), "other", {})),
+        Require(unknown(rules.MeasureFile(file.Path(), "other", {}, {})),
                 "A file that changed since it was listed has none.");
         std::stop_source stopped;
         static_cast<void>(stopped.request_stop());
-        Require(std::holds_alternative<DifficultyStopped>(rules.MeasureFile(file.Path(), hash, stopped.get_token())),
+        Require(std::holds_alternative<DifficultyStopped>(rules.MeasureFile(file.Path(), hash, {}, stopped.get_token())),
                 "A stopped measurement has none either.");
         file.Write("broken\n");
-        Require(unknown(rules.MeasureFile(file.Path(), TryChartFileHash(file.Path()).value(), {})),
+        Require(unknown(rules.MeasureFile(file.Path(), TryChartFileHash(file.Path()).value(), {}, {})),
                 "A file that cannot be read has none.");
         file.Write("");
-        Require(unknown(rules.MeasureFile(file.Path(), TryChartFileHash(file.Path()).value(), {})),
+        Require(unknown(rules.MeasureFile(file.Path(), TryChartFileHash(file.Path()).value(), {}, {})),
                 "Nor has one without notes.");
         std::filesystem::remove(file.Path());
-        Require(unknown(rules.MeasureFile(file.Path(), hash, {})), "Nor one that is gone.");
+        Require(unknown(rules.MeasureFile(file.Path(), hash, {}, {})), "Nor one that is gone.");
 
         // The queue measures both kinds of file, and passes one it cannot read.
         file.Write(Notes(NoteCount));

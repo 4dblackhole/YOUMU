@@ -83,13 +83,22 @@ struct PlayOptions
     double AccelerateMultiplier(double baseBpm) const
     {
         Validate();
-        if (accelerateUnit != ScrollUnit::Bpm)
-            return accelerate;
         // A target BPM is at least 1 (the panel's range) and a base BPM is positive and finite (the parser), so the
         // ratio is too.
-        const double ratio = accelerate / baseBpm;
-        if (!std::isfinite(ratio) || ratio <= 0)
+        const auto multiplier = AccelerateMultiplier(accelerateUnit, accelerate, baseBpm);
+        if (!multiplier)
             FailContract("Accelerate BPM cannot be represented for this chart.");
+        return *multiplier;
+    }
+    // The same for values that are not in options; nothing where the target BPM gives no ratio.
+    [[nodiscard]] static std::optional<double> AccelerateMultiplier(const ScrollUnit unit, const double value,
+                                                                    const double baseBpm)
+    {
+        if (unit != ScrollUnit::Bpm)
+            return value;
+        const double ratio = value / baseBpm;
+        if (!std::isfinite(ratio) || ratio <= 0)
+            return std::nullopt;
         return std::clamp(ratio, MinimumAccelerate, MaximumAccelerate);
     }
     // Why a chart has no ScrollMultiplier: its base BPM is so small or so large that a scroll speed in BPM gives a

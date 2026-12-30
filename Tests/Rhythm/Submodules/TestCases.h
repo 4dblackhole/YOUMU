@@ -28,6 +28,11 @@ namespace tests
     void TestDifficultyRemeasure();
     void TestDifficultySort();
     void TestSongDifficulties();
+    void TestDifficultyRates();
+    void TestRateConversion();
+    void TestDifficultyStoreRates();
+    void TestDifficultyQueueRates();
+    void TestSongDifficultiesRates();
     void TestDifficultyBasis();
     void TestDifficultyTypeOfTheEasiest();
     void TestDifficultyStoreBefore();

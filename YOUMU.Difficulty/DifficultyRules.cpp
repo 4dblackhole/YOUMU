@@ -43,6 +43,11 @@ namespace
     constexpr auto GoalIndices = IndicesOf(rhythm_difficulty::Goals, GoalKeys);
     constexpr auto AssumptionIndices = IndicesOf(rhythm_difficulty::Assumptions, AssumptionKeys);
 
+    // How the reading grade grows with the rate, as a power. Fitted to 113 osu!taiko charts measured at 0.75 to 2.00: it
+    // leaves the smallest difference in the shown level. The physical grade needs no such number: the module's strokes ask in
+    // proportion to their speed, and physicalPower puts that on the difficulty's scale.
+    constexpr double ReadingRatePower = 0.89;
+
     double Milliseconds(const RhythmDuration duration)
     {
         return std::chrono::duration<double, std::milli>(duration).count();
@@ -53,6 +58,27 @@ namespace
     {
         rhythm_difficulty::ChartInput input;
         rhythm_difficulty::JudgementWindows windows;
+
+        // Puts it into the time a player has who plays it at `rate`.
+        void PlayAt(const DifficultyRate rate)
+        {
+            if (rate.IsOriginal())
+                return;
+            for (auto &note : input.notes)
+            {
+                note.time = Scaled(note.time, DifficultyRate::StepsPerOne, rate.Steps());
+                if (note.end)
+                    note.end = Scaled(*note.end, DifficultyRate::StepsPerOne, rate.Steps());
+            }
+            windows.greatMs /= rate.Multiplier();
+            windows.okMs /= rate.Multiplier();
+        }
+        // time * times / over, rounded once.
+        template <class Duration>
+        [[nodiscard]] static Duration Scaled(const Duration time, const int times, const int over)
+        {
+            return Duration{std::llround(static_cast<double>(time.count()) * times / over)};
+        }
     };
     // Nothing for a chart without notes. The module's note types are the game's own (PatternNote::keyType).
     std::optional<ModuleChart> ChartOf(const std::string_view mode, const JudgeLevel level,
@@ -167,6 +193,14 @@ struct DifficultyRules::State
     // No chart: there is no difficulty.
     [[nodiscard]] DifficultyMeasurement Measure(const std::optional<ModuleChart> &chart,
                                                 const std::stop_token &stop) const;
+    // The same at `rate`.
+    [[nodiscard]] DifficultyMeasurement MeasureAt(std::optional<ModuleChart> chart, const DifficultyRate rate,
+                                                  const std::stop_token &stop) const
+    {
+        if (chart)
+            chart->PlayAt(rate);
+        return Measure(chart, stop);
+    }
 
     rhythm_difficulty::ParameterFile file;
     rhythm_difficulty::LevelScale level;
@@ -224,26 +258,29 @@ DifficultyMeasurement DifficultyRules::State::Measure(const std::optional<Module
                              .buzzing = GradesOf(measured.goals.withBuzz, parameters)}};
 }
 
-DifficultyMeasurement DifficultyRules::Measure(const PatternDocument &pattern, const std::stop_token stop) const
+DifficultyMeasurement DifficultyRules::Measure(const PatternDocument &pattern, const DifficultyRate rate,
+                                               const std::stop_token stop) const
 {
-    return state_->Measure(ChartOf(pattern), stop);
+    return state_->MeasureAt(ChartOf(pattern), rate, stop);
 }
 
-DifficultyMeasurement DifficultyRules::MeasureFile(const std::filesystem::path &pattern,
-                                                   const std::string_view chartHash, const std::stop_token stop) const
+DifficultyMeasurement DifficultyRules::MeasureFile(const std::filesystem::path &pattern, const std::string_view chartHash,
+                                                   const DifficultyRate rate, const std::stop_token stop) const
 {
-    return state_->Measure(ReadChart(pattern, chartHash, osuCharts_), stop);
+    return state_->MeasureAt(ReadChart(pattern, chartHash, osuCharts_), rate, stop);
 }
 
 std::optional<DifficultyGraph> DifficultyRules::MeasureGraph(const std::filesystem::path &pattern,
-                                                             const std::string_view chartHash, const std::size_t style,
-                                                             const DifficultyWay &way, const std::stop_token stop) const
+                                                             const std::string_view chartHash, const DifficultyRate rate,
+                                                             const std::size_t style, const DifficultyWay &way,
+                                                             const std::stop_token stop) const
 {
     const auto styles = rhythm_difficulty::PlayStyles();
-    const auto chart = ReadChart(pattern, chartHash, osuCharts_);
+    auto chart = ReadChart(pattern, chartHash, osuCharts_);
     const bool known = style < styles.size() && way.mash < rhythm_difficulty::MashJudgements.size();
     if (!chart || !known)
         return std::nullopt;
+    chart->PlayAt(rate);
     const auto measured = rhythm_difficulty::MeasureStyleGraph(
         {.chart = chart->input, .windows = chart->windows, .file = state_->file, .stop = stop}, styles[style],
         {.mash = way.mash, .buzzes = way.buzzes});
@@ -255,12 +292,70 @@ std::optional<DifficultyGraph> DifficultyRules::MeasureGraph(const std::filesyst
     for (std::size_t hit = 0; hit < measured.times.size(); ++hit)
     {
         const auto &note = measured.style.notes[hit];
-        graph.hits.push_back({.time = measured.times[hit],
+        graph.hits.push_back({.time = ModuleChart::Scaled(measured.times[hit], rate.Steps(), DifficultyRate::StepsPerOne),
                               .physical = PhysicalAlone(note.physical, parameters),
                               .reading = ReadingAlone(note.reading, parameters),
                               .total = note.difficulty});
     }
     return graph;
+}
+
+RateConversion DifficultyRules::ConversionTo(const double multiplier, const DifficultyRate measured) const noexcept
+{
+    const double ratio = multiplier / measured.Multiplier();
+    if (std::abs(ratio - 1.0) < DifficultyRate::Rounding)
+        return {};
+    const auto &style = state_->file.style;
+    return {std::pow(ratio, style.physicalPower), std::pow(ratio, ReadingRatePower), style.joinPower};
+}
+
+namespace
+{
+    // x to a power of the module's; it is 3 unless a parameter file says otherwise, and a list raises tens of thousands of
+    // grades to it on one frame.
+    [[nodiscard]] double Raised(const double x, const double power) noexcept
+    {
+        constexpr double Cube = 3.0;
+        return power == Cube ? x * x * x : std::pow(x, power);
+    }
+} // namespace
+
+RateConversion::RateConversion(const double physical, const double reading, const double joinPower) noexcept
+    : physical_(physical), reading_(reading), joinPower_(joinPower), physicalPart_(Raised(physical, joinPower)),
+      readingPart_(Raised(reading, joinPower))
+{
+}
+
+void RateConversion::Convert(double &physical, double &reading, double &total) const noexcept
+{
+    if (physical_ == 1.0 && reading_ == 1.0)
+        return;
+    const double physicalPart = Raised(physical, joinPower_), readingPart = Raised(reading, joinPower_);
+    const double before = physicalPart + readingPart;
+    physical *= physical_;
+    reading *= reading_;
+    // Neither side asks anything, or no skill reaches the goal: nothing to work the total out from.
+    if (before > 0.0 && std::isfinite(before))
+    {
+        const double after = physicalPart * physicalPart_ + readingPart * readingPart_;
+        total *= std::pow(after / before, 1.0 / joinPower_);
+    }
+    physical = std::min(physical, total);
+    reading = std::min(reading, total);
+}
+
+void RateConversion::Convert(DifficultyTable &table) const noexcept
+{
+    for (auto *const list : {&table.plain, &table.buzzing})
+        for (auto &style : *list)
+            for (auto &grade : style)
+                Convert(grade.physical, grade.reading, grade.total);
+}
+
+void RateConversion::Convert(DifficultyGraph &graph) const noexcept
+{
+    for (auto &hit : graph.hits)
+        Convert(hit.physical, hit.reading, hit.total);
 }
 
 std::span<const DifficultyStyle> DifficultyRules::Styles()
@@ -312,23 +407,31 @@ ListedStyles ListedStylesOf(const DifficultyTable &table)
             const auto &grade = table.buzzing[style][goal];
             styles[style].total[goal] = grade.total;
             styles[style].physical[goal] = grade.physical;
+            styles[style].reading[goal] = grade.reading;
         }
     return styles;
 }
 
 GoalGrades GradesFor(const ListedStyles &styles, const DifficultyBasis &basis, const DifficultyStrokes strokes,
-                     const DifficultyType type)
+                     const DifficultyType type, const RateConversion &conversion)
 {
     GoalGrades lowest, shown;
     lowest.fill(std::numeric_limits<double>::infinity());
     shown.fill(std::numeric_limits<double>::infinity());
+    const double least = conversion.LeastFactor();
     const auto take = [&](const ListedStyle &style) {
         for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
-            if (style.total[goal] < lowest[goal])
-            {
-                lowest[goal] = style.total[goal];
-                shown[goal] = style.For(type)[goal];
-            }
+        {
+            // Most ways of playing are too hard to be the easiest at any rate: they need no conversion.
+            if (style.total[goal] * least >= lowest[goal])
+                continue;
+            double physical = style.physical[goal], reading = style.reading[goal], total = style.total[goal];
+            conversion.Convert(physical, reading, total);
+            if (total >= lowest[goal])
+                continue;
+            lowest[goal] = total;
+            shown[goal] = type == DifficultyType::Physical ? physical : total;
+        }
     };
     if (basis.style)
     {

@@ -57,12 +57,9 @@ struct DifficultyTable
 // (StyleGrade in DifficultyTable::buzzing).
 struct ListedStyle
 {
-    GoalGrades total{}, physical{};
+    // The reading grades are never shown: a RateConversion works the totals of another rate out from both sides.
+    GoalGrades total{}, physical{}, reading{};
 
-    [[nodiscard]] const GoalGrades &For(const DifficultyType type) const noexcept
-    {
-        return type == DifficultyType::Physical ? physical : total;
-    }
     friend bool operator==(const ListedStyle &, const ListedStyle &) = default;
 };
 // Of each table, in the order of DifficultyRules::Styles().

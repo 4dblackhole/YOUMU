@@ -107,8 +107,9 @@ bool SongLibrary::PollCatalog()
 DifficultyView SongLibrary::CurrentDifficultyView() const
 {
     const auto &values = options_->Values();
+    const auto &play = selection_.CurrentPlayOptions();
     return {values.difficultyScale, values.difficultyGoal, values.difficultyType, TaikoDifficultyBasis(values),
-            DifficultyStrokesFor(selection_.CurrentPlayOptions())};
+            DifficultyStrokesFor(play), play.accelerateUnit, play.accelerate};
 }
 
 void SongLibrary::EnterDifficulties()

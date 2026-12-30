@@ -54,9 +54,10 @@ namespace tests
             return {file, {TryChartFileHash(file).value(), DifficultyWindows::At(pattern.judgementLevel)},
                     pattern.notes.size()};
         }
-        [[nodiscard]] DifficultyValues MeasuredValues(const DifficultyRules &rules, const PatternDocument &pattern)
+        [[nodiscard]] DifficultyValues MeasuredValues(const DifficultyRules &rules, const PatternDocument &pattern,
+                                                      const DifficultyRate rate = {})
         {
-            auto result = rules.Measure(pattern, {});
+            auto result = rules.Measure(pattern, rate, {});
             Require(std::holds_alternative<DifficultyValues>(result), "The chart is measured.");
             return std::get<DifficultyValues>(std::move(result));
         }
@@ -127,6 +128,7 @@ namespace tests
                 for (std::size_t i = 0; !news.charts.empty() && i < charts_.size(); ++i)
                     if (Has(i) && std::ranges::find(order, i) == order.end())
                         order.push_back(i);
+                ended = news.settled ? order.size() == charts_.size() : ended;
             }
             [[nodiscard]] bool InOrder() const
             {
@@ -156,6 +158,7 @@ namespace tests
             std::vector<std::size_t> order;
             std::vector<std::string> problems;
             std::size_t settled{};
+            bool ended{}; // It settled with every chart measured; a fast computer does so in the Poll of the first reading.
 
           private:
             ChartDifficulties &difficulties_; // The test's, which outlives this.
@@ -247,13 +250,13 @@ namespace tests
 
         std::stop_source stopped;
         static_cast<void>(stopped.request_stop());
-        Require(std::holds_alternative<DifficultyStopped>(rules.Measure(chart, stopped.get_token())),
+        Require(std::holds_alternative<DifficultyStopped>(rules.Measure(chart, {}, stopped.get_token())),
                 "A stopped measurement has no value.");
-        Require(std::holds_alternative<DifficultyUnknown>(rules.Measure(ParsedChart(ChartText(0, 1)), {})),
+        Require(std::holds_alternative<DifficultyUnknown>(rules.Measure(ParsedChart(ChartText(0, 1)), {}, {})),
                 "A chart without notes has no difficulty.");
         auto other = chart;
         other.mode = "Piano";
-        Require(std::holds_alternative<DifficultyUnknown>(rules.Measure(other, {})),
+        Require(std::holds_alternative<DifficultyUnknown>(rules.Measure(other, {}, {})),
                 "A mode the module does not measure has no difficulty.");
 
         const auto level = rules.Shown(250, DifficultyScale::Level);
@@ -320,7 +323,7 @@ namespace tests
         for (const std::size_t style : {std::size_t{0}, styles.size() - 1})
         {
             const auto &grade = table.buzzing[style][static_cast<std::size_t>(DifficultyGoal::FullCombo)];
-            const auto graph = rules.MeasureGraph(file.pattern, file.key.chartHash, style, grade.way, {});
+            const auto graph = rules.MeasureGraph(file.pattern, file.key.chartHash, {}, style, grade.way, {});
             Require(graph && graph->hits.size() == chart.notes.size(), "Every note has a hit in the graph.");
             Require(std::ranges::is_sorted(graph->hits, {}, &DifficultyGraph::Hit::time), "The hits are in time order.");
             double highest = 0;
@@ -334,10 +337,10 @@ namespace tests
         }
         std::stop_source stopped;
         static_cast<void>(stopped.request_stop());
-        Require(!rules.MeasureGraph(file.pattern, file.key.chartHash, 0, {}, stopped.get_token()), "A stopped graph is none.");
-        Require(!rules.MeasureGraph(file.pattern, "other", 0, {}, {}), "Nor is one of a file that changed.");
-        Require(!rules.MeasureGraph(file.pattern, file.key.chartHash, styles.size(), {}, {}) &&
-                    !rules.MeasureGraph(file.pattern, file.key.chartHash, 0, {.mash = 99}, {}),
+        Require(!rules.MeasureGraph(file.pattern, file.key.chartHash, {}, 0, {}, stopped.get_token()), "A stopped graph is none.");
+        Require(!rules.MeasureGraph(file.pattern, "other", {}, 0, {}, {}), "Nor is one of a file that changed.");
+        Require(!rules.MeasureGraph(file.pattern, file.key.chartHash, {}, styles.size(), {}, {}) &&
+                    !rules.MeasureGraph(file.pattern, file.key.chartHash, {}, 0, {.mash = 99}, {}),
                 "Nor one nobody knows how to play.");
 
         std::string settings;
@@ -374,7 +377,7 @@ namespace tests
             ChartDifficulties difficulties(store, DifficultyRules{});
             Watcher watcher(difficulties, shortOnes);
             DifficultyDetails details(difficulties);
-            details.Show(charts[1].pattern, charts[1].key);
+            details.Show(charts[1].pattern, charts[1].key, 1.0);
             details.Poll();
             Require(details.Table() == nullptr && details.Graph() == nullptr, "A chart not measured yet has nothing to show.");
             difficulties.SetCharts(shortOnes);
@@ -391,7 +394,7 @@ namespace tests
             Require(details.Revision() == revision && details.Graph() != nullptr, "The same choice keeps its graph.");
             details.Choose(way(1, 3));
             Require(details.Revision() != revision && details.Graph() == nullptr, "Another choice shows none until it is there.");
-            details.Show(charts[0].pattern, charts[0].key);
+            details.Show(charts[0].pattern, charts[0].key, 1.0);
             Require(details.Graph() == nullptr, "Another chart starts empty.");
             until(watcher, details, "the other table", [&] { return details.Table() != nullptr; });
             Require(*details.Table() == tables[0] && details.Graph() == nullptr, "It has its own table and no graph of the last one.");
@@ -410,14 +413,14 @@ namespace tests
             // Row after row chosen as fast as they are clicked: only the last one's graph is shown.
             for (int turn = 0; turn < 200; ++turn)
             {
-                details.Show(charts[turn % 2].pattern, charts[turn % 2].key);
+                details.Show(charts[turn % 2].pattern, charts[turn % 2].key, 1.0);
                 for (std::size_t style = 0; style < DifficultyRules::Styles().size(); ++style)
                     details.Choose(way(turn % 2, style));
                 details.Poll();
             }
             const auto last = DifficultyRules::Styles().size() - 1;
             until(watcher, details, "the last graph", [&] { return details.Graph() != nullptr && details.Table() != nullptr; });
-            const auto expected = rules.MeasureGraph(charts[1].pattern, charts[1].key.chartHash, last, way(1, last).way, {});
+            const auto expected = rules.MeasureGraph(charts[1].pattern, charts[1].key.chartHash, {}, last, way(1, last).way, {});
             const auto total = [](const DifficultyGraph &graph) {
                 return std::accumulate(graph.hits.begin(), graph.hits.end(), 0.0,
                                        [](const double sum, const DifficultyGraph::Hit &hit) { return sum + hit.total; });
@@ -472,7 +475,7 @@ namespace tests
             Require(!problem, "The values are kept: " + problem.value_or(""));
         };
         const auto table = [&file](const std::string &rules, const DifficultyKey &key) {
-            const auto found = DifficultyStore(file, rules).LoadTable(key);
+            const auto found = DifficultyStore(file, rules).LoadTable(key, {});
             Require(std::holds_alternative<std::optional<DifficultyTable>>(found), "The file is read for a table.");
             return std::get<std::optional<DifficultyTable>>(found);
         };
@@ -518,7 +521,7 @@ namespace tests
             sqlite_access::Execute(other.get(), "BEGIN EXCLUSIVE", failure);
             Require(!failure.Failed(), "The other connection holds the file.");
             Require(std::holds_alternative<std::string>(DifficultyStore(file, "a").Load()) &&
-                        std::holds_alternative<std::string>(DifficultyStore(file, "a").LoadTable(key("chart 1", 2))),
+                        std::holds_alternative<std::string>(DifficultyStore(file, "a").LoadTable(key("chart 1", 2), {})),
                     "A held file is not read.");
             Require(DifficultyStore(file, "a").Save({record("chart 3", 1)}).has_value(), "A held file is not written.");
         }
@@ -572,12 +575,12 @@ namespace tests
             difficulties.Start();
             watcher.UntilAll();
             Require(watcher.InOrder(), "The fewest notes come first.");
-            watcher.Until("the end", [&] { return watcher.settled == 2; });
+            watcher.Until("the end", [&] { return watcher.ended; });
             Require(watcher.problems.empty(), "Nothing went wrong.");
             for (const auto &chart : charts)
             {
                 const auto measured = MeasuredValues(rules, ParsedChart(ReadWholeFile(chart.pattern).value()));
-                const auto &kept = *difficulties.Find(chart.key);
+                const auto &kept = difficulties.Find(chart.key)->styles;
                 Require(kept == ListedStylesOf(measured.table), "The values are the module's.");
                 for (const auto strokes : {DifficultyStrokes::One, DifficultyStrokes::Two})
                     Require(GradesFor(kept, {}, strokes, DifficultyType::Total) == measured.difficulty.grades[static_cast<std::size_t>(strokes)],
@@ -919,6 +922,469 @@ namespace tests
         Require(update(false) == SongDifficulties::Change::None, "Nothing is left to show.");
     }
 
+    // The steps a difficulty is measured at: every multiplier the options can give goes to the nearest one.
+    void TestDifficultyRates()
+    {
+        const auto steps = [](const double multiplier) { return DifficultyRate::Nearest(multiplier).Steps(); };
+        // By whole hundredths, where no rounding can blur the middle.
+        for (int hundredths = 50; hundredths <= 200; ++hundredths)
+        {
+            const int nearest = (hundredths * 2 + 5) / 10;
+            Require(steps(hundredths / 100.0) == nearest, std::format("{} goes to step {}.", hundredths, nearest));
+            Require(steps(hundredths * 0.01) == nearest, "So does the multiplier with another rounding.");
+        }
+        Require(steps(1.07) == 21 && steps(1.08) == 22, "1.07 is measured at 1.05, 1.08 at 1.10.");
+        for (const auto &[multiplier, wanted] : std::initializer_list<std::pair<double, int>>{
+                 {0.5, 10}, {0.5249999, 10}, {0.525, 11}, {1.0, 20}, {1.024, 20}, {1.0249999, 20}, {1.025, 21}, {1.026, 21},
+                 {1.9749999, 39}, {1.975, 40}, {2.0, 40}, {0.1, 10}, {9.0, 40}})
+            Require(steps(multiplier) == wanted, std::format("{} goes to step {}.", multiplier, wanted));
+        for (int step = DifficultyRate::MinimumSteps; step <= DifficultyRate::MaximumSteps; ++step)
+        {
+            const auto rate = DifficultyRate::OfSteps(step);
+            Require(rate && rate->Steps() == step && rate->IsOriginal() == (step == 20), "A step is named by its number.");
+            Require(DifficultyRate::Nearest(rate->Multiplier()) == *rate, "It is its own nearest one.");
+            Require(DifficultyRate::Nearest(std::nextafter(rate->Multiplier(), 0.0)) == *rate &&
+                        DifficultyRate::Nearest(std::nextafter(rate->Multiplier(), 9.0)) == *rate, "Also a rounding away.");
+        }
+        Require(!DifficultyRate::OfSteps(9) && !DifficultyRate::OfSteps(41) && !DifficultyRate::OfSteps(-20), "Other numbers are no step.");
+        const auto of = [](const int step) { return DifficultyRate::OfSteps(step).value(); };
+        Require(of(21).IsNearer(of(22), of(20)) && !of(20).IsNearer(of(22), of(21)) && !of(21).IsNearer(of(22), of(21)), "The nearer step wins.");
+        Require(of(20).IsNearer(of(21), of(22)) && !of(22).IsNearer(of(21), of(20)), "The slower one of two as near.");
+
+        // A target BPM is another multiplier for each chart.
+        DifficultyView view;
+        view.accelerateUnit = PlayOptions::ScrollUnit::Bpm;
+        view.accelerate = 178.5;
+        SongCatalogPattern pattern;
+        const auto multiplierAt = [&](const double bpm) {
+            pattern.pattern.baseBpm = bpm;
+            return view.MultiplierFor(pattern);
+        };
+        Require(DifficultyRate::Nearest(multiplierAt(170).value()) == of(21) && DifficultyRate::Nearest(multiplierAt(357).value()) == of(10),
+                "Each chart has its own step.");
+        Require(multiplierAt(1000) == 0.5 && multiplierAt(20) == 2.0, "Within what Accelerate may be.");
+        Require(!multiplierAt(1e-307), "A base BPM no multiplier comes of gives none.");
+        PlayOptions options;
+        options.accelerateUnit = view.accelerateUnit;
+        options.accelerate = view.accelerate;
+        Require(multiplierAt(143) == options.AccelerateMultiplier(143), "It is the one the play takes.");
+    }
+
+    // Grades carried from the rate they were measured at to another one.
+    void TestRateConversion()
+    {
+        const DifficultyRules rules;
+        const auto at = [](const double multiplier) { return DifficultyRate::Nearest(multiplier); };
+        std::string text = ChartText(0, 1);
+        for (int measure = 0; measure < 8; ++measure)
+        {
+            for (int note = 0; note < 16; ++note)
+                text += std::format("{}/16,{},0\n", note, (note * 5 + measure) % 7 < 3 ? 1 : 2);
+            text += "--\n";
+        }
+        const auto chart = ParsedChart(text);
+        const auto original = MeasuredValues(rules, chart).table;
+        Require(MeasuredValues(rules, chart, at(1.0)).table == original, "1.00 is the chart as it is.");
+
+        // To the measured rate itself: not a bit changes, also when the ratio is a rounding away from 1.
+        for (const double multiplier : {1.0, std::nextafter(1.0, 2.0), std::nextafter(1.0, 0.0)})
+        {
+            auto same = original;
+            rules.ConversionTo(multiplier, {}).Convert(same);
+            Require(same == original, "A rate carried to itself changes nothing.");
+        }
+        double physical = 40, reading = 30, total = 45;
+        RateConversion{}.Convert(physical, reading, total);
+        Require(physical == 40 && reading == 30 && total == 45, "Nor does the conversion that is none.");
+
+        // The formula: physical * k^2, reading * k^0.89, and the total by how the two join.
+        const double k = 1.07 / 1.05;
+        rules.ConversionTo(1.07, at(1.07)).Convert(physical, reading, total);
+        const auto join = [](const double one, const double other) { return std::cbrt(one * one * one + other * other * other); };
+        const auto close = [](const double value, const double wanted) { return std::abs(value / wanted - 1) < 1e-12; };
+        const double physicalAt = 40 * std::pow(k, 2), readingAt = 30 * std::pow(k, 0.89);
+        Require(close(physical, physicalAt) && close(reading, readingAt) &&
+                    close(total, 45 * join(physicalAt, readingAt) / join(40, 30)), "The grades follow the formula.");
+        constexpr double Endless = std::numeric_limits<double>::infinity();
+        physical = 0, reading = 0, total = Endless;
+        rules.ConversionTo(1.5, {}).Convert(physical, reading, total);
+        Require(total == Endless, "A goal out of reach stays so.");
+        physical = reading = total = 0;
+        rules.ConversionTo(1.5, {}).Convert(physical, reading, total);
+        Require(std::max({physical, reading, total}) == 0, "A goal that asks nothing still asks nothing.");
+
+        // Measured: a faster play is harder, and the estimate from the step beside it is near.
+        const auto totalOf = [](const DifficultyTable &table) { return table.buzzing[0][3].total; };
+        double last = 0;
+        for (const double multiplier : {0.5, 0.75, 1.0, 1.05, 1.1, 1.5, 2.0})
+        {
+            const auto measured = MeasuredValues(rules, chart, at(multiplier)).table;
+            Require(totalOf(measured) > last, "A faster play asks more.");
+            last = totalOf(measured);
+            auto carried = MeasuredValues(rules, chart, at(multiplier <= 1.95 ? multiplier + 0.05 : 1.95)).table;
+            rules.ConversionTo(multiplier, at(multiplier <= 1.95 ? multiplier + 0.05 : 1.95)).Convert(carried);
+            for (std::size_t style = 0; style < measured.buzzing.size(); ++style)
+                for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+                {
+                    const auto &grade = carried.buzzing[style][goal];
+                    Require(std::max(grade.physical, grade.reading) <= grade.total, "No side asks more than both.");
+                    Require(std::abs(grade.total / measured.buzzing[style][goal].total - 1) < 0.15,
+                            std::format("Style {} goal {} at {}: {} for {}.", style, goal, multiplier, grade.total,
+                                        measured.buzzing[style][goal].total));
+                }
+        }
+
+        // GradesFor converts before it looks for the easiest, as converting every value first does.
+        const auto listed = ListedStylesOf(original);
+        for (const double multiplier : {0.5, 0.97, 1.03, 1.5, 2.0})
+        {
+            const auto conversion = rules.ConversionTo(multiplier, {});
+            auto converted = original;
+            conversion.Convert(converted);
+            for (const auto type : {DifficultyType::Total, DifficultyType::Physical})
+                for (const auto strokes : {DifficultyStrokes::One, DifficultyStrokes::Two})
+                    for (const auto &basis : {DifficultyBasis{}, DifficultyBasis{DifficultyTool::Drum, std::nullopt},
+                                              DifficultyBasis{DifficultyTool::Keyboard, 2}})
+                        Require(GradesFor(listed, basis, strokes, type, conversion) ==
+                                    GradesFor(ListedStylesOf(converted), basis, strokes, type), "The easiest at the shown rate.");
+        }
+
+        // A graph is in the chart's own time at any rate.
+        const TemporaryDirectory folder("youmu-difficulty-rate-graph");
+        const auto file = WriteChart(folder.Path() / "chart.ymp", text);
+        const auto graphAt = [&](const double multiplier) {
+            return rules.MeasureGraph(file.pattern, file.key.chartHash, at(multiplier), 0, {}, {}).value();
+        };
+        const auto slow = graphAt(1.0), fast = graphAt(1.45);
+        Require(slow.hits.size() == fast.hits.size(), "Every note has its hit.");
+        for (std::size_t hit = 0; hit < slow.hits.size(); ++hit)
+            Require(std::abs((slow.hits[hit].time - fast.hits[hit].time).count()) <= 1, "The hits stand where the chart has them.");
+        Require(std::ranges::max(fast.hits, {}, &DifficultyGraph::Hit::total).total > std::ranges::max(slow.hits, {}, &DifficultyGraph::Hit::total).total,
+                "And ask more.");
+    }
+
+    // The values of other rates in the file: beside the chart's own, never in their place, and unknown to an older build.
+    void TestDifficultyStoreRates()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-store-rates");
+        const auto file = folder.Path() / "Difficulty.sqlite3";
+        const DifficultyStore store(file, "a");
+        const auto rate = [](const double multiplier) { return DifficultyRate::Nearest(multiplier); };
+        const auto record = [](const std::string &chart, const double base, const DifficultyRate at) {
+            const auto styles = DifficultyRules::Styles().size();
+            DifficultyRecord made{{chart, DifficultyWindows::At(50)}, {{}, {std::vector<StyleGrades>(styles), std::vector<StyleGrades>(styles)}}, at};
+            double next = base;
+            for (auto *const list : {&made.values.table.plain, &made.values.table.buzzing})
+                for (auto &style : *list)
+                    for (auto &grade : style)
+                        grade = {next, next + 1, next + 2, {}}, next += 0.5;
+            return made;
+        };
+        const auto save = [&](const std::vector<DifficultyRecord> &records) {
+            const auto problem = store.Save(records);
+            Require(!problem, "The values are kept: " + problem.value_or(""));
+        };
+        const auto nearest = [&](const DifficultyRecord &chart, const double wanted, const std::optional<DifficultyRate> known = {}) {
+            const auto found = store.LoadNearest({{chart.key, rate(wanted), known}}, {});
+            Require(std::holds_alternative<std::vector<StoredDifficulty>>(found), "The file is read.");
+            const auto &values = std::get<std::vector<StoredDifficulty>>(found);
+            Require(values.size() <= 1 && (values.empty() || values.front().key == chart.key), "One value for the chart asked for.");
+            return values.empty() ? std::optional<StoredDifficulty>{} : std::optional{values.front()};
+        };
+        // What a build that knows only 1.00 does with the file (its statements, word for word).
+        const auto olderBuild = [&](const DifficultyRecord *const saves) {
+            sqlite_access::Failure failure;
+            const auto db = sqlite_access::Connect(file, failure);
+            Require(sqlite_access::SchemaOf(db.get(), failure) == 2, "An older build takes the file for its own.");
+            const auto rules = ChartBytesHash("a").value();
+            if (saves != nullptr)
+            {
+                const auto insert = sqlite_access::Prepare(
+                    db.get(), "INSERT OR REPLACE INTO Tables (Rules, Chart, GreatWindow, GoodWindow, Grades) VALUES (?, ?, ?, ?, ?)", failure);
+                const auto bytes = std::vector<std::byte>(2 * DifficultyRules::Styles().size() * DifficultyGoalCount * 25);
+                sqlite_access::Text(db.get(), insert.get(), 1, rules, failure);
+                sqlite_access::Text(db.get(), insert.get(), 2, saves->key.chartHash, failure);
+                sqlite_access::Integer(db.get(), insert.get(), 3, saves->key.windows.great.count(), failure);
+                sqlite_access::Integer(db.get(), insert.get(), 4, saves->key.windows.good.count(), failure);
+                sqlite_access::Blob(db.get(), insert.get(), 5, bytes, failure);
+                sqlite_access::Step(db.get(), insert.get(), failure);
+            }
+            const auto select = sqlite_access::Prepare(db.get(), "SELECT Chart, GreatWindow, GoodWindow, Grades FROM Tables WHERE Rules=?", failure);
+            sqlite_access::Text(db.get(), select.get(), 1, rules, failure);
+            std::set<std::string> charts;
+            std::size_t rows = 0;
+            while (!failure.Failed() && sqlite3_step(select.get()) == SQLITE_ROW)
+            {
+                charts.insert(sqlite_access::ReadText(select.get(), 0));
+                ++rows;
+            }
+            Require(!failure.Failed() && rows == charts.size(), "An older build sees one value a chart.");
+            return charts;
+        };
+
+        const auto own = record("chart 1", 10, {}), other = record("chart 2", 50, {});
+        Require(!nearest(own, 1.5) && !std::filesystem::exists(file), "Looking makes no file.");
+        save({own, other});
+        Require(nearest(own, 1.5)->rate == rate(1.0) && nearest(own, 1.5)->styles == ListedStylesOf(own.values.table),
+                "A file of only 1.00 gives that for every rate.");
+        Require(!nearest(own, 1.5, rate(1.0)) && !nearest(own, 1.0, rate(1.0)), "What is known already is not read again.");
+        Require(std::get<std::optional<DifficultyTable>>(store.LoadTable(own.key, rate(1.5))) == std::nullopt, "And has no table of another rate.");
+
+        const auto fast = record("chart 1", 100, rate(1.5)), slow = record("chart 1", 5, rate(0.75)), alone = record("chart 3", 70, rate(1.2));
+        save({fast, slow, alone});
+        for (const auto &[wanted, found] : std::initializer_list<std::pair<double, const DifficultyRecord *>>{
+                 {1.0, &own}, {1.5, &fast}, {2.0, &fast}, {1.3, &fast}, {1.25, &own}, {1.2, &own}, {0.75, &slow}, {0.5, &slow}, {0.85, &slow}, {0.9, &own}})
+        {
+            const auto value = nearest(own, wanted);
+            Require(value && value->rate == found->rate && value->styles == ListedStylesOf(found->values.table),
+                    std::format("The nearest value to {} is found.", wanted));
+        }
+        Require(!nearest(own, 1.5, rate(1.5)) && nearest(own, 1.5, rate(1.0))->rate == rate(1.5) && !nearest(own, 2.0, rate(1.9)),
+                "Only a nearer value than the known one is news.");
+        Require(nearest(alone, 1.0)->rate == rate(1.2) && !nearest(record("chart 4", 1, {}), 1.0), "A chart with one value at another rate has that one.");
+        for (const auto *const kept : {&own, &fast, &slow, &alone})
+            Require(std::get<std::optional<DifficultyTable>>(store.LoadTable(kept->key, kept->rate)) == kept->values.table, "Each rate has its table.");
+        const auto original = store.Load();
+        Require(std::get<std::vector<StoredDifficulty>>(original).size() == 2, "The first reading is of the charts' own values.");
+        Require(std::get<std::vector<StoredDifficulty>>(DifficultyStore(file, "b").LoadNearest({{own.key, rate(1.5), {}}}, {})).empty(), "Other rules do not see them.");
+
+        // Older and newer builds in turn on one file.
+        Require(olderBuild(nullptr) == std::set<std::string>{"chart 1", "chart 2"}, "An older build sees none of the other rates.");
+        const auto later = record("chart 5", 1, {});
+        Require(olderBuild(&later).contains("chart 5"), "It goes on saving.");
+        Require(nearest(later, 1.0) && nearest(own, 1.5)->rate == rate(1.5), "Both builds' values are there.");
+        save({record("chart 5", 9, rate(1.1))});
+        Require(olderBuild(nullptr).size() == 3 && nearest(later, 1.1)->rate == rate(1.1), "And again.");
+        {
+            sqlite_access::Failure failure;
+            const auto db = sqlite_access::Connect(file, failure);
+            sqlite_access::Execute(db.get(), "UPDATE RateTables SET Grades=x'01' WHERE Rate=30", failure);
+            sqlite_access::Execute(db.get(), "UPDATE RateTables SET Rate=99 WHERE Rate=15", failure);
+            Require(!failure.Failed(), "Values nobody can use.");
+        }
+        Require(!nearest(own, 1.5) && nearest(own, 0.75)->rate == rate(1.0), "They are left out.");
+        std::stop_source stopped;
+        static_cast<void>(stopped.request_stop());
+        Require(std::get<std::vector<StoredDifficulty>>(store.LoadNearest({{own.key, rate(1.0), {}}}, stopped.get_token())).empty(), "A search given up reads nothing more.");
+    }
+
+    // Another Accelerate while charts are measured: the list has an estimate at once, then the measured value; what nobody
+    // asks for any more is given up, and one value a chart is kept.
+    void TestDifficultyQueueRates()
+    {
+        const TemporaryDirectory folder("youmu-difficulty-queue-rates");
+        const DifficultyRules rules;
+        std::vector<DifficultyChart> charts;
+        for (const std::size_t notes : {std::size_t{16}, std::size_t{32}, std::size_t{520}})
+            charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", charts.size()), ChartText(notes, charts.size())));
+        const std::vector<DifficultyChart> shortOnes{charts[0], charts[1]};
+        const auto rate = [](const double multiplier) { return DifficultyRate::Nearest(multiplier); };
+        const auto asked = [&](std::vector<DifficultyChart> list, const double multiplier) {
+            for (auto &chart : list)
+                chart.rate = rate(multiplier);
+            return list;
+        };
+        for (const auto &store : {std::optional<std::filesystem::path>{}, std::optional{folder.Path() / "Difficulty.sqlite3"}})
+        {
+            ChartDifficulties difficulties(store, DifficultyRules{});
+            Watcher watcher(difficulties, shortOnes);
+            const auto until = [&](const double multiplier) {
+                watcher.Until(std::format("every value at {}", multiplier), [&] {
+                    return std::ranges::all_of(shortOnes, [&](const DifficultyChart &chart) {
+                        const auto *const value = difficulties.Find(chart.key);
+                        return value != nullptr && value->rate == rate(multiplier);
+                    });
+                });
+            };
+            const auto exact = [&](const double multiplier) {
+                for (const auto &chart : shortOnes)
+                    Require(difficulties.Find(chart.key)->styles ==
+                                ListedStylesOf(MeasuredValues(rules, ParsedChart(ReadWholeFile(chart.pattern).value()), rate(multiplier)).table),
+                            "The value is the module's at that rate.");
+            };
+            difficulties.SetCharts(asked(shortOnes, 1.0));
+            difficulties.Start();
+            until(1.0);
+            // The long chart runs at 1.5 when 0.75 is asked for: it is given up and not measured at 1.5 any more.
+            auto list = asked(shortOnes, 1.5);
+            list.push_back(asked({charts[2]}, 1.5).front());
+            watcher.Rest(0);
+            difficulties.SetCharts(list);
+            until(1.5);
+            exact(1.5);
+            watcher.Until("the long chart", [&] { return difficulties.Measuring() == charts[2].key; });
+            difficulties.SetCharts(asked(shortOnes, 0.75));
+            Require(difficulties.Measuring() != charts[2].key, "The chart nobody asks for any more is given up.");
+            until(0.75);
+            exact(0.75);
+            Require(difficulties.Find(charts[2].key) == nullptr, "It got no value.");
+            // Back: from what is kept, with nothing to measure (the files are gone below).
+            std::vector<std::string> texts;
+            for (const auto &chart : shortOnes)
+            {
+                texts.push_back(ReadWholeFile(chart.pattern).value());
+                std::filesystem::remove(chart.pattern);
+            }
+            for (const double multiplier : {1.0, 1.5, 0.75, 1.0})
+            {
+                difficulties.SetCharts(asked(shortOnes, multiplier));
+                until(multiplier);
+            }
+            // Changes faster than anything can be read: the last one counts.
+            for (int turn = 0; turn < 300; ++turn)
+                difficulties.SetCharts(asked(shortOnes, turn % 3 == 0 ? 1.0 : turn % 3 == 1 ? 1.5 : 0.75));
+            until(0.75);
+            // A rate nobody measured, without the files: the nearest value stays.
+            difficulties.SetCharts(asked(shortOnes, 1.4));
+            until(1.5);
+            for (std::size_t chart = 0; chart < shortOnes.size(); ++chart)
+                WriteTextFile(shortOnes[chart].pattern, texts[chart]);
+            exact(1.5);
+            Require(watcher.problems.empty(), "Nothing went wrong.");
+        }
+    }
+
+    // The shown numbers of a list at another Accelerate, and when its order follows.
+    void TestSongDifficultiesRates()
+    {
+        const TemporaryDirectory folder("youmu-song-difficulty-rates");
+        const auto file = folder.Path() / "Difficulty.sqlite3";
+        const DifficultyRules rules;
+        SongSelectionState state;
+        std::vector<DifficultyChart> charts;
+        std::vector<PatternDocument> documents;
+        SongCatalogLoadResult catalog;
+        for (std::size_t song = 0; song < 3; ++song)
+        {
+            auto text = ChartText(48 - 16 * song, song);
+            text.replace(text.find("Base BPM: 170"), 13, std::format("Base BPM: {}", 100 + 50 * song));
+            charts.push_back(WriteChart(folder.Path() / std::format("{}.ymp", song), text));
+            documents.push_back(ParsedChart(text));
+            auto &entry = catalog.songs.emplace_back();
+            entry.metadataPath = std::to_string(song);
+            entry.music.names = {std::format("Song {}", song)};
+            auto &pattern = entry.patterns.emplace_back();
+            pattern.patternPath = charts.back().pattern;
+            pattern.pattern = documents.back();
+            pattern.noteCount = charts.back().noteCount;
+            pattern.chartHash = charts.back().key.chartHash;
+        }
+        state.FinishCatalog(std::move(catalog));
+        ChartDifficulties source(file, DifficultyRules{});
+        SongDifficulties difficulties(source, state);
+        DifficultyView view;
+        difficulties.Enter(view);
+        const auto pattern = [&](const std::size_t song) -> const SongCatalogPattern & { return state.Catalog().songs[song].patterns.front(); };
+        const auto rateOf = [&](const std::size_t song) { return DifficultyRate::Nearest(view.MultiplierFor(pattern(song)).value()); };
+        std::size_t lists = 0;
+        const auto update = [&](const double seconds = Frame) {
+            const auto change = difficulties.Update(view, seconds, true);
+            lists += change == SongDifficulties::Change::List ? 1U : 0U;
+            return change;
+        };
+        // Its frames are a millisecond, no longer than they take, so the order does not stop waiting before its time.
+        const auto untilMeasured = [&] {
+            const auto deadline = std::chrono::steady_clock::now() + Patience;
+            const auto done = [&] {
+                for (std::size_t song = 0; song < 3; ++song)
+                    if (const auto *const value = source.Find(charts[song].key); value == nullptr || value->rate != rateOf(song))
+                        return false;
+                return true;
+            };
+            while (!done())
+            {
+                Require(std::chrono::steady_clock::now() < deadline, "The charts are measured at the chosen rate.");
+                static_cast<void>(update(0.001));
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
+            static_cast<void>(update());
+        };
+        // The numbers of tables measured at `rate` of each song, carried over to the view's multiplier.
+        const auto expect = [&](const auto &rateOfSong, const std::string &what) {
+            for (std::size_t song = 0; song < 3; ++song)
+            {
+                const DifficultyRate rate = rateOfSong(song);
+                auto table = MeasuredValues(rules, documents[song], rate).table;
+                rules.ConversionTo(view.MultiplierFor(pattern(song)).value(), rate).Convert(table);
+                for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+                    Require(pattern(song).difficultyGoals.at(goal) == rules.Shown(ListedGrade(table, view, goal), view.scale), what);
+                Require(pattern(song).calculatedDifficulty == pattern(song).difficultyGoals[static_cast<std::size_t>(view.goal)], what);
+            }
+        };
+        untilMeasured();
+        expect(rateOf, "At 1.00 the numbers are the measured ones.");
+        const auto plain = pattern(0).calculatedDifficulty;
+
+        // Between two steps nothing is measured: 1.02 is worked out from 1.00, at once.
+        view.accelerate = 1.02;
+        Require(update() == SongDifficulties::Change::List, "Nothing is to be read for it, so the order follows at once.");
+        expect(rateOf, "A rate between two steps is worked out from the nearest.");
+        Require(pattern(0).calculatedDifficulty > plain, "A faster play is harder.");
+
+        // Another step: worked out from 1.00 in the first Update, then the measured one.
+        view.accelerate = 1.5;
+        lists = 0;
+        Require(update() == SongDifficulties::Change::Numbers, "The numbers change at once; the order waits for stored values.");
+        expect([](std::size_t) { return DifficultyRate{}; }, "Until it is measured a chart shows the estimate.");
+        int frames = 0;
+        for (; lists == 0 && frames < 60; ++frames)
+            static_cast<void>(update());
+        Require(frames * Frame <= SongDifficulties::OrderWaitSeconds + 2 * Frame, "The order waits no longer than that.");
+        untilMeasured();
+        expect(rateOf, "Then the measured numbers.");
+        view.type = DifficultyType::Physical;
+        static_cast<void>(update());
+        expect(rateOf, "Of either type.");
+        view.basis = {DifficultyTool::Drum, std::nullopt};
+        view.strokes = DifficultyStrokes::One;
+        static_cast<void>(update());
+        expect(rateOf, "And of any way of playing.");
+        view = {};
+        view.accelerate = 1.5;
+        static_cast<void>(update());
+
+        // From here on nothing can be measured. Back to stored rates: the list is ordered once.
+        for (const auto &chart : charts)
+            std::filesystem::remove(chart.pattern);
+        for (const double multiplier : {1.0, 1.5, 1.0})
+        {
+            view.accelerate = multiplier;
+            lists = 0;
+            const auto asked = std::chrono::steady_clock::now();
+            static_cast<void>(update());
+            Require(lists == 0, "The order waits for the stored values.");
+            untilMeasured();
+            const bool slow = std::chrono::steady_clock::now() - asked > std::chrono::milliseconds{150};
+            Require(slow || lists == 1, "And then follows once.");
+            expect(rateOf, "The stored values come back as they were.");
+        }
+        Require(pattern(0).calculatedDifficulty == plain, "1.00 is what it was, to the last bit.");
+
+        // A target BPM: every chart at its own rate, from what is there.
+        view.accelerateUnit = PlayOptions::ScrollUnit::Bpm;
+        view.accelerate = 150;
+        static_cast<void>(update());
+        Require(rateOf(0).Steps() == 30 && rateOf(1).IsOriginal() && rateOf(2).Steps() == 15, "Each chart has its own rate.");
+        const auto deadline = std::chrono::steady_clock::now() + Patience;
+        while (source.Find(charts[0].key)->rate != rateOf(0))
+        {
+            Require(std::chrono::steady_clock::now() < deadline, "The stored value of the faster chart comes.");
+            static_cast<void>(update());
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        expect([&](const std::size_t song) { return song == 2 ? DifficultyRate{} : rateOf(song); }, "Measured where there is one, worked out where there is none.");
+
+        // A record's own Accelerate, whatever is chosen now.
+        PlayOptions played;
+        played.accelerate = 1.25;
+        const auto number = difficulties.NumberWith(pattern(1), played);
+        view.accelerateUnit = PlayOptions::ScrollUnit::Multiplier;
+        view.accelerate = 1.25;
+        static_cast<void>(update());
+        Require(number && std::abs(*number - *pattern(1).calculatedDifficulty) < 1e-9, "It is the number the list shows at that Accelerate.");
+        difficulties.Leave();
+    }
+
     // The way of playing a shown difficulty is of: nothing chosen is the chart's own value, as before there was a choice.
     void TestDifficultyBasis()
     {
@@ -1109,7 +1575,7 @@ namespace tests
             for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal, physical += 0.75)
                 Require(style.physical[goal] == physical && style.total[goal] == physical + 2,
                         "Both types come from the buzzing list, exactly.");
-        const auto table = DifficultyStore(file, rules.Text()).LoadTable(key);
+        const auto table = DifficultyStore(file, rules.Text()).LoadTable(key, {});
         const auto *const whole = std::get_if<std::optional<DifficultyTable>>(&table);
         Require(whole != nullptr && whole->has_value() && ListedStylesOf(**whole) == kept->front().styles,
                 "The list and the difficulty panel read the same values.");
@@ -1180,7 +1646,7 @@ namespace tests
         std::size_t bytes = 0;
         for (const auto &value : *kept)
             bytes += sizeof(value) + value.styles.capacity() * sizeof(ListedStyle) + value.key.chartHash.capacity() + 1;
-        Require(kept->front().styles.size() == styles.size() && bytes < Charts * 3072, "A chart's values take under 3 KiB.");
+        Require(kept->front().styles.size() == styles.size() && bytes < Charts * 4096, "A chart's values take under 4 KiB.");
 
         // The song list of those charts, ordered by difficulty.
         SongSelectionState state;
@@ -1279,6 +1745,59 @@ namespace tests
                 Require(shown(chart) == rules.Shown(grade, view.scale), "Every chart shows the chosen type's number.");
             }
         }
+        // Another Accelerate, back and forth: every number is worked out anew on that frame, and the thread reads the values
+        // of 1.50 for the ones of 1.00 and the other way round. One value a chart is kept, however often it changes.
+        {
+            std::vector<DifficultyRecord> records;
+            const auto kept15 = DifficultyRate::Nearest(1.5);
+            for (std::size_t chart = 0; chart < Charts; ++chart)
+            {
+                auto &record = records.emplace_back(DifficultyKey{hashOf(chart), windows}, DifficultyValues{}, kept15);
+                record.values.table.plain.resize(styles.size());
+                record.values.table.buzzing.resize(styles.size());
+                for (std::size_t style = 0; style < styles.size(); ++style)
+                    for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+                        record.values.table.buzzing[style][goal] = {1, 1, totalOf(chart, style, goal) * 2, {}};
+            }
+            const auto problem = DifficultyStore(file, rules.Text()).Save(records);
+            Require(!problem, "The values of the other rate are kept: " + problem.value_or(""));
+        }
+        view = {};
+        static_cast<void>(difficulties.Update(view, Frame, true));
+        auto longestRate = std::chrono::steady_clock::duration::zero(), longestRead = longestRate, longestTaken = longestRate;
+        for (std::size_t change = 0; change < 12; ++change)
+        {
+            view.accelerate = change % 2 == 0 ? 1.5 : 1.0;
+            const auto wanted = DifficultyRate::Nearest(view.accelerate);
+            began = std::chrono::steady_clock::now();
+            static_cast<void>(difficulties.Update(view, Frame, true));
+            longestRate = std::max(longestRate, std::chrono::steady_clock::now() - began);
+            const auto asked = std::chrono::steady_clock::now();
+            while (source.Find({hashOf(Charts - 1), windows})->rate != wanted || source.Find({hashOf(0), windows})->rate != wanted)
+            {
+                Require(std::chrono::steady_clock::now() - asked < Patience, "The stored values of the rate come.");
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+                began = std::chrono::steady_clock::now();
+                static_cast<void>(difficulties.Update(view, Frame, true));
+                longestTaken = std::max(longestTaken, std::chrono::steady_clock::now() - began);
+            }
+            longestRead = std::max(longestRead, std::chrono::steady_clock::now() - asked);
+            for (const std::size_t chart : {std::size_t{0}, Charts / 3, Charts - 1})
+            {
+                double grade = std::numeric_limits<double>::infinity();
+                for (std::size_t style = 0; style < styles.size(); ++style)
+                    if (Plays(styles[style], view.basis.tool, view.strokes))
+                        grade = std::min(grade, totalOf(chart, style, static_cast<std::size_t>(view.goal)));
+                Require(shown(chart) == rules.Shown(change % 2 == 0 ? grade * 2 : grade, view.scale), "Every chart shows the stored value of the rate.");
+            }
+        }
+        view.accelerate = 1.02;
+        began = std::chrono::steady_clock::now();
+        static_cast<void>(difficulties.Update(view, Frame, true));
+        const auto between = std::chrono::steady_clock::now() - began;
+        std::cout << std::format("  difficulty rates: {} charts at another stored rate: that frame {:.2f} ms, read in {:.1f} ms, the frame that "
+                                 "takes them {:.2f} ms; between two steps {:.2f} ms\n",
+                                 Charts, milliseconds(longestRate), milliseconds(longestRead), milliseconds(longestTaken), milliseconds(between));
         std::cout << std::format("  difficulty basis: {} charts read in {:.1f} ms, {:.2f} MiB kept ({} bytes a chart); "
                                  "another way of playing: numbers {:.2f} ms, list {:.2f} ms at most; another goal: numbers {:.2f} ms; "
                                  "another type: numbers {:.2f} ms, list {:.2f} ms\n",
@@ -1287,7 +1806,10 @@ namespace tests
                                  milliseconds(longestType), milliseconds(longestTypeList));
 #ifndef _DEBUG
         // The numbers of every chart are made again on one frame, as for another goal: it stays within one at 60 Hz.
-        Require(milliseconds(std::max(longestNumbers, longestType)) < 1000.0 / 60.0, "Another way of playing or type fits a frame.");
+        Require(milliseconds(std::max({longestNumbers, longestType, longestTaken})) < 1000.0 / 60.0,
+                "Another way of playing or type, and the stored values of a rate, fit a frame.");
+        // Another Accelerate works every number out of another rate and asks for the stored ones as well.
+        Require(milliseconds(std::max(longestRate, between)) < 2000.0 / 60.0, "Another Accelerate takes two frames at most.");
 #endif
         difficulties.Leave();
     }
