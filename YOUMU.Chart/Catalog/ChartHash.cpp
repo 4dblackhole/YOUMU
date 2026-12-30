@@ -1,10 +1,10 @@
 #include "Catalog/ChartHash.h"
+#include "Utility/SharedFile.h"
 #include <Windows.h>
 #include <bcrypt.h>
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <fstream>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -86,18 +86,20 @@ namespace
     // Reads the file a megabyte at a time, so a long song never sits in memory whole.
     [[nodiscard]] std::variant<std::string, FileHashFailure> HashFileBytes(const std::filesystem::path &path)
     {
-        std::ifstream file(path, std::ios::binary);
+        auto file = SharedFileReader::Open(path);
         if (!file)
             return FileHashFailure{"open"};
         Sha256 hash;
         std::string buffer(1U << 20, '\0');
-        while (file)
+        for (;;)
         {
-            file.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-            hash.Add(std::string_view(buffer.data(), static_cast<std::size_t>(file.gcount())));
+            const auto count = file->Read(buffer);
+            if (!count)
+                return FileHashFailure{"read"};
+            if (*count == 0)
+                break;
+            hash.Add(std::string_view(buffer.data(), *count));
         }
-        if (file.bad())
-            return FileHashFailure{"read"};
         auto finished = hash.Finish();
         if (!finished)
             return FileHashFailure{"hash"};
