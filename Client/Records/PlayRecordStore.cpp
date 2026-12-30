@@ -545,7 +545,7 @@ std::variant<std::int64_t, std::string> PlayRecordStore::Save(const PlayRecord &
         integer(14, o.metronome);
         integer(15, o.mirror);
         integer(16, o.random.enabled);
-        Text(d, s.get(), 17, std::to_string(o.random.seed), failure);
+        Text(d, s.get(), 17, std::to_string(o.randomSeed), failure);
         number(18, o.random.attemptProbability * 100);
         number(19, o.accelerate);
         integer(20, o.preserveMusicPitch);
@@ -637,7 +637,7 @@ namespace
         o.mirror = integer(15) != 0;
         o.random.enabled = integer(16) != 0;
         const auto seed = ReadText(s, 17);
-        const auto parsed = std::from_chars(seed.data(), seed.data() + seed.size(), o.random.seed);
+        const auto parsed = std::from_chars(seed.data(), seed.data() + seed.size(), o.randomSeed);
         if (parsed.ec != std::errc{} || parsed.ptr != seed.data() + seed.size())
         {
             failure.Set("Invalid record seed.");

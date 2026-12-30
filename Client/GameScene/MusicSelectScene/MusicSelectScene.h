@@ -3,6 +3,7 @@
 #include "Difficulty/SongDifficulties.h"
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/PlayResultSlot.h"
+#include "GameFlow/RandomSeeds.h"
 #include "Submodules/SongSelectRole.h"
 #include "Texts/TextCatalog.h"
 #include "App/OptionSettings.h"
@@ -45,6 +46,8 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
                               // wWinMain's built-in assets (data files, the osu! converter); they outlive the game
                               // client and so every Scene.
                               const BuiltInAssets &assets,
+                              // The game client's: the Random seeds of plays whose options name none.
+                              IRandomSeeds &seeds,
                               // Where an opened record's result goes for the result screen (shown again, never saved
                               // again), and where the save of a play's record and the music a completed play left
                               // playing wait: the game client's, which outlives every Scene. Null for editor song select.
@@ -68,8 +71,12 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
 
   private:
     // The launch request for the selected pattern (and its chart name), or none when nothing
-    // playable is selected; an unsupported mode shows its error.
+    // playable is selected; an unsupported mode shows its error. It has no play options yet: a play takes the chosen
+    // ones (SelectedPlayRequest), a record its own (RecordLaunch), and the editor reads none.
     std::optional<GameplayLaunchRequest> SelectedLaunchRequest(std::string *patternName = nullptr);
+    // The same request with the options one play of it has, its Random seed drawn when none is chosen. Every play this
+    // screen starts and every auto play it makes a video of gets its options here.
+    std::optional<GameplayLaunchRequest> SelectedPlayRequest(const ChosenPlayOptions &options);
     // GO and Edit both open the selected chart on a worker first; a chart that does not open stays here
     // with its error. At most one launch (play, editor, record) is in flight, and one Update requests at most one
     // Scene change: every path that requested one returns from Update at once.
@@ -131,6 +138,7 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     PhantomCore::Borrowed<OptionSettings> options_;
     PhantomCore::Borrowed<TextCatalog> texts_;
     const BuiltInAssets &assets_; // wWinMain's; it outlives the game client.
+    IRandomSeeds &seeds_; // The game client's (see the constructor).
     // The game client's: game song select borrows the one the title also borrows, editor song select its own.
     PhantomCore::Borrowed<SongLibrary> library_;
     SongSelectionState &selection_;

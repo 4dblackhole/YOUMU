@@ -17,6 +17,8 @@
 #include "ScopedTestFolder.h"
 #include "Taiko/TaikoMode.h"
 #include "TestAssets.h"
+#include "../CountedSeeds.h"
+#include "../SongSelectionEdits.h"
 #include "../TestFailureReporting.h"
 #include <algorithm>
 #include <array>
@@ -427,7 +429,7 @@ namespace
         [[nodiscard]] std::unique_ptr<GameScene> NewSongSelect()
         {
             auto scene = std::make_unique<MusicSelectScene>(visuals_, library_, store_, workers_, SongSelectPurpose::Gameplay,
-                                                            texts_, options_, skins_, theme_, assets_, &results_, &toasts_);
+                                                            texts_, options_, skins_, theme_, assets_, seeds_, &results_, &toasts_);
             songSelect_ = scene.get();
             return scene;
         }
@@ -729,7 +731,10 @@ namespace
                 return;
             }
             if (frames_ == 5)
+            {
+                EditPlayOptions(library_.Selection(), [](auto &options) { options.random.enabled = true; });
                 Press(VK_F1);
+            }
             if (frames_ == 10)
             {
                 Check(Shown("PlayOptions.ExportAuto") && !Shown("PlayOptions.ExportProgress"), "The Auto card offers the export.");
@@ -752,6 +757,7 @@ namespace
         {
             if (songSelect_->Exporting())
                 return;
+            Check(seeds_.Draws() == 1, "The whole video, result and play, has the one seed drawn for it.");
             const auto files = NewAutoFiles();
             Check(files.size() == 1 && toasts_.Count() >= 1, "The auto play is saved and a toast tells it.");
             const Video video = ReadVideo(files.front());
@@ -842,6 +848,7 @@ namespace
         OptionSettings options_{folder_.Path() / "Option.ini", assets_};
         ChartDifficulties difficulties_{std::nullopt, DifficultyRules{}};
         SongLibrary library_{playback_, options_, assets_, workers_, difficulties_, SongFolders::Screen::Gameplay};
+        CountedSeeds seeds_;
         PlayResultSlot results_;
         std::optional<EngineServices> services_;
         std::unique_ptr<IPlayResult> result_;

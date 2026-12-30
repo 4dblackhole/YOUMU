@@ -95,6 +95,8 @@ int main(const int argumentCount, char *arguments[])
 
         {"TestAcceleratedClockAndWindows", TestAcceleratedClockAndWindows},
         {"TestTaikoPlayOptions", TestTaikoPlayOptions},
+        {"TestOptionsForPlay", TestOptionsForPlay},
+        {"TestDrawnSeedIsKept", TestDrawnSeedIsKept},
         {"TestPersistentRecordConditions", TestPersistentRecordConditions},
         {"TestStoredOptionsShowCurrentMarks", TestStoredOptionsShowCurrentMarks},
         {"TestOldRecordSchemaDeleted", TestOldRecordSchemaDeleted},
@@ -119,6 +121,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestTimerTimelineShift", TestTimerTimelineShift},
         {"TestRecordFilters", TestRecordFilters},
         {"TestCurrentOptionsCompared", TestCurrentOptionsCompared},
+        {"TestCurrentOptionsWithoutSeed", TestCurrentOptionsWithoutSeed},
         {"TestCurrentOptionsAccelerateBpm", TestCurrentOptionsAccelerateBpm},
         {"TestCurrentOptionsExactNumbers", TestCurrentOptionsExactNumbers},
         {"TestCurrentOptionsDraft", TestCurrentOptionsDraft},

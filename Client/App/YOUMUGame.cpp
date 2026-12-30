@@ -289,14 +289,15 @@ void YOUMUGame::RegisterScenes(SceneManager &scenes)
                                                              SongSelectPurpose::Gameplay,
                                                              std::ref(texts_), std::ref(optionSettings_),
                                                              std::ref(skins_), std::cref(theme_), std::cref(assets_),
-                                                             &results_, &toasts_));
+                                                             std::ref(randomSeeds_), &results_, &toasts_));
     requireRegistered(scenes.RegisterScene<MusicSelectScene>(std::string(EditorSongSelectSceneId),
                                                              SceneRetention::KeepAlive, std::ref(ScreenVisuals()),
                                                              std::ref(editorLibrary_), std::ref(launchStore_),
                                                              std::ref(chartLoads_), SongSelectPurpose::Editor,
                                                              std::ref(texts_),
                                                              std::ref(optionSettings_), std::ref(skins_),
-                                                             std::cref(theme_), std::cref(assets_)));
+                                                             std::cref(theme_), std::cref(assets_),
+                                                             std::ref(randomSeeds_)));
     requireRegistered(scenes.RegisterScene<EditorScene>(std::string(EditorSceneId),
                                                         SceneRetention::DestroyOnExit, std::ref(ScreenVisuals()),
                                                         std::ref(launchStore_), std::ref(editorAnalysis_),

@@ -111,7 +111,8 @@ namespace tests
         {
             PlaySessionOptions changed;
             changed.play.mirror = true;
-            changed.play.random = {true, 7, 0.5};
+            changed.play.random = {true, 0.5};
+            changed.play.randomSeed = 7;
             for (const auto &options : {PlaySessionOptions{}, changed})
             {
                 const TaikoMode mode(options);

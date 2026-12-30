@@ -16,10 +16,10 @@
 // Options that differ from a plain play, counted by group as the Play options badge shows them: scroll speed or
 // unit, Accelerate, either pitch setting, JudgeLevel override, Mirror, Random, NSV (ignore scroll effects),
 // Metronome, a non-default HP gauge, Auto, and each of the current mode's options (`modeOptions`) away from its default.
-[[nodiscard]] inline std::size_t ChangedPlayOptionCount(const PlayOptions &options,
+[[nodiscard]] inline std::size_t ChangedPlayOptionCount(const PlayOptionValues &options,
                                                         std::span<const ModeOptionDefinition> modeOptions)
 {
-    const PlayOptions plain;
+    const PlayOptionValues plain;
     const bool scroll = options.scrollUnit != plain.scrollUnit || options.scrollSpeed != plain.scrollSpeed;
     const bool rate = options.accelerateUnit != plain.accelerateUnit || options.accelerate != plain.accelerate;
     const bool pitch = options.preserveMusicPitch != plain.preserveMusicPitch ||
@@ -49,7 +49,7 @@ struct PlayOptionsSubject
 // Play options (UI-02 flat modal, Docs/Features/Gameplay/PlayOptions.md): a General tab with the options of every
 // mode and a tab named after the selected mode with its own options, each a fixed-height pane of cards in two
 // columns. Numbers are number boxes (drag, click to type, wheel). Edits apply when the panel closes (Done, Escape,
-// Enter, F1); there is no cancel. Reset (or F2) restores PlayOptions{} in the edit.
+// Enter, F1); there is no cancel. Reset (or F2) restores ChosenPlayOptions{} in the edit.
 class PlayOptionsPanel final
 {
   public:
@@ -65,7 +65,7 @@ class PlayOptionsPanel final
     PlayOptionsPanel(const PlayOptionsPanel &) = delete;
     PlayOptionsPanel &operator=(const PlayOptionsPanel &) = delete;
     // Opens on the General tab with these options for this subject.
-    void Open(const PlayOptions &options, PlayOptionsSubject subject);
+    void Open(const ChosenPlayOptions &options, PlayOptionsSubject subject);
     // Done/Esc validates and publishes the edited options.
     void Close();
     // Lifetime cleanup does not publish unfinished input.
@@ -81,10 +81,10 @@ class PlayOptionsPanel final
     // keys: what a focused text field or number box took in this Update (the Scene's keyboard router). F1 and F2 work
     // even while one has the focus.
     void ProcessInput(const PhantomCore::InputState &input, const PhantomCore::KeyboardResult &keys);
-    [[nodiscard]] std::optional<PlayOptions> TakeApplied();
+    [[nodiscard]] std::optional<ChosenPlayOptions> TakeApplied();
     // The options as they are edited now, once after the Auto card's export button was pressed; the panel stays open. A
     // seed Done would refuse is refused here too.
-    [[nodiscard]] std::optional<PlayOptions> TakeExport();
+    [[nodiscard]] std::optional<ChosenPlayOptions> TakeExport();
     // Whether the export's cancel button was pressed, once.
     [[nodiscard]] bool TakeExportCancel() noexcept { return std::exchange(exportCancelled_, false); }
     // How far the MP4 is (0..1), in the export button's place; the button without one.
@@ -155,8 +155,9 @@ class PlayOptionsPanel final
     void ChangeUnit(Box box, PlayOptions::ScrollUnit unit);
     void RefreshValues();
     void RefreshAlternates();
-    // The options the controls hold; none while the seed is no number, which it then shows and asks to repair.
-    [[nodiscard]] std::optional<PlayOptions> Edited();
+    // The options the controls hold; none while the seed's text is no number, which it then shows and asks
+    // to repair. An empty field leaves the seed open.
+    [[nodiscard]] std::optional<ChosenPlayOptions> Edited();
     void Reset();
     void ShowPane(Pane pane);
     void CreateExport();
@@ -203,8 +204,8 @@ class PlayOptionsPanel final
     // The current mode's options (ShowModeOptions); their nodes are borrowed like the ones above.
     std::vector<ModeOptionCard> modeOptionCards_;
     PlayOptionsSubject subject_;
-    PlayOptions draft_;
-    std::optional<PlayOptions> applied_, exported_;
+    ChosenPlayOptions draft_;
+    std::optional<ChosenPlayOptions> applied_, exported_;
     bool exportCancelled_{};
     std::optional<PhantomCore::NodeId> focusRequest_;
     // Whether Done refused the seed, until the next open or reset.

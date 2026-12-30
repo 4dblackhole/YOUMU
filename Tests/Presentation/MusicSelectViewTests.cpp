@@ -3770,7 +3770,7 @@ namespace
                 Check(ShownBands(canvas->Root()).empty(), "Length has no window hint.");
 
                 // The play options' JudgeLevel does not change the chart's windows (user decision).
-                PlayOptions forced = selection.CurrentPlayOptions();
+                ChosenPlayOptions forced = selection.CurrentPlayOptions();
                 forced.judgeLevel = JudgeLevel{25};
                 selection.SetPlayOptions(forced);
                 view.RefreshSelectionPresentation();
