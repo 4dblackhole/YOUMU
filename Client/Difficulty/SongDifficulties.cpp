@@ -91,13 +91,13 @@ SongDifficulties::Change SongDifficulties::ListChange() const
 void SongDifficulties::ShowOn(SongCatalogPattern &pattern) const
 {
     const auto key = DifficultyKeyOf(pattern);
-    const auto *const totals = key ? source_.Find(*key) : nullptr;
+    const auto *const styles = key ? source_.Find(*key) : nullptr;
     pattern.calculatedDifficulty.reset();
     pattern.difficultyGoals.clear();
-    if (totals == nullptr)
+    if (styles == nullptr)
         return;
     pattern.difficultyGoals.reserve(DifficultyGoalCount);
-    for (const double grade : GradesFor(*totals, view_.basis, view_.strokes))
+    for (const double grade : GradesFor(*styles, view_.basis, view_.strokes, view_.type))
         pattern.difficultyGoals.push_back(source_.Rules().Shown(grade, view_.scale));
     pattern.calculatedDifficulty = pattern.difficultyGoals[static_cast<std::size_t>(view_.goal)];
 }

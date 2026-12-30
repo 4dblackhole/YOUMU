@@ -612,7 +612,7 @@ void RhythmTestScene::Run(const GameplayPauseCommand::Resume resume, const Updat
 }
 void RhythmTestScene::Run(const GameplayPauseCommand::Rewind rewind, const UpdateContext &context, SceneManager &)
 {
-    if (controller_.RewindFromPause(context, rewind.measures) && !controller_.PauseMenuOpen())
+    if (controller_.RewindFromPause(context, rewind.measures, rewind.leadIn) && !controller_.PauseMenuOpen())
         pauseMenu_.Hide();
 }
 void RhythmTestScene::Run(GameplayPauseCommand::Retry, const UpdateContext &context, SceneManager &)

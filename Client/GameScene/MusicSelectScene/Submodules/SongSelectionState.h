@@ -110,7 +110,7 @@ class SongSelectionState final
     };
 
     // What song select shows and has chosen.
-    [[nodiscard]] const PlayOptions &CurrentPlayOptions() const noexcept { return playOptions_; }
+    [[nodiscard]] const ChosenPlayOptions &CurrentPlayOptions() const noexcept { return playOptions_; }
     [[nodiscard]] const std::string &Mode() const noexcept { return selectedMode_; }
     [[nodiscard]] const SongCatalogLoadResult &Catalog() const noexcept { return catalog_; }
     [[nodiscard]] bool CatalogLoading() const noexcept { return catalogLoading_; }
@@ -138,7 +138,7 @@ class SongSelectionState final
     // Empty while nothing failed.
     [[nodiscard]] const std::optional<LaunchError> &Error() const noexcept { return launchError_; }
 
-    void SetPlayOptions(PlayOptions options) { playOptions_ = std::move(options); }
+    void SetPlayOptions(ChosenPlayOptions options) { playOptions_ = std::move(options); }
     void SetMode(std::string mode) { selectedMode_ = std::move(mode); }
     // These change which songs are listed or their order, so each lists the songs again.
     void SetSort(SortMode sort);
@@ -215,7 +215,7 @@ class SongSelectionState final
     // batch added or changed). Every change to catalog_ calls one of them.
     void IndexCatalog();
     void IndexSong(std::size_t catalogIndex);
-    PlayOptions playOptions_;
+    ChosenPlayOptions playOptions_;
     std::string selectedMode_{"Taiko"};
     SongCatalogLoadResult catalog_;
     // Made from catalog_ and notation_ when they change: each song's texts in catalog order, and each song's catalog

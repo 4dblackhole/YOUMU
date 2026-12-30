@@ -143,7 +143,7 @@ void GameplayPauseMenu::AdjustValue(std::size_t index, int direction)
 GameplayPauseCommand::Any GameplayPauseMenu::CommandOfRow(const std::size_t row) const
 {
     const std::array<GameplayPauseCommand::Any, 4> commands{
-        GameplayPauseCommand::Resume{choice_.leadIn}, GameplayPauseCommand::Rewind{choice_.measures},
+        GameplayPauseCommand::Resume{choice_.leadIn}, GameplayPauseCommand::Rewind{choice_.measures, choice_.leadIn},
         GameplayPauseCommand::Retry{}, GameplayPauseCommand::Retire{}};
     return commands[row];
 }

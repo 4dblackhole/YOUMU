@@ -125,6 +125,17 @@ DengDeng 교대(Balloon은 동만 받는다):
 
 보라 노트의 기본 히트사운드는 수락한 입력에 맞는 Don/Kat이며 명시적 hitsound도 받는다(게임별 라우터 경유).
 
+## 큰 노트와 Max Stroke
+
+Max Stroke 1이면 큰 동·큰 캇은 **그림만 큰 일반 노트**다([GAME-02.16](../../Design/Decisions.md#game-02-판정과-정확도)).
+
+- 판정(early·늦은 BAD, POOR, 복귀, MISS), 콤보·정확도·점수·HP, 히트사운드, 결과 집계가 Don/Kat과 같다. 결과의
+  [노트 그룹](Results.md)도 `Notes`다.
+- 두 번째 손의 누름은 따로 다루지 않는다. Don/Kat을 친 뒤의 누름과 같다.
+- 세션을 만들 때 한 번 정한다(`ITaikoNoteKind::OneStrokeType`). 판정 중에는 옵션을 읽지 않는다.
+- 보라·Buzz·롤·풍선·뎅뎅과 Max Stroke 2~4는 그대로다.
+- 이 문서의 '큰 노트' 판정 규칙은 두 번 치는 큰 노트(Max Stroke 2~4와 보라)를 말한다.
+
 ## 노트별 정확도와 세션 집계
 
 - `RuleBasedNote`가 `NoteAccuracy`를 갱신하고 Completed/Missed에서 `NoteProcessResult::finalizedAccuracies`로 한 번만 내보낸다

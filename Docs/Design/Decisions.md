@@ -366,7 +366,7 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 
 | ID | 노트 | 정확도 |
 | --- | --- | --- |
-| GAME-02.4 | 큰·보라 | 두 입력을 각 1/2로 평균 |
+| GAME-02.4 | 큰·보라 | 두 입력을 각 1/2로 평균(Max Stroke 1의 큰 동·큰 캇은 GAME-02.16) |
 | GAME-02.5 | 연타 | min(인정 입력 / 목표 입력, 1) |
 | GAME-02.6 | 틱형 | 성공 틱 / 전체 틱 |
 | GAME-02.7 | Buzz | 헤드 1/2 + 몸통 성공률 1/2. 몸통 틱이 없으면 헤드만 |
@@ -381,6 +381,8 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **GAME-02.13** 한쪽만 치고 다른 쪽을 놓친 큰 노트는 MISS 하나, 정확도 0, HP는 MISS 감소다. Retire로 끝나도 MISS 하나다.
   early BAD만 있고 그 뒤가 없는 큰 노트도 MISS다.
 - **GAME-02.14** 점수·HP·콤보는 노트가 끝날 때 한 번 반영한다. 판정 글자와 타이밍 표본은 타격마다 남는다.
+- **GAME-02.16** (사용자 결정) Max Stroke 1이면 큰 동·큰 캇은 그림만 큰 일반 노트다. 한 번으로 끝나고 판정·점수·HP·소리·
+  결과 집계가 Don/Kat과 같다. 두 손 동시 타격은 따로 다루지 않는다. 보라 노트와 Max Stroke 2~4는 바뀌지 않는다.
 - **GAME-02.15** (사용자 결정) 두 기록은 점수가 높은 쪽이 더 높은 기록이다. 점수가 같으면 MAX 개수가 많은 쪽이다.
   SCORE 값에는 MAX 개수를 더하지 않는다. 이유: 정확도가 낮은 기록이 MAX 개수로 앞서지 않게 한다.
   - (구현 선택) MAX 개수까지 같으면 늦게 한 플레이를 위에 놓는다.
@@ -587,15 +589,16 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 | PLAY-01.1 | Overall Speed | 배율 또는 BPM. NSV(ignore scroll effects)는 YME 속도 효과 셋만 무시하고 음악·판정 시각은 그대로 |
 | PLAY-01.2 | Metronome | 컴파일한 4분음표 박과 마디 강조 |
 | PLAY-01.3 | Mirror | 작은 동/캇, 큰 동/큰 캇, 동/캇 Buzz를 반전. 보라·롤·풍선·뎅뎅은 그대로 |
-| PLAY-01.4 | Random | 그룹 안의 **재배치 시도 확률**. 100%도 반드시 다른 색은 아님. 같은 uint64 시드는 같은 결과. 롱노트는 한 번만 추첨 |
+| PLAY-01.4 | Random | 그룹 안의 **재배치 시도 확률**. 100%도 반드시 다른 색은 아님. 같은 uint64 시드는 같은 결과. 시드를 정하지 않으면(기본) 플레이마다 무작위로 뽑음. 롱노트는 한 번만 추첨 |
 | PLAY-01.5 | Accelerate | 0.5~2.0x 또는 목표 BPM(Base BPM으로 나눈 배수). 판정 폭은 기본/배속이며 판정 프로필을 또 나누지 않음 |
 | PLAY-01.6 | 음정 | BGM·HIT 음정 유지를 따로 선택 |
 | PLAY-01.7 | JudgeLevel | 채보 기본값 또는 0.01 단위 덮어쓰기. 실제 사용 값을 결과·기록에 보존 |
-| PLAY-01.8 | Max Stroke | Taiko 열마다 쓰는 할당 키 수 1~4, 기본 2. 넘는 키는 입력 없음. 판정·점수 불변 |
+| PLAY-01.8 | Max Stroke | Taiko 열마다 쓰는 할당 키 수 1~4, 기본 2. 넘는 키는 입력 없음. 1이면 큰 동·큰 캇이 일반 노트가 된다([GAME-02.16](#game-02-판정과-정확도)). 그 밖의 판정·점수는 같다 |
 | PLAY-01.9 | Auto | 모드가 스스로 친다([AUTO-01](#auto-01-오토플레이)). 저장하지 않음 |
 
 - **PLAY-01.10** 순서는 Mirror 다음 Random이다.
-- **PLAY-01.11** 선택은 앱 실행 중 유지하고, 플레이 시작 때 값으로 복사한다. Retry는 방금의 옵션·시드를 다시 쓴다.
+- **PLAY-01.11** 선택은 앱 실행 중 유지하고, 플레이 시작 때 값으로 복사한다. 정하지 않은 시드는 이때 하나를 뽑아
+  그 플레이의 옵션에 넣고, 선택은 정하지 않은 채로 둔다. Retry·다시 시작·기록에서 다시 플레이는 그 플레이의 옵션·시드를 다시 쓴다.
 - **PLAY-01.12** 원본 YMM·YMP·YME는 고치지 않는다.
 - **PLAY-01.13** Play options는 화면 가운데 모달이다. 탭은 General(모든 모드의 옵션)과 고른 모드의 탭(그 모드의 옵션과 노트 배치 Mirror·Random)
   이다. 이유: 적용 범위로 나누면 새 모드를 더해도 General은 그대로이고, 한 화면의 항목이 줄어든다.
@@ -643,6 +646,8 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 - **PAUSE-01.2** Resume은 판정 상태를 유지하고 0~3초(기본 0.5초, 0초는 멈춘 시각) 앞에서 재개한다.
 - **PAUSE-01.3** Rewind는 기본 4마디(조절 가능) 전의 마디 시작으로 가고 대상 시각 **이상**의 판정을 취소한다.
   이전 헤드·틱·물리 상태와 전체 입력·제어 마커는 보존한다.
+  (사용자 결정) 재생은 대상 시각보다 Resume 값만큼 앞에서 시작한다. 그 자리에서 Resume한 것과 같은 카운트인이다.
+  이유: 되감은 자리의 노트가 곧바로 나오지 않고 준비할 시간을 준다.
 - **PAUSE-01.4** Resume 값과 Rewind 마디 수는 마지막 값을 Option.ini에 기억한다. 표시는 한국어 "n초"·"n마디", 영어 "ns"·"n bars"다.
 - **PAUSE-01.5** 메뉴 행 이름은 아이콘과 이름이 함께 든 스킨 그림이다. 설명 글은 두지 않는다. 카드 폭은 시안(440)의 2/3다.
 - **PAUSE-01.6** SKIP(osu! 방식): 첫 노트가 3초 이상 뒤면 시계가 흐르는 동안 첫 노트 2초 전으로 옮길 수 있다. Space(`[Controls] SkipKey`)나
@@ -663,7 +668,7 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
   이유: 긴 간주를 기다리지 않게 하되, 한 번 스친 입력으로는 넘어가지 않게 한다.
 - **PAUSE-01.13** (사용자 결정) 카운트인 동안 친 입력은 그 구간 안으로 Rewind한 뒤의 판정에 쓰지 않는다. 카운트인이 끝난 뒤의 입력과
   카운트인 없는 Resume은 다른 입력과 같다. 이유: 카운트인 중의 입력은 이미 판정된 노트를 따라 친 것이라, Rewind로 되살아난 노트를
-  치기도 전에 판정하면 안 된다.
+  치기도 전에 판정하면 안 된다. Rewind가 대상 시각 앞에 두는 카운트인(PAUSE-01.3)에도 같다.
 
 상세: [Pause](../Features/Gameplay/Pause.md), [SKIP](../Features/Gameplay/Presentation.md#skip),
 [Audio](../Features/Gameplay/Audio.md).
@@ -854,8 +859,8 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
   - 오토플레이는 결과 화면이 아니라 Play options의 Auto 카드에 있는 `Export Auto MP4`로 만든다. 영상의 차례와 형식, 나갈 때의 질문은 같다.
 - **DATA-01.18** (사용자 결정) 기록 필터의 `Current options` 스위치를 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 끄면 창의
   다른 줄대로다. 비교하는 것은 점수와 관련된 옵션뿐이다.
-  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률과 시드도), 그 모드의 모드 옵션
-    모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
+  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률도, 시드를 정했으면
+    시드도), 그 모드의 모드 옵션 모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
   - 비교하지 않음: Overall Speed(단위와 값), Metronome, BGM·Hitsound 음정.
 
 상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md),
@@ -980,7 +985,7 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
 - **UI-01.10** 필터: 별도 창에서 모드와 노트 수·기본 BPM·JudgeLevel·난이도·채보 길이 범위, 태그 하나를 고른다.
   줄마다 스위치가 있어 값을 남긴 채 끌 수 있다. 한 패턴이 모든 조건을 만족해야 하고 일치하는 패턴만 보인다.
   빈 경계는 무제한, 양 끝 포함, 적용 전 편집은 취소할 수 있다.
-- **UI-01.11** 목록의 난이도는 모노버즈를 쓰는 플레이를 전제로 한 최종 난이도다. 기준 타법을 고르지 않으면 키보드의 여러 타법 중 가장
+- **UI-01.11** 목록의 난이도는 모노버즈를 쓰는 플레이를 전제로 한 최종 난이도(기본)나 피지컬 난이도다. 기준 타법을 고르지 않으면 키보드의 여러 타법 중 가장
   낮은 값이고, Max Stroke가 1이면 스트로크 1의 타법만, 2~4면 더블스트로크 타법까지 본다. 채보의 JudgeLevel과 1배속으로 잰다. 재지 않은
   채보, 노트 없는 채보, 태고가 아닌 모드는 `—`이고 0으로 읽지 않는다.
   - 기준 타법은 옵션 서랍의 `Taiko` 분류에서 고른다(`Difficulty style`): 도구(`Keyboard` 기본, `Drum`)와, `Easiest`(기본)나 그 도구의
@@ -991,6 +996,9 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
     바뀌어도 고른 타법이 다른 타법이 되지 않는다.
   - 보이는 값은 옵션에서 고른다. 단위는 레벨(기본)이나 SR 스케일, 기준은 퍼펙트·풀콤보·99·96(기본)·90·85%다. SR 스케일은 측정기의 값을
     osu! 별과 비슷한 크기로 바꾼 값이고 osu!taiko의 식이 아니다. 어느 기준에도 같은 식을 쓴다.
+  - (사용자 결정) 옵션 `Difficulty type`에서 최종(`Total`, 기본)이나 피지컬(`Physical`)을 고른다. 기준 타법이 `Easiest`면 피지컬은 그 기준의
+    최종 난이도가 가장 낮은 타법의 피지컬이고, 피지컬이 가장 낮은 타법의 값이 아니다. 최종이 같으면 상세 패널에서 위에 있는 타법이다. 타법을
+    고르면 그 타법의 피지컬이다. 난이도가 보이는 모든 자리와 정렬·필터가 고른 값을 쓰고, 상세 패널은 언제나 세 값을 모두 보인다.
   - 난이도를 표시한 자리에 마우스를 올리면 여섯 기준의 값이 보인다.
   - (구현 선택) 난이도순은 곡마다 보이는 채보의 가장 낮은 값으로 낮은 곡부터 놓고, 값이 없는 곡은 뒤에 둔다.
   - (구현 선택) 재는 동안 새 값은 숫자만 채우고 줄은 움직이지 않는다. 이유: 값이 올 때마다 정렬하면 누르려던 줄이 움직인다.
@@ -1080,7 +1088,7 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
 
 - **UI-02.3** 정확도 표시는 소수 둘째 자리 버림이다(계산·저장·랭크 판정은 0.000001% 단위).
 - **UI-02.4** 랭크 이름과 skin.ini 키·PNG는 X·SS·S·AA다. 기록이 없는 패턴은 `NO RECORD`다.
-- **UI-02.5** 난이도 값은 목록·상세·로딩·결과에 같은 수(소수 둘째 자리)로 보인다. 정렬과 Difficulty 필터도 지금 보이는 값을 쓴다([UI-01.11](#ui-01-화면과-키-설정)).
+- **UI-02.5** 난이도 값은 목록·상세·로딩·결과에 같은 수(소수 둘째 자리)로 보인다. 옵션에서 고른 최종이나 피지컬이고, 상세 패널에서는 그 칸의 수다. 정렬과 Difficulty 필터도 지금 보이는 값을 쓴다([UI-01.11](#ui-01-화면과-키-설정)).
 - **UI-02.6** 크기의 기준은 창의 세로 길이다(논리 높이 720). 폭만 바뀌면 크기는 그대로이고 정렬된 요소의 위치만 바뀐다. 글자도 같다.
 - **UI-02.7** 16:9 미만은 레터박스, 32:9 초과는 좌우 띠다.
 - **UI-02.8** 풍선 노트는 게임 화면과 에디터(레인·Score·Preview·도구 버튼의 아이콘) 모두 Don과 같은 적색 계열이다. 뎅뎅·롤은 금색 그대로다. 모양·크기·판정은 바뀌지 않는다.

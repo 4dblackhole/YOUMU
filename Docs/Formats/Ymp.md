@@ -172,7 +172,7 @@ N/D,KeyType,ActionType,HitSound,ExtraData...
 | KeyType | 이름 | 동작 | 시작 줄 옵션(기본값) |
 | ---: | --- | --- | --- |
 | 1, 2 | Don, Kat | 동 1회, 캇 1회 | |
-| 3, 4 | BigDon, BigKat | Good 이내의 동 2회, 캇 2회 | |
+| 3, 4 | BigDon, BigKat | Good 이내의 동 2회, 캇 2회. [Max Stroke 1](../Features/Gameplay/Rules.md#큰-노트와-max-stroke)은 Don, Kat과 같음 | |
 | 5 | Purple | Good 이내 동·캇 각 1회, 순서 무관 | |
 | 11, 13 | Roll, BigRoll | 구간 안에서 동·캇 연타. 목표 횟수 이상이면 성공 | `8` 또는 `HitCount=8`(`ceil(L × 12)`) |
 | 12, 14 | TickRoll, BigTickRoll | 틱마다 동·캇 입력을 최대 1회 처리 | `TickDivision=16`(16) |

@@ -2,6 +2,63 @@
 
 판정·세션 구성은 `YOUMU.Modes`, 화면·음원·번역 연결은 `Client`에 둔다. 본보기는 Taiko(`YOUMU.Modes/Taiko`)다.
 
+처음에는 [먼저 정할 것](#먼저-정할-것)으로 규칙을 정하고, [만들 것](#만들-것)의 "필수"부터 만든다. 코드를 잇는 순서는
+[세션과 입력](#세션과-입력)과 [등록과 표현](#등록과-표현)이다.
+
+## 먼저 정할 것
+
+구현 전에 정한다. 답이 비면 코드가 아니라 설계가 남은 것이다.
+
+| 항목 | 정할 것 | Taiko의 답 |
+| --- | --- | --- |
+| 모드 ID와 이름 | YMP의 `mode`에 적을 ID(기록·키 설정의 키라 나중에 바꾸지 않는다), 화면 이름 | `Taiko` |
+| 레인 | 개수, 배치 방향, 노트가 어느 레인에 속하는지 | 하나, 가로. 동·캇이 한 레인을 쓴다 |
+| 노트 종류 | 일반·롱노트의 종류, YMP `KeyType` 번호와 옵션 칸(`ExtraData`), 한 레인에서 롱노트가 겹칠 때 | [KeyType 표](../Formats/Ymp.md#일반-노트와-롱노트), [GAME-06](../Design/Decisions.md#game-06-한-레인의-롱노트-겹침) |
+| 입력 | 행동의 종류, 행동마다 기본 키와 보조 키 수, 빈 칸 허용, 떼는 입력을 쓰는지 | 네 칸(왼쪽 캇·동, 오른쪽 동·캇) |
+| 노트마다의 입력 규칙 | 몇 번, 어떤 순서로, 누르고 있는 동안 무엇을 보는지. 틀린 키의 처리 | [노트 규칙](../Features/Gameplay/Rules.md#교체-가능한-노트-규칙) |
+| 판정 폭 | JudgeLevel에 따른 폭을 그대로 쓰는지, 종류마다 다른 폭을 쓰는지 | 공통 폭, Syncopation 구간만 다름 |
+| 다음 노트로 넘어가는 규칙 | 이른 입력, 늦은 BAD, POOR 뒤에 노트가 기다리는지 | [배드말림 방지](../Features/Gameplay/Rules.md#lane과-배드말림-방지) |
+| 정확도와 콤보 | 노트마다 정확도를 내는 법(타이밍, 횟수, 틱, 유지), 콤보가 오르는 때, 판정 개수를 세는 법 | [GAME-02](../Design/Decisions.md#game-02-판정과-정확도) |
+| HP | 노트마다 회복·감소의 몫. 게이지의 종류와 수치는 모든 모드가 함께 쓴다 | [HP-01](../Design/Decisions.md#hp-01-hp-게이지) |
+| 동점 기록 | 점수가 같을 때 가를 판정 | MAX 개수 |
+| 플레이 옵션 | 이 모드에만 있는 정수 옵션, Mirror·Random이 노트를 바꾸는 규칙 | Max Stroke, 동·캇 바꾸기 |
+| 소리 | 노트 종류와 입력마다의 기본 소리, 빈 입력의 소리 | `don`·`kat`·`bigdon`·`bigkat`·`pop` |
+| 화면 | 노트·레인·판정선·키 표시의 모양과 색, 스크롤 방향, 롱노트의 몸통 | [Presentation](../Features/Gameplay/Presentation.md) |
+| 결과 화면 | 보일 통계와 노트 묶음 | [Results](../Features/Gameplay/Results.md) |
+| 에디터 | 편집 영역의 방향과 배치, 악보 보기의 모양, 도구와 단축키 | [ChartEditor](../Features/ChartEditor.md) |
+| 오토플레이 | 어느 손·키로 치는지 | [AutoPlay](../Features/Gameplay/AutoPlay.md) |
+| 난이도 | 측정기가 이 모드를 재는지, 타법의 종류 | [Difficulty](../Features/Difficulty.md) |
+
+## 만들 것
+
+| 요소 | 만드는 것 | 위치 | 없으면 |
+| --- | --- | --- | --- |
+| 모드 | `IPlayGameMode` 구현과 등록 | `YOUMU.Modes/<모드>`, `PlayGameModeFactory` | **필수.** 채보를 열 수 없다 |
+| 키 배치 | `ModeInputLayout`: 바인딩, 기본 키, 레인 번호 | 모드의 `InputLayout` | **필수** |
+| 레인 | `ScrollGear`에 레인을 더하고 노트를 넣음 | 모드의 세션 만들기 | **필수** |
+| 채보 읽기 | `KeyType`과 옵션 칸을 노트로 바꾸고 틀린 값을 진단으로 알림 | 모드의 채보 읽기(본보기 `TaikoChartReading`, `TaikoNoteKinds`) | **필수** |
+| 노트 규칙 | 있는 `INoteRule`을 골라 씀. 맞는 것이 없을 때만 새로 만들고 `PlanPerfectPlay`도 적음 | `YOUMU.Rhythm/Note` | **필수**(고르기) |
+| 정확도 종류 | 있는 `NoteAccuracyKind`(타이밍, 횟수, 틱, 유지)를 고름. 새 종류면 `INoteAccuracyKind`와 `IHpNoteKind`를 함께 더함 | `NoteAccuracyKinds`, `Gauge/HpNoteKinds` | 고르면 정확도와 HP가 함께 정해진다 |
+| 판정 폭 | 세션에 `AccuracyRange`를 더함 | 모드의 세션 만들기 | **필수** |
+| 소리 정책 | `INoteSoundPolicy`, 빈 입력의 소리 | 모드, `ModePresentation`의 파일 표 | 소리가 나지 않는다 |
+| 결과 | `IPlayResult`, `IPlayResultCollector`, 저장할 상세와 `LoadResult` | `YOUMU.Modes/<모드>/Results` | **필수.** 수집기가 없으면 플레이가 끝날 때 계약 위반으로 게임이 멈추고, `LoadResult`가 없으면 기록을 다시 열 수 없다 |
+| 결과 화면 | `IResultView` 구현 | `ResultViewFactory` | **필수.** 결과로 넘어갈 때 계약 위반으로 게임이 멈춘다 |
+| 플레이 화면 | 레인·노트·키 표시. 새 모양의 노트는 `NoteVisualKind`와 `INoteLook`, 노트 색은 `ModePresentation` | `Client/Presentation/Gameplay` | 레인이 하나면 지금 화면을 쓴다. 둘 이상이면 [현재 범위](#현재-범위와-검증)를 먼저 넓힌다 |
+| 스킨 | 노트·레인·키 그림과 `HitSounds/<폴더>`의 소리 | `YOUMU.Assets`의 `Default Skin` | 그림과 소리가 빈다 |
+| 문구 | 모드 이름 `Modes.<ID>`, 바인딩, 옵션 문구 | `Client/Texts/Languages` | **필수**(이름) |
+| 키 설정 화면 | 키 오버레이 | `ModePresentation` | 옵션 Input에 줄 단위로 나온다 |
+| 모드 옵션 | `OptionDefinitions` | 모드 | 옵션이 없다 |
+| 모드의 설정 | `Option.ini`의 `[Mode.<ID>]`와 옵션 서랍의 분류 | 본보기 `App/TaikoSettings`, `OptionsTaiko` | 분류가 없다 |
+| 오토플레이 | `CreateAutoPlay`, `CanAutoPlay` | 모드 | Auto와 그 MP4를 쓸 수 없다 |
+| 동점 판정 | `TieBreakJudgement` | 모드 | 늦게 한 기록이 위다 |
+| 난이도 | `PlayedNotes`, 측정기(RhythmDifficulty 저장소)의 그 모드 계산 | 모드, `YOUMU.Difficulty` | 난이도가 `—`다 |
+| 에디터 | `IEditorMode`, `IEditorDocument` 구현과 등록 | `EditorScene/Submodules/Modes/<모드>`, `EditorModeFactory` | 그 모드의 채보를 고칠 수 없다 |
+| 채보 가져오기 | 다른 게임의 채보를 바꾸는 변환기, 바로 플레이하려면 `LoadOsuSession` | 변환기 저장소, 모드 | YMP를 직접 만들어야 한다 |
+| 테스트 | 아래 [검증](#현재-범위와-검증) | `Tests` | **필수** |
+
+모드를 더해도 만들지 않는 것(모든 모드가 함께 쓴다): 시계와 오프셋, 배속, 음악과 소리 재생, 일시정지·Rewind·Retry, SKIP, HP 게이지와 실패 연출,
+점수 계산, 기록 DB와 필터, 리플레이와 MP4, YME의 속도·음량·효과, 곡 목록·검색·컬렉션.
+
 ## 세션과 입력
 
 1. [IPlayGameMode](../../YOUMU.Modes/Mode/PlayGameMode.h)의 `Id`, `InputLayout`, `LoadSession`, `CreateSession`을 구현한다.
@@ -56,6 +113,9 @@
   레인 루트 하나를 소유한다. 4키·7키는 레인마다 루트·노트 뷰·키 표시가 필요하다.
 - 판정 입력 이벤트(`NoteTypes.h`)는 시각·행동·물리 키·눌림/뗌이다. 커서·이동 위치(osu!standard·catch)는 별도 입력 계약이 필요하다.
 - BMS는 파일 해석과 그 채보를 플레이할 모드가 각각 필요하다.
+- `NoteVisualKind`는 모든 모드가 함께 쓰는 목록이다. 지금은 Taiko의 종류뿐이라 새 모양은 여기에 더하고 그리는 `INoteLook`을 만든다.
+- YME의 `#HitSound`는 `KeyType` 1·2(동·캇)만 받는다(`EffectValidation`, `TaikoChartReading`). 다른 키의 소리를 중간에 바꾸려면 넓힌다.
+- 측정기(RhythmDifficulty)와 `.osu` 읽기(`OsuChartMode`)는 Taiko만 다룬다.
 - `IScrollGearPresentation`(`ScrollGear.h`)은 선언만 있고 구현·호출이 없다. 새 모드의 필수 계약이 아니다.
 
 검증([절차](Verification.md), 테스트 목록은 [변경 영향 지도](ChangeImpactMap.md)):

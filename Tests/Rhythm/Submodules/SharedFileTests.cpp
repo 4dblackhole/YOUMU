@@ -57,10 +57,11 @@ namespace tests
 
         // A reader keeps the file it opened; whoever opens it after finds the new one.
         {
-            auto reader = SharedFileReader::Open(file);
-            Require(reader && !ReplaceWholeFile(file, {"new contents"}), "A file is replaced while it is read.");
+            auto opened = SharedFileReader::Open(file);
+            Require(opened && !ReplaceWholeFile(file, {"new contents"}), "A file is replaced while it is read.");
+            SharedFileReader &reader = opened.value();
             char bytes[8]{};
-            Require(reader->Read(bytes) == 3 && std::string_view(bytes, 3) == "old" && reader->Read(bytes) == 0,
+            Require(reader.Read(bytes) == 3 && std::string_view(bytes, 3) == "old" && reader.Read(bytes) == 0,
                     "The reader goes on with the old file to its end.");
             Require(Contents(file) == "new contents", "The next reader has the new one.");
         }
@@ -130,7 +131,8 @@ namespace tests
         const auto file = folder.Path() / "shared.txt";
         constexpr int Writers = 4, Rounds = 150;
         const auto contents = [](const int writer) { return std::string(3'000U * static_cast<std::size_t>(writer + 1), static_cast<char>('a' + writer)); };
-        Require(!ReplaceWholeFile(file, {contents(0)}), "The file is made.");
+        const auto initial = contents(0);
+        Require(!ReplaceWholeFile(file, {initial}), "The file is made.");
         std::atomic<int> refused{}, broken{};
         {
             const auto read = [&]
@@ -142,9 +144,9 @@ namespace tests
             const Repeating first(read), second(read);
             std::vector<std::jthread> writers;
             for (int writer = 0; writer < Writers; ++writer)
-                writers.emplace_back([&, writer] {
+                writers.emplace_back([&, own = contents(writer)] {
                     for (int round = 0; round < Rounds; ++round)
-                        refused += ReplaceWholeFile(file, {contents(writer)}) ? 1 : 0;
+                        refused += ReplaceWholeFile(file, {own}) ? 1 : 0;
                 });
         }
         Require(refused == 0, std::format("{} replacements were refused.", refused.load()));

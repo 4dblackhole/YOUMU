@@ -10,9 +10,11 @@
 #include "Taiko/Results/TaikoResultArchive.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
+#include "../../CountedSeeds.h"
 #include "../../RecordStoreResults.h"
 #include <thread>
 #include <map>
+#include <set>
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -283,7 +285,7 @@ namespace tests
             Require(unchanged.session->FindNotePresentation(i + 1)->visualKind == expected[i],
                     "Zero attempt probability preserves mirrored notes.");
         options.play.random.attemptProbability = 1;
-        options.play.random.seed = 123456;
+        options.play.randomSeed = 123456;
         auto a = TaikoMode(options).CreateSession(pattern), b = TaikoMode(options).CreateSession(pattern);
         bool stayed{}, changed{};
         for (std::size_t i = 0; i < expected.size(); ++i)
@@ -310,6 +312,107 @@ namespace tests
         }
         Require(stayed && changed, "100 percent attempts allow both same-color and changed assignments.");
     }
+    // One play's options: the chosen seed, or one drawn for a play with Random; without Random no seed is drawn.
+    void TestOptionsForPlay()
+    {
+        CountedSeeds seeds;
+        ChosenPlayOptions chosen;
+        chosen.mirror = true;
+        chosen.random.attemptProbability = .35;
+        Require(OptionsForPlay(chosen, seeds).randomSeed == 0 && seeds.Draws() == 0,
+                "Without Random and a seed nothing is drawn; the play keeps 0, as its record always had.");
+        chosen.randomSeed = 7;
+        Require(OptionsForPlay(chosen, seeds).randomSeed == 7, "Without Random a chosen seed stays with the play.");
+        chosen.random.enabled = true;
+        for (const std::uint64_t seed : {std::uint64_t{0}, std::uint64_t{7}, std::numeric_limits<std::uint64_t>::max()})
+        {
+            chosen.randomSeed = seed;
+            Require(OptionsForPlay(chosen, seeds).randomSeed == seed && seeds.Draws() == 0, "A chosen seed, 0 too, is used as it is.");
+        }
+        chosen.randomSeed.reset();
+        for (std::uint64_t play = 0; play < 3; ++play)
+        {
+            const auto played = OptionsForPlay(chosen, seeds);
+            Require(played.randomSeed == CountedSeeds::First + play && seeds.Draws() == play + 1, "Each play draws one seed.");
+            Require(played.mirror && played.random.enabled && played.random.attemptProbability == .35,
+                    "The other options are the chosen ones.");
+            Require(!chosen.randomSeed, "The choice stays without a seed.");
+        }
+
+        // The game's own source: every draw differs, and every one of the 64 bits is both 0 and 1 in some of them (the
+        // chance that a fair source fails either is below 2^-100).
+        constexpr int Draws = 256;
+        SystemRandomSeeds system;
+        std::set<std::uint64_t> drawn;
+        std::uint64_t everSet{}, alwaysSet = std::numeric_limits<std::uint64_t>::max();
+        for (int draw = 0; draw < Draws; ++draw)
+        {
+            const auto seed = OptionsForPlay(chosen, system).randomSeed;
+            drawn.insert(seed);
+            everSet |= seed;
+            alwaysSet &= seed;
+        }
+        Require(drawn.size() == Draws && everSet == std::numeric_limits<std::uint64_t>::max() && alwaysSet == 0,
+                "Seeds are drawn from the whole uint64 range.");
+    }
+
+    // The seed a play drew is in its session, its result and its record, and each of them gives the same notes again.
+    void TestDrawnSeedIsKept()
+    {
+        constexpr std::size_t NoteCount = 64;
+        const TemporaryDirectory directory("youmu-drawn-seed");
+        PatternDocument pattern;
+        pattern.sourcePath = directory.Path() / "fixture.ymp";
+        std::ofstream(pattern.sourcePath) << "fixture";
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        for (std::size_t note = 0; note < NoteCount; ++note)
+        {
+            PatternNote tap;
+            tap.position = {static_cast<int>(note), {}};
+            tap.keyType = 1;
+            tap.sourceOrder = note;
+            pattern.notes.push_back(tap);
+        }
+        const auto open = [&pattern](const PlayOptions &options) {
+            PlaySessionOptions session;
+            session.play = options;
+            auto loaded = TaikoMode(session).CreateSession(pattern);
+            Require(loaded.Succeeded(), "The fixture chart opens.");
+            loaded.session->SetChartVersion(record_results::TestChartVersion);
+            return std::move(loaded.session);
+        };
+        const auto kinds = [](const PlaySession &session) {
+            std::vector<NoteVisualKind> shown;
+            for (std::size_t note = 1; note <= NoteCount; ++note)
+                shown.push_back(session.FindNotePresentation(note)->visualKind);
+            return shown;
+        };
+        ChosenPlayOptions chosen;
+        chosen.random.enabled = true;
+        CountedSeeds seeds;
+        const PlayRecordStore store(directory.Path() / "plays.sqlite3");
+        std::vector<NoteVisualKind> before;
+        for (std::uint64_t play = 0; play < 4; ++play)
+        {
+            const auto options = OptionsForPlay(chosen, seeds);
+            const auto session = open(options);
+            const auto shown = kinds(*session);
+            Require(shown != before, "The next play has other notes.");
+            before = shown;
+            Require(kinds(*open(options)) == shown, "Retry, with the options of the play, has the same notes.");
+            const auto result = session->TakeResult(PlayEndReason::Completed, RhythmTime{});
+            Require(result->Summary().playOptions.randomSeed == CountedSeeds::First + play, "The result has the seed played with.");
+            const auto id = record_results::Saved(store, PlayRecord::From(*result));
+            const auto records = record_results::Records(store.Query(record_results::Chart(pattern.sourcePath), "Taiko", "", 0, 10));
+            const auto saved = std::ranges::find(records, id, &PlayRecord::id);
+            Require(saved != records.end() && saved->options.randomSeed == CountedSeeds::First + play,
+                    "The record has the seed played with.");
+            Require(kinds(*open(saved->options)) == shown, "A play or a replay from the record has the same notes.");
+        }
+        Require(seeds.Draws() == 4, "Only the plays drew a seed.");
+    }
+
     void TestPersistentRecordConditions()
     {
         TemporaryDirectory directory("youmu-record-options");
@@ -324,7 +427,7 @@ namespace tests
         r.cleared = true;
         r.judgeLevel = 70;
         r.options.random.enabled = true;
-        r.options.random.seed = std::numeric_limits<std::uint64_t>::max();
+        r.options.randomSeed = std::numeric_limits<std::uint64_t>::max();
         r.options.random.attemptProbability = .35;
         r.options.accelerate = 1.5;
         r.options.preserveHitSoundPitch = false;
@@ -346,7 +449,7 @@ namespace tests
         const auto filtered =
             record_results::Records(PlayRecordStore(database).Query(record_results::Chart(pattern), "Taiko", "JudgeLevel >= 60 AND Random = true", 0, 10));
         Require(filtered.size() == 1 && filtered[0].accuracy.Units() == 99'123'456 &&
-                    filtered[0].options.random.seed == std::numeric_limits<std::uint64_t>::max(),
+                    filtered[0].options.randomSeed == std::numeric_limits<std::uint64_t>::max(),
                 "Condition query preserves exact accuracy, full uint64 seed and actual effective level.");
         Require(filtered[0].options.judgeLevel == JudgeLevel{70} && !filtered[0].options.preserveHitSoundPitch &&
                     filtered[0].options.accelerate == 1.5,

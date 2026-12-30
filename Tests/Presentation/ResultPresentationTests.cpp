@@ -879,7 +879,7 @@ namespace
         FixedWindowSize windowSize{{1280, 720}};
         auto &options=taiko->summary.playOptions;
         options.scrollSpeed=2;options.ignoreScrollEffects=true;options.metronome=true;options.mirror=true;
-        options.random.enabled=true;options.random.seed=987654321;options.random.attemptProbability=.35;
+        options.random.enabled=true;options.randomSeed=987654321;options.random.attemptProbability=.35;
         options.accelerate=1.5;options.judgeLevel=JudgeLevel{60};SetTaikoMaxStrokes(options,3);
         SkinSetSelection skin{assets};
         const UiFonts fonts{assets};
@@ -1371,7 +1371,7 @@ namespace
         TextCatalog texts("Client/Texts/Languages");MeshRenderSystem meshes;TextRenderSystem textRendering;AudioSystem audio;
         FixedWindowSize windowSize{{1280, 720}};
         PatternDocument pattern;pattern.sourcePath=patternPath;pattern.mode="Taiko";
-        PlaySessionOptions options;options.play.random.enabled=true;options.play.random.seed=123;options.play.judgeLevel=JudgeLevel{65};
+        PlaySessionOptions options;options.play.random.enabled=true;options.play.randomSeed=123;options.play.judgeLevel=JudgeLevel{65};
         auto loaded=TaikoMode(options).CreateSession(pattern);
         Check(loaded.Succeeded(),"Result persistence fixture loads its actual session summary.");
         // A session from a document has no files to name; a play loads them and so has a version a record keeps.
@@ -1397,7 +1397,7 @@ namespace
             if(std::filesystem::exists(database))
             {
                 const auto records=record_results::Records(PlayRecordStore(database).Query(record_results::Chart(patternPath),"Taiko","JudgeLevel = 65 AND Random = true",0,10));
-                if(records.size()==1){saved=true;Check(records[0].options.random.seed==123&&!records[0].completed,"Result worker saves actual options and interrupted state.");break;}
+                if(records.size()==1){saved=true;Check(records[0].options.randomSeed==123&&!records[0].completed,"Result worker saves actual options and interrupted state.");break;}
             }
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }

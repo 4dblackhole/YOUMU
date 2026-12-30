@@ -387,6 +387,8 @@ namespace tests
         {
             std::string_view name;
             PlaySessionOptions options;
+            // Max stroke 1 judges big notes by other rules (GAME-02.16), so it has a hash of its own.
+            bool oneStroke{};
         };
 
         [[nodiscard]] std::vector<OptionCase> OptionCases()
@@ -398,12 +400,12 @@ namespace tests
             cases.push_back({"mirror", mirror});
             PlaySessionOptions random;
             random.play.random.enabled = true;
-            random.play.random.seed = 0xC0FFEE;
+            random.play.randomSeed = 0xC0FFEE;
             random.play.random.attemptProbability = .35;
             cases.push_back({"random", random});
             PlaySessionOptions randomMirror;
             randomMirror.play.random.enabled = randomMirror.play.mirror = true;
-            randomMirror.play.random.seed = 7;
+            randomMirror.play.randomSeed = 7;
             cases.push_back({"random-mirror", randomMirror});
             PlaySessionOptions strict;
             strict.play.judgeLevel = JudgeLevel{20};
@@ -417,7 +419,10 @@ namespace tests
             PlaySessionOptions oneStroke;
             oneStroke.play.modeOptions.Set(TaikoMaxStrokesKey, 1);
             Require(!TaikoMode{}.PrepareOptions(oneStroke.play.modeOptions), "Max strokes 1 must be a valid option.");
-            cases.push_back({"max-strokes-1", oneStroke});
+            cases.push_back({"max-strokes-1", oneStroke, true});
+            PlaySessionOptions oneStrokeStrict = strict;
+            oneStrokeStrict.play.modeOptions = oneStroke.play.modeOptions;
+            cases.push_back({"max-strokes-1-judge20-accelerate", oneStrokeStrict, true});
             return cases;
         }
 
@@ -425,7 +430,8 @@ namespace tests
         {
             std::string name;
             std::function<ModeLoadResult(const TaikoMode &)> load;
-            std::uint64_t expectedHash{};
+            std::uint64_t expectedHash{};  // Every option case with two or more strokes.
+            std::uint64_t oneStrokeHash{}; // The max stroke 1 cases.
         };
 
         [[nodiscard]] PatternNote Note(const std::int64_t measure, const Rational fraction, const TaikoNoteType type,
@@ -523,22 +529,24 @@ DipNearThird: (u-0.30078)^2-0.000008
             // a different hash means a judgement, accuracy, score, HP, hit-sound or result change.
             // The four HP gauges (HP-01) changed every hash: the traced HP lines are those of Floating's four gauges and
             // the result detail names each gauge's kind. Every other line stayed as it was.
+            // The second hash is the max stroke 1 cases. A one-stroke big note plays as an ordinary one (GAME-02.16), so they left the
+            // first hash, which is otherwise what it was.
             return {
-                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x07e5a77da8ff1a09},
+                {"dream", file("Konpaku Sariel - Dream/angeldream.ymp"), 0x7d1ae6d6f75ed873, 0x891568cdf13c1ceb},
                 {"measure-test", file("Konpaku Sariel - measure test/angeldream [measure test].ymp"),
-                 0x41c20b89d38999ab},
-                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0xa460bf450b5aa890},
+                 0xbfe091d28dea8a1b, 0x3319a3a3c35bc916},
+                {"test", file("Konpaku Sariel - test/angeldream [test].ymp"), 0x5269ed1426340274, 0x5286f84b481bc92e},
                 {"all-notes", file("Unknown - All Notes Verification/angeldream [all notes test].ymp"),
-                 0xd9881601c274e01b},
+                 0x1998e0cb1cf0f8c8, 0x27724f513ac4ed52},
                 // effects and broken-automation: the speed effects lost their Whole/Separate targets (FMT-01.21), so
                 // the traced automation lines read "0:=" and "[]" where they read "0:Whole=" and "[Whole]".
                 {"effects", file("Unknown - YME Effects Verification/angeldream [effects test].ymp"),
-                 0x1c54e367ff35aac5},
+                 0xc1361b73d70b131a, 0xe4c4499ad4330fed},
                 {"dense-mix", [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern()); },
-                 0xe2eda204c9ff3092},
+                 0x8e7d81ffa4bb9181, 0x664df1863e8a760f},
                 {"broken-automation",
                  [](const TaikoMode &mode) { return mode.CreateSession(DenseMixPattern(), BrokenAutomationEffects()); },
-                 0x70dfa5b58dc98d1f},
+                 0x2da1529becf5ed05, 0xd57e0c5234d40754},
             };
         }
 
@@ -690,7 +698,7 @@ DipNearThird: (u-0.30078)^2-0.000008
         std::size_t mismatches = 0;
         for (const auto &chart : ChartCases(songsRoot))
         {
-            JudgementTrace chartTrace(false);
+            JudgementTrace chartTrace(false), oneStrokeTrace(false);
             CaseCounts counts;
             std::string dump;
             for (const auto &option : options)
@@ -704,17 +712,22 @@ DipNearThird: (u-0.30078)^2-0.000008
                         CaseCounts uncounted;
                         PlayCase(chart, option, script, scriptName, RewindKind::Game, untraced, uncounted);
                     }
-                    chartTrace.Line("{} {} {:016x}", option.name, scriptName, trace.Hash());
+                    JudgementTrace &hashed = option.oneStroke ? oneStrokeTrace : chartTrace;
+                    hashed.Line("{} {} {:016x}", option.name, scriptName, trace.Hash());
                     if (traceDirectory)
                         dump += std::format("### {} {} {:016x}\n{}", option.name, scriptName, trace.Hash(),
                                             trace.Text());
                 }
             if (traceDirectory)
                 WriteTextFile(*traceDirectory / (chart.name + ".txt"), dump);
-            const bool matches = chartTrace.Hash() == chart.expectedHash;
-            std::cout << std::format("Judgement regression {}: {} cases, {} notes, {} inputs, hash {:016x}{}\n",
+            const bool twoStrokes = chartTrace.Hash() == chart.expectedHash;
+            const bool oneStroke = oneStrokeTrace.Hash() == chart.oneStrokeHash;
+            const bool matches = twoStrokes && oneStroke;
+            std::cout << std::format("Judgement regression {}: {} cases, {} notes, {} inputs, hash {:016x}{}, "
+                                     "one stroke {:016x}{}\n",
                                      chart.name, counts.cases, counts.notes, counts.inputs, chartTrace.Hash(),
-                                     matches ? "" : " (differs)");
+                                     twoStrokes ? "" : " (differs)", oneStrokeTrace.Hash(),
+                                     oneStroke ? "" : " (differs)");
             if (!matches)
                 ++mismatches;
             total.cases += counts.cases;

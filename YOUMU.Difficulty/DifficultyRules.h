@@ -98,7 +98,7 @@ class DifficultyRules final
 };
 
 // The strokes the difficulty assumes for the chosen options: one for Max Stroke 1, two for more.
-[[nodiscard]] DifficultyStrokes DifficultyStrokesFor(const PlayOptions &options);
+[[nodiscard]] DifficultyStrokes DifficultyStrokesFor(const PlayOptionValues &options);
 
 // Whether a player on `tool` whose hand makes up to `strokes` hits of one motion plays the way.
 [[nodiscard]] constexpr bool Plays(const DifficultyStyle &style, const DifficultyTool tool,
@@ -106,7 +106,9 @@ class DifficultyRules final
 {
     return style.tool == tool && style.strokes <= strokes;
 }
-// The grades a chart is shown with. With a way of playing chosen, its own, whatever the strokes. Without one, the lowest
-// grade of each goal among the ways of the basis's tool that a hand of `strokes` plays (Plays). Infinite where
-// `totals` has no such way of playing.
-[[nodiscard]] GoalGrades GradesFor(const StyleTotals &totals, const DifficultyBasis &basis, DifficultyStrokes strokes);
+// The grades a chart is shown with: those of `type` of one way of playing for each goal. With a way of playing chosen
+// that one, whatever the strokes. Without one the way that asks the least in total, whatever the type, among the ways of
+// the basis's tool that a hand of `strokes` plays (Plays); the first of equal ones. Infinite where `styles` has no such
+// way of playing or no skill reaches the goal.
+[[nodiscard]] GoalGrades GradesFor(const ListedStyles &styles, const DifficultyBasis &basis, DifficultyStrokes strokes,
+                                   DifficultyType type);

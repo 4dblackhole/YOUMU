@@ -11,8 +11,8 @@
 | `IPlayGameMode::PlayedNotes` | 플레이가 실제로 만드는 노트의 목록(시각, 종류, 롱노트의 끝). 플레이가 무시하는 줄은 뺀다. 모드가 주지 않으면 난이도가 없다 |
 | `PlayedNotesOf` | `.osu`의 같은 목록. `IOsuChartReader`가 옵션 없이 읽은 `TimedChart`에서 뽑는다 |
 | `YOUMU.Difficulty`의 `DifficultyRules` | 모듈을 부르는 유일한 곳. 채보 하나를 재고, 급을 보일 수로 바꾸고, 재는 규칙의 글자를 준다 |
-| `YOUMU.Difficulty`의 `GradesFor` | 기준 타법(`DifficultyBasis`)과 스트로크로 채보의 타법별 값(`StyleTotals`)에서 보일 급 여섯을 고르는 한 곳 |
-| `ChartDifficulties` | 재기 큐, 스레드 하나, 메모리의 값(채보마다 `StyleTotals`). `YOUMUGame`의 값 멤버로 두고 곡 선택에 빌려준다 |
+| `YOUMU.Difficulty`의 `GradesFor` | 기준 타법(`DifficultyBasis`), 스트로크, 최종·피지컬(`DifficultyType`)로 채보의 타법별 값(`ListedStyles`)에서 보일 급 여섯을 고르는 한 곳 |
+| `ChartDifficulties` | 재기 큐, 스레드 하나, 메모리의 값(채보마다 `ListedStyles`). `YOUMUGame`의 값 멤버로 두고 곡 선택에 빌려준다 |
 | `DifficultyStore` | 잰 값의 파일(SQLite) |
 | `DifficultyDetails` | 난이도 상세 패널이 보는 채보 하나의 표와 그래프. 스레드 하나. 곡 목록마다 `SongDifficulties`가 값 멤버로 둔다 |
 | `App/TaikoSettings` | 옵션의 기준 타법을 `Option.ini`의 `[Mode.Taiko]`에서 읽고 쓰는 한 곳 |
@@ -21,16 +21,18 @@
 
 - 측정기가 아는 타법마다 목표 여섯(퍼펙트, 풀콤보, 99%, 96%, 90%, 85%)의 급(측정기의 내부 단위)을 한 번에 잰다. 옵션이 바뀌어도 다시
   재지 않는다.
-- 보이는 값은 모노버즈를 쓰는 플레이의 최종 급에서 기준 타법([UI-01.11](../Design/Decisions.md#ui-01-화면과-키-설정))으로 고른다(`GradesFor`).
+- 보이는 값은 모노버즈를 쓰는 플레이의 급이다. 목표마다 기준 타법([UI-01.11](../Design/Decisions.md#ui-01-화면과-키-설정))으로 타법 하나를 고르고,
+  옵션 `Difficulty type`에 따라 그 타법의 최종 급이나 피지컬 급을 보인다(`GradesFor`).
 
-  | 기준 타법 | 값 |
+  | 기준 타법 | 고르는 타법 |
   | --- | --- |
-  | `Easiest`(기본) | 고른 도구(기본 키보드)의 타법 중 가장 낮은 급. Max Stroke가 1이면 스트로크 1의 타법만, 2~4면 더블스트로크 타법까지 본다(`DifficultyStrokesFor`) |
-  | 타법 하나 | 그 타법의 급. Max Stroke와 상관없다 |
+  | `Easiest`(기본) | 고른 도구(기본 키보드)의 타법 중 그 목표의 **최종** 급이 가장 낮은 것. 같으면 측정기의 순서에서 앞선 것. Max Stroke가 1이면 스트로크 1의 타법만, 2~4면 더블스트로크 타법까지 본다(`DifficultyStrokesFor`) |
+  | 타법 하나 | 그 타법. Max Stroke와 상관없다 |
 
-- 키보드의 `Easiest`는 측정기가 채보의 값으로 주는 것(`ChartDifficulty`)과 같다.
+- 피지컬에서도 타법은 최종 급으로 고른다. 그래서 피지컬 값은 상세 패널이 처음 고른 타법의 `Physical` 칸과 같은 수다.
+- 키보드의 `Easiest`의 최종 급은 측정기가 채보의 값으로 주는 것(`ChartDifficulty`)과 같다.
 - 채보의 JudgeLevel과 1배속으로 잰다. 측정기의 良·可 폭은 GREAT·GOOD의 반폭이다. 플레이 옵션은 넣지 않는다.
-- 급은 보일 때 레벨이나 SR 스케일로 바꾼다(`DifficultyRules::Shown`). 아무도 이루지 못하는 목표(무한대)는 값이 없다.
+- 급은 보일 때 레벨이나 SR 스케일로 바꾼다(`DifficultyRules::Shown`). 최종 급으로 아무도 이루지 못하는 목표(무한대)는 최종도 피지컬도 값이 없다.
 - 값이 없는 채보: 노트가 없음, 모드가 측정 대상이 아님, 읽거나 플레이할 수 없음, 목록을 읽은 뒤 파일이 바뀜.
 - 설정값은 모듈의 기본값이다. `DifficultyRules::Read`가 설정 파일의 글자를 받는다. 배포에는 설정 파일이 없다.
 
@@ -40,8 +42,8 @@
 
 - 표(`DifficultyTable`): 측정기가 아는 타법마다, 모노버즈를 쓸 때와 쓰지 않을 때, 목표 여섯의 피지컬·리딩·최종 급과 그 값을 낸 치는 방법
   (뭉개기, 모노버즈). 한 번 재면 나오고 그대로 저장한다.
-- 목록은 표에서 모노버즈를 쓸 때의 최종 급만 메모리에 둔다(`StyleTotals`: 타법 수 × 목표 여섯의 double). 기준 타법을 바꾸면 그 값에서
-  다시 고를 뿐이고 파일을 읽지 않는다.
+- 목록은 표에서 모노버즈를 쓸 때의 최종 급과 피지컬 급만 메모리에 둔다(`ListedStyles`: 타법 수 × 목표 여섯 × 2의 double). 기준 타법이나
+  `Difficulty type`을 바꾸면 그 값에서 다시 고를 뿐이고 파일을 읽지 않는다.
 - 표의 피지컬과 리딩은 다른 쪽이 없을 때의 최종 난이도로 바꿔 최종과 같은 단위로 둔다. **근삿값이다**: 측정기가 목표의 값을 각자의 단위에서
   먼저 구하고, 그 뒤에 단위를 바꾼다.
   - 바꾼 값이 최종보다 크면 최종과 같게 둔다. 퍼펙트와 풀콤보에서만 생기고, 한쪽이 거의 전부이면서 비슷하게 어려운 노트가 많은 채보에서 잘

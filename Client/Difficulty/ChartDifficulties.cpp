@@ -135,7 +135,7 @@ struct ChartDifficulties::State
             }
             if (values != nullptr)
             {
-                Publish({taken.chart.key, TotalsOf(values->table)});
+                Publish({taken.chart.key, ListedStylesOf(values->table)});
                 unsaved.push_back({std::move(taken.chart.key), *values});
             }
             if (waiting.empty())
@@ -273,7 +273,7 @@ ChartDifficulties::News ChartDifficulties::Poll()
     for (auto &value : published)
     {
         news.charts.insert(value.key.chartHash);
-        values_.insert_or_assign(std::move(value.key), std::move(value.totals));
+        values_.insert_or_assign(std::move(value.key), std::move(value.styles));
     }
     return news;
 }
@@ -284,7 +284,7 @@ std::optional<DifficultyKey> ChartDifficulties::Measuring() const
     return state_->running;
 }
 
-const StyleTotals *ChartDifficulties::Find(const DifficultyKey &key) const
+const ListedStyles *ChartDifficulties::Find(const DifficultyKey &key) const
 {
     const auto found = values_.find(key);
     return found != values_.end() ? &found->second : nullptr;

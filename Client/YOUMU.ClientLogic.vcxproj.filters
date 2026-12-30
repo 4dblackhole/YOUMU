@@ -15,6 +15,8 @@
     <Filter Include="VideoExport" />
     <ClInclude Include="App\AudioVolumes.h"><Filter>App</Filter></ClInclude>
     <ClInclude Include="GameFlow\GameplayLaunchRequest.h"><Filter>GameFlow</Filter></ClInclude>
+    <ClInclude Include="GameFlow\RandomSeeds.h"><Filter>GameFlow</Filter></ClInclude>
+    <ClCompile Include="GameFlow\RandomSeeds.cpp"><Filter>GameFlow</Filter></ClCompile>
     <ClInclude Include="GameFlow\ChartLoadJob.h"><Filter>GameFlow</Filter></ClInclude>
     <ClCompile Include="GameFlow\ChartLoadJob.cpp"><Filter>GameFlow</Filter></ClCompile>
     <ClInclude Include="GameFlow\SkipSpans.h"><Filter>GameFlow</Filter></ClInclude>

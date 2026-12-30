@@ -328,7 +328,7 @@ namespace
         Check(NamesIn(f.Root()) == places && std::ranges::none_of(rows, none), "The values come without moving a row.");
         const auto easiest = [&](const std::vector<StyleGrades> &grades, const DifficultyGoal goal, const DifficultyTool tool,
                                  const DifficultyStrokes strokes) { return EasiestIn(f.texts, grades, goal, tool, strokes); };
-        const auto listed = GradesFor(*f.difficulties.Find(key), view.basis, view.strokes)[static_cast<std::size_t>(view.goal)];
+        const auto listed = GradesFor(*f.difficulties.Find(key), view.basis, view.strokes, view.type)[static_cast<std::size_t>(view.goal)];
         const auto first = ChosenIn(f.Root());
         Check(first.name == easiest(table.buzzing, view.goal, DifficultyTool::Keyboard, view.strokes) && first.name != places.front(),
               "The easiest is chosen first, wherever its row is.");
@@ -403,10 +403,10 @@ namespace
             InputStateTestAccess::Key(input, static_cast<std::uint16_t>(closing), true);
             f.panel->ProcessInput(input, {});
             Check(!f.panel->IsVisible(), "Escape and Enter close the panel.");
-            f.panel->Open({DifficultyScale::Stars, DifficultyGoal::Accuracy85, {}, DifficultyStrokes::One});
+            f.panel->Open({DifficultyScale::Stars, DifficultyGoal::Accuracy85, DifficultyType::Physical, {}, DifficultyStrokes::One});
             f.Frame();
         }
-        const auto stars = GradesFor(*f.difficulties.Find(key), {}, DifficultyStrokes::One)[static_cast<std::size_t>(DifficultyGoal::Accuracy85)];
+        const auto stars = GradesFor(*f.difficulties.Find(key), {}, DifficultyStrokes::One, DifficultyType::Total)[static_cast<std::size_t>(DifficultyGoal::Accuracy85)];
         Check(ChosenIn(f.Root()).values[2] == f.Shown(stars, DifficultyScale::Stars) && graph.IsVisible() &&
                   ui_kit::SwitchOf(Need(f.Root(), "Difficulty.MonoBuzz")).IsOn(),
               "It opens with the song list's view and nothing left of the last time.");
@@ -422,11 +422,14 @@ namespace
         const auto chosenTab = [&f](const std::string_view group) { return ui_kit::TabsOf(Need(f.Root(), group)).Chosen(); };
         const auto opens = [&](const DifficultyBasis &basis, const DifficultyStrokes played, const DifficultyStrokes shown,
                                const std::string &what) {
-            const DifficultyView chosen{DifficultyScale::Level, DifficultyGoal::Accuracy96, basis, played};
+            DifficultyView chosen{DifficultyScale::Level, DifficultyGoal::Accuracy96, DifficultyType::Total, basis, played};
+            const auto listedAs = [&](const DifficultyType type) {
+                return f.Shown(GradesFor(*f.difficulties.Find(key), basis, played, type)[static_cast<std::size_t>(chosen.goal)], chosen.scale);
+            };
             f.panel->Open(chosen);
             f.Frame();
             const auto row = ChosenIn(f.Root());
-            const auto number = f.Shown(GradesFor(*f.difficulties.Find(key), basis, played)[static_cast<std::size_t>(chosen.goal)], chosen.scale);
+            const auto number = listedAs(DifficultyType::Total);
             const auto name = basis.style ? DifficultyStyleName(f.texts, styles[*basis.style].name)
                                           : easiest(table.buzzing, chosen.goal, basis.tool, played);
             Check(chosenTab("Difficulty.Tool") == static_cast<std::size_t>(basis.tool) &&
@@ -435,6 +438,14 @@ namespace
                   (what + " (tool, strokes and rows)").c_str());
             Check(row.name == name && row.values[2] == number && f.Goal("96") == number,
                   (what + " (chosen row and its number)").c_str());
+            Check(row.values[0] == listedAs(DifficultyType::Physical), (what + " (its Physical is the list's)").c_str());
+            // The list's type changes nothing here: the same row, its three values and its goals' totals.
+            chosen.type = DifficultyType::Physical;
+            f.panel->Open(chosen);
+            f.Frame();
+            const auto again = ChosenIn(f.Root());
+            Check(again.name == row.name && again.values == row.values && f.Goal("96") == number,
+                  (what + " (whatever the list's type)").c_str());
             // The graph of the way of playing it opened on comes and is drawn, in place of the one shown before.
             f.Until("The graph of the opened way of playing comes.", [&] { return f.details.Graph() != nullptr; });
             Check(TextOf(Need(graph, "Style")) == name && RectanglesIn(graph) > 100, (what + " (its graph is drawn)").c_str());

@@ -7,12 +7,12 @@ std::vector<ModeOptionDefinition> TaikoOptionDefinitions()
              TaikoMinimumStrokes, TaikoMaximumStrokes, TaikoDefaultStrokes}};
 }
 
-int TaikoMaxStrokes(const PlayOptions &options)
+int TaikoMaxStrokes(const PlayOptionValues &options)
 {
     return options.modeOptions.Find(TaikoMaxStrokesKey).value_or(TaikoDefaultStrokes);
 }
 
-void SetTaikoMaxStrokes(PlayOptions &options, const int count)
+void SetTaikoMaxStrokes(PlayOptionValues &options, const int count)
 {
     options.modeOptions.Set(TaikoMaxStrokesKey, count);
 }

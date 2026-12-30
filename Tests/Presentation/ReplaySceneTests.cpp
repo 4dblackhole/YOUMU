@@ -876,7 +876,8 @@ namespace
             {
                 PlayOptions options;
                 options.autoPlay = options.mirror = true;
-                options.random = {true, 77, 0.5};
+                options.random = {true, 0.5};
+                options.randomSeed = 77;
                 options.accelerate = 2;
                 if (Start(options))
                     NextPhase();
@@ -917,7 +918,7 @@ namespace
             Check(IsPerfectPlay(summary) && summary.score == 100'000'000, "Every note was hit.");
             const auto &played = summary.playOptions;
             Check(played.autoPlay && played.mirror && played.accelerate == 2, "Each retry plays the same options.");
-            Check(played.random.enabled && played.random.seed == 77, "Its Random keeps the seed.");
+            Check(played.random.enabled && played.randomSeed == 77, "Its Random keeps the seed.");
             Check(Shown("Result.AutoPlay") != nullptr, "The result says it is an autoplay.");
             Check(!Shown("Result.RecordStatus"), "It has no line about a saved record.");
             Check(!Shown("Result.Replay")->IsEnabled() && Shown("Result.Retry")->IsEnabled(),
