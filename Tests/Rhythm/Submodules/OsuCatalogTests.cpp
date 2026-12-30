@@ -9,7 +9,6 @@
 #include <fstream>
 #include <map>
 #include <memory>
-#include <span>
 #include <sstream>
 #include <stop_token>
 #include <string>
@@ -24,8 +23,7 @@ namespace tests
     namespace
     {
         // "<mode>|<title>|<audio>|<chart name>|<background>|<notes>"; the mode "refused" is a taiko chart nobody can
-        // play, and "blank" a blank one. A folder with the title "Pack" is a pack: its charts are called by their
-        // chart names, with a "!" where another file has that title.
+        // play, and "blank" a blank one.
         class LineReader final : public IOsuListReader
         {
           public:
@@ -49,8 +47,7 @@ namespace tests
                 for (std::string field; std::getline(line, field, '|');)
                     fields.push_back(field);
                 fields.resize(std::max<std::size_t>(fields.size(), 6));
-                OsuFileReading reading{
-                    .names = {.title = fields.at(1), .version = fields.at(3), .audio = fields.at(2)}};
+                OsuFileReading reading{.audio = fields.at(2)};
                 if (fields.at(0) == "refused")
                     reading.chart = Diagnostic{DiagnosticSeverity::Error, {path, 7, 1}, "No."};
                 if (fields.at(0) != "taiko" && fields.at(0) != "blank")
@@ -67,27 +64,6 @@ namespace tests
                     listed.chart.chartLengthSeconds = 90.5;
                 reading.chart = std::move(listed);
                 return reading;
-            }
-            [[nodiscard]] OsuFolderKind KindOf(const std::span<const OsuFileNames *const> files) const override
-            {
-                OsuFolderKind kind;
-                for (const auto *const file : files)
-                {
-                    kind.severalAudios |= file->audio != files.front()->audio;
-                    kind.pack |= file->title == "Pack";
-                }
-                return kind;
-            }
-            void NamePackCharts(const std::span<const OsuFileNames *const> library,
-                                const std::span<const OsuPackChart> charts) const override
-            {
-                for (const auto &[names, chart] : charts)
-                {
-                    const bool known = std::ranges::any_of(library, [&names](const auto *const file)
-                                                           { return file->title == names.version; });
-                    chart.music.names = {names.version + (known ? "!" : "")};
-                    chart.chart.pattern.name = "Pack";
-                }
             }
 
           private:
@@ -288,49 +264,45 @@ namespace tests
                 "A catalog lists the folder it is asked for.");
     }
 
-    // A pack's songs are called by their own names, which the other files tell, and blank charts are no songs.
+    // The songs of a pack have the names their files give them and come in folder order like any song's; blank charts
+    // are no songs of a folder of several.
     void TestOsuCatalogPacks()
     {
         TemporaryDirectory fixture("YOUMUOsuCatalogPacks");
         const auto root = fixture.Path() / "Songs", index = fixture.Path() / "index.bin";
-        // The pack is read before the folder that tells one of its names.
         WriteTextFile(root / "1 Pack/a.osu", "taiko|Pack|a.mp3|Rain||10");
-        WriteTextFile(root / "1 Pack/b.osu", "taiko|Pack|b.mp3|Wind||10");
+        WriteTextFile(root / "1 Pack/b.osu", "taiko|Pack|b.mp3|Wind // Oni||10");
         WriteTextFile(root / "1 Pack/blank.osu", "blank|Pack|c.mp3|asdf||1");
-        WriteTextFile(root / "2 Song/s.osu", "mania|Rain|s.mp3|Hard");
-        // Several songs that are no pack keep their names; a blank chart alone in its folder is a song.
+        WriteTextFile(root / "2 Song/s.osu", "taiko|Rain|s.mp3|Hard||10");
         WriteTextFile(root / "3 Two/a.osu", "taiko|One|a.mp3|Oni||10");
         WriteTextFile(root / "3 Two/b.osu", "blank|One|b.mp3|zzz||1");
+        // A blank chart alone in its folder is a song, and so is one beside a chart of the same audio.
         WriteTextFile(root / "4 Alone/a.osu", "blank|Alone|a.mp3|Oni||1");
-        // Of a pack where every chart is blank or of another mode nothing is listed.
-        WriteTextFile(root / "5 Empty/a.osu", "blank|Pack|a.mp3|x||1");
-        WriteTextFile(root / "5 Empty/b.osu", "mania|Pack|b.mp3|y");
+        WriteTextFile(root / "4 Alone/b.osu", "mania|Alone|A.mp3|Oni");
+        // A chart of another mode, or a refused one, makes the second song too.
+        WriteTextFile(root / "5 Mania/a.osu", "blank|Empty|a.mp3|x||1");
+        WriteTextFile(root / "5 Mania/b.osu", "mania|Empty|b.mp3|y");
+        WriteTextFile(root / "6 Refused/a.osu", "blank|Empty|a.mp3|x||1");
+        WriteTextFile(root / "6 Refused/b.osu", "refused|Empty|b.mp3|y");
         LineReader::Watch watch;
         const auto reads = [&watch] { return watch.reads.exchange(0); };
         auto catalog = Catalog(watch, index);
         std::vector<std::string> published;
-        const auto first = catalog.Load(root, {}, [&published](const SongCatalogEntry &song)
-                                        { published.push_back(song.music.names.front()); });
-        const std::vector<std::string> expected{"Alone 1", "One 1", "Rain! 1", "Wind 1"};
-        Require(TitlesOf(first) == expected, "A pack's charts are songs of their own names, without the blank ones.");
-        Require(published == std::vector<std::string>{"One", "Alone", "Rain!", "Wind"},
-                "The pack's songs come when every other file is read, already named.");
-        Require(first.songs[2].patterns.front().pattern.name == "Pack", "Their charts have the pack's name.");
+        const auto first =
+            catalog.Load(root, {}, [&published](const SongCatalogEntry &song)
+                         { published.push_back(song.music.names.front() + '/' + song.patterns.front().pattern.name); });
+        Require(published ==
+                    std::vector<std::string>{"Pack/Rain", "Pack/Wind // Oni", "Rain/Hard", "One/Oni", "Alone/Oni"},
+                "Every song has its files' names, in the order of the folders, without the blank charts.");
         static_cast<void>(reads());
         Require(TextsOf(Catalog(watch, index).Load(root)) == TextsOf(first) && reads() == 0,
                 "The next run finds the same without reading a file.");
-        // Another folder's change changes the names, and only that file is read.
-        WriteTextFile(root / "2 Song/s.osu", "mania|Wind|s.mp3|Hardest");
-        Require(TitlesOf(catalog.Load(root)) == std::vector<std::string>{"Alone 1", "One 1", "Rain 1", "Wind! 1"} &&
-                    reads() == 1,
-                "The names follow the files that tell them.");
-        std::filesystem::remove_all(root / "2 Song");
-        Require(TitlesOf(catalog.Load(root)) == std::vector<std::string>{"Alone 1", "One 1", "Rain 1", "Wind 1"} &&
-                    reads() == 0,
-                "So they do when the file is gone.");
-        // Without the second song the folder is of one song, and its chart counts again.
+        // What is blank depends on the folder: with one song left its chart counts, with another one it does not.
         std::filesystem::remove(root / "3 Two/a.osu");
-        Require(TitlesOf(catalog.Load(root)).at(1) == "One 1" && reads() == 0, "What is blank depends on the folder.");
+        WriteTextFile(root / "4 Alone/b.osu", "mania|Alone|other.mp3|Oni");
+        Require(TitlesOf(catalog.Load(root)) == std::vector<std::string>{"One 1", "Pack 1", "Pack 1", "Rain 1"} &&
+                    reads() == 1,
+                "A chart is blank by what its folder holds now.");
     }
 
     // A first scan takes long: a stop ends it at once, nothing half read is shown, and the next scan goes on from

@@ -52,6 +52,7 @@ int main(const int argumentCount, char *arguments[])
     };
     std::vector<TestCase> tests{
         {"TestSongSearchAndMetadata", TestSongSearchAndMetadata},
+        {"TestSongSearchChartNames", TestSongSearchChartNames},
         {"TestSongBaseBpmSort", TestSongBaseBpmSort},
         {"TestSongFilters", TestSongFilters},
         {"TestSongFavoritesPersistence", TestSongFavoritesPersistence},

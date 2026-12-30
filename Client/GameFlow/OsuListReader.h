@@ -8,7 +8,4 @@ class OsuListReader final : public IOsuListReader
 {
   public:
     [[nodiscard]] OsuFileReading Read(std::string_view text, const std::filesystem::path &path) const override;
-    [[nodiscard]] OsuFolderKind KindOf(std::span<const OsuFileNames *const> files) const override;
-    void NamePackCharts(std::span<const OsuFileNames *const> library,
-                        std::span<const OsuPackChart> charts) const override;
 };

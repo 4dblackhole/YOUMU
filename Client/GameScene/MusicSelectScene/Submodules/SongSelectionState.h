@@ -77,9 +77,9 @@ struct SongTexts
     std::wstring title, artist;
     // Lowercase title and artist (a dash without one), for the Title and Artist sorts.
     std::wstring titleKey, artistKey;
-    // Folded for comparison (song_select::FoldSearchText): the names (the file name without any), artists and
-    // romanized lines, which search compares; the song's tags; and each chart's tags in pattern order. Search compares
-    // the tags too, and the filter's Tag row only the tags.
+    // Folded for comparison (song_select::FoldSearchText): the names of the song and of its charts (the file name
+    // without any), artists and romanized lines, which search compares; the song's tags; and each chart's tags in
+    // pattern order. Search compares the tags too, and the filter's Tag row only the tags.
     std::vector<std::wstring> names;
     std::vector<std::wstring> tags;
     std::vector<std::vector<std::wstring>> patternTags;
