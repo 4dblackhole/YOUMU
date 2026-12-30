@@ -862,7 +862,7 @@ namespace
         for (const std::string content : {"[General]\nLanguage=zz\n", "missing separator\n",
                                           "[Audio]\nOutput=uninstalled\n", "[Audio]\nPhantomAudioBufferLength=0\n",
                                           "[Audio]\nMusicLoading=triple\n", "[Display]\nDifficultyScale=stars\n",
-                                          "[Display]\nDifficultyGoal=95\n"})
+                                          "[Display]\nDifficultyGoal=95\n", "[Display]\nDifficultyType=reading\n"})
         {
             auto previous = settings.Values();
             previous.audioDriver = NumberedAudioDriver{7};
@@ -2673,6 +2673,14 @@ namespace
         Check(panel.ProcessAction(Select(canvas, "Options.DifficultyScale.Combo", 1)) &&
                   settings.Values().difficultyScale == DifficultyScale::Stars && difficulty("DifficultyScale").SelectedIndex() == 1,
               "Choosing the star scale saves it and shows it.");
+        const auto &types = difficulty("DifficultyType");
+        Check(settings.Values().difficultyType == DifficultyType::Total && types.SelectedIndex() == 0 &&
+                  types.Items() == std::vector<std::wstring>{L"Total", L"Physical"},
+              "Difficulties start as totals, in a list of Total and Physical.");
+        for (const std::size_t choice : {1U, 0U, 1U})
+            Check(panel.ProcessAction(Select(canvas, "Options.DifficultyType.Combo", choice)) &&
+                      settings.Values().difficultyType == DifficultyTypeChoices[choice].value && types.SelectedIndex() == choice,
+                  "Choosing a type saves it and shows it.");
         Section(panel, canvas, "Audio");
         // How music is loaded: whole as before, until the player chooses the double buffer; saved at once, both ways.
         const auto loadings = [&]() -> const auto & { return ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.MusicLoading.Combo")); };
@@ -3026,6 +3034,7 @@ namespace
         Check(restored.Values().musicLoading == MusicLoading::DoubleBuffer, "How music is loaded survives restart.");
         Check(restored.Values().difficultyScale == DifficultyScale::Stars && restored.Values().difficultyGoal == DifficultyGoal::Perfect,
               "The difficulty's number and goal survive restart.");
+        Check(restored.Values().difficultyType == DifficultyType::Physical, "The difficulty's type survives restart.");
         Check(restored.Values().windowPosition == WindowPosition{100, 270}, "The screen position survives restart.");
         Check(restored.Values().restartKey == VK_F8, "The restart key survives restart.");
         candidate.windowWidth = 0;

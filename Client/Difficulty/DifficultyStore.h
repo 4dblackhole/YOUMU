@@ -18,11 +18,11 @@ struct DifficultyKey
     auto operator<=>(const DifficultyKey &) const = default;
 };
 
-// What is read of every stored chart: the part of its table a list of charts shows (TotalsOf).
+// What is read of every stored chart: the part of its table a list of charts shows (ListedStylesOf).
 struct StoredDifficulty
 {
     DifficultyKey key;
-    StyleTotals totals;
+    ListedStyles styles;
 };
 
 // One measurement of a chart, to store.

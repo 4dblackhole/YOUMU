@@ -26,6 +26,11 @@ inline constexpr std::array<DifficultyChoice<DifficultyGoal>, DifficultyGoalCoun
     {DifficultyGoal::Accuracy90, "90", "Difficulty.goal90"},
     {DifficultyGoal::Accuracy85, "85", "Difficulty.goal85"},
 }};
+// Named as the columns of the difficulty panel that hold them.
+inline constexpr std::array<DifficultyChoice<DifficultyType>, 2> DifficultyTypeChoices{{
+    {DifficultyType::Total, "total", "Difficulty.total"},
+    {DifficultyType::Physical, "physical", "Difficulty.physical"},
+}};
 
 // In the order of DifficultyTool.
 inline constexpr std::array<DifficultyChoice<DifficultyTool>, DifficultyToolCount> DifficultyToolChoices{{

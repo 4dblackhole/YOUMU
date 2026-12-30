@@ -31,6 +31,13 @@ enum class DifficultyTool : std::size_t
 };
 inline constexpr std::size_t DifficultyToolCount = static_cast<std::size_t>(DifficultyTool::Drum) + 1;
 
+// Which difficulty of a way of playing is shown (StyleGrade): all it asks, or what its strokes alone ask.
+enum class DifficultyType : std::uint8_t
+{
+    Total,
+    Physical,
+};
+
 // The number a difficulty is shown as.
 enum class DifficultyScale : std::uint8_t
 {
@@ -45,7 +52,7 @@ enum class DifficultyScale : std::uint8_t
 using GoalGrades = std::array<double, DifficultyGoalCount>;
 
 // A chart's measured difficulty for a player on a keyboard who may use mono buzz: for each stroke count and goal the
-// grade of the way of playing that asks the least. It is what GradesFor (DifficultyRules.h) picks from the chart's
+// grade of the way of playing that asks the least. It is the total GradesFor (DifficultyRules.h) picks from the chart's
 // table for a basis nobody chose.
 struct ChartDifficulty
 {
