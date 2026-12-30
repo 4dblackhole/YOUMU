@@ -152,6 +152,7 @@ namespace tests
     void TestRecordReplayCheck();
     void TestChartVersionTransitions();
     void TestChartVersionSources();
+    void TestPlayOfSavedChart();
     void TestChartVersionStress();
     void TestRecordsFollowChart();
     void TestReplayRecordStore();

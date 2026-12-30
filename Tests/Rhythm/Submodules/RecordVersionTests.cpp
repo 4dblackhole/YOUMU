@@ -6,12 +6,15 @@
 #include "Records/PlayRecordStore.h"
 #include "TestCases.h"
 #include "TestSupport.h"
+#include "Utility/SharedFile.h"
 #include "../../RecordStoreResults.h"
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <format>
 #include <iostream>
 #include <memory>
+#include <thread>
 #include <winsqlite/winsqlite3.h>
 #pragma comment(lib, "winsqlite3.lib")
 
@@ -259,6 +262,51 @@ namespace tests
         unread.effectPath = effect;
         unread.chartHash = TryChartFileHash(pattern);
         Require(!ChartVersionOf(unread), "A pattern whose YME could not be hashed has no version.");
+    }
+
+    // A chart the editor saves while a play loads it: the play's version names the notes and the effects it has.
+    void TestPlayOfSavedChart()
+    {
+        const TemporaryDirectory folder("youmu-version-saved");
+        const auto pattern = folder.Path() / "chart.ymp", effect = folder.Path() / "chart.yme";
+        constexpr std::size_t Versions = 2;
+        // The version of each file shows in the play: the notes of a pattern and the speed of an effect file.
+        std::array<std::string, Versions> patterns, effects;
+        const auto speedOf = [](const std::size_t version) { return static_cast<double>(version + 2); };
+        for (std::size_t version = 0; version < Versions; ++version)
+        {
+            patterns[version] = "Version: 1\nEffect file: chart.yme\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+            patterns[version] += version == 0 ? "" : "1/4,2,0\n";
+            effects[version] = std::format("Version: 1\n[Speed]\n1, 0/4, #OverallSpeed, Value={}\n", speedOf(version));
+        }
+        const auto save = [&](const std::size_t version) {
+            const bool saved = !ReplaceWholeFile(pattern, {patterns[version % Versions]}) &&
+                               !ReplaceWholeFile(effect, {effects[version % Versions]});
+            return saved;
+        };
+        Require(save(0), "The chart is written.");
+        constexpr int Loads = 1'000;
+        constexpr RhythmTime Later{std::chrono::seconds{10}};
+        std::array<int, Versions> played{};
+        int wrong = 0;
+        {
+            const std::jthread editor([&](const std::stop_token stop) {
+                for (std::size_t version = 1; !stop.stop_requested(); ++version)
+                    static_cast<void>(save(version));
+            });
+            for (int load = 0; load < Loads; ++load)
+            {
+                const auto loaded = TaikoMode{}.LoadSession(pattern);
+                Require(loaded.Succeeded(), "The chart plays while it is saved.");
+                const std::size_t notes = loaded.session->PlayableNoteCount() - 1;
+                const std::size_t speed = loaded.session->OverallSpeedAt(Later) == speedOf(0) ? 0 : 1;
+                const auto version = ChartVersionOf(ChartBytesHash(patterns.at(notes)).value(), ChartBytesHash(effects[speed]).value());
+                wrong += loaded.session->ChartVersion() == version ? 0 : 1;
+                ++played[notes];
+            }
+        }
+        Require(wrong == 0, std::format("{} of {} plays have the version of another chart.", wrong, Loads));
+        Require(std::ranges::min(played) > 0, "Both charts were played.");
     }
 
     // Many patterns and records: a scan's update reads its rows once and only changed patterns write; a pattern that

@@ -1,6 +1,7 @@
 #include "Taiko/TaikoMode.h"
 #include "Automation/EffectValidation.h"
 #include "Catalog/ChartHash.h"
+#include "Catalog/HashedChartFile.h"
 #include "Catalog/OsuChartFile.h"
 #include "Parsing/ChartParser.h"
 #include "Parsing/LoadCancellation.h"
@@ -46,21 +47,17 @@ ModeLoadResult TaikoMode::LoadSession(
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
     const ChartParser parser;
-    // Each file is hashed just before it is parsed, so the version names the bytes this session plays.
-    const auto patternHash = TryChartFileHash(patternPath);
-    ParseResult<PatternDocument> pattern = parser.ParsePatternFile(patternPath);
-    ParseResult<EffectDocument> effect;
+    // Each file is read once for its hash and its document, so the version names the bytes this session plays.
+    auto [pattern, patternHash] = ReadHashedPattern(patternPath, parser);
+    HashedDocument<EffectDocument> effectFile; // Without a YME an empty document.
     const auto resolvedEffect = effectPath ? *effectPath : pattern.document.effectFile.empty()
         ? std::filesystem::path{} : patternPath.parent_path() / pattern.document.effectFile;
     if (ChartLoadStopped(stop))
         return ModeLoadResult::Cancelled();
-    std::optional<std::string> effectHash;
     if (!resolvedEffect.empty())
-    {
-        effectHash = TryChartFileHash(resolvedEffect);
-        effect = parser.ParseEffectFile(resolvedEffect);
-    }
-    // A file that could not be hashed leaves the session without a version, like one made from a document.
+        effectFile = ReadHashedEffect(resolvedEffect, parser);
+    auto &[effect, effectHash] = effectFile;
+    // A file without a hash leaves the session without a version, like one made from a document.
     const bool hashed = patternHash && (resolvedEffect.empty() || effectHash);
     auto chartVersion = hashed ? ChartVersionOf(*patternHash, effectHash) : std::nullopt;
     if (ChartLoadStopped(stop))
