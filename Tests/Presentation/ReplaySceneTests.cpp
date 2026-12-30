@@ -739,7 +739,8 @@ namespace
                 if (!finished)
                     return Check(MayWait(), "The record is read.");
                 auto *const opened = std::get_if<RecordLaunch::Opened>(&*finished);
-                Check(opened != nullptr, "The record opens.");
+                if (opened == nullptr)
+                    throw std::runtime_error("The record does not open.");
                 store_.Set(std::move(opened->request));
                 results_.PutRecorded(std::move(opened->result), std::move(opened->record));
                 Check(scenes_.ChangeScene(ResultSceneId), "Its result is entered.");

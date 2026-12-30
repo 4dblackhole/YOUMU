@@ -536,14 +536,22 @@ namespace
         open(1.52);
         const auto estimated = shows(kept, {}, 1.52, "Before it is measured");
         Check(plain < slightly && slightly < estimated, "A faster play asks more of every hit.");
-        // The list's measurement ends while the panel is open.
+        // The list's measurement ends while the panel is open: the chosen row stays and takes its measured values.
+        const auto row = ChosenIn(f.Root()).name;
+        const auto styles = DifficultyRules::Styles();
+        const auto style = static_cast<std::size_t>(std::ranges::find_if(styles, [&](const DifficultyStyle &each) {
+                                                        return DifficultyStyleName(f.texts, each.name) == row;
+                                                    }) - styles.begin());
         measure(fast);
         const auto measured = f.difficulties.Find(key)->styles;
         Check(measured != kept, "The faster chart has its own values.");
         f.Until("The panel takes them.", [&] {
-            const auto grades = GradesFor(measured, view.basis, view.strokes, view.type, rules.ConversionTo(1.52, fast));
-            return ChosenIn(f.Root()).values[2] == f.Shown(grades[static_cast<std::size_t>(view.goal)], view.scale);
+            const auto grades = GradesFor(measured, {view.basis.tool, style}, view.strokes, view.type, rules.ConversionTo(1.52, fast));
+            const auto chosen = ChosenIn(f.Root());
+            return chosen.name == row && chosen.values[2] == f.Shown(grades[static_cast<std::size_t>(view.goal)], view.scale);
         });
+        // Opened again it starts from the easiest one of the measured values, as the list does.
+        open(1.52);
         static_cast<void>(shows(measured, fast, 1.52, "Measured"));
         Check(f.details.Graph()->hits.size() == *chart.noteCount && std::abs((f.details.Graph()->hits.back().time - end).count()) <= 1,
               "Its graph stands in the chart's own time.");
