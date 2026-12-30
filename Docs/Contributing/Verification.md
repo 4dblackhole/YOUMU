@@ -5,8 +5,7 @@
 
 ## 환경과 필수 검사
 
-- 필요한 것: Visual Studio 2022/v143(C++ 데스크톱), Windows SDK, FMOD SDK, 형제 폴더 `../OsuTaikoConverter`, `rg`, Python 3.
-- FMOD 경로: 빌드는 `FMOD_ROOT` 또는 `Directory.Build.props`의 기본 설치 경로. `Test.ps1`은 `FMOD_ROOT`가 없으면 멈춘다.
+- 필요한 것: Visual Studio 2022/v143(C++ 데스크톱), Windows SDK, 형제 폴더 `../OsuTaikoConverter`, `rg`, Python 3.
 - 시험 곡(AngelDream Handshaking)은 Git에 없다. 워크트리에 없으면 `Test.ps1`이 주 체크아웃에서 복사한다(`EnsureTestSong.ps1`).
 - 사용자 Songs·스킨·음원·`Option.ini`·기록은 보존한다. 검증 데이터와 로그는 git이 무시하는 `build/`에 둔다.
 
@@ -98,7 +97,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | --- | --- | --- |
 | `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke 4종·`CrashDiagnostics` → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
 | `Build.ps1` | `-Configuration`(Debug, Release, QA), `-Target`(Build), `-Analyze` | 솔루션 빌드. 프로젝트 파일의 XML이 깨져 솔루션이 그 프로젝트를 건너뛰면(경고 MSB4078, msbuild는 종료 코드 0) 실패로 끝낸다. 로그에 오류 줄이 있으면 msbuild가 0을 내도 실패다. 손상된 obj·pdb(LNK1103, LNK4209, LNK1236)로 실패하면 그 구성(QA는 솔루션이 잇는 Release 포함)의 중간 파일 폴더를 지우고 한 번만 다시 빌드한다. 첫 로그는 `build-<구성>.log.first`다. `-Analyze`는 Client 코드 분석만. QA는 솔루션(이 스크립트, `YOUMU.sln`)으로만 빌드한다: 도메인 라이브러리를 Release로 쓰는 매핑이 솔루션에만 있어 Client 프로젝트만 QA로 빌드하면 MSB8013으로 실패한다 |
-| `Test.ps1` | `-Configuration`(Debug, Release, QA), `-Core`, `-Smoke`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan`, `-AudioMiddleware`(PhantomAudio, FMOD) | `-Core`: 로직·카탈로그 테스트와 smoke 4종. `-Smoke`: smoke 4종만. 이어서 고른 러너. 모르는 인자·러너 이름, 아무 시험도 고르지 않은 실행은 시험 없이 실패한다. `-AudioMiddleware FMOD`: 러너가 엔진 백엔드로 섞는 소리를 기본인 PhantomAudio 대신 FMOD로 섞는다([소리 라이브러리](../Features/Gameplay/Audio.md#소리-라이브러리)). smoke는 `Option.ini`를 읽으므로 해당 없다 |
+| `Test.ps1` | `-Configuration`(Debug, Release, QA), `-Core`, `-Smoke`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. `-Smoke`: smoke 4종만. 이어서 고른 러너. 모르는 인자·러너 이름, 아무 시험도 고르지 않은 실행은 시험 없이 실패한다. |
 | `SyntaxCheck.ps1` | `-Files a.cpp,b.cpp`, `-Tests` | 잠금 없이 `cl /Zs`로 문법만. `-Tests`는 `Pch.h`를 강제로 넣지 않는다 |
 | `Architecture.ps1` | `CheckArchitecture.ps1`의 인자 | `rg`를 확인하고 `Scripts/CheckArchitecture.ps1` 실행 |
 | `count_conditions.py` | `--check`, `--list`, `[폴더…]` | `if`·`while` 조건 안에 `&&`·`\|\|`가 세 개 이상인 자리(Tests 포함). `--check`는 있으면 종료 코드 1 |
@@ -122,7 +121,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - **다시 만들지 않는 것**: 입력이 같은 러너 테스트 exe(로그 `test build up to date`, 테스트는 언제나 실행)와
   바뀌지 않은 소스의 Client 코드 분석. 분석은 전용 폴더에서 하므로 일반 빌드 산출물을 건드리지 않는다.
 - **`-Full`**(`Test.ps1 -NoBuildCache`, `Build.ps1 -Analyze -Target Rebuild`): 둘 다 처음부터 다시 만든다.
-  Visual Studio·Windows SDK·FMOD SDK를 바꾼 뒤, 보관한 결과가 의심될 때, 수정 시각을 되돌리는 도구로 파일을 바꿨을 때 쓴다.
+  Visual Studio·Windows SDK를 바꾼 뒤, 보관한 결과가 의심될 때, 수정 시각을 되돌리는 도구로 파일을 바꿨을 때 쓴다.
 - **`-Asan`**(`Test.ps1 -Asan`): 러너의 테스트 소스를 `/fsanitize=address`로 늘 다시 빌드해 돌린다. `-Core`와 함께 쓰지 않는다.
   - 할당기는 프로세스 전체에서 바뀌므로, 계측하지 않은 Client 객체의 해제된 메모리를 테스트가 읽어도 잡힌다.
     Client 코드 자체의 접근은 계측하지 않는다.
@@ -224,8 +223,8 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 
 | 작업 | 하는 일 | 하지 않는 것 |
 | --- | --- | --- |
-| `domain` | Debug/Release로 `Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`를 빌드하고 로직 테스트 실행 | 엔진 checkout, FMOD SDK. 곡이 Git에 없어 `--catalog-root` 테스트(곡 목록·판정 회귀·YME·전체 노트 재생)는 개발 PC의 `Test.ps1`만 돌린다. QA는 도메인 라이브러리의 Release를 쓰므로 따로 없다(QA 빌드는 엔진 CPU CI와 `VerifyAll.ps1`) |
-| `architecture` | 서브모듈(엔진, 난이도 모듈) checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 스타일 self-test와 스타일 검사 | 엔진 빌드, FMOD 설치 |
+| `domain` | Debug/Release로 `Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`를 빌드하고 로직 테스트 실행 | 엔진 빌드. 곡이 Git에 없어 `--catalog-root` 테스트(곡 목록·판정 회귀·YME·전체 노트 재생)는 개발 PC의 `Test.ps1`만 돌린다. QA는 도메인 라이브러리의 Release를 쓰므로 따로 없다(QA 빌드는 엔진 CPU CI와 `VerifyAll.ps1`) |
+| `architecture` | 서브모듈(엔진, 난이도 모듈) checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 스타일 self-test와 스타일 검사 | 엔진 빌드 |
 
 - `-AllowMissingConverter`는 변환기 형제 저장소가 없을 때만 변환기 프로젝트 네 개와 그 저장소 아래의 누락 참조를 경고로
   낮춘다. 다른 검사(누락 참조·도메인 경계·순환 참조·소스/filter)는 유지한다. 변환기 저장소가 일부만 있거나 스위치를

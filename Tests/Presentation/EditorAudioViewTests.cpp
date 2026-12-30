@@ -40,7 +40,6 @@
 #include "TestAssets.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include "Utf8/Utf8.h"
-#include "TestAudioMiddleware.h"
 #include <Windows.h>
 #include <atomic>
 #include <chrono>
@@ -68,7 +67,7 @@ namespace
                                                                                  AudioLoadMode mode)
     {
         ++previewLoadCalls;
-        return TestAudioMiddleware().clips(backend, path, mode);
+        return CreatePhantomAudioClipBackend(backend, path, mode);
     }
     void Check(bool condition, const char *message)
     {
@@ -2805,7 +2804,7 @@ int main(int argc, char** argv)
         });
         Check(songIt != songs.songs.end() && !songIt->patterns.empty(), "Requested timing song is missing.");
         const auto &song = *songIt;
-        TestEditorPlaybackWithFmod(song.audioPath);
+        TestEditorPlaybackWithActualAudio(song.audioPath);
         const auto &selected = song.patterns.front();
         GameplayLaunchRequest launch = LaunchRequestOf(song, selected);
         launch.songsRoot = songsRoot;
@@ -2814,7 +2813,7 @@ int main(int argc, char** argv)
             AudioConfig config;
             config.preferredBackend = AudioOutputBackend::NoSound;
             std::string error;
-            Check(Done(previewAudio.Initialize(config, TestAudioMiddleware().backend, CountClipLoads), error), error.c_str());
+            Check(Done(previewAudio.Initialize(config, nullptr, CountClipLoads), error), error.c_str());
             auto clip = Made(previewAudio.LoadSound(song.audioPath, AudioLoadMode::StreamAsync), error);
             Check(clip != nullptr, error.c_str());
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};

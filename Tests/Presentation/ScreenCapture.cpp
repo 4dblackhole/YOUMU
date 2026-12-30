@@ -9,11 +9,10 @@
 // --screen   options-general, options-audio, options-taiko: the options drawer, open on that section.
 //            hp-...: the HP gauge screens (ScreenCaptureHp.h); they need no Option.ini.
 // --options  the Option.ini the screen is made from. It is read and never written. The audio system starts on its
-//            middleware, output and buffer, as the game's does, on the real device; nothing is played.
+//            output and buffer, as the game's does, on the real device; nothing is played.
 // --out      the PNG to write. A picture that is there already is replaced.
 // --open     a list of the screen to show open, by its node name (Options.Output.Combo). A press and a release at its
 //            middle go to the tool's own pointer router, as the Presentation tests open one; nothing is chosen.
-#include "App/AudioMiddleware.h"
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
 #include "PhantomCore.h"
@@ -107,11 +106,8 @@ namespace
             config.backgroundRenderRateHz = std::nullopt;
             // The audio system as the game starts it (YOUMUGame::ConfigureEngine).
             const OptionValues &values = settings_.Values();
-            const AudioMiddlewareChoice &middleware = ChoiceOf(values.audioMiddleware);
-            config.audioBackendFactory = middleware.backend;
-            config.audioClipBackendFactory = middleware.clips;
             config.audio.preferredBackend = values.audioOutput;
-            config.audio.dspBufferLength = values.BufferLengthOf(middleware.value);
+            config.audio.dspBufferLength = values.audioBufferLength;
             return config;
         }
 

@@ -28,7 +28,6 @@
 #include "TestAssets.h"
 #include "TestAudioBackends.h"
 #include "YOUMUAssets.h"
-#include "TestAudioMiddleware.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
@@ -665,8 +664,8 @@ namespace
     bool failSampleLoads{};
     // The music file opens but does not decode (Poll reports it), as a broken or unsupported file does.
     bool failMusicLoads{};
-    // Polls of failing music that still report Loading first: the failure appears between two polls, as FMOD's open
-    // state can change between reads.
+    // Polls of failing music that still report Loading first: the failure appears between two polls, as the end of a
+    // load does.
     int musicLoadingPolls{};
     int sampleDelayMs{};
     std::chrono::steady_clock::time_point samplesReadyAt{};
@@ -1052,7 +1051,6 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
-            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -1300,7 +1298,6 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
-            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -1498,7 +1495,6 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
-            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -1558,7 +1554,7 @@ namespace
                 const auto musicVoicesBeforeResume = musicStarts.size();
                 // As when the window was behind another program's during the pause: the game let go of an audio
                 // device it asked for alone. (The test's output is not such a device, so the audio system only
-                // remembers it; FMOD has nothing to let go of.)
+                // remembers it.)
                 static_cast<void>(ctx.audio.SetExclusiveOutputHeld(false));
                 Check(controller_->ResumeFromPause(ctx, RhythmDuration{500'000}), "Resume must succeed.");
                 Check(controller_->Time() == paused_ - RhythmDuration{500'000} &&
@@ -4463,7 +4459,7 @@ namespace
         AudioConfig config;
         config.preferredBackend = AudioOutputBackend::NoSound;
         std::string error;
-        Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, TestAudioMiddleware().clips), error), error.c_str());
+        Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
         error = router.Initialize(audio).value_or(std::string{});
@@ -4478,7 +4474,7 @@ namespace
             audio.Update();
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
-        Check(router.PrepareResources() == AudioResourceState::Ready && router.LastError().empty(), "Actual FMOD music must load.");
+        Check(router.PrepareResources() == AudioResourceState::Ready && router.LastError().empty(), "Actual music must load.");
         auto clip = Made(audio.LoadSound(path, AudioLoadMode::Stream), error);
         if (!clip)
             throw std::runtime_error(error);
@@ -4506,7 +4502,7 @@ namespace
             RhythmTimer timer;
             timer.Start(clock.performanceCounterTicks, clock.performanceCounterFrequency, position);
             timer.AnchorDspClock(position, clock.dspClock, clock.sampleRate);
-            Check(router.StartPreparedMusic(position, timer), "Actual FMOD repeated seek must succeed.");
+            Check(router.StartPreparedMusic(position, timer), "An actual repeated seek must succeed.");
         }
         const auto end = std::chrono::steady_clock::now() + std::chrono::seconds{2};
         while (playback.PlaybackCount() != 0 && std::chrono::steady_clock::now() < end)
@@ -4522,7 +4518,7 @@ namespace
         clip.reset();
         audio.Update();
         // Cancel an in-flight source seek and immediately close the service.
-        // Retired native sounds must finish release before FMOD is closed.
+        // Retired native sounds must finish release before the audio system is closed.
         std::shared_ptr<AudioClip> pending = Made(audio.LoadSound(path, AudioLoadMode::StreamAsyncAccurate), error);
         Check(pending != nullptr, error.c_str());
         const auto cancelDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{5};
@@ -4693,7 +4689,6 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
-            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -5050,7 +5045,6 @@ namespace
             c.windowHeight = window_.height;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
-            UseTestAudioMiddleware(c);
             Configure(c);
             return c;
         }
@@ -5535,7 +5529,6 @@ namespace
             c.windowHeight = 720;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
-            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -5690,7 +5683,6 @@ namespace
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
             c.audioClipBackendFactory = CreateClip;
-            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override
@@ -6032,7 +6024,6 @@ namespace
             EngineConfig c;
             c.showWindow = false;
             c.audio.preferredBackend = AudioOutputBackend::NoSound;
-            UseTestAudioMiddleware(c);
             return c;
         }
         void Initialize(const EngineServices &services) override

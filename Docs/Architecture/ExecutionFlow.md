@@ -1,6 +1,6 @@
 # Client 실행 흐름과 객체 수명
 
-엔진은 Win32·D3D12·입력·FMOD·프레임 루프를 소유하고, Client는 게임 설정과 Scene을 소유한다.
+엔진은 Win32·D3D12·입력·소리·프레임 루프를 소유하고, Client는 게임 설정과 Scene을 소유한다.
 Scene 클래스와 수명 정책은 [전체 구조](Overview.md#화면scene), 플레이 안쪽은 [플레이 구조](Gameplay.md),
 근거 코드는 [변경 영향 지도](../Contributing/ChangeImpactMap.md#구조-그림)다.
 

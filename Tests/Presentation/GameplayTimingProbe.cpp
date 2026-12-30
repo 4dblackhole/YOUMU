@@ -1,5 +1,5 @@
 // Timing measurement harness, not a pass/fail test. It plays one chart through the real
-// RhythmTestScene, FMOD output and D3D12 window, records the controller's clock anchors,
+// RhythmTestScene, audio output and D3D12 window, records the controller's clock anchors,
 // gameplay clock reads and immediate cue requests through IGameplayTimingProbe, times every
 // scene Update and Render, then prints a summary and writes CSV files.
 //
@@ -47,7 +47,6 @@
 #include <vector>
 #include "../TestFailureReporting.h"
 #include "Utf8/Utf8.h"
-#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -239,7 +238,7 @@ namespace
         double sumMicroseconds{};
     };
     // A main-loop iteration of at least StallMicroseconds, split into the engine's phases around the
-    // client calls: before Render (FMOD service, BeginFrame wait), after Render (Present, messages).
+    // client calls: before Render (audio update, BeginFrame wait), after Render (Present, messages).
     struct Stall
     {
         RhythmTime time{};
@@ -331,7 +330,6 @@ namespace
             if (options_.dspBuffer)
                 config.audio.dspBufferLength = *options_.dspBuffer;
             config.diagnostics.sink = &engineRecords_;
-            UseTestAudioMiddleware(config);
             return config;
         }
 
@@ -862,7 +860,7 @@ namespace
             tickNodeSum += read.visible;
             tickNodeMax = std::max(tickNodeMax, static_cast<double>(read.visible));
         }
-        // Loop: from one Update's start to the next, including Render, FMOD service and messages.
+        // Loop: from one Update's start to the next, including Render, audio update and messages.
         for (std::size_t i = 0; i < results.updates.size(); ++i)
         {
             const auto time = BucketOrigin + BucketWidth * static_cast<long long>(i);
@@ -905,7 +903,7 @@ namespace
     {
         auto stalls = results.stalls;
         std::ranges::sort(stalls, std::greater{}, &Stall::microseconds);
-        Print(file, "\n[main-loop stalls >= 5 ms: %zu]  (before render = FMOD service + BeginFrame wait; "
+        Print(file, "\n[main-loop stalls >= 5 ms: %zu]  (before render = audio update + BeginFrame wait; "
                     "after = Present + messages, or everything after Update when nothing rendered)\n",
               stalls.size());
         for (std::size_t i = 0; i < std::min<std::size_t>(stalls.size(), 12); ++i)

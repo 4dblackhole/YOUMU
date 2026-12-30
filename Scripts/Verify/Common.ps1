@@ -1,7 +1,6 @@
 ﻿# 검증 스크립트 공용 설정. 다른 Scripts/Verify 스크립트가 dot-source 합니다.
 # - 저장소 루트로 이동하고, 로그 폴더(build/verify)를 만듭니다.
 # - cl/msbuild가 PATH에 없으면 vswhere로 찾은 Visual Studio 개발자 환경(x64)을 엽니다.
-# - FMOD_ROOT가 비어 있으면 Directory.Build.props와 같은 기본 설치 경로를 씁니다.
 # - WinGet으로 설치한 ripgrep(rg)을 PATH에 더합니다(CheckArchitecture.ps1이 사용).
 # - 공유 잠금·테스트 음량·빌드 재시도 도우미는 서브모듈 엔진의 Scripts/Verify에 있습니다($script:EngineVerifyDir).
 #   엔진 검증(VerifyEngine.ps1)과 같은 잠금 폴더를 씁니다.
@@ -36,11 +35,6 @@ function Wait-UserApps {
         }
         Start-Sleep -Seconds 30
     }
-}
-
-if (-not $env:FMOD_ROOT) {
-    $defaultFmod = 'C:\Program Files (x86)\FMOD SoundSystem\FMOD Studio API Windows'
-    if (Test-Path -LiteralPath (Join-Path $defaultFmod 'api\core\inc\fmod.hpp')) { $env:FMOD_ROOT = $defaultFmod }
 }
 
 $wingetLinks = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links'

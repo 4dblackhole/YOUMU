@@ -88,4 +88,4 @@ YMM, YMP, 롱노트 옵션은 [차트 문법](../../Formats/README.md)이다.
 - `BuzzReplayTests.cpp`: GOOD 경계와 틱 시각 ±1 µs, Don/Kat, 프레임 분할을 63개 조건으로 검사한다.
   `--catalog-root`를 주면 위 YMP의 19개 논리 노트를 플레이 세션에 입력해 완료·정확도·틱 순서와 시각을 검사한다.
 - [실제 엔진 replay](../../../Tests/Presentation/README.md): 같은 입력을 QPC 시간에 맞춰 `GameplayPresenter`/`GameplayAudioRouter`로
-  D3D12/FMOD에서 실행한다. 자동 입력 검사이며 실제 키보드 Raw Input, 픽셀 배치, 청음 확인을 대체하지 않는다.
+  D3D12와 소리 출력에서 실행한다. 자동 입력 검사이며 실제 키보드 Raw Input, 픽셀 배치, 청음 확인을 대체하지 않는다.

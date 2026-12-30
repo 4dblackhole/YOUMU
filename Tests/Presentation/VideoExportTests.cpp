@@ -18,7 +18,6 @@
 #include "Taiko/TaikoMode.h"
 #include "TestAssets.h"
 #include "../TestFailureReporting.h"
-#include "TestAudioMiddleware.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -215,7 +214,6 @@ namespace
                 config.renderRateMode = RenderRateMode::DisplayDouble;
             }
             config.audio.preferredBackend = AudioOutputBackend::NoSound;
-            UseTestAudioMiddleware(config);
             return config;
         }
         void Initialize(const EngineServices &services) override

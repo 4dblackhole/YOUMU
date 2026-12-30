@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force $directory | Out-Null
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/PlayInputSourceTests.cpp @objects @libraries `
     "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" "/Fo$directory/" `
     "/Febin/x64/$Configuration/PlayInputSourceTests.exe" /link /OPT:NOICF /OPT:NOREF `
-    "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" user32.lib gdi32.lib ole32.lib bcrypt.lib
+    user32.lib gdi32.lib ole32.lib bcrypt.lib
 if ($LASTEXITCODE -ne 0) { throw 'Play input source test build failed.' }
 & "bin/x64/$Configuration/PlayInputSourceTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Play input source test failed.' }

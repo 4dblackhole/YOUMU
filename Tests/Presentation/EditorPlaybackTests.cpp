@@ -2,7 +2,6 @@
 #include "AudioResults.h"
 #include "TestAudioBackends.h"
 #include "EditorScene/Submodules/EditorPlayback.h"
-#include "TestAudioMiddleware.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -629,13 +628,13 @@ void TestEditorPlayback()
           "Shutdown must leave no editor voice running.");
 }
 
-void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
+void TestEditorPlaybackWithActualAudio(const std::filesystem::path &musicPath)
 {
     AudioSystem audio;
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::NoSound;
     std::string error;
-    Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, TestAudioMiddleware().clips), error), error.c_str());
+    Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
     auto clip = Made(audio.LoadSound(musicPath, AudioLoadMode::StreamAsyncAccurate), error);
     if (!clip)
         throw std::runtime_error(error);
@@ -647,7 +646,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
             audio.Update();
             std::this_thread::sleep_for(std::chrono::milliseconds{1});
         }
-        Check(ready(), "Actual FMOD playback did not reach the expected state.");
+        Check(ready(), "Actual playback did not reach the expected state.");
     };
     waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
     const std::uint64_t duration = Value(clip->GetDurationMicroseconds(), error).value_or(0);
@@ -674,7 +673,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
     waitFor([&] { return clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready}; });
     settings.startPositionMicroseconds = duration + 1'000'000;
     Check(!Made(clip->Play(settings, nullptr), error) && !error.empty(),
-          "FMOD must reject a position beyond the source.");
+          "The mixer must reject a position beyond the source.");
     audio.RetireClip(std::move(clip));
     audio.Update();
 
@@ -704,7 +703,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
         Accept(playback.SetRate(playback.Rate() == 2 ? .5 : 2));
         Check(playback.Active() && playback.Position() >= beforeRateChange &&
                   playback.Position() - beforeRateChange < Time{100'000},
-              "Actual FMOD live rate changes must preserve position without a new source seek.");
+              "Actual live rate changes must preserve position without a new source seek.");
         Accept(playback.Toggle());
         const auto paused = playback.Position();
         update();
@@ -719,7 +718,7 @@ void TestEditorPlaybackWithFmod(const std::filesystem::path &musicPath)
             return !playback.Active();
         });
     Check(playback.Position() == Time{static_cast<Time::rep>(duration)},
-          "FMOD editor transport must stop at music end.");
+          "The editor transport must stop at music end.");
     playback.Shutdown();
     audio.Update();
 }

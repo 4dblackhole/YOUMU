@@ -16,7 +16,7 @@ try {
         "bin/x64/$Configuration/YOUMU.Modes.lib" "bin/x64/$Configuration/YOUMU.Chart.lib" "bin/x64/$Configuration/YOUMU.Rhythm.lib" `
         "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
         "/Fo$objects/" "/Fe$compiledExe" /link /OPT:NOICF /OPT:NOREF `
-        "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" `
+        "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" `
         user32.lib gdi32.lib ole32.lib shell32.lib
     if ($LASTEXITCODE -ne 0) { throw 'Asset path test compilation failed.' }
 
@@ -32,7 +32,6 @@ try {
     foreach ($directory in $developmentExe, $deploymentExe) {
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
         Copy-Item -LiteralPath $compiledExe -Destination (Join-Path $directory 'AssetPathTests.exe')
-        Copy-FmodRuntime $Configuration $directory
     }
 
     # The same binary must switch roots when moved, even when CWD points to the other environment.

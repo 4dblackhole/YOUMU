@@ -43,7 +43,6 @@
 #include <variant>
 #include "../TestFailureReporting.h"
 #include "../RecordStoreResults.h"
-#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -1592,7 +1591,6 @@ namespace
             config.showWindow = false;
             config.audio.allowNoSoundFallback = false;
             config.renderRateOverrideHz = 60;
-            UseTestAudioMiddleware(config);
             return config;
         }
 
@@ -1842,7 +1840,7 @@ int main()
         TestAutoPlayPlate();
         bool verified{};
         Check(Run(std::make_unique<TransitionGame>(verified)) == 0 && verified,
-              "Actual D3D12/FMOD Result transition must complete.");
+              "Actual D3D12 Result transition must complete.");
         std::puts("Result ranks (21 boundary cases), graphs, two-decimal truncated display, ownership and actual deferred "
                   "transition passed.");
         return 0;

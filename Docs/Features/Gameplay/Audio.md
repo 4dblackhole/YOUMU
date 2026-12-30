@@ -9,7 +9,6 @@
 | `Client/Presentation/ModePresentation.cpp` | 모드별 기본 타격음 파일 목록 |
 | `YOUMU.Modes/Taiko/Submodules/TaikoSoundPolicy.cpp`, `TaikoSoundIds.h` | 규칙별 소리 정책, 공통 SoundId |
 | `Client/App/MusicLoadMode.h` | 음악 로딩 방식 |
-| `Client/App/AudioMiddleware.h` | 소리 라이브러리의 이름과 엔진 factory |
 | `GameFlow/Submodules/AudioDriftLog.*` | 어긋남 로그 |
 | `Client/Records/LocalOffsetStore.h` | 개별 오프셋 저장 |
 
@@ -143,7 +142,7 @@ osu!처럼 **패턴(난이도)마다** 따로 두는 오프셋.
 
 ## 상태 기반 히트사운드
 
-노트 규칙은 FMOD를 직접 부르지 않는다. 상태 전이 `NoteEvent`를 `INoteSoundPolicy`가 `AudioCueRequest`로 바꾼다. binding 조건은
+노트 규칙은 소리를 직접 재생하지 않는다. 상태 전이 `NoteEvent`를 `INoteSoundPolicy`가 `AudioCueRequest`로 바꾼다. binding 조건은
 event, 이전/다음 상태, 판정 등급, hit index, tick index다.
 
 - 기본 히트사운드는 수락한 입력에 맞는 Don/Kat이다. YMP의 명시적 hitsound가 우선한다.
@@ -173,53 +172,41 @@ YME Sounds의 `#Volume`, `#ReverbSend`, `#LowPassCutoff`, `#HighPassCutoff` 자�
 
 ## 소리 라이브러리
 
-엔진의 오디오 API 아래에서 소리를 섞는 라이브러리는 둘이고 `Option.ini`의 `[Audio] Middleware`가 고른다
-([AUDIO-02](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)).
+엔진의 오디오 API 아래에서 소리를 섞는 라이브러리는 PhantomAudio 하나다
+([AUDIO-02](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그), [엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#phantomaudio-백엔드)).
+게임은 백엔드를 고르지 않고 엔진의 기본 백엔드로 시작한다. MP4 내보내기의 화면 밖 재생(`OffscreenReplay`)도 같다.
 
-| 값 | 라이브러리 |
+- 프로세스가 멈췄다 깨어나면 출력이 비었던 만큼 건너뛰고 제자리에서 이어진다.
+- 플레이 중에 다른 프로그램이 장치의 버퍼를 바꾸면(작은 버퍼를 열거나 닫음) 음악과 직접 친 소리가 함께 그만큼 늦게(이르게) 들린다.
+  둘의 간격은 그대로다. 바뀌는 순간 짧은 끊김이 있다.
+
+게임 로그에 남는 줄:
+
+| 때 | 줄 |
 | --- | --- |
-| `PhantomAudio`(기본) | 자체 믹서와 출력([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioPlayback.md#phantomaudio-백엔드)) |
-| `FMOD` | FMOD |
+| 시작 | `engine: audio: audio: playing on <장치> at <Hz> Hz, blocks of <n> frames, a buffer of <n> frames` |
+| 멈췄다 깨어난 뒤 | `engine: audio: audio: the output had nothing to play N times; M frames were skipped on the timeline`(1초에 한 줄까지) |
+| 장치의 버퍼가 바뀜 | `engine: audio: audio: the device's latency changed N times, by M frames in all; …`(10초에 한 줄까지)와, 그동안 섞지 못했거나 더 섞은 프레임 수 |
 
-- `AudioMiddleware.h`의 표 한 곳이 라이브러리마다 다른 것을 모두 담는다: `Option.ini`의 이름, 화면의 이름, 엔진 factory 한 쌍,
-  버퍼의 키와 첫 값, 장치의 버퍼를 스스로 여는지, 옵션이 보이는 출력. 게임은 시작할 때 `EngineConfig`에 factory 쌍과 그 라이브러리의
-  버퍼 길이를 넘기고, MP4 내보내기의 화면 밖 재생(`OffscreenReplay`)도 같은 쌍으로 섞는다. 옵션 화면은 시작할 때 읽은
-  라이브러리(`OptionSettings::LoadedMiddleware`)의 줄을 보인다. 그 밖의 게임 코드는 라이브러리를 구별하지 않는다.
-- 옵션 화면의 `Middleware`에서 고르면 저장하고 다음 시작부터 쓴다. 다시 시작하기 전까지 `Middleware`는 저장한 값을, 나머지 줄은
-  돌고 있는 라이브러리의 값을 보이고, 안내 칸에 다시 시작 안내(`Options.audioRestart`)가 있다. FMOD의 버퍼와 같은 문장이다.
-- 모르는 이름은 `Option.ini`의 다른 잘못된 값과 같이 다룬다: 기본값(PhantomAudio)으로 시작하고 게임 로그와 옵션 화면의 안내 칸에 남긴다.
-  `Middleware` 줄이 없는 파일도 PhantomAudio로 시작하고, 이때는 남기지 않는다.
-- 시작 로그의 `options:` 줄이 쓰는 라이브러리를 적는다.
-
-### PhantomAudio에서 다른 것
-
-게임에서 보이거나 들리는 것만 적는다. 라이브러리 안의 차이는 위 엔진 문서에 있다.
-
-| 항목 | FMOD | PhantomAudio |
-| --- | --- | --- |
-| 프로세스가 멈췄다 깨어난 뒤 | 음악과 예약한 소리가 멈춘 만큼 늦은 채로 이어진다. 멈출 때마다 쌓인다 | 출력이 비었던 만큼 건너뛰고 제자리에서 이어진다 |
-| 그때의 게임 로그 | [`audio drift:`](#어긋남-로그) | `engine: audio: audio: the output had nothing to play N times; M frames were skipped on the timeline`(1초에 한 줄까지) |
-| 시작할 때의 게임 로그 | 장치 줄이 없다 | `engine: audio: audio: playing on <장치> at <Hz> Hz, blocks of <n> frames, a buffer of <n> frames` |
-| 플레이 중에 다른 프로그램이 장치의 버퍼를 바꾸면(작은 버퍼를 열거나 닫음) | 음악과 직접 친 소리의 간격이 몇 ms 달라질 수 있다 | 음악과 직접 친 소리가 함께 그만큼 늦게(이르게) 들리고 둘의 간격은 그대로다. 바뀌는 순간 짧은 끊김이 있다 |
-| 그때의 게임 로그 | 없음 | `engine: audio: audio: the device's latency changed N times, by M frames in all; …`(10초에 한 줄까지)와, 그동안 섞지 못했거나 더 섞은 프레임 수 |
+### 출력, 장치, 버퍼
 
 옵션 화면의 오디오 칸([AUDIO-02.6~02.9](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)):
 
-| 옵션 | FMOD | PhantomAudio |
-| --- | --- | --- |
-| `Output` | `Automatic`, `WASAPI`, `ASIO` | `WASAPI`(공유 모드), `WASAPI Exclusive`(장치를 혼자 쥠) |
-| `Driver` | `Default`와 장치 이름. `Default`는 그때의 기본 장치로 가고, 그 뒤 Windows의 기본 장치가 바뀌어도 따라가지 않는다 | `Default`와 장치 이름. `Default`는 Windows의 기본 장치를 따라간다 |
-| `Audio buffer`의 목록 | 32·64·128·256·512·1024 샘플 | `Default`(장치의 기본 버퍼), 여섯 길이 가운데 장치가 그대로 여는 것, 장치가 여는 가장 짧은 길이. 긴 것부터, 한 번씩 |
-| 버퍼를 고르면 | 저장하고 다음 시작부터 쓴다. 그때까지 안내 칸에 다시 시작 안내 | 바로 그 버퍼로 다시 열고 저장한다. 열지 못하면 이유를 보이고 저장하지 않는다 |
-| 목록에서 고른 것으로 보이는 줄 | 저장한 길이 | 지금 열린 길이 |
-| 버퍼의 저장 | `DspBufferLength`, 첫 값 256 | `PhantomAudioBufferLength`, 첫 값 `Default` |
-| `Strict clock sync` | 흐리게 보이고 눌리지 않는다 | ON/OFF 스위치. 고르면 바로 적용하고 저장한다(`StrictClockSync`, 첫 값 꺼짐). 시작할 때도 적용한다 |
-| `Latency` | `—` | 출력이 알려 준 지연(섞인 때부터 들릴 때까지), ms 정수 |
+| 옵션 | 동작 |
+| --- | --- |
+| `Output` | `WASAPI`(공유 모드), `WASAPI Exclusive`(장치를 혼자 쥠) |
+| `Driver` | `Default`와 장치 이름. `Default`는 Windows의 기본 장치를 따라간다 |
+| `Audio buffer`의 목록 | `Default`(장치의 기본 버퍼), 여섯 길이(32·64·128·256·512·1024 샘플) 가운데 장치가 그대로 여는 것, 장치가 여는 가장 짧은 길이. 긴 것부터, 한 번씩 |
+| 버퍼를 고르면 | 바로 그 버퍼로 다시 열고 저장한다. 열지 못하면 이유를 보이고 저장하지 않는다 |
+| 목록에서 고른 것으로 보이는 줄 | 지금 열린 길이 |
+| 버퍼의 저장 | `PhantomAudioBufferLength`, 첫 값 `Default` |
+| `Strict clock sync` | ON/OFF 스위치. 고르면 바로 적용하고 저장한다(`StrictClockSync`, 첫 값 꺼짐). 시작할 때도 적용한다 |
+| `Latency` | 출력이 알려 준 지연(섞인 때부터 들릴 때까지), ms 정수. 알려 주지 않으면 `—` |
 
 - `Latency`는 보이기만 한다. 게임의 어떤 시각·오프셋 계산도 이것과 버퍼 길이를 읽지 않는다.
   서랍이 보이는 동안 프레임마다 다시 읽고, 보이는 숫자가 달라질 때만 다시 그린다(버퍼·장치를 바꾼 직후에는 출력이 잠깐 옛 값을 알린다).
 
-PhantomAudio의 `Audio buffer` 목록([AUDIO-02.8](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)):
+`Audio buffer` 목록([AUDIO-02.8](../../Design/Decisions.md#audio-02-소리-라이브러리와-어긋남-로그)):
 
 - 지금 소리를 내는 출력과 장치의 목록이다. 출력이나 장치를 바꾸면 그 장치의 목록으로 다시 만든다.
 - 장치가 저절로 바뀌어도 따라간다(`Driver`가 `Default`일 때 Windows의 기본 장치가 바뀜, 장치를 꽂거나 뽑음). 서랍이 보이는
@@ -263,13 +250,12 @@ PhantomAudio의 `Audio buffer` 목록([AUDIO-02.8](../../Design/Decisions.md#aud
 - 게임의 시각·오프셋 계산은 어느 출력에서나 같다. 출력이 바뀌는 순간의 맞춤은 라이브러리가 한다
   ([엔진 문서](../../../Dependencies/PhantomCore/Docs/AudioOutput.md)).
 
-`Option.ini`에 직접 쓴 값이 PhantomAudio에서 뜻하는 것:
+`Option.ini`에 직접 쓴 값의 뜻:
 
-| 값 | PhantomAudio에서 |
+| 값 | 뜻 |
 | --- | --- |
 | 출력 `Automatic`·`WASAPI` | 둘 다 WASAPI 공유다 |
-| 출력 `ASIO` | 열지 않는다. 고르면 이유를 보이고 앞의 출력으로 돌아간다. `Option.ini`에 있으면 WASAPI 공유로 시작하고 안내 칸이 바뀐 출력을 알린다 |
-| 출력 `WASAPIExclusive`(FMOD에서) | FMOD에는 없는 출력이다. WASAPI로 시작하고 안내 칸이 바뀐 출력을 알린다 |
+| 출력 `ASIO`, `Middleware`, `DspBufferLength` | FMOD가 있던 때의 값이다. 경고 없이 읽는다(AUDIO-02.2) |
 | `PhantomAudioBufferLength`의 길이 | 요청하는 블록 길이다. 장치가 여는 가장 짧은 길이보다 짧으면 그 길이로 열고(예: 공유 모드에서 `32`·`64` → 128), 기본 주기(보통 10 ms) 이상이면 기본 버퍼로 연다(48 kHz 장치에서 `512`·`1024`는 `Default`와 같은 버퍼). 열린 길이는 시작 로그의 `playing on` 줄에 있다 |
 
 ## 어긋남 로그
@@ -293,11 +279,10 @@ PhantomAudio의 `Audio buffer` 목록([AUDIO-02.8](../../Design/Decisions.md#aud
 - 2.5초인 이유: 엔진이 다듬은 clock은 최근 2초의 mixer wake에 기대므로, mixer가 늦게 깬 뒤 2초 동안 한 wake 가까이 틀릴 수 있다.
   그것은 어긋남이 아니다. 같은 이유로 멈춘 것은 2초 뒤에야 clock에 보이고, 줄은 멈춘 뒤 4~5초에 적힌다.
 - Debug 재생(시계를 손으로 움직임), 일시정지, MP4 내보내기(`Offline`은 QPC를 clock에서 계산한다)에서는 차이가 없어 줄도 없다.
-- PhantomAudio는 건너뛰므로 멈춘 뒤에도 이 줄이 나오지 않는다([PhantomAudio에서 다른 것](#phantomaudio에서-다른-것)).
+- 출력은 건너뛰고 제자리에서 이어지므로 멈춘 뒤에도 이 줄이 나오지 않는다([소리 라이브러리](#소리-라이브러리)).
 
 ## 검증
 
 `Tests/Rhythm/Submodules/SampleRestartGateTests.cpp`·`TimelineCursorTests.cpp`·`ReplayTests.cpp`(`TestReplayCues`)·`SoundPolicyTests.cpp`·`YmeEffectsTests.cpp`,
 `Tests/Presentation/GameplayAudioRetirementTests.cpp`·`GameplayPauseTests.cpp`(`TestAudioDriftLog`),
-`OptionsPanelTests.cpp`(`TestMiddlewareEntries`), 측정은 `GameplayTimingProbe.cpp`.
-엔진 백엔드로 섞는 러너는 PhantomAudio에서 돌고, `Test.ps1 -AudioMiddleware FMOD`로 FMOD에서도 돌린다.
+`OptionsPanelTests.cpp`(`TestFormerAudioEntries`), 측정은 `GameplayTimingProbe.cpp`.

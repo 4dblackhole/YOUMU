@@ -8,7 +8,6 @@
 #include "GameScene/MusicSelectScene/Submodules/SongPreviewController.h"
 #include "PhantomCore.h"
 #include "Presentation/VolumeOverlay.h"
-#include "TestAudioMiddleware.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -604,7 +603,7 @@ namespace
         AudioConfig config;
         config.preferredBackend = AudioOutputBackend::NoSound;
         std::string error;
-        const bool initialized = Done(audio.Initialize(config, TestAudioMiddleware().backend, &CreateClip), error);
+        const bool initialized = Done(audio.Initialize(config, nullptr, &CreateClip), error);
         Check(initialized, error.c_str());
         AudioPlaybackManager playback;
         GameplayAudioRouter router(playback);
@@ -934,7 +933,7 @@ void TestCancelUnusedLoad()
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::NoSound;
     std::string error;
-    Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, &CreateClip), error), error.c_str());
+    Check(Done(audio.Initialize(config, nullptr, &CreateClip), error), error.c_str());
     AudioPlaybackManager playback;
     GameplayAudioRouter router(playback);
     error = router.Initialize(audio).value_or(std::string{});

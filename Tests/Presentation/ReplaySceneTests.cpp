@@ -33,7 +33,6 @@
 #include <vector>
 #include "../TestFailureReporting.h"
 #include "../RecordStoreResults.h"
-#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -191,7 +190,6 @@ namespace
             EngineConfig config;
             config.showWindow = false;
             config.audio.preferredBackend = AudioOutputBackend::NoSound;
-            UseTestAudioMiddleware(config);
             return config;
         }
         void Initialize(const EngineServices &services) override

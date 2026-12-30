@@ -12,7 +12,6 @@ struct OptionTextSet
     std::wstring_view title;
     std::wstring_view language;
     std::wstring_view skin;
-    std::wstring_view middleware;
     std::wstring_view output;
     std::wstring_view driver;
     std::wstring_view automatic;
@@ -23,9 +22,9 @@ struct OptionTextSet
     std::wstring_view outputFallback;
     std::wstring_view driverUnavailable;
     std::wstring_view loadWarning;
-    std::wstring_view middlewareFmod, outputWasapi, outputAsio;
+    std::wstring_view outputWasapi;
     // Keep in the order Options() lists them: the set is aggregate-initialized.
-    std::wstring_view buffer, bufferSamples, audioRestart;
+    std::wstring_view buffer, bufferSamples;
     std::wstring_view musicLoading, musicWholeFile, musicDoubleBuffer;
     // The device's own choice in the driver and buffer lists, and the output latency beside the global offset.
     std::wstring_view deviceDefault, latency, latencyNone;

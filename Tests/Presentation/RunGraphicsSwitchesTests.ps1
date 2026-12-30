@@ -16,7 +16,6 @@ Push-Location $repoRoot
 try {
     # Both builds are made in the test folder and link OptionSettings.
     New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
-    Copy-FmodRuntime $Configuration $testRoot
     foreach ($variant in @(@{ Name = 'allowed'; Value = 1 }, @{ Name = 'blocked'; Value = 0 })) {
         $objects = Join-Path $testRoot ('obj-' + $variant.Name)
         New-Item -ItemType Directory -Path $objects -Force | Out-Null
@@ -26,7 +25,7 @@ try {
             "/DYOUMU_GRAPHICS_SWITCHES=$($variant.Value)" /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Modes /IYOUMU.Difficulty /IYOUMU.Chart /IYOUMU.Rhythm /IYOUMU.Assets/Public `
             /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/GraphicsSwitchesTests.cpp Client/Diagnostics/GraphicsSwitches.cpp `
             @clientObjects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
-            "/Fo$objects/" "/Fe$exe" /link /OPT:NOICF /OPT:NOREF "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" `
+            "/Fo$objects/" "/Fe$exe" /link /OPT:NOICF /OPT:NOREF `
             "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib
         if ($LASTEXITCODE -ne 0) { throw "Graphics switches test compilation failed ($($variant.Name))." }
         & $exe $variant.Name (Join-Path $testRoot ('ini-' + $variant.Name))

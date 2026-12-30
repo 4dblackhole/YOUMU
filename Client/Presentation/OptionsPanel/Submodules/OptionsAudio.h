@@ -6,16 +6,13 @@
 #include <array>
 #include <optional>
 
-// Audio: the master, music and effects volumes, the middleware, output, driver and mixer buffer, Strict clock sync
-// (a switch, dimmed on an audio system that cannot correct its clock), how music is
-// loaded, the global offset (typed or dragged) and, beside it, the output's latency as a number to read. The
-// middleware is the one of the next start; output, driver and buffer are those of the middleware that runs
-// (AudioMiddlewareChoice). Output and driver changes are applied to the audio system first and put back when the save
-// fails. A buffer plays at once on a middleware that opens the device's buffers, and waits for the next start on one
-// that does not. Where it plays at once the list is the device's and shows the length that plays: a saved length the
-// device does not open stays saved, and plays again on a device that opens it. The output, driver and buffer rows are
-// those of the device that plays: when the audio system goes to another by itself (a device is plugged in or taken
-// away, Windows has another default one), the rows follow at the drawer's next frame.
+// Audio: the master, music and effects volumes, the output, driver and mixer buffer, Strict clock sync (a switch, dimmed
+// on an audio system that cannot correct its clock), how music is loaded, the global offset (typed or dragged) and,
+// beside it, the output's latency as a number to read. Output, driver and buffer changes are applied to the audio system
+// first and put back when the save fails. The buffer list is the device's and shows the length that plays: a saved
+// length the device does not open stays saved, and plays again on a device that opens it. The output, driver and buffer
+// rows are those of the device that plays: when the audio system goes to another by itself (a device is plugged in or
+// taken away, Windows has another default one), the rows follow at the drawer's next frame.
 class OptionsAudio final : public OptionsCategory
 {
   public:
@@ -56,25 +53,17 @@ class OptionsAudio final : public OptionsCategory
     void SelectClockSync(bool on);
     void RefreshOffsetControls();
     bool SelectDevice(const PhantomCore::Action &action);
-    // The middleware the game started with: the one that runs.
-    [[nodiscard]] const AudioMiddlewareChoice &Running() const noexcept;
-    // Saves the middleware of the next start.
-    void SelectMiddleware(std::size_t index);
     void SelectOutput(PhantomCore::AudioOutputBackend output);
     void SelectDriver(int index);
     // Lets go of the chosen device: the output's default one.
     void SelectDefaultDriver();
-    // The length whose row the list shows as chosen. Where a choice waits for the next start, the saved one. Where it
-    // plays at once, the length that plays: the device's own (AudioOwnDspBufferLength) when that was saved or is what
-    // opened, else the length the device opened for the saved one.
+    // The length whose row the list shows as chosen: the one that plays. The device's own (AudioOwnDspBufferLength) when
+    // that was saved or is what opened, else the length the device opened for the saved one.
     [[nodiscard]] std::uint32_t ShownBuffer() const noexcept;
-    // The buffer lengths the list offers, in its order: every length of the options, or the device's own
-    // (AudioOwnDspBufferLength) and then, longest first, the lengths of the options the device opens as they are
-    // asked for, the least it opens, and `shown`.
+    // The buffer lengths the list offers, in its order: the device's own (AudioOwnDspBufferLength) and then, longest
+    // first, the lengths of the options the device opens as they are asked for, the least it opens, and `shown`.
     [[nodiscard]] std::vector<std::uint32_t> OfferedBuffers(std::uint32_t shown) const;
-    // Whether a chosen buffer plays at once instead of waiting for the next start.
-    [[nodiscard]] bool BufferAppliesNow() const noexcept;
-    // Saves the mixer buffer length of the running middleware, after applying it where it plays at once.
+    // Applies the mixer buffer length, then saves it.
     void SelectBuffer(std::uint32_t length);
     // The latency the output tells now, in whole milliseconds; empty where it tells none.
     [[nodiscard]] std::optional<std::int64_t> Latency() const noexcept;
@@ -90,9 +79,6 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] bool OutputStandsIn() const noexcept;
     // Saves how music is loaded; the next music loaded uses it.
     void SelectMusicLoading(std::size_t index);
-    // What was saved since the start and is read only at the next one: another middleware, or another buffer on a
-    // middleware that does not play it at once.
-    [[nodiscard]] bool AwaitsRestart() const noexcept;
     // An empty driver keeps the output's default device.
     void RestoreAudio(PhantomCore::AudioOutputBackend output, std::optional<int> driver, std::string &error);
     [[nodiscard]] std::string DriverName(std::optional<int> index) const;
@@ -105,9 +91,9 @@ class OptionsAudio final : public OptionsCategory
 
     std::array<OptionsPercentSlider, VolumeSliderCount> volumes_{};
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareLabel_, outputLabel_, driverLabel_, bufferLabel_,
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> outputLabel_, driverLabel_, bufferLabel_,
         musicLabel_, offsetLabel_, latencyLabel_, latencyValue_, latencyUnit_, clockSyncLabel_, clockSyncSwitch_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> middlewareCombo_, outputCombo_, driverCombo_, bufferCombo_,
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> outputCombo_, driverCombo_, bufferCombo_,
         musicCombo_;
     // What the rows of the driver list (after its Default row) and of the buffer list stand for.
     std::vector<PhantomCore::AudioDeviceInfo> drivers_;

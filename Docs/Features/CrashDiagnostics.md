@@ -52,7 +52,7 @@
 | `mode: …` | 시작 | 일반/감시 |
 | `startup error: …` | 시작 실패 | 자산 설치 실패, 잘못된 `--crash-test=`, `Run` 밖으로 나온 예외 |
 | `Option.ini was not read: …` | 시작 | 기본값을 쓴 키와 원인([Option.ini](TextManagement.md#optionini)) |
-| `options: …` | 시작 | 소리 라이브러리(`FMOD`, `PhantomAudio`)·오디오 출력·버퍼·Strict clock sync, 언어, 스킨, Songs 폴더, DRED |
+| `options: …` | 시작 | 오디오 출력·버퍼·Strict clock sync, 언어, 스킨, Songs 폴더, DRED |
 | `graphics switches: …` | 시작 | `Option.ini`가 요청한 시험 설정. 빌드가 무시하면 `ignored by this build,`가 붙음 |
 | `texts: …` | 시작 | 언어 파일에서 버린 항목 |
 | `engine: …` | 장치 생성 뒤, 값이 바뀔 때 | 엔진 기록(어댑터·드라이버, 스왑 체인, 실제로 쓴 설정, 창, 검증 메시지). 형식은 엔진 문서 |
@@ -109,7 +109,7 @@
 - 감시 모드는 작업마다 두 줄을 더 적는다: `work started: <이름> (thread N)`,
   `work ended: <이름>, succeeded after 127.6 ms (thread N)`. 끝은 `succeeded`·`failed`·`cancelled` 중 하나다.
 - 이름에 파일 경로를 넣지 않는다(사용자 이름이 로그에 남지 않게).
-- 게임·엔진이 만들지 않은 스레드(FMOD 등)의 일은 여기에 없고 덤프에만 있다.
+- 게임·엔진이 만들지 않은 스레드(소리 라이브러리의 믹서 등)의 일은 여기에 없고 덤프에만 있다.
 
 ## 덤프 파일
 

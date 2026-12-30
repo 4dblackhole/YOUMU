@@ -52,7 +52,7 @@ flowchart LR
   - `GameLog/`: 게임 로그 `game_log`. 표준 라이브러리, Win32, `YOUMU.Text`만 include한다. Client가 컴파일하고(Client의 미리 컴파일된 헤더
     없이) 도메인 라이브러리는 쓰지 않는다. 로그 폴더·게임 폴더는 `wWinMain`이 `Session`에 넘긴다.
 - 엔진은 Client만 쓴다(`PhantomCore.h` include, `PhantomCore.vcxproj` 참조, 예외는 위의 `Shared` 헤더). 도메인 라이브러리는 엔진 없이 빌드되므로
-  도메인 CI는 FMOD 없이 돈다.
+  도메인 CI는 엔진을 빌드하지 않는다.
 - `YOUMU.ClientLogic`은 엔진 없이 로직 테스트로 검사하는 Client 코드다(기록 DB·기록 필터, 곡 필터·즐겨찾기·선택 상태,
   음악 플레이어 상태, 목록 로딩 작업, 난이도 재기 큐와 저장, 난이도 상세의 표와 그래프 읽기, 겹친 틱 솎기). 소스는 `Client/` 아래 제자리에 있다.
 - 변환기의 Core를 링크하는 것은 `YOUMU.Client`뿐이고, 그 헤더는 `GameFlow/OsuChartReader.cpp`와 `OsuListReader.cpp`만 include한다. `.osu`를 바로

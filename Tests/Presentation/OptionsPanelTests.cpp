@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -40,7 +41,6 @@
 #include <variant>
 #include <vector>
 #include "../TestFailureReporting.h"
-#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -141,15 +141,15 @@ namespace
     class TestBackend final : public TestAudioBackend
     {
       public:
-        bool rejectAsio{};
+        // Whether WASAPI Exclusive is refused, and its devices when they are others than the shared output's.
+        bool rejectExclusive{};
+        std::vector<AudioDeviceInfo> aloneDevices;
         AudioOutputBackend requested{AudioOutputBackend::Automatic};
         int driver{};
         int lastSetDriver{-1};
         bool usedDefault{};
-        // What a middleware that opens the device's buffers tells and takes: its own length, the lengths the device
-        // takes, a change while sounds live, and the latency the output reports.
+        // The device's own length and the lengths it takes, and the latency the output reports.
         AudioBufferLengths lengths{};
-        bool keepsSounds{};
         std::uint32_t buffer{BufferLength}, latencyFrames{};
         std::optional<std::string> bufferRefusal;
         // The length asked for last. With `lengthsOf` set (the lengths of the output that plays on a device), the
@@ -181,8 +181,8 @@ namespace
         std::vector<AudioDeviceInfo> devices;
         void SetDevices()
         {
-            if (requested == AudioOutputBackend::Asio)
-                devices = {{requested, 5, "ASIO device", 48000, 2}};
+            if (requested == AudioOutputBackend::WasapiExclusive && !aloneDevices.empty())
+                devices = aloneDevices;
             else devices = {{AudioOutputBackend::Wasapi, 0, "Speakers", 48000, 2},
                             {AudioOutputBackend::Wasapi, 2, "Headphones", 48000, 2}};
             driver = devices.front().driverIndex;
@@ -219,10 +219,8 @@ namespace
         }
         std::optional<std::string> SetOutputBackend(AudioOutputBackend value) override
         {
-            if (value == AudioOutputBackend::Asio && rejectAsio)
-            {
-                return "ASIO device unavailable";
-            }
+            if (value == AudioOutputBackend::WasapiExclusive && rejectExclusive)
+                return "WASAPI Exclusive unavailable";
             if (value != requested) { requested = value; SetDevices(); }
             Reopen();
             return std::nullopt;
@@ -250,7 +248,7 @@ namespace
         }
         std::optional<int> RequestedSampleRate() const noexcept override { return std::nullopt; }
         AudioBufferLengths DspBufferLengths() const noexcept override { return lengths; }
-        bool KeepsSoundsThroughBufferChange() const noexcept override { return keepsSounds; }
+        bool KeepsSoundsThroughBufferChange() const noexcept override { return true; }
         std::uint32_t DspBufferLength() const noexcept override { return buffer; }
         std::optional<std::string> SetDspBufferSize(const std::uint32_t length, int) override
         {
@@ -664,115 +662,99 @@ namespace
               "A height between two steps is refused and the one in use stays.");
     }
 
-    // Every name Option.ini knows for the sound library reads and is written back; another name keeps the
-    // default, PhantomAudio, and says so, and the rest of that file still counts.
-    void TestMiddlewareEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
+    [[nodiscard]] std::string FileText(const std::filesystem::path &path)
     {
-        OptionSettings settings(path, assets);
-        Check(OptionValues{}.audioMiddleware == AudioMiddleware::PhantomAudio && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio,
-              "PhantomAudio is the middleware of a first run.");
-        // A file written before Option.ini named the library: the default, with the other values of the file.
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nOutput=WASAPI\nMusicVolume=40\nDspBufferLength=512\n"; }
-        Check(!settings.Load() && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio &&
-                  settings.LoadedBufferLength() == AudioOwnDspBufferLength,
-              "A file that names no middleware starts on PhantomAudio with the device's own buffer.");
-        Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512 && settings.Values().volumes.music == 40 &&
-                  settings.Values().audioOutput == AudioOutputBackend::Wasapi,
-              "FMOD's buffer and the other values of that file are kept.");
-        for (const AudioMiddlewareChoice &choice : AudioMiddlewareChoices)
-        {
-            const std::string line = "Middleware=" + std::string(choice.name);
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\n" << line << "\nMusicVolume=40\n"; }
-            Check(!settings.Load() && settings.Values().audioMiddleware == choice.value, "A middleware name reads.");
-            Check(choice.backend != nullptr && choice.clips != nullptr, "Each middleware has both of its factories.");
-            // Saved with another value, so the file is written anew.
-            auto values = settings.Values();
-            values.volumes.music = 41;
-            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with the middleware in use.");
-            std::ifstream saved(path, std::ios::binary);
-            const std::string written{std::istreambuf_iterator<char>(saved), {}};
-            Check(written.find("[Audio]\r\n" + line + "\r\n") != std::string::npos,
-                  "The written file names the same middleware.");
-            OptionSettings nextRun(path, assets);
-            Check(!nextRun.Load() && nextRun.Values().audioMiddleware == choice.value &&
-                      nextRun.Values().volumes.music == 41,
-                  "The next run reads the middleware that was written.");
-        }
-        for (const std::string name : {"phantomaudio", "fmod", "Wwise", ""})
-        {
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=" << name << "\nMusicVolume=40\n"; }
-            const auto warning = settings.Load();
-            Check(warning.has_value() && warning->find("Audio.Middleware") != std::string::npos,
-                  "A middleware name Option.ini does not know is told in the load warning.");
-            Check(settings.Values().audioMiddleware == AudioMiddleware::PhantomAudio && settings.Values().volumes.music == 40,
-                  "That name keeps PhantomAudio, and the other values of the file are read.");
-        }
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\nMiddleware=Wwise\n"; }
-        Check(settings.Load().has_value() && settings.Values().audioMiddleware == AudioMiddleware::Fmod,
-              "A refused line leaves the middleware an earlier line named.");
+        std::ifstream file(path, std::ios::binary);
+        return std::string{std::istreambuf_iterator<char>(file), {}};
     }
 
-    // [Audio] DspBufferLength, FMOD's: every length of the list reads and is written back, any other is refused with the
-    // list, and the settings keep what the game started with apart from what was saved since.
+    // An Option.ini written while the game still had FMOD: what only FMOD used is passed over without a warning, its ASIO
+    // output is Automatic on the default device, and every other value is read as it is.
+    void TestFormerAudioEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
+    {
+        auto bad = path;
+        bad += L".bad";
+        std::error_code ignored;
+        std::filesystem::remove(bad, ignored);
+        const auto write = [&](const std::string &text) {
+            std::ofstream file(path, std::ios::binary);
+            file << text;
+        };
+        const std::string others = "MasterVolume=35\r\nMusicVolume=40\r\nEffectsVolume=70\r\nPhantomAudioBufferLength=128\r\n"
+                                   "StrictClockSync=1\r\nMusicLoading=double\r\n";
+        const auto file = [&](const std::string &audio) {
+            return "[General]\r\nLanguage=en\r\nGlobalOffsetMs=-37\r\n\r\n[Audio]\r\n" + audio + others +
+                   "\r\n[Controls]\r\nRestartKey=119\r\n\r\n[Keys.Taiko]\r\nLeftDon=83,71\r\nRightDon=76\r\n";
+        };
+        // Every value of that file but the output and the device, as one text to compare.
+        const auto othersOf = [](const OptionValues &values) {
+            const auto keysOf = [&](const char *const id) {
+                const auto mode = values.modeKeys.find("Taiko");
+                if (mode == values.modeKeys.end() || !mode->second.contains(id))
+                    return std::string("none");
+                std::string keys;
+                for (const std::uint16_t key : mode->second.at(id))
+                    keys += std::to_string(key) + ' ';
+                return keys;
+            };
+            return std::format("{} offset {} volumes {} {} {} buffer {} clock {} music {} restart {} keys {}/ {}", LanguageCode(values.language),
+                               values.globalOffsetMs, values.volumes.master, values.volumes.music, values.volumes.effects, values.audioBufferLength,
+                               values.strictClockSync, values.musicLoading == MusicLoading::DoubleBuffer, values.restartKey, keysOf("LeftDon"),
+                               keysOf("RightDon"));
+        };
+        const auto keepsTheOthers = [&](const OptionValues &values) {
+            return othersOf(values) == "en offset -37 volumes 35 40 70 buffer 128 clock true music true restart 119 keys 83 71 / 76 ";
+        };
+
+        // FMOD on WASAPI: its device stays the chosen one.
+        write(file("Middleware=FMOD\r\nOutput=WASAPI\r\nDriverIndex=2\r\nDriverName=Headphones\r\nDspBufferLength=64\r\n"));
+        OptionSettings settings(path, assets);
+        Check(!settings.Load() && !settings.LoadWarning() && !std::filesystem::exists(bad), "A file of the game with FMOD reads without a warning.");
+        Check(keepsTheOthers(settings.Values()) && settings.Values().audioOutput == AudioOutputBackend::Wasapi &&
+                  settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"Headphones", 2}},
+              "The volumes, the offset, the keys, the output and its device are the file's.");
+        Check(!settings.HasUnwrittenChanges(), "Nothing of that file has to be written anew.");
+
+        // Whatever the two lines say, they are no longer the game's.
+        for (const std::string former : {"Middleware=PhantomAudio\r\n", "Middleware=Wwise\r\n", "Middleware=\r\n", "DspBufferLength=300\r\n",
+                                         "DspBufferLength=Default\r\n", "DspBufferLength=\r\n"})
+        {
+            write(file(former));
+            Check(!settings.Load() && keepsTheOthers(settings.Values()), "A line only FMOD needed is passed over.");
+        }
+
+        // FMOD on ASIO.
+        write(file("Middleware=FMOD\r\nOutput=ASIO\r\nDriverIndex=5\r\nDriverName=Studio ASIO\r\nDspBufferLength=64\r\n"));
+        Check(!settings.Load() && !settings.LoadWarning() && !std::filesystem::exists(bad), "A file that names ASIO reads without a warning.");
+        Check(settings.Values().audioOutput == AudioOutputBackend::Automatic &&
+                  settings.Values().audioDriver == SavedAudioDriver{DefaultAudioDriver{}},
+              "ASIO becomes Automatic on the default device.");
+        Check(keepsTheOthers(settings.Values()), "The volumes, the offset and the keys stay.");
+        Check(settings.HasUnwrittenChanges() && !settings.WriteFile(), "The exit writes what ASIO became.");
+        const std::string written = FileText(path);
+        for (const std::string_view former : {"FMOD", "Middleware", "ASIO", "\nDspBufferLength"})
+            Check(written.find(former) == std::string::npos, "The written file has nothing of FMOD left.");
+        Check(written.find("\r\nOutput=Automatic\r\nDriverIndex=-1\r\nDriverName=\r\n") != std::string::npos,
+              "The written file names the output and the device it became.");
+        OptionSettings nextRun(path, assets);
+        Check(!nextRun.Load() && keepsTheOthers(nextRun.Values()) && !nextRun.HasUnwrittenChanges(), "The next run reads the same values.");
+        // A later line counts, as for every value.
+        write("[Audio]\nOutput=ASIO\nDriverName=Speakers\nOutput=WASAPI\n");
+        Check(!settings.Load() && settings.Values().audioOutput == AudioOutputBackend::Wasapi &&
+                  settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"Speakers", std::nullopt}},
+              "An output named after ASIO is the one, with its device.");
+    }
+
+    // [Audio] PhantomAudioBufferLength: the device's own buffer (Default, a first run's) or a length up to the longest one.
     void TestBufferLengthEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
     {
         static_assert(DspBufferLengths.size() == 6 && DspBufferLengths[0] == 32 && DspBufferLengths[1] == 64);
         static_assert(DspBufferLengths[2] == 128 && DspBufferLengths[5] == 1024);
         OptionSettings settings(path, assets);
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
-        Check(!settings.Load() && OptionValues{}.BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256,
-              "FMOD without a saved length asks for 256 samples.");
-        for (const std::uint32_t length : DspBufferLengths)
-        {
-            const std::string line = "DspBufferLength=" + std::to_string(length);
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n" << line << "\nMusicVolume=40\n"; }
-            Check(!settings.Load() && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == length &&
-                      settings.LoadedBufferLength() == length,
-                  "A buffer length of the list reads, and the game starts with it.");
-            // Saved with another value, so the file is written anew.
-            auto values = settings.Values();
-            values.volumes.music = 41;
-            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with the buffer length in use.");
-            std::ifstream saved(path, std::ios::binary);
-            const std::string written{std::istreambuf_iterator<char>(saved), {}};
-            Check(written.find("\r\n" + line + "\r\n") != std::string::npos, "The written file has the same buffer length.");
-            OptionSettings nextRun(path, assets);
-            Check(!nextRun.Load() && nextRun.Values().BufferLengthOf(AudioMiddleware::Fmod) == length && nextRun.Values().volumes.music == 41,
-                  "The next run reads the buffer length that was written.");
-        }
-        for (const std::string text : {"0", "16", "48", "96", "300", "2048", "-64", "64.0", ""})
-        {
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\nDspBufferLength=" << text << "\nMusicVolume=40\n"; }
-            const auto warning = settings.Load();
-            Check(warning.has_value() && warning->find("Audio.DspBufferLength") != std::string::npos,
-                  "A buffer length that is not in the list is told in the load warning.");
-            Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256 &&
-                      settings.Values().volumes.music == 40,
-                  "That length keeps 256 samples, and the other values of the file are read.");
-        }
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=96\n"; }
-        const auto refusal = settings.Load();
-        Check(refusal.has_value() && refusal->find("must be 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos,
-              "The refusal names every length of the list.");
-        // The engine reads the buffer at start: a later save changes the saved value, not the one in use.
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=FMOD\nDspBufferLength=64\n"; }
-        Check(!settings.Load(), "A file with 64 samples reads.");
-        auto later = settings.Values();
-        later.SetBufferLengthOf(AudioMiddleware::Fmod, 1024);
-        Check(!settings.Save(later) && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 1024 && settings.LoadedBufferLength() == 64,
-              "A saved buffer length leaves the one the game started with.");
-        Check(!settings.WriteFile() && !settings.Load() && settings.LoadedBufferLength() == 1024,
-              "The next start takes the saved buffer length.");
-    }
-
-    // Each middleware keeps its buffer under its own key. PhantomAudio's may be the device's own (Default); FMOD's
-    // may not. A first run asks FMOD for 256 samples and PhantomAudio for the device's own.
-    void TestDeviceBufferEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
-    {
-        OptionSettings settings(path, assets);
-        Check(OptionValues{}.BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength &&
-                  OptionValues{}.BufferLengthOf(AudioMiddleware::Fmod) == 256,
-              "A first run asks PhantomAudio for the device's own buffer and FMOD for 256 samples.");
+        Check(OptionValues{}.audioBufferLength == AudioOwnDspBufferLength, "A first run asks for the device's own buffer.");
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMusicVolume=40\n"; }
+        Check(!settings.Load() && settings.Values().audioBufferLength == AudioOwnDspBufferLength && settings.Values().volumes.music == 40,
+              "A file without a length asks for it too.");
         // Every length of the options, the device's own, and the numbers a device's list may hold: a least of 144 or
         // 576 samples, one above the longest length of the options, a length between two of them, and the two ends.
         std::vector<std::uint32_t> lengths(DspBufferLengths.begin(), DspBufferLengths.end());
@@ -780,33 +762,28 @@ namespace
         for (const std::uint32_t length : lengths)
         {
             const std::string line = "PhantomAudioBufferLength=" + BufferLengthName(length);
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=PhantomAudio\n" << line << "\nDspBufferLength=512\n"; }
-            Check(!settings.Load() && settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == length &&
-                      settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512,
-                  "PhantomAudio's buffer reads beside FMOD's, each from its own key.");
-            Check(settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio && settings.LoadedBufferLength() == length,
-                  "The game starts with the buffer of the middleware it starts on.");
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\n" << line << "\nMusicVolume=40\n"; }
+            Check(!settings.Load() && settings.Values().audioBufferLength == length, "A buffer length reads.");
+            // Saved with another value, so the file is written anew.
             auto values = settings.Values();
             values.volumes.music = 43;
-            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with both buffers.");
-            std::ifstream saved(path, std::ios::binary);
-            const std::string written{std::istreambuf_iterator<char>(saved), {}};
-            Check(written.find("\r\nDspBufferLength=512\r\n" + line + "\r\n") != std::string::npos,
-                  "The written file has FMOD's buffer and then PhantomAudio's.");
+            Check(!settings.Save(values) && !settings.WriteFile(), "The file is written with the buffer length in use.");
+            Check(FileText(path).find("\r\n" + line + "\r\n") != std::string::npos, "The written file has the same buffer length.");
             OptionSettings nextRun(path, assets);
-            Check(!nextRun.Load() && nextRun.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == length,
-                  "The next run reads PhantomAudio's buffer that was written.");
+            Check(!nextRun.Load() && nextRun.Values().audioBufferLength == length && nextRun.Values().volumes.music == 43,
+                  "The next run reads the buffer length that was written.");
         }
         Check(BufferLengthName(AudioOwnDspBufferLength) == "Default" && BufferLengthName(128) == "128",
               "The device's own buffer is written as Default.");
         for (const std::string text : {"default", "0", "-1", "-144", "144.5", "abc", "144 samples", "65537", "999999",
                                        "4294967295", "4294967296", "99999999999999999999", ""})
         {
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nPhantomAudioBufferLength=" << text << "\n"; }
+            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nPhantomAudioBufferLength=" << text << "\nMusicVolume=40\n"; }
             const auto warning = settings.Load();
-            Check(warning.has_value() && warning->find("Audio.PhantomAudioBufferLength") != std::string::npos &&
-                      settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
-                  "A buffer no device has is told and leaves the device's own.");
+            Check(warning.has_value() && warning->find("Audio.PhantomAudioBufferLength") != std::string::npos,
+                  "A buffer no device has is told in the load warning.");
+            Check(settings.Values().audioBufferLength == AudioOwnDspBufferLength && settings.Values().volumes.music == 40,
+                  "That length keeps the device's own buffer, and the other values of the file are read.");
         }
         for (const std::string text : {"0", "65537", "4294967295"})
         {
@@ -814,30 +791,13 @@ namespace
             const auto refusal = settings.Load();
             Check(refusal.has_value() &&
                       refusal->find("PhantomAudioBufferLength must be Default or 1 to 65536 samples.") != std::string::npos,
-                  "PhantomAudio's refusal names Default and the lengths it reads.");
+                  "The refusal names Default and the lengths that are read.");
         }
         // A length that is not saved through Option.ini is not saved by the options either.
         OptionValues tooLong = settings.Values();
-        tooLong.SetBufferLengthOf(AudioMiddleware::PhantomAudio, MaxDeviceBufferLength + 1);
-        Check(settings.Save(tooLong).has_value() &&
-                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
+        tooLong.audioBufferLength = MaxDeviceBufferLength + 1;
+        Check(settings.Save(tooLong).has_value() && settings.Values().audioBufferLength == AudioOwnDspBufferLength,
               "A length past the longest one is not saved.");
-        // FMOD keeps its six lengths: a device's number is none of them.
-        for (const std::string text : {"144", "96", "1", "2048"})
-        {
-            { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=" << text << "\n"; }
-            const auto refused = settings.Load();
-            Check(refused.has_value() &&
-                      refused->find("DspBufferLength must be 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos &&
-                      settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256,
-                  "FMOD refuses a length that is not one of its six.");
-        }
-        // FMOD has no buffer of its own.
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nDspBufferLength=Default\n"; }
-        const auto fmod = settings.Load();
-        Check(fmod.has_value() && fmod->find("DspBufferLength must be 32, 64, 128, 256, 512 or 1024 samples.") != std::string::npos &&
-                  settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256,
-              "FMOD refuses Default and keeps 256 samples.");
     }
 
     // [Audio] StrictClockSync: 0 or 1, off on a first run.
@@ -874,7 +834,7 @@ namespace
     void TestExclusiveOutputEntries(const std::filesystem::path &path, const BuiltInAssets &assets)
     {
         OptionSettings settings(path, assets);
-        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nMiddleware=PhantomAudio\nOutput=WASAPIExclusive\nMusicVolume=40\n"; }
+        { std::ofstream file(path, std::ios::binary); file << "[Audio]\nOutput=WASAPIExclusive\nMusicVolume=40\n"; }
         Check(!settings.Load() && settings.Values().audioOutput == AudioOutputBackend::WasapiExclusive, "Output=WASAPIExclusive reads.");
         auto values = settings.Values();
         values.volumes.music = 45;
@@ -888,7 +848,7 @@ namespace
         {
             { std::ofstream file(path, std::ios::binary); file << "[Audio]\nOutput=" << text << "\n"; }
             const auto warning = settings.Load();
-            Check(warning.has_value() && warning->find("Output must be Automatic, WASAPI, ASIO or WASAPIExclusive.") != std::string::npos &&
+            Check(warning.has_value() && warning->find("Output must be Automatic, WASAPI or WASAPIExclusive.") != std::string::npos &&
                       settings.Values().audioOutput == AudioOutputBackend::Automatic,
                   "Another name is refused with the names that are taken, and Automatic stays.");
         }
@@ -900,7 +860,7 @@ namespace
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(path, assets);
         for (const std::string content : {"[General]\nLanguage=zz\n", "missing separator\n",
-                                          "[Audio]\nMiddleware=uninstalled\n", "[Audio]\nDspBufferLength=300\n",
+                                          "[Audio]\nOutput=uninstalled\n", "[Audio]\nPhantomAudioBufferLength=0\n",
                                           "[Audio]\nMusicLoading=triple\n", "[Display]\nDifficultyScale=stars\n",
                                           "[Display]\nDifficultyGoal=95\n"})
         {
@@ -910,8 +870,6 @@ namespace
             { std::ofstream file(path); file << content; }
             Check(settings.Load().has_value() && settings.LoadWarning().has_value() &&
                       settings.Values().audioDriver == SavedAudioDriver{},
-                  "Failed reloads must publish defaults and retain a visible warning.");
-            Check(settings.Values().audioMiddleware == DefaultAudioMiddleware,
                   "Failed reloads must publish defaults and retain a visible warning.");
             std::ifstream file(path);
             const std::string preserved{std::istreambuf_iterator<char>(file), {}};
@@ -924,7 +882,7 @@ namespace
         const std::vector<std::tuple<std::string, Language, AudioOutputBackend, WindowMode, RenderRateMode>> named{
             {"ko", Language::Korean, AudioOutputBackend::Automatic, WindowMode::Windowed, RenderRateMode::Display},
             {"en", Language::English, AudioOutputBackend::Wasapi, WindowMode::Borderless, RenderRateMode::DisplayDouble},
-            {"ja", Language::Japanese, AudioOutputBackend::Asio, WindowMode::Windowed, RenderRateMode::Unlimited}};
+            {"ja", Language::Japanese, AudioOutputBackend::WasapiExclusive, WindowMode::Windowed, RenderRateMode::Unlimited}};
         for (const auto &[code, language, output, mode, rate] : named)
         {
             const std::string outputName{AudioOutputName(output).value_or("")};
@@ -948,13 +906,12 @@ namespace
         { std::ofstream file(path); file << "[Audio]\nOutput=NoSound\n"; }
         Check(settings.Load().has_value() && settings.Values().audioOutput == AudioOutputBackend::Automatic,
               "Option.ini never names NoSound; the output stays at its default.");
-        { std::ofstream file(path); file << "[Audio]\nOutput=ASIO\n"; }
-        Check(!settings.Load() && settings.Values().audioOutput == AudioOutputBackend::Asio,
+        { std::ofstream file(path); file << "[Audio]\nOutput=WASAPIExclusive\n"; }
+        Check(!settings.Load() && settings.Values().audioOutput == AudioOutputBackend::WasapiExclusive,
               "A good output name reads after a refused one.");
         Check(!settings.Save(settings.Values()) && !settings.LoadWarning(), "The good values save again.");
-        TestMiddlewareEntries(path, assets);
+        TestFormerAudioEntries(path, assets);
         TestBufferLengthEntries(path, assets);
-        TestDeviceBufferEntries(path, assets);
         TestClockSyncEntries(path, assets);
         TestExclusiveOutputEntries(path, assets);
         // An existing file without the [Controls] section keeps the default restart key.
@@ -1502,8 +1459,6 @@ namespace
         values = restored.Values();
         values.skinSet = L"Default Skin";
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
-        // This panel runs on FMOD, the library whose buffer waits for the next start; PhantomAudio's is another fixture.
-        values.audioMiddleware = AudioMiddleware::Fmod;
         error = settings.Save(values).value_or(std::string{});
         Check(error.empty(), error.c_str());
         TextCatalog texts{assets};
@@ -1525,7 +1480,7 @@ namespace
         panel.Toggle();
         panel.Update(0.2);
         Check(panel.IsVisible(), "The panel must finish its slide animation.");
-        { std::ofstream file(settings.Path()); file << "[General]\nLanguage=zz\n[Audio]\nMiddleware=FMOD\n"; }
+        { std::ofstream file(settings.Path()); file << "[General]\nLanguage=zz\n"; }
         Check(settings.Load().has_value(), "Invalid language must trigger startup fallback.");
         panel.Update(0);
         Check(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text().find(L"Using defaults") != std::wstring::npos,
@@ -1548,38 +1503,13 @@ namespace
         Check(panel.ProcessAction(Select(canvas, "Options.Driver.Combo", 2)) && backend->lastSetDriver == 2 &&
                   Combo(canvas, "Options.Driver.Combo").SelectedIndex() == 2,
               "Sparse driver numbers must use the device's index rather than ComboBox row.");
-        // The middleware of the next start: both are listed, a choice is saved and the one that runs stays. (After a
-        // device was chosen: a saved device that is not there has its own notice, which comes first.)
-        Check(Combo(canvas, "Options.Middleware.Combo").Items() == (std::vector<std::wstring>{L"FMOD", L"PhantomAudio"}) &&
-                  Combo(canvas, "Options.Middleware.Combo").SelectedIndex() == 0,
-              "Both middlewares are listed and the saved one is shown.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Middleware.Combo", 1)) &&
-                  settings.Values().audioMiddleware == AudioMiddleware::PhantomAudio &&
-                  settings.LoadedMiddleware() == AudioMiddleware::Fmod,
-              "A chosen middleware is saved for the next start; the one that runs is still FMOD.");
-        Check(Combo(canvas, "Options.Middleware.Combo").SelectedIndex() == 1 && Combo(canvas, "Options.Output.Combo").Items().size() == 3 &&
-                  Combo(canvas, "Options.Buffer.Combo").Items().size() == DspBufferLengths.size(),
-              "The list shows the saved middleware; output and buffer stay those of the middleware that runs.");
-        // The notice of a restart, without the spaces and line breaks the status wraps its text at.
-        const auto awaitsRestart = [&] {
-            const auto plain = [](const std::wstring_view text) {
-                std::wstring kept(text);
-                std::erase_if(kept, [](const wchar_t letter) { return letter == L' ' || letter == L'\n'; });
-                return kept;
-            };
-            const auto status = plain(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text());
-            return status.find(plain(texts.Get("Options.audioRestart"))) != std::wstring::npos;
-        };
-        Check(awaitsRestart(), "Another middleware than the one that runs tells that it applies after a restart.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Middleware.Combo", 0)) &&
-                  settings.Values().audioMiddleware == AudioMiddleware::Fmod && !awaitsRestart(),
-              "Back to FMOD, the middleware that runs: the notice goes.");
-        backend->rejectAsio = true;
-        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 2)) && audio.ActiveDriverIndex() == 2 &&
+        backend->rejectExclusive = true;
+        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 1)) && audio.ActiveDriverIndex() == 2 &&
               settings.Values().audioOutput == AudioOutputBackend::Wasapi,
               "Rejected output must preserve the previous selection and persisted preferences.");
-        backend->rejectAsio = false;
-        // Scroll-position geometry: the ASIO popup row overlaps the driver field.
+        backend->rejectExclusive = false;
+        backend->aloneDevices = {{AudioOutputBackend::WasapiExclusive, 5, "Studio device", 48000, 2}};
+        // Scroll-position geometry: the last popup row overlaps the driver field.
         // Exercise the real hit router so the lower field cannot steal this click.
         Visual2DInputRouter router;
         auto click = [&](Point position) {
@@ -1595,17 +1525,17 @@ namespace
         const auto bounds = FindNode(canvas.Root(), "Options.Output.Combo").BoundsInCanvas();
         static_cast<void>(click({bounds.x + bounds.width / 2, bounds.y + bounds.height / 2}));
         Check(Combo(canvas, "Options.Output.Combo").IsOpen(), "Output list must open through pointer input.");
-        const auto actions = click({bounds.x + bounds.width / 2, bounds.y - 2.5F * 34.0F});
+        const auto actions = click({bounds.x + bounds.width / 2, bounds.y - 1.5F * 34.0F});
         Check(actions.size() == 1 && actions.front().source == FindNode(canvas.Root(), "Options.Output.Combo").Id() &&
-              actions.front().SelectedIndex() == std::size_t{2},
-              "The ASIO popup row must receive clicks ahead of the driver field below it.");
+              actions.front().SelectedIndex() == std::size_t{1},
+              "The last popup row must receive clicks ahead of the driver field below it.");
         Check(panel.ProcessAction(actions.front()),
-              "The ASIO popup row must receive clicks ahead of the driver field below it.");
-        Check(audio.ActiveOutput() == AudioOutputBackend::Asio && backendCreations == 1 && clip->IsValid(),
+              "The last popup row must receive clicks ahead of the driver field below it.");
+        Check(audio.ActiveOutput() == AudioOutputBackend::WasapiExclusive && backendCreations == 1 && clip->IsValid(),
               "Output switching must reuse the system and retain loaded clips without restart.");
-        Check(Combo(canvas, "Options.Driver.Combo").Items() == (std::vector<std::wstring>{L"Default", L"ASIO device"}),
+        Check(Combo(canvas, "Options.Driver.Combo").Items() == (std::vector<std::wstring>{L"Default", L"Studio device"}),
               "Drivers must refresh from the selected output API only.");
-        Check(settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"ASIO device", 5}},
+        Check(settings.Values().audioDriver == SavedAudioDriver{NamedAudioDriver{"Studio device", 5}},
               "Successful switching must persist the new output's actual driver.");
 
         // Option.ini is written only at the game's exit (WriteFile), so a read-only file refuses nothing while the game
@@ -1635,7 +1565,7 @@ namespace
               "Once the file is writable, one write saves everything taken.");
         OptionSettings nextRun(settings.Path(), assets);
         Check(!nextRun.Load() && nextRun.Values().language == Language::Korean &&
-              nextRun.Values().audioOutput == AudioOutputBackend::Asio,
+              nextRun.Values().audioOutput == AudioOutputBackend::WasapiExclusive,
               "The next run must read the most recent successful settings.");
         Check(DriverIndexOf(nextRun.Values().audioDriver) == 5 && nextRun.Values().volumes == louder.volumes,
               "The next run must read the most recent successful settings.");
@@ -1720,23 +1650,20 @@ namespace
             return std::nullopt;
         }
     };
-    // The Audio rows on a middleware that opens the device's buffers (PhantomAudio): its own outputs, Default and
-    // only the lengths the device takes, a chosen buffer that plays at once, and the latency as the output tells it.
+    // The Audio rows: the outputs, Default and only the lengths the device takes, a chosen buffer that plays at once, and the latency as the output tells it.
     void TestDeviceBufferOptions(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
         const auto path = folder / "DeviceBuffers.ini";
-        { std::ofstream file(path, std::ios::binary); file << "[General]\nLanguage=en\n[Audio]\nMiddleware=PhantomAudio\n"; }
+        { std::ofstream file(path, std::ios::binary); file << "[General]\nLanguage=en\n"; }
         OptionSettings settings(path, assets);
         std::string error;
-        Check(!settings.Load() && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio &&
-                  settings.LoadedBufferLength() == AudioOwnDspBufferLength,
-              "A first run on PhantomAudio starts with the device's own buffer.");
+        Check(!settings.Load() && settings.Values().audioBufferLength == AudioOwnDspBufferLength,
+              "A first run starts with the device's own buffer.");
         AudioSystem audio;
         Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize the device buffer audio fixture.");
         // The speaker of the design: shared periods from 128 to 480 frames in steps of 32.
         backend->lengths = AudioBufferLengths{480, 128, 480, 32};
-        backend->keepsSounds = true;
         backend->buffer = 480;
         backend->latencyFrames = 1536;
         backend->supportsCorrection = true;
@@ -1757,10 +1684,9 @@ namespace
         };
         const auto status = [&] { return textOf("Options.Status"); };
 
-        Check(Combo(canvas, "Options.Middleware.Combo").SelectedIndex() == 1, "The saved middleware is PhantomAudio.");
         Check(Combo(canvas, "Options.Output.Combo").Items() == (std::vector<std::wstring>{L"WASAPI", L"WASAPI Exclusive"}) &&
                   Combo(canvas, "Options.Output.Combo").SelectedIndex() == 0,
-              "PhantomAudio has WASAPI and WASAPI Exclusive, and shows WASAPI though Automatic is what is saved.");
+              "The outputs are WASAPI and WASAPI Exclusive, and the list shows WASAPI though Automatic is what is saved.");
         Check(Combo(canvas, "Options.Buffer.Combo").Items() == (std::vector<std::wstring>{L"Default", L"256 samples", L"128 samples"}) &&
                   Combo(canvas, "Options.Buffer.Combo").SelectedIndex() == 0,
               "The buffer list is Default and the lengths the device takes, longest first.");
@@ -1768,16 +1694,15 @@ namespace
                   textOf("Options.Latency.Unit") == L"ms",
               "The latency the output tells is shown in whole milliseconds.");
 
-        // 128 samples: it plays at once, is saved under PhantomAudio's own key, and asks for no restart.
+        // 128 samples: it plays at once and is saved.
         Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 2)) && backend->buffer == 128 &&
-                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == 128,
+                  settings.Values().audioBufferLength == 128,
               "A chosen buffer plays at once and is saved.");
-        Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256, "FMOD's buffer is another value and stays.");
         Check(Combo(canvas, "Options.Buffer.Combo").SelectedIndex() == 2 && textOf("Options.Latency.Value") == L"8" &&
                   status().empty(),
-              "The list and the latency follow at once, with no notice of a restart.");
+              "The list and the latency follow at once, with no notice.");
         Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 0)) && backend->buffer == 480 &&
-                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
+                  settings.Values().audioBufferLength == AudioOwnDspBufferLength,
               "Default opens the device's own buffer again.");
         Check(textOf("Options.Latency.Value") == L"30", "The latency follows the device's own buffer.");
 
@@ -1797,7 +1722,7 @@ namespace
         // A buffer the output refuses: the reason shows, and neither the saved value nor the list moves.
         backend->bufferRefusal = "The device is busy.";
         Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 1)) && backend->buffer == 480 &&
-                  settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == AudioOwnDspBufferLength,
+                  settings.Values().audioBufferLength == AudioOwnDspBufferLength,
               "A refused buffer is not saved.");
         Check(status().find(L"busy") != std::wstring::npos && Combo(canvas, "Options.Buffer.Combo").SelectedIndex() == 0,
               "The refusal shows its reason and the list stays on what plays.");
@@ -1808,7 +1733,7 @@ namespace
         panel.RefreshTexts();
         Check(Combo(canvas, "Options.Buffer.Combo").Items() == std::vector<std::wstring>{L"Default"},
               "A device that takes its own buffer alone offers Default alone.");
-        // An output that does not tell its latency (FMOD) shows the dash and no unit.
+        // An output that does not tell its latency shows the dash and no unit.
         backend->latencyFrames = 0;
         panel.RefreshTexts();
         Check(textOf("Options.Latency.Value") == L"\u2014" && textOf("Options.Latency.Unit").empty(),
@@ -1876,7 +1801,7 @@ namespace
         Check(shows(false) && status().find(L"busy") != std::wstring::npos, "The refusal shows its reason and the switch stays off.");
         backend->correctionRefusal.reset();
         Check(turn(true) && shows(true), "On again once the output takes it.");
-        // An audio system that cannot correct its clock (FMOD): the row is dimmed, takes no click, and the saved choice stays.
+        // An audio system that cannot correct its clock: the row is dimmed, takes no click, and the saved choice stays.
         backend->supportsCorrection = false;
         panel.RefreshTexts();
         const Color dimmed = FindNode(canvas.Root(), "Options.ClockSync.Label").GetComponent<TextVisualComponent>()->TextColor();
@@ -1900,13 +1825,13 @@ namespace
             Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", static_cast<std::size_t>(round % 3))),
                   "A buffer choice is taken every time.");
         const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
-        Check(backend->buffer == 128 && settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio) == 128,
+        Check(backend->buffer == 128 && settings.Values().audioBufferLength == 128,
               "After 2,001 choices the last one plays and is saved.");
         std::printf("Options device buffer stress: %d choices in %.4g ms.\n", Choices, spent.count());
         panelOwner.reset();
     }
 
-    // The buffer list of a middleware that opens the device's buffers: Default, the lengths of the options the device
+    // The buffer list: Default, the lengths of the options the device
     // opens, and the device's least. Another output or device shows its own list, also when the audio system goes to
     // it by itself. A saved length the device does not open stays saved: the list shows the length that plays, and
     // the saved one plays again on a device that has it.
@@ -1914,10 +1839,10 @@ namespace
     {
         const BuiltInAssets assets = InstallTestAssets();
         const auto path = folder / "DeviceBufferLists.ini";
-        { std::ofstream file(path, std::ios::binary); file << "[General]\nLanguage=en\n[Audio]\nMiddleware=PhantomAudio\n"; }
+        { std::ofstream file(path, std::ios::binary); file << "[General]\nLanguage=en\n"; }
         OptionSettings settings(path, assets);
         std::string error;
-        Check(!settings.Load() && settings.LoadedMiddleware() == AudioMiddleware::PhantomAudio, "Load the device buffer list fixture.");
+        Check(!settings.Load(), "Load the device buffer list fixture.");
         AudioSystem audio;
         Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize the device buffer list audio fixture.");
         // The two devices of the fixture (Speakers 0, Headphones 2), shared and held alone, at 48 kHz with a period of
@@ -1931,7 +1856,6 @@ namespace
                 return driver == Speakers ? AloneSpeakers : AloneHeadphones;
             return driver == Speakers ? SharedSpeakers : SharedHeadphones;
         };
-        backend->keepsSounds = true;
         backend->lengthsOf = devices;
         backend->Reopen();
         TextCatalog texts{assets};
@@ -1949,7 +1873,7 @@ namespace
         using Rows = std::vector<std::wstring>;
         const auto rows = [&] { return Combo(canvas, "Options.Buffer.Combo").Items(); };
         const auto chosen = [&] { return rows()[Combo(canvas, "Options.Buffer.Combo").SelectedIndex()]; };
-        const auto saved = [&] { return settings.Values().BufferLengthOf(AudioMiddleware::PhantomAudio); };
+        const auto saved = [&] { return settings.Values().audioBufferLength; };
         // The three lengths at once: the one that plays, the saved one, and the row the list shows as chosen.
         struct Lengths
         {
@@ -2081,7 +2005,7 @@ namespace
         Check(written().find("\r\nPhantomAudioBufferLength=144\r\n") != std::string::npos, "Option.ini has the least as its number.");
         {
             OptionSettings nextRun(path, assets);
-            Check(!nextRun.Load() && nextRun.LoadedBufferLength() == 144, "The next run starts with the saved least.");
+            Check(!nextRun.Load() && nextRun.Values().audioBufferLength == 144, "The next run starts with the saved least.");
         }
         // The same length on a device that has no such one: shared, 144 opens the next one up (128 + 32), which is no
         // length of the list and gets a row. The saved length stays.
@@ -2248,8 +2172,6 @@ namespace
     void TestExtraOptions(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
-        // On FMOD: its buffer list has every length of the options and waits for the next start.
-        { std::ofstream file(folder / "Extra.ini", std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
         OptionSettings settings(folder / "Extra.ini", assets);
         std::string error;
         Check(!settings.Load(), "Create extra options fixture.");
@@ -2762,47 +2684,31 @@ namespace
                       settings.Values().musicLoading == MusicLoadingChoices[choice].value &&
                       loadings().SelectedIndex() == choice,
                   "Choosing how music is loaded saves it and shows it.");
-        // The audio buffer is saved at once and read by the engine at the next start.
-        // The notice is about the value the game started with, not about the length the output runs.
-        // The status wraps its text, so the notice is looked for without its spaces and line breaks.
-        const auto unspaced = [](const std::wstring_view text) {
-            std::wstring kept(text);
-            std::erase_if(kept, [](const wchar_t letter) { return letter == L' ' || letter == L'\n'; });
-            return kept;
-        };
-        const auto bufferAwaitsRestart = [&] {
-            const auto status = unspaced(FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text());
-            return status.find(unspaced(texts.Get("Options.audioRestart"))) != std::wstring::npos;
-        };
-        Check(settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256 && settings.LoadedBufferLength() == 256 &&
-                  ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 3,
-              "The audio buffer starts at the engine's 256 samples.");
-        Check(!bufferAwaitsRestart(), "The buffer the game started with asks for no restart.");
-        for (const std::size_t choice : {0U, 1U, 2U, 5U})
+        // The audio buffer plays and is saved at once.
+        backend->lengths = AudioBufferLengths{480, 32, 480, 16};
+        backend->buffer = 480;
+        panel.RefreshTexts();
+        const auto bufferList = [&]() -> const auto & { return ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")); };
+        Check(settings.Values().audioBufferLength == AudioOwnDspBufferLength && bufferList().SelectedIndex() == 0,
+              "The audio buffer starts at the device's own.");
+        constexpr std::array<std::uint32_t, 5> Offered{AudioOwnDspBufferLength, 256, 128, 64, 32};
+        for (const std::size_t choice : {1U, 3U, 4U, 0U, 2U})
         {
-            Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", choice)) &&
-                      settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == DspBufferLengths[choice],
-                  "Choosing an audio buffer saves it, from 32 to 1024 samples.");
-            Check(bufferAwaitsRestart(), "Another buffer than the game started with tells that it applies after a restart.");
+            Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", choice)) && backend->asked == Offered[choice],
+                  "Choosing an audio buffer plays it.");
+            Check(settings.Values().audioBufferLength == Offered[choice] && bufferList().SelectedIndex() == choice,
+                  "The chosen buffer is saved and shown.");
         }
-        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 3)) && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 256 &&
-                  !bufferAwaitsRestart(),
-              "Choosing the buffer the game started with again takes the notice away.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Buffer.Combo", 4)) && settings.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512,
-              "Choosing an audio buffer saves it.");
-        Check(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).SelectedIndex() == 4,
-              "The buffer list shows the saved choice.");
         {
             // Each text lands in its own field: buffer items read samples, the outputs keep their names.
             const auto &buffers = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Buffer.Combo")).Items();
             const auto &outputs = ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Output.Combo")).Items();
-            Check(buffers.size() == DspBufferLengths.size() && buffers[4].starts_with(L"512 ") &&
-                      buffers[4].find(L"WASAPI") == std::wstring::npos,
+            Check(buffers.size() == 5 && buffers[1].starts_with(L"256 ") && buffers[1].find(L"WASAPI") == std::wstring::npos,
                   "Buffer items read the sample count and its unit.");
-            Check(buffers[0].starts_with(L"32 ") && buffers[1].starts_with(L"64 "), "The list begins at 32 and 64 samples.");
+            Check(buffers[3].starts_with(L"64 ") && buffers[4].starts_with(L"32 "), "The list ends at 64 and 32 samples.");
             Check(std::ranges::find(outputs, std::wstring(L"WASAPI")) != outputs.end() &&
-                      std::ranges::find(outputs, std::wstring(L"ASIO")) != outputs.end(),
-                  "Output names stay WASAPI and ASIO.");
+                      std::ranges::find(outputs, std::wstring(L"WASAPI Exclusive")) != outputs.end(),
+                  "Output names stay WASAPI and WASAPI Exclusive.");
             // Every backend reads its own caption: none empty, none shared.
             const std::set<std::wstring> distinct(outputs.begin(), outputs.end());
             Check(distinct.size() == outputs.size() && !distinct.contains(L""), "Each output backend has its own caption.");
@@ -3116,7 +3022,7 @@ namespace
         Check(restored.Values().notation == TextNotation::Romanized, "The notation choice survives restart.");
         Check(restored.Values().renderRate == RenderRateMode::DisplayDouble, "The frame limit survives restart.");
         Check(restored.Values().windowMode == WindowMode::Borderless, "The window mode survives restart.");
-        Check(restored.Values().BufferLengthOf(AudioMiddleware::Fmod) == 512, "The audio buffer survives restart.");
+        Check(restored.Values().audioBufferLength == 128, "The audio buffer survives restart.");
         Check(restored.Values().musicLoading == MusicLoading::DoubleBuffer, "How music is loaded survives restart.");
         Check(restored.Values().difficultyScale == DifficultyScale::Stars && restored.Values().difficultyGoal == DifficultyGoal::Perfect,
               "The difficulty's number and goal survive restart.");
@@ -3438,25 +3344,23 @@ namespace
         AudioConfig config;
         config.allowNoSoundFallback = false;
         std::string error;
-        Check(Done(audio.Initialize(config, TestAudioMiddleware().backend, TestAudioMiddleware().clips), error), error.c_str());
+        Check(Done(audio.Initialize(config, nullptr, nullptr), error), error.c_str());
         auto clip = Made(audio.LoadSound(std::filesystem::path(
                              L"YOUMU.Assets/Assets/Skins/Default Skin/HitSounds/TaikoMode/pop.wav")),
                          error);
         Check(clip != nullptr, error.c_str());
         Check(Done(audio.SetOutputBackend(AudioOutputBackend::Wasapi), error), error.c_str());
         Check(audio.ActiveOutput() == AudioOutputBackend::Wasapi && !audio.OutputDrivers().empty(),
-              "Actual FMOD must report WASAPI and its current drivers after switching.");
+              "The engine's backend must report WASAPI and its current drivers after switching.");
         const std::optional<int> activeDriver = audio.ActiveDriverIndex();
         Check(activeDriver.has_value() && Done(audio.SetOutputDriver(*activeDriver), error), error.c_str());
         Check(clip->IsValid() && clip->Poll() == AudioClipStatus{AudioClipLoadState::Ready},
               "A loaded native clip must remain usable after output/driver selection.");
-        std::cout << "Actual FMOD Automatic -> WASAPI and driver selection passed (loaded clip retained).\n";
+        std::cout << "Actual Automatic -> WASAPI and driver selection passed (loaded clip retained).\n";
     }
     void TestSectionsAndJapanese(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
-        // On FMOD: the refused output of this test is ASIO, which only its list offers.
-        { std::ofstream file(folder / "Sections.ini", std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
         OptionSettings settings(folder / "Sections.ini", assets);
         std::string error;
         Check(!settings.Load(), "Create section settings fixture.");
@@ -3725,8 +3629,8 @@ namespace
         stay(onBody, .2);
 
         // Errors stay in the footer outside the scrolling body; reopening keeps the place.
-        backend->rejectAsio = true;
-        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 2)), "Produce a recoverable audio error.");
+        backend->rejectExclusive = true;
+        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 1)), "Produce a recoverable audio error.");
         auto &footer = FindNode(canvas.Root(), "Options.Footer");
         Check(footer.IsVisible() && Top(footer) <= viewport.BoundsInCanvas().y + .01F,
               "An error remains visible below the scrolling body.");
@@ -3741,8 +3645,8 @@ namespace
         Section(panel, canvas, "General");
         Check(panel.ProcessAction(Select(canvas, "Options.Language.Combo", 2)) && texts.CurrentLanguage() == Language::Japanese,
               "Japanese explanations can be selected and persisted.");
-        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 2)), "Produce the audio error in Japanese.");
-        backend->rejectAsio = false;
+        Check(panel.ProcessAction(Select(canvas, "Options.Output.Combo", 1)), "Produce the audio error in Japanese.");
+        backend->rejectExclusive = false;
         const auto status = FindNode(canvas.Root(), "Options.Status").GetComponent<TextVisualComponent>()->Text();
         Check(FindNode(canvas.Root(), "Options.Title").GetComponent<TextVisualComponent>()->Text() == L"Options" &&
                   FindNode(FindNode(canvas.Root(), "Options.Rail.Display"), "Label")
@@ -3790,7 +3694,6 @@ namespace
     void TestTaikoCategory(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
-        { std::ofstream file(folder / "Taiko.ini", std::ios::binary); file << "[Audio]\nMiddleware=FMOD\n"; }
         OptionSettings settings(folder / "Taiko.ini", assets);
         std::string error;
         Check(!settings.Load(), "Create Taiko category settings fixture.");

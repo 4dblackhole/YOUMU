@@ -13,7 +13,7 @@ New-Item -ItemType Directory -Path $testObjects -Force | Out-Null
 & cl /nologo /analyze /W4 /utf-8 /std:c++20 /EHsc @runtime /DNOMINMAX /IClient /IYOUMU.Diagnostics /IDependencies/PhantomCore/Shared /IYOUMU.Text /IYOUMU.Assets/Public /IYOUMU.Modes /IYOUMU.Difficulty /IYOUMU.Chart /IYOUMU.Rhythm `
     /IDependencies/PhantomCore/Engine/SDK Tests/Presentation/TitlePlayerTests.cpp @objects @libraries "Dependencies/PhantomCore/bin/x64/$Configuration/PhantomCore.lib" `
     "/Fo$testObjects/" "/Febin/x64/$Configuration/TitlePlayerTests.exe" /link /OPT:NOICF /OPT:NOREF `
-    "/LIBPATH:$env:FMOD_ROOT/api/core/lib/x64" "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib comdlg32.lib
+    "build/obj/YOUMU.Assets/x64/$Configuration/YOUMU.Assets.res" user32.lib gdi32.lib ole32.lib comdlg32.lib
 if ($LASTEXITCODE -ne 0) { throw 'Title player test compilation failed.' }
 & "./bin/x64/$Configuration/TitlePlayerTests.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Title player tests failed.' }

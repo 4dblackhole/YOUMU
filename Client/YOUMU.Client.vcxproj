@@ -91,7 +91,6 @@
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
-      <AdditionalLibraryDirectories>$(FmodLibraryDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>mfplat.lib;mfreadwrite.lib;mfuuid.lib;ole32.lib;comdlg32.lib;$(BaseIntermediateOutputPath)YOUMU.Assets\$(Platform)\$(YoumuLibraryConfiguration)\YOUMU.Assets.res;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>true</GenerateDebugInformation>
     </Link>
@@ -132,15 +131,6 @@
       <Project>{B6666666-6666-4666-8666-666666666666}</Project>
     </ProjectReference>
   </ItemGroup>
-  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
-    <FmodRuntime Include="$(FmodLibraryDir)\fmodL.dll" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
-    <FmodRuntime Include="$(FmodLibraryDir)\fmod.dll" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='QA|x64'">
-    <FmodRuntime Include="$(FmodLibraryDir)\fmod.dll" />
-  </ItemGroup>
   <Target Name="CopyRuntimeFiles" AfterTargets="Build">
     <ItemGroup>
       <LanguageFiles Include="Texts\Languages\*.ini" />
@@ -155,7 +145,6 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(StretchNotice)" DestinationFolder="$(OutDir)ThirdPartyNotices\SignalsmithStretch" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(LinearNotice)" DestinationFolder="$(OutDir)ThirdPartyNotices\SignalsmithLinear" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="@(FmodRuntime)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <!-- Only a build made with /p:PhantomCoreAftermath=true (GPU crash dumps in the watch mode) carries the
          NVIDIA library and its licence. The SDK is outside the repository (Docs/Features/CrashDiagnostics.md). -->
     <Copy Condition="'$(PhantomCoreAftermath)' == 'true'" SourceFiles="$(AftermathRoot)\lib\x64\GFSDK_Aftermath_Lib.x64.dll"
@@ -168,11 +157,6 @@
           DestinationFolder="$(ProjectDir)Assets\Submodules" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(ConverterPrograms)"
           DestinationFolder="$(OutDir)Asset\Submodules" SkipUnchangedFiles="true" />
-  </Target>
-  <Target Name="EnsureFmodLibraries" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(Configuration)' == 'Debug' and !Exists('$(FmodLibraryDir)\fmodL_vc.lib')" Text="FMOD debug x64 library was not found. Set FMOD_ROOT or pass /p:FmodRoot=&quot;path to FMOD Studio API Windows&quot;." />
-    <Error Condition="'$(Configuration)' == 'Release' and !Exists('$(FmodLibraryDir)\fmod_vc.lib')" Text="FMOD release x64 library was not found. Set FMOD_ROOT or pass /p:FmodRoot=&quot;path to FMOD Studio API Windows&quot;." />
-    <Error Condition="'$(Configuration)' == 'QA' and !Exists('$(FmodLibraryDir)\fmod_vc.lib')" Text="FMOD release x64 library was not found. Set FMOD_ROOT or pass /p:FmodRoot=&quot;path to FMOD Studio API Windows&quot;." />
   </Target>
   <ItemGroup><ProjectReference Include="..\YOUMU.Editor\YOUMU.Editor.vcxproj"><Project>{A7777777-7777-4777-8777-777777777777}</Project></ProjectReference></ItemGroup>
   <ItemGroup><ProjectReference Include="YOUMU.ClientLogic.vcxproj"><Project>{A8888888-8888-4888-8888-888888888888}</Project></ProjectReference></ItemGroup>
@@ -233,7 +217,6 @@
     <ClInclude Include="App\AudioVolumes.h" />
     <ClInclude Include="App\FileProgress.h" />
     <ClInclude Include="App\ControlKeys.h" />
-    <ClInclude Include="App\AudioMiddleware.h" />
     <ClInclude Include="App\DifficultyDisplay.h" />
     <ClInclude Include="App\MusicLoading.h" />
     <ClInclude Include="App\SavedAudioDriver.h" />

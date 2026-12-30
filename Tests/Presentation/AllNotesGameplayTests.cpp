@@ -13,7 +13,6 @@
 #include <thread>
 #include "../TestFailureReporting.h"
 #include "Utf8/Utf8.h"
-#include "TestAudioMiddleware.h"
 
 using namespace PhantomCore;
 
@@ -62,7 +61,6 @@ namespace
             // A shown full-result run keeps its 60 frames a second behind another window.
             config.backgroundRenderRateHz = std::nullopt;
             config.audio.allowNoSoundFallback = false;
-            UseTestAudioMiddleware(config);
             return config;
         }
 
@@ -305,7 +303,7 @@ int main(int argc, char** argv)
         const int exitCode = Run(std::make_unique<ReplayGame>(verified, frames, effects, argc > 1 ? argv[1] : "", fullResult));
         Require(exitCode == 0 && verified && frames > 100,
                 "Actual engine must render and complete the entire gameplay replay.");
-        std::cout << "D3D12/FMOD gameplay replay passed: " << frames << " rendered frames.\n";
+        std::cout << "D3D12 gameplay replay passed: " << frames << " rendered frames.\n";
         return EXIT_SUCCESS;
     }
     catch (const std::exception &error)

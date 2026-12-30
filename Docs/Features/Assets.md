@@ -1,7 +1,7 @@
 # 내장·외부 자산과 배포
 
 `YOUMU.Assets`는 기본 자산(Default Skin, 글꼴)을 한 팩으로 만들어 RCDATA 101로 게임 EXE에 링크한다. 실행 때 팩을 사용자
-캐시에 풀어 PNG·FMOD 로더에 실제 파일 경로를 준다. 내장 글꼴만 EXE의 RCDATA bytes에서 바로 읽는다([내장 글꼴](#내장-글꼴)).
+캐시에 풀어 PNG·소리 로더에 실제 파일 경로를 준다. 내장 글꼴만 EXE의 RCDATA bytes에서 바로 읽는다([내장 글꼴](#내장-글꼴)).
 곡·사용자 스킨·언어파일·설정은 EXE 밖 파일이다.
 
 ## 포함 범위
@@ -43,10 +43,10 @@
 
 ## Release 배포 절차
 
-Visual Studio x64 개발자 PowerShell에서 FMOD SDK 경로를 설정하고 빌드한다.
+Visual Studio x64 개발자 PowerShell에서 빌드한다. 필요한 것은 [빌드와 검증](../Contributing/Verification.md#환경과-필수-검사)에 있다.
+데모가 아닌 실제 배포 빌드는 두 줄에 `/p:YoumuGraphicsSwitches=false`를 더한다([빌드에서 끄기](CrashDiagnostics.md#빌드에서-끄기)).
 
 ```powershell
-$env:FMOD_ROOT = 'C:/Program Files (x86)/FMOD SoundSystem/FMOD Studio API Windows'
 msbuild YOUMU.sln /m /p:Configuration=Release /p:Platform=x64
 msbuild YOUMU.sln /m /p:Configuration=QA /p:Platform=x64
 ```
@@ -57,37 +57,38 @@ msbuild YOUMU.sln /m /p:Configuration=QA /p:Platform=x64
 demo/
   Y's Orchestral Unison - Melodic Ultimatum.exe
   Y's Orchestral Unison - Melodic Ultimatum QA.exe   언제나 감시 모드(빌림 검사)
-  fmod.dll
   Option.ini                 없으면 처음 실행 때 기본값으로 생성
   README.txt
   Asset/                     Assets가 아닌 단수 Asset
     Languages/en.ini, ko.ini, ja.ini
     Submodules/OsuTaikoConverter.exe   에디터의 Import osu! folder에 필요
+    Submodules/YmpToOsuConverter.exe   사용자가 직접 실행(YMP → .osu)
     Songs/<곡 폴더>/          Music, Chart, BG (아래 "곡 폴더 배치")
     Skins/                   사용자 스킨셋
     Collections/             컬렉션 파일. 게임이 만들며 유저끼리 주고받을 수 있음
-  Licenses/                  배포 폰트 고지
+  Licenses/                  글꼴 셋의 OFL, stb-vorbis.txt
+  ThirdPartyNotices/         SignalsmithStretch, SignalsmithLinear의 LICENSE.txt
 ```
 
-- 넣는 것: `bin/x64/Release`의 게임 EXE, `bin/x64/QA`의 QA EXE, `fmod.dll`.
+- 넣는 것: `bin/x64/Release`의 게임 EXE, `bin/x64/QA`의 QA EXE.
   QA EXE는 인자 없이 [감시 모드](CrashDiagnostics.md#일반-실행과-감시-모드)로 돈다. 감시 모드 launcher(bat)는 두지 않는다.
-- 빼는 것: `.lib`, `.pdb`, 테스트 EXE, `fmodL.dll`, 기본 스킨·글꼴의 외부 복사본.
+- 고지: `Licenses`는 `YOUMU.Assets/Assets/Fonts/*-OFL.txt`와 `YOUMU.Assets/Assets/Licenses/stb-vorbis.txt`를 복사한다.
+  `ThirdPartyNotices`는 빌드가 `bin/x64/<구성>/`에 만든 폴더를 그대로 복사한다. 두 폴더는 빼지 않는다.
+- 빼는 것: `.lib`, `.pdb`, 테스트 EXE, 기본 스킨·글꼴의 외부 복사본.
 - 두 EXE와 각각의 `.pdb`는 배포본과 짝지어 따로 보관한다(사용자가 보낸 덤프를 읽는 데 필요,
   [크래시 진단](CrashDiagnostics.md#덤프-읽기와-pdb-보관)).
 - 변환기는 게임 EXE 옆이 아니라 `Asset/Submodules/`에 둔다(빌드가 `bin/x64/<구성>/Asset/Submodules/`에 복사).
-  가져오기 버튼만 쓴다.
+  게임은 가져오기 버튼에서 `OsuTaikoConverter.exe`만 쓴다.
 - 언어파일은 `Client/Texts/Languages`의 원본을 복사한다.
 - `Option.ini`는 개발 PC의 것(장치명·키 등 개인 설정)을 배포하지 않고 새 기본 설정을 쓴다.
 - 곡은 제공할 것만 [곡 폴더](#곡-폴더-배치)째 `Asset/Songs`에 넣는다. Songs 없이도 시작하지만 곡 목록은 빈다.
   음악·이미지의 배포 권한은 해당 계약으로 확인한다.
 - 배포 파일은 깨끗한 폴더에 필요한 파일만 복사해 만든다.
-- 기존 배포본 갱신: 게임 EXE와 QA EXE는 같은 커밋의 것으로 함께 교체한다. 변환기가 바뀌었으면 변환기 EXE도 교체한다. `fmod.dll`은 FMOD 버전이 바뀔 때만 교체한다.
+- 기존 배포본 갱신: 게임 EXE와 QA EXE는 같은 커밋의 것으로 함께 교체한다. 변환기가 바뀌었으면 변환기 EXE도 교체한다.
   `Option.ini`, 사용자 Songs/Skins/Collections, 편집한 언어파일은 보존하고, 새 번역은 원본의 추가 키를 사용자 수정본에 병합한다.
 - Release·QA는 C/C++ 런타임을 정적 링크(`/MT`, `Directory.Build.props`)하므로 Visual C++ 재배포 패키지가 필요 없다.
-  `cl`을 직접 부르는 `Tests/Presentation/Run*.ps1`도 Release에서 `/MT`를 쓴다. 확인: `dumpbin /dependents`에 `fmod.dll`과
-  Windows 시스템 DLL만 남아야 한다.
-- FMOD DLL 동봉 조건과 크레딧·로고는 [FMOD 라이선스](https://www.fmod.com/licensing)와
-  [표기 조건](https://www.fmod.com/attribution)을 확인한다. 파일 구성과 실행 성공이 라이선스 충족을 대신하지 않는다.
+  `cl`을 직접 부르는 `Tests/Presentation/Run*.ps1`도 Release에서 `/MT`를 쓴다. 확인: `dumpbin /dependents`에 Windows 시스템 DLL만
+  남아야 한다.
 - 배포 위치에서 `--smoke-test`와 `--smoke-lobby`로 기본 시작과 빈 목록을 확인한다. `--smoke-editor`는 실제 채보가 필요해
   곡 없는 기본본에서는 쓰지 않는다.
 
