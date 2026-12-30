@@ -9,6 +9,7 @@
 #include "GameFlow/GameplayLaunchStore.h"
 #include "GameFlow/OsuChartReader.h"
 #include "GameFlow/PlayResultSlot.h"
+#include "GameFlow/RandomSeeds.h"
 #include "GameFlow/SongLibrary.h"
 #include "Texts/TextCatalog.h"
 #include "App/ExitSave.h"
@@ -109,6 +110,9 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     // The next play or editor launch. Lent to the Scenes, the retry a result Scene owns and the stress driver; the
     // Scenes are destroyed in Shutdown, before any member, and the stress driver is declared after it.
     GameplayLaunchStore launchStore_;
+    // Draws the Random seed of a play whose options name none. Lent to the song select Scenes, which are destroyed in
+    // Shutdown before any member.
+    SystemRandomSeeds randomSeeds_;
     // The result waiting for the next result Scene. The play Scene and game song select put their result here and
     // the result Scene factory takes it; all of them are destroyed in Shutdown, before any member.
     PlayResultSlot results_;

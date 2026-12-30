@@ -11,7 +11,7 @@ class TaikoNoteTransform final
   public:
     explicit TaikoNoteTransform(const PlayOptions &options)
         : mirror_(options.mirror), randomize_(options.random.enabled),
-          randomAttemptProbability_(options.random.attemptProbability), random_(options.random.seed)
+          randomAttemptProbability_(options.random.attemptProbability), random_(options.randomSeed)
     {
     }
     void Apply(TimedNote &note)

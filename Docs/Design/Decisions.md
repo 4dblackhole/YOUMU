@@ -319,6 +319,8 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   - 어느 Songs 폴더에서든 태고 채보인 `.osu`가 게임 곡 선택에 곡으로 나온다(FMT-01.26). 에디터의 목록에는 나오지 않는다.
 - **CONV-01.15** (사용자 결정) 목록의 `.osu` 곡은 우클릭 메뉴의 `Import`로 가져온다. 곡 카드에서는 그 곡의 채보 모두, 난이도 줄에서는
   그 채보만이다. 가져온 곡의 이름은 목록에 보이던 이름이고, 별을 붙인 Songs 폴더에 넣는다.
+- **CONV-01.16** (사용자 결정) 목록의 `.osu` 곡은 osu! 팩의 곡도 곡명·아티스트·난이도명을 파일에 적힌 그대로 보인다.
+  게임은 팩의 이름을 추측하지 않는다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).
 검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests, OsuCatalogTests.
@@ -367,7 +369,7 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 
 | ID | 노트 | 정확도 |
 | --- | --- | --- |
-| GAME-02.4 | 큰·보라 | 두 입력을 각 1/2로 평균 |
+| GAME-02.4 | 큰·보라 | 두 입력을 각 1/2로 평균(Max Stroke 1의 큰 동·큰 캇은 GAME-02.16) |
 | GAME-02.5 | 연타 | min(인정 입력 / 목표 입력, 1) |
 | GAME-02.6 | 틱형 | 성공 틱 / 전체 틱 |
 | GAME-02.7 | Buzz | 헤드 1/2 + 몸통 성공률 1/2. 몸통 틱이 없으면 헤드만 |
@@ -382,6 +384,8 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
 - **GAME-02.13** 한쪽만 치고 다른 쪽을 놓친 큰 노트는 MISS 하나, 정확도 0, HP는 MISS 감소다. Retire로 끝나도 MISS 하나다.
   early BAD만 있고 그 뒤가 없는 큰 노트도 MISS다.
 - **GAME-02.14** 점수·HP·콤보는 노트가 끝날 때 한 번 반영한다. 판정 글자와 타이밍 표본은 타격마다 남는다.
+- **GAME-02.16** (사용자 결정) Max Stroke 1이면 큰 동·큰 캇은 그림만 큰 일반 노트다. 한 번으로 끝나고 판정·점수·HP·소리·
+  결과 집계가 Don/Kat과 같다. 두 손 동시 타격은 따로 다루지 않는다. 보라 노트와 Max Stroke 2~4는 바뀌지 않는다.
 - **GAME-02.15** (사용자 결정) 두 기록은 점수가 높은 쪽이 더 높은 기록이다. 점수가 같으면 MAX 개수가 많은 쪽이다.
   SCORE 값에는 MAX 개수를 더하지 않는다. 이유: 정확도가 낮은 기록이 MAX 개수로 앞서지 않게 한다.
   - (구현 선택) MAX 개수까지 같으면 늦게 한 플레이를 위에 놓는다.
@@ -588,15 +592,16 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 | PLAY-01.1 | Overall Speed | 배율 또는 BPM. NSV(ignore scroll effects)는 YME 속도 효과 셋만 무시하고 음악·판정 시각은 그대로 |
 | PLAY-01.2 | Metronome | 컴파일한 4분음표 박과 마디 강조 |
 | PLAY-01.3 | Mirror | 작은 동/캇, 큰 동/큰 캇, 동/캇 Buzz를 반전. 보라·롤·풍선·뎅뎅은 그대로 |
-| PLAY-01.4 | Random | 그룹 안의 **재배치 시도 확률**. 100%도 반드시 다른 색은 아님. 같은 uint64 시드는 같은 결과. 롱노트는 한 번만 추첨 |
+| PLAY-01.4 | Random | 그룹 안의 **재배치 시도 확률**. 100%도 반드시 다른 색은 아님. 같은 uint64 시드는 같은 결과. 시드를 정하지 않으면(기본) 플레이마다 무작위로 뽑음. 롱노트는 한 번만 추첨 |
 | PLAY-01.5 | Accelerate | 0.5~2.0x 또는 목표 BPM(Base BPM으로 나눈 배수). 판정 폭은 기본/배속이며 판정 프로필을 또 나누지 않음 |
 | PLAY-01.6 | 음정 | BGM·HIT 음정 유지를 따로 선택 |
 | PLAY-01.7 | JudgeLevel | 채보 기본값 또는 0.01 단위 덮어쓰기. 실제 사용 값을 결과·기록에 보존 |
-| PLAY-01.8 | Max Stroke | Taiko 열마다 쓰는 할당 키 수 1~4, 기본 2. 넘는 키는 입력 없음. 판정·점수 불변 |
+| PLAY-01.8 | Max Stroke | Taiko 열마다 쓰는 할당 키 수 1~4, 기본 2. 넘는 키는 입력 없음. 1이면 큰 동·큰 캇이 일반 노트가 된다([GAME-02.16](#game-02-판정과-정확도)). 그 밖의 판정·점수는 같다 |
 | PLAY-01.9 | Auto | 모드가 스스로 친다([AUTO-01](#auto-01-오토플레이)). 저장하지 않음 |
 
 - **PLAY-01.10** 순서는 Mirror 다음 Random이다.
-- **PLAY-01.11** 선택은 앱 실행 중 유지하고, 플레이 시작 때 값으로 복사한다. Retry는 방금의 옵션·시드를 다시 쓴다.
+- **PLAY-01.11** 선택은 앱 실행 중 유지하고, 플레이 시작 때 값으로 복사한다. 정하지 않은 시드는 이때 하나를 뽑아
+  그 플레이의 옵션에 넣고, 선택은 정하지 않은 채로 둔다. Retry·다시 시작·기록에서 다시 플레이는 그 플레이의 옵션·시드를 다시 쓴다.
 - **PLAY-01.12** 원본 YMM·YMP·YME는 고치지 않는다.
 - **PLAY-01.13** Play options는 화면 가운데 모달이다. 탭은 General(모든 모드의 옵션)과 고른 모드의 탭(그 모드의 옵션과 노트 배치 Mirror·Random)
   이다. 이유: 적용 범위로 나누면 새 모드를 더해도 General은 그대로이고, 한 화면의 항목이 줄어든다.
@@ -644,6 +649,8 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
 - **PAUSE-01.2** Resume은 판정 상태를 유지하고 0~3초(기본 0.5초, 0초는 멈춘 시각) 앞에서 재개한다.
 - **PAUSE-01.3** Rewind는 기본 4마디(조절 가능) 전의 마디 시작으로 가고 대상 시각 **이상**의 판정을 취소한다.
   이전 헤드·틱·물리 상태와 전체 입력·제어 마커는 보존한다.
+  (사용자 결정) 재생은 대상 시각보다 Resume 값만큼 앞에서 시작한다. 그 자리에서 Resume한 것과 같은 카운트인이다.
+  이유: 되감은 자리의 노트가 곧바로 나오지 않고 준비할 시간을 준다.
 - **PAUSE-01.4** Resume 값과 Rewind 마디 수는 마지막 값을 Option.ini에 기억한다. 표시는 한국어 "n초"·"n마디", 영어 "ns"·"n bars"다.
 - **PAUSE-01.5** 메뉴 행 이름은 아이콘과 이름이 함께 든 스킨 그림이다. 설명 글은 두지 않는다. 카드 폭은 시안(440)의 2/3다.
 - **PAUSE-01.6** SKIP(osu! 방식): 첫 노트가 3초 이상 뒤면 시계가 흐르는 동안 첫 노트 2초 전으로 옮길 수 있다. Space(`[Controls] SkipKey`)나
@@ -664,7 +671,7 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
   이유: 긴 간주를 기다리지 않게 하되, 한 번 스친 입력으로는 넘어가지 않게 한다.
 - **PAUSE-01.13** (사용자 결정) 카운트인 동안 친 입력은 그 구간 안으로 Rewind한 뒤의 판정에 쓰지 않는다. 카운트인이 끝난 뒤의 입력과
   카운트인 없는 Resume은 다른 입력과 같다. 이유: 카운트인 중의 입력은 이미 판정된 노트를 따라 친 것이라, Rewind로 되살아난 노트를
-  치기도 전에 판정하면 안 된다.
+  치기도 전에 판정하면 안 된다. Rewind가 대상 시각 앞에 두는 카운트인(PAUSE-01.3)에도 같다.
 
 상세: [Pause](../Features/Gameplay/Pause.md), [SKIP](../Features/Gameplay/Presentation.md#skip),
 [Audio](../Features/Gameplay/Audio.md).
@@ -855,8 +862,8 @@ TestDeviceBufferOptions, TestClockSyncEntries, TestExclusiveOutputEntries, TestA
   - 오토플레이는 결과 화면이 아니라 Play options의 Auto 카드에 있는 `Export Auto MP4`로 만든다. 영상의 차례와 형식, 나갈 때의 질문은 같다.
 - **DATA-01.18** (사용자 결정) 기록 필터의 `Current options` 스위치를 켜면 지금 고른 플레이 옵션과 같은 기록만 보인다. 끄면 창의
   다른 줄대로다. 비교하는 것은 점수와 관련된 옵션뿐이다.
-  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률과 시드도), 그 모드의 모드 옵션
-    모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
+  - 비교함: Accelerate(배수), JudgeLevel(덮어쓰기 여부와 값), HP gauge, Mirror, Random(켜져 있으면 확률도, 시드를 정했으면
+    시드도), 그 모드의 모드 옵션 모두, NSV. NSV는 점수 계산과 상관없지만 읽기 난이도가 달라져 비교한다.
   - 비교하지 않음: Overall Speed(단위와 값), Metronome, BGM·Hitsound 음정.
 
 상세: [Results](../Features/Gameplay/Results.md), [PlayOptions](../Features/Gameplay/PlayOptions.md), [Replay](../Features/Gameplay/Replay.md),
@@ -971,7 +978,8 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
   이유: osu!에서 가져온 채보의 BG가 osu!와 같은 자리에 보여야 한다.
 - **UI-01.5** 곡 선택에서 BG가 바뀌면 osu!처럼 교차 페이드한다. 노드 두 개를 번갈아 쓰고, 새 그림은 다 읽은 뒤에만 보이던 그림 위로
   나타난다. 읽는 동안에는 보이던 그림이 남는다. 이유: 그림을 읽는 동안 BG가 비면 화면이 깜빡인다.
-- **UI-01.6** (구현 선택) 검색: 곡명·아티스트의 모든 표기와 곡·패턴 태그를 대상으로, 공백으로 나눈 단어의 AND 부분 일치다.
+- **UI-01.6** (구현 선택, 난이도명은 사용자 결정) 검색: 곡명·아티스트·난이도명의 모든 표기와 곡·패턴 태그를 대상으로,
+  공백으로 나눈 단어의 AND 부분 일치다.
   대소문자와 단어 순서를 무시하고, 단어가 다른 필드에 나뉘어도 일치한다. 곡 단위로 적용하며 패턴 목록은 자르지 않는다.
 - **UI-01.7** (구현 선택) 검색 입력은 Windows Unicode 편집기다(IME·커서·선택·붙여넣기). 조합 중의 Enter/Escape와 편집 중의
   방향키·공백은 Scene 명령이 아니다.

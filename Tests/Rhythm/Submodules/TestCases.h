@@ -4,6 +4,7 @@
 namespace tests
 {
     void TestSongSearchAndMetadata();
+    void TestSongSearchChartNames();
     void TestSongBaseBpmSort();
     void TestSongFilters();
     void TestSongFavoritesPersistence();
@@ -53,6 +54,8 @@ namespace tests
 
     void TestAcceleratedClockAndWindows();
     void TestTaikoPlayOptions();
+    void TestOptionsForPlay();
+    void TestDrawnSeedIsKept();
     void TestPersistentRecordConditions();
     void TestStoredOptionsShowCurrentMarks();
     void TestOldRecordSchemaDeleted();
@@ -77,6 +80,7 @@ namespace tests
     void TestTimerTimelineShift();
     void TestRecordFilters();
     void TestCurrentOptionsCompared();
+    void TestCurrentOptionsWithoutSeed();
     void TestCurrentOptionsAccelerateBpm();
     void TestCurrentOptionsExactNumbers();
     void TestCurrentOptionsDraft();
@@ -276,6 +280,9 @@ namespace tests
     void TestIndexedHitSoundChanges();
     void TestSpecialNoteSoundOverridePriority();
     void TestBigNoteBothHitsSound();
+    void TestOneStrokeBigNoteIsOrdinary();
+    void TestOneStrokeOtherNotes();
+    void TestOneStrokeRestore();
     void TestEveryPressIsHeard();
     void TestChartEditingAndSave();
     void TestSaveLeavesUnchangedFiles();

@@ -33,11 +33,16 @@ namespace
         texts.tags = FoldTexts(song.music.tags);
         texts.patternTags.reserve(song.patterns.size());
         for (const auto &pattern : song.patterns)
+        {
+            texts.names.push_back(FoldSearchText(PatternName(pattern, TextNotation::First)));
+            if (!pattern.pattern.romanizedName.empty())
+                texts.names.push_back(FoldSearchText(DecodeDisplayText(pattern.pattern.romanizedName)));
             texts.patternTags.push_back(FoldTexts(pattern.pattern.tags));
+        }
         return texts;
     }
-    // Every word must be part of one field: a name, an artist, a romanized line or a tag. Fields stay apart, so a word
-    // cannot span the end of one field and the start of the next.
+    // Every word must be part of one field: a name of the song or of a chart, an artist, a romanized line or a tag.
+    // Fields stay apart, so a word cannot span the end of one field and the start of the next.
     bool MatchesSearch(const SongTexts &texts, const std::span<const std::wstring> terms)
     {
         const auto inField = [](const std::wstring &term) {

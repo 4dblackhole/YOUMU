@@ -1113,7 +1113,8 @@ std::optional<std::string> OptionSettings::WriteFile()
 {
     if (!unwritten_)
         return std::nullopt;
-    if (ReplaceWholeFile(path_, {OptionText(values_)}))
+    const auto text = OptionText(values_);
+    if (ReplaceWholeFile(path_, {text}))
         return "Unable to save Option.ini beside the executable."; // The values stay unwritten.
     unwritten_ = false;
     ++fileWrites_;

@@ -130,7 +130,7 @@ class DifficultyRules final
 };
 
 // The strokes the difficulty assumes for the chosen options: one for Max Stroke 1, two for more.
-[[nodiscard]] DifficultyStrokes DifficultyStrokesFor(const PlayOptions &options);
+[[nodiscard]] DifficultyStrokes DifficultyStrokesFor(const PlayOptionValues &options);
 
 // Whether a player on `tool` whose hand makes up to `strokes` hits of one motion plays the way.
 [[nodiscard]] constexpr bool Plays(const DifficultyStyle &style, const DifficultyTool tool,

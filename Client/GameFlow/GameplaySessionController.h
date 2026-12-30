@@ -94,7 +94,9 @@ class GameplaySessionController final : private IPlayStepReceiver
     // How far the music is ahead of chart time: a replay's (ReplayMusicLead), then each local offset change adds to it.
     void SetMusicLead(const RhythmDuration lead) noexcept { audio_.SetMusicLead(lead); }
     [[nodiscard]] RhythmDuration MusicLead() const noexcept { return audio_.MusicLead(); }
-    bool RewindFromPause(const PhantomCore::UpdateContext &context, std::size_t measures);
+    // Undoes the judgements from the start of the measure `measures` back, then continues leadIn before it, as a Resume
+    // there would: the stretch up to it counts in (PAUSE-01.13).
+    bool RewindFromPause(const PhantomCore::UpdateContext &context, std::size_t measures, RhythmDuration leadIn);
     // Closes the menu and fades the screen to black for RetryFadeSeconds before the attempt restarts.
     void RetryFromPause(const PhantomCore::UpdateContext &context);
     // Advances a chosen Retry's fade and restarts at its end; true while one is pending. Update calls

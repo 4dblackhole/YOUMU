@@ -477,6 +477,8 @@ namespace
         const auto rewind = menu.HandleKey(VK_RETURN);
         Check(Asks<GameplayPauseCommand::Rewind>(rewind) && std::get<GameplayPauseCommand::Rewind>(*rewind).measures == 1,
               "Rewind must use measure counts with a minimum of one.");
+        Check(std::get<GameplayPauseCommand::Rewind>(*rewind).leadIn == RhythmDuration{500'000},
+              "Rewind carries the value the Resume row shows.");
         auto *canvas = visuals.FindCanvas(1);
         if (!canvas)
             throw std::runtime_error("Pause Canvas missing.");
@@ -1483,6 +1485,66 @@ namespace
         std::unique_ptr<Rendering> rendering_;
         std::unique_ptr<RhythmTestScene> scene_;
     };
+    // Drives a play on the running game clock with key edges at the chart time they are asked for.
+    class KeyedPlay final
+    {
+      public:
+        KeyedPlay(GameplaySessionController &controller, const UpdateContext &ctx) : controller_(controller), ctx_(ctx) {}
+        [[nodiscard]] InputState &Input() noexcept { return input_; }
+        [[nodiscard]] std::int64_t Ticks() const { return ctx_.audio.CaptureClockSnapshot().performanceCounterTicks; }
+        void Frame(const double seconds = 0.0)
+        {
+            controller_.Update({seconds, ctx_.totalSeconds, ctx_.updateIndex, input_, ctx_.audio, {}});
+        }
+        void RunUntil(const std::int64_t milliseconds)
+        {
+            const auto started = std::chrono::steady_clock::now();
+            while (controller_.Time() < RhythmTime{milliseconds * 1000})
+            {
+                Check(std::chrono::steady_clock::now() - started < std::chrono::seconds{10}, "The keyed play stalled.");
+                InputStateTestAccess::Begin(input_);
+                Frame();
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+            }
+        }
+        void Edge(const std::uint16_t key, const bool down)
+        {
+            InputStateTestAccess::Begin(input_);
+            if (down)
+                InputStateTestAccess::Press(input_, key, Ticks());
+            else
+                InputStateTestAccess::Release(input_, key, Ticks());
+            Frame();
+        }
+        void Tap(const std::uint16_t key, const std::int64_t milliseconds)
+        {
+            RunUntil(milliseconds);
+            Edge(key, true);
+            RunUntil(milliseconds + 30);
+            Edge(key, false);
+        }
+
+      private:
+        GameplaySessionController &controller_;
+        const UpdateContext &ctx_;
+        InputState input_;
+    };
+    // Saves a finished play, reads it back and requires its replay to judge to exactly the record.
+    [[nodiscard]] PlayRecord RecordedWithReplay(const IPlayResult &result, const std::filesystem::path &chart,
+                                                const std::filesystem::path &database)
+    {
+        const PlayRecordStore store(database);
+        record_results::Saved(store, PlayRecord::From(result));
+        auto records = record_results::Records(store.Query(record_results::ChartOfFiles(chart), "Taiko", "", 0, 10));
+        Check(records.size() == 1, "The play is recorded once.");
+        records.front().detail = record_results::Detail(store.LoadDetail(records.front().id));
+        const auto replay = record_results::Replay(store.LoadReplay(records.front().id));
+        if (!replay)
+            throw std::runtime_error("The record of a real play must hold its replay.");
+        Check(!CheckRecordReplay(records.front(), *replay), "The replay of a real play must judge to exactly its record.");
+        records.front().replay = *replay;
+        return std::move(records.front());
+    }
     class PauseClient final : public IGameClient
     {
       public:
@@ -1581,7 +1643,7 @@ namespace
                 WaitForGameplay(*controller_, ctx);
                 CheckZeroResume(ctx);
                 controller_->OpenPauseMenu(ctx);
-                Check(controller_->RewindFromPause(ctx, 4) && controller_->Time() == RhythmTime{4'000'000} &&
+                Check(controller_->RewindFromPause(ctx, 4, {}) && controller_->Time() == RhythmTime{4'000'000} &&
                           session_->FinalizedNoteCount() == 0,
                       "Four source measures must ignore meter/BPM duration differences and restore grades.");
                 WaitForGameplay(*controller_, ctx);
@@ -1600,6 +1662,7 @@ namespace
                 CheckRestSkipStress(ctx);
                 CheckRecordedReplay(ctx, PlayEndReason::Completed);
                 CheckRecordedReplay(ctx, PlayEndReason::Interrupted);
+                CheckRewindCountIn(ctx);
                 CheckAutoPlaySounds(ctx);
                 CheckLocalOffsetKeys(ctx);
                 CheckLocalOffsetKeyMatrix(ctx);
@@ -1644,7 +1707,7 @@ namespace
                       "Negative Resume must schedule source zero at future chart zero.");
                 controller_->OpenPauseMenu(ctx);
                 const auto earlier = controller_->Time();
-                Check(controller_->RewindFromPause(ctx, 4) && controller_->Time() == earlier,
+                Check(controller_->RewindFromPause(ctx, 4, {}) && controller_->Time() == earlier,
                       "Rewind before the first measure must not move the clock forwards.");
                 controller_->OpenPauseMenu(ctx);
                 controller_->RetryFromPause(ctx);
@@ -1999,7 +2062,7 @@ namespace
             // Rewind goes back before the target: SKIP is offered again, and Space with ESC in one batch skips and
             // then opens the menu at the target.
             controller.OpenPauseMenu(ctx);
-            Check(controller.RewindFromPause(ctx, 4) && controller.Time() == RhythmTime{8'250'000} &&
+            Check(controller.RewindFromPause(ctx, 4, {}) && controller.Time() == RhythmTime{8'250'000} &&
                       controller.Session().FinalizedNoteCount() == 0,
                   "Rewind after SKIP restores the note it judged.");
             WaitForGameplay(controller, ctx);
@@ -2015,7 +2078,7 @@ namespace
             press({VK_SPACE, VK_ESCAPE});
             Check(controller.PauseMenuOpen() && controller.Time() == target,
                   "ESC right after SKIP opens the menu at the target.");
-            Check(controller.RewindFromPause(ctx, 4) && controller.Time() == RhythmTime{6'250'000},
+            Check(controller.RewindFromPause(ctx, 4, {}) && controller.Time() == RhythmTime{6'250'000},
                   "Rewind from the menu right after SKIP.");
             WaitForGameplay(controller, ctx);
             // The button skips at this frame's clock like the key.
@@ -2060,35 +2123,13 @@ namespace
             HpGaugeSet gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             constexpr std::uint16_t Don = 'C', OtherDon = 'M', Kat = 'D';
-            InputState input;
-            const auto now = [&] { return ctx.audio.CaptureClockSnapshot().performanceCounterTicks; };
-            const auto frame = [&](const double seconds = 0.0)
-            { controller.Update({seconds, ctx.totalSeconds, ctx.updateIndex, input, ctx.audio, {}}); };
-            const auto runUntil = [&](const std::int64_t milliseconds)
-            {
-                const auto started = std::chrono::steady_clock::now();
-                while (controller.Time() < RhythmTime{milliseconds * 1000})
-                {
-                    Check(std::chrono::steady_clock::now() - started < std::chrono::seconds{10}, "The replay play stalled.");
-                    InputStateTestAccess::Begin(input);
-                    frame();
-                    std::this_thread::sleep_for(std::chrono::milliseconds{2});
-                }
-            };
-            const auto edge = [&](const std::uint16_t key, const bool down)
-            {
-                InputStateTestAccess::Begin(input);
-                if (down) InputStateTestAccess::Press(input, key, now());
-                else InputStateTestAccess::Release(input, key, now());
-                frame();
-            };
-            const auto tap = [&](const std::uint16_t key, const std::int64_t milliseconds)
-            {
-                runUntil(milliseconds);
-                edge(key, true);
-                runUntil(milliseconds + 30);
-                edge(key, false);
-            };
+            KeyedPlay play(controller, ctx);
+            InputState &input = play.Input();
+            const auto now = [&play] { return play.Ticks(); };
+            const auto frame = [&play](const double seconds = 0.0) { play.Frame(seconds); };
+            const auto runUntil = [&play](const std::int64_t milliseconds) { play.RunUntil(milliseconds); };
+            const auto edge = [&play](const std::uint16_t key, const bool down) { play.Edge(key, down); };
+            const auto tap = [&play](const std::uint16_t key, const std::int64_t milliseconds) { play.Tap(key, milliseconds); };
             InputStateTestAccess::Begin(input);
             InputStateTestAccess::Press(input, OtherDon, now()); // Down before the clock runs: never judged, only held.
             controller.Start(*services_, RhythmTime{-400'000});
@@ -2122,7 +2163,7 @@ namespace
             InputStateTestAccess::Begin(input);
             InputStateTestAccess::Press(input, Don, now()); // Goes down under the menu.
             frame();
-            Check(controller.RewindFromPause(ctx, 1) && controller.Time() == RhythmTime{3'000},
+            Check(controller.RewindFromPause(ctx, 1, {}) && controller.Time() == RhythmTime{3'000},
                   "Rewind to the first measure, 3 ms in by the compiled offset.");
             WaitForGameplay(controller, ctx);
             tap(Kat, 480);
@@ -2148,24 +2189,139 @@ namespace
             const auto &summary = result->Summary();
             Check(summary.endReason == reason && summary.replay.has_value(), "The finished play keeps its replay.");
             Check(summary.replay->localOffsetChange == RhythmDuration{5'000}, "The replay keeps the offset change.");
-            const PlayRecordStore store(database);
-            record_results::Saved(store, PlayRecord::From(*result));
-            auto records = record_results::Records(store.Query(record_results::ChartOfFiles(chart), "Taiko", "", 0, 10));
-            Check(records.size() == 1, "The play is recorded once.");
-            records.front().detail = record_results::Detail(store.LoadDetail(records.front().id));
-            const auto replay = record_results::Replay(store.LoadReplay(records.front().id));
-            if (!replay)
-                throw std::runtime_error("The record of a real play must hold its replay.");
-            Check(!CheckRecordReplay(records.front(), *replay),
-                  "The replay of a real play must judge to exactly its record.");
-            records.front().replay = *replay;
-            CheckReplayOnTheClock(ctx, request, records.front(), *result);
-            CheckReplayOffsets(ctx, request, records.front(), *result);
-            auto opened = OpenRecordReplay(records.front(), std::nullopt, {});
+            const PlayRecord record = RecordedWithReplay(*result, chart, database);
+            CheckReplayOnTheClock(ctx, request, record, *result);
+            CheckReplayOffsets(ctx, request, record, *result);
+            auto opened = OpenRecordReplay(record, std::nullopt, {});
             Check(opened && std::holds_alternative<OpenedReplay>(*opened), "The record's replay must open.");
             static_cast<void>(CheckReplaySounds(ctx, request, std::get<OpenedReplay>(std::move(*opened))));
             std::printf("Real replay: %zu steps, %zu bytes, score %u, %zu controls\n", summary.replay->log.Steps().size(),
-                        replay->data.size(), summary.score, summary.controls.size());
+                        record.replay->data.size(), summary.score, summary.controls.size());
+        }
+        // Rewind with a Resume value: the clock and the music go back that much before the measure it rewinds to, as a
+        // Resume from there would, judging nothing again. Its keys count for nothing after a Rewind into that stretch,
+        // the clock never goes before where a Rewind can go, and the record's replay judges to the same result.
+        void CheckRewindCountIn(const UpdateContext &ctx)
+        {
+            const ScopedTestFolder folder(std::filesystem::temp_directory_path(), L"YOUMU-rewind-count-in");
+            const auto chart = folder.Path() / "rewind.ymp", database = folder.Path() / "data" / "plays.sqlite3";
+            // Measures of 500 ms at 480 BPM, of 1 s from the fifth (240 BPM): starts 0, 0.5, 1, 1.5, 2, 3, 4 s. A Don
+            // at each of the first five and the last, a Don Buzz from 2.5 to 3.5 s across the sixth's start.
+            std::ofstream(chart, std::ios::binary)
+                << "Version: 1\nPattern Name: Rewind\nMode: Taiko\nBase BPM: 480\n[Time Signature]\n--\n--\n--\n--\n"
+                   "0/1,#bpm 240\n[Pattern]\n0/1,1,0\n--\n0/1,1,0\n--\n0/1,1,0\n--\n0/1,1,0\n--\n0/1,1,0\n1/2,"
+                << static_cast<int>(TaikoNoteType::Buzz) << ",1,,Action=Don,TickDivision=8\n--\n1/2,"
+                << static_cast<int>(TaikoNoteType::Buzz) << ",2\n--\n0/1,1,0\n";
+            GameplayLaunchRequest request{chart, {}, "probe-music.mp3", "Taiko"};
+            constexpr double Rate = 1.25; // Chart times are the same at any rate.
+            request.playOptions.accelerate = Rate;
+            GameplaySessionController controller(request, playback_, skins_, workers_, false);
+            controller.InitializeSession();
+            Check(controller.SessionReady(), "The rewind chart must open from its file.");
+            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            controller.SetHp(&gauge);
+            constexpr std::uint16_t Don = 'C';
+            constexpr RhythmTime Start{-400'000};
+            constexpr RhythmDuration Half{500'000}, Longest{3'000'000};
+            KeyedPlay play(controller, ctx);
+            const auto finalized = [&controller] { return controller.Session().FinalizedNoteCount(); };
+            const auto music = [] { return musicStarts.back().startPositionMicroseconds; };
+            const auto rewind = [&](const std::size_t measures, const RhythmDuration leadIn, const RhythmTime to,
+                                    const std::size_t notes, const char *message)
+            {
+                controller.OpenPauseMenu(ctx);
+                Check(controller.RewindFromPause(ctx, measures, leadIn) && controller.Time() == to &&
+                          finalized() == notes,
+                      message);
+                WaitForGameplay(controller, ctx);
+                Check(music() == static_cast<std::uint64_t>(std::max(to, RhythmTime{}).count()),
+                      "The music must start where the rewound clock does.");
+                CheckClockAlignment(ctx, to, controller, Rate);
+            };
+            controller.Start(*services_, Start);
+            WaitForGameplay(controller, ctx);
+            // Retry in a count-in starts over: the clock at the start wait and nothing judged.
+            play.Tap(Don, 5);
+            play.RunUntil(600);
+            rewind(1, Longest, Start, 0, "A count-in before the first measure stops at the start wait.");
+            controller.OpenPauseMenu(ctx);
+            controller.RetryFromPause(ctx);
+            CompleteRetryFade(controller, ctx);
+            Check(controller.Time() == Start && finalized() == 0 && !controller.HpDisabled(), "Retry starts over.");
+            WaitForGameplay(controller, ctx);
+            for (const std::int64_t note : {0, 500, 1'000, 1'500, 2'000})
+                play.Tap(Don, note + 5);
+            play.RunUntil(2'505);
+            play.Edge(Don, true);
+            play.RunUntil(3'300);
+            play.Edge(Don, false);
+            play.Tap(Don, 4'005);
+            play.RunUntil(4'100);
+            Check(finalized() == 7, "Every note of the chart is judged.");
+            rewind(1, Half, RhythmTime{2'500'000}, 5, "Half a second before the measure the Buzz is held through.");
+            const auto ticks = [&controller]
+            { return controller.Session().Gear().Lanes().front().Notes()[5].ProcessedTickCount(); };
+            const auto ticksBefore = ticks();
+            play.RunUntil(2'950);
+            Check(finalized() == 5 && ticks() == ticksBefore, "The count-in judges nothing again.");
+            // The three-second value from 3 s: to 0 s. A key 20 ms before the note at 1.5 s, judged already.
+            play.RunUntil(4'100);
+            rewind(1, Longest, RhythmTime{}, 5, "Three seconds before the sixth measure.");
+            play.Tap(Don, 1'480);
+            play.RunUntil(2'100);
+            Check(finalized() == 5, "Notes judged before the rewound measure stay judged in the count-in.");
+            rewind(1, Half, RhythmTime{1'000'000}, 3,
+                   "A key of the count-in must not judge the note a Rewind into it brings back.");
+            play.RunUntil(1'100);
+            rewind(1, {}, RhythmTime{500'000}, 1, "A zero-second value rewinds to the measure start itself.");
+            play.RunUntil(600);
+            rewind(4, Half, Start, 0, "Half a second before the first measure stops at the start wait.");
+            rewind(1, Longest, Start, 0, "Before the first measure a Rewind goes to the start wait and no earlier.");
+            // A Resume goes before the start wait; a Rewind then keeps the clock where it is.
+            controller.OpenPauseMenu(ctx);
+            Check(controller.ResumeFromPause(ctx, Longest), "Resume before the start wait.");
+            WaitForGameplay(controller, ctx);
+            controller.OpenPauseMenu(ctx);
+            const auto early = controller.Time();
+            Check(early < Start && controller.RewindFromPause(ctx, 1, Half) && controller.Time() == early,
+                  "A Rewind never moves the clock before the earliest it was already at.");
+            // Esc while the count-in is being prepared stays at its start; Rewind from there goes on as usual.
+            WaitForGameplay(controller, ctx);
+            play.Tap(Don, 5);
+            play.Tap(Don, 505);
+            play.RunUntil(1'100);
+            controller.OpenPauseMenu(ctx);
+            Check(controller.RewindFromPause(ctx, 1, Half) && controller.Time() == RhythmTime{},
+                  "Half a second before the second measure.");
+            InputStateTestAccess::Begin(play.Input());
+            InputStateTestAccess::Press(play.Input(), VK_ESCAPE, play.Ticks());
+            play.Frame();
+            Check(controller.PauseMenuOpen() && controller.Time() == RhythmTime{},
+                  "Esc while a count-in is prepared opens the menu at its start.");
+            InputStateTestAccess::Begin(play.Input());
+            InputStateTestAccess::Release(play.Input(), VK_ESCAPE, play.Ticks());
+            play.Frame();
+            Check(controller.ResumeFromPause(ctx, {}), "Resume from the start of the count-in.");
+            WaitForGameplay(controller, ctx);
+            play.Tap(Don, 505);
+            controller.OpenPauseMenu(ctx);
+            controller.RetireFromPause();
+            const auto result = controller.TakeResult();
+            controller.Shutdown();
+            if (!result)
+                throw std::runtime_error("The rewound play must end with a result.");
+            const auto &summary = result->Summary();
+            Check(summary.pauseMenuUsed && !summary.IsCleared() && !summary.CanUseHp(),
+                  "A rewound play counts neither for clears nor HP.");
+            // The first Rewind of the second attempt, and the count-in it recorded as a Resume from the measure.
+            const auto first = std::ranges::find(summary.controls, PlayControlType::Rewind, &PlayControlEvent::type);
+            Check(first != summary.controls.end() && first->to == RhythmTime{3'000'000},
+                  "A Rewind is recorded with the measure it went back to.");
+            const auto &countIn = *std::next(first);
+            Check(countIn.type == PlayControlType::Resume && countIn.from == first->to &&
+                      countIn.to == RhythmTime{2'500'000},
+                  "A count-in is recorded as a Resume from that measure.");
+            static_cast<void>(RecordedWithReplay(*result, chart, database));
         }
         // The record's replay on the running game clock, as the replay screen plays it: to the end it gives the record's
         // score, and stopping, going elsewhere and another speed change the clock but never what a time shows.
@@ -2658,7 +2814,7 @@ namespace
                 Check(controller.Skip(ctx) && controller.Time() == target, "Every SKIP round lands on the target.");
                 WaitForGameplay(controller, ctx);
                 controller.OpenPauseMenu(ctx);
-                Check(controller.RewindFromPause(ctx, 4) && controller.Time() == RhythmTime{6'250'000},
+                Check(controller.RewindFromPause(ctx, 4, {}) && controller.Time() == RhythmTime{6'250'000},
                       "Every round rewinds before the target.");
                 WaitForGameplay(controller, ctx);
             }
@@ -2908,7 +3064,7 @@ namespace
                 driver.Release();
                 // Rewind two measures from the target: back inside the rest.
                 owned->OpenPauseMenu(ctx);
-                Check(owned->RewindFromPause(ctx, 2) && owned->Time() < target, "Rewind goes back into the rest.");
+                Check(owned->RewindFromPause(ctx, 2, {}) && owned->Time() < target, "Rewind goes back into the rest.");
                 WaitForGameplay(*owned, ctx);
                 driver.Idle();
                 Check(owned->SkipTarget() == target, "The rest offers SKIP again after Rewind.");
@@ -3038,7 +3194,7 @@ namespace
                 WaitForGameplay(controller, ctx);
                 driver.Release();
                 controller.OpenPauseMenu(ctx);
-                Check(controller.RewindFromPause(ctx, 2) && controller.Time() == RhythmTime{2'000'000},
+                Check(controller.RewindFromPause(ctx, 2, {}) && controller.Time() == RhythmTime{2'000'000},
                       "Every round rewinds into the rest.");
                 WaitForGameplay(controller, ctx);
                 driver.RunFor(std::chrono::milliseconds{550});
@@ -4235,25 +4391,27 @@ namespace
         }
         // The chart time the clock should show at QPC ticks: target at the last scheduled music start, which
         // ScheduleGameplay reserves 20 ms after it set the music's DSP delay.
-        [[nodiscard]] RhythmTime ScheduledChartTime(const UpdateContext &ctx, RhythmTime target, std::int64_t ticks) const
+        [[nodiscard]] RhythmTime ScheduledChartTime(const UpdateContext &ctx, RhythmTime target, std::int64_t ticks,
+                                                    const double rate = 1.0) const
         {
             const auto frequency = ctx.audio.CaptureClockSnapshot().performanceCounterFrequency;
             const auto startTicks = musicScheduleTicks + frequency / 50;
             return target + RhythmDuration{static_cast<std::int64_t>(static_cast<long double>(ticks - startTicks) *
-                                                                     1'000'000 / frequency)};
+                                                                     1'000'000 * rate / frequency)};
         }
         void CheckClockAlignment(const UpdateContext &ctx, RhythmTime target)
         {
             CheckClockAlignment(ctx, target, *controller_);
         }
-        void CheckClockAlignment(const UpdateContext &ctx, RhythmTime target, GameplaySessionController &controller)
+        void CheckClockAlignment(const UpdateContext &ctx, RhythmTime target, GameplaySessionController &controller,
+                                 const double rate = 1.0)
         {
             const auto before = ctx.audio.CaptureClockSnapshot();
             InputState empty;
             controller.Update({0, ctx.totalSeconds + 1, ctx.updateIndex, empty, ctx.audio, {}});
             const auto after = ctx.audio.CaptureClockSnapshot();
-            Check(controller.Time() >= ScheduledChartTime(ctx, target, before.performanceCounterTicks) - RhythmDuration{5'000} &&
-                      controller.Time() <= ScheduledChartTime(ctx, target, after.performanceCounterTicks) + RhythmDuration{5'000},
+            Check(controller.Time() >= ScheduledChartTime(ctx, target, before.performanceCounterTicks, rate) - RhythmDuration{5'000} &&
+                      controller.Time() <= ScheduledChartTime(ctx, target, after.performanceCounterTicks, rate) + RhythmDuration{5'000},
                   "The DSP scheduling lead must also be reflected in the QPC gameplay epoch.");
         }
         void CheckSharedLifecycle(const UpdateContext &ctx)
@@ -4429,7 +4587,7 @@ namespace
             example.Start(*services_, start);
             WaitForGameplay(example, ctx);
             example.OpenPauseMenu(ctx);
-            Check(example.RewindFromPause(ctx, 4) && example.Time() == expected,
+            Check(example.RewindFromPause(ctx, 4, {}) && example.Time() == expected,
                   "Measure 10 at 3/4 must rewind four measures to measure 6 at 0/1.");
         }
         bool &verified_;

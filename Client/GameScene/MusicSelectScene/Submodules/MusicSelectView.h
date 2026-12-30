@@ -105,6 +105,8 @@ class MusicSelectView final
   private:
     // Shows the songs the selection lists anew, from the top.
     void ShowRebuiltSongs();
+    // The same without scrolling: the focused song's card stays where it is on the screen.
+    void ShowRebuiltSongsInPlace();
     using SortMode = SongSelectionState::SortMode;
 
     void UpdateRecords();

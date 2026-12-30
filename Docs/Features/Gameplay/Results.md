@@ -52,6 +52,7 @@
 | Big Notes | BigDon/BigKat/Purple | GOOD 이상으로 완료 |
 | Roll notes | Roll/BigRoll/TickRoll/BigTickRoll/Balloon/DengDeng/Buzz | OK |
 
+- [Max Stroke 1](Rules.md#큰-노트와-max-stroke)의 BigDon/BigKat은 결과에서도 Don/Kat이다(`Notes`).
 - 그룹마다 전체 수, 확정 수, 정확도, 콤보를 더한 노트 수를 집계한다. 각 노트의 정확도·종류·목표와 수락된 타격·틱도
   결과 데이터에 남는다.
 - 화면의 Note Statistics는 그룹마다 `콤보를 더한 노트/전체`, Ticks는 `처리한 틱/전체 틱`을 보인다. 그룹 정확도는 데이터와

@@ -52,6 +52,7 @@ int main(const int argumentCount, char *arguments[])
     };
     std::vector<TestCase> tests{
         {"TestSongSearchAndMetadata", TestSongSearchAndMetadata},
+        {"TestSongSearchChartNames", TestSongSearchChartNames},
         {"TestSongBaseBpmSort", TestSongBaseBpmSort},
         {"TestSongFilters", TestSongFilters},
         {"TestSongFavoritesPersistence", TestSongFavoritesPersistence},
@@ -101,6 +102,8 @@ int main(const int argumentCount, char *arguments[])
 
         {"TestAcceleratedClockAndWindows", TestAcceleratedClockAndWindows},
         {"TestTaikoPlayOptions", TestTaikoPlayOptions},
+        {"TestOptionsForPlay", TestOptionsForPlay},
+        {"TestDrawnSeedIsKept", TestDrawnSeedIsKept},
         {"TestPersistentRecordConditions", TestPersistentRecordConditions},
         {"TestStoredOptionsShowCurrentMarks", TestStoredOptionsShowCurrentMarks},
         {"TestOldRecordSchemaDeleted", TestOldRecordSchemaDeleted},
@@ -125,6 +128,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestTimerTimelineShift", TestTimerTimelineShift},
         {"TestRecordFilters", TestRecordFilters},
         {"TestCurrentOptionsCompared", TestCurrentOptionsCompared},
+        {"TestCurrentOptionsWithoutSeed", TestCurrentOptionsWithoutSeed},
         {"TestCurrentOptionsAccelerateBpm", TestCurrentOptionsAccelerateBpm},
         {"TestCurrentOptionsExactNumbers", TestCurrentOptionsExactNumbers},
         {"TestCurrentOptionsDraft", TestCurrentOptionsDraft},
@@ -263,6 +267,9 @@ int main(const int argumentCount, char *arguments[])
         {"TestIndexedHitSoundChanges", TestIndexedHitSoundChanges},
         {"TestSpecialNoteSoundOverridePriority", TestSpecialNoteSoundOverridePriority},
         {"TestBigNoteBothHitsSound", TestBigNoteBothHitsSound},
+        {"TestOneStrokeBigNoteIsOrdinary", TestOneStrokeBigNoteIsOrdinary},
+        {"TestOneStrokeOtherNotes", TestOneStrokeOtherNotes},
+        {"TestOneStrokeRestore", TestOneStrokeRestore},
         {"TestEveryPressIsHeard", TestEveryPressIsHeard},
         {"TestChartEditingAndSave", TestChartEditingAndSave},
         {"TestSaveLeavesUnchangedFiles", TestSaveLeavesUnchangedFiles},

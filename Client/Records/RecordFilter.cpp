@@ -83,7 +83,7 @@ namespace
     };
     // The multiplier a play at these options has on a chart, as its record keeps it; none for a target BPM on a chart
     // whose base BPM gives no multiplier (it cannot be played, so it has no records).
-    std::optional<double> PlayedAccelerate(const PlayOptions &options, const double baseBpm)
+    std::optional<double> PlayedAccelerate(const PlayOptionValues &options, const double baseBpm)
     {
         const double ratio = options.accelerate / baseBpm;
         const bool representable = std::isfinite(ratio) && ratio > 0;
@@ -93,7 +93,7 @@ namespace
     // The records played with the same scoring options (DATA-01.18). This is the one list of the options compared:
     // Overall Speed, the metronome and the pitch options are left out, because they do not change how a play is scored
     // or read.
-    std::string SameScoringOptions(const PlayOptions &options, const double baseBpm,
+    std::string SameScoringOptions(const ChosenPlayOptions &options, const double baseBpm,
                                    const std::span<const ModeOptionDefinition> definitions)
     {
         AllOf same;
@@ -110,7 +110,8 @@ namespace
         {
             // Stored in percent (PlayRecordStore).
             same.Add("RandomProbability", options.random.attemptProbability * 100);
-            same.Add("RandomSeed = " + std::to_string(options.random.seed));
+            // Without a chosen seed every play drew its own, so any seed is the same choice.
+            if (options.randomSeed) same.Add("RandomSeed = " + std::to_string(*options.randomSeed));
         }
         for (const auto &definition : definitions)
             same.Add(std::format("{} = {}", definition.key, ModeOptionValue(options.modeOptions, definition)));
@@ -143,7 +144,7 @@ std::string RecordFilter::Query(const std::span<const ModeOptionDefinition> defi
     if (auto problem = Problem(definitions)) FailContract(*problem); // Callers check Problem first.
     return ConditionText();
 }
-std::string RecordFilter::Condition(const PlayOptions &options, const double baseBpm,
+std::string RecordFilter::Condition(const ChosenPlayOptions &options, const double baseBpm,
                                     const std::span<const ModeOptionDefinition> definitions) const
 {
     return currentOptions ? SameScoringOptions(options, baseBpm, definitions) : Query(definitions);

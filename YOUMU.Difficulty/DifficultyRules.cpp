@@ -396,7 +396,7 @@ std::optional<double> DifficultyRules::Shown(const double grade, const Difficult
     return std::isfinite(shown) ? std::optional{shown} : std::nullopt;
 }
 
-DifficultyStrokes DifficultyStrokesFor(const PlayOptions &options)
+DifficultyStrokes DifficultyStrokesFor(const PlayOptionValues &options)
 {
     return TaikoMaxStrokes(options) == TaikoMinimumStrokes ? DifficultyStrokes::One : DifficultyStrokes::Two;
 }

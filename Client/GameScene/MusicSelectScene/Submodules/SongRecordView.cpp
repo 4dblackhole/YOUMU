@@ -288,7 +288,7 @@ void SongRecordView::ShowPager(const bool visible)
     RequireComponent<TextVisualComponent>(*pageLabel_).SetText(std::to_wstring(offset_ / PageSize + 1));
 }
 
-void SongRecordView::RefreshCondition(const SongCatalogPattern &selected, const PlayOptions &options)
+void SongRecordView::RefreshCondition(const SongCatalogPattern &selected, const ChosenPlayOptions &options)
 {
     auto condition = filter_.Condition(options, selected.pattern.baseBpm, modeOptions_);
     if (condition == query_)
@@ -311,7 +311,7 @@ void SongRecordView::AnimateLamps(const double deltaSeconds)
         lamp.Show(LampTurn());
 }
 
-void SongRecordView::Update(const SongCatalogPattern* selected, const PlayOptions &options)
+void SongRecordView::Update(const SongCatalogPattern* selected, const ChosenPlayOptions &options)
 {
     if (!rows_)
         return;

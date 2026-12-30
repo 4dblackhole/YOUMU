@@ -137,6 +137,23 @@ namespace tests
         Require(state.VisibleSongs().size() == 3 && state.VisiblePatternCount(0) == 3,
                 "Clearing filters restores all original patterns and songs without patterns.");
 
+        // A digit is found however the name or the search writes it: full-width, raised, circled or plain.
+        EditCatalog(state, [&](auto &catalog) {
+            catalog.songs[0].music.names = {"\uff12\uff10\uff10\uff10 Beats"};
+            catalog.songs[1].music.names = {"V\u00b3 No. 7"};
+        });
+        const std::array digits{std::pair{L"2000", std::size_t{0}}, std::pair{L"\uff12\uff10 beats", std::size_t{0}},
+                                std::pair{L"v3", std::size_t{1}}, std::pair{L"\u2466 v\u00b3", std::size_t{1}}};
+        for (const auto &[query, wanted] : digits)
+        {
+            state.SetSearchText(query);
+            Require(state.VisibleSongs() == std::vector{wanted}, "Digits match in every form Unicode writes them.");
+        }
+        state.SetSearchText(L"2001");
+        Require(state.VisibleSongs().empty(), "Another number is not found.");
+        state.SetSearchText({});
+        Require(song_select::FoldSearchText(L"\xd800" L"A1") == L"\xd800" L"a1", "Broken text is still compared.");
+
         SongFilter parsed;
         SongFilterDraft draft;
         draft.values = {L" 0 ", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L""};
@@ -262,6 +279,75 @@ namespace tests
         search(L"", {0, 1, 2, 3, 4});
         EditCatalog(state, [&](auto &catalog) { catalog.songs.clear(); });
         search(L"angel dream", {});
+    }
+
+    // Search looks at the chart names as at the chart tags: every spelling, whichever is shown, and the file name of a
+    // chart without a name. A song that matches keeps every chart.
+    void TestSongSearchChartNames()
+    {
+        const auto chart = [](const char *name, const char *romanized, const char *file)
+        {
+            SongCatalogPattern pattern;
+            pattern.pattern.name = name;
+            pattern.pattern.romanizedName = romanized;
+            pattern.patternPath = file;
+            return pattern;
+        };
+        SongCatalogEntry rain, wind, quiet;
+        rain.metadataPath = "rain/Music/rain.ymm";
+        rain.music.names = {"Rain"};
+        rain.patterns = {chart("Futsuu", "", "rain/Chart/1.ymp"), chart("裏譜面", "Ura Oni", "rain/Chart/2.ymp")};
+        wind.metadataPath = "wind/Music/wind.ymm";
+        wind.music.names = {"Wind"};
+        wind.patterns = {chart("Singer // Oni", "", "wind/hidden file.osu")};
+        quiet.metadataPath = "quiet/Music/quiet.ymm";
+        quiet.music.names = {"Quiet"};
+        quiet.patterns = {chart("", "", "quiet/Chart/Nameless One.ymp")};
+        SongSelectionState state;
+        EditCatalog(state, [&](auto &catalog) { catalog.songs = {rain, wind, quiet}; });
+        const auto search = [&state](std::wstring query, const std::vector<std::size_t> &expected)
+        {
+            state.SetSearchText(std::move(query));
+            Require(state.VisibleSongs() == expected, "Search must find songs by their chart names.");
+        };
+        const auto searchAll = [&]
+        {
+            search(L"oni", {0, 1});
+            search(L"RAIN oni", {0}); // The song's name and the chart's.
+            search(L"oni rain", {0});
+            search(L"futsuu ura", {0}); // Two charts of one song.
+            search(L"裏 rain", {0});
+            search(L"singer", {1});
+            search(L"rain singer", {});
+            search(L"furain", {}); // No word spans two names.
+            search(L"nameless quiet", {2});
+            search(L"hidden", {}); // The file name counts only for a chart without a name.
+            search(L"rain", {0});
+        };
+        searchAll();
+        Require(state.VisiblePatternCount(0) == 2, "A song found by one chart keeps the others.");
+        state.SetNotation(TextNotation::Romanized);
+        searchAll();
+        state.SetNotation(TextNotation::First);
+        searchAll();
+        // The filter still takes charts away, not the search.
+        state.SetSearchText(L"ura");
+        EditFilter(state, [](SongFilter &filter) { filter.tag = L"none"; });
+        Require(state.VisibleSongs().empty(), "The filter and the search are both asked.");
+        state.SetFilter({});
+        // Charts that come after the search was typed: a new one of a listed song, a renamed one, a new song.
+        search(L"inner", {});
+        rain.patterns.push_back(chart("Inner Oni", "", "rain/Chart/3.ymp"));
+        state.MergeCatalogProgress({rain});
+        Require(state.VisibleSongs() == std::vector<std::size_t>{0} && state.VisiblePatternCount(0) == 3,
+                "A chart that comes later is found.");
+        rain.patterns.back().pattern.name = "Outer Oni";
+        auto fresh = wind;
+        fresh.metadataPath = "fresh/Music/fresh.ymm";
+        fresh.patterns = {chart("Inner", "", "fresh/a.osu")};
+        state.MergeCatalogProgress({rain, fresh});
+        Require(state.VisibleSongs() == std::vector<std::size_t>{3}, "A renamed chart is no longer found by its old name.");
+        search(L"outer", {0});
     }
 
     void TestMusicPlayerTransport()
@@ -602,6 +688,7 @@ namespace tests
             {
                 auto &pattern = song.patterns[chart];
                 pattern.patternPath = std::filesystem::path("scale") / number / "Chart" / (std::to_string(chart) + ".ymp");
+                pattern.pattern.name = "Level " + std::to_string(chart);
                 pattern.pattern.tags = {"chart" + std::to_string(chart)};
                 pattern.pattern.baseBpm = 100.0 + static_cast<double>(index % 50);
             }

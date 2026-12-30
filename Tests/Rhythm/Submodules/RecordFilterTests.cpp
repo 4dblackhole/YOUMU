@@ -3,6 +3,7 @@
 #include "Taiko/TaikoMode.h"
 #include "Taiko/TaikoModeOptions.h"
 #include "TestSupport.h"
+#include "../../CountedSeeds.h"
 #include "../../RecordStoreResults.h"
 #include <algorithm>
 #include <array>
@@ -38,7 +39,7 @@ namespace tests
         record.completed = record.cleared = true;
         record.options.random.enabled = true; record.options.accelerate = 1.5;
         record.options.scrollUnit = PlayOptions::ScrollUnit::Bpm; record.options.scrollSpeed = 240;
-        record.options.random.attemptProbability = .35; record.options.random.seed = UINT64_MAX;
+        record.options.random.attemptProbability = .35; record.options.randomSeed = UINT64_MAX;
         record.totalNotes = record.processedNotes = 1;
         for (const double level : {59., 60., 70., 71.})
         { record.judgeLevel = *JudgeLevel::From(level); record_results::Saved(PlayRecordStore(database), record); }
@@ -155,7 +156,12 @@ namespace tests
             {
                 return record_results::Saved(store, PlayedRecord(pattern, options, baseBpm));
             }
+            // With the options of a play chosen, its seed included.
             [[nodiscard]] std::vector<std::int64_t> Shown(const PlayOptions &options, const double baseBpm) const
+            {
+                return Shown(ChosenPlayOptions{options, options.randomSeed}, baseBpm);
+            }
+            [[nodiscard]] std::vector<std::int64_t> Shown(const ChosenPlayOptions &options, const double baseBpm) const
             {
                 RecordFilter filter;
                 filter.currentOptions = true;
@@ -186,7 +192,8 @@ namespace tests
         chosen.accelerate = 1.25;
         chosen.judgeLevel = JudgeLevel{62.35};
         chosen.mirror = true;
-        chosen.random = {true, 18446744073709551615ULL, .07};
+        chosen.random = {true, .07};
+        chosen.randomSeed = 18446744073709551615ULL;
         SetTaikoMaxStrokes(chosen, 3);
         // One of these different, and the record does not show; the other way round too.
         const std::array compared{
@@ -197,7 +204,7 @@ namespace tests
             OptionChange{"NSV", [](PlayOptions &o) { o.ignoreScrollEffects = true; }},
             OptionChange{"Random off", [](PlayOptions &o) { o.random.enabled = false; }},
             OptionChange{"Random probability", [](PlayOptions &o) { o.random.attemptProbability = .08; }},
-            OptionChange{"Random seed", [](PlayOptions &o) { --o.random.seed; }},
+            OptionChange{"Random seed", [](PlayOptions &o) { --o.randomSeed; }},
             OptionChange{"Max strokes", [](PlayOptions &o) { SetTaikoMaxStrokes(o, 2); }},
             OptionChange{"HP gauge", [](PlayOptions &o) { o.hpGauge = HpGaugeKind::Hard; }}};
         // Different in these alone, it still shows.
@@ -228,9 +235,11 @@ namespace tests
         }
         // Random off: the seed and the probability it keeps do not count.
         auto plain = chosen;
-        plain.random = {false, 1, .5};
+        plain.random = {false, .5};
+        plain.randomSeed = 1;
         const auto off = list.Shown(plain, BaseBpm);
-        plain.random = {false, 2, .9};
+        plain.random = {false, .9};
+        plain.randomSeed = 2;
         Require(off.size() == 1 && list.Shown(plain, BaseBpm) == off, "Without Random its seed and probability do not count.");
         // The gauge is a number in a condition: 1 is Floating, the default; 4 is Hard; 0 is a record before the gauges.
         const auto gauge = [&](const char *condition)
@@ -239,8 +248,48 @@ namespace tests
                 "The HP gauge is compared.");
         RecordFilter filter;
         filter.currentOptions = true;
-        Require(filter.Condition(chosen, BaseBpm, list.definitions).find("(HpGauge = 1)") != std::string::npos, "The HP gauge is compared.");
+        Require(filter.Condition({chosen, chosen.randomSeed}, BaseBpm, list.definitions).find("(HpGauge = 1)") != std::string::npos, "The HP gauge is compared.");
         Require(filter.Limits() && !RecordFilter{}.Limits(), "The switch alone limits the records.");
+    }
+
+    // Without a chosen seed every play drew its own: the records show whatever theirs is. A chosen one, 0 too, is compared.
+    void TestCurrentOptionsWithoutSeed()
+    {
+        constexpr double BaseBpm = 130;
+        const CurrentOptionsList list("youmu-current-options-seed");
+        ChosenPlayOptions chosen;
+        chosen.random = {true, .35};
+        CountedSeeds seeds;
+        Ids drawn;
+        for (int play = 0; play < 3; ++play)
+            drawn.push_back(list.Play(OptionsForPlay(chosen, seeds), BaseBpm));
+        PlayOptions typed{chosen};
+        const auto zero = list.Play(typed, BaseBpm);
+        typed.randomSeed = std::numeric_limits<std::uint64_t>::max();
+        const auto most = list.Play(typed, BaseBpm);
+        // Not these: another probability, and Random off.
+        auto other = typed;
+        other.random.attemptProbability = .36;
+        const auto another = list.Play(other, BaseBpm);
+        other.random = {false, .35};
+        const auto off = list.Play(other, BaseBpm);
+
+        auto any = list.Shown(chosen, BaseBpm);
+        std::ranges::sort(any);
+        Require(any == Ids{drawn[0], drawn[1], drawn[2], zero, most}, "Without a seed, plays of every seed show.");
+        chosen.randomSeed = 0;
+        Require(list.Shown(chosen, BaseBpm) == Ids{zero}, "The seed 0 is a chosen seed.");
+        chosen.randomSeed = std::numeric_limits<std::uint64_t>::max();
+        Require(list.Shown(chosen, BaseBpm) == Ids{most}, "The greatest seed shows its record alone.");
+        chosen.randomSeed = CountedSeeds::First + 1;
+        Require(list.Shown(chosen, BaseBpm) == Ids{drawn[1]}, "A drawn seed typed in shows the play that drew it.");
+        chosen.randomSeed = 5;
+        Require(list.Shown(chosen, BaseBpm).empty(), "A seed no play had shows nothing.");
+        chosen.random.attemptProbability = .36;
+        chosen.randomSeed.reset();
+        Require(list.Shown(chosen, BaseBpm) == Ids{another}, "The probability is compared without a seed too.");
+        chosen.random.enabled = false;
+        Require(list.Shown(chosen, BaseBpm) == Ids{off}, "With Random off only plays without it show.");
     }
 
     // Accelerate as a target BPM is compared as the multiplier the chart gives it, the one the record keeps.
@@ -275,7 +324,8 @@ namespace tests
         {
             PlayOptions options;
             options.accelerate = std::min(.5 + step * .01, PlayOptions::MaximumAccelerate);
-            options.random = {true, static_cast<std::uint64_t>(step), step / static_cast<double>(Steps)};
+            options.random = {true, step / static_cast<double>(Steps)};
+            options.randomSeed = static_cast<std::uint64_t>(step);
             options.judgeLevel = JudgeLevel::From((100 + step * 61) / 100.0);
             plays.emplace_back(list.Play(options, 120), options);
         }
@@ -292,7 +342,7 @@ namespace tests
         draft.modeOptions["maxStrokes"] = 3;
         draft.values[0] = L"60.25";
         const auto rows = std::get<RecordFilter>(ParseRecordFilter(draft, definitions)).Query(definitions);
-        PlayOptions options;
+        const ChosenPlayOptions options;
         for (int round = 0; round < 3; ++round)
         {
             draft.currentOptions = true;

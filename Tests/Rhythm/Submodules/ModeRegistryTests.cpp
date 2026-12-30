@@ -32,7 +32,7 @@ namespace tests
             PlayOptions options;
             options.autoPlay = options.mirror = true;
             Require(PlayOptionsIn(layout.modeId, options).autoPlay == CanAutoPlay(layout.modeId) &&
-                        !PlayOptionsIn(layout.modeId, {}).autoPlay,
+                        !PlayOptionsIn(layout.modeId, PlayOptions{}).autoPlay,
                     "Auto stays as chosen in a mode that can play itself: " + layout.modeId);
         }
 

@@ -52,7 +52,7 @@ Play options의 [`Auto`](PlayOptions.md#플레이-옵션-패널)가 켜져 있�
 | 노트 | 치는 방법 |
 | --- | --- |
 | Don, Kat | 정확한 시각에 한 번. 색과 상관없이 누를 때마다 왼손과 오른손을 번갈아(왼손부터). 손마다 그 색의 키를 누른다 |
-| 큰 노트 / 보라 | 같은 시각에 두 손의 같은 색 키 / Don과 Kat을 서로 다른 손으로. 두 손을 한 번씩 썼으므로 다음 차례는 그대로다 |
+| 큰 노트 / 보라 | 같은 시각에 두 손의 같은 색 키 / Don과 Kat을 서로 다른 손으로. 두 손을 한 번씩 썼으므로 다음 차례는 그대로다. [Max Stroke 1](Rules.md#큰-노트와-max-stroke)의 큰 동·큰 캇은 Don/Kat처럼 친다 |
 | TickRoll | 틱마다 한 번 |
 | Roll·BigRoll·Balloon | 아래 시각에 Don |
 | DengDeng | 아래 시각에 Don과 Kat을 번갈아 |

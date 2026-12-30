@@ -265,6 +265,11 @@ void MusicSelectView::RebuildVisibleSongs()
 void MusicSelectView::RelistInPlace()
 {
     selection_.RebuildVisibleSongs();
+    ShowRebuiltSongsInPlace();
+}
+
+void MusicSelectView::ShowRebuiltSongsInPlace()
+{
     songList_.RebuildInPlace();
     RefreshSelectionPresentation();
     RefreshSearchPresentation();

@@ -47,12 +47,16 @@ namespace
         const AccuracyRange &syncopationRange = session.AddAccuracyRange(AccuracyRange(
             "Taiko.Syncopation", judgeLevel, AccuracyRange::DefaultLevel50Bands(), RhythmDuration{10'000}));
         TaikoNoteTransform transform(play);
+        const bool oneStroke = TaikoMaxStrokes(play) == TaikoMinimumStrokes;
         NoteId id = 1;
         for (auto &note : chart.notes)
         {
             transform.Apply(note);
+            // The note looks like its chart type and plays as `played`: with max strokes 1 a big note is an ordinary one.
             const auto type = static_cast<TaikoNoteType>(note.keyType);
-            const auto &kind = TaikoNoteKindOf(note.keyType);
+            const auto oneStrokeType = oneStroke ? TaikoNoteKindOf(note.keyType).OneStrokeType() : std::nullopt;
+            const auto played = oneStrokeType.value_or(type);
+            const auto &kind = TaikoNoteKindOf(static_cast<int>(played));
             auto parts = note.longNote ? kind.MakeLongNote(note, session.Names())
                                        : kind.MakeTapNote(note, session.Names());
             // One rule-based note owns the complete interval; presentation keeps
@@ -67,7 +71,7 @@ namespace
                 session.SetNotePresentation(id,
                                             {.visualKind = TapVisualId(type), .lastHitVisuals = TaikoLastHitVisuals});
             session.SetNoteScrollMultiplier(id, note.scrollMultiplier);
-            collector.RegisterNote(id, type, note.time);
+            collector.RegisterNote(id, played, note.time);
             ++id;
         }
     }
