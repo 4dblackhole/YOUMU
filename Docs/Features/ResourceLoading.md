@@ -18,7 +18,8 @@
 | `SongCatalogLoader` | 탐색 작업, 최신 루트의 부분/최종 결과만 게시 |
 | `SongCatalog::MetadataIndex` | 목록용 메타데이터·노트 수·유효 BPM 범위·진단 |
 | `OrderedReads` | 탐색 한 번 동안 바뀐 파일을 읽는 스레드들. `SongCatalog::Load`의 지역 값이라 탐색이 끝나거나 멈추면 join됨 |
-| `SongCatalogIndex` | 버전·루트·체크섬을 검증하는 재생성 가능한 디스크 캐시 |
+| `SongCatalogIndex` | YOUMU 곡의 디스크 캐시에 담는 것(문서·진단·노트 수). 루트가 다르면 버림 |
+| `CatalogIndexFile` | 디스크 캐시 파일의 형식: 종류·버전·체크섬 검증, 임시 파일로 써서 바꿔치기, 값 읽고 쓰기 |
 | `PlaySessionLoader` | 선택 YMP/YME 파싱·검증·모드 세션 생성 |
 | `MusicSelectScene` | 오래된 진입 결과를 버리고 성공한 세션을 launch store로 넘김 |
 | `GameplaySessionController` | 검증된 세션 재사용, 직접 진입·Retry의 비동기 로딩, 자원 준비 뒤 clock 시작 |

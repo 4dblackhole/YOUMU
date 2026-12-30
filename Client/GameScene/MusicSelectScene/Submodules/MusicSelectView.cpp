@@ -1,5 +1,4 @@
 #include "MusicSelectView.h"
-#include "Catalog/SongLayout.h"
 #include "Contract/ContractFailure.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Presentation/BackgroundLayout.h"
@@ -398,11 +397,7 @@ void MusicSelectView::RefreshSelectionPresentation()
     // The picture is read for the window from its first request, also before the first layout and on re-entry.
     artwork_.SetScreen(ScreenFit());
     // Song select shows the chart BG centred; its authored offset is for the loading, play and result screens.
-    if (pattern != nullptr)
-        artwork_.SetImage(SongLayout::BackgroundPathOfPattern(pattern->patternPath, pattern->pattern.backgroundFile),
-                          viewport);
-    else
-        artwork_.SetImage(std::nullopt, viewport);
+    artwork_.SetImage(pattern != nullptr ? pattern->backgroundPath : std::nullopt, viewport);
     parts_->information.Show(song, selection_.FocusedTexts(), pattern, selection_.Notation());
     parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(*texts_)));
     parts_->footer.SetGoEnabled(pattern != nullptr);

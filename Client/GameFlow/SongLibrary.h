@@ -97,8 +97,6 @@ class SongLibrary final
     void Shutdown() noexcept;
 
     [[nodiscard]] const SongCatalogEntry *FocusedSong() const noexcept;
-    // The selected (or else first) pattern's background, which the title shows as album art; none without one.
-    [[nodiscard]] std::optional<std::filesystem::path> FocusedArtwork() const;
     [[nodiscard]] SongSelectionState &Selection() noexcept { return selection_; }
     [[nodiscard]] const SongSelectionState &Selection() const noexcept { return selection_; }
     [[nodiscard]] SongPreviewController &Player() noexcept { return player_; }

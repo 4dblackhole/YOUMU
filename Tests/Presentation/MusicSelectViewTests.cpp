@@ -1603,6 +1603,7 @@ namespace
             song.music.names = {"Panel regression"};
             song.patterns.resize(1);
             song.patterns[0].pattern.backgroundFile = image;
+            song.patterns[0].backgroundPath = options.SongsRoot() / L"Panel regression/BG" / image;
             song.patterns[0].patternPath = options.SongsRoot() / L"Panel regression/Chart/Set/panel.ymp";
             EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         }
@@ -3710,6 +3711,7 @@ namespace
         song.music.names.push_back("Menu song");
         song.metadataPath = songFolder / L"Music/menu.ymm";
         song.songsRoot = options.SongsRoot();
+        song.folder = songFolder;
         for (const auto *name : {"easy", "hard"})
         {
             SongCatalogPattern pattern;
@@ -4570,6 +4572,7 @@ namespace
         song.music.names.push_back("Re-entry test");
         SongCatalogPattern pattern;
         pattern.pattern.backgroundFile = "reentry.jpg";
+        pattern.backgroundPath = options.SongsRoot() / L"Re-entry test/BG/reentry.jpg";
         pattern.patternPath = options.SongsRoot() / L"Re-entry test/Chart/Set/reentry.ymp";
         song.patterns.push_back(std::move(pattern));
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
@@ -4654,6 +4657,8 @@ namespace
         {
             SongCatalogPattern pattern;
             pattern.pattern.backgroundFile = file;
+            if (!pattern.pattern.backgroundFile.empty())
+                pattern.backgroundPath = options.SongsRoot() / L"Background test/BG" / file;
             pattern.patternPath = options.SongsRoot() / L"Background test/Chart/Set/background.ymp";
             song.patterns.push_back(std::move(pattern));
         }
@@ -4778,7 +4783,7 @@ namespace
         };
         const auto songBackgrounds = options.SongsRoot() / L"Background test/BG";
         Check(renderer.loaded.size() == 1 && renderer.loaded.back() == songBackgrounds / L"preview-wide.jpg",
-              "Artwork must load from the BG folder of the selected pattern's song folder.");
+              "Artwork must load from where the list says the selected pattern's background is.");
         Check(pageBackground->IsVisible() && pageSprite->Style().normalImage.value == sprite->Style().normalImage.value,
               "The selected pattern image is shared by the full-screen background and existing preview.");
         select(1);

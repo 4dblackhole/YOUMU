@@ -1,7 +1,6 @@
 #include "SongLibrary.h"
 #include "App/GameDataPaths.h"
 #include "App/TaikoSettings.h"
-#include "Catalog/SongLayout.h"
 #include "YOUMUAssets.h"
 #include <algorithm>
 
@@ -276,14 +275,4 @@ void SongLibrary::Shutdown() noexcept
 const SongCatalogEntry *SongLibrary::FocusedSong() const noexcept
 {
     return selection_.FocusedSong();
-}
-
-std::optional<std::filesystem::path> SongLibrary::FocusedArtwork() const
-{
-    const auto *song = FocusedSong();
-    if (song == nullptr || song->patterns.empty())
-        return std::nullopt;
-    const auto *const selected = selection_.SelectedPattern();
-    const auto &pattern = selected != nullptr ? *selected : song->patterns.front();
-    return SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile);
 }
