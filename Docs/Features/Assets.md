@@ -43,7 +43,8 @@
 
 ## Release 배포 절차
 
-Visual Studio x64 개발자 PowerShell에서 빌드한다.
+Visual Studio x64 개발자 PowerShell에서 빌드한다. 필요한 것은 [빌드와 검증](../Contributing/Verification.md#환경과-필수-검사)에 있다.
+데모가 아닌 실제 배포 빌드는 두 줄에 `/p:YoumuGraphicsSwitches=false`를 더한다([빌드에서 끄기](CrashDiagnostics.md#빌드에서-끄기)).
 
 ```powershell
 msbuild YOUMU.sln /m /p:Configuration=Release /p:Platform=x64
@@ -61,19 +62,23 @@ demo/
   Asset/                     Assets가 아닌 단수 Asset
     Languages/en.ini, ko.ini, ja.ini
     Submodules/OsuTaikoConverter.exe   에디터의 Import osu! folder에 필요
+    Submodules/YmpToOsuConverter.exe   사용자가 직접 실행(YMP → .osu)
     Songs/<곡 폴더>/          Music, Chart, BG (아래 "곡 폴더 배치")
     Skins/                   사용자 스킨셋
     Collections/             컬렉션 파일. 게임이 만들며 유저끼리 주고받을 수 있음
-  Licenses/                  배포 폰트 고지
+  Licenses/                  글꼴 셋의 OFL, stb-vorbis.txt
+  ThirdPartyNotices/         SignalsmithStretch, SignalsmithLinear의 LICENSE.txt
 ```
 
 - 넣는 것: `bin/x64/Release`의 게임 EXE, `bin/x64/QA`의 QA EXE.
   QA EXE는 인자 없이 [감시 모드](CrashDiagnostics.md#일반-실행과-감시-모드)로 돈다. 감시 모드 launcher(bat)는 두지 않는다.
+- 고지: `Licenses`는 `YOUMU.Assets/Assets/Fonts/*-OFL.txt`와 `YOUMU.Assets/Assets/Licenses/stb-vorbis.txt`를 복사한다.
+  `ThirdPartyNotices`는 빌드가 `bin/x64/<구성>/`에 만든 폴더를 그대로 복사한다. 두 폴더는 빼지 않는다.
 - 빼는 것: `.lib`, `.pdb`, 테스트 EXE, 기본 스킨·글꼴의 외부 복사본.
 - 두 EXE와 각각의 `.pdb`는 배포본과 짝지어 따로 보관한다(사용자가 보낸 덤프를 읽는 데 필요,
   [크래시 진단](CrashDiagnostics.md#덤프-읽기와-pdb-보관)).
 - 변환기는 게임 EXE 옆이 아니라 `Asset/Submodules/`에 둔다(빌드가 `bin/x64/<구성>/Asset/Submodules/`에 복사).
-  가져오기 버튼만 쓴다.
+  게임은 가져오기 버튼에서 `OsuTaikoConverter.exe`만 쓴다.
 - 언어파일은 `Client/Texts/Languages`의 원본을 복사한다.
 - `Option.ini`는 개발 PC의 것(장치명·키 등 개인 설정)을 배포하지 않고 새 기본 설정을 쓴다.
 - 곡은 제공할 것만 [곡 폴더](#곡-폴더-배치)째 `Asset/Songs`에 넣는다. Songs 없이도 시작하지만 곡 목록은 빈다.
