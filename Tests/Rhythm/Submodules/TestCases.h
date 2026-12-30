@@ -223,6 +223,7 @@ namespace tests
     void TestSongCatalogIndexDamage();
     void TestOsuCatalogSongs();
     void TestOsuCatalogIndex();
+    void TestOsuCatalogPacks();
     void TestOsuCatalogStop();
     void TestOsuCatalogManySongs();
     void TestSongCatalogReadsEffectOnce();

@@ -63,7 +63,8 @@ osu! 팩은 여러 곡을 한 폴더에 담고 제목에 팩 이름, 아티스�
    검사와 배치는 보통 곡과 같다.
 
 추측 규칙·목록 형식·JSON은 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#팩-이름-추측)가 기준이다.
-지금은 사용자가 명령줄에서 실행한다. 게임의 가져오기(`EditorOsuImport`)는 목록을 쓰지 않아 팩도 팩 이름으로 들여오고
+게임의 곡 목록은 같은 규칙(변환기 Core의 `GuessPackNames`)으로 팩의 곡 이름을 보이고 빈 채보를 뺀다
+([목록에 읽는 규칙](ResourceLoading.md#osu-채보의-곡)). 목록 파일을 쓰는 것은 지금은 사용자가 명령줄에서 실행한다. 게임의 가져오기(`EditorOsuImport`)는 목록을 쓰지 않아 팩도 팩 이름으로 들여오고
 빈 채보도 난이도 목록에 나온다.
 
 ## 검사와 배치
