@@ -57,10 +57,11 @@ namespace tests
 
         // A reader keeps the file it opened; whoever opens it after finds the new one.
         {
-            auto reader = SharedFileReader::Open(file);
-            Require(reader && !ReplaceWholeFile(file, {"new contents"}), "A file is replaced while it is read.");
+            auto opened = SharedFileReader::Open(file);
+            Require(opened && !ReplaceWholeFile(file, {"new contents"}), "A file is replaced while it is read.");
+            SharedFileReader &reader = opened.value();
             char bytes[8]{};
-            Require(reader->Read(bytes) == 3 && std::string_view(bytes, 3) == "old" && reader->Read(bytes) == 0,
+            Require(reader.Read(bytes) == 3 && std::string_view(bytes, 3) == "old" && reader.Read(bytes) == 0,
                     "The reader goes on with the old file to its end.");
             Require(Contents(file) == "new contents", "The next reader has the new one.");
         }
