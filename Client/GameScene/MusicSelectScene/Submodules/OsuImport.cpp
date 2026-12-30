@@ -13,7 +13,6 @@
 #include <chrono>
 #include <cstddef>
 #include <cwctype>
-#include <fstream>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -288,11 +287,8 @@ namespace
         std::ranges::sort(files);
         return files;
     }
-    std::variant<std::vector<fs::path>, std::string> OsuFiles(const std::vector<ListedOsuChart> &charts)
+    std::variant<std::vector<fs::path>, std::string> OsuFiles(const std::vector<fs::path> &files)
     {
-        std::vector<fs::path> files;
-        for (const auto &chart : charts)
-            files.push_back(chart.file);
         return files;
     }
 } // namespace
@@ -303,8 +299,6 @@ struct OsuImport::Session
 {
     Capture stage; // Every converter output of this import; made by the scan, deleted with the session.
     fs::path songsRoot;
-    // The converter's name list in the stage; empty when the charts keep the names in their files.
-    fs::path names;
     // Parallel to the scan's difficulties; a failed difficulty keeps an empty chart.
     std::vector<ConvertedOsuChart> charts;
     std::vector<std::string> labels;
@@ -350,10 +344,8 @@ namespace
         fs::create_directories(output, error);
         if (error)
             return FileSystemProblem(error, output);
-        auto command =
+        const auto command =
             Quote(exe.native()) + L" --input " + Quote(map.native()) + L" --output-dir " + Quote(output.native());
-        if (!session.names.empty())
-            command += L" --names " + Quote(session.names.native());
         auto ran = Run(exe, command, work, session.cancel.get_token());
         if (auto *problem = std::get_if<std::string>(&ran))
             return std::move(*problem);
@@ -398,20 +390,6 @@ namespace
         session.charts.back() = std::move(chart);
         return row;
     }
-    // Only charts of the song list have names of their own to give. Why the list could not be written, or nothing.
-    std::optional<std::string> WriteNames(OsuImport::Session &, const fs::path &)
-    {
-        return std::nullopt;
-    }
-    std::optional<std::string> WriteNames(OsuImport::Session &session, const std::vector<ListedOsuChart> &charts)
-    {
-        session.names = session.stage.Path() / L"names.txt";
-        const auto text = OsuNameList(charts);
-        std::ofstream out(session.names, std::ios::binary);
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        out.close();
-        return out ? std::nullopt : std::optional<std::string>{"Cannot write the name list for the converter."};
-    }
     OsuImportScan Scan(OsuImport::Session &session, const OsuImportSource &source, const fs::path &exe)
     {
         PhantomCore::BackgroundWork work("convert .osu files");
@@ -420,9 +398,6 @@ namespace
             return problem;
         };
         if (auto problem = session.stage.Create())
-            return failed(std::move(*problem));
-        const auto writeNames = [&session](const auto &from) { return WriteNames(session, from); };
-        if (auto problem = std::visit(writeNames, source))
             return failed(std::move(*problem));
         auto listed = std::visit([](const auto &from) { return OsuFiles(from); }, source);
         if (auto *problem = std::get_if<std::string>(&listed))

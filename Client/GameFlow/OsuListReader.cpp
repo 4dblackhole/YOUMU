@@ -1,12 +1,10 @@
 #include "GameFlow/OsuListReader.h"
 #include "OsuChartReading.h"
 #include "PackNames.h"
-#include "Submodules/PackNameList.h"
 
 #include <algorithm>
 #include <chrono>
 #include <utility>
-#include <vector>
 
 namespace
 {
@@ -26,27 +24,11 @@ namespace
             return std::nullopt;
         return std::pair{*first, *last};
     }
-
-    // The list keeps what the library reads, but for the chart's maker, which names no song.
-    [[nodiscard]] OsuFileNames Kept(osu_taiko::OsuNames names)
-    {
-        return {std::move(names.title),         std::move(names.titleUnicode), std::move(names.artist),
-                std::move(names.artistUnicode), std::move(names.version),      std::move(names.audio)};
-    }
-    [[nodiscard]] osu_taiko::OsuNames Asked(const OsuFileNames &names)
-    {
-        return {.title = names.title,
-                .titleUnicode = names.titleUnicode,
-                .artist = names.artist,
-                .artistUnicode = names.artistUnicode,
-                .version = names.version,
-                .audio = names.audio};
-    }
 } // namespace
 
 OsuFileReading OsuListReader::Read(const std::string_view text, const std::filesystem::path &path) const
 {
-    OsuFileReading reading{Kept(osu_taiko::ReadOsuNames(text)), {}};
+    OsuFileReading reading{osu_taiko::ReadOsuNames(text).audio, {}};
     // The head is read alone first: most .osu files are of another mode.
     if (osu_taiko::ReadOsuMode(text) != TaikoMode)
         return reading;
@@ -68,25 +50,4 @@ OsuFileReading OsuListReader::Read(const std::string_view text, const std::files
     }
     reading.chart = std::move(listed);
     return reading;
-}
-
-OsuFolderKind OsuListReader::KindOf(const std::span<const OsuFileNames *const> files) const
-{
-    std::vector<osu_taiko::OsuNames> names;
-    names.reserve(files.size());
-    for (const auto *const file : files)
-        names.push_back(Asked(*file));
-    return {osu_taiko::HasSeveralAudios(names), osu_taiko::IsPack(names)};
-}
-
-void OsuListReader::NamePackCharts(const std::span<const OsuFileNames *const> library,
-                                   const std::span<const OsuPackChart> charts) const
-{
-    osu_taiko::NameLibrary known;
-    for (const auto *const file : library)
-        known.Add(Asked(*file));
-    // By way of the entry a conversion with a name list takes, so an imported song is called what the list shows.
-    for (const auto &[names, chart] : charts)
-        osu_taiko::UseNames(osu_taiko::ListEntryOf({}, osu_taiko::GuessPackNames(Asked(names), known)), chart.music,
-                            chart.chart.pattern);
 }

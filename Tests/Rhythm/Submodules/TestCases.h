@@ -4,6 +4,7 @@
 namespace tests
 {
     void TestSongSearchAndMetadata();
+    void TestSongSearchChartNames();
     void TestSongBaseBpmSort();
     void TestSongFilters();
     void TestSongFavoritesPersistence();

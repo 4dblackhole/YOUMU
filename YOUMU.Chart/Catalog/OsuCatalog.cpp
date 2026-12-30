@@ -4,9 +4,9 @@
 #include "Catalog/ChartHash.h"
 #include "Catalog/OrderedReads.h"
 #include "Catalog/OsuChartFile.h"
+#include "Utf8/Utf8.h"
 
 #include <algorithm>
-#include <array>
 #include <cwctype>
 #include <functional>
 #include <iterator>
@@ -36,13 +36,6 @@ namespace
     [[nodiscard]] std::filesystem::path SongKey(const std::filesystem::path &folder, const std::filesystem::path &audio)
     {
         return audio.empty() ? folder : folder / audio;
-    }
-
-    // Each name, in the order the index holds them; const with `names`.
-    template <class Names> [[nodiscard]] auto NamesOf(Names &names)
-    {
-        return std::array{&names.title,         &names.titleUnicode, &names.artist,
-                          &names.artistUnicode, &names.version,      &names.audio};
     }
 
     void PlaceChart(SongCatalogPattern &chart, const std::filesystem::path &path)
@@ -122,16 +115,6 @@ bool OsuCatalog::LoadFolders(const std::filesystem::path &songsRoot, std::stop_t
             return read;
         },
         stop);
-    const auto publish = [&](std::vector<SongCatalogEntry> songs)
-    {
-        for (auto &song : songs)
-        {
-            result.songs.push_back(std::move(song));
-            if (progress)
-                progress(result.songs.back());
-        }
-    };
-    std::vector<Pack> packs;
     for (std::size_t index = 0; index < folders.size(); ++index)
     {
         auto read = isChanged[index] ? reads.Next() : std::nullopt;
@@ -139,16 +122,13 @@ bool OsuCatalog::LoadFolders(const std::filesystem::path &songsRoot, std::stop_t
             return false;
         for (auto &file : read.value_or(std::vector<FileRead>{}))
             Keep(std::move(file), result);
-        const auto kind = KindOf(folders[index]);
-        auto charts = ChartsOf(folders[index], kind.severalAudios);
-        if (kind.pack)
-            packs.push_back({folders[index], std::move(charts)});
-        else
-            publish(SongsOf(folders[index], std::move(charts)));
+        for (auto &song : SongsOf(folders[index]))
+        {
+            result.songs.push_back(std::move(song));
+            if (progress)
+                progress(result.songs.back());
+        }
     }
-    NamePacks(packs);
-    for (auto &[folder, charts] : packs)
-        publish(SongsOf(folder, std::move(charts)));
     result.discoveredMusicFiles = result.songs.size();
     return true;
 }
@@ -216,8 +196,8 @@ OsuCatalog::FileRead OsuCatalog::ReadFile(const std::filesystem::directory_entry
     if (!times)
         return read;
     auto &[bytes, hash] = std::get<OsuChartText>(text);
-    auto [names, chart] = reader_->Read(bytes, read.path);
-    read.file = CachedFile{times->modified, times->size, std::move(names), {}};
+    auto [audio, chart] = reader_->Read(bytes, read.path);
+    read.file = CachedFile{times->modified, times->size, std::move(audio), {}};
     if (!chart)
         return read;
     if (auto *const refused = std::get_if<Diagnostic>(&*chart))
@@ -241,61 +221,50 @@ void OsuCatalog::Keep(FileRead read, SongCatalogLoadResult &result)
         files_.erase(read.path);
 }
 
-OsuFolderKind OsuCatalog::KindOf(const Folder &folder) const
+bool OsuCatalog::HasSeveralAudios(const Folder &folder) const
 {
-    std::vector<const OsuFileNames *> names;
-    names.reserve(folder.files.size());
-    for (const auto &file : folder.files)
-        if (const auto found = files_.find(file.path()); found != files_.end())
-            names.push_back(&found->second.names);
-    return reader_->KindOf(names);
-}
-
-std::vector<OsuCatalog::FolderChart> OsuCatalog::ChartsOf(const Folder &folder, const bool severalAudios) const
-{
-    std::vector<FolderChart> charts;
+    std::optional<std::wstring> first;
     for (const auto &file : folder.files)
     {
         const auto found = files_.find(file.path());
-        if (found == files_.end() || !found->second.listed)
+        if (found == files_.end())
             continue;
-        if (severalAudios && found->second.listed->blank)
-            continue;
-        charts.push_back({file.path(), found->second.names, *found->second.listed});
+        auto key = AudioKey(utf8::PathFromUtf8Lossy(found->second.audio));
+        if (!first)
+            first = std::move(key);
+        else if (key != *first)
+            return true;
     }
-    return charts;
+    return false;
 }
 
-void OsuCatalog::NamePacks(const std::span<Pack> packs) const
+std::vector<SongCatalogEntry> OsuCatalog::SongsOf(const Folder &folder) const
 {
-    if (packs.empty())
-        return;
-    std::vector<const OsuFileNames *> library;
-    library.reserve(files_.size());
-    for (const auto &[path, file] : files_)
-        library.push_back(&file.names);
-    std::vector<OsuPackChart> charts;
-    for (auto &pack : packs)
-        for (auto &chart : pack.charts)
-            charts.push_back({chart.names, chart.listed});
-    reader_->NamePackCharts(library, charts);
-}
-
-std::vector<SongCatalogEntry> OsuCatalog::SongsOf(const Folder &folder, std::vector<FolderChart> listed) const
-{
+    struct Chart
+    {
+        std::reference_wrapper<const std::filesystem::path> path;
+        std::reference_wrapper<const OsuListedChart> listed;
+    };
+    std::vector<Chart> listed;
+    for (const auto &file : folder.files)
+        if (const auto found = files_.find(file.path()); found != files_.end() && found->second.listed)
+            listed.push_back({file.path(), *found->second.listed});
+    const auto isBlank = [](const Chart &chart) { return chart.listed.get().blank; };
+    if (std::ranges::any_of(listed, isBlank) && HasSeveralAudios(folder))
+        std::erase_if(listed, isBlank);
     // The charts by the audio file they name; the file order (by path) decides between charts of one name.
-    std::map<std::wstring, std::vector<FolderChart>> songs;
-    for (auto &chart : listed)
-        songs[AudioKey(chart.listed.music.audioFile)].push_back(std::move(chart));
+    std::map<std::wstring, std::vector<Chart>> songs;
+    for (const auto &chart : listed)
+        songs[AudioKey(chart.listed.get().music.audioFile)].push_back(chart);
     std::vector<SongCatalogEntry> entries;
     entries.reserve(songs.size());
     for (auto &[key, charts] : songs)
     {
-        std::ranges::stable_sort(charts, {}, [](const FolderChart &chart) -> const std::string &
-                                 { return chart.listed.chart.pattern.name; });
+        std::ranges::stable_sort(charts, {}, [](const Chart &chart) -> const std::string &
+                                 { return chart.listed.get().chart.pattern.name; });
         // Charts of one song may name it differently; the first one speaks for it.
         SongCatalogEntry song;
-        song.music = std::move(charts.front().listed.music);
+        song.music = charts.front().listed.get().music;
         song.metadataPath = SongKey(folder.path, song.music.audioFile);
         song.songsRoot = root_;
         song.folder = folder.path;
@@ -304,9 +273,9 @@ std::vector<SongCatalogEntry> OsuCatalog::SongsOf(const Folder &folder, std::vec
         if (!song.music.audioFile.empty() && std::filesystem::is_regular_file(song.metadataPath, error))
             song.audioPath = song.metadataPath;
         song.patterns.reserve(charts.size());
-        for (auto &chart : charts)
+        for (const auto &chart : charts)
         {
-            song.patterns.push_back(std::move(chart.listed.chart));
+            song.patterns.push_back(chart.listed.get().chart);
             PlaceChart(song.patterns.back(), chart.path);
         }
         entries.push_back(std::move(song));
@@ -330,8 +299,7 @@ void OsuCatalog::ReadIndex()
     {
         auto path = in.Path();
         CachedFile file{.modified = in.Time(), .size = in.Number<std::uint64_t>()};
-        for (auto *const name : NamesOf(file.names))
-            *name = in.Text();
+        file.audio = in.Text();
         if (in.Flag())
         {
             auto &[music, chart, blank] = file.listed.emplace();
@@ -363,8 +331,7 @@ void OsuCatalog::WriteIndex()
         out.Path(path);
         out.Time(file.modified);
         out.Number(static_cast<std::uint64_t>(file.size));
-        for (const auto *const name : NamesOf(file.names))
-            out.Text(*name);
+        out.Text(file.audio);
         out.Number(static_cast<std::uint8_t>(file.listed.has_value()));
         if (!file.listed)
             continue;

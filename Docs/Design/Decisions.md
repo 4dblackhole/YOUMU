@@ -316,6 +316,8 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   - 어느 Songs 폴더에서든 태고 채보인 `.osu`가 게임 곡 선택에 곡으로 나온다(FMT-01.26). 에디터의 목록에는 나오지 않는다.
 - **CONV-01.15** (사용자 결정) 목록의 `.osu` 곡은 우클릭 메뉴의 `Import`로 가져온다. 곡 카드에서는 그 곡의 채보 모두, 난이도 줄에서는
   그 채보만이다. 가져온 곡의 이름은 목록에 보이던 이름이고, 별을 붙인 Songs 폴더에 넣는다.
+- **CONV-01.16** (사용자 결정) 목록의 `.osu` 곡은 osu! 팩의 곡도 곡명·아티스트·난이도명을 파일에 적힌 그대로 보인다.
+  게임은 팩의 이름을 추측하지 않는다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).
 검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests, OsuCatalogTests.
@@ -968,7 +970,8 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
   이유: osu!에서 가져온 채보의 BG가 osu!와 같은 자리에 보여야 한다.
 - **UI-01.5** 곡 선택에서 BG가 바뀌면 osu!처럼 교차 페이드한다. 노드 두 개를 번갈아 쓰고, 새 그림은 다 읽은 뒤에만 보이던 그림 위로
   나타난다. 읽는 동안에는 보이던 그림이 남는다. 이유: 그림을 읽는 동안 BG가 비면 화면이 깜빡인다.
-- **UI-01.6** (구현 선택) 검색: 곡명·아티스트의 모든 표기와 곡·패턴 태그를 대상으로, 공백으로 나눈 단어의 AND 부분 일치다.
+- **UI-01.6** (구현 선택, 난이도명은 사용자 결정) 검색: 곡명·아티스트·난이도명의 모든 표기와 곡·패턴 태그를 대상으로,
+  공백으로 나눈 단어의 AND 부분 일치다.
   대소문자와 단어 순서를 무시하고, 단어가 다른 필드에 나뉘어도 일치한다. 곡 단위로 적용하며 패턴 목록은 자르지 않는다.
 - **UI-01.7** (구현 선택) 검색 입력은 Windows Unicode 편집기다(IME·커서·선택·붙여넣기). 조합 중의 Enter/Escape와 편집 중의
   방향키·공백은 Scene 명령이 아니다.

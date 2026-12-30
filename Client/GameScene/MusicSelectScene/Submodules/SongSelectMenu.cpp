@@ -1,5 +1,8 @@
 #include "MusicSelectView.h"
 #include "SongSelectionText.h"
+#include <algorithm>
+#include <iterator>
+#include <utility>
 
 using namespace PhantomCore;
 using namespace song_select;
@@ -83,14 +86,18 @@ void MusicSelectView::AddOwnSongEntries(const bool onDifficulty)
 
 void MusicSelectView::AskToImportDifficulty()
 {
-    if (const auto *const song = selection_.FocusedSong())
-        command_ = SongSelectCommand::ImportListed{ListedOsuCharts(*song, selection_.PatternIndex())};
+    if (const auto *const chart = selection_.SelectedPattern())
+        command_ = SongSelectCommand::ImportListed{{chart->patternPath}};
 }
 
 void MusicSelectView::AskToImportSong()
 {
-    if (const auto *const song = selection_.FocusedSong())
-        command_ = SongSelectCommand::ImportListed{ListedOsuCharts(*song, std::nullopt)};
+    const auto *const song = selection_.FocusedSong();
+    if (song == nullptr)
+        return;
+    SongSelectCommand::ImportListed command;
+    std::ranges::transform(song->patterns, std::back_inserter(command.files), &SongCatalogPattern::patternPath);
+    command_ = std::move(command);
 }
 
 void MusicSelectView::AskToOpenFolder()

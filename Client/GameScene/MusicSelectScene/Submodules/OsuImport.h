@@ -1,5 +1,4 @@
 #pragma once
-#include "OsuImportSource.h"
 #include <chrono>
 #include <filesystem>
 #include <future>
@@ -44,6 +43,8 @@ struct OsuImportDifficulty
         return failed == nullptr ? nullptr : &failed->problem;
     }
 };
+// What an import reads: every .osu file directly in a folder, or these .osu files.
+using OsuImportSource = std::variant<std::filesystem::path, std::vector<std::filesystem::path>>;
 // How a scan ended: the source's difficulties, why it could not be read at all (UTF-8), or the user's cancel
 // (nothing is listed and nothing reached Songs).
 struct OsuScanCancelled {};

@@ -1,10 +1,10 @@
 #pragma once
 #include "GameFlow/SongDeletion.h"
-#include "OsuImportSource.h"
 #include "Mode/PlayOptions.h"
 #include "Records/PlayRecordStore.h"
 #include <filesystem>
 #include <variant>
+#include <vector>
 
 // What song select asks its scene to do, with everything the request needs.
 struct SongSelectCommand final
@@ -13,7 +13,7 @@ struct SongSelectCommand final
     struct Launch {};
     struct CreateDifficulty {};
     struct ConvertOsu {};
-    struct ImportListed { std::vector<ListedOsuChart> charts; }; // Right-click menu: .osu charts of the list.
+    struct ImportListed { std::vector<std::filesystem::path> files; }; // Right-click menu: .osu charts of the list.
     struct OpenRecord { PlayRecord record; };                // A record row was clicked.
     struct EditPattern {};                                   // Right-click menu: open the selected difficulty.
     struct DeleteFiles { SongDeletion deletion; };           // The delete was confirmed.

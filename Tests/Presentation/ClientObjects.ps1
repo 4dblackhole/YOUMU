@@ -65,7 +65,7 @@ function Read-BuildRecord([string]$RecordDirectory) {
 }
 
 # The Client units that call the converter's library.
-$script:ConverterUnits = @('OsuChartReader', 'OsuListReader', 'OsuImportSource')
+$script:ConverterUnits = @('OsuChartReader', 'OsuListReader')
 
 # The converter's folder beside the repository, as the solution finds it.
 function Get-ConverterRoot([string]$Root) { return [IO.Path]::GetFullPath((Join-Path $Root '../OsuTaikoConverter')) }
