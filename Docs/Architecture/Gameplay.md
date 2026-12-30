@@ -16,7 +16,8 @@ classDiagram
     RhythmTestScene *-- GameplayPauseMenu
     RhythmTestScene *-- ReplayStage : 리플레이일 때만
     RhythmTestScene *-- GameplayScreenFade
-    RhythmTestScene *-- IHpGauge : 게이지 소유
+    RhythmTestScene *-- PlayHp : 게이지 소유
+    PlayHp ..> IHpGaugeSet : 보일 것과 결과를 물음
     GameplaySessionController *-- PlaySession
     GameplaySessionController *-- AutomationPlayback
     AutomationPlayback o-- PlaySession : 효과를 빌림
@@ -37,7 +38,7 @@ classDiagram
     PlaySession *-- AccuracyRange
     PlaySession *-- AttemptLog : 끝나면 결과로 옮김
     PlaySession *-- IPlayResultCollector
-    PlaySession o-- IHpGauge : 비소유 참조
+    PlaySession o-- PlayHp : 비소유 참조
     IPlayResultCollector <|.. TaikoResultCollector
     TaikoResultCollector ..> TaikoPlayResult : Ending에서 한 번
     ScrollGear *-- Lane

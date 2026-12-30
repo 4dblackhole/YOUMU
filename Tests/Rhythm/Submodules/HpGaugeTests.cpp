@@ -479,7 +479,8 @@ namespace tests
             Require(Near(normal.Shown()->gauge.percent, 0) && !normal.RanOut(), "An empty Normal gauge does not end the play.");
             PlayHp legacy = HpOf(HpGaugeKind::Legacy, TimingNotes(10));
             Settle(legacy, 1, false, 1);
-            Require(legacy.States().empty() && !legacy.Shown() && !legacy.Judged() && legacy.ShownHistory().empty(),
+            Require(!legacy.Judged(), "No gauge decides without one.");
+            Require(legacy.States().empty() && !legacy.Shown() && legacy.ShownHistory().empty(),
                     "The gauge of the old records is not counted.");
             Require(!legacy.RanOut(), "So it never ends a play.");
         }
@@ -1130,7 +1131,8 @@ namespace tests
             result.events = {Event(1, NoteEventType::TickAccepted), Event(1, NoteEventType::Completed)};
             std::vector<HpShare> shares;
             ticks.Consume(result, true, shares);
-            Require(shares.size() == 2 && !shares[0].last && shares[1].last && shares[1].share == 0,
+            Require(shares.size() == 2 && !shares[0].last, "The tick gives its share.");
+            Require(shares.back().last && shares.back().share == 0,
                     "Its last share says that the chart's notes have settled.");
         }
     }
