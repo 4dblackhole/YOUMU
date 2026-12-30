@@ -3,13 +3,13 @@
 #include "Parsing/ChartWhitespace.h"
 #include "Parsing/ChartParser.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
-#include <fstream>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -27,8 +27,8 @@ struct FileReadError
 // A chart file that is missing or cannot be read is an expected outcome: the text, or why there is none.
 [[nodiscard]] inline std::variant<std::string, FileReadError> ReadUtf8File(const std::filesystem::path& path)
 {
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream)
+    auto file = SharedFileReader::Open(path);
+    if (!file)
     {
         return FileReadError{"Unable to open chart file: " + utf8::PathToUtf8Lossy(path)};
     }
@@ -37,16 +37,13 @@ struct FileReadError
     std::vector<char> buffer(ReadChunkBytes);
     for (;;)
     {
-        stream.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-        const auto count = stream.gcount();
-        if (count > 0)
-            text.append(buffer.data(), static_cast<std::size_t>(count));
-        if (stream.eof())
-            break;
-        if (!stream)
+        const auto count = file->Read(buffer);
+        if (!count)
             return FileReadError{"Unable to finish reading chart file."};
+        if (*count == 0)
+            return text;
+        text.append(buffer.data(), *count);
     }
-    return text;
 }
 
 [[nodiscard]] inline std::vector<std::string_view> Split(std::string_view value,
