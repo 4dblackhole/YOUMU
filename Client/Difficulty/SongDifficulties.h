@@ -6,12 +6,13 @@
 #include <span>
 #include <string>
 
-// What a chart's shown difficulty is: the options' number, goal and way of playing, and the strokes of the play
+// What a chart's shown difficulty is: the options' number, goal, type and way of playing, and the strokes of the play
 // options.
 struct DifficultyView
 {
     DifficultyScale scale{DifficultyScale::Level};
     DifficultyGoal goal{DifficultyGoal::Accuracy96};
+    DifficultyType type{DifficultyType::Total};
     DifficultyBasis basis;
     DifficultyStrokes strokes{DifficultyStrokes::Two};
     friend bool operator==(const DifficultyView &, const DifficultyView &) = default;

@@ -11,6 +11,8 @@
 #include <format>
 #include <limits>
 #include <numeric>
+#include <ranges>
+#include <span>
 #include <sstream>
 #include <thread>
 
@@ -72,6 +74,22 @@ namespace tests
                 if (styles[style].tool == tool && styles[style].strokes <= strokes)
                     lowest = std::min(lowest, grades[style][goal].total);
             return lowest;
+        }
+        // What a list shows of a chart, worked out from its table apart from GradesFor: the value of `view`'s type of the
+        // chosen way of playing, or of the first one with the lowest total of the tool's ways the strokes hold.
+        [[nodiscard]] double ListedGrade(const DifficultyTable &table, const DifficultyView &view, const std::size_t goal)
+        {
+            const auto valueOf = [&view](const StyleGrade &grade) {
+                return view.type == DifficultyType::Physical ? grade.physical : grade.total;
+            };
+            if (view.basis.style)
+                return valueOf(table.buzzing[*view.basis.style][goal]);
+            const double lowest = Easiest(table.buzzing, view.basis.tool, view.strokes, goal);
+            const auto styles = DifficultyRules::Styles();
+            for (std::size_t style = 0; style < styles.size(); ++style)
+                if (Plays(styles[style], view.basis.tool, view.strokes) && table.buzzing[style][goal].total == lowest)
+                    return valueOf(table.buzzing[style][goal]);
+            return std::numeric_limits<double>::infinity();
         }
         [[nodiscard]] DifficultyRules ChangedRules()
         {
@@ -437,8 +455,8 @@ namespace tests
             return made;
         };
         const auto key = [&record](const std::string &chart, const double base) { return record(chart, base).key; };
-        const auto totals = [&record](const std::string &chart, const double base) {
-            return TotalsOf(record(chart, base).values.table);
+        const auto listed = [&record](const std::string &chart, const double base) {
+            return ListedStylesOf(record(chart, base).values.table);
         };
         // How many rows of the chart's own value (ChartDifficulty) the file has for a chart.
         const auto ownRows = [&file](const std::string &chart) {
@@ -474,12 +492,12 @@ namespace tests
         for (const auto &wanted : {record("chart 1", 1), endless, narrow})
         {
             Require(std::ranges::any_of(kept, [&wanted](const StoredDifficulty &found) {
-                        return found.key == wanted.key && found.totals == TotalsOf(wanted.values.table);
+                        return found.key == wanted.key && found.styles == ListedStylesOf(wanted.values.table);
                     }), "What the list shows of every way of playing comes back exactly.");
             Require(table("a", wanted.key) == wanted.values.table, "And its whole table.");
         }
-        Require(kept[1].totals.size() == DifficultyRules::Styles().size() &&
-                    std::ranges::any_of(kept, [](const StoredDifficulty &found) { return found.totals[2][1] == Endless; }),
+        Require(kept[1].styles.size() == DifficultyRules::Styles().size() &&
+                    std::ranges::any_of(kept, [](const StoredDifficulty &found) { return found.styles[2].total[1] == Endless; }),
                 "A goal out of reach comes back so.");
         Require(ownRows("chart 2") == static_cast<std::int64_t>(DifficultyStrokesCount),
                 "The chart's own value is written beside its table, for a build that reads only that.");
@@ -488,7 +506,7 @@ namespace tests
         save("b", {record("chart 1", 3)});
         save("a", {record("chart 1", 2)});
         Require(loaded("a").size() == 3 && loaded("b").size() == 1, "Both rules keep their values.");
-        Require(loaded("b").front().totals == totals("chart 1", 3), "Each its own.");
+        Require(loaded("b").front().styles == listed("chart 1", 3), "Each its own.");
         Require(table("a", key("chart 1", 2)) == record("chart 1", 2).values.table &&
                     table("b", key("chart 1", 3)) == record("chart 1", 3).values.table,
                 "And each its own table.");
@@ -560,9 +578,9 @@ namespace tests
             {
                 const auto measured = MeasuredValues(rules, ParsedChart(ReadWholeFile(chart.pattern).value()));
                 const auto &kept = *difficulties.Find(chart.key);
-                Require(kept == TotalsOf(measured.table), "The values are the module's.");
+                Require(kept == ListedStylesOf(measured.table), "The values are the module's.");
                 for (const auto strokes : {DifficultyStrokes::One, DifficultyStrokes::Two})
-                    Require(GradesFor(kept, {}, strokes) == measured.difficulty.grades[static_cast<std::size_t>(strokes)],
+                    Require(GradesFor(kept, {}, strokes, DifficultyType::Total) == measured.difficulty.grades[static_cast<std::size_t>(strokes)],
                             "With no way of playing chosen the list shows the chart's own value.");
             }
         }
@@ -802,25 +820,18 @@ namespace tests
         // From here on nothing can be measured: every number comes from what was kept.
         for (const auto &chart : charts)
             std::filesystem::remove(chart.pattern);
-        // The chart's own value where no way of playing is chosen on the keyboard, the lowest row of the drum's without
-        // one there, and a chosen way's own row whatever the strokes.
         const auto grade = [&](const std::size_t song, const DifficultyGoal goal) {
-            const auto &values = measured[song];
-            const auto index = static_cast<std::size_t>(goal);
-            if (view.basis.style)
-                return values.table.buzzing[*view.basis.style][index].total;
-            return view.basis.tool == DifficultyTool::Keyboard ? values.difficulty.GradeFor(view.strokes, goal)
-                                                               : Easiest(values.table.buzzing, view.basis.tool, view.strokes, index);
+            return ListedGrade(measured[song].table, view, static_cast<std::size_t>(goal));
         };
         const auto expect = [&](const std::string &what) {
             for (std::size_t song = 0; song < 4; ++song)
             {
                 const auto &pattern = state.Catalog().songs[song].patterns.front();
                 Require(source.Find(charts[song].key) != nullptr && pattern.difficultyGoals.size() == DifficultyGoalCount, what);
-                const auto number = [&](const DifficultyGoal goal) { return rules.Shown(grade(song, goal), view.scale); };
-                Require(pattern.calculatedDifficulty == number(view.goal) &&
-                            pattern.difficultyGoals.front() == number(DifficultyGoal::Perfect) &&
-                            pattern.difficultyGoals.back() == number(DifficultyGoal::Accuracy85), what);
+                for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
+                    Require(pattern.difficultyGoals[goal] == rules.Shown(grade(song, static_cast<DifficultyGoal>(goal)), view.scale),
+                            what);
+                Require(pattern.calculatedDifficulty == pattern.difficultyGoals[static_cast<std::size_t>(view.goal)], what);
             }
         };
         expect("The numbers are the chosen goal's.");
@@ -837,27 +848,63 @@ namespace tests
                                DifficultyBasis{DifficultyTool::Keyboard, styleOf(DifficultyTool::Keyboard, DifficultyStrokes::One)},
                                DifficultyBasis{DifficultyTool::Keyboard, styleOf(DifficultyTool::Keyboard, DifficultyStrokes::Two)},
                                DifficultyBasis{DifficultyTool::Drum, styleOf(DifficultyTool::Drum, DifficultyStrokes::One)}};
-        std::size_t moved = 0; // Views whose way of playing gives some chart another number than its own.
+        // Views that give a chart another number than its own: by the way of playing or the tool, and by the type.
+        std::size_t moved = 0, physical = 0;
+        const auto look = [&](const DifficultyView &next) {
+            const bool changes = next != view;
+            view = next;
+            Require(update() == (changes ? SongDifficulties::Change::List : SongDifficulties::Change::None),
+                    "Another view asks for another order at once.");
+            expect("Every view shows its own numbers, without measuring again.");
+            const auto own = measured.front().difficulty.GradeFor(view.strokes, view.goal);
+            if (view.type == DifficultyType::Physical)
+                physical += grade(0, view.goal) != own ? 1U : 0U;
+            else
+                moved += grade(0, view.goal) != own ? 1U : 0U;
+        };
         for (const auto &basis : bases)
             for (const auto scale : {DifficultyScale::Stars, DifficultyScale::Level})
                 for (const auto strokes : {DifficultyStrokes::One, DifficultyStrokes::Two})
                     for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
-                    {
-                        const DifficultyView next{scale, static_cast<DifficultyGoal>(goal), basis, strokes};
-                        const bool changes = next != view;
-                        view = next;
-                        Require(update() == (changes ? SongDifficulties::Change::List : SongDifficulties::Change::None),
-                                "Another view asks for another order at once.");
-                        expect("Every view shows its own numbers, without measuring again.");
-                        const auto own = measured.front().difficulty.GradeFor(strokes, view.goal);
-                        moved += grade(0, view.goal) != own ? 1U : 0U;
-                    }
+                        for (const auto type : {DifficultyType::Total, DifficultyType::Physical})
+                            look({scale, static_cast<DifficultyGoal>(goal), type, basis, strokes});
         Require(moved > 0, "A way of playing or a tool gives a chart another number than the easiest on the keyboard.");
+        Require(physical > 0, "The physical difficulty is another number.");
+        Require(!state.Catalog().songs[3].patterns[1].calculatedDifficulty, "A chart without a value has none of either type.");
+        view = {};
+        static_cast<void>(update());
+
+        // The list's order and its Difficulty filter go by the number of the chosen type, back and forth.
+        const auto inOrder = [&] {
+            std::vector<double> numbers;
+            for (const std::size_t song : state.VisibleSongs())
+                numbers.push_back(shown(song).value_or(std::numeric_limits<double>::infinity()));
+            return numbers.size() == 4 && std::ranges::is_sorted(numbers);
+        };
+        for (const auto type : {DifficultyType::Physical, DifficultyType::Total, DifficultyType::Physical})
+        {
+            view.type = type;
+            Require(update() == SongDifficulties::Change::List, "Another type asks for another order.");
+            state.RebuildVisibleSongs();
+            Require(inOrder(), "The list is in the order of the type's numbers.");
+            // Up to the number of the third song: the songs above it go, and the charts shown are the type's.
+            const auto limit = shown(state.VisibleSongs()[2]).value();
+            EditFilter(state, [limit](SongFilter &filter) { filter.difficulty.maximum = limit; });
+            const auto within = static_cast<std::size_t>(std::ranges::count_if(
+                std::views::iota(std::size_t{0}, std::size_t{4}), [&](const std::size_t song) { return shown(song).value() <= limit; }));
+            Require(state.VisibleSongs().size() == within && std::ranges::all_of(state.VisibleSongs(), [&](const std::size_t song) {
+                        return shown(song).value() <= limit;
+                    }), "The Difficulty filter goes by the type's numbers.");
+            EditFilter(state, [](SongFilter &filter) { filter.difficulty.maximum.reset(); });
+        }
         view = {};
         static_cast<void>(update());
         state.SetSort(SongSelectionState::SortMode::Title);
         view.scale = DifficultyScale::Stars;
         Require(update() == SongDifficulties::Change::Numbers, "A list by title only shows the new numbers.");
+        view.type = DifficultyType::Physical;
+        Require(update() == SongDifficulties::Change::Numbers, "So it does for another type.");
+        expect("A list by title shows the type's numbers.");
         EditFilter(state, [](SongFilter &filter) { filter.difficulty.minimum = 0.01; });
         view.scale = DifficultyScale::Level;
         Require(update() == SongDifficulties::Change::List, "A list filtered by difficulty is made again.");
@@ -867,7 +914,7 @@ namespace tests
         difficulties.Fill(scanned.songs);
         state.FinishCatalog(std::move(scanned));
         difficulties.CatalogFinished();
-        expect("Scanned songs carry the known numbers.");
+        expect("Scanned songs carry the known numbers of the chosen type.");
         difficulties.Leave();
         Require(update(false) == SongDifficulties::Change::None, "Nothing is left to show.");
     }
@@ -885,27 +932,34 @@ namespace tests
             text += "--\n";
         }
         const auto [difficulty, table] = MeasuredValues(rules, ParsedChart(text));
-        const auto totals = TotalsOf(table);
+        const auto listed = ListedStylesOf(table);
         const auto styles = DifficultyRules::Styles();
-        Require(totals.size() == styles.size(), "The list keeps every way of playing.");
+        Require(listed.size() == styles.size(), "The list keeps every way of playing.");
         for (std::size_t style = 0; style < styles.size(); ++style)
             for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
-                Require(totals[style][goal] == table.buzzing[style][goal].total, "It keeps the value with mono buzz.");
+                Require(listed[style].total[goal] == table.buzzing[style][goal].total &&
+                            listed[style].physical[goal] == table.buzzing[style][goal].physical,
+                        "It keeps the values with mono buzz.");
+        const auto totalsFor = [](const ListedStyles &kept, const DifficultyBasis &basis, const DifficultyStrokes strokes) {
+            return GradesFor(kept, basis, strokes, DifficultyType::Total);
+        };
 
         std::size_t others = 0;
         for (const auto strokes : {DifficultyStrokes::One, DifficultyStrokes::Two})
         {
-            const auto own = GradesFor(totals, {}, strokes);
+            const auto own = totalsFor(listed, {}, strokes);
             Require(own == difficulty.grades[static_cast<std::size_t>(strokes)],
                     "With nothing chosen the grades are the chart's own: the easiest on the keyboard.");
-            const auto drum = GradesFor(totals, {DifficultyTool::Drum, std::nullopt}, strokes);
+            const auto drum = totalsFor(listed, {DifficultyTool::Drum, std::nullopt}, strokes);
             for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
                 Require(drum[goal] == Easiest(table.buzzing, DifficultyTool::Drum, strokes, goal) && std::isfinite(drum[goal]),
                         "The drum's easiest is the lowest of the drum's rows the strokes hold.");
             for (std::size_t style = 0; style < styles.size(); ++style)
             {
-                const auto chosen = GradesFor(totals, {styles[style].tool, style}, strokes);
-                Require(chosen == totals[style], "A chosen way of playing is its own row, whatever the strokes.");
+                const auto chosen = totalsFor(listed, {styles[style].tool, style}, strokes);
+                Require(chosen == listed[style].total, "A chosen way of playing is its own row, whatever the strokes.");
+                Require(GradesFor(listed, {styles[style].tool, style}, strokes, DifficultyType::Physical) == listed[style].physical,
+                        "So is its physical difficulty.");
                 const auto &easiest = styles[style].tool == DifficultyTool::Drum ? drum : own;
                 for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
                     Require(!Plays(styles[style], styles[style].tool, strokes) || easiest[goal] <= chosen[goal],
@@ -916,8 +970,8 @@ namespace tests
         Require(others > 0, "Some way of playing asks something else than the easiest.");
         for (const auto tool : {DifficultyTool::Keyboard, DifficultyTool::Drum})
         {
-            const auto one = GradesFor(totals, {tool, std::nullopt}, DifficultyStrokes::One);
-            const auto two = GradesFor(totals, {tool, std::nullopt}, DifficultyStrokes::Two);
+            const auto one = totalsFor(listed, {tool, std::nullopt}, DifficultyStrokes::One);
+            const auto two = totalsFor(listed, {tool, std::nullopt}, DifficultyStrokes::Two);
             for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
                 Require(two[goal] <= one[goal], "A second stroke only adds ways of playing, on either tool.");
         }
@@ -935,16 +989,130 @@ namespace tests
         for (const std::string_view unknown : {"", "Easiest", "없는타법", "0"})
             Require(!DifficultyRules::FindStyle(unknown), "A name the module does not have is not found.");
 
-        // Totals that lack a way of playing leave its goals out of reach.
+        // Values that lack a way of playing leave its goals out of reach.
         const auto unreachable = [](const GoalGrades &grades) {
             return std::ranges::all_of(grades, [](const double grade) { return std::isinf(grade); });
         };
-        const StyleTotals fewer(totals.begin(), totals.begin() + 2);
-        Require(unreachable(GradesFor(fewer, {styles.back().tool, styles.size() - 1}, DifficultyStrokes::Two)) &&
-                    unreachable(GradesFor({}, {}, DifficultyStrokes::Two)) &&
-                    unreachable(GradesFor({}, {DifficultyTool::Drum, std::nullopt}, DifficultyStrokes::One)),
-                "A way of playing the totals lack has no grade.");
-        Require(!rules.Shown(GradesFor({}, {}, DifficultyStrokes::Two).front(), DifficultyScale::Level), "And shows no number.");
+        const ListedStyles fewer(listed.begin(), listed.begin() + 2);
+        for (const auto type : {DifficultyType::Total, DifficultyType::Physical})
+        {
+            Require(unreachable(GradesFor(fewer, {styles.back().tool, styles.size() - 1}, DifficultyStrokes::Two, type)) &&
+                        unreachable(GradesFor({}, {}, DifficultyStrokes::Two, type)) &&
+                        unreachable(GradesFor({}, {DifficultyTool::Drum, std::nullopt}, DifficultyStrokes::One, type)),
+                    "A way of playing the values lack has no grade.");
+            Require(!rules.Shown(GradesFor({}, {}, DifficultyStrokes::Two, type).front(), DifficultyScale::Level),
+                    "And shows no number.");
+        }
+    }
+
+    // The physical difficulty the easiest shows is of the way of playing with the lowest total, goal by goal: not the lowest
+    // physical one, and the first of equal totals as the difficulty panel chooses it.
+    void TestDifficultyTypeOfTheEasiest()
+    {
+        const auto styles = DifficultyRules::Styles();
+        std::vector<std::size_t> one, two; // The keyboard's ways of playing by their strokes.
+        for (std::size_t style = 0; style < styles.size(); ++style)
+            if (styles[style].tool == DifficultyTool::Keyboard)
+                (styles[style].strokes == DifficultyStrokes::One ? one : two).push_back(style);
+        Require(one.size() > 2 && !two.empty(), "The keyboard has ways of playing of both strokes.");
+        ListedStyles listed(styles.size());
+        for (auto &style : listed)
+        {
+            style.total.fill(100);
+            style.physical.fill(90);
+        }
+        const auto set = [&listed](const std::size_t style, const std::size_t goal, const double total, const double physical) {
+            listed[style].total[goal] = total;
+            listed[style].physical[goal] = physical;
+        };
+        constexpr double Endless = std::numeric_limits<double>::infinity();
+        set(one[1], 0, 50, 45); // The easiest in total, with the harder strokes.
+        set(one[2], 0, 60, 10);
+        set(one[1], 1, 50, 30); // Equal in total: the first one's.
+        set(one[2], 1, 50, 20);
+        set(one[0], 2, 50, 40); // Two strokes are easier; another way of playing for this goal than for the others.
+        set(two[0], 2, 40, 39);
+        for (auto &style : listed) // Out of reach for all, whatever its strokes would ask.
+        {
+            style.total[3] = Endless;
+            style.physical[3] = 0;
+        }
+        const auto physicals = [&](const DifficultyBasis &basis, const DifficultyStrokes strokes) {
+            return GradesFor(listed, basis, strokes, DifficultyType::Physical);
+        };
+        Require(physicals({}, DifficultyStrokes::One) == GoalGrades{45, 30, 40, Endless, 90, 90},
+                "With one stroke each goal shows the physical difficulty of its own easiest way of playing.");
+        Require(physicals({}, DifficultyStrokes::Two) == GoalGrades{45, 30, 39, Endless, 90, 90},
+                "A second stroke changes the goal it makes easier.");
+        Require(GradesFor(listed, {}, DifficultyStrokes::Two, DifficultyType::Total) == GoalGrades{50, 50, 40, Endless, 100, 100},
+                "The totals are the lowest ones.");
+        for (const auto strokes : {DifficultyStrokes::One, DifficultyStrokes::Two})
+        {
+            Require(physicals({DifficultyTool::Keyboard, one[2]}, strokes) == GoalGrades{10, 20, 90, Endless, 90, 90} &&
+                        physicals({DifficultyTool::Keyboard, two[0]}, strokes)[2] == 39,
+                    "A chosen way of playing shows its own, whatever the strokes.");
+            Require(physicals({DifficultyTool::Drum, std::nullopt}, strokes) == GoalGrades{90, 90, 90, Endless, 90, 90},
+                    "The drum has its own easiest.");
+        }
+    }
+
+    // A file as the builds before the physical difficulty was shown wrote it, byte by byte: its charts keep their values
+    // and show both types without being measured again.
+    void TestDifficultyStoreBefore()
+    {
+        static_assert(DifficultyStore::SchemaVersion == 2, "Another schema is another file of an older build.");
+        const TemporaryDirectory folder("youmu-difficulty-before");
+        const auto file = folder.Path() / "Difficulty.sqlite3";
+        const DifficultyRules rules;
+        const auto styles = DifficultyRules::Styles().size();
+        // The plain list and then the buzzing one: way of playing by way of playing and goal by goal the physical, reading
+        // and total grades, and a byte for how they were reached.
+        std::vector<std::byte> blob;
+        double next = 1.5;
+        for (std::size_t grade = 0; grade < 2 * styles * DifficultyGoalCount; ++grade, next += 0.75)
+        {
+            const std::array numbers{next, next + 1, next + 2};
+            const auto bytes = std::as_bytes(std::span(numbers));
+            blob.insert(blob.end(), bytes.begin(), bytes.end());
+            blob.push_back(std::byte{3});
+        }
+        const DifficultyKey key{std::string(64, 'c'), DifficultyWindows::At(50)};
+        {
+            sqlite_access::Failure failure;
+            const auto db = sqlite_access::Connect(file, failure);
+            sqlite_access::Execute(db.get(),
+                                   "CREATE TABLE Difficulties (Rules TEXT NOT NULL, Chart TEXT NOT NULL, GreatWindow INTEGER NOT "
+                                   "NULL, GoodWindow INTEGER NOT NULL, Strokes INTEGER NOT NULL, Perfect REAL NOT NULL, FullCombo "
+                                   "REAL NOT NULL, Accuracy99 REAL NOT NULL, Accuracy96 REAL NOT NULL, Accuracy90 REAL NOT NULL, "
+                                   "Accuracy85 REAL NOT NULL, PRIMARY KEY (Rules, Chart, GreatWindow, GoodWindow, Strokes)) "
+                                   "WITHOUT ROWID", failure);
+            sqlite_access::Execute(db.get(),
+                                   "CREATE TABLE Tables (Rules TEXT NOT NULL, Chart TEXT NOT NULL, GreatWindow INTEGER NOT NULL, "
+                                   "GoodWindow INTEGER NOT NULL, Grades BLOB NOT NULL, PRIMARY KEY (Rules, Chart, GreatWindow, "
+                                   "GoodWindow))", failure);
+            sqlite_access::SetSchema(db.get(), 2, failure);
+            const auto insert = sqlite_access::Prepare(db.get(), "INSERT INTO Tables VALUES (?, ?, ?, ?, ?)", failure);
+            sqlite_access::Text(db.get(), insert.get(), 1, ChartBytesHash(rules.Text()).value(), failure);
+            sqlite_access::Text(db.get(), insert.get(), 2, key.chartHash, failure);
+            sqlite_access::Integer(db.get(), insert.get(), 3, key.windows.great.count(), failure);
+            sqlite_access::Integer(db.get(), insert.get(), 4, key.windows.good.count(), failure);
+            sqlite_access::Blob(db.get(), insert.get(), 5, blob, failure);
+            sqlite_access::Step(db.get(), insert.get(), failure);
+            Require(!failure.Failed(), "The older file is made.");
+        }
+        const auto loaded = DifficultyStore(file, rules.Text()).Load();
+        const auto *const kept = std::get_if<std::vector<StoredDifficulty>>(&loaded);
+        Require(kept != nullptr && kept->size() == 1, "The older file's chart is read.");
+        Require(kept->front().key == key && kept->front().styles.size() == styles, "It has its value of every way of playing.");
+        double physical = 1.5 + 0.75 * static_cast<double>(styles * DifficultyGoalCount);
+        for (const auto &style : kept->front().styles)
+            for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal, physical += 0.75)
+                Require(style.physical[goal] == physical && style.total[goal] == physical + 2,
+                        "Both types come from the buzzing list, exactly.");
+        const auto table = DifficultyStore(file, rules.Text()).LoadTable(key);
+        const auto *const whole = std::get_if<std::optional<DifficultyTable>>(&table);
+        Require(whole != nullptr && whole->has_value() && ListedStylesOf(**whole) == kept->front().styles,
+                "The list and the difficulty panel read the same values.");
     }
 
     // A library of 5,000 measured charts: what reading the kept values takes, the memory they take, and what another
@@ -975,6 +1143,10 @@ namespace tests
             return 1.0 + static_cast<double>(chart * 7919 % 1013) * 0.01 + static_cast<double>((style * 5 + chart) % 11) * 0.3 -
                    static_cast<double>(goal) * 0.05;
         };
+        // Below its total, in another order of the charts and of the ways of playing.
+        const auto physicalOf = [&totalOf](const std::size_t chart, const std::size_t style, const std::size_t goal) {
+            return totalOf(chart, style, goal) * (0.5 + static_cast<double>((chart * 31 + style * 7) % 17) * 0.02);
+        };
         {
             std::vector<DifficultyRecord> records;
             records.reserve(Charts);
@@ -989,10 +1161,10 @@ namespace tests
                     {
                         const double total = totalOf(chart, style, goal);
                         table.plain[style][goal] = {total, total, total + 1, {}};
-                        table.buzzing[style][goal] = {total / 2, total / 2, total, {.mash = 1, .buzzes = true}};
+                        table.buzzing[style][goal] = {physicalOf(chart, style, goal), total / 2, total, {.mash = 1, .buzzes = true}};
                     }
                 for (std::size_t strokes = 0; strokes < DifficultyStrokesCount; ++strokes)
-                    record.values.difficulty.grades[strokes] = GradesFor(TotalsOf(table), {}, static_cast<DifficultyStrokes>(strokes));
+                    record.values.difficulty.grades[strokes] = GradesFor(ListedStylesOf(table), {}, static_cast<DifficultyStrokes>(strokes), DifficultyType::Total);
             }
             const auto problem = DifficultyStore(file, rules.Text()).Save(records);
             Require(!problem, "The values are kept: " + problem.value_or(""));
@@ -1007,8 +1179,8 @@ namespace tests
         Require(kept != nullptr && kept->size() == Charts, "Every chart is read.");
         std::size_t bytes = 0;
         for (const auto &value : *kept)
-            bytes += sizeof(value) + value.totals.capacity() * sizeof(GoalGrades) + value.key.chartHash.capacity() + 1;
-        Require(kept->front().totals.size() == styles.size() && bytes < Charts * 2048, "A chart's values take under 2 KiB.");
+            bytes += sizeof(value) + value.styles.capacity() * sizeof(ListedStyle) + value.key.chartHash.capacity() + 1;
+        Require(kept->front().styles.size() == styles.size() && bytes < Charts * 3072, "A chart's values take under 3 KiB.");
 
         // The song list of those charts, ordered by difficulty.
         SongSelectionState state;
@@ -1044,7 +1216,8 @@ namespace tests
         for (std::size_t style = 0; style < styles.size(); ++style)
             bases.push_back({styles[style].tool, style});
         bases.push_back({});
-        auto longestNumbers = std::chrono::steady_clock::duration::zero(), longestList = longestNumbers, longestGoal = longestNumbers;
+        auto longestNumbers = std::chrono::steady_clock::duration::zero(), longestList = longestNumbers, longestGoal = longestNumbers,
+             longestType = longestNumbers, longestTypeList = longestNumbers;
         // Another goal first, to compare with: the option that was there before changes every number the same way.
         for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
         {
@@ -1079,13 +1252,42 @@ namespace tests
             Require(numbers.size() == Charts && (std::ranges::is_sorted(numbers) || std::ranges::is_sorted(numbers, std::greater{})),
                     "The list is in the order of the new numbers.");
         }
+        // The type back and forth, as quick choices of the option would: for the easiest and for a chosen way of playing.
+        for (std::size_t change = 0; change < 40; ++change)
+        {
+            view.type = change % 2 == 0 ? DifficultyType::Physical : DifficultyType::Total;
+            view.basis = change < 20 ? DifficultyBasis{} : DifficultyBasis{styles.front().tool, 0};
+            began = std::chrono::steady_clock::now();
+            const auto asked = difficulties.Update(view, Frame, true);
+            const auto numbered = std::chrono::steady_clock::now();
+            state.RebuildVisibleSongs();
+            longestType = std::max(longestType, numbered - began);
+            longestTypeList = std::max(longestTypeList, std::chrono::steady_clock::now() - numbered);
+            Require(asked == SongDifficulties::Change::List, "Another type asks for the list in its order.");
+            const auto goal = static_cast<std::size_t>(view.goal);
+            for (const std::size_t chart : {std::size_t{0}, Charts / 3, Charts - 1})
+            {
+                std::optional<std::size_t> of = view.basis.style;
+                for (std::size_t style = 0; !view.basis.style && style < styles.size(); ++style)
+                {
+                    const bool easier = !of || totalOf(chart, style, goal) < totalOf(chart, *of, goal);
+                    if (Plays(styles[style], view.basis.tool, view.strokes) && easier)
+                        of = style;
+                }
+                const double grade = view.type == DifficultyType::Physical ? physicalOf(chart, of.value(), goal)
+                                                                           : totalOf(chart, of.value(), goal);
+                Require(shown(chart) == rules.Shown(grade, view.scale), "Every chart shows the chosen type's number.");
+            }
+        }
         std::cout << std::format("  difficulty basis: {} charts read in {:.1f} ms, {:.2f} MiB kept ({} bytes a chart); "
-                                 "another way of playing: numbers {:.2f} ms, list {:.2f} ms at most; another goal: numbers {:.2f} ms\n",
+                                 "another way of playing: numbers {:.2f} ms, list {:.2f} ms at most; another goal: numbers {:.2f} ms; "
+                                 "another type: numbers {:.2f} ms, list {:.2f} ms\n",
                                  Charts, milliseconds(readTime), static_cast<double>(bytes) / (1024.0 * 1024.0), bytes / Charts,
-                                 milliseconds(longestNumbers), milliseconds(longestList), milliseconds(longestGoal));
+                                 milliseconds(longestNumbers), milliseconds(longestList), milliseconds(longestGoal),
+                                 milliseconds(longestType), milliseconds(longestTypeList));
 #ifndef _DEBUG
         // The numbers of every chart are made again on one frame, as for another goal: it stays within one at 60 Hz.
-        Require(milliseconds(longestNumbers) < 1000.0 / 60.0, "Another way of playing fits a frame.");
+        Require(milliseconds(std::max(longestNumbers, longestType)) < 1000.0 / 60.0, "Another way of playing or type fits a frame.");
 #endif
         difficulties.Leave();
     }

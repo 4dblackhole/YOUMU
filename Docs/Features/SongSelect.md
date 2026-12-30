@@ -307,7 +307,7 @@
 - `Apply`·조합 밖 Enter: 확정. `Reset`: 편집 중인 조건만 비움(적용해야 반영). `Cancel`·✕·조합 밖 Escape·Scene 숨김: 취소.
 - 열린 동안 뒤쪽 검색·목록·플레이·옵션 단축키를 막는다.
 - 조건은 선곡 상태에만 두고 파일로 저장하지 않는다.
-- 난이도의 단위나 기준, 기준 타법을 바꿔도 Difficulty 범위의 숫자는 그대로다.
+- 난이도의 단위나 기준, 최종·피지컬, 기준 타법을 바꿔도 Difficulty 범위의 숫자는 그대로다.
 
 검증: `SceneStateTests`(검색, BPM 정렬, 필터 AND), `RunMusicSelectViewTests`(검색칸 입력·IME·키 차단·짧은 스트레스, 드롭다운, 필터 창과
 줄 스위치, 모달 격리), `SongCatalogTests`(채보 길이, 캐시 복원). 실제 IME 후보 선택과 클립보드는 자동 검사 밖이다.
@@ -317,12 +317,12 @@
 재는 규칙과 저장은 [채보 난이도](Difficulty.md)다. 곡 선택은 `SongDifficulties`로 값을 목록에 넣는다. `SongLibrary`마다 하나이고
 재기와 값은 `YOUMUGame`의 `ChartDifficulties` 하나를 함께 쓴다.
 
-- 보이는 값은 옵션의 단위·기준과 기준 타법([Option.ini](TextManagement.md#optionini), [재는 값](Difficulty.md#재는-값)), 플레이 옵션의
+- 보이는 값은 옵션의 단위·기준, 최종·피지컬(`Difficulty type`)과 기준 타법([Option.ini](TextManagement.md#optionini), [재는 값](Difficulty.md#재는-값)), 플레이 옵션의
   Max Stroke가 정한다. 바꾸면 곧바로 모든 자리(목록, 난이도 줄, 툴팁, 난이도순, Difficulty 필터)가 바뀌고 다시 재지 않는다.
 - 곡 선택을 보이는 동안 잰다. 플레이·에디터·기록을 여는 중에는 멈추고, 화면을 떠나면 멈춘다. 목록 탐색이 끝난 뒤에 시작한다.
 - 새로 잰 값은 숫자만 채운다. 난이도순이거나 Difficulty 필터를 쓰는 목록은 아래 때에만 다시 만든다.
   - 화면에 들어올 때, 정렬·검색·필터·컬렉션 탭을 바꿀 때
-  - 난이도의 단위·기준·기준 타법이나 Max Stroke를 바꿀 때
+  - 난이도의 단위·기준·최종/피지컬·기준 타법이나 Max Stroke를 바꿀 때
   - 저장된 값을 다 읽었을 때, 요청한 채보를 모두 쟀을 때
 - 저절로 다시 만들 때 선택 곡과 패턴은 그대로이고, 선택 카드는 화면의 같은 자리에 남는다. 선택 카드가 화면 밖이면 스크롤 위치를 유지한다.
 - 플레이·기록 요청은 고른 순간에 보이던 값을 `GameplayLaunchRequest::difficulty`로 넘긴다. 로딩과 결과가 그 값을 보인다.

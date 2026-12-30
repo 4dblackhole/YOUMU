@@ -5,7 +5,6 @@
 #include "Presentation/UiKit.h"
 #include "SongSelectLayout.h"
 #include <algorithm>
-#include <limits>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -54,11 +53,13 @@ namespace
             tabs.push_back(TabNamed(std::wstring(texts.Get(key)), padding));
         return tabs;
     }
-    // The style of the row with the lowest total, the first of equal ones; a row without a total comes last.
-    [[nodiscard]] std::size_t EasiestOf(const std::span<const DifficultyStyleList::Row> rows)
+    // The way of playing of the rows with the lowest total, the first of equal ones: the one the song list's number is of
+    // (GradesFor).
+    [[nodiscard]] std::size_t EasiestOf(const std::span<const DifficultyStyleList::Row> rows,
+                                        const std::vector<StyleGrades> &grades, const std::size_t goal)
     {
-        return std::ranges::min_element(rows, {}, [](const DifficultyStyleList::Row &row) {
-                   return row.values.back().value_or(std::numeric_limits<double>::infinity());
+        return std::ranges::min_element(rows, {}, [&](const DifficultyStyleList::Row &row) {
+                   return grades[row.style][goal].total;
                })->style;
     }
 } // namespace
@@ -204,7 +205,7 @@ void DifficultyPanel::Refresh(DifficultyDetails &details)
     // A way of playing the choices no longer hold gives its place to the easiest one.
     const bool kept = style_ && std::ranges::find(rows, *style_, &DifficultyStyleList::Row::style) != rows.end();
     if (grades != nullptr && !kept)
-        style_ = EasiestOf(rows);
+        style_ = EasiestOf(rows, *grades, GoalIndex());
     styles_.Show(rows, style_);
 
     const auto *const chosen = grades != nullptr ? &(*grades)[*style_] : nullptr;

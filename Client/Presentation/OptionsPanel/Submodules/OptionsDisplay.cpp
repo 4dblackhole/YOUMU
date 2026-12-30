@@ -32,10 +32,10 @@ namespace
 std::vector<float> OptionsDisplay::FieldHeights() const
 {
     constexpr float control = FieldHeight(ControlHeight);
-    // Skin, resolution, window mode, screen position, notation, difficulty scale and goal, frame limit,
+    // Skin, resolution, window mode, screen position, notation, difficulty scale, goal and type, frame limit,
     // key beam opacity, background brightness.
     return {control, FieldHeight(ResolutionControlHeight), control, FieldHeight(PositionControlHeight),
-            control, control, control, control, control, control};
+            control, control, control, control, control, control, control};
 }
 
 void OptionsDisplay::Create()
@@ -48,6 +48,7 @@ void OptionsDisplay::Create()
     notationCombo_ = CreateComboField("Notation", notationLabel_);
     difficultyScaleCombo_ = CreateComboField("DifficultyScale", difficultyScaleLabel_);
     difficultyGoalCombo_ = CreateComboField("DifficultyGoal", difficultyGoalLabel_);
+    difficultyTypeCombo_ = CreateComboField("DifficultyType", difficultyTypeLabel_);
     // How often the engine renders: the display refresh rate, twice that rate, or after every update.
     renderRateTabs_ = CreateTabField("RenderRate", renderRateLabel_);
     sliders_[KeyBeamOpacitySlider].Create(
@@ -113,6 +114,8 @@ void OptionsDisplay::RefreshControls()
     ShowDifficultyChoices(*difficultyScaleCombo_, texts, DifficultyScaleChoices, saved.difficultyScale);
     SetCaption(context_.Fonts(), *difficultyGoalLabel_, std::wstring(texts.Get("Difficulty.goal")));
     ShowDifficultyChoices(*difficultyGoalCombo_, texts, DifficultyGoalChoices, saved.difficultyGoal);
+    SetCaption(context_.Fonts(), *difficultyTypeLabel_, std::wstring(texts.Get("Difficulty.type")));
+    ShowDifficultyChoices(*difficultyTypeCombo_, texts, DifficultyTypeChoices, saved.difficultyType);
     SetCaption(context_.Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
     auto &renderRate = ui_kit::TabsOf(*renderRateTabs_);
     ShowSegmentTabs(renderRate, {std::wstring(texts.Get("Options.renderRateDisplay")),
@@ -148,6 +151,7 @@ bool OptionsDisplay::ProcessAction(const Action &action)
                              std::pair{notationCombo_, &OptionsDisplay::SelectNotation},
                              std::pair{difficultyScaleCombo_, &OptionsDisplay::SelectDifficultyScale},
                              std::pair{difficultyGoalCombo_, &OptionsDisplay::SelectDifficultyGoal},
+                             std::pair{difficultyTypeCombo_, &OptionsDisplay::SelectDifficultyType},
                              std::pair{renderRateTabs_, &OptionsDisplay::SelectRenderRate}};
     for (const auto &[combo, select] : choices)
         if (action.source == combo->Id())
@@ -210,6 +214,17 @@ void OptionsDisplay::SelectDifficultyGoal(const std::size_t index)
         return;
     auto candidate = context_.Settings().Values();
     candidate.difficultyGoal = DifficultyGoalChoices[index].value;
+    static_cast<void>(context_.Save(candidate));
+    RefreshControls();
+    context_.RefreshStatus();
+}
+
+void OptionsDisplay::SelectDifficultyType(const std::size_t index)
+{
+    if (index >= DifficultyTypeChoices.size())
+        return;
+    auto candidate = context_.Settings().Values();
+    candidate.difficultyType = DifficultyTypeChoices[index].value;
     static_cast<void>(context_.Save(candidate));
     RefreshControls();
     context_.RefreshStatus();
@@ -304,7 +319,8 @@ void OptionsDisplay::EndPositionEdit()
 void OptionsDisplay::AppendCombos(std::vector<Visual2DNode *> &combos) const
 {
     combos.insert(combos.end(), {skinCombo_.Get(), resolutionCombo_.Get(), notationCombo_.Get(),
-                                 windowModeCombo_.Get(), difficultyScaleCombo_.Get(), difficultyGoalCombo_.Get()});
+                                 windowModeCombo_.Get(), difficultyScaleCombo_.Get(), difficultyGoalCombo_.Get(),
+                                 difficultyTypeCombo_.Get()});
 }
 
 void OptionsDisplay::OnToggle()
@@ -337,6 +353,8 @@ void OptionsDisplay::Shutdown() noexcept
     difficultyScaleCombo_.Reset();
     difficultyGoalLabel_.Reset();
     difficultyGoalCombo_.Reset();
+    difficultyTypeLabel_.Reset();
+    difficultyTypeCombo_.Reset();
     renderRateLabel_.Reset();
     renderRateTabs_.Reset();
     for (auto &slider : sliders_)

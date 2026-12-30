@@ -303,29 +303,43 @@ DifficultyStrokes DifficultyStrokesFor(const PlayOptions &options)
     return TaikoMaxStrokes(options) == TaikoMinimumStrokes ? DifficultyStrokes::One : DifficultyStrokes::Two;
 }
 
-StyleTotals TotalsOf(const DifficultyTable &table)
+ListedStyles ListedStylesOf(const DifficultyTable &table)
 {
-    StyleTotals totals(table.buzzing.size());
-    for (std::size_t style = 0; style < totals.size(); ++style)
+    ListedStyles styles(table.buzzing.size());
+    for (std::size_t style = 0; style < styles.size(); ++style)
         for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
-            totals[style][goal] = table.buzzing[style][goal].total;
-    return totals;
+        {
+            const auto &grade = table.buzzing[style][goal];
+            styles[style].total[goal] = grade.total;
+            styles[style].physical[goal] = grade.physical;
+        }
+    return styles;
 }
 
-GoalGrades GradesFor(const StyleTotals &totals, const DifficultyBasis &basis, const DifficultyStrokes strokes)
+GoalGrades GradesFor(const ListedStyles &styles, const DifficultyBasis &basis, const DifficultyStrokes strokes,
+                     const DifficultyType type)
 {
-    GoalGrades lowest;
+    GoalGrades lowest, shown;
     lowest.fill(std::numeric_limits<double>::infinity());
-    if (basis.style)
-        return *basis.style < totals.size() ? totals[*basis.style] : lowest;
-    const auto styles = DifficultyRules::Styles();
-    const std::size_t counted = std::min(styles.size(), totals.size());
-    for (std::size_t style = 0; style < counted; ++style)
-    {
-        if (!Plays(styles[style], basis.tool, strokes))
-            continue;
+    shown.fill(std::numeric_limits<double>::infinity());
+    const auto take = [&](const ListedStyle &style) {
         for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal)
-            lowest[goal] = std::min(lowest[goal], totals[style][goal]);
+            if (style.total[goal] < lowest[goal])
+            {
+                lowest[goal] = style.total[goal];
+                shown[goal] = style.For(type)[goal];
+            }
+    };
+    if (basis.style)
+    {
+        if (*basis.style < styles.size())
+            take(styles[*basis.style]);
+        return shown;
     }
-    return lowest;
+    const auto known = DifficultyRules::Styles();
+    const std::size_t counted = std::min(known.size(), styles.size());
+    for (std::size_t style = 0; style < counted; ++style)
+        if (Plays(known[style], basis.tool, strokes))
+            take(styles[style]);
+    return shown;
 }

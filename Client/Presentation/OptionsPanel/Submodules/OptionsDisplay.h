@@ -45,6 +45,7 @@ class OptionsDisplay final : public OptionsCategory
     void SelectNotation(std::size_t index);
     void SelectDifficultyScale(std::size_t index);
     void SelectDifficultyGoal(std::size_t index);
+    void SelectDifficultyType(std::size_t index);
     void SelectRenderRate(std::size_t index);
 
     // Resolution (OptionsDisplayResolution): a drop-down of the monitor's sizes (a size not in it shows as Custom)
@@ -95,6 +96,7 @@ class OptionsDisplay final : public OptionsCategory
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> notationLabel_, notationCombo_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyScaleLabel_, difficultyScaleCombo_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyGoalLabel_, difficultyGoalCombo_;
+    PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyTypeLabel_, difficultyTypeCombo_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> renderRateLabel_, renderRateTabs_;
     std::array<OptionsPercentSlider, SliderCount> sliders_{};
 

@@ -29,6 +29,8 @@ namespace tests
     void TestDifficultySort();
     void TestSongDifficulties();
     void TestDifficultyBasis();
+    void TestDifficultyTypeOfTheEasiest();
+    void TestDifficultyStoreBefore();
     void TestDifficultyBasisManyCharts();
     void TestDifficultyStoreHeld();
     void TestDifficultyManyCharts();

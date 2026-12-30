@@ -75,22 +75,23 @@ namespace
         return table;
     }
 
-    // TotalsOf the table these bytes are, without making the table; nothing as TableOf.
-    std::optional<StyleTotals> TotalsIn(const std::span<const std::byte> bytes)
+    // ListedStylesOf the table these bytes are, without making the table; nothing as TableOf.
+    std::optional<ListedStyles> ListedStylesIn(const std::span<const std::byte> bytes)
     {
-        const auto styles = DifficultyRules::Styles().size();
-        if (bytes.size() != styles * StyleBytes)
+        const auto count = DifficultyRules::Styles().size();
+        if (bytes.size() != count * StyleBytes)
             return std::nullopt;
-        StyleTotals totals(styles);
-        // The buzzing list follows the plain one; a grade's total follows its physical and reading values.
-        std::size_t at = styles * DifficultyGoalCount * GradeBytes + 2 * sizeof(double);
-        for (auto &style : totals)
-            for (double &total : style)
+        ListedStyles styles(count);
+        // The buzzing list follows the plain one; a grade is its physical, reading and total values.
+        constexpr std::size_t TotalAt = 2 * sizeof(double);
+        const auto *grade = bytes.data() + count * DifficultyGoalCount * GradeBytes;
+        for (auto &style : styles)
+            for (std::size_t goal = 0; goal < DifficultyGoalCount; ++goal, grade += GradeBytes)
             {
-                std::memcpy(&total, bytes.data() + at, sizeof(total));
-                at += GradeBytes;
+                std::memcpy(&style.physical[goal], grade, sizeof(double));
+                std::memcpy(&style.total[goal], grade + TotalAt, sizeof(double));
             }
-        return totals;
+        return styles;
     }
 
     void DeleteDatabase(const std::filesystem::path &path, Failure &failure)
@@ -155,12 +156,12 @@ namespace
         while (!failure.Failed() && (status = sqlite3_step(statement.get())) == SQLITE_ROW)
         {
             auto *const row = statement.get();
-            auto totals = TotalsIn(ReadBlob(row, 3));
-            if (!totals)
+            auto styles = ListedStylesIn(ReadBlob(row, 3));
+            if (!styles)
                 continue;
             const DifficultyWindows windows{RhythmDuration{sqlite3_column_int64(row, 1)},
                                             RhythmDuration{sqlite3_column_int64(row, 2)}};
-            values.push_back({{ReadText(row, 0), windows}, std::move(*totals)});
+            values.push_back({{ReadText(row, 0), windows}, std::move(*styles)});
         }
         if (!failure.Failed())
             failure.Check(db, status);
