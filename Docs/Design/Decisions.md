@@ -306,9 +306,12 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   - 게임은 `.osu` 파일을 읽기만 한다. 고치거나 지우지 않는다.
   - 어느 Songs 폴더에서든 태고 채보인 `.osu`가 게임 곡 선택에 곡으로 나온다(FMT-01.26). 에디터의 목록에는 나오지 않는다.
 - **CONV-01.15** (사용자 결정) 목록의 `.osu` 곡은 우클릭 메뉴의 `Import`로 가져온다. 곡 카드에서는 그 곡의 채보 모두, 난이도 줄에서는
-  그 채보만이다. 가져온 곡의 이름은 목록에 보이던 이름이고, 별을 붙인 Songs 폴더에 넣는다.
+  그 채보만이다. 별을 붙인 Songs 폴더에 넣는다.
 - **CONV-01.16** (사용자 결정) 목록의 `.osu` 곡은 osu! 팩의 곡도 곡명·아티스트·난이도명을 파일에 적힌 그대로 보인다.
-  게임은 팩의 이름을 추측하지 않는다.
+- **CONV-01.17** (사용자 결정) `.osu`를 YMP로 바꿀 때 osu! 팩의 곡은 아티스트와 곡명을 추측해 넣는다. 목록의 `Import`와
+  에디터의 폴더 가져오기 둘 다다. 팩이 아닌 곡은 파일에 적힌 이름이다.
+  - (구현 선택) 추측은 변환기의 `OsuPackNames.exe`가 하고 게임은 그 목록을 `--names`로 넘기기만 한다. 채보 이름, 추측하지 못한 채보,
+    빈 채보의 처리도 변환기의 규칙이다. 다른 곡의 이름은 가져올 때 읽고 목록의 캐시에 두지 않는다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).
 검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests, OsuCatalogTests.

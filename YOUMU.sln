@@ -45,6 +45,8 @@ Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "OsuTaikoConverter", "..\Osu
 EndProject
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "YmpToOsuConverter", "..\OsuTaikoConverter\YmpToOsuConverter.vcxproj", "{C4444444-4444-4444-8444-444444444444}"
 EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "OsuPackNames", "..\OsuTaikoConverter\OsuPackNames.vcxproj", "{C5555555-5555-4555-8555-555555555555}"
+EndProject
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "OsuTaikoConverter.Tests", "..\OsuTaikoConverter\OsuTaikoConverter.Tests.vcxproj", "{C3333333-3333-4333-8333-333333333333}"
 EndProject
 Global
@@ -72,6 +74,12 @@ Global
 		{C4444444-4444-4444-8444-444444444444}.QA|x64.ActiveCfg = Release|x64
 		{C4444444-4444-4444-8444-444444444444}.Release|x64.Build.0 = Release|x64
 		{C4444444-4444-4444-8444-444444444444}.QA|x64.Build.0 = Release|x64
+		{C5555555-5555-4555-8555-555555555555}.Debug|x64.ActiveCfg = Debug|x64
+		{C5555555-5555-4555-8555-555555555555}.Debug|x64.Build.0 = Debug|x64
+		{C5555555-5555-4555-8555-555555555555}.Release|x64.ActiveCfg = Release|x64
+		{C5555555-5555-4555-8555-555555555555}.QA|x64.ActiveCfg = Release|x64
+		{C5555555-5555-4555-8555-555555555555}.Release|x64.Build.0 = Release|x64
+		{C5555555-5555-4555-8555-555555555555}.QA|x64.Build.0 = Release|x64
 		{C3333333-3333-4333-8333-333333333333}.Debug|x64.ActiveCfg = Debug|x64
 		{C3333333-3333-4333-8333-333333333333}.Debug|x64.Build.0 = Debug|x64
 		{C3333333-3333-4333-8333-333333333333}.Release|x64.ActiveCfg = Release|x64

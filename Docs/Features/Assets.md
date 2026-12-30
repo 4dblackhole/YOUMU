@@ -33,7 +33,7 @@
 | 사용자 스킨 | `<자산 루트>/Skins/<스킨 이름>` |
 | UI 문구(UTF-8, 편집 가능) | `<자산 루트>/Languages/{ko,en,ja}.ini` |
 | 컬렉션 | `<자산 루트>/Collections/<이름>.json`([곡 선택](SongSelect.md#저장과-공유)) |
-| 변환기 | `<자산 루트>/Submodules/OsuTaikoConverter.exe`(저장소에서는 git 무시, 빌드가 마지막으로 빌드한 구성의 것을 복사) |
+| 변환기 | `<자산 루트>/Submodules/`의 `OsuTaikoConverter.exe`, `OsuPackNames.exe`, `YmpToOsuConverter.exe`(저장소에서는 git 무시, 빌드가 마지막으로 빌드한 구성의 것을 복사) |
 | `Option.ini` | 자산 루트와 무관하게 항상 EXE 옆 |
 | 사용자 데이터 | EXE 옆 `Data/`: 기록 DB `Data/Result/plays.sqlite3`([PlayOptions](Gameplay/PlayOptions.md#로컬-기록)), 개별 오프셋 `Data/LocalOffsets.txt`([Audio](Gameplay/Audio.md#개별-오프셋)). 실행 중 만들어진다 |
 
@@ -61,7 +61,8 @@ demo/
   README.txt
   Asset/                     Assets가 아닌 단수 Asset
     Languages/en.ini, ko.ini, ja.ini
-    Submodules/OsuTaikoConverter.exe   에디터의 Import osu! folder에 필요
+    Submodules/OsuTaikoConverter.exe   .osu 가져오기에 필요
+    Submodules/OsuPackNames.exe        .osu 가져오기에 필요(팩의 곡 이름)
     Submodules/YmpToOsuConverter.exe   사용자가 직접 실행(YMP → .osu)
     Songs/<곡 폴더>/          Music, Chart, BG (아래 "곡 폴더 배치")
     Skins/                   사용자 스킨셋
@@ -78,7 +79,7 @@ demo/
 - 두 EXE와 각각의 `.pdb`는 배포본과 짝지어 따로 보관한다(사용자가 보낸 덤프를 읽는 데 필요,
   [크래시 진단](CrashDiagnostics.md#덤프-읽기와-pdb-보관)).
 - 변환기는 게임 EXE 옆이 아니라 `Asset/Submodules/`에 둔다(빌드가 `bin/x64/<구성>/Asset/Submodules/`에 복사).
-  게임은 가져오기 버튼에서 `OsuTaikoConverter.exe`만 쓴다.
+  게임은 `.osu` 가져오기에서 `OsuPackNames.exe`와 `OsuTaikoConverter.exe`를 쓴다.
 - 언어파일은 `Client/Texts/Languages`의 원본을 복사한다.
 - `Option.ini`는 개발 PC의 것(장치명·키 등 개인 설정)을 배포하지 않고 새 기본 설정을 쓴다.
 - 곡은 제공할 것만 [곡 폴더](#곡-폴더-배치)째 `Asset/Songs`에 넣는다. Songs 없이도 시작하지만 곡 목록은 빈다.
