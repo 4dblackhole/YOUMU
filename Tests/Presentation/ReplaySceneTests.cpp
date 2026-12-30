@@ -760,7 +760,11 @@ namespace
                 return NextPhase();
             case 4:
                 if (!OnResult())
+                {
+                    if (frames_ % 10 == 0) // Starts the attempt from its loading screen, as in FailByHand.
+                        Press(StartKey);
                     return Check(MayWait(), "The Retry ends in its result.");
+                }
                 if (frames_ < 3)
                     return;
                 Check(shownResult_->Summary().playOptions.accelerate == RecordAccelerate, "It was played at the record's Accelerate.");
