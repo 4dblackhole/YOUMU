@@ -63,8 +63,10 @@ bool MusicSelectView::ProcessFavoritesPanel(const InputState &input)
             favoritesPanel_.ShowError(std::move(*error));
         else
         {
+            // The list stays where the player looks: a chart put in a collection moves no song.
             favoritesPanel_.Close();
-            ShowRebuiltSongs();
+            favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
+            ShowRebuiltSongsInPlace();
         }
     }
     if (!favoritesPanel_.IsVisible()) inputRouter_.Reset(*canvas_);

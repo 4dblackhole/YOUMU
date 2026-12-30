@@ -127,9 +127,28 @@ namespace song_select
         return value;
     }
 
+    // One spelling for the characters Unicode keeps only for compatibility (NFKC): a full-width or raised digit is the
+    // digit, half-width kana are kana. Text that is not valid UTF-16 stays as it is.
+    [[nodiscard]] inline std::wstring NormalizeSearchText(std::wstring value)
+    {
+        const int size = static_cast<int>(value.size());
+        const bool plain = std::ranges::all_of(value, [](const wchar_t character) { return character < 0x80; });
+        if (plain || IsNormalizedString(NormalizationKC, value.data(), size))
+            return value;
+        const int estimate = NormalizeString(NormalizationKC, value.data(), size, nullptr, 0);
+        if (estimate <= 0) return value;
+        std::wstring normalized(static_cast<std::size_t>(estimate), L'\0');
+        const int length = NormalizeString(NormalizationKC, value.data(), size, normalized.data(), estimate);
+        if (length <= 0) return value;
+        normalized.resize(static_cast<std::size_t>(length));
+        return normalized;
+    }
+
+    // What the search and the Tag filter compare: one spelling, without case.
     [[nodiscard]] inline std::wstring FoldSearchText(std::wstring value)
     {
         if (value.empty()) return value;
+        value = NormalizeSearchText(std::move(value));
         const int length = LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_LOWERCASE,
                                         value.data(), static_cast<int>(value.size()), nullptr, 0,
                                         nullptr, nullptr, 0);

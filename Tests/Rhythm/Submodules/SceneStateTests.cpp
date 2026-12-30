@@ -137,6 +137,23 @@ namespace tests
         Require(state.VisibleSongs().size() == 3 && state.VisiblePatternCount(0) == 3,
                 "Clearing filters restores all original patterns and songs without patterns.");
 
+        // A digit is found however the name or the search writes it: full-width, raised, circled or plain.
+        EditCatalog(state, [&](auto &catalog) {
+            catalog.songs[0].music.names = {"\uff12\uff10\uff10\uff10 Beats"};
+            catalog.songs[1].music.names = {"V\u00b3 No. 7"};
+        });
+        const std::array digits{std::pair{L"2000", std::size_t{0}}, std::pair{L"\uff12\uff10 beats", std::size_t{0}},
+                                std::pair{L"v3", std::size_t{1}}, std::pair{L"\u2466 v\u00b3", std::size_t{1}}};
+        for (const auto &[query, wanted] : digits)
+        {
+            state.SetSearchText(query);
+            Require(state.VisibleSongs() == std::vector{wanted}, "Digits match in every form Unicode writes them.");
+        }
+        state.SetSearchText(L"2001");
+        Require(state.VisibleSongs().empty(), "Another number is not found.");
+        state.SetSearchText({});
+        Require(song_select::FoldSearchText(L"\xd800" L"A1") == L"\xd800" L"a1", "Broken text is still compared.");
+
         SongFilter parsed;
         SongFilterDraft draft;
         draft.values = {L" 0 ", L"100", L"120.25", L"150", L"1", L"100", L"", L"", L"", L""};
