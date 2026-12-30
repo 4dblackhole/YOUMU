@@ -62,11 +62,15 @@ class SmallNoteKind final : public TapNoteKind
     TaikoAction side_;
 };
 
-// Big Don or big Kat: two hits of its side, GOOD or better, counted once.
+// Big Don or big Kat: two hits of its side, GOOD or better, counted once. With max strokes 1 it plays as Don or Kat.
 class BigNoteKind final : public TapNoteKind
 {
   public:
     explicit constexpr BigNoteKind(const TaikoAction side) noexcept : side_(side) {}
+    std::optional<TaikoNoteType> OneStrokeType() const noexcept override
+    {
+        return side_ == TaikoAction::Kat ? TaikoNoteType::Kat : TaikoNoteType::Don;
+    }
     TaikoNoteParts MakeTapNote(const TimedNote &note, InternedNameTable &names) const override
     {
         return {std::make_unique<CountedHitInputRule>(ActionValue(side_), 2, JudgementGrade::Good),

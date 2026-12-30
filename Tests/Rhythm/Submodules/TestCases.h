@@ -263,6 +263,9 @@ namespace tests
     void TestIndexedHitSoundChanges();
     void TestSpecialNoteSoundOverridePriority();
     void TestBigNoteBothHitsSound();
+    void TestOneStrokeBigNoteIsOrdinary();
+    void TestOneStrokeOtherNotes();
+    void TestOneStrokeRestore();
     void TestEveryPressIsHeard();
     void TestChartEditingAndSave();
     void TestSaveLeavesUnchangedFiles();
