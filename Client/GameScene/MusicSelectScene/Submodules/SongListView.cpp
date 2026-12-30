@@ -337,6 +337,9 @@ void SongListView::SetNowPlaying(const bool playing)
     nowPlaying_ = playing;
     for (const auto &card : cards_)
         ApplyNowPlaying(card);
+    // The title line moves aside for the mark, away from under the pointer or back.
+    if (router_ != nullptr)
+        router_->InvalidateHitTest();
 }
 
 bool SongListView::IsNowPlayingShown() const noexcept

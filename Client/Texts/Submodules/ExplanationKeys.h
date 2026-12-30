@@ -4,8 +4,7 @@
 
 // Captions, buttons, units and value formats default to English. These keys
 // are explanatory copy; their selected-language translations remain independent.
-// The pause menu's Resume and Rewind values follow the selected language by the user's decision, and so do the names of
-// the ways of playing (DifficultyStyles), which are the Korean ones in every language file for now.
+// The pause menu's Resume and Rewind values follow the selected language by the user's decision.
 inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "Editor.selectionHelp",
     "Editor.offsetAudioHelp", "Editor.timingHelp", "Editor.metadataHelp",
@@ -38,14 +37,5 @@ inline constexpr auto ExplanationTextKeys = std::to_array<std::string_view>({
     "VideoExport.accessDeniedMessage", "VideoExport.noEncoderMessage", "VideoExport.sizeMessage",
     "VideoExport.failedMessage",
     "Screenshot.savedMessage", "Screenshot.busyMessage", "Screenshot.diskFullMessage", "Screenshot.accessDeniedMessage",
-    "Screenshot.unreadableMessage", "Screenshot.failedMessage",
-    "DifficultyStyles.oneHand", "DifficultyStyles.bunupOneHand", "DifficultyStyles.rolling1",
-    "DifficultyStyles.bunupRolling1", "DifficultyStyles.kkdd1", "DifficultyStyles.rolling2",
-    "DifficultyStyles.bunupRolling2", "DifficultyStyles.kkdd2", "DifficultyStyles.hansonHoksa1",
-    "DifficultyStyles.bunupHoksa1", "DifficultyStyles.ibokyeokdanHoksa1", "DifficultyStyles.hansonHoksa2",
-    "DifficultyStyles.bunupHoksa2", "DifficultyStyles.ibokyeokdanHoksa2", "DifficultyStyles.bubunYangta",
-    "DifficultyStyles.bunupBubunYangta", "DifficultyStyles.ibokyeokdanBubunYangta", "DifficultyStyles.wanjeonYangta",
-    "DifficultyStyles.rollcheori", "DifficultyStyles.maibachiHansonHoksa1", "DifficultyStyles.maibachiBunupHoksa1",
-    "DifficultyStyles.maibachiIbokyeokdanHoksa1", "DifficultyStyles.maibachiBubunYangta", "DifficultyStyles.maibachiBunupBubunYangta",
-    "DifficultyStyles.maibachiIbokyeokdanBubunYangta", "DifficultyStyles.maibachiRollcheori"
+    "Screenshot.unreadableMessage", "Screenshot.failedMessage"
 });

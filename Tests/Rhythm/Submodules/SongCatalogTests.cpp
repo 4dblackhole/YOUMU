@@ -514,7 +514,7 @@ namespace tests
         WriteTextFile(effect, "Version: 1\n");
         std::string source = "Version: 1\nEffect file: valid.yme\n"
             "Romanized Pattern Maker: R\nPattern Maker 1: A\nPattern Maker 2: B\nRomanized Pattern Maker 2: S\n"
-            "Pattern Name: Valid\nMode: Taiko\nBase BPM: 120\nJudgeLevel: 40.37\n[Time Signature]\n1/4,#bpm 250\n1/4,#bpm 180\n[Pattern]\n0/1,1,0\n";
+            "BG: sky.png\nPattern Name: Valid\nMode: Taiko\nBase BPM: 120\nJudgeLevel: 40.37\n[Time Signature]\n1/4,#bpm 250\n1/4,#bpm 180\n[Pattern]\n0/1,1,0\n";
         WriteTextFile(pattern, source);
         std::size_t countCalculations{};
         const SongCatalog::PatternNoteCounter countNotes = [&](const PatternDocument& pattern,
@@ -545,6 +545,10 @@ namespace tests
                 "A new catalog instance must reuse the disk index without rewriting it.");
         Require(std::filesystem::last_write_time(cache) == savedAt,
                 "A new catalog instance must reuse the disk index without rewriting it.");
+        for (const auto *catalog : {&first, &restored})
+            Require(catalog->songs.front().folder == song && catalog->songs.front().songsRoot == root &&
+                        catalog->songs.front().patterns.front().backgroundPath == song / "BG/sky.png",
+                    "The list says where the song folder and the background are, read or from the index.");
         const std::vector<PatternMaker> makers{{"A", "R"}, {"B", "S"}};
         Require(first.songs.front().patterns.front().pattern.makers == makers &&
                 restored.songs.front().patterns.front().pattern.makers == makers,

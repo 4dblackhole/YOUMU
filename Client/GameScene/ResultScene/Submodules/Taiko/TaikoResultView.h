@@ -84,7 +84,7 @@ class TaikoResultView final : public IResultView
                                         std::string name, std::wstring title, float fontSize,
                                         PhantomCore::Color textColor, PhantomCore::ImageHandle icon,
                                         float contentLeft);
-    void ProcessPointer(const PhantomCore::InputState &input);
+    void ProcessPointer(const PhantomCore::InputState &input, double deltaSeconds);
     const TaikoPlayResult &result_;
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PhantomCore::Borrowed<const TextCatalog> texts_;

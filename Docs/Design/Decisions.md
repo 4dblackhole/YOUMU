@@ -303,11 +303,11 @@ SongCatalogTests, GameplayJudgementTests(TestOverallSpeedSpacing).
   이유: 가져온 곡을 목록에서 찾지 않고 바로 연다.
 - **CONV-01.14** (사용자 결정) `.osu`는 YMP로 바꾸지 않고 바로 플레이할 수 있다. 노트의 시각은 격자에 맞추지 않은 원본 그대로다.
   - `.osu`를 읽는 규칙은 변환기 Core 한 곳에 두고 변환과 함께 쓴다. 게임은 그 라이브러리를 링크한다.
-  - osu! 폴더에는 아무것도 쓰지 않는다.
-  - 지금은 시험 프로그램만 `.osu`로 플레이를 시작한다. 곡 목록과 메뉴에는 아직 없다.
+  - 게임은 `.osu` 파일을 읽기만 한다. 고치거나 지우지 않는다.
+  - 어느 Songs 폴더에서든 태고 채보인 `.osu`가 게임 곡 선택에 곡으로 나온다(FMT-01.26). 에디터의 목록에는 나오지 않는다.
 
 상세: [OsuImport](../Features/OsuImport.md), [EditorSongSelect](../Features/EditorSongSelect.md), [AudioIdentity](AudioIdentity.md).
-검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests.
+검증: 변환기 단위·CLI 테스트, OsuImportValidationTests, MusicSelectViewTests, TestSongCatalogImportFocus, OsuChartLoadingTests, OsuPlayTests, OsuCatalogTests.
 
 ## 3. 판정·점수·HP
 
@@ -985,7 +985,7 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
     없다.
   - (사용자 결정) 상세에서 타법의 위치는 항상 고정한다. 값으로 정렬하지 않는다.
   - 상세의 피지컬·리딩은 최종과 같은 단위로 보인다. 이유: 최종이 왜 그 값인지 두 값과 견줄 수 있다.
-  - 타법 이름은 모든 언어에서 한국어다. 언어별로 바꿀 수 있게 언어 파일에 둔다.
+  - (사용자 결정) 타법 이름은 모든 언어에서 영어다. 번역하지 않는 이름이라 `en.ini`에만 둔다.
 - **UI-01.12** 컬렉션(화면 이름 Collections): osu! 컬렉션과 같다. 패턴 단위, 복수 소속, 생성·이름 변경·삭제.
   곡 목록 위의 전체/컬렉션 탭은 넘치면 가로 스크롤하고 검색·필터와 AND로 결합한다.
 - **UI-01.13** 컬렉션 파일은 사용자 Asset 폴더의 `Collections/<이름>.json`이며 컬렉션마다 하나다. 채보는 경로가 아니라

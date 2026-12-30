@@ -1,5 +1,4 @@
 #include "MusicSelectView.h"
-#include "Catalog/SongLayout.h"
 #include "Contract/ContractFailure.h"
 #include "Mode/PlayGameModeFactory.h"
 #include "Presentation/BackgroundLayout.h"
@@ -128,11 +127,11 @@ std::optional<SongSelectCommand::Any> MusicSelectView::Update(const InputState &
         UpdateSearchInputVisibility();
         return std::exchange(command_, std::nullopt);
     }
-    ProcessPointer(rawInput);
+    ProcessPointer(rawInput, deltaSeconds);
     // Hints rest while a panel, the options drawer or the right-click menu covers the screen.
     const bool covered = IsSelectionModalVisible() || options_->IsOpen() || songMenu_.IsOpen();
     songList_.RefreshNameHints();
-    tooltip_->Update(deltaSeconds, input, inputRouter_.HoveredNode(), !covered, canvasPointer_);
+    tooltip_->Update(input, inputRouter_, !covered);
     // Panels are processed in order; the first one that consumes input stops the rest.
     if (ProcessOsuImportPanel(input))
     {
@@ -398,11 +397,7 @@ void MusicSelectView::RefreshSelectionPresentation()
     // The picture is read for the window from its first request, also before the first layout and on re-entry.
     artwork_.SetScreen(ScreenFit());
     // Song select shows the chart BG centred; its authored offset is for the loading, play and result screens.
-    if (pattern != nullptr)
-        artwork_.SetImage(SongLayout::BackgroundPathOfPattern(pattern->patternPath, pattern->pattern.backgroundFile),
-                          viewport);
-    else
-        artwork_.SetImage(std::nullopt, viewport);
+    artwork_.SetImage(pattern != nullptr ? pattern->backgroundPath : std::nullopt, viewport);
     parts_->information.Show(song, selection_.FocusedTexts(), pattern, selection_.Notation());
     parts_->footer.ShowError(LaunchErrorText(selection_, MusicSelect(*texts_)));
     parts_->footer.SetGoEnabled(pattern != nullptr);

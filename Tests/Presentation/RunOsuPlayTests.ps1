@@ -4,7 +4,7 @@ param([ValidateSet('Debug','Release')][string]$Configuration = 'Debug', [string]
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd','/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$objects = Get-ClientObjects $Configuration @('Pch','OsuChartReader')
+$objects = Get-ClientObjects $Configuration @('Pch','OsuChartReader','OsuListReader')
 $libraries = @('Difficulty','Modes','Chart','Rhythm','ClientLogic') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $libraries += "Dependencies/RhythmDifficulty/bin/x64/$Configuration/RhythmDifficulty.Core.lib" # Behind YOUMU.Difficulty.
 $testObjects = "build/obj/OsuPlayTests/$Configuration"

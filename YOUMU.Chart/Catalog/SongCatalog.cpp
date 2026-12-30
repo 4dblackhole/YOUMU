@@ -1,15 +1,13 @@
 #include "Catalog/SongCatalog.h"
+#include "Catalog/CatalogScan.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/OrderedReads.h"
 #include "Catalog/OsuChartFile.h"
 
 #include "Catalog/SongLayout.h"
 #include "Parsing/ChartParser.h"
-#include "Utf8/Utf8.h"
 
 #include <algorithm>
-#include <cctype>
-#include <cwctype>
 #include <iterator>
 #include <map>
 #include <string>
@@ -17,38 +15,10 @@
 #include <utility>
 #include <vector>
 
+using namespace catalog_scan;
+
 namespace
 {
-    [[nodiscard]] std::string PathKey(
-        const std::filesystem::path& path)
-    {
-        std::string key = utf8::GenericPathToUtf8Lossy(path.lexically_normal());
-        std::ranges::transform(
-            key,
-            key.begin(),
-            [](const unsigned char value)
-            {
-                return static_cast<char>(std::tolower(value));
-            });
-        return key;
-    }
-
-    [[nodiscard]] std::string DisplaySortKey(
-        const SongCatalogEntry& song)
-    {
-        std::string value = song.music.names.empty()
-            ? PathKey(song.metadataPath.stem())
-            : song.music.names.front();
-        std::ranges::transform(
-            value,
-            value.begin(),
-            [](const unsigned char character)
-            {
-                return static_cast<char>(std::tolower(character));
-            });
-        return value;
-    }
-
     void AppendDiagnostics(
         std::vector<Diagnostic>& destination,
         const std::vector<Diagnostic>& source)
@@ -56,17 +26,6 @@ namespace
         destination.insert(
             destination.end(),
             source.begin(), source.end());
-    }
-
-    void AddCatalogError(
-        SongCatalogLoadResult& result,
-        const std::filesystem::path& path,
-        std::string message)
-    {
-        result.diagnostics.push_back({
-            DiagnosticSeverity::Error,
-            {path, 1, 1},
-            std::move(message)});
     }
 
     void AddCatalogWarning(
@@ -78,20 +37,6 @@ namespace
             DiagnosticSeverity::Warning,
             {path, 1, 1},
             std::move(message)});
-    }
-
-    [[nodiscard]] std::wstring LowercaseExtension(
-        const std::filesystem::path& path)
-    {
-        std::wstring extension = path.extension().wstring();
-        std::ranges::transform(
-            extension,
-            extension.begin(),
-            [](const wchar_t character)
-            {
-                return static_cast<wchar_t>(std::towlower(character));
-            });
-        return extension;
     }
 
     struct SongFolderFiles final
@@ -110,50 +55,6 @@ namespace
         std::size_t patternCount{};
     };
 
-    // One directory level in path order. A folder that cannot be read reports one catalog error.
-    [[nodiscard]] std::vector<std::filesystem::directory_entry> ListDirectory(
-        const std::filesystem::path& folder, SongCatalogLoadResult& result)
-    {
-        std::vector<std::filesystem::directory_entry> entries;
-        std::error_code error;
-        std::filesystem::directory_iterator iterator(
-            folder, std::filesystem::directory_options::skip_permission_denied, error);
-        for (const std::filesystem::directory_iterator end; !error && iterator != end; iterator.increment(error))
-        {
-            entries.push_back(*iterator);
-        }
-        if (error)
-            AddCatalogError(result, folder, "Unable to scan a catalog directory: " + error.message());
-        std::ranges::sort(entries, {},
-            [](const auto& entry) -> const std::filesystem::path& { return entry.path(); });
-        return entries;
-    }
-
-    // Lowercase extension of a regular file; empty for anything else.
-    [[nodiscard]] std::wstring CatalogFileExtension(
-        const std::filesystem::directory_entry& entry, SongCatalogLoadResult& result)
-    {
-        std::error_code error;
-        if (entry.is_regular_file(error))
-            return LowercaseExtension(entry.path());
-        if (error)
-            AddCatalogError(result, entry.path(), "Unable to inspect a catalog entry: " + error.message());
-        return {};
-    }
-
-    [[nodiscard]] bool IsDirectory(const std::filesystem::path& path)
-    {
-        std::error_code error;
-        return std::filesystem::is_directory(path, error);
-    }
-
-    // A listed entry already says what it is, so the disk is not asked again.
-    [[nodiscard]] bool IsDirectory(const std::filesystem::directory_entry& entry)
-    {
-        std::error_code error;
-        return entry.is_directory(error);
-    }
-
     // Music holds the song's single YMM; a second YMM would make the song ambiguous.
     void DiscoverMusic(SongFolderFiles& song, CatalogFiles& files, SongCatalogLoadResult& result)
     {
@@ -162,7 +63,7 @@ namespace
         if (IsDirectory(musicFolder))
             for (const auto& entry : ListDirectory(musicFolder, result))
             {
-                if (CatalogFileExtension(entry, result) != L".ymm")
+                if (FileExtension(entry, result) != L".ymm")
                     continue;
                 ++count;
                 song.music = entry;
@@ -172,7 +73,7 @@ namespace
         if (count == 1)
             return;
         song.music.reset();
-        AddCatalogError(result, musicFolder, count == 0
+        AddError(result, musicFolder, count == 0
             ? "The song folder needs one YMM file in its Music folder."
             : "The song folder's Music folder holds more than one YMM file.");
     }
@@ -184,14 +85,14 @@ namespace
         {
             if (!IsDirectory(set))
             {
-                if (CatalogFileExtension(set, result) == L".ymp")
+                if (FileExtension(set, result) == L".ymp")
                     result.diagnostics.push_back({DiagnosticSeverity::Warning, {set.path(), 1, 1},
                         "Skipped a YMP outside a chart set folder; it belongs in Chart/<chart set>/."});
                 continue;
             }
             for (const auto& entry : ListDirectory(set.path(), result))
             {
-                const std::wstring extension = CatalogFileExtension(entry, result);
+                const std::wstring extension = FileExtension(entry, result);
                 if (extension == L".ymp")
                     song.patterns.push_back(entry);
                 if (extension == L".ymp" || extension == L".yme")
@@ -201,6 +102,20 @@ namespace
         files.patternCount += song.patterns.size();
     }
 
+    // Whether the Songs folder has .osu charts where OsuCatalog looks for them. What cannot be read is that one's to say.
+    [[nodiscard]] bool HasOsuCharts(const std::vector<std::filesystem::directory_entry>& entries, const std::stop_token& stop)
+    {
+        const auto isChart = [](const std::filesystem::directory_entry& entry) { return IsOsuChartFile(entry.path()); };
+        if (std::ranges::any_of(entries, isChart))
+            return true;
+        SongCatalogLoadResult unread;
+        return std::ranges::any_of(entries, [&](const std::filesystem::directory_entry& entry)
+        {
+            const bool listed = !ChartLoadStopped(stop) && IsDirectory(entry);
+            return listed && std::ranges::any_of(ListDirectory(entry.path(), unread), isChart);
+        });
+    }
+
     // Every direct child of Songs is one song folder (SongLayout). Nothing is searched recursively,
     // so a pattern's song is decided by where the file is, not by a reference inside it.
     [[nodiscard]] CatalogFiles DiscoverCatalogFiles(
@@ -208,7 +123,10 @@ namespace
         SongCatalogLoadResult& result, std::stop_token stop)
     {
         CatalogFiles files;
-        for (const auto& entry : ListDirectory(songsRoot, result))
+        const auto entries = ListDirectory(songsRoot, result);
+        // Among .osu charts a folder that is no song folder is nothing to tell the player of. Looked up when one is met.
+        std::optional<bool> hasOsuCharts;
+        for (const auto& entry : entries)
         {
             if (ChartLoadStopped(stop))
                 break;
@@ -218,6 +136,10 @@ namespace
             const bool hasChart = IsDirectory(song.folder / SongLayout::ChartFolder);
             if (!hasChart && !IsDirectory(song.folder / SongLayout::MusicFolder))
             {
+                if (!hasOsuCharts)
+                    hasOsuCharts = HasOsuCharts(entries, stop);
+                if (*hasOsuCharts)
+                    continue;
                 result.diagnostics.push_back({DiagnosticSeverity::Warning, {song.folder, 1, 1},
                     "Skipped a folder that is not a song folder: it has no Music or Chart folder."});
                 continue;
@@ -251,53 +173,6 @@ bool SongCatalogLoadResult::Succeeded() const noexcept
         });
 }
 
-namespace
-{
-    [[nodiscard]] SongCatalogLoadResult CancelledCatalog()
-    {
-        SongCatalogLoadResult result;
-        result.cancelled = true;
-        return result;
-    }
-
-    void SortPatterns(std::vector<SongCatalogEntry>& songs)
-    {
-        for (SongCatalogEntry& song : songs)
-        {
-            std::ranges::stable_sort(
-                song.patterns,
-                [](const SongCatalogPattern& left,
-                   const SongCatalogPattern& right)
-                {
-                    return left.pattern.name < right.pattern.name;
-                });
-        }
-    }
-
-    // By display name.
-    void SortSongs(std::vector<SongCatalogEntry>& songs)
-    {
-        // Normalize once per song, rather than allocating strings in every comparison.
-        std::vector<std::pair<std::string, std::size_t>> order;
-        order.reserve(songs.size());
-        for (std::size_t i = 0; i < songs.size(); ++i)
-        {
-            order.emplace_back(DisplaySortKey(songs[i]), i);
-        }
-        std::ranges::stable_sort(order, [](const auto& left, const auto& right)
-        {
-            return left.first < right.first;
-        });
-        std::vector<SongCatalogEntry> sorted;
-        sorted.reserve(songs.size());
-        for (const auto &[key, index] : order)
-        {
-            sorted.push_back(std::move(songs[index]));
-        }
-        songs = std::move(sorted);
-    }
-}
-
 SongCatalogLoadResult MergeCatalogs(std::vector<SongCatalogLoadResult> folders)
 {
     const auto append = [](auto& all, auto& more)
@@ -310,6 +185,7 @@ SongCatalogLoadResult MergeCatalogs(std::vector<SongCatalogLoadResult> folders)
         append(merged.missingRoots, folder.missingRoots);
         merged.discoveredMusicFiles += folder.discoveredMusicFiles;
         merged.discoveredPatternFiles += folder.discoveredPatternFiles;
+        merged.discoveredOsuFiles += folder.discoveredOsuFiles;
         merged.cancelled |= folder.cancelled;
     }
     // One folder is in order already.
@@ -336,19 +212,8 @@ SongCatalogLoadResult SongCatalog::Load(
     }
     cachedRoot_ = songsRoot;
     SongCatalogLoadResult result;
-    std::error_code rootError;
-    if (!std::filesystem::is_directory(songsRoot, rootError))
-    {
-        AddCatalogError(
-            result,
-            songsRoot,
-            rootError
-                ? "Unable to inspect the Songs catalog directory: " +
-                    rootError.message()
-                : "The Songs catalog directory does not exist.");
-        result.missingRoots.push_back(songsRoot);
+    if (!RootIsThere(songsRoot, result))
         return result;
-    }
 
     const ChartParser parser;
     CatalogFiles files = DiscoverCatalogFiles(songsRoot, result, stop);
@@ -369,7 +234,8 @@ SongCatalogLoadResult SongCatalog::Load(
         !LoadPatterns(patterns, files.metadata, parser, stop, progress, result))
         return CancelledCatalog();
 
-    SortPatterns(result.songs);
+    for (auto &song : result.songs)
+        SortPatterns(song.patterns);
     SortSongs(result.songs);
     // A cancelled scan leaves the index for the next one to write (it stays dirty).
     if (ChartLoadStopped(stop))
@@ -506,6 +372,7 @@ std::optional<SongCatalogEntry> SongCatalog::MakeSong(
 
     SongCatalogEntry song;
     song.metadataPath = path;
+    song.folder = SongLayout::SongFolderOfMusic(path).value_or(std::filesystem::path{});
     song.music = parsed.document;
     if (parsed.document.audioFile.empty())
         return song;
@@ -533,6 +400,7 @@ std::optional<SongCatalogPattern> SongCatalog::MakePattern(const std::filesystem
     if (!AttachPatternEffect(pattern, parsed.document, entries, discovered, result))
         return std::nullopt;
     pattern.pattern = parsed.document;
+    pattern.backgroundPath = SongLayout::BackgroundPathOfPattern(path, parsed.document.backgroundFile);
     pattern.noteCount = entry.noteCount;
     pattern.bpmRange = entry.bpmRange;
     pattern.chartLengthSeconds = entry.chartLengthSeconds;
@@ -557,16 +425,14 @@ bool SongCatalog::AttachPatternEffect(SongCatalogPattern& pattern, const Pattern
         (!effectPath.empty() && std::filesystem::exists(effectPath, effectError));
     if (effectError)
     {
-        AddCatalogError(
-            result,
-            effectPath,
+        AddError(result, effectPath,
             "Unable to inspect the matching effect file: " +
                 effectError.message());
         return false;
     }
     if (!effectPath.empty() && !effectExists)
     {
-        AddCatalogError(result, effectPath, "Referenced Effect file was not found.");
+        AddError(result, effectPath, "Referenced Effect file was not found.");
         return false;
     }
     if (!effectExists)
@@ -578,9 +444,7 @@ bool SongCatalog::AttachPatternEffect(SongCatalogPattern& pattern, const Pattern
             effectPath,
             effectTypeError))
     {
-        AddCatalogError(
-            result,
-            effectPath,
+        AddError(result, effectPath,
             effectTypeError
                 ? "Unable to inspect the matching effect file: " +
                     effectTypeError.message()

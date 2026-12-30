@@ -1,5 +1,4 @@
 #include "MusicSelectView.h"
-#include "Catalog/SongLayout.h"
 #include "SongSelectionText.h"
 
 using namespace PhantomCore;
@@ -55,13 +54,11 @@ void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
     if (target.pattern && *target.pattern != selection_.PatternIndex())
         SelectPattern(*target.pattern);
     RefreshSearchPresentation();
-    const bool onDifficulty = target.pattern.has_value();
-    songMenuEntries_ = {{{"SongMenu.newDifficulty"}, &MusicSelectView::AskForNewDifficulty}};
-    if (onDifficulty && features_.editItem)
-        songMenuEntries_.push_back({{"SongMenu.edit"}, &MusicSelectView::AskToEdit});
-    if (onDifficulty)
-        songMenuEntries_.push_back({{"SongMenu.deleteDifficulty"}, &MusicSelectView::AskToDeleteDifficulty});
-    songMenuEntries_.push_back({{"SongMenu.deleteSong"}, &MusicSelectView::AskToDeleteSong});
+    const auto *const song = selection_.FocusedSong();
+    const bool ownSong = song != nullptr && !song->osu; // osu!'s files are only read.
+    songMenuEntries_.clear();
+    if (ownSong)
+        AddOwnSongEntries(target.pattern.has_value());
     songMenuEntries_.push_back({{"SongMenu.openFolder", true}, &MusicSelectView::AskToOpenFolder});
     if (selection_.SelectedPattern() != nullptr)
         songMenuEntries_.push_back({{"SongMenu.collections"}, &MusicSelectView::OpenFavoritesPanel});
@@ -71,11 +68,20 @@ void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
     songMenu_.Open(canvasPointer_.value_or(Point{}), items);
 }
 
+void MusicSelectView::AddOwnSongEntries(const bool onDifficulty)
+{
+    songMenuEntries_.push_back({{"SongMenu.newDifficulty"}, &MusicSelectView::AskForNewDifficulty});
+    if (onDifficulty && features_.editItem)
+        songMenuEntries_.push_back({{"SongMenu.edit"}, &MusicSelectView::AskToEdit});
+    if (onDifficulty)
+        songMenuEntries_.push_back({{"SongMenu.deleteDifficulty"}, &MusicSelectView::AskToDeleteDifficulty});
+    songMenuEntries_.push_back({{"SongMenu.deleteSong"}, &MusicSelectView::AskToDeleteSong});
+}
+
 void MusicSelectView::AskToOpenFolder()
 {
     if (const auto *const song = selection_.FocusedSong())
-        command_ = SongSelectCommand::OpenFolder{
-            SongLayout::SongFolderOfMusic(song->metadataPath).value_or(std::filesystem::path{})};
+        command_ = SongSelectCommand::OpenFolder{song->folder};
 }
 
 void MusicSelectView::AskToDeleteDifficulty()

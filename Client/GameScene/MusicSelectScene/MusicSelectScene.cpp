@@ -4,7 +4,6 @@
 #include "Contract/ContractFailure.h"
 #include "Records/LocalOffsetStore.h"
 #include "Records/PlayRecordStore.h"
-#include "Catalog/SongLayout.h"
 #include "GameFlow/SongDeletion.h"
 #include "GameFlow/YOUMUSceneIds.h"
 #include "Mode/PlayGameModeFactory.h"
@@ -418,7 +417,7 @@ std::optional<GameplayLaunchRequest> MusicSelectScene::SelectedLaunchRequest(std
     request.backgroundBrightness = options_->Values().backgroundBrightness;
     request.playOptions = selection_.CurrentPlayOptions();
     request.songsRoot = song.songsRoot;
-    request.backgroundPath = SongLayout::BackgroundPathOfPattern(pattern.patternPath, pattern.pattern.backgroundFile);
+    request.backgroundPath = pattern.backgroundPath;
     request.backgroundOffsetX = pattern.pattern.backgroundOffsetX;
     request.backgroundOffsetY = pattern.pattern.backgroundOffsetY;
     request.songArtist = ShownArtist(texts.artist);

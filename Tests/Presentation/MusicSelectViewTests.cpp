@@ -1603,6 +1603,7 @@ namespace
             song.music.names = {"Panel regression"};
             song.patterns.resize(1);
             song.patterns[0].pattern.backgroundFile = image;
+            song.patterns[0].backgroundPath = options.SongsRoot() / L"Panel regression/BG" / image;
             song.patterns[0].patternPath = options.SongsRoot() / L"Panel regression/Chart/Set/panel.ymp";
             EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
         }
@@ -1998,6 +1999,263 @@ namespace
         // Looked up every Update, 32 folders cost some twenty times what one does.
         Check(many < one * 4 + 200, "An Update costs the same however many folders there are.");
         library.Shutdown();
+    }
+    // What a small taiko .osu file says; its audio file is a.mp3 and its background bg.png.
+    struct OsuFileText
+    {
+        std::string title, version{"Oni"}, artist{"Test"};
+        int mode{1}, notes{2}, beatMilliseconds{500};
+        std::string judgement{"6"};
+        std::string more; // Written after the notes.
+    };
+    void WriteOsuFile(const std::filesystem::path &file, const OsuFileText &chart)
+    {
+        std::filesystem::create_directories(file.parent_path());
+        std::ofstream out(file, std::ios::binary);
+        out << "osu file format v14\n\n[General]\nAudioFilename: a.mp3\nMode: " << chart.mode
+            << "\n\n[Metadata]\nTitle:" << chart.title << "\nArtist:" << chart.artist
+            << "\nCreator:Test\nVersion:" << chart.version
+            << "\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:" << chart.judgement
+            << "\nApproachRate:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[Events]\n0,0,\"bg.png\",0,0\n\n"
+               "[TimingPoints]\n100,"
+            << chart.beatMilliseconds << ",4,1,0,100,1,0\n\n[HitObjects]\n";
+        for (int note = 0; note < chart.notes; ++note)
+            out << "256,192," << 100 + note * chart.beatMilliseconds << ",1,0,0:0:0:0:\n";
+        out << chart.more;
+    }
+    // Every file and folder below `root` with its write time, and a file's size.
+    std::map<std::filesystem::path, std::pair<std::filesystem::file_time_type, std::uintmax_t>> FilesBelow(
+        const std::filesystem::path &root)
+    {
+        std::map<std::filesystem::path, std::pair<std::filesystem::file_time_type, std::uintmax_t>> files;
+        for (const auto &entry : std::filesystem::recursive_directory_iterator(root))
+            files[entry.path()] = {std::filesystem::last_write_time(entry.path()),
+                                   entry.is_regular_file() ? std::filesystem::file_size(entry.path()) : 0};
+        return files;
+    }
+    // The visible songs once the library's scan is over: the first name, * for a song of .osu charts, and the number of
+    // its charts.
+    std::string ScannedSongs(SongLibrary &library)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        while (library.Selection().CatalogLoading() && std::chrono::steady_clock::now() < deadline)
+        {
+            static_cast<void>(library.PollCatalog());
+            std::this_thread::sleep_for(std::chrono::milliseconds{1});
+        }
+        std::string songs;
+        for (const auto index : library.Selection().VisibleSongs())
+        {
+            const auto &song = library.Selection().Catalog().songs[index];
+            songs += song.music.names.front() + (song.osu ? "* " : " ") + std::to_string(song.patterns.size()) + ' ';
+        }
+        return songs;
+    }
+
+    // A folder of .osu charts among the player's: game song select lists the taiko ones as songs, the editor does not.
+    // The folder itself is only read.
+    void TestSongLibraryListsOsu()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-osu", L"songs");
+        const auto own = folder.Path() / "Own", osu = folder.Path() / "osu";
+        const auto writeOwn = [](const std::filesystem::path &song)
+        {
+            std::filesystem::create_directories(song / "Music");
+            std::filesystem::create_directories(song / "Chart/Set");
+            std::ofstream(song / "Music/song.ymm") << "Version: 1\nMusic Name 1: Own\n";
+            std::ofstream(song / "Chart/Set/chart.ymp")
+                << "Version: 1\nPattern Name: P\nMode: Taiko\nBase BPM: 120\n[Pattern]\n0/1,1,0\n";
+        };
+        writeOwn(own / "Song");
+        WriteOsuFile(osu / "Drums/1.osu", {.title = "Drums"});
+        WriteOsuFile(osu / "Drums/2.osu", {.title = "Drums", .version = "Muzukashii"});
+        WriteOsuFile(osu / "Circles/3.osu", {.title = "Circles", .version = "Hard", .mode = 0});
+        std::ofstream(osu / "Drums/a.mp3") << "audio";
+        const auto before = FilesBelow(osu);
+
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(folder.Path() / "Option.ini", assets);
+        auto values = options.Values();
+        values.songFolders = SongFolders::Of(osu);
+        Check(!values.songFolders.Add({L"Mine", own}, options.SongPlaces()) && !options.Save(values),
+              "Two folders are saved.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        const auto ownerOf = [&](const SongFolders::Screen screen) // On the heap: two are large for one stack frame.
+        { return std::make_unique<SongLibrary>(playback, options, assets, workers, difficulties, screen); };
+        const auto libraryOwner = ownerOf(SongFolders::Screen::Gameplay),
+                   editorOwner = ownerOf(SongFolders::Screen::Editor);
+        auto &library = *libraryOwner, &editor = *editorOwner;
+        library.Initialize(audio);
+        Check(ScannedSongs(library) == "Drums* 2 Own 1 ",
+              "The taiko .osu charts are listed with the game's own songs.");
+        const auto &drums = library.Selection().Catalog().songs.front();
+        const auto &chart = drums.patterns.back();
+        const auto request = LaunchRequestOf(drums, chart);
+        Check(request.patternPath == osu / "Drums/1.osu" && request.musicPath == osu / "Drums/a.mp3" &&
+                  chart.backgroundPath == osu / "Drums/bg.png",
+              "A play gets the chart, its audio and its background from where the .osu file is.");
+        editor.Initialize(audio);
+        Check(ScannedSongs(editor) == "Own 1 ", "The editor lists the game's own songs.");
+
+        // A song of the game's own turns up beside the .osu charts.
+        writeOwn(osu / "Mixed");
+        Check(library.RefreshCatalog() && ScannedSongs(library) == "Drums* 2 Own 1 Own 1 ",
+              "A folder may hold both kinds.");
+        Check(editor.RefreshCatalog() && ScannedSongs(editor) == "Own 1 Own 1 ", "The editor has its songs too.");
+        std::filesystem::remove_all(osu / "Mixed");
+        Check(library.RefreshCatalog() && ScannedSongs(library) == "Drums* 2 Own 1 ", "It goes with its files.");
+        // The folder may be on a drive that is away.
+        std::filesystem::rename(osu, folder.Path() / "away");
+        Check(library.RefreshCatalog() && ScannedSongs(library) == "Own 1 ", "A folder that is away lists nothing.");
+        std::filesystem::rename(folder.Path() / "away", osu);
+        const auto after = FilesBelow(osu);
+        Check(after.size() == before.size() &&
+                  std::ranges::all_of(
+                      before, [&after, &osu](const auto &file)
+                      { return std::filesystem::is_directory(file.first) || after.at(file.first) == file.second; }),
+              "The folder is only read.");
+        library.Shutdown();
+        editor.Shutdown();
+    }
+    // A player with no song of the game's own adds one folder of .osu charts: its songs come while it is read, are
+    // sorted, searched, filtered and collected as any other, and keep their records.
+    void TestSongLibraryOfOsuOnly()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-only-osu", L"songs");
+        const auto own = folder.Path() / "Songs", osu = folder.Path() / "osu";
+        std::filesystem::create_directories(own);
+        WriteOsuFile(osu / "1/a.osu", {.title = "Zebra", .artist = "Ada", .notes = 3, .beatMilliseconds = 400});
+        WriteOsuFile(osu / "2/b.osu", {.title = "Apple", .artist = "Mia", .notes = 40, .judgement = "3"});
+        WriteOsuFile(osu / "2/c.osu", {.title = "Apple", .version = "Ura", .artist = "Mia", .notes = 60});
+        WriteOsuFile(osu / "3/d.osu", {.title = "Mango", .artist = "Zoe", .notes = 10, .beatMilliseconds = 300});
+        WriteOsuFile(osu / "3/bad.osu", {.title = "Mango", .version = "Bad", .artist = "Zoe", .more = "1,2\n"});
+        WriteOsuFile(osu / "4/circles.osu", {.title = "Circles", .mode = 0});
+        std::filesystem::create_directories(osu / "5/sb"); // A folder that is no beatmap's.
+
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(folder.Path() / "Option.ini", assets);
+        auto values = options.Values();
+        values.songFolders = SongFolders::Of(own);
+        Check(!values.songFolders.Add({L"osu", osu}, options.SongPlaces()) && !options.Save(values),
+              "The folder is added.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        const auto ownerOf = [&](const SongFolders::Screen screen) // On the heap: two are large for one stack frame.
+        { return std::make_unique<SongLibrary>(playback, options, assets, workers, difficulties, screen); };
+        const auto libraryOwner = ownerOf(SongFolders::Screen::Gameplay),
+                   editorOwner = ownerOf(SongFolders::Screen::Editor);
+        auto &library = *libraryOwner, &editor = *editorOwner;
+        auto &state = library.Selection();
+        library.Initialize(audio);
+        Check(state.CatalogLoading() && state.VisibleSongs().empty() && !state.Error(),
+              "Until the first song is read the list is empty and says nothing.");
+        Check(ScannedSongs(library) == "Apple* 2 Mango* 1 Zebra* 1 " && !state.Error(),
+              "Every playable chart is listed, and one that is refused does not get in the way.");
+
+        // Sorting, searching, filtering and choosing the folder.
+        using Sort = SongSelectionState::SortMode;
+        state.SetSort(Sort::Artist);
+        Check(ScannedSongs(library) == "Zebra* 1 Apple* 2 Mango* 1 ", "By artist.");
+        state.SetSort(Sort::BaseBpm);
+        Check(ScannedSongs(library) == "Apple* 2 Zebra* 1 Mango* 1 ", "By tempo: 120, 150 and 200.");
+        state.SetSort(Sort::Title);
+        state.SetSearchText(L"mia app");
+        Check(ScannedSongs(library) == "Apple* 2 ", "Artist and title are searched.");
+        state.SetSearchText({});
+        const auto filtered = [&](const auto &edit)
+        {
+            SongFilter filter;
+            edit(filter);
+            state.SetFilter(filter);
+            std::string charts;
+            for (const auto index : state.VisibleSongs())
+                for (const auto pattern : state.VisiblePatternIndices(index))
+                    charts += state.Catalog().songs[index].patterns[pattern].pattern.name + ' ';
+            state.SetFilter({});
+            return charts;
+        };
+        Check(filtered([](auto &filter) { filter.notes = {20, 50}; }) == "Oni ", "By notes.");
+        Check(filtered([](auto &filter) { filter.bpm.minimum = 150; }) == "Oni Oni ", "By tempo.");
+        Check(filtered([](auto &filter) { filter.length.minimum = 25; }) == "Ura ", "By length: 59 beats of 0.5 s.");
+        const auto &apple = state.Catalog().songs[state.VisibleSongs().front()];
+        const double wide = apple.patterns.front().pattern.judgementLevel.Value();
+        Check(filtered([wide](auto &filter) { filter.judgeLevel = {wide, wide}; }) == "Oni ", "By JudgeLevel.");
+        Check(filtered([](auto &filter) { filter.mode = "Taiko"; }) == "Oni Ura Oni Oni ", "By mode.");
+        auto shown = options.Values();
+        shown.songFolders.Show(SongFolders::Screen::Gameplay, 0);
+        Check(!options.Save(shown) && library.PollCatalog() && state.VisibleSongs().empty(),
+              "The own folder is empty.");
+        shown.songFolders.Show(SongFolders::Screen::Gameplay, 1);
+        Check(!options.Save(shown) && library.PollCatalog() && state.VisibleSongs().size() == 3,
+              "The other has them all.");
+
+        // The editor has no song, and that is no error: what is there is not the game's own to name.
+        editor.Initialize(audio);
+        Check(ScannedSongs(editor).empty() && !editor.Selection().Error(), "The editor's list is just empty.");
+        library.Shutdown();
+        editor.Shutdown();
+
+        // The records follow the .osu file as they do a YMP.
+        const auto database = folder.Path() / "plays.sqlite3";
+        SongCatalogLoader loader(workers, SongCatalogLoader::ChartFiles{database, folder.Path() / "LocalOffsets.txt"},
+                                 SongCatalogLoader::Songs::YoumuAndOsu);
+        ChartSighting listed;
+        const auto scan = [&]
+        {
+            Check(loader.Refresh({osu}), "A scan starts.");
+            const auto result = AwaitCatalog(loader);
+            const auto &chart = result.songs.back().patterns.front();
+            listed = {chart.patternPath, ChartVersionOf(chart).value()};
+        };
+        const auto records = [&]
+        { return record_results::Records(PlayRecordStore(database).Query(listed, "Taiko", "", 0, 10)).size(); };
+        scan();
+        Check(listed.pattern == osu / "1/a.osu", "The last song is Zebra.");
+        PlayRecord record;
+        record.patternPath = listed.pattern;
+        record.mode = "Taiko";
+        record.totalNotes = record.processedNotes = 3;
+        record.chartVersion = listed.version;
+        record.detail = "detail";
+        record_results::Saved(PlayRecordStore(database), record);
+        scan();
+        Check(records() == 1, "A scan of unchanged files keeps the record shown.");
+        WriteOsuFile(listed.pattern, {.title = "Zebra", .artist = "Ada", .notes = 4, .beatMilliseconds = 400});
+        scan();
+        Check(records() == 0, "An edited .osu file hides the record of the one before.");
+        WriteOsuFile(listed.pattern, {.title = "Zebra", .artist = "Ada", .notes = 3, .beatMilliseconds = 400});
+        std::filesystem::last_write_time(listed.pattern,
+                                         std::filesystem::file_time_type::clock::now() + std::chrono::seconds{2});
+        scan();
+        Check(records() == 1, "The same bytes again show it again.");
+    }
+    // Where every .osu chart is refused the list is empty, and the scan that read them says why.
+    void TestSongLibraryOfRefusedOsu()
+    {
+        const ScopedTestFolder folder(std::filesystem::temp_directory_path() / L"youmu-library-bad-osu", L"songs");
+        WriteOsuFile(folder.Path() / "osu/1/bad.osu", {.title = "Bad", .more = "1,2\n"});
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options(folder.Path() / "Option.ini", assets);
+        auto values = options.Values();
+        values.songFolders = SongFolders::Of(folder.Path() / "osu/1"); // A beatmap's own folder.
+        Check(!options.Save(values), "The folder is chosen.");
+        AudioSystem audio;
+        AudioPlaybackManager playback;
+        ChartLoadWorkers workers;
+        ChartDifficulties difficulties(std::nullopt, DifficultyRules{});
+        const auto library = std::make_unique<SongLibrary>(playback, options, assets, workers, difficulties,
+                                                           SongFolders::Screen::Gameplay);
+        library->Initialize(audio);
+        Check(ScannedSongs(*library).empty() && library->Selection().Error(), "The player is told.");
+        WriteOsuFile(folder.Path() / "osu/1/good.osu", {.title = "Good"});
+        Check(library->RefreshCatalog() && ScannedSongs(*library) == "Good* 1 " && !library->Selection().Error(),
+              "A chart that can be played is listed, and nothing more is said.");
+        library->Shutdown();
     }
     // The real converter process: an osu! song folder is scanned into a temporary folder, the
     // user's choice is placed into Songs, and the osu! folder itself is never written to.
@@ -3710,6 +3968,7 @@ namespace
         song.music.names.push_back("Menu song");
         song.metadataPath = songFolder / L"Music/menu.ymm";
         song.songsRoot = options.SongsRoot();
+        song.folder = songFolder;
         for (const auto *name : {"easy", "hard"})
         {
             SongCatalogPattern pattern;
@@ -3856,6 +4115,19 @@ namespace
         const auto *whole = &std::get<SongSelectCommand::DeleteFiles>(*wholeConfirmed).deletion;
         Check( whole->wholeSong && whole->paths == std::vector<std::filesystem::path>{songFolder},
               "A confirmed song delete recycles the whole song folder.");
+
+        // osu!'s files are only read: nothing that would change them is offered, on the card or on a difficulty.
+        EditCatalog(selection, [](auto &catalog) { catalog.songs.front().osu = true; });
+        static_cast<void>(view.Update(input, 0));
+        for (const char *const target : {"Difficulty.1", "Song.0"})
+        {
+            rightClick(std::string_view(target) == "Song.0" ? songCard() : *Find(canvas->Root(), target));
+            Check(menu() && item("openFolder") && item("collections"),
+                  "An osu! song's menu opens its folder and its collections.");
+            for (const char *const change : {"newDifficulty", "edit", "deleteDifficulty", "deleteSong"})
+                Check(!item(change), "It offers nothing that changes a file.");
+            static_cast<void>(escape());
+        }
         view.Shutdown();
     }
     // Forgets released images like the D3D12 renderer: a released handle reports no size, and the screen registry
@@ -4570,6 +4842,7 @@ namespace
         song.music.names.push_back("Re-entry test");
         SongCatalogPattern pattern;
         pattern.pattern.backgroundFile = "reentry.jpg";
+        pattern.backgroundPath = options.SongsRoot() / L"Re-entry test/BG/reentry.jpg";
         pattern.patternPath = options.SongsRoot() / L"Re-entry test/Chart/Set/reentry.ymp";
         song.patterns.push_back(std::move(pattern));
         EditCatalog(selection, [&](auto &catalog) { catalog.songs.push_back(std::move(song)); });
@@ -4654,6 +4927,8 @@ namespace
         {
             SongCatalogPattern pattern;
             pattern.pattern.backgroundFile = file;
+            if (!pattern.pattern.backgroundFile.empty())
+                pattern.backgroundPath = options.SongsRoot() / L"Background test/BG" / file;
             pattern.patternPath = options.SongsRoot() / L"Background test/Chart/Set/background.ymp";
             song.patterns.push_back(std::move(pattern));
         }
@@ -4778,7 +5053,7 @@ namespace
         };
         const auto songBackgrounds = options.SongsRoot() / L"Background test/BG";
         Check(renderer.loaded.size() == 1 && renderer.loaded.back() == songBackgrounds / L"preview-wide.jpg",
-              "Artwork must load from the BG folder of the selected pattern's song folder.");
+              "Artwork must load from where the list says the selected pattern's background is.");
         Check(pageBackground->IsVisible() && pageSprite->Style().normalImage.value == sprite->Style().normalImage.value,
               "The selected pattern image is shared by the full-screen background and existing preview.");
         select(1);
@@ -6177,6 +6452,9 @@ int main()
         TestScanRecordVersions();
         TestScanSongFolders();
         TestSongLibraryFollowsOptions();
+        TestSongLibraryListsOsu();
+        TestSongLibraryOfOsuOnly();
+        TestSongLibraryOfRefusedOsu();
         TestSongFolderList(SongSelectPurpose::Gameplay);
         TestSongFolderList(SongSelectPurpose::Editor);
         ChartLoadWorkers workers;
