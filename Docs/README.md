@@ -34,7 +34,7 @@
 | [Contributing/Workflow](Contributing/Workflow.md) | 역할, 브랜치와 PR, 병합 요청, 세션 인계 |
 | [Contributing/Verification](Contributing/Verification.md) | 빌드·테스트·분석, `Scripts/Verify` 도구, 스타일 검사, CI |
 | [Contributing/ChangeImpactMap](Contributing/ChangeImpactMap.md) | 기능 → 소유 코드와 회귀 검사 |
-| [Contributing/AddingGameMode](Contributing/AddingGameMode.md) | 새 게임 모드를 더하는 절차 |
+| [Contributing/AddingGameMode](Contributing/AddingGameMode.md) | 새 게임 모드에 필요한 것의 목록과 더하는 절차 |
 | [Glossary](Glossary.md) | 용어 |
 
 ## 설계
