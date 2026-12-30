@@ -73,8 +73,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
         difficultyPanel_.emplace(*canvas_, *texts_, *skin_, *theme_, screenVisuals_.Get());
     }
     favoritesPanel_.Initialize(*canvas_, *texts_, *skin_, *theme_, screenVisuals_.Get());
-    if (features_.chartAdding)
-        osuImportPanel_.Initialize(*canvas_, *texts_);
+    osuImportPanel_.Initialize(*canvas_, *texts_);
     if (features_.records)
         records_.InitializeFilter(*canvas_);
     songMenu_.Initialize(*canvas_, *texts_, *theme_);

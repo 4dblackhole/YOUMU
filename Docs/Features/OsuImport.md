@@ -15,7 +15,7 @@ osu!taiko 곡 폴더를 YOUMU 곡으로 가져오는 기능의 Client 쪽 계약
 | `.osu` → YMM·YMP·YME 내용 변환, 격자·시간·직렬화 왕복 검사 | 변환기 |
 | 세 파일 쓰기(`.osu` 옆 또는 `--output-dir`), 기존 파일을 덮어쓰지 않기 | 변환기 |
 | YMP → `.osu` 변환과 쓰기(`YmpToOsuConverter.exe`). 게임에서 부르는 기능은 아직 없고 사용자가 직접 실행한다 | 변환기 |
-| osu! 팩 폴더의 채보마다 아티스트·제목을 추측해 목록 파일로 쓰기(`OsuPackNames.exe`), 그 목록대로 변환하기(`--names`). 게임에서 부르는 기능은 아직 없다 | 변환기 |
+| osu! 팩 폴더의 채보마다 아티스트·제목을 추측해 목록 파일로 쓰기(`OsuPackNames.exe`), 그 목록대로 변환하기(`--names`). 게임은 `--names`만 쓴다([목록에서 가져오기](#목록에서-가져오기)) | 변환기 |
 | osu! 곡 폴더 고르기, `.osu`마다 변환기 실행(임시 폴더) | Client `OsuImport` |
 | JSON v1·파일 참조·행 수·실제 모드 세션의 노트 수 검사 | Client `OsuImportValidation` |
 | 가져올 난이도 고르기 | Client `OsuImportPanel` |
@@ -64,8 +64,17 @@ osu! 팩은 여러 곡을 한 폴더에 담고 제목에 팩 이름, 아티스�
 
 추측 규칙·목록 형식·JSON은 [변환기 README](https://github.com/4dblackhole/OsuTaikoConverter/blob/main/README.md#팩-이름-추측)가 기준이다.
 게임의 곡 목록은 같은 규칙(변환기 Core의 `GuessPackNames`)으로 팩의 곡 이름을 보이고 빈 채보를 뺀다
-([목록에 읽는 규칙](ResourceLoading.md#osu-채보의-곡)). 목록 파일을 쓰는 것은 지금은 사용자가 명령줄에서 실행한다. 게임의 가져오기(`OsuImport`)는 목록을 쓰지 않아 팩도 팩 이름으로 들여오고
-빈 채보도 난이도 목록에 나온다.
+([목록에 읽는 규칙](ResourceLoading.md#osu-채보의-곡)). 목록 파일을 쓰는 것은 지금은 사용자가 명령줄에서 실행한다.
+에디터의 폴더 가져오기는 목록을 쓰지 않아 팩도 팩 이름으로 들여오고 빈 채보도 난이도 목록에 나온다.
+
+## 목록에서 가져오기
+
+곡 목록의 `.osu` 곡은 우클릭 메뉴의 `Import`로 YMP가 된다([메뉴](SongSelect.md#우클릭-메뉴)).
+
+- 곡 카드에서는 그 곡의 채보 모두(필터로 가려진 것도), 난이도 줄에서는 그 채보만 변환한다.
+- 가져온 곡의 이름과 채보 이름은 목록에 보이던 것이다. 변환기에 `--names` 목록을 만들어 준다(`OsuImportSource`).
+  곡명이나 아티스트가 없는 곡은 파일에 적힌 대로다.
+- 진행 표시, 난이도 목록 창, 검사와 배치, 끝난 뒤의 포커스는 [폴더에서 가져오기](EditorSongSelect.md#osutaiko-가져오기)와 같다.
 
 ## 검사와 배치
 

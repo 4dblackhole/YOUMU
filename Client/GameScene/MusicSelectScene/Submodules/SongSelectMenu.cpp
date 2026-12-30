@@ -55,10 +55,13 @@ void MusicSelectView::OpenSongMenu(const SongListView::ContextTarget &target)
         SelectPattern(*target.pattern);
     RefreshSearchPresentation();
     const auto *const song = selection_.FocusedSong();
-    const bool ownSong = song != nullptr && !song->osu; // osu!'s files are only read.
+    const bool ownSong = song != nullptr && !song->osu; // .osu files are only read.
     songMenuEntries_.clear();
     if (ownSong)
         AddOwnSongEntries(target.pattern.has_value());
+    else
+        songMenuEntries_.push_back({{"SongMenu.import"}, target.pattern ? &MusicSelectView::AskToImportDifficulty
+                                                                        : &MusicSelectView::AskToImportSong});
     songMenuEntries_.push_back({{"SongMenu.openFolder", true}, &MusicSelectView::AskToOpenFolder});
     if (selection_.SelectedPattern() != nullptr)
         songMenuEntries_.push_back({{"SongMenu.collections"}, &MusicSelectView::OpenFavoritesPanel});
@@ -76,6 +79,18 @@ void MusicSelectView::AddOwnSongEntries(const bool onDifficulty)
     if (onDifficulty)
         songMenuEntries_.push_back({{"SongMenu.deleteDifficulty"}, &MusicSelectView::AskToDeleteDifficulty});
     songMenuEntries_.push_back({{"SongMenu.deleteSong"}, &MusicSelectView::AskToDeleteSong});
+}
+
+void MusicSelectView::AskToImportDifficulty()
+{
+    if (const auto *const song = selection_.FocusedSong())
+        command_ = SongSelectCommand::ImportListed{ListedOsuCharts(*song, selection_.PatternIndex())};
+}
+
+void MusicSelectView::AskToImportSong()
+{
+    if (const auto *const song = selection_.FocusedSong())
+        command_ = SongSelectCommand::ImportListed{ListedOsuCharts(*song, std::nullopt)};
 }
 
 void MusicSelectView::AskToOpenFolder()

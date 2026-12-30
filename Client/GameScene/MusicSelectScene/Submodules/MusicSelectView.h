@@ -169,6 +169,8 @@ class MusicSelectView final
     };
     void AskForNewDifficulty() { command_ = SongSelectCommand::CreateDifficulty{}; }
     void AskToEdit() { command_ = SongSelectCommand::EditPattern{}; }
+    void AskToImportDifficulty();
+    void AskToImportSong(); // Every chart of it.
     void AskToOpenFolder();
     void AskToDeleteDifficulty();
     void AskToDeleteSong();

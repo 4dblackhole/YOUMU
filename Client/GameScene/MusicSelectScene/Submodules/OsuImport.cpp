@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cwctype>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -265,7 +266,7 @@ namespace
             return LastWin32Problem();
         return WaitForConverter(processHandle.Get(), job.Get(), stop);
     }
-    // The .osu files directly inside the folder, in name order, or why the folder cannot be read.
+    // The .osu files directly inside the folder, in name order, or why there is nothing to convert.
     std::variant<std::vector<fs::path>, std::string> OsuFiles(const fs::path &folder)
     {
         std::vector<fs::path> files;
@@ -281,7 +282,16 @@ namespace
         }
         if (error)
             return FileSystemProblem(error, folder);
+        if (files.empty())
+            return "The folder holds no .osu file: " + utf8::GenericPathToUtf8Lossy(folder);
         std::ranges::sort(files);
+        return files;
+    }
+    std::variant<std::vector<fs::path>, std::string> OsuFiles(const std::vector<ListedOsuChart> &charts)
+    {
+        std::vector<fs::path> files;
+        for (const auto &chart : charts)
+            files.push_back(chart.file);
         return files;
     }
 } // namespace
@@ -292,6 +302,8 @@ struct OsuImport::Session
 {
     Capture stage; // Every converter output of this import; made by the scan, deleted with the session.
     fs::path songsRoot;
+    // The converter's name list in the stage; empty when the charts keep the names in their files.
+    fs::path names;
     // Parallel to the scan's difficulties; a failed difficulty keeps an empty chart.
     std::vector<ConvertedOsuChart> charts;
     std::vector<std::string> labels;
@@ -337,8 +349,10 @@ namespace
         fs::create_directories(output, error);
         if (error)
             return FileSystemProblem(error, output);
-        const auto command =
+        auto command =
             Quote(exe.native()) + L" --input " + Quote(map.native()) + L" --output-dir " + Quote(output.native());
+        if (!session.names.empty())
+            command += L" --names " + Quote(session.names.native());
         auto ran = Run(exe, command, work, session.cancel.get_token());
         if (auto *problem = std::get_if<std::string>(&ran))
             return std::move(*problem);
@@ -383,21 +397,36 @@ namespace
         session.charts.back() = std::move(chart);
         return row;
     }
-    OsuImportScan Scan(OsuImport::Session &session, const fs::path &folder, const fs::path &exe)
+    // Only charts of the song list have names of their own to give. Why the list could not be written, or nothing.
+    std::optional<std::string> WriteNames(OsuImport::Session &, const fs::path &)
     {
-        PhantomCore::BackgroundWork work("convert osu! folder");
+        return std::nullopt;
+    }
+    std::optional<std::string> WriteNames(OsuImport::Session &session, const std::vector<ListedOsuChart> &charts)
+    {
+        session.names = session.stage.Path() / L"names.txt";
+        const auto text = OsuNameList(charts);
+        std::ofstream out(session.names, std::ios::binary);
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.close();
+        return out ? std::nullopt : std::optional<std::string>{"Cannot write the name list for the converter."};
+    }
+    OsuImportScan Scan(OsuImport::Session &session, const OsuImportSource &source, const fs::path &exe)
+    {
+        PhantomCore::BackgroundWork work("convert .osu files");
         const auto failed = [&work](std::string problem) -> OsuImportScan {
             work.Failed();
             return problem;
         };
         if (auto problem = session.stage.Create())
             return failed(std::move(*problem));
-        auto listed = OsuFiles(folder);
+        const auto writeNames = [&session](const auto &from) { return WriteNames(session, from); };
+        if (auto problem = std::visit(writeNames, source))
+            return failed(std::move(*problem));
+        auto listed = std::visit([](const auto &from) { return OsuFiles(from); }, source);
         if (auto *problem = std::get_if<std::string>(&listed))
             return failed(std::move(*problem));
         const auto &maps = std::get<std::vector<fs::path>>(listed);
-        if (maps.empty())
-            return failed("The folder holds no .osu file: " + utf8::GenericPathToUtf8Lossy(folder));
         std::vector<Difficulty> difficulties;
         // Cancel is checked before every file and ends the converter that is running.
         for (const auto &map : maps)
@@ -499,7 +528,7 @@ std::optional<OsuImportProgress> OsuImport::Progress() const
     return session_->progress;
 }
 
-void OsuImport::StartScan(std::filesystem::path folder, std::filesystem::path songsRoot)
+void OsuImport::StartScan(OsuImportSource source, std::filesystem::path songsRoot)
 {
     if (Busy())
         FailContract("An osu! import is already running.");
@@ -507,8 +536,8 @@ void OsuImport::StartScan(std::filesystem::path folder, std::filesystem::path so
     session_->songsRoot = std::move(songsRoot);
     session_->Report(0, 0, {});
     scan_ = std::async(std::launch::async,
-                       [&session = *session_, folder = std::move(folder), exe = converter_]
-                       { return Scan(session, folder, exe); });
+                       [&session = *session_, source = std::move(source), exe = converter_]
+                       { return Scan(session, source, exe); });
 }
 std::optional<OsuImportScan> OsuImport::PollScan()
 {

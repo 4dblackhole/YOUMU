@@ -1,4 +1,5 @@
 #pragma once
+#include "OsuImportSource.h"
 #include <chrono>
 #include <filesystem>
 #include <future>
@@ -16,7 +17,7 @@ class TextCatalog;
 // nothing when the user cancelled, or why the dialog failed (UTF-8).
 std::variant<std::optional<std::filesystem::path>, std::string> SelectOsuFolder(const TextCatalog &texts);
 
-// One .osu file of the chosen folder, after the converter and the playability checks ran on it.
+// One .osu file of the import, after the converter and the playability checks ran on it.
 struct OsuImportDifficulty
 {
     struct Ready {};           // Converted and playable; it can be placed into Songs.
@@ -43,7 +44,7 @@ struct OsuImportDifficulty
         return failed == nullptr ? nullptr : &failed->problem;
     }
 };
-// How a scan ended: the folder's difficulties, why the folder could not be read at all (UTF-8), or the user's cancel
+// How a scan ended: the source's difficulties, why it could not be read at all (UTF-8), or the user's cancel
 // (nothing is listed and nothing reached Songs).
 struct OsuScanCancelled {};
 using OsuImportScan = std::variant<std::vector<OsuImportDifficulty>, std::string, OsuScanCancelled>;
@@ -72,9 +73,9 @@ struct OsuImportProgress
     std::wstring current; // The file being converted or the difficulty being placed; empty between them.
 };
 
-// Imports an osu! song folder in two background steps with the user's choice between them:
+// Imports .osu files (OsuImportSource) in two background steps with the user's choice between them:
 // a scan converts every .osu into a private temporary folder and checks it, then the chosen
-// difficulties are placed into Songs. The osu! folder itself is only read.
+// difficulties are placed into Songs. The .osu files and their folder are only read.
 // Workers own copied paths, their child processes and the temporary folder, never Scene/audio/UI objects.
 // Each converter runs in a kill-on-close Job object: Cancel or the time limit ends it at once, and it never outlives
 // the game. Destruction cancels first, so the wait for the workers is a few milliseconds, never a converter's run.
@@ -88,7 +89,7 @@ class OsuImport final
     // repository and Asset/Submodules beside the EXE in a deployment. assets is read only here.
     explicit OsuImport(const BuiltInAssets &assets);
     ~OsuImport();
-    void StartScan(std::filesystem::path folder, std::filesystem::path songsRoot);
+    void StartScan(OsuImportSource source, std::filesystem::path songsRoot);
     std::optional<OsuImportScan> PollScan();
     // Indices into the difficulties of the finished scan; only Ready ones may be chosen.
     void StartPlacement(std::vector<std::size_t> chosen);

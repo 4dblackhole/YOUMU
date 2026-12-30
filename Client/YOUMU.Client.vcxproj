@@ -398,9 +398,11 @@
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongSelectMenu.cpp" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\SongContextMenu.cpp" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImport.cpp" />
+    <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportSource.cpp" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuImportValidation.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\EditorDocumentLoader.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImport.h" />
+    <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportSource.h" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuImportValidation.h" />
     <ClCompile Include="GameScene\MusicSelectScene\Submodules\OsuSongPlacement.cpp" />
     <ClInclude Include="GameScene\MusicSelectScene\Submodules\OsuSongPlacement.h" />
