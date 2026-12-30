@@ -29,6 +29,15 @@ struct OsuImportDifficulty
     struct Chart
     {
         std::string name, maker;
+        // Its song's name when the import holds charts of more than one song (a pack), whose charts may all be named
+        // alike; empty otherwise.
+        std::string song;
+
+        // What the list and the messages call it: "Song [Chart]", or the chart's name alone.
+        [[nodiscard]] std::string Label() const
+        {
+            return song.empty() ? name : song + " [" + name + "]";
+        }
     };
     std::filesystem::path source; // The .osu file.
     std::optional<Chart> chart;   // None when conversion failed.
@@ -43,7 +52,7 @@ struct OsuImportDifficulty
         return failed == nullptr ? nullptr : &failed->problem;
     }
 };
-// What an import reads: every .osu file directly in a folder, or these .osu files.
+// What an import reads: every .osu file directly in a folder, or these .osu files of one folder.
 using OsuImportSource = std::variant<std::filesystem::path, std::vector<std::filesystem::path>>;
 // How a scan ended: the source's difficulties, why it could not be read at all (UTF-8), or the user's cancel
 // (nothing is listed and nothing reached Songs).
@@ -66,17 +75,20 @@ struct OsuImportResult
     // At least one difficulty reached Songs, so the song list must be read again.
     [[nodiscard]] bool Changed() const noexcept { return firstPlaced.has_value(); }
 };
-// What a running import has done: .osu files converted, or chosen difficulties placed into Songs.
+// What a running import has done: folders read for the names of a pack's songs, .osu files converted, or chosen
+// difficulties placed into Songs.
 struct OsuImportProgress
 {
     std::size_t done{};
     std::size_t total{};
-    std::wstring current; // The file being converted or the difficulty being placed; empty between them.
+    // The folder whose folders are read, the file being converted or the difficulty being placed; empty between them.
+    std::wstring current;
 };
 
 // Imports .osu files (OsuImportSource) in two background steps with the user's choice between them:
 // a scan converts every .osu into a private temporary folder and checks it, then the chosen
 // difficulties are placed into Songs. The .osu files and their folder are only read.
+// The songs of an osu! pack are named by the converter's guess, for which it reads the folders beside the pack's.
 // Workers own copied paths, their child processes and the temporary folder, never Scene/audio/UI objects.
 // Each converter runs in a kill-on-close Job object: Cancel or the time limit ends it at once, and it never outlives
 // the game. Destruction cancels first, so the wait for the workers is a few milliseconds, never a converter's run.
@@ -89,6 +101,8 @@ class OsuImport final
     // The converter is an external program kept under the user asset root: Client/Assets/Submodules in the
     // repository and Asset/Submodules beside the EXE in a deployment. assets is read only here.
     explicit OsuImport(const BuiltInAssets &assets);
+    // The folder that holds the converter's programs. One that is not there fails the difficulties that need it.
+    explicit OsuImport(std::filesystem::path programs);
     ~OsuImport();
     void StartScan(OsuImportSource source, std::filesystem::path songsRoot);
     std::optional<OsuImportScan> PollScan();
@@ -110,7 +124,7 @@ class OsuImport final
     struct Session;
 
   private:
-    std::filesystem::path converter_;
+    std::filesystem::path programs_;
     // Owned here; the running step's worker borrows it. It outlives that worker: the futures below are
     // destroyed first and wait for it (std::async), and it is replaced or reset only while no step runs.
     std::unique_ptr<Session> session_;

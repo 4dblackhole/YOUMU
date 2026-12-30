@@ -238,7 +238,7 @@ std::wstring OsuImportPanel::RowText(const OsuImportDifficulty &difficulty) cons
     // A difficulty that was never converted, or a chart without a name, shows its file name instead.
     const auto &chart = difficulty.chart;
     const bool named = chart && !chart->name.empty();
-    auto text = named ? DecodeDisplayText(chart->name) : difficulty.source.filename().native();
+    auto text = named ? DecodeDisplayText(chart->Label()) : difficulty.source.filename().native();
     if (chart && !chart->maker.empty())
         text += L"  ·  " + DecodeDisplayText(chart->maker);
     if (difficulty.IsAlreadyImported()) text += L"  —  " + std::wstring{texts_->Get("OsuImport.exists")};

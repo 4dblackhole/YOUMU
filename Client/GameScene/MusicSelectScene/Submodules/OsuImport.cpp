@@ -10,14 +10,18 @@
 #include "Utility/SharedFile.h"
 #include <Windows.h>
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <cwctype>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <span>
 #include <stop_token>
+#include <string_view>
 #include <system_error>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -28,6 +32,11 @@ namespace
     // The most a converter may write to stdout or stderr.
     constexpr std::uintmax_t CaptureLimit = 16 * 1024 * 1024;
     constexpr int FolderAttempts = 100;
+    // The converter's programs, in one folder: .osu to YOUMU's files, and the names of an osu! pack's songs.
+    constexpr const wchar_t *ConverterProgram = L"OsuTaikoConverter.exe";
+    constexpr const wchar_t *PackNamesProgram = L"OsuPackNames.exe";
+    // The converter's exit code for a chart its name list leaves out (a blank chart of a folder of several songs).
+    constexpr DWORD LeftOutCode = 7;
 
     // Why the last Win32 call failed, as the import reports it: the system's text for its error code.
     std::string LastWin32Problem()
@@ -136,9 +145,11 @@ namespace
             return LastWin32Problem();
         return std::nullopt;
     }
+    // What a run does on its worker while its program works, once every wait slice.
+    using WhileRunning = std::function<void()>;
     // Waits for the converter in short slices, so Cancel and the time limit act within one slice.
-    std::variant<RunEnd, std::string> WaitForConverter(const HANDLE process, const HANDLE job,
-                                                       const std::stop_token stop)
+    std::variant<RunEnd, std::string> WaitForConverter(const HANDLE process, const HANDLE job, const std::stop_token stop,
+                                                       const WhileRunning &meanwhile)
     {
         constexpr DWORD SliceMilliseconds = 50;
         constexpr DWORD TerminateWaitMilliseconds = 5000;
@@ -150,6 +161,8 @@ namespace
                 break;
             if (waited != WAIT_TIMEOUT)
                 return LastWin32Problem();
+            if (meanwhile)
+                meanwhile();
             const bool cancelled = stop.stop_requested();
             if (!cancelled && std::chrono::steady_clock::now() < deadline)
                 continue;
@@ -226,7 +239,7 @@ namespace
         bool initialized_{};
     };
     std::variant<RunEnd, std::string> Run(const fs::path &exe, std::wstring command, const fs::path &directory,
-                                          const std::stop_token stop)
+                                          const std::stop_token stop, const WhileRunning &meanwhile = {})
     {
         auto opened = OpenStandardHandles(directory);
         if (auto *problem = std::get_if<std::string>(&opened))
@@ -264,7 +277,7 @@ namespace
         }
         if (ResumeThread(threadHandle.Get()) == static_cast<DWORD>(-1))
             return LastWin32Problem();
-        return WaitForConverter(processHandle.Get(), job.Get(), stop);
+        return WaitForConverter(processHandle.Get(), job.Get(), stop, meanwhile);
     }
     // The .osu files directly inside the folder, in name order, or why there is nothing to convert.
     std::variant<std::vector<fs::path>, std::string> OsuFiles(const fs::path &folder)
@@ -299,6 +312,8 @@ struct OsuImport::Session
 {
     Capture stage; // Every converter output of this import; made by the scan, deleted with the session.
     fs::path songsRoot;
+    // The converter's name list in the stage; empty when the charts keep the names in their files.
+    fs::path names;
     // Parallel to the scan's difficulties; a failed difficulty keeps an empty chart.
     std::vector<ConvertedOsuChart> charts;
     std::vector<std::string> labels;
@@ -334,30 +349,90 @@ namespace
             problem = "Converter failed (exit " + std::to_string(end.code) + ").";
         return problem;
     }
+    // The last whole line "<folders read> <folders>" of the converter's progress file; nothing before the first.
+    std::optional<std::pair<std::size_t, std::size_t>> FoldersRead(const fs::path &file)
+    {
+        const auto text = ReadWholeFile(file).value_or(std::string{});
+        const auto end = text.rfind('\n');
+        if (end == std::string::npos)
+            return std::nullopt;
+        const auto before = end == 0 ? std::string::npos : text.rfind('\n', end - 1);
+        const auto start = before == std::string::npos ? 0 : before + 1;
+        const auto line = std::string_view(text).substr(start, end - start);
+        std::pair<std::size_t, std::size_t> read;
+        const auto *const last = line.data() + line.size();
+        const auto [space, first] = std::from_chars(line.data(), last, read.first);
+        if (first != std::errc{} || space == last)
+            return std::nullopt;
+        if (std::from_chars(space + 1, last, read.second).ec != std::errc{})
+            return std::nullopt;
+        return read;
+    }
+    // Has the converter name the songs of the .osu files' folder, by its own rules: a list for a pack and for a folder
+    // of several songs with a blank chart, none for any other. The songs beside a pack's folder tell how names are
+    // written; they are read for a pack only, and the progress counts their folders. Why it could not, or nothing.
+    std::optional<std::string> NameSongs(OsuImport::Session &session, const fs::path &programs, const fs::path &folder)
+    {
+        const auto work = session.stage.Path() / L"names";
+        std::error_code error;
+        fs::create_directories(work, error);
+        if (error)
+            return FileSystemProblem(error, work);
+        const auto exe = programs / PackNamesProgram;
+        const auto library = folder.parent_path();
+        const auto list = work / L"names.txt", progress = work / L"progress.txt";
+        const auto command = Quote(exe.native()) + L" --folder " + Quote(folder.native()) + L" --library " +
+                             Quote(library.native()) + L" --list " + Quote(list.native()) + L" --progress " +
+                             Quote(progress.native());
+        auto ran = Run(exe, command, work, session.cancel.get_token(),
+                       [&]
+                       {
+                           if (const auto read = FoldersRead(progress))
+                               session.Report(read->first, read->second, library.filename().native());
+                       });
+        if (auto *problem = std::get_if<std::string>(&ran))
+            return std::move(*problem);
+        if (auto problem = RunProblem(std::get<RunEnd>(ran), work))
+            return problem;
+        if (fs::exists(list, error))
+            session.names = list;
+        return error ? std::optional{FileSystemProblem(error, list)} : std::nullopt;
+    }
+    // The name list leaves the chart out of the import.
+    struct LeftOut
+    {
+    };
+    using Conversion = std::variant<ConvertedOsuChart, LeftOut, std::string>;
     // Runs the converter on one .osu in its own subfolder of the session and checks what it wrote. The converter
     // writes three files there and nothing into the osu! folder.
-    std::variant<ConvertedOsuChart, std::string> Convert(OsuImport::Session &session, const fs::path &exe,
-                                                         const fs::path &map, const fs::path &work)
+    Conversion Convert(OsuImport::Session &session, const fs::path &exe, const fs::path &map, const fs::path &work)
     {
         const auto output = work / L"files";
         std::error_code error;
         fs::create_directories(output, error);
         if (error)
             return FileSystemProblem(error, output);
-        const auto command =
+        auto command =
             Quote(exe.native()) + L" --input " + Quote(map.native()) + L" --output-dir " + Quote(output.native());
+        if (!session.names.empty())
+            command += L" --names " + Quote(session.names.native());
         auto ran = Run(exe, command, work, session.cancel.get_token());
         if (auto *problem = std::get_if<std::string>(&ran))
             return std::move(*problem);
-        if (auto problem = RunProblem(std::get<RunEnd>(ran), work))
+        const auto &end = std::get<RunEnd>(ran);
+        if (end.kind == RunEnd::Kind::Exited && end.code == LeftOutCode)
+            return LeftOut{};
+        if (auto problem = RunProblem(end, work))
             return std::move(*problem);
         auto captured = ReadCapture(work / L"stdout");
         if (auto *problem = std::get_if<std::string>(&captured))
             return std::move(*problem);
         auto validated = ValidateConvertedOsuResult(std::get<CapturedText>(captured).text, output);
-        if (auto *const chart = std::get_if<ConvertedOsuChart>(&validated))
-            chart->sourceFolder = map.parent_path();
-        return validated;
+        if (auto *problem = std::get_if<std::string>(&validated))
+            return std::move(*problem);
+        auto &chart = std::get<ConvertedOsuChart>(validated);
+        chart.sourceFolder = map.parent_path();
+        return std::move(chart);
     }
     // What the list shows of a converted chart: whether Songs can take it.
     decltype(Difficulty::state) PlacementState(const fs::path &songsRoot, const ConvertedOsuChart &chart)
@@ -369,28 +444,55 @@ namespace
             return Difficulty::AlreadyImported{};
         return Difficulty::Ready{};
     }
-    Difficulty ConvertDifficulty(OsuImport::Session &session, const fs::path &exe, const fs::path &map)
+    // The list's row of a file that cannot be imported.
+    Difficulty FailedDifficulty(OsuImport::Session &session, const fs::path &map, std::string problem)
     {
+        session.charts.emplace_back();
+        return {map, std::nullopt, Difficulty::Failed{std::move(problem)}};
+    }
+    // The list's row of a file, or nothing for one the name list leaves out. `work` is this file's own folder.
+    std::optional<Difficulty> ConvertDifficulty(OsuImport::Session &session, const fs::path &exe, const fs::path &map,
+                                                const fs::path &work)
+    {
+        auto converted = Convert(session, exe, map, work);
+        if (std::holds_alternative<LeftOut>(converted))
+            return std::nullopt;
+        if (auto *problem = std::get_if<std::string>(&converted))
+            return FailedDifficulty(session, map, std::move(*problem));
         Difficulty row;
         row.source = map;
-        const auto index = session.charts.size();
-        session.charts.emplace_back();
-        session.labels.push_back(utf8::GenericPathToUtf8Lossy(map.filename()));
-        auto converted = Convert(session, exe, map, session.stage.Path() / std::to_wstring(index));
-        if (auto *problem = std::get_if<std::string>(&converted))
-        {
-            row.state = Difficulty::Failed{std::move(*problem)};
-            return row;
-        }
         auto chart = std::get<ConvertedOsuChart>(std::move(converted));
         row.chart = Difficulty::Chart{chart.pattern.name,
-                                      chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front().name};
+                                      chart.pattern.makers.empty() ? std::string{} : chart.pattern.makers.front().name,
+                                      {}};
         row.state = PlacementState(session.songsRoot, chart);
-        session.labels.back() = row.chart->name;
-        session.charts.back() = std::move(chart);
+        session.charts.push_back(std::move(chart));
         return row;
     }
-    OsuImportScan Scan(OsuImport::Session &session, const OsuImportSource &source, const fs::path &exe)
+    // Whether two charts say they are of the same song.
+    bool SameSong(const MusicDocument &left, const MusicDocument &right)
+    {
+        return left.names == right.names && left.artists == right.artists;
+    }
+    // Charts of several songs are told apart by their songs' names too: a pack's charts are often all named after it.
+    void LabelDifficulties(OsuImport::Session &session, std::vector<Difficulty> &difficulties)
+    {
+        const auto first = std::ranges::find_if(difficulties, [](const Difficulty &row) { return row.chart.has_value(); });
+        const auto firstIndex = static_cast<std::size_t>(std::distance(difficulties.begin(), first));
+        bool severalSongs = false;
+        for (std::size_t index = firstIndex; index < difficulties.size(); ++index)
+            if (difficulties[index].chart && !SameSong(session.charts[index].music, session.charts[firstIndex].music))
+                severalSongs = true;
+        for (std::size_t index = 0; index < difficulties.size(); ++index)
+        {
+            auto &row = difficulties[index];
+            const auto &names = session.charts[index].music.names;
+            if (severalSongs && row.chart && !names.empty())
+                row.chart->song = names.front();
+            session.labels.push_back(row.chart ? row.chart->Label() : utf8::GenericPathToUtf8Lossy(row.source.filename()));
+        }
+    }
+    OsuImportScan Scan(OsuImport::Session &session, const OsuImportSource &source, const fs::path &programs)
     {
         PhantomCore::BackgroundWork work("convert .osu files");
         const auto failed = [&work](std::string problem) -> OsuImportScan {
@@ -403,20 +505,26 @@ namespace
         if (auto *problem = std::get_if<std::string>(&listed))
             return failed(std::move(*problem));
         const auto &maps = std::get<std::vector<fs::path>>(listed);
+        // Without the names nothing is converted, so no pack comes in under the pack's name unnoticed.
+        const auto unnamed = NameSongs(session, programs, maps.front().parent_path());
         std::vector<Difficulty> difficulties;
         // Cancel is checked before every file and ends the converter that is running.
-        for (const auto &map : maps)
+        for (std::size_t index = 0; index < maps.size(); ++index)
         {
-            session.Report(difficulties.size(), maps.size(), map.filename().native());
+            session.Report(index, maps.size(), maps[index].filename().native());
             if (session.cancel.stop_requested())
                 break;
-            difficulties.push_back(ConvertDifficulty(session, exe, map));
+            if (auto row = unnamed ? FailedDifficulty(session, maps[index], *unnamed)
+                                   : ConvertDifficulty(session, programs / ConverterProgram, maps[index],
+                                                       session.stage.Path() / std::to_wstring(index)))
+                difficulties.push_back(std::move(*row));
         }
         if (session.cancel.stop_requested())
         {
             work.Cancelled();
             return OsuScanCancelled{};
         }
+        LabelDifficulties(session, difficulties);
         session.Report(maps.size(), maps.size(), {});
         return difficulties;
     }
@@ -482,7 +590,10 @@ std::variant<std::optional<std::filesystem::path>, std::string> SelectOsuFolder(
 }
 
 OsuImport::OsuImport(const BuiltInAssets &assets)
-    : converter_(assets.UserAssetRoot() / L"Submodules" / L"OsuTaikoConverter.exe")
+    : OsuImport(assets.UserAssetRoot() / L"Submodules")
+{
+}
+OsuImport::OsuImport(fs::path programs) : programs_(std::move(programs))
 {
 }
 // The futures below wait for their workers when they are destroyed; cancelling first ends a running converter, so
@@ -512,8 +623,8 @@ void OsuImport::StartScan(OsuImportSource source, std::filesystem::path songsRoo
     session_->songsRoot = std::move(songsRoot);
     session_->Report(0, 0, {});
     scan_ = std::async(std::launch::async,
-                       [&session = *session_, source = std::move(source), exe = converter_]
-                       { return Scan(session, source, exe); });
+                       [&session = *session_, source = std::move(source), programs = programs_]
+                       { return Scan(session, source, programs); });
 }
 std::optional<OsuImportScan> OsuImport::PollScan()
 {

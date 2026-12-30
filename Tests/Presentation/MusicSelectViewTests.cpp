@@ -2361,6 +2361,161 @@ namespace
         Check(gone.size() == 1 && gone.front().Problem() != nullptr, "A file that is gone says so on its row.");
         importer.Discard();
     }
+    // The songs of an osu! pack are named by the converter's guess when they are imported, from the list or as a folder,
+    // while the list shows what their files say. The folders beside the pack tell how names are written.
+    template <typename Await>
+    void CheckPackImport(OsuImport &importer, const Await &await, const std::filesystem::path &library,
+                         const std::filesystem::path &songs)
+    {
+        namespace fs = std::filesystem;
+        struct Map
+        {
+            const char *file, *title, *artist, *version, *audio;
+            const char *notes = "0,0,0,1,0\n";
+            const char *unicode = ""; // More [Metadata] lines.
+        };
+        const auto write = [](const fs::path &folder, const Map &map)
+        {
+            std::ofstream(folder / map.file)
+                << "osu file format v14\n[General]\nAudioFilename: " << map.audio << "\nMode: 1\n[Metadata]\nTitle:" << map.title
+                << "\nArtist:" << map.artist << "\n" << map.unicode << "Creator:Author\nVersion:" << map.version
+                << "\n[Difficulty]\nSliderMultiplier:1.4\nSliderTickRate:1\nOverallDifficulty:5\n"
+                   "[TimingPoints]\n0,500,4,1,0,100,1,0\n[HitObjects]\n" << map.notes;
+            std::ofstream(folder / map.audio, std::ios::binary) << map.audio;
+        };
+        constexpr const char *blank = "0,0,360000,1,0\n"; // One note after six minutes.
+        const auto other = library / "1 Singer - Song", pack = library / "2 Various Artists - Pack";
+        const auto set = library / "3 Band - Set";
+        for (const auto &folder : {other, pack, set})
+            fs::create_directories(folder);
+        write(other, {"other.osu", "Song", "Singer", "Oni", "other.mp3", "0,0,0,1,0\n",
+                      "TitleUnicode:うた\nArtistUnicode:歌手\n"});
+        write(pack, {"a.osu", "Pack", "Various Artists", "Singer // Song", "1.mp3"});
+        write(pack, {"b.osu", "Pack", "Various Artists", "Nobody knows", "2.mp3"});
+        write(pack, {"c.osu", "Pack", "Various Artists", "Blank", "3.mp3", blank});
+        write(pack, {"d.osu", "Pack", "Various Artists", "Singer // Other // Hard", "1.mp3"});
+        write(set, {"a.osu", "First", "Band", "Singer // Song", "4.mp3"});
+        write(set, {"b.osu", "Second", "Band", "Oni", "5.mp3"});
+        write(set, {"c.osu", "Second", "Band", "Blank", "6.mp3", blank});
+        const auto files = [&library]
+        { return std::distance(fs::recursive_directory_iterator(library), fs::recursive_directory_iterator{}); };
+        const auto before = files();
+
+        using Difficulties = std::vector<OsuImportDifficulty>;
+        const auto scanned = [&](OsuImportSource source, const fs::path &root)
+        {
+            importer.StartScan(std::move(source), root);
+            const auto scan = await([&] { return importer.PollScan(); });
+            Check(std::holds_alternative<Difficulties>(scan), "The charts are converted.");
+            return std::get<Difficulties>(scan);
+        };
+        const auto labels = [](const Difficulties &rows)
+        {
+            std::string text;
+            for (const auto &row : rows)
+                text += (row.IsReady() ? row.chart->Label() : *row.Problem()) + "|";
+            return text;
+        };
+        const auto placed = [&](std::vector<std::size_t> chosen, const fs::path &root)
+        {
+            importer.StartPlacement(std::move(chosen));
+            const auto result = await([&] { return importer.PollPlacement(); });
+            Check(result.Changed() && result.failures.empty(), result.failures.c_str());
+            return std::pair{result, SongCatalog{}.Load(root)};
+        };
+
+        // The list shows the file's names.
+        const auto text = ReadWholeFile(pack / "a.osu");
+        const auto shown = OsuListReader{}.Read(text.value(), pack / "a.osu");
+        Check(std::get<OsuListedChart>(shown.chart.value()).music.names.front() == "Pack", "The list does not guess.");
+
+        // One chart: its own names, also when the song's first chart is called otherwise.
+        const auto one = scanned(std::vector{pack / "d.osu"}, songs / "one");
+        Check(labels(one) == "Hard|", "One chart needs no song beside its name.");
+        const auto [oneResult, oneSong] = placed({0}, songs / "one");
+        Check(oneSong.songs.size() == 1 && oneSong.songs.front().music.names.front() == "Other",
+              "A chart imported alone names the song after itself.");
+        Check(oneResult.firstPlaced && oneResult.firstPlaced->pattern == oneSong.songs.front().patterns.front().patternPath,
+              "The list can move to it.");
+
+        // The whole card: charts of one audio are one song, called what the first of them says.
+        const auto card = scanned(std::vector{pack / "a.osu", pack / "d.osu"}, songs / "card");
+        Check(labels(card) == "うた [Pack]|Other [Hard]|", "Charts of differently named songs show their song.");
+        const auto cardSongs = placed({0, 1}, songs / "card").second;
+        Check(cardSongs.songs.size() == 1 && cardSongs.PatternCount() == 2, "They are one song.");
+        const auto &cardMusic = cardSongs.songs.front().music;
+        Check(cardMusic.names.front() == "うた" && cardMusic.romanizedName == "Song", "The first chart names the song.");
+        Check(cardMusic.artists.front() == "歌手" && cardMusic.romanizedArtist == "Singer", "And its artist.");
+
+        // The pack's folder: a chart whose song nothing tells keeps the file's names, and the blank one stays out.
+        const auto whole = scanned(pack, songs / "folder");
+        Check(labels(whole) == "うた [Pack]|Pack [Nobody knows]|Other [Hard]|", "The blank chart is no row.");
+        const auto [wholeResult, wholeSongs] = placed({0, 1, 2}, songs / "folder");
+        Check(wholeSongs.songs.size() == 2 && wholeSongs.PatternCount() == 3, "Two audio files are two songs.");
+        Check(wholeResult.firstPlaced && wholeResult.firstPlaced->music.filename() == L"Song.ymm",
+              "The first chart that was placed is told, by its new name in Latin letters.");
+        const auto unknown = std::ranges::find_if(wholeSongs.songs, [](const auto &song) { return song.music.names.front() == "Pack"; });
+        Check(unknown != wholeSongs.songs.end() && unknown->music.artists.front() == "Various Artists",
+              "What nothing tells keeps the pack's names.");
+
+        // A folder of several songs that is no pack keeps every name, and its blank chart stays out as well.
+        const auto songsOfSet = scanned(set, songs / "set");
+        Check(labels(songsOfSet) == "First [Singer // Song]|Second [Oni]|", "A folder that is no pack is not guessed.");
+        importer.Discard();
+
+        // Without either of the converter's programs every difficulty says that it cannot be imported, and none is offered.
+        const auto programs = InstallTestAssets().UserAssetRoot() / "Submodules";
+        for (const char *const missing : {"OsuPackNames.exe", "OsuTaikoConverter.exe"})
+        {
+            const auto folder = songs / missing;
+            fs::create_directories(folder);
+            for (const char *const program : {"OsuPackNames.exe", "OsuTaikoConverter.exe"})
+                if (std::string_view(program) != missing)
+                    fs::copy_file(programs / program, folder / program);
+            OsuImport without{folder};
+            without.StartScan(pack, songs / "without");
+            const auto scan = await([&] { return without.PollScan(); });
+            const auto &rows = std::get<Difficulties>(scan);
+            Check(rows.size() == 4 && std::ranges::all_of(rows, [](const auto &row) { return row.Problem() && !row.Problem()->empty(); }),
+                  "A missing program is told on every row.");
+            Check(!fs::exists(songs / "without"), "And nothing reaches Songs.");
+        }
+
+        // Cancel while the folders beside the pack are read. A file whose head does not end is read whole, so these keep
+        // the converter busy for as long as the test needs; they are one file under many names.
+        constexpr int libraryFolders = 100;
+        constexpr std::size_t longFile = 32 * 1024 * 1024;
+        const auto longName = library / "long.osu";
+        std::ofstream(longName, std::ios::binary) << "osu file format v14\n[Editor]\nBookmarks: " << std::string(longFile, '1');
+        for (int folder = 0; folder < libraryFolders; ++folder)
+        {
+            const auto path = library / ("more " + std::to_string(folder));
+            fs::create_directory(path);
+            fs::create_hard_link(longName, path / "long.osu");
+        }
+        importer.StartScan(pack, songs / "cancelled");
+        std::vector<std::size_t> foldersRead;
+        await([&]() -> std::optional<bool>
+              {
+                  const auto progress = importer.Progress();
+                  const bool reading = progress && progress->current == library.filename().native();
+                  if (!reading)
+                      return std::nullopt;
+                  Check(progress->total == libraryFolders + 3 && progress->done <= progress->total, "It counts the folders.");
+                  if (foldersRead.empty() || foldersRead.back() != progress->done)
+                      foldersRead.push_back(progress->done);
+                  return foldersRead.size() == 3 ? std::optional{true} : std::nullopt;
+              });
+        Check(std::ranges::is_sorted(foldersRead), "The progress moves on while the folders are read.");
+        const auto asked = std::chrono::steady_clock::now();
+        importer.Cancel();
+        const auto cancelled = await([&] { return importer.PollScan(); });
+        Check(std::holds_alternative<OsuScanCancelled>(cancelled), "A cancel while names are read lists nothing.");
+        Check(std::chrono::steady_clock::now() - asked < std::chrono::seconds{2}, "And it does not wait for the reading.");
+        importer.Discard();
+        Check(!fs::exists(songs / "cancelled") && files() == before + libraryFolders * 2 + 1,
+              "Nothing reached Songs, and no import wrote into the osu! folders.");
+    }
     void TestConverterProcess()
     {
         namespace fs = std::filesystem;
@@ -2487,6 +2642,7 @@ namespace
         CheckListedImport(importer, await, listedSource, directory / "ListedSongs");
         Check(std::distance(fs::recursive_directory_iterator(listedSource), {}) == 3,
               "An import from the list writes nothing beside the .osu files either.");
+        CheckPackImport(importer, await, directory / "Library", directory / "PackSongs");
         importer.StartScan(directory / "missing", root);
         const auto missing = await([&] { return importer.PollScan(); });
         Check(std::holds_alternative<std::string>(missing) && !std::get<std::string>(missing).empty(), "An unreadable folder fails the scan with a reason.");
@@ -2682,6 +2838,9 @@ namespace
               "Esc cancels the list without reaching song select.");
         const auto cancelled = view.TakeOsuImportChoice();
         Check(cancelled && std::holds_alternative<OsuImportCancelled>(*cancelled), "Cancel imports nothing.");
+        // Charts of several songs show their song, since a pack's charts may all have the pack's name.
+        view.OpenOsuImportPanel(L"pack", {{"a.osu", Difficulty::Chart{"Pack", "Author", "Song"}, Difficulty::Ready{}}});
+        Check(label("OsuImport.Difficulty.0") == L"Song [Pack]  ·  Author", "A row of a pack names the song too.");
         // Hiding song select with the list open also ends the import.
         view.OpenOsuImportPanel(L"folder", difficulties());
         view.SetVisible(false);
