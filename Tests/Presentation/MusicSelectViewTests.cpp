@@ -4,7 +4,7 @@
 #include "Presentation/UiKit.h"
 #include "Presentation/UiModal.h"
 #include "App/AssetPaths.h"
-#include "App/FileAccess.h"
+#include "Utility/SharedFile.h"
 #include "App/GameDataPaths.h"
 #include "TestAssets.h"
 #include "CanvasQueries.h"
