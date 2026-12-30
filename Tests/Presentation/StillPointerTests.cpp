@@ -279,24 +279,24 @@ namespace
             for (int i = 0; i < frames; ++i)
                 Frame();
         }
-        // Runs change under a pointer at rest. The hint that shows then, also after a while, is the one a pointer just
-        // moved by a pixel finds there.
+        // Runs change under a pointer at rest, which then stays: a move would make the screen look for a hint by itself.
+        // The hint that shows after a while is the one a pointer moved by a pixel finds there once it rested too, and
+        // the one right after the change, if any, is that one already.
         Hint HintAfter(const std::string &what, const std::function<void()> &change)
         {
+            constexpr double rest = 0.7;
             change();
             Frame();
-            Hint shown;
-            for (const double rest : {0.0, 0.7})
-            {
-                Rest(rest);
-                shown = ShownHint();
-                pixel_.x += 1;
-                Frame();
-                const auto expected = ShownHint();
-                pixel_.x -= 1;
-                Frame();
-                Check(shown == expected, what + ": the hint is not the one of what lies under the pointer.");
-            }
+            const Hint first = ShownHint();
+            Rest(rest);
+            const Hint shown = ShownHint();
+            pixel_.x += 1;
+            Rest(rest);
+            const Hint expected = ShownHint();
+            pixel_.x -= 1;
+            Frame();
+            Check(shown == expected, what + ": the hint is not the one of what lies under the pointer.");
+            Check(first.text.empty() || first == expected, what + ": the hint before the change stays for a while.");
             return shown;
         }
         // The hit tests of a time at rest.
