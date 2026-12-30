@@ -1,4 +1,3 @@
-#include "App/FileAccess.h"
 #include "App/SqliteAccess.h"
 #include "Catalog/ChartHash.h"
 #include "ChartBuilder.h"
@@ -8,6 +7,7 @@
 #include "Mode/PlayGameModeFactory.h"
 #include "../../SongSelectionEdits.h"
 #include "Taiko/TaikoModeOptions.h"
+#include "Utility/SharedFile.h"
 #include <format>
 #include <limits>
 #include <numeric>
@@ -1896,5 +1896,36 @@ namespace tests
         };
         run(Kept, folder.Path() / "Difficulty.sqlite3");
         run(Unkept, std::nullopt);
+    }
+
+    // A chart saved while its difficulty is measured: a value is of the bytes its hash names, or there is none.
+    void TestDifficultyOfSavedFile()
+    {
+        TemporaryDirectory folder("difficulty-saved-file");
+        const auto file = folder.Path() / "chart.ymp";
+        const DifficultyRules rules;
+        const std::string texts[]{ChartText(32, 1), ChartText(64, 2)};
+        const auto first = WriteChart(file, texts[0]);
+        const std::array rates{DifficultyRate{}, DifficultyRate::Nearest(1.5)};
+        std::array<ChartDifficulty, rates.size()> expected;
+        for (std::size_t rate = 0; rate < rates.size(); ++rate)
+        {
+            expected[rate] = MeasuredValues(rules, ParsedChart(texts[0]), rates[rate]).difficulty;
+            Require(expected[rate] != MeasuredValues(rules, ParsedChart(texts[1]), rates[rate]).difficulty, "The two charts differ.");
+        }
+        int measured = 0;
+        const std::jthread saves([&](const std::stop_token stop) {
+            for (std::size_t save = 1; !stop.stop_requested(); ++save)
+                static_cast<void>(ReplaceWholeFile(file, {texts[save % 2]}));
+        });
+        for (int round = 0; round < 1'000; ++round)
+        {
+            const auto rate = static_cast<std::size_t>(round) % rates.size();
+            const auto result = rules.MeasureFile(file, first.key.chartHash, rates[rate], {});
+            const auto *const values = std::get_if<DifficultyValues>(&result);
+            Require(values == nullptr || values->difficulty == expected[rate], "The value is of the chart that was asked for.");
+            measured += values != nullptr ? 1 : 0;
+        }
+        Require(measured > 0, "Some rounds find that chart.");
     }
 } // namespace tests

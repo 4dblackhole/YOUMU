@@ -8,6 +8,7 @@
 #include "RhythmDifficulty/Core/ParameterFile.h"
 #include "RhythmDifficulty/Core/Version.h"
 #include "Taiko/TaikoModeOptions.h"
+#include "Utility/SharedFile.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -115,9 +116,11 @@ namespace
     }
     std::optional<ModuleChart> ReadPattern(const std::filesystem::path &pattern, const std::string_view chartHash)
     {
-        if (TryChartFileHash(pattern) != chartHash)
+        // The hash and the notes are of the same bytes: the editor may save the file at any time.
+        const auto text = ReadWholeFile(pattern);
+        if (!text || ChartBytesHash(*text) != chartHash)
             return std::nullopt;
-        auto parsed = ChartParser{}.ParsePatternFile(pattern);
+        auto parsed = ChartParser{}.ParsePattern(*text, pattern);
         const bool broken = std::ranges::any_of(parsed.diagnostics, [](const Diagnostic &diagnostic) {
             return diagnostic.severity == DiagnosticSeverity::Error;
         });

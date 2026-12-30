@@ -60,6 +60,8 @@
     <ClInclude Include="Timing\MusicalTimeline.h"><Filter>Timing</Filter></ClInclude>
     <ClCompile Include="Utility\RationalNumber.cpp"><Filter>Utility</Filter></ClCompile>
     <ClInclude Include="Utility\RationalNumber.h"><Filter>Utility</Filter></ClInclude>
+    <ClCompile Include="Utility\SharedFile.cpp"><Filter>Utility</Filter></ClCompile>
+    <ClInclude Include="Utility\SharedFile.h"><Filter>Utility</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup><ClInclude Include="Editing\EditorDisplayValues.h"><Filter>Editing</Filter></ClInclude><ClInclude Include="Editing\IEditorDocument.h"><Filter>Editing</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Automation\InterpolationExpression.h"><Filter>Automation</Filter></ClInclude></ItemGroup>

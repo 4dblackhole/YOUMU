@@ -1,13 +1,13 @@
 #include "LocalOffsetStore.h"
 #include "Catalog/ChartHash.h"
 #include "Utf8/Utf8.h"
+#include "Utility/SharedFile.h"
 
 #include <Windows.h>
 
 #include <algorithm>
 #include <charconv>
 #include <cwctype>
-#include <fstream>
 #include <map>
 #include <memory>
 #include <ranges>
@@ -53,11 +53,18 @@ namespace
         return std::pair{key.substr(0, end), key.substr(end + 1)};
     }
 
-    Offsets Read(const std::filesystem::path &file)
+    // No offsets when there is no file; nothing when there is one that cannot be read, so that it is not replaced.
+    std::optional<Offsets> Read(const std::filesystem::path &file)
     {
         Offsets offsets;
+        const auto text = ReadWholeFile(file);
+        std::error_code error;
+        if (!text && !std::filesystem::exists(file, error) && !error)
+            return offsets;
+        if (!text)
+            return std::nullopt;
         std::map<std::string, std::string> versions; // By path key.
-        std::ifstream stream(file, std::ios::binary);
+        std::istringstream stream(*text);
         std::string line;
         while (std::getline(stream, line))
         {
@@ -97,22 +104,12 @@ namespace
         }
         std::error_code status;
         std::filesystem::create_directories(file.parent_path(), status);
-        auto temporary = file;
-        temporary += L".tmp";
-        {
-            std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-            stream << text.str();
-            stream.close();
-            if (!stream)
-                return "Cannot write the local offset file.";
-        }
-        if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        {
-            std::filesystem::remove(temporary, status);
-            return "Cannot replace the local offset file.";
-        }
+        if (const auto failure = ReplaceWholeFile(file, {text.view()}))
+            return "Cannot " + std::string(failure->step) + " the local offset file.";
         return std::nullopt;
     }
+
+    constexpr std::string_view Unreadable = "Cannot read the local offset file.";
 
     // The offset another path's chart of this version has; none for an unknown version.
     std::optional<std::int32_t> OffsetOfVersion(const Offsets &offsets, const std::string_view version)
@@ -153,7 +150,7 @@ std::int32_t LocalOffsetStore::Get(const ChartSighting &chart) const
 {
     if (file_.empty() || chart.pattern.empty())
         return 0;
-    const auto offsets = Read(file_);
+    const auto offsets = Read(file_).value_or(Offsets{});
     const auto found = offsets.find(PatternKey(chart.pattern));
     return found == offsets.end() ? OffsetOfVersion(offsets, chart.version).value_or(0) : found->second.milliseconds;
 }
@@ -164,7 +161,10 @@ std::optional<std::string> LocalOffsetStore::Set(const ChartSighting &chart, con
         return "No local offset file or pattern.";
     const auto key = PatternKey(chart.pattern);
     const FileChange change;
-    auto offsets = Read(file_);
+    auto read = Read(file_);
+    if (!read)
+        return std::string(Unreadable);
+    auto &offsets = *read;
     const auto clamped = std::clamp(milliseconds, -Limit, Limit);
     auto &own = offsets[key];
     own.milliseconds = clamped;
@@ -178,7 +178,9 @@ std::optional<std::string> LocalOffsetStore::Set(const ChartSighting &chart, con
 
 std::optional<std::string> LocalOffsetStore::See(const std::span<const ChartSighting> sightings) const
 {
-    if (file_.empty() || Read(file_).empty())
+    if (file_.empty())
+        return std::nullopt;
+    if (const auto offsets = Read(file_); offsets && offsets->empty())
         return std::nullopt;
     // The keys are made before the file is held: each asks the file system.
     std::vector<std::pair<std::string, std::string_view>> seen;
@@ -187,7 +189,10 @@ std::optional<std::string> LocalOffsetStore::See(const std::span<const ChartSigh
         if (!sighting.version.empty())
             seen.emplace_back(PatternKey(sighting.pattern), sighting.version);
     const FileChange change;
-    const auto before = Read(file_);
+    const auto read = Read(file_);
+    if (!read)
+        return std::string(Unreadable);
+    const auto &before = *read;
     auto offsets = before;
     for (const auto &[key, version] : seen)
         if (const auto found = offsets.find(key); found != offsets.end())
