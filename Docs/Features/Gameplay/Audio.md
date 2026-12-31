@@ -19,7 +19,7 @@
 - MP3의 Info/LAME 패딩은 디코딩 때 한 번 제거한다. 음악·히트사운드의 0ms는 그 유효 PCM의 샘플 0이고 의도된 무음은 보존한다.
 - YME 표가 실제로 참조한 항목만 로드한다. 히트사운드 표는 YME가 소유하고 파일은 YME 폴더 기준이다. YMP는 Effect file과
   노트별 표 인덱스만 참조한다.
-- 풍선 완료 cue는 고른 스킨의 `HitSounds/TaikoMode/pop.wav`, 없으면 내장 기본 스킨의 같은 파일.
+- 모드의 기본 히트사운드와 풍선 완료 cue는 고른 스킨의 skin.ini [`[HitSounds]`](../Assets.md#히트사운드)가 정한다.
 - 실패 소리(FAIL-01.7)는 고른 스킨의 `InGame/Sounds/Fail.wav`, 없으면 내장 기본 스킨의 같은 파일이다. 다른 소리와 함께
   플레이 전에 읽고, 플레이가 실패하는 순간 한 번 낸다(`GameplayAudioSession::Fail`). 효과음 음량을 따르고 Accelerate로 높이가
   바뀌지 않는다. 그 순간 플레이의 다른 소리는 멈추고, 음악은 Music bus의 fade point로 믹서 시계에서 0.05초에 0이 된다.
@@ -69,7 +69,7 @@
 
 - 샘플과 음악 Voice 준비가 끝나 Gameplay가 시작한 뒤에 플레이 화면을 보인다([자원 로딩](../ResourceLoading.md)).
 - 히트사운드 로딩 실패는 시작·재개를 막고 오류와 ESC 메뉴를 보인다. 실패 뒤 Retry는 파일을 다시 로드하고, 정상 Retry는
-  기존 자산을 재사용한다.
+  기존 자산을 재사용한다. 스킨의 기본 히트사운드가 디코딩되지 않는 것은 실패가 아니다([대체](../Assets.md#히트사운드)).
 - 음악이 열리지 않거나, 디코드·time-stretch 준비·탐색·시작에 실패하면 그 시도는 음악 없는 곡처럼 진행한다(판정·점수·HP는 같다).
   오류 줄에 막지 않는 경고(`Music, playing without sound`, 파일 이름과 이유)를 보인다. Retry는 음악 파일을 다시 읽는다.
 - 끝난 Clip은 엔진 `RetireClip`으로 한 번 퇴역시킨다. Stop 실패나 예외가 있어도 생략하지 않는다.

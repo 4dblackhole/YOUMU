@@ -8,7 +8,7 @@
 #include <string_view>
 
 // Client-only presentation registered per game mode id. Judgement, notes and
-// input layouts stay in YOUMU.Modes; an entry only names the skin files, note
+// input layouts stay in YOUMU.Modes; an entry only names the skin keys, note
 // colours, key editor and captions the Client shows for that mode. A supported
 // mode without an entry plays without built-in hit sounds and with untinted
 // notes, edits its keys as inline rows in the Input tab and shows the binding
@@ -25,7 +25,7 @@ struct ModeBindingCaption
 struct ModeHitSoundFile
 {
     std::span<const char *const> soundIds;
-    std::wstring_view file;
+    std::string_view skinSound; // The [HitSounds] key of skin.ini: <mode id>.<name>.
 };
 
 // One binding column of a key overlay, in the layout's binding order: the gameplay
@@ -61,7 +61,6 @@ struct ModeNoteColors
 struct ModePresentation
 {
     std::string_view modeId;
-    std::wstring_view hitSoundFolder;
     std::span<const ModeHitSoundFile> hitSounds;
     // style-allow(raw-pointer-member): static table
     const ModeKeyOverlay *keyOverlay{};

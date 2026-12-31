@@ -9,6 +9,10 @@
 #include "GameScene/YOUMULogoScene/Submodules/LogoView.h"
 #include "GameScene/MusicSelectScene/Submodules/MusicSelectView.h"
 #include "Presentation/ModePresentation.h"
+#include "GameFlow/Submodules/GameplayAudioSession.h"
+#include "Taiko/Submodules/TaikoNoteDefinition.h"
+#include "Taiko/TaikoMode.h"
+#include "TestAudioBackends.h"
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
@@ -672,6 +676,174 @@ namespace
         const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
         std::cout << "perf: " << Reads << " skin path reads: " << spent.count() << " ms\n";
     }
+    // skin.ini [HitSounds] (Assets.md): a mode's hit sounds by key, with the rules of the pictures for a missing or wrong
+    // entry, and the Default Skin's sound for a file that does not decode.
+    void HitSoundChecks(const fs::path &repo, const fs::path &skins, const fs::path &defaults)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        const auto shipped = defaults / "HitSounds/TaikoMode";
+        constexpr std::array<std::pair<std::string_view, const wchar_t *>, 5> Sounds{
+            {{"Taiko.Don", L"don.wav"},
+             {"Taiko.Kat", L"kat.wav"},
+             {"Taiko.BigDon", L"bigdon.wav"},
+             {"Taiko.BigKat", L"bigkat.wav"},
+             {"Taiko.BalloonPop", L"pop.wav"}}};
+        const auto same = [](const fs::path &left, const fs::path &right)
+        {
+            std::error_code error;
+            return fs::equivalent(left, right, error);
+        };
+        const auto isDefault = [&](const std::string_view key)
+        {
+            const auto found = std::ranges::find(Sounds, key, &std::pair<std::string_view, const wchar_t *>::first);
+            return same(selection.Sound(key), shipped / found->second);
+        };
+        selection.Initialize(L"Default Skin");
+        for (const auto &[key, file] : Sounds)
+            Check(isDefault(key), "The Default Skin names every Taiko hit sound.");
+        for (const ModePresentation *mode : ModePresentations())
+            for (const ModeHitSoundFile &sound : mode->hitSounds)
+                Check(fs::is_regular_file(selection.Sound(sound.skinSound)),
+                      "Every hit sound a mode registers has a key and a file in the Default Skin.");
+
+        // A skin without the section: a file at the usual place is used, the rest are the default's.
+        const auto plain = skins / "Plain Sounds";
+        Copy(shipped / "don.wav", plain / "HitSounds/TaikoMode/pop.wav");
+        selection.Initialize(L"Plain Sounds");
+        Check(selection.Sound("Taiko.BalloonPop") == plain / "HitSounds/TaikoMode/pop.wav",
+              "A skin with no [HitSounds] section keeps its file at the usual place.");
+        Check(isDefault("Taiko.Don") && isDefault("Taiko.BigKat"), "Sounds the skin lacks are the default's.");
+
+        // Keys name other files, another folder and another format. A missing file, a file that does not decode, a path
+        // out of the skin and an empty entry each take the default's sound; of two entries of a key the first counts.
+        const auto custom = skins / "Sound Skin";
+        const auto own = custom / L"내 소리";
+        Copy(shipped / "kat.wav", own / L"풍선 소리.wav");
+        Copy(repo / "Tests/Rhythm/Fixtures/Audio/OppositePhase.ogg", own / "don.ogg");
+        Copy(shipped / "kat.wav", custom / "outside.wav");
+        Write(own / "broken.wav", "not a sound");
+        Write(own / "empty.wav", "");
+        Write(custom / "skin.ini",
+              "[Folders]\nHitSounds=내 소리\n[HitSounds]\nTaiko.Don=don.ogg\nTaiko.Kat=broken.wav\n"
+              "Taiko.BigDon=missing.wav\nTaiko.BigKat=../outside.wav\nTaiko.BalloonPop=\"풍선 소리.wav\"\n"
+              "Taiko.BalloonPop=don.ogg\n");
+        selection.Initialize(L"Sound Skin");
+        Check(selection.Sound("Taiko.Don") == own / "don.ogg", "A key names a file of another name and format.");
+        Check(selection.Sound("Taiko.BalloonPop") == own / L"풍선 소리.wav",
+              "The balloon's sound follows its key, a quoted name with spaces, and the first of two entries.");
+        Check(isDefault("Taiko.Kat"), "A file that does not decode takes the default's sound.");
+        Check(isDefault("Taiko.BigDon"), "A missing file takes the default's sound.");
+        Check(isDefault("Taiko.BigKat"), "A path out of the folder takes the default's sound.");
+        Write(custom / "skin.ini", "[HitSounds]\nTaiko.Don=C:\\Windows\\Media\\ding.wav\nTaiko.Kat=\n"
+                                   "Taiko.BigDon=\\rooted.wav\n");
+        Copy(shipped / "don.wav", custom / "HitSounds/TaikoMode/kat.wav");
+        Check(!selection.Select(L"Default Skin") && !selection.Select(L"Sound Skin"), "Both skins can be chosen.");
+        Check(isDefault("Taiko.Don") && isDefault("Taiko.BigDon"), "Absolute and rooted paths are refused.");
+        Check(selection.Sound("Taiko.Kat") == custom / "HitSounds/TaikoMode/kat.wav",
+              "An empty entry is like no entry.");
+        Write(own / "empty.wav", "");
+        Write(custom / "skin.ini", "[Folders]\nHitSounds=내 소리\n[HitSounds]\nTaiko.Don=empty.wav\n");
+        Check(selection.Sound("Taiko.Kat") == custom / "HitSounds/TaikoMode/kat.wav",
+              "An edit on disk waits for the skin to be chosen again.");
+        Check(!selection.Select(L"Default Skin") && !selection.Select(L"Sound Skin"), "Both skins can be chosen.");
+        Check(isDefault("Taiko.Don"), "A file without any sound in it takes the default's.");
+        // Only the folder changed: the usual names are looked for in it.
+        Copy(shipped / "kat.wav", custom / "Own/TaikoMode/don.wav");
+        Write(custom / "skin.ini", "[Folders]\nHitSounds=Own\n");
+        Check(!selection.Select(L"Default Skin") && !selection.Select(L"Sound Skin"), "Both skins can be chosen.");
+        Check(selection.Sound("Taiko.Don") == custom / "Own/TaikoMode/don.wav",
+              "[Folders] HitSounds moves the usual names with it.");
+
+        // 200 skin switches: every key of the selected skin each time, checked again after each switch.
+        Write(custom / "skin.ini",
+              "[Folders]\nHitSounds=내 소리\n[HitSounds]\nTaiko.Don=don.ogg\nTaiko.Kat=broken.wav\n"
+              "Taiko.BalloonPop=\"풍선 소리.wav\"\n");
+        const auto started = std::chrono::steady_clock::now();
+        for (int round = 0; round < 200; ++round)
+        {
+            const bool chosen = round % 2 != 0; // The default first: the edited file is read anew.
+            Check(!selection.Select(chosen ? L"Sound Skin" : L"Default Skin"), "Both skins can be chosen.");
+            for (const auto &[key, file] : Sounds)
+                static_cast<void>(selection.Sound(key));
+            Check(chosen ? selection.Sound("Taiko.Don") == own / "don.ogg" : isDefault("Taiko.Don"),
+                  "Each switch takes the selected skin's sounds.");
+        }
+        const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - started;
+        std::cout << "perf: 200 skin switches with five hit sounds: " << spent.count() << " ms\n";
+    }
+
+    // The files the play's voices started from, in order.
+    std::vector<fs::path> playedSounds;
+    class PathClip final : public TestAudioClip
+    {
+      public:
+        explicit PathClip(fs::path file) : TestAudioClip(1'000'000), file_(std::move(file)) {}
+        std::variant<std::unique_ptr<IAudioVoiceBackend>, std::string> Play(const AudioPlaybackSettings &,
+                                                                            IAudioBusBackend *) override
+        {
+            playedSounds.push_back(file_);
+            return std::make_unique<TestAudioVoice>();
+        }
+
+      private:
+        fs::path file_;
+    };
+    std::variant<std::unique_ptr<IAudioClipBackend>, std::string> CreatePathClip(IAudioBackend &, const fs::path &file,
+                                                                                 AudioLoadMode)
+    {
+        return std::make_unique<PathClip>(file);
+    }
+
+    // A play registers the chosen skin's sounds: bursting a balloon plays the file [HitSounds] names for it.
+    void BalloonSoundCheck(const fs::path &skins, const fs::path &defaults)
+    {
+        const auto skin = skins / "Balloon Skin";
+        Copy(defaults / "HitSounds/TaikoMode/kat.wav", skin / "HitSounds/burst.wav");
+        Write(skin / "skin.ini", "[HitSounds]\nTaiko.BalloonPop=burst.wav\n");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Balloon Skin");
+        // A balloon of three hits over half a measure.
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120.0;
+        const auto note = [&pattern](const Rational at, const TaikoPatternAction action, const std::size_t order)
+        {
+            pattern.notes.push_back(PatternNote{.position = {0, at},
+                                                .keyType = static_cast<int>(TaikoNoteType::Balloon),
+                                                .actionType = static_cast<int>(action),
+                                                .extraData = action == TaikoPatternAction::LongNoteStart ? std::vector<std::string>{"3"}
+                                                                                        : std::vector<std::string>{},
+                                                .sourceOrder = order});
+        };
+        note(Rational{0, 1}, TaikoPatternAction::LongNoteStart, 0);
+        note(Rational{1, 2}, TaikoPatternAction::LongNoteEnd, 1);
+        auto loaded = TaikoMode{}.CreateSession(pattern);
+        Check(loaded.Succeeded(), "The balloon chart loads.");
+        AudioSystem audio;
+        AudioConfig config;
+        config.preferredBackend = AudioOutputBackend::NoSound;
+        Check(!audio.Initialize(config, nullptr, &CreatePathClip), "The test audio starts.");
+        {
+            AudioPlaybackManager playback;
+            GameplayAudioSession sounds(playback, selection);
+            sounds.Register(audio, *loaded.session, GameplayLaunchRequest{});
+            Check(sounds.PollResourcesNow() == AudioResourceState::Ready, "The play's sounds are ready.");
+            RhythmTime at{10'000};
+            for (const auto key : {'C', 'M', 'C'})
+            {
+                playedSounds.clear();
+                const auto result = loaded.session->ProcessInput(key, InputEdge::Pressed, at);
+                sounds.PlayNow(result.audioCues);
+                at += RhythmDuration{20'000};
+            }
+            Check(std::ranges::count(playedSounds, skin / "HitSounds/burst.wav") == 1,
+                  "The hit that bursts the balloon plays the skin's burst sound.");
+            sounds.Shutdown();
+        }
+        audio.Shutdown();
+    }
 } // namespace
 int wmain(int argc, wchar_t **argv)
 {
@@ -691,6 +863,8 @@ int wmain(int argc, wchar_t **argv)
         ThemeChecks(root / "Skins/Theme Skin", defaults);
         CacheChecks(root / "Skins/Cache Skin", defaults);
         ResolveChecks(root / "Skins", defaults);
+        HitSoundChecks(fs::path(argv[1]), root / "Skins", defaults);
+        BalloonSoundCheck(root / "Skins", defaults);
         std::cout
             << "Skin manifest paths, fallback, cache, skin image cache, logo, button states, theme parts and song-selection integration passed.\n";
         return 0;

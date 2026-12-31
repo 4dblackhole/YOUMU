@@ -13,11 +13,11 @@ namespace
     constexpr std::array<const char *, 1> TaikoBigKatSounds{BigKatFirstHit};
     constexpr std::array<const char *, 1> TaikoBalloonSounds{BalloonPop};
     constexpr std::array TaikoHitSounds{
-        ModeHitSoundFile{TaikoDonSounds, L"don.wav"},
-        ModeHitSoundFile{TaikoKatSounds, L"kat.wav"},
-        ModeHitSoundFile{TaikoBigDonSounds, L"bigdon.wav"},
-        ModeHitSoundFile{TaikoBigKatSounds, L"bigkat.wav"},
-        ModeHitSoundFile{TaikoBalloonSounds, L"pop.wav"}};
+        ModeHitSoundFile{TaikoDonSounds, "Taiko.Don"},
+        ModeHitSoundFile{TaikoKatSounds, "Taiko.Kat"},
+        ModeHitSoundFile{TaikoBigDonSounds, "Taiko.BigDon"},
+        ModeHitSoundFile{TaikoBigKatSounds, "Taiko.BigKat"},
+        ModeHitSoundFile{TaikoBalloonSounds, "Taiko.BalloonPop"}};
 
     // Face bounds come from the 228px gameplay input panel so the key editor
     // and the gameplay key display share one skin layout.
@@ -45,7 +45,7 @@ namespace
         ModeNoteColor{NoteVisualKind::Balloon, DonRed},    ModeNoteColor{NoteVisualKind::DengDeng, RollGold}};
 } // namespace
 
-const ModePresentation TaikoPresentation{"Taiko", L"TaikoMode", TaikoHitSounds, &TaikoKeyOverlay, TaikoCaptions,
+const ModePresentation TaikoPresentation{"Taiko", TaikoHitSounds, &TaikoKeyOverlay, TaikoCaptions,
                                          {DonRed, TaikoNoteColors}};
 
 namespace

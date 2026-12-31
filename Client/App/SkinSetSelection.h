@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-// The selected skin set and its image table. The game client (YOUMUGame) owns one as a value member and lends it
+// The selected skin set and its file table. The game client (YOUMUGame) owns one as a value member and lends it
 // to the Scenes and views it creates, which never outlive it; Options changes it through Select.
 // The tables are lazy caches: Initialize and Select only drop the current set's table, and the first Image,
 // StateImage or DefaultImageFor after that reads it from disk once. The Default Skin's own table is read at its first
@@ -35,6 +35,9 @@ class SkinSetSelection final
     // after its first Resolve shows once the set is chosen again.
     [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &relativePath) const;
     [[nodiscard]] std::filesystem::path Image(std::string_view scene, std::string_view key) const;
+    // The hit sound skin.ini names under [HitSounds] for key (<mode id>.<name>), with the same fallbacks as Image, and
+    // the Default Skin's also for a file of the set that does not decode. Each key is checked once per chosen set.
+    [[nodiscard]] std::filesystem::path Sound(std::string_view key) const;
     // The Default Skin's image for the same key as image (a path Image returned), or empty when image already is
     // the default one or no key names it. A skin image that does not decode falls back to it.
     [[nodiscard]] std::filesystem::path DefaultImageFor(const std::filesystem::path &image) const;
@@ -64,6 +67,8 @@ class SkinSetSelection final
     mutable std::optional<SkinImages> defaultImages_;
     // style-allow(mutable): lazy, dropped by Initialize and Select, each path filled by its first const Resolve after.
     mutable std::map<std::filesystem::path, std::filesystem::path> resolved_;
+    // style-allow(mutable): lazy, dropped by Initialize and Select, each key filled by its first const Sound after.
+    mutable std::map<std::string, std::filesystem::path, std::less<>> sounds_;
     // style-allow(mutable): counter, the table reads TableReads reports.
     mutable std::uint64_t tableReads_{};
 

@@ -40,8 +40,9 @@ namespace
     }
     bool IsSceneSection(const std::string_view section)
     {
-        constexpr std::array<std::string_view, 9> Sections{"Folders", "Logo",    "InGame",  "MusicSelect", "Result",
-                                                            "Common",  "Loading", "Options", "Editor"};
+        constexpr std::array<std::string_view, 10> Sections{"Folders", "Logo",    "InGame",  "MusicSelect",
+                                                            "Result",  "Common",  "Loading", "Options",
+                                                            "Editor",  "HitSounds"};
         return std::ranges::find(Sections, section) != Sections.end();
     }
     std::string Identifier(std::wstring_view value)
@@ -126,7 +127,7 @@ namespace
             auto &entries = section == "Folders" ? manifest.folders : manifest.files;
             const auto identity = section == "Folders" ? key : section + "." + key;
             if (!entries.emplace(identity, relative).second)
-                Diagnose(diagnostics, lineNumber, "Duplicate image key: " + identity);
+                Diagnose(diagnostics, lineNumber, "Duplicate key: " + identity);
         }
         return manifest;
     }
@@ -180,7 +181,7 @@ SkinImages LoadSkinImages(const std::filesystem::path &skinRoot, const std::file
             if (FileExists(candidate))
                 resolved = candidate.lexically_normal();
             else if (selected.files.contains(key) && !selected.files.at(key).empty())
-                images.diagnostics.push_back(key + ": Image file is unavailable; using its default.");
+                images.diagnostics.push_back(key + ": The file is unavailable; using its default.");
         }
         if (resolved.empty())
         {

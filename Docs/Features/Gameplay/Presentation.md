@@ -208,7 +208,7 @@
   에디터도 같은 노트 이미지 키를 쓴다.
 - 노트·롱노트 그림에 Don/Kat/Roll Ambient 색을 곱하고 대응하는 `*Overlay.png`를 흰색 그대로 위에 그린다.
 - 일반/큰 롱노트는 body·tail이 다르고 Buzz tick은 마름모 자산이다.
-- 기본 히트사운드: `don.wav`, `kat.wav`, `bigdon.wav`, `bigkat.wav`. 풍선 완료음은 같은 `HitSounds/TaikoMode`의 `pop.wav`.
+- 기본 히트사운드와 풍선 완료음: [skin.ini `[HitSounds]`](../Assets.md#히트사운드).
 
 오디오 준비·예약은 [Audio](Audio.md)와 [타이머](Rules.md#한-개의-타이머)가 소유한다. 오디오 오류는 오류 줄에 보이고 판정 시간축을 바꾸지 않는다.
 
