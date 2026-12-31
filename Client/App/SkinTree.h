@@ -12,7 +12,7 @@ namespace skin_tree
 {
     inline constexpr std::string_view Whole = "All";
 
-    // A place that holds others and has a name in the language files (SkinPlaces.<name>).
+    // A place that holds others and that the player sees as one.
     struct Group
     {
         std::string_view name;

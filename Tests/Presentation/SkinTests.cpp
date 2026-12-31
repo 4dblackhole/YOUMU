@@ -871,6 +871,21 @@ namespace
                   selection.StateImage("MusicSelect", "Go", "Pressed").empty(),
               "A state is not borrowed from the default.");
 
+        // The skin in use for a place is the nearest one chosen above it, also between a group and its elements.
+        choose({{"All", L"Mix White"}, {"Taiko", L"Mix Arcade"}, {"Taiko.Circle.Highlight", L"Mix Neon"}});
+        const auto uses = [&selection](const std::string_view place, const std::wstring_view skin, const bool own) {
+            const auto chosen = selection.ChosenFor(place);
+            return selection.InUseFor(place) == skin && chosen.has_value() == own && chosen.value_or(std::wstring(skin)) == skin;
+        };
+        Check(uses("All", L"Mix White", true) && uses("Play.Hud", L"Mix White", false), "The whole skin is used where none is chosen.");
+        Check(uses("Taiko", L"Mix Arcade", true) && uses("Taiko.Circle", L"Mix Arcade", false), "A place follows the one above.");
+        Check(uses("Taiko.Circle.Highlight.Glow", L"Mix Neon", false), "The nearest choice above counts.");
+        choose({{"Taiko.Circle.Highlight", std::nullopt}});
+        Check(uses("Taiko.Circle.Highlight.Glow", L"Mix Arcade", false), "Without it the next one above counts.");
+        choose({{"Taiko", std::nullopt}});
+        Check(uses("Taiko.Circle.Highlight.Glow", L"Mix White", false), "And last the whole skin.");
+        Check(SkinSetSelection(assets).InUseFor("Taiko") == L"Default Skin", "Before the choices are read it is the Default Skin.");
+
         // What a candidate would show, without choosing it; a choice below the place does not count.
         choose({{"All", L"Mix White"}, {"Taiko.Circle", L"Mix Neon"}});
         const auto revision = selection.Revision();

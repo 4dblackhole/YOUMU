@@ -9,7 +9,7 @@
 #include "App/SkinTree.h"
 #include "OptionsTestPoints.h"
 #include "Presentation/OptionsPanel.h"
-#include "Presentation/OptionsPanel/Submodules/SkinMixDialog.h"
+#include "Presentation/OptionsPanel/Submodules/SkinMixChoices.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiKit.h"
 #include "Presentation/UiTheme.h"
@@ -300,7 +300,7 @@ namespace skin_mix_test
     inline constexpr const char *PlacesList = "Options.SkinMix.Places", *SkinsList = "Options.SkinMix.Skins",
                                 *PartsList = "Options.SkinMix.Parts";
 
-    // The places the window lists: every element of the Default Skin once, each group named and not empty.
+    // The places the window lists: every element of the Default Skin once, each place named and not empty.
     inline void PlacesChecks()
     {
         const BuiltInAssets assets = InstallTestAssets();
@@ -311,13 +311,19 @@ namespace skin_mix_test
         const auto all = places.All();
         Check(all.front().name == skin_tree::Whole && !all.front().above, "the whole is the first place");
         std::set<std::string> names, elements;
+        std::set<std::pair<std::size_t, std::wstring>> captions;
         for (std::size_t index = 0; index < all.size(); ++index)
         {
             const auto &place = all[index];
             Check(names.insert(place.name).second, place.name + " stands once");
             Check(!place.pictures.empty() || !place.sounds.empty(), place.name + " holds something");
-            Check(place.IsLeaf() == place.below.empty(), place.name + " is a leaf or a group");
-            Check(place.IsLeaf() || !texts.Get("SkinPlaces." + place.name).empty(), place.name + " has a name to show");
+            const auto groups = skin_tree::Groups();
+            const bool isGroup = std::ranges::find(groups, place.name, &skin_tree::Group::name) != groups.end();
+            Check(place.IsLeaf() != isGroup, place.name + " is a leaf or a group");
+            const std::wstring caption(texts.Get("SkinPlaces." + place.name));
+            Check(!caption.empty(), place.name + " has a name to show (en.ini [SkinPlaces])");
+            Check(captions.emplace(place.above.value_or(all.size()), caption).second, place.name + " has a name of its own there");
+            Check(!place.IsLeaf() || std::ranges::count(caption, L' ') <= 1, place.name + " is called by one or two words");
             for (const auto below : place.below)
                 Check(all[below].above == index && all[below].depth == place.depth + 1, all[below].name + " knows its group");
             if (place.IsLeaf())
@@ -330,8 +336,8 @@ namespace skin_mix_test
         Check(held == elements.size() && all.front().sounds.size() == 8, "the whole holds every picture and sound");
         const auto find = [&](const std::string_view name) -> const SkinPlace & { return all[places.Find(name).value()]; };
         Check(find("Taiko.HitSounds").pictures.empty() && find("Taiko.HitSounds").sounds.size() == 5, "hit sounds are sounds");
-        Check(find("Taiko.Circle.Highlight.Glow").label == "Highlight.Glow" && !places.Find("Taiko.Circle.Highlight"),
-              "a leaf is called by its name inside its group");
+        Check(all[find("Taiko.Circle.Highlight.Glow").above.value()].name == "Taiko.Circle" && !places.Find("Taiko.Circle.Highlight"),
+              "a leaf stands right below its group");
     }
 
     inline void WriteSkin(const fs::path &skins, const std::wstring &name, const std::vector<std::string> &files)
@@ -418,7 +424,9 @@ namespace skin_mix_test
         screen.Click(Screen::Part(screen.RowNamed(PlacesList, L"Circle"), "Fold"));
         for (int turn = 0; turn < 12; ++turn)
             screen.Frame(0, over, false, false, -1);
-        screen.Click(screen.RowNamed(PlacesList, L"Highlight.Glow"));
+        screen.Click(screen.RowNamed(PlacesList, L"Highlight glow"));
+        Check(screen.Node("Options.SkinMix.Place").GetComponent<TextVisualComponent>()->Text() == L"Highlight glow",
+              "the title is the element's name in the language file");
         Check(!screen.Node(PartsList).IsVisible(), "a single element has nothing below it");
         // Its picture in a skin whose file does not read is the Default Skin's, as in the game.
         screen.Frames(20, .1);
@@ -472,7 +480,7 @@ namespace skin_mix_test
         for (std::size_t step = 0; step < 5; ++step)
         {
             // Read, faded in and standing at the end of its two seconds.
-            screen.Frames(static_cast<int>(SkinMixDialog::StepSeconds / Tick) - (step == 0 ? 1 : 0), Tick);
+            screen.Frames(static_cast<int>(SkinMixChoices::StepSeconds / Tick) - (step == 0 ? 1 : 0), Tick);
             Check(screen.Picture(*screen.Rows(SkinsList).front()) == expected(std::nullopt, step), "the place's picture is due");
             for (const auto *const skin : {L"Default Skin", L"Window Neon", L"Window White"})
             {
@@ -493,7 +501,7 @@ namespace skin_mix_test
                       "a picture keeps its ratio and touches the box");
         // A 16:9 file read smaller is 228x128, a little wider than 16:9: it still covers the box.
         screen.renderer.size = {228, 128};
-        screen.Frames(static_cast<int>(2 * SkinMixDialog::StepSeconds / Tick), Tick);
+        screen.Frames(static_cast<int>(2 * SkinMixChoices::StepSeconds / Tick), Tick);
         for (const auto &sprite : box.Children())
             if (sprite->IsVisible())
                 Check(sprite->Bounds().height == room.height && sprite->Bounds().width == room.width,
@@ -501,7 +509,7 @@ namespace skin_mix_test
         // Pictures that take longer than their two seconds: what stands stays until the next one is there.
         screen.renderer.delay = 60;
         const auto stood = screen.Picture(*screen.Rows(SkinsList).front());
-        screen.Frames(1, SkinMixDialog::StepSeconds * 3);
+        screen.Frames(1, SkinMixChoices::StepSeconds * 3);
         screen.Frames(10, Tick);
         Check(!screen.Picture(*screen.Rows(SkinsList).front()).empty(), "a late picture leaves the one before it");
         screen.renderer.delay = 2;

@@ -63,7 +63,7 @@
 | F7 성능 띠 | PerformanceBand, YOUMUGame | TestPerformanceBand, smoke |
 | F12 스크린샷·토스트 | `Client/Screenshots`, ToastStack, ToastMotion, FolderOpener, YOUMUGame(F12·ClaimsPointer·렌더 훅), GameDataPaths, `[Screenshot]` 문구, 엔진 `RenderContext::SaveImageFile`·`ClaimsPointer` | TestScreenshotNames·TestScreenshotNotices·TestToastMotion, RunMusicSelectViewTests(TestCornerToasts), `--stress=cycle --stress-screenshots`, 엔진 `--image-files`·`--pointer-claim` |
 | 문구·언어·글꼴·색 | `Client/Texts`, UiColors.h, UiFonts.h, UiTheme, `YOUMU.Assets/Assets/Fonts` | RunLanguageFileTests, 해당 화면 러너 |
-| 스킨을 자리마다 고르는 창 | SkinMixDialog, SkinPreviewCell, SkinSoundPreview, `Presentation/RowPool`, `App/SkinPlaces`, OptionsDisplay | RunSkinTests(`SkinMixTests.h`), RunOptionsPanelTests |
+| 스킨을 자리마다 고르는 창 | SkinMixDialog, SkinMixModel, SkinMixTree, SkinMixChoices, SkinMixSample, SkinPreviewCell, SkinSoundPreview, `Presentation/RowPool`, `App/SkinPlaces`, OptionsDisplay | RunSkinTests(`SkinMixTests.h`), RunOptionsPanelTests, 이름을 바꾸면 RunLanguageFileTests |
 | 스킨·자산·배포 | `App/SkinManifest`, SkinTree, SkinPlaces, SkinChoiceFile, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
 | 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
 | UTF-8·경로 변환 | `YOUMU.Text/Utf8/Utf8.h`, Client `Texts/Utf8Text.h` | RunUtf8Tests, RunResultPresentationTests |
