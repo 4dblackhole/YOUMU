@@ -3568,8 +3568,9 @@ namespace
         const TextCatalog texts("Client/Texts/Languages");
         const auto &songs = library.Selection().Catalog().songs;
         const auto measured = [&songs] {
+            // A song is listed before its charts are read, so for a moment it has none.
             return songs.size() == 3 && std::ranges::all_of(songs, [](const SongCatalogEntry &song) {
-                       return song.patterns.front().calculatedDifficulty.has_value();
+                       return !song.patterns.empty() && song.patterns.front().calculatedDifficulty.has_value();
                    });
         };
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{60};
