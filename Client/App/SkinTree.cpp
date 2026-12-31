@@ -5,8 +5,10 @@
 
 namespace
 {
+    using skin_tree::Group;
+
     // The elements named `elements` or below it are at `place`, with the rest of their name after it. The longest name
-    // that fits decides. A new game mode adds its section's rows here and its first name to Branches.
+    // that fits decides. A new game mode adds its section's rows here and its groups to GroupTable.
     struct Rule
     {
         std::string_view elements;
@@ -76,17 +78,28 @@ namespace
         Rule{"HitSounds.Taiko", "Taiko.HitSounds"},
         Rule{"HitSounds.Taiko.BalloonPop", "Taiko.HitSounds.Pop"}};
 
-    // The first names in the order the player sees them; one of another name is right below Whole.
-    struct Branch
-    {
-        std::string_view name;
-        std::string_view above;
-    };
-    constexpr std::array Branches{
-        Branch{"Menus", skin_tree::Whole}, Branch{"Title", "Menus"},  Branch{"MusicSelect", "Menus"},
-        Branch{"Loading", "Menus"},        Branch{"Result", "Menus"}, Branch{"Options", "Menus"},
-        Branch{"Editor", "Menus"},         Branch{"Common", "Menus"}, Branch{"Play", skin_tree::Whole},
-        Branch{"Taiko", skin_tree::Whole}};
+    constexpr std::array GroupTable{Group{skin_tree::Whole, {}},
+                                    Group{"Menus", skin_tree::Whole},
+                                    Group{"Title", "Menus"},
+                                    Group{"MusicSelect", "Menus"},
+                                    Group{"Loading", "Menus"},
+                                    Group{"Result", "Menus"},
+                                    Group{"Options", "Menus"},
+                                    Group{"Editor", "Menus"},
+                                    Group{"Common", "Menus"},
+                                    Group{"Play", skin_tree::Whole},
+                                    Group{"Play.Hud", "Play"},
+                                    Group{"Play.HpGauge", "Play"},
+                                    Group{"Play.Progress", "Play"},
+                                    Group{"Play.Pause", "Play"},
+                                    Group{"Play.Fail", "Play"},
+                                    Group{"Taiko", skin_tree::Whole},
+                                    Group{"Taiko.Notes", "Taiko"},
+                                    Group{"Taiko.Gear", "Taiko"},
+                                    Group{"Taiko.Circle", "Taiko"},
+                                    Group{"Taiko.Keys", "Taiko"},
+                                    Group{"Taiko.Judgements", "Taiko"},
+                                    Group{"Taiko.HitSounds", "Taiko"}};
 
     // The keys of a section that skins made before it wrote under another one.
     struct Former
@@ -114,6 +127,17 @@ namespace
         return best;
     }
 } // namespace
+
+std::span<const skin_tree::Group> skin_tree::Groups() noexcept
+{
+    return GroupTable;
+}
+
+std::size_t skin_tree::OrderOf(const std::string_view element) noexcept
+{
+    const Rule *const rule = RuleOf(element);
+    return rule == nullptr ? Rules.size() : static_cast<std::size_t>(rule - Rules.data());
+}
 
 bool skin_tree::IsSection(const std::string_view section) noexcept
 {
@@ -156,12 +180,10 @@ std::string skin_tree::PlaceOf(std::string_view element)
 
 std::string_view skin_tree::Above(const std::string_view place) noexcept
 {
-    if (place == Whole)
-        return {};
-    if (const auto dot = place.rfind('.'); dot != std::string_view::npos)
-        return place.substr(0, dot);
-    const auto found = std::ranges::find(Branches, place, &Branch::name);
-    return found == Branches.end() ? Whole : found->above;
+    if (const auto group = std::ranges::find(GroupTable, place, &Group::name); group != GroupTable.end())
+        return group->above;
+    const auto dot = place.rfind('.');
+    return dot == std::string_view::npos ? Whole : place.substr(0, dot);
 }
 
 bool skin_tree::IsWithin(std::string_view place, const std::string_view ancestor) noexcept

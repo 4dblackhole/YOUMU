@@ -64,7 +64,7 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] std::uint64_t FullRefreshes() const noexcept { return fullRefreshes_; }
     // Whether the drawer holds the screen's input: from the opening on until it closes, not while it slides out.
     [[nodiscard]] bool IsOpen() const noexcept override { return targetOpen_; }
-    // Whether the open drawer is under pointer and so takes the wheel itself.
+    // Whether the open drawer, without a window over it, is under pointer and so takes the wheel itself.
     [[nodiscard]] bool TakesWheelAt(std::optional<PhantomCore::Point> pointer) const noexcept;
     // How far right the host's board stands now, in Canvas units; it moves with the drawer.
     [[nodiscard]] float ScreenShift() const noexcept;

@@ -27,6 +27,9 @@ namespace
     constexpr std::array RenderRateChoices{RenderRateMode::Display, RenderRateMode::DisplayDouble,
                                            RenderRateMode::Unlimited};
     constexpr std::size_t KeyBeamOpacitySlider = 0, BackgroundBrightnessSlider = 1;
+
+    // The skins' drop-down and, under it, the button of the window that mixes them.
+    constexpr float SkinMixHeight = 32, SkinControlHeight = ControlHeight + ControlRowGap + SkinMixHeight;
 } // namespace
 
 std::vector<float> OptionsDisplay::FieldHeights() const
@@ -34,7 +37,7 @@ std::vector<float> OptionsDisplay::FieldHeights() const
     constexpr float control = FieldHeight(ControlHeight);
     // Skin, resolution, window mode, screen position, notation, difficulty scale, goal and type, frame limit,
     // key beam opacity, background brightness.
-    return {control, FieldHeight(ResolutionControlHeight), control, FieldHeight(PositionControlHeight),
+    return {FieldHeight(SkinControlHeight), FieldHeight(ResolutionControlHeight), control, FieldHeight(PositionControlHeight),
             control, control, control, control, control, control, control};
 }
 
@@ -67,12 +70,67 @@ void OptionsDisplay::Create()
 void OptionsDisplay::CreateSkinControls()
 {
     skinNames_ = context_.Skin().AvailableNames();
-    skinCombo_ = CreateComboField("Skin", skinLabel_, skinNames_);
+    skinCombo_ = CreateComboField("Skin", skinLabel_, skinNames_, SkinControlHeight);
+    const auto combo = skinCombo_->Bounds();
+    const Rect below{combo.x, combo.y - ControlRowGap - SkinMixHeight, combo.width, SkinMixHeight};
+    skinMix_ = CreateButton(context_.Content(), below, L"", "Options.SkinMix.Open");
+    SetFieldColors(*skinMix_);
+    AddOutline(*skinMix_);
+    StyleCaption(context_.Fonts(), ui_node::TextOf(*skinMix_), 13, 800, ui_colors::theme::BrandText, TextAlignment::Center);
+}
+
+void OptionsDisplay::OpenSkinMix()
+{
+    context_.CancelKeyboardEdit();
+    context_.CollapseCombos();
+    if (!skinMixDialog_)
+        skinMixDialog_ = std::make_unique<SkinMixDialog>(context_);
+    skinMixDialog_->Open();
+    context_.InvalidateHitTest();
+}
+
+void OptionsDisplay::CloseSkinMix() noexcept
+{
+    if (skinMixDialog_)
+        skinMixDialog_->Close();
+}
+
+const Visual2DNode *OptionsDisplay::VisibleModal() const noexcept
+{
+    return skinMixDialog_ ? skinMixDialog_->Panel() : nullptr;
+}
+
+void OptionsDisplay::EscapeModal()
+{
+    CloseSkinMix();
+}
+
+bool OptionsDisplay::ProcessModalInput(const InputState &input, const KeyboardResult &keys)
+{
+    skinMixDialog_->ProcessInput(input, keys);
+    return true;
+}
+
+bool OptionsDisplay::ProcessDismissed(const Action &action)
+{
+    if (!skinMixDialog_ || !skinMixDialog_->WasDismissed(action))
+        return false;
+    CloseSkinMix();
+    return true;
+}
+
+void OptionsDisplay::Update(const double elapsedSeconds)
+{
+    if (skinMixDialog_)
+        skinMixDialog_->Update(elapsedSeconds);
 }
 
 void OptionsDisplay::Refresh()
 {
     SetCaption(context_.Fonts(), *skinLabel_, std::wstring(Options(context_.Texts()).skin));
+    SetCaption(context_.Fonts(), *skinMix_, std::wstring(context_.Texts().Get("Options.skinMix")));
+    if (skinMixDialog_)
+        skinMixDialog_->RefreshTexts();
     auto &skinCombo = ui_kit::DropdownOf(*skinCombo_);
     const auto selected = std::ranges::find(skinNames_, context_.Skin().CurrentName());
     if (selected != skinNames_.end())
@@ -129,6 +187,13 @@ void OptionsDisplay::RefreshControls()
 
 bool OptionsDisplay::ProcessAction(const Action &action)
 {
+    if (VisibleModal() != nullptr)
+        return skinMixDialog_->ProcessAction(action);
+    if (action.Type() == ActionType::Clicked && action.source == skinMix_->Id())
+    {
+        OpenSkinMix();
+        return true;
+    }
     for (auto &slider : sliders_)
         if (slider.ProcessAction(context_, action))
             return true;
@@ -284,7 +349,8 @@ void OptionsDisplay::HandleKey(const std::uint16_t virtualKey)
 bool OptionsDisplay::OwnsKeyboard() const noexcept
 {
     const auto typing = [](const OptionsNumberBox &box) { return box.OwnsKeyboard(); };
-    return positionEdit_.has_value() || std::ranges::any_of(resolutionBoxes_, typing);
+    const bool editing = positionEdit_.has_value() || std::ranges::any_of(resolutionBoxes_, typing);
+    return editing || VisibleModal() != nullptr;
 }
 
 void OptionsDisplay::CancelKeyboardEdit()
@@ -318,6 +384,12 @@ void OptionsDisplay::AppendCombos(std::vector<Visual2DNode *> &combos) const
 void OptionsDisplay::OnToggle()
 {
     positionDrag_.reset();
+    CloseSkinMix();
+}
+
+void OptionsDisplay::OnClosed()
+{
+    CloseSkinMix();
 }
 
 void OptionsDisplay::OnOpened()
@@ -331,6 +403,8 @@ void OptionsDisplay::Shutdown() noexcept
     // A resolution step still waiting is dropped: the window service may not be used once the screen shuts down.
     for (auto &box : resolutionBoxes_)
         box.Shutdown();
+    skinMixDialog_.reset();
+    skinMix_.Reset();
     skinLabel_.Reset();
     skinCombo_.Reset();
     skinNames_.clear();

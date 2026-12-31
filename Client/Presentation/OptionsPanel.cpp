@@ -232,7 +232,7 @@ void OptionsPanel::Update(const double deltaSeconds)
     if (IsVisible())
     {
         for (const auto &category : categories_)
-            category->Update();
+            category->Update(deltaSeconds);
     }
     const float direction = targetOpen_ ? 1.0F : -1.0F;
     animationProgress_ = std::clamp(
@@ -384,7 +384,9 @@ void OptionsPanel::CloseOnOutsideClick(const InputState &input, const NodeId hov
 
 bool OptionsPanel::TakesWheelAt(const std::optional<Point> pointer) const noexcept
 {
-    return targetOpen_ && pointer.has_value() && panel_->BoundsInCanvas().Contains(*pointer);
+    // A window over the drawer has lists of its own, which take the wheel from the router.
+    const bool takes = targetOpen_ && ModalCategory() == nullptr;
+    return takes && pointer.has_value() && panel_->BoundsInCanvas().Contains(*pointer);
 }
 
 bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<Point> canvasPointer,

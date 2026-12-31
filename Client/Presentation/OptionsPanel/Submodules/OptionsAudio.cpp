@@ -278,7 +278,7 @@ void OptionsAudio::ShowLatency()
 // The audio system goes to another output or device by itself, and the output tells its latency by itself: right
 // after another buffer or device it still tells the old one, and it settles a moment later. Only what differs from
 // what is shown is drawn again.
-void OptionsAudio::Update()
+void OptionsAudio::Update(double)
 {
     // While the game itself lets go of the device the rows stay those of the device as it is held: the shared output's
     // buffers are not the ones a choice would open. What changed meanwhile is shown once the device is held again.

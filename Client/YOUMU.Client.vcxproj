@@ -213,6 +213,8 @@
     <ClInclude Include="App\SkinManifest.h" />
     <ClCompile Include="App\SkinTree.cpp" />
     <ClInclude Include="App\SkinTree.h" />
+    <ClCompile Include="App\SkinPlaces.cpp" />
+    <ClInclude Include="App\SkinPlaces.h" />
     <ClCompile Include="Presentation\SkinVisualComponent.cpp" />
     <ClInclude Include="Presentation\SkinVisualComponent.h" />
     <ClCompile Include="App\SkinSetSelection.cpp" />
@@ -667,6 +669,9 @@
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsGeneral.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsSongFolders.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SongFolderDialog.cpp" /></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SkinMixDialog.cpp" /></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SkinPreviewCell.cpp" /></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SkinSoundPreview.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsDisplayPosition.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsDisplayResolution.cpp" /></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.cpp" /></ItemGroup>
@@ -680,6 +685,10 @@
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsGeneral.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsSongFolders.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SongFolderDialog.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SkinMixDialog.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SkinPreviewCell.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SkinSoundPreview.h" /></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\RowPool.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsDisplay.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsAudio.h" /></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsInput.h" /></ItemGroup>

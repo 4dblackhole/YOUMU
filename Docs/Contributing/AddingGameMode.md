@@ -44,7 +44,7 @@
 | 결과 | `IPlayResult`, `IPlayResultCollector`, 저장할 상세와 `LoadResult` | `YOUMU.Modes/<모드>/Results` | **필수.** 수집기가 없으면 플레이가 끝날 때 계약 위반으로 게임이 멈추고, `LoadResult`가 없으면 기록을 다시 열 수 없다 |
 | 결과 화면 | `IResultView` 구현 | `ResultViewFactory` | **필수.** 결과로 넘어갈 때 계약 위반으로 게임이 멈춘다 |
 | 플레이 화면 | 레인·노트·키 표시. 새 모양의 노트는 `NoteVisualKind`와 `INoteLook`, 노트 색은 `ModePresentation` | `Client/Presentation/Gameplay` | 레인이 하나면 지금 화면을 쓴다. 둘 이상이면 [현재 범위](#현재-범위와-검증)를 먼저 넓힌다 |
-| 스킨 자리 | `skin.ini`에 자기 섹션, 그 요소의 자리와 맨 앞 이름([스킨 조합](../Features/Assets.md#스킨-조합)) | `App/SkinTree.cpp`의 표 | 자기 섹션을 읽지 못한다 |
+| 스킨 자리 | `skin.ini`에 자기 섹션, 그 요소의 자리와 묶음, 언어 파일 `[SkinPlaces]`의 묶음 이름([스킨 조합](../Features/Assets.md#스킨-조합)) | `App/SkinTree.cpp`의 표 | 자기 섹션을 읽지 못한다 |
 | 스킨 | 노트·레인·키 그림, `skin.ini`의 `[HitSounds]` `<모드 ID>.<이름>` 키와 그 소리 | `YOUMU.Assets`의 `Default Skin` | 그림과 소리가 빈다 |
 | 문구 | 모드 이름 `Modes.<ID>`, 바인딩, 옵션 문구 | `Client/Texts/Languages` | **필수**(이름) |
 | 키 설정 화면 | 키 오버레이 | `ModePresentation` | 옵션 Input에 줄 단위로 나온다 |

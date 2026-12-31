@@ -4,6 +4,7 @@
 
 #include "App/SkinChoiceFile.h"
 #include "App/SkinManifest.h"
+#include "App/SkinPlaces.h"
 #include "YOUMUAssets.h"
 #include <cstdint>
 #include <filesystem>
@@ -52,6 +53,11 @@ class SkinSetSelection final
     // the one above it. Choices for places below it do not count: it shows what choosing the skin brings.
     [[nodiscard]] std::filesystem::path CandidateImage(std::string_view place, const std::optional<std::wstring> &skin,
                                                        std::string_view element) const;
+    // The same for a sound, with Sound's check that it decodes.
+    [[nodiscard]] std::filesystem::path CandidateSound(std::string_view place, const std::optional<std::wstring> &skin,
+                                                       std::string_view element) const;
+    // The places a skin can be chosen for: the ones of the Default Skin's elements.
+    [[nodiscard]] SkinPlaces Places() const { return SkinPlaces(Defaults().paths); }
     // The sound skin.ini names for the key, found as Image finds a picture, and the Default Skin's also for a file that
     // does not decode. Each key is checked once per choice.
     [[nodiscard]] std::filesystem::path Sound(std::string_view section, std::string_view key) const;
@@ -77,6 +83,8 @@ class SkinSetSelection final
     [[nodiscard]] const SkinImages &Defaults() const;
     // The skins chosen for `place` and the places above it, in that order; the whole skin is the last.
     [[nodiscard]] std::vector<std::wstring_view> OrderFrom(std::string_view place) const;
+    // The sound at path, or the Default Skin's for the element when that one does not decode.
+    [[nodiscard]] std::filesystem::path Playable(std::string_view element, std::filesystem::path path) const;
     // The element's picture in the first of these skins that has a file for its leaf.
     [[nodiscard]] std::filesystem::path Find(std::string_view element, std::span<const std::wstring_view> order) const;
 
