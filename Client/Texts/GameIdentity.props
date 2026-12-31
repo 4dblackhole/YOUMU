@@ -2,7 +2,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <GameDisplayName>Y's Orchestral Unison: Melodic Ultimatum</GameDisplayName>
-    <GameVersion>v0.2</GameVersion>
+    <GameVersion>v0.3</GameVersion>
     <GameExecutableName>$([System.String]::Copy("$(GameDisplayName)").Replace(':', ' -'))</GameExecutableName>
   </PropertyGroup>
 </Project>
