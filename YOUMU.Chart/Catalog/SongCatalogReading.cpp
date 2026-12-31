@@ -2,7 +2,7 @@
 // Read functions run on the reading threads (OrderedReads) and touch no cache; the others belong to the scan's thread.
 #include "Catalog/SongCatalog.h"
 #include "Catalog/CatalogScan.h"
-#include "Catalog/ChartHash.h"
+#include "Catalog/HashedChartFile.h"
 #include "Parsing/ChartParser.h"
 #include "Parsing/Submodules/ParserSupport.h"
 #include "Timing/MusicalTimeline.h"
@@ -17,27 +17,6 @@ using namespace catalog_scan;
 
 namespace
 {
-    // What one read of a chart file gives: its document and the hash of the same bytes (TryChartFileHash's value).
-    // A file that cannot be read has no hash.
-    template <class Document> struct HashedDocument
-    {
-        ParseResult<Document> parsed;
-        std::optional<std::string> contentHash;
-    };
-
-    // Opening a small chart file costs more than parsing it, so the file is opened once for both.
-    template <class Document, class ParseText>
-    HashedDocument<Document> ReadHashed(const std::filesystem::path &path, ParseText parseText)
-    {
-        HashedDocument<Document> read;
-        read.parsed = ParseFile<Document>(path, [&](const std::string &text, const std::filesystem::path &source)
-        {
-            read.contentHash = ChartBytesHash(text);
-            return parseText(text, source);
-        });
-        return read;
-    }
-
     // The effect file as the scan listed it, so its times are not asked again; one outside the chart set folders is asked
     // now.
     [[nodiscard]] std::filesystem::directory_entry EffectFileEntry(
@@ -168,8 +147,7 @@ SongCatalog::FileRead<MusicDocument> SongCatalog::ReadMusic(const std::filesyste
 SongCatalog::PatternRead SongCatalog::ReadPattern(const std::filesystem::directory_entry &file,
                                                   const DiscoveredFiles &discovered, const ChartParser &parser) const
 {
-    auto pattern = ReadHashed<PatternDocument>(file.path(), [&parser](const auto &text, const auto &source)
-                                               { return parser.ParsePattern(text, source); });
+    auto pattern = ReadHashedPattern(file.path(), parser);
     PatternRead read;
     CachedDocument<PatternDocument> summary;
     if (pattern.parsed.Succeeded())
@@ -179,8 +157,7 @@ SongCatalog::PatternRead SongCatalog::ReadPattern(const std::filesystem::directo
         const bool usesEffect = !document.effectFile.empty();
         const auto effectPath = usesEffect ? EffectPathOf(file.path(), document) : std::filesystem::path{};
         if (usesEffect)
-            effect = ReadHashed<EffectDocument>(effectPath, [&parser](const auto &text, const auto &source)
-                                                { return parser.ParseEffect(text, source); });
+            effect = ReadHashedEffect(effectPath, parser);
         if (countNotes_ && effect.parsed.Succeeded())
             summary.noteCount = countNotes_(document, effect.parsed.document, {});
         SummarizeTiming(summary, document);

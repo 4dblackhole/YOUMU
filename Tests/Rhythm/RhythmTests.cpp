@@ -184,6 +184,7 @@ int main(const int argumentCount, char *arguments[])
         {"TestRecordReplayCheck", TestRecordReplayCheck},
         {"TestChartVersionTransitions", TestChartVersionTransitions},
         {"TestChartVersionSources", TestChartVersionSources},
+        {"TestPlayOfSavedChart", TestPlayOfSavedChart},
         {"TestChartVersionStress", TestChartVersionStress},
         {"TestRecordsFollowChart", TestRecordsFollowChart},
         {"TestReplayRecordStore", TestReplayRecordStore},

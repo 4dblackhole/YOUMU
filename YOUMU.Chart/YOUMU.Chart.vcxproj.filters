@@ -13,6 +13,7 @@
     <ClCompile Include="Catalog\CatalogIndexFile.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\CatalogScan.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\ChartHash.cpp"><Filter>Catalog</Filter></ClCompile>
+    <ClCompile Include="Catalog\HashedChartFile.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\OsuCatalog.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\OsuChartFile.cpp"><Filter>Catalog</Filter></ClCompile>
     <ClCompile Include="Catalog\SongCatalog.cpp"><Filter>Catalog</Filter></ClCompile>
@@ -23,6 +24,7 @@
     <ClInclude Include="Catalog\CatalogIndexFile.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\CatalogScan.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\ChartHash.h"><Filter>Catalog</Filter></ClInclude>
+    <ClInclude Include="Catalog\HashedChartFile.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\IOsuListReader.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\OsuCatalog.h"><Filter>Catalog</Filter></ClInclude>
     <ClInclude Include="Catalog\OsuChartFile.h"><Filter>Catalog</Filter></ClInclude>
