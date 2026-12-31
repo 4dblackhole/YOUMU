@@ -52,7 +52,7 @@ MusicSelectScene::~MusicSelectScene() = default;
 void MusicSelectScene::Initialize(const EngineServices &services)
 {
     // The title normally started the scan already; a direct entry (smoke routes) starts it here.
-    library_->Initialize(services.audio);
+    library_->Initialize(*services.audio);
     view_.Initialize(services);
     export_.Initialize(services);
 }

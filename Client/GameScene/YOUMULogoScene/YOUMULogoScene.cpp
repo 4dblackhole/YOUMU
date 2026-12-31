@@ -39,7 +39,7 @@ YOUMULogoScene::~YOUMULogoScene() = default;
 void YOUMULogoScene::Initialize(const EngineServices &services)
 {
     // The first title entry starts scanning the Songs folder.
-    library_->Initialize(services.audio);
+    library_->Initialize(*services.audio);
     view_.Initialize(services);
 }
 void YOUMULogoScene::BeginScene()

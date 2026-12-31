@@ -335,14 +335,14 @@ namespace
 
         void Initialize(const EngineServices &services) override
         {
-            audio_ = &services.audio;
-            results_.sampleRate = services.audio.SampleRate();
-            results_.bufferLength = services.audio.DspBufferLength();
-            results_.bufferCount = services.audio.DspBufferCount();
-            results_.latencyMs = services.audio.EstimatedDspLatencyMilliseconds();
-            results_.recorder.audio = &services.audio;
-            visuals_.Initialize(services.visual2DRendering,
-                                {static_cast<float>(services.window.ClientSize().width), static_cast<float>(services.window.ClientSize().height)});
+            audio_ = services.audio.Get();
+            results_.sampleRate = services.audio->SampleRate();
+            results_.bufferLength = services.audio->DspBufferLength();
+            results_.bufferCount = services.audio->DspBufferCount();
+            results_.latencyMs = services.audio->EstimatedDspLatencyMilliseconds();
+            results_.recorder.audio = services.audio.Get();
+            visuals_.Initialize(*services.visual2DRendering,
+                                {static_cast<float>(services.window->ClientSize().width), static_cast<float>(services.window->ClientSize().height)});
             const auto catalog = SongCatalog{}.Load(options_.songsRoot);
             const SongCatalogEntry *song = nullptr;
             const SongCatalogPattern *pattern = nullptr;

@@ -1058,7 +1058,7 @@ namespace
         }
         void Initialize(const EngineServices &services) override
         {
-            rendering_ = std::make_unique<Rendering>(services.visual2DRendering, shown_, intro_, introImage_);
+            rendering_ = std::make_unique<Rendering>(*services.visual2DRendering, shown_, intro_, introImage_);
             visuals_.Initialize(*rendering_, {1280, 720});
             GameplayLaunchStore store;
             PlaySessionOptions options;
@@ -1074,8 +1074,8 @@ namespace
             // its own lease of it while this one lives.
             const ImageLease selectedBackground = RequireImageLease(visuals_,
                 *request.backgroundPath,
-                ScreenImageFit({static_cast<float>(services.window.ClientSize().width),
-                                static_cast<float>(services.window.ClientSize().height)}));
+                ScreenImageFit({static_cast<float>(services.window->ClientSize().width),
+                                static_cast<float>(services.window->ClientSize().height)}));
             // Song select has shown it for a while: its read is done.
             rendering_->FinishImageLoads();
             store.SetValidated(request, std::move(loaded.session));
@@ -1316,7 +1316,7 @@ namespace
             // The play screen's first image, which only it asks for.
             std::vector<std::filesystem::path> playImages;
             GameplayGearView::AppendImagePaths(skins_, playImages);
-            rendering_ = std::make_unique<Rendering>(services.visual2DRendering, *request.backgroundPath,
+            rendering_ = std::make_unique<Rendering>(*services.visual2DRendering, *request.backgroundPath,
                                                      playImages.front(), broken_, kind_);
             visuals_.Initialize(*rendering_, {1280, 720});
             auto loaded = TaikoMode{}.CreateSession(Pattern());
@@ -1566,14 +1566,14 @@ namespace
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Transport fixture must load.");
             session_ = loaded.session.get();
-            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            visuals_.Initialize(*services.visual2DRendering, {1280, 720});
             controller_ = std::make_unique<GameplaySessionController>(
                 GameplayLaunchRequest{"probe.ymp", {}, "probe-music.mp3", "Taiko"}, playback_, skins_, workers_, false,
                 std::move(loaded.session));
             controller_->InitializeSession();
             const auto loadsBefore = clipLoads;
             Check(controller_->PrepareSession(), "A validated session must be immediately reusable.");
-            static_cast<void>(controller_->PrepareAudioResources(services.audio));
+            static_cast<void>(controller_->PrepareAudioResources(*services.audio));
             const auto preparedLoads = clipLoads;
             Check(preparedLoads > loadsBefore, "Audio loading must start before presentation becomes ready.");
             controller_->Start(services, RhythmTime{12'240'000});
@@ -1763,6 +1763,7 @@ namespace
                 controller_->Shutdown();
             visuals_.Shutdown();
             playback_.StopAll();
+            services_.reset();
         }
 
       private:
@@ -4877,7 +4878,7 @@ namespace
         }
         void Initialize(const EngineServices &services) override
         {
-            rendering_ = std::make_unique<Rendering>(services.visual2DRendering);
+            rendering_ = std::make_unique<Rendering>(*services.visual2DRendering);
             visuals_.Initialize(*rendering_, {SmallWindow.width, SmallWindow.height});
             background_ = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             services_.emplace(services);
@@ -4923,6 +4924,7 @@ namespace
             playback_.StopAll();
             visuals_.Shutdown();
             rendering_.reset();
+            services_.reset();
         }
 
       private:
@@ -5235,7 +5237,7 @@ namespace
         void Initialize(const EngineServices &services) override
         {
             services_.emplace(services);
-            rendering_ = std::make_unique<DrawnPanels>(services.visual2DRendering);
+            rendering_ = std::make_unique<DrawnPanels>(*services.visual2DRendering);
             visuals_.Initialize(*rendering_, {static_cast<float>(window_.width), static_cast<float>(window_.height)});
             auto loaded = TaikoMode{options_}.CreateSession(pattern_);
             Check(loaded.Succeeded(), "The play scene fixture must load.");
@@ -5286,6 +5288,7 @@ namespace
             scene_.reset();
             playback_.StopAll();
             visuals_.Shutdown();
+            services_.reset();
         }
 
       protected:
@@ -5311,7 +5314,7 @@ namespace
             const auto *button = canvas ? FindNamedNode(canvas->Root(), "Gameplay.Skip") : nullptr;
             if (!button)
                 throw std::runtime_error("The SKIP button must exist to be pointed at.");
-            const auto window = services_->window.ClientSize();
+            const auto window = services_->window->ClientSize();
             const float scale = static_cast<float>(window.height) / canvas->LogicalSize().height;
             const auto bounds = button->BoundsInCanvas();
             const float x = (canvas->LogicalSize().width * 0.5F + bounds.x + bounds.width * 0.5F) * scale;
@@ -5718,7 +5721,7 @@ namespace
         void Initialize(const EngineServices &services) override
         {
             services_.emplace(services);
-            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            visuals_.Initialize(*services.visual2DRendering, {1280, 720});
             Check(services.windowControl != nullptr, "Run lends its window control.");
             Check(!services.windowControl->SetClientSize(Changed), "The window changes size as the options do.");
         }
@@ -5748,7 +5751,7 @@ namespace
             }
             if (frames_ < CollapsedFrames)
                 return true;
-            Check(services_->window.ClientSize() == Changed, "The collapsed window keeps reporting its last size.");
+            Check(services_->window->ClientSize() == Changed, "The collapsed window keeps reporting its last size.");
             verified_ = true;
             return false;
         }
@@ -5773,6 +5776,7 @@ namespace
             songSelect_.Reset();
             playback_.StopAll();
             visuals_.Shutdown();
+            services_.reset();
         }
 
       private:
@@ -5789,19 +5793,19 @@ namespace
                 return;
             SendMessageW(native, WM_SIZE, SIZE_RESTORED, MAKELPARAM(Changed.width, 0));
             SendMessageW(native, WM_SIZE, SIZE_RESTORED, MAKELPARAM(0, Changed.height));
-            Check(services_->window.ClientSize() == Changed, "A collapsed client area keeps the window's last size.");
+            Check(services_->window->ClientSize() == Changed, "A collapsed client area keeps the window's last size.");
         }
 
         // Song select's read of the BG for the window, then the play Scene for it, as the scene manager enters one.
         void Enter()
         {
             const auto background = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
-            const WindowResolution window = services_->window.ClientSize();
+            const WindowResolution window = services_->window->ClientSize();
             Check(window == Changed, "The services report the window's size now.");
             songSelect_ = RequireImageLease(visuals_,
                 background, ScreenImageFit({static_cast<float>(window.width), static_cast<float>(window.height)}));
             // Song select has shown it for a while: its read is done.
-            services_->visual2DRendering.FinishImageLoads();
+            services_->visual2DRendering->FinishImageLoads();
             auto loaded = TaikoMode{}.CreateSession(Pattern());
             Check(loaded.Succeeded(), "Window size fixture must load.");
             GameplayLaunchRequest request{"probe.ymp", {}, "probe-music.mp3", "Taiko"};
@@ -5871,7 +5875,7 @@ namespace
         }
         void Initialize(const EngineServices &services) override
         {
-            rendering_ = std::make_unique<DrawnPanels>(services.visual2DRendering);
+            rendering_ = std::make_unique<DrawnPanels>(*services.visual2DRendering);
             visuals_.Initialize(*rendering_, {1280, 720});
             background_ = assets_.ResolveDefaultSkin(L"Result/Background/Sky.png");
             services_.emplace(EngineServices{services.meshRendering, services.textRendering, *rendering_,
@@ -5943,6 +5947,7 @@ namespace
             musicDecodeMs = 0;
             std::error_code ignored;
             std::filesystem::remove_all(optionFolder_, ignored);
+            services_.reset();
         }
 
       private:
@@ -5961,14 +5966,14 @@ namespace
         // Rests the pointer on the play settings plate (laid out in window pixels), which holds the start.
         void PointAtPlate()
         {
-            const auto window = services_->window.ClientSize();
+            const auto window = services_->window->ClientSize();
             InputStateTestAccess::Pointer(input_, static_cast<float>(window.width) - 192.0F,
                                           static_cast<float>(window.height) * 0.5F - 60.0F);
         }
         // Puts the pointer on the brightness track at percent of its length.
         void PointAtTrack(const int percent)
         {
-            const auto window = services_->window.ClientSize();
+            const auto window = services_->window->ClientSize();
             const float x = static_cast<float>(window.width) - TrackFromRight + TrackLength * percent / 100;
             InputStateTestAccess::Pointer(input_, x, static_cast<float>(window.height) * 0.5F - TrackAboveCentre);
         }
@@ -6212,7 +6217,7 @@ namespace
         }
         void Initialize(const EngineServices &services) override
         {
-            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            visuals_.Initialize(*services.visual2DRendering, {1280, 720});
             // Song select is a route to return to; the logo stub is where the run stands until Esc asks for it.
             scenes_.Initialize(services);
             Check(scenes_.RegisterScene<SongSelectStub>(std::string(LobbySceneId), SceneRetention::KeepAlive),

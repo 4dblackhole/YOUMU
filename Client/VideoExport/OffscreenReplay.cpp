@@ -113,7 +113,7 @@ bool OffscreenReplay::Prepare()
         play_presentation::CreateScreen(controller_, view_, services_);
         // Every picture of the video is whole: the result screen (made with this replay) and whatever the play
         // screen's views leased just now are read here, before the first frame is drawn.
-        services_.visual2DRendering.FinishImageLoads();
+        services_.visual2DRendering->FinishImageLoads();
         // As the replay on screen: earlier when this picture's shape would already show the first note.
         start_ = std::min(start_, view_.InitialTimelineTime());
         controller_.Start(services_, start_);

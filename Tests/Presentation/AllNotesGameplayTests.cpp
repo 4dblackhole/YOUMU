@@ -67,9 +67,9 @@ namespace
         void Initialize(const EngineServices &services) override
         {
             services_.emplace(services);
-            visuals_.Initialize(services.visual2DRendering,
-                                {static_cast<float>(services.window.ClientSize().width),
-                                 static_cast<float>(services.window.ClientSize().height)});
+            visuals_.Initialize(*services.visual2DRendering,
+                                {static_cast<float>(services.window->ClientSize().width),
+                                 static_cast<float>(services.window->ClientSize().height)});
             const auto root = assets_.UserSongsRoot();
             const auto catalog = SongCatalog{}.Load(root);
             const SongCatalogEntry *song = nullptr;
@@ -114,26 +114,26 @@ namespace
             }
             // No frame runs inside Initialize, so the renderer is told to finish the reads the presenter asked for.
             static_cast<void>(presenter_.PrepareAssets());
-            services.visual2DRendering.FinishImageLoads();
+            services.visual2DRendering->FinishImageLoads();
             Require(presenter_.PrepareAssets(), "The play screen's skin images must be read.");
             presenter_.Initialize(services, *session_);
             Require(NoteRootCount(visuals_.FindCanvas(1)->Root()) == 0,
                     "Session entry must not eagerly construct every note visual.");
             presenter_.SetVisible(true);
-            RegisterAudio(services.audio, song->audioPath);
+            RegisterAudio(*services.audio, song->audioPath);
             const auto readyDeadline = std::chrono::steady_clock::now() + std::chrono::seconds{10};
             auto preparation = audio_.PrepareResources();
             while (preparation == AudioResourceState::Loading &&
                    std::chrono::steady_clock::now() < readyDeadline)
             {
-                services.audio.Update();
+                services.audio->Update();
                 std::this_thread::sleep_for(std::chrono::milliseconds{1});
                 preparation = audio_.PrepareResources();
             }
             Require(preparation == AudioResourceState::Ready && audio_.LastError().empty(),
                     "Async gameplay resources must become ready before clock anchoring.");
             const auto initial = presenter_.InitialTimelineTime();
-            const auto clock = services.audio.CaptureClockSnapshot();
+            const auto clock = services.audio->CaptureClockSnapshot();
             timer_.Start(clock.performanceCounterTicks, clock.performanceCounterFrequency, initial);
             timer_.AnchorDspClock(initial, clock.dspClock, clock.sampleRate);
             InternedNameTable names; // Lives while the music is scheduled below.
@@ -232,6 +232,7 @@ namespace
             session_.reset();
             visuals_.Shutdown();
             playback_.StopAll();
+            services_.reset();
         }
 
       private:

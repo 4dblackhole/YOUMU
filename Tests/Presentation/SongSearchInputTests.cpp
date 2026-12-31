@@ -63,7 +63,7 @@ namespace
         void Initialize(const EngineServices &services) override
         try
         {
-            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            visuals_.Initialize(*services.visual2DRendering, {1280, 720});
             SongCatalogEntry song, other;
             song.music.names = {"Angel Dream", "天使の夢", "천사의 꿈"};
             song.patterns.resize(1);

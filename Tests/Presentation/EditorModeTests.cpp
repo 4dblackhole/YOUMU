@@ -4954,7 +4954,7 @@ void TestEditorModes(ScreenVisual2DManager &visuals, const EngineServices &servi
     probe->failDrawing = true;
     const auto oldCalls = probe->chartCalls;
     InputState input;
-    const UpdateContext update{0, 0, 1, input, services.audio, {}};
+    const UpdateContext update{0, 0, 1, input, *services.audio, {}};
     Check(!view.Update(update), "Drawing error must not leave the editor.");
     visuals.Render({});
     Check(state.Status() == EditorMessage::Literal("Injected chart drawing failure.") &&

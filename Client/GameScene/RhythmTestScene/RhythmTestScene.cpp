@@ -656,7 +656,7 @@ void RhythmTestScene::Render(const RenderContext &)
 }
 WindowResolution RhythmTestScene::Window() const noexcept
 {
-    return services_ ? services_->window.ClientSize() : WindowResolution{};
+    return services_ ? services_->window->ClientSize() : WindowResolution{};
 }
 void RhythmTestScene::OnResize(std::uint32_t width, std::uint32_t height)
 {

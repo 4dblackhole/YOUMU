@@ -20,7 +20,7 @@ void EditorScene::Initialize(const EngineServices &services)
 {
     workspace_.Initialize();
     workspace_.InitializeAnalysis(*analysis_);
-    workspace_.InitializePlayback(services.audio);
+    workspace_.InitializePlayback(*services.audio);
     view_.Initialize(services);
 }
 void EditorScene::Update(const UpdateContext &context, SceneManager &scenes)

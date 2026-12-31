@@ -17,7 +17,7 @@ void Configure(GameplayPresenter &view, const GameplayLaunchRequest &launch)
 bool PrepareResources(GameplaySessionController &controller, const PlayBackground &background, GameplayPresenter &view,
                       const EngineServices &services)
 {
-    const auto audio = controller.PrepareAudioResources(services.audio);
+    const auto audio = controller.PrepareAudioResources(*services.audio);
     // The renderer's worker reads in the order asked, so the play screen's images are asked for only after the chart
     // BG's first read has settled: the BG is first in line. A broken chart BG only warns; a broken skin image is
     // replaced.

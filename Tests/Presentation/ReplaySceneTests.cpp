@@ -196,7 +196,7 @@ namespace
         }
         void Initialize(const EngineServices &services) override
         {
-            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            visuals_.Initialize(*services.visual2DRendering, {1280, 720});
             theme_.Refresh(skins_, visuals_);
             services_.emplace(services);
             WriteChart();
@@ -272,6 +272,7 @@ namespace
             results_.StopMusic();
             playback_.StopAll();
             visuals_.Shutdown();
+            services_.reset();
         }
 
       private:
@@ -367,7 +368,7 @@ namespace
             if (button == nullptr)
                 throw std::runtime_error("A button is missing.");
             const auto bounds = button->BoundsInCanvas();
-            const auto window = services_->window.ClientSize();
+            const auto window = services_->window->ClientSize();
             const float scale = static_cast<float>(window.height) / canvas->LogicalSize().height;
             pointer_ = {(canvas->LogicalSize().width * 0.5F + bounds.x + bounds.width * 0.5F) * scale,
                         (canvas->LogicalSize().height * 0.5F - bounds.y - bounds.height * 0.5F) * scale};

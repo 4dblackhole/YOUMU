@@ -90,7 +90,7 @@ class EditorTestScreen
     // One Update of the view with the input given to it, which is then empty again.
     void Frame()
     {
-        left_ = view_->Update({0, 0, 1, input_, services_.audio, {}}) || left_;
+        left_ = view_->Update({0, 0, 1, input_, *services_.audio, {}}) || left_;
         view_->Advance(0);
         PhantomCore::InputStateTestAccess::Reset(input_);
     }
