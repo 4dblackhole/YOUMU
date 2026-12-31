@@ -56,6 +56,7 @@ namespace
         Rule{"Taiko.DengDengProcessing", "Taiko.Notes.DengDeng"},
         Rule{"Taiko.TickMarker", "Taiko.Notes.Tick"},
         Rule{"Taiko.BuzzTickDiamond", "Taiko.Notes.BuzzTick"},
+        Rule{"Taiko.MeasureLine", "Taiko.Notes.MeasureLine"},
         Rule{"Taiko.Lane", "Taiko.Gear.Lane"},
         Rule{"Taiko.LaneLight", "Taiko.Gear.LaneLight"},
         Rule{"Taiko.Gear", "Taiko.Gear"},

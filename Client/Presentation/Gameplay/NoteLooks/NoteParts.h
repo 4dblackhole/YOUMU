@@ -45,6 +45,7 @@ struct NoteArt
     NoteSprite tick, buzzTick;
     FocusNoteArt balloon, dengDeng;
     NoteSprite counter;
+    NoteSprite measureLine;
 };
 
 struct TimedVisual

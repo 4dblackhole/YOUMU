@@ -4086,7 +4086,8 @@ namespace
         const auto canvasOwner = std::make_unique<Visual2DCanvas>();
         Visual2DCanvas &canvas = *canvasOwner;
         Visual2DInputRouter router;
-        SkinSetSelection skinSelection{assets};
+        const auto skinsOwner = std::make_unique<SkinSetSelection>(assets);
+        SkinSetSelection &skinSelection = *skinsOwner;
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;

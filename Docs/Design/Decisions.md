@@ -1190,6 +1190,8 @@ SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡�
 - **SKIN-01.7** (구현 선택) 플레이 화면의 키는 모든 모드의 `[InGame]`과 태고의 `[Taiko]`로 나눈다. 앞의 이름으로 만든 스킨도 읽는다.
 - **SKIN-01.8** 기본 스킨은 모든 요소에 자기 그림이 있다. 투명한 파일이면 투명한 그대로 보인다. 어느 자리에서 기본 스킨을
   고르면 위의 자리에서 고른 스킨으로 넘어가지 않는다.
+- **SKIN-01.9** 플레이 화면의 마디선도 스킨으로 바꾼다. (구현 선택) 키는 `[Taiko] MeasureLine`이고 자리는 틱과 같은 층인
+  `Taiko.Notes.MeasureLine`이다. 두께는 그림의 높이를 따르고 길이는 레인 폭이다.
 
 상세: [스킨 조합](../Features/Assets.md#스킨-조합). 테스트: SkinTests, OptionsPanelTests.
 
