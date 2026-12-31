@@ -20,7 +20,7 @@
 - YME 표가 실제로 참조한 항목만 로드한다. 히트사운드 표는 YME가 소유하고 파일은 YME 폴더 기준이다. YMP는 Effect file과
   노트별 표 인덱스만 참조한다.
 - 모드의 기본 히트사운드와 풍선 완료 cue는 고른 스킨의 skin.ini [`[HitSounds]`](../Assets.md#히트사운드)가 정한다.
-- 실패 소리(FAIL-01.7)는 고른 스킨의 `InGame/Sounds/Fail.wav`, 없으면 내장 기본 스킨의 같은 파일이다. 다른 소리와 함께
+- 실패 소리(FAIL-01.7)는 고른 스킨의 `[InGame] Fail.Sound`, 없으면 내장 기본 스킨의 것이다. 다른 소리와 함께
   플레이 전에 읽고, 플레이가 실패하는 순간 한 번 낸다(`GameplayAudioSession::Fail`). 효과음 음량을 따르고 Accelerate로 높이가
   바뀌지 않는다. 그 순간 플레이의 다른 소리는 멈추고, 음악은 Music bus의 fade point로 믹서 시계에서 0.05초에 0이 된다.
   음악을 멈추거나 다시 시작하면 그 fade point를 지운다.

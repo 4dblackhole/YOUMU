@@ -1,8 +1,8 @@
 #include "SkinManifest.h"
+#include "App/SkinTree.h"
 #include "Utf8/Utf8.h"
 #include <Windows.h>
 #include <algorithm>
-#include <array>
 #include <fstream>
 #include <iterator>
 #include <limits>
@@ -10,17 +10,19 @@
 #include <string_view>
 #include <utility>
 
-std::string SkinImageKey(std::string_view scene, std::string_view key)
-{
-    return std::string(scene) + "." + std::string(key);
-}
 namespace
 {
-    using Entries = std::map<std::string, std::filesystem::path, std::less<>>;
+    constexpr std::string_view FoldersSection = "Folders";
+    // One file line: the section it is written under, whose folder the path starts from, and the path.
+    struct File
+    {
+        std::string section;
+        std::filesystem::path path;
+    };
     struct Manifest
     {
-        Entries folders;
-        Entries files;
+        std::map<std::string, std::filesystem::path, std::less<>> folders;
+        std::map<std::string, File, std::less<>> files; // By element.
     };
     std::wstring_view Trim(std::wstring_view value)
     {
@@ -40,10 +42,7 @@ namespace
     }
     bool IsSceneSection(const std::string_view section)
     {
-        constexpr std::array<std::string_view, 10> Sections{"Folders", "Logo",    "InGame",  "MusicSelect",
-                                                            "Result",  "Common",  "Loading", "Options",
-                                                            "Editor",  "HitSounds"};
-        return std::ranges::find(Sections, section) != Sections.end();
+        return section == FoldersSection || skin_tree::IsSection(section);
     }
     std::string Identifier(std::wstring_view value)
     {
@@ -124,9 +123,11 @@ namespace
                 Diagnose(diagnostics, lineNumber, "Paths must stay relative without parent traversal.");
                 continue;
             }
-            auto &entries = section == "Folders" ? manifest.folders : manifest.files;
-            const auto identity = section == "Folders" ? key : section + "." + key;
-            if (!entries.emplace(identity, relative).second)
+            const bool folder = section == FoldersSection;
+            const auto identity = folder ? key : skin_tree::ElementOf(section, key);
+            const bool added = folder ? manifest.folders.emplace(identity, relative).second
+                                      : manifest.files.emplace(identity, File{section, relative}).second;
+            if (!added)
                 Diagnose(diagnostics, lineNumber, "Duplicate key: " + identity);
         }
         return manifest;
@@ -147,13 +148,20 @@ namespace
         const auto decoded = Decode(std::move(bytes), diagnostics);
         return decoded ? Parse(*decoded, diagnostics) : Manifest{};
     }
-    std::filesystem::path Entry(const Entries &entries, const std::string &key, const Entries &fallback)
+    // The folder of a section: the skin's own, the one of the section its files were under before, or the default.
+    std::filesystem::path FolderOf(const Manifest &skin, const Manifest &defaults, const std::string_view section)
     {
-        const auto found = entries.find(key);
-        if (found != entries.end() && !found->second.empty())
-            return found->second;
-        const auto base = fallback.find(key);
-        return base == fallback.end() ? std::filesystem::path{} : base->second;
+        for (auto name = section; !name.empty(); name = skin_tree::FormerSection(name))
+            if (const auto found = skin.folders.find(name); found != skin.folders.end() && !found->second.empty())
+                return found->second;
+        const auto base = defaults.folders.find(section);
+        return base == defaults.folders.end() ? std::filesystem::path{} : base->second;
+    }
+    // The file line of an element that names a file, or nothing.
+    const File *FileOf(const Manifest &skin, const std::string_view element)
+    {
+        const auto found = skin.files.find(element);
+        return found == skin.files.end() || found->second.path.empty() ? nullptr : &found->second;
     }
     bool FileExists(const std::filesystem::path &path)
     {
@@ -166,32 +174,33 @@ SkinImages LoadSkinImages(const std::filesystem::path &skinRoot, const std::file
     SkinImages images;
     const auto defaults = Read(defaultSkinRoot, images.diagnostics);
     const auto selected = Read(skinRoot, images.diagnostics);
-    Entries keys = defaults.files;
-    keys.insert(selected.files.begin(), selected.files.end());
-    for (const auto &entry : keys)
+    // The file of an element's line in a skin, or an empty path. A line names a file under its own section's folder.
+    const auto find = [&defaults](const std::filesystem::path &root, const Manifest &skin, const File *const line)
     {
-        const auto &key = entry.first;
-        const auto scene = key.substr(0, key.find('.'));
-        const auto folder = Entry(selected.folders, scene, defaults.folders);
-        const auto file = Entry(selected.files, key, defaults.files);
-        std::filesystem::path resolved;
-        if (!folder.empty() && !file.empty())
+        if (line == nullptr)
+            return std::filesystem::path{};
+        const auto folder = FolderOf(skin, defaults, line->section);
+        const auto candidate = folder.empty() ? std::filesystem::path{} : root / folder / line->path;
+        return FileExists(candidate) ? candidate.lexically_normal() : std::filesystem::path{};
+    };
+    std::set<std::string_view> elements;
+    for (const auto *const manifest : {&defaults, &selected})
+        for (const auto &[element, file] : manifest->files)
+            elements.insert(element);
+    for (const auto element : elements)
+    {
+        const File *const own = FileOf(selected, element);
+        const File *const base = FileOf(defaults, element);
+        auto resolved = find(skinRoot, selected, own != nullptr ? own : base);
+        if (!resolved.empty())
+            images.ownPlaces.insert(skin_tree::PlaceOf(element));
+        else
         {
-            const auto candidate = skinRoot / folder / file;
-            if (FileExists(candidate))
-                resolved = candidate.lexically_normal();
-            else if (selected.files.contains(key) && !selected.files.at(key).empty())
-                images.diagnostics.push_back(key + ": The file is unavailable; using its default.");
+            if (own != nullptr)
+                images.diagnostics.push_back(std::string(element) + ": The file is unavailable; using its default.");
+            resolved = find(defaultSkinRoot, defaults, base);
         }
-        if (resolved.empty())
-        {
-            const auto defaultFolder = Entry(defaults.folders, scene, {});
-            const auto defaultFile = Entry(defaults.files, key, {});
-            const auto candidate = defaultSkinRoot / defaultFolder / defaultFile;
-            if (!defaultFolder.empty() && !defaultFile.empty() && FileExists(candidate))
-                resolved = candidate.lexically_normal();
-        }
-        images.paths.emplace(key, std::move(resolved));
+        images.paths.emplace(element, std::move(resolved));
     }
     return images;
 }

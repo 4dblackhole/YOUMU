@@ -300,10 +300,10 @@ namespace
     struct ToolPicture
     {
         TaikoNoteType note;
-        std::wstring_view file;
+        std::string_view key; // [Editor] of skin.ini.
     };
-    constexpr std::array ToolPictures{ToolPicture{TaikoNoteType::Balloon, L"Editor/ToolBalloon.png"},
-                                      ToolPicture{TaikoNoteType::DengDeng, L"Editor/ToolDengDeng.png"}};
+    constexpr std::array ToolPictures{ToolPicture{TaikoNoteType::Balloon, "Tool.Balloon"},
+                                      ToolPicture{TaikoNoteType::DengDeng, "Tool.DengDeng"}};
     // The pictures are square and draw the note's radius 1/PictureRadiusShare of their side.
     constexpr float PictureRadiusShare = 2.8F;
     // A Tick Roll's head carries a white dot of this share of its radius.
@@ -321,7 +321,7 @@ void TaikoEditorMode::ToolArt(IEditorModeDrawing &canvas, const Rect place, cons
     {
         const float side = radius * PictureRadiusShare;
         canvas.Image({place.x + (place.width - side) * .5F, place.y + (place.height - side) * .5F, side, side},
-                     canvas.Skin().Resolve(std::filesystem::path{picture->file}), White);
+                     EditorImage(canvas.Skin(), picture->key), White);
         return;
     }
     if (known == nullptr || !FindTaikoNote(static_cast<int>(known->note))->longNote)

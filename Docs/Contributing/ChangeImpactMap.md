@@ -63,7 +63,7 @@
 | F7 성능 띠 | PerformanceBand, YOUMUGame | TestPerformanceBand, smoke |
 | F12 스크린샷·토스트 | `Client/Screenshots`, ToastStack, ToastMotion, FolderOpener, YOUMUGame(F12·ClaimsPointer·렌더 훅), GameDataPaths, `[Screenshot]` 문구, 엔진 `RenderContext::SaveImageFile`·`ClaimsPointer` | TestScreenshotNames·TestScreenshotNotices·TestToastMotion, RunMusicSelectViewTests(TestCornerToasts), `--stress=cycle --stress-screenshots`, 엔진 `--image-files`·`--pointer-claim` |
 | 문구·언어·글꼴·색 | `Client/Texts`, UiColors.h, UiFonts.h, UiTheme, `YOUMU.Assets/Assets/Fonts` | RunLanguageFileTests, 해당 화면 러너 |
-| 스킨·자산·배포 | `App/SkinManifest`, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
+| 스킨·자산·배포 | `App/SkinManifest`, SkinTree, SkinChoiceFile, SkinSetSelection, AssetPaths.h, GameDataPaths, SkinVisualComponent, `YOUMU.Assets` | RunSkinTests, RunAssetPathTests, RunFailureBoundaryTests |
 | 로그·덤프·실행 인자·그래픽 장치 시험 설정 | `Client/Diagnostics`, `App/Main.cpp` | RunCrashDiagnosticsTests, RunGraphicsSwitchesTests |
 | UTF-8·경로 변환 | `YOUMU.Text/Utf8/Utf8.h`, Client `Texts/Utf8Text.h` | RunUtf8Tests, RunResultPresentationTests |
 | 계약 위반(`FailContract`)·게임 로그 | 엔진 `Shared/Contract/ContractFailure.h`, `YOUMU.Diagnostics/GameLog`, `Diagnostics/ContractFailureReport.cpp`, `Tests/Rhythm/Submodules/ContractFailureReport.cpp`, `Tests/Presentation/ClientObjects.ps1`(러너마다 게임 로그·보고 함수 링크) | TestContractReport, RunCrashDiagnosticsTests(`contract`, 로그 글) |

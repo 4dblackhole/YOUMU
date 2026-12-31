@@ -4,7 +4,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd','/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
-$objects = Get-ClientObjects $Configuration @('Pch','GameplayAudioRouter', 'ContinuingMusic', 'SongPreviewController', 'GameplayAudioSession', 'ModePresentation', 'SkinSetSelection', 'SkinManifest')
+$objects = Get-ClientObjects $Configuration @('Pch','GameplayAudioRouter', 'ContinuingMusic', 'SongPreviewController', 'GameplayAudioSession', 'ModePresentation', 'SkinSetSelection', 'SkinManifest', 'SkinTree', 'SkinChoiceFile')
 $libraries = @('Modes','Rhythm','Chart','ClientLogic','Assets') | ForEach-Object { "bin/x64/$Configuration/YOUMU.$_.lib" }
 $testObjects = "build/obj/GameplayAudioRetirementTests/$Configuration"
 New-Item -ItemType Directory -Path $testObjects -Force | Out-Null

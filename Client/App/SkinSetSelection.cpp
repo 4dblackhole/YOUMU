@@ -1,15 +1,16 @@
 #include "App/SkinSetSelection.h"
+#include "App/SkinTree.h"
 #include "GameLog/GameLog.h"
 #include "Utf8/Utf8.h"
 
 #include <Windows.h>
 #include <algorithm>
+#include <array>
 #include <utility>
 
 namespace
 {
-    constexpr std::string_view HitSoundSection = "HitSounds";
-
+    constexpr std::wstring_view DefaultSkin = L"Default Skin";
     // Whether the engine reads the file as sound: the decoder that loads it for playing, run to the end.
     [[nodiscard]] bool Decodes(const std::filesystem::path &file)
     {
@@ -31,20 +32,15 @@ std::filesystem::path SkinSetSelection::DefaultsRoot() const
     return assets_.Root() / L"assets/skins/Default Skin";
 }
 
-SkinImages SkinSetSelection::LoadImages(const std::wstring &name) const
+const SkinImages &SkinSetSelection::Table(const std::wstring_view name) const
 {
+    if (const auto found = tables_.find(name); found != tables_.end())
+        return found->second;
     ++tableReads_;
     auto images = LoadSkinImages(SkinsRoot() / name, DefaultsRoot());
     for (const auto &diagnostic : images.diagnostics)
         OutputDebugStringA((diagnostic + "\n").c_str());
-    return images;
-}
-
-const SkinImages &SkinSetSelection::Current() const
-{
-    if (!images_)
-        images_ = LoadImages(currentName_);
-    return *images_;
+    return tables_.emplace(name, std::move(images)).first->second;
 }
 
 const SkinImages &SkinSetSelection::Defaults() const
@@ -59,7 +55,7 @@ const SkinImages &SkinSetSelection::Defaults() const
 
 std::vector<std::wstring> SkinSetSelection::AvailableNames() const
 {
-    std::vector<std::wstring> names{L"Default Skin"};
+    std::vector<std::wstring> names{std::wstring(DefaultSkin)};
     std::error_code error;
     const std::filesystem::path root = SkinsRoot();
     for (std::filesystem::directory_iterator entry(root, error), end;
@@ -71,7 +67,7 @@ std::vector<std::wstring> SkinSetSelection::AvailableNames() const
             continue;
         }
         std::wstring name = entry->path().filename().wstring();
-        if (name != L"Default Skin" && name.find_first_of(L"\r\n") == std::wstring::npos)
+        if (name != DefaultSkin && name.find_first_of(L"\r\n") == std::wstring::npos)
             names.push_back(std::move(name));
     }
     std::ranges::sort(names.begin() + 1, names.end());
@@ -80,13 +76,58 @@ std::vector<std::wstring> SkinSetSelection::AvailableNames() const
 
 void SkinSetSelection::Initialize(const std::wstring &savedName)
 {
+    savedName_ = savedName;
+    fileProblem_ = file_.Load();
+    if (fileProblem_)
+        game_log::Write("skin choices not read: " + *fileProblem_);
+    UseChoices();
+}
+
+void SkinSetSelection::UseChoices()
+{
+    for (const auto &diagnostic : file_.Diagnostics())
+        game_log::Write("skin choices: " + diagnostic);
     const auto names = AvailableNames();
-    currentName_ = std::ranges::find(names, savedName) != names.end()
-        ? savedName : L"Default Skin";
+    const auto &choices = file_.Choices();
+    chosen_.clear();
+    for (const auto &[place, skin] : choices)
+        if (std::ranges::find(names, skin) != names.end())
+            chosen_.emplace(place, skin);
+        else
+            game_log::Write("skin choices: no skin folder for " + place + ": " + utf8::ToUtf8Lossy(skin));
+    TellUnknownPlaces();
+    if (!choices.contains(skin_tree::Whole) && std::ranges::find(names, savedName_) != names.end())
+        chosen_.emplace(skin_tree::Whole, savedName_);
+    currentName_ = chosen_.try_emplace(std::string(skin_tree::Whole), DefaultSkin).first->second;
     ++revision_;
-    images_.reset();
-    resolved_.clear();
+    tables_.clear();
+    images_.clear();
     sounds_.clear();
+}
+
+// A name typed by hand that is no place of the tree changes nothing; the log says so.
+void SkinSetSelection::TellUnknownPlaces() const
+{
+    for (const auto &[place, skin] : chosen_)
+    {
+        if (place == skin_tree::Whole)
+            continue;
+        const auto isBelow = [&place](const auto &entry)
+        { return skin_tree::IsWithin(skin_tree::PlaceOf(entry.first), place); };
+        if (std::ranges::none_of(Defaults().paths, isBelow))
+            game_log::Write("skin choices: no place is named " + place);
+    }
+}
+
+std::optional<std::string> SkinSetSelection::KeepSavedName()
+{
+    if (fileProblem_)
+        return fileProblem_;
+    // No line already means the Default Skin.
+    if (file_.Choices().contains(skin_tree::Whole) || savedName_ == DefaultSkin)
+        return std::nullopt;
+    const std::array changes{SkinChoiceChange{std::string(skin_tree::Whole), savedName_}};
+    return file_.Change(changes);
 }
 
 const std::wstring &SkinSetSelection::CurrentName() const noexcept { return currentName_; }
@@ -94,57 +135,56 @@ std::uint64_t SkinSetSelection::Revision() const noexcept { return revision_; }
 
 std::optional<std::string> SkinSetSelection::Select(const std::wstring &name)
 {
+    if (name == currentName_)
+        return std::nullopt;
+    const std::array changes{SkinChoiceChange{std::string(skin_tree::Whole), name}};
+    return Choose(changes);
+}
+
+std::optional<std::string> SkinSetSelection::Choose(const std::span<const SkinChoiceChange> changes)
+{
     const auto names = AvailableNames();
-    if (std::ranges::find(names, name) == names.end())
-        return "The selected skin set folder is unavailable.";
-    if (name != currentName_)
-    {
-        currentName_ = name;
-        ++revision_;
-        images_.reset();
-        resolved_.clear();
-        sounds_.clear();
-    }
+    for (const auto &change : changes)
+        if (change.skin && std::ranges::find(names, *change.skin) == names.end())
+            return "The selected skin set folder is unavailable.";
+    if (auto problem = file_.Change(changes))
+        return problem;
+    fileProblem_.reset();
+    UseChoices();
     return std::nullopt;
 }
 
-std::filesystem::path SkinSetSelection::Resolve(const std::filesystem::path &relativePath) const
+std::filesystem::path SkinSetSelection::Sound(const std::string_view section, const std::string_view key) const
 {
-    // The editor asks for its tool pictures every frame; the disk is asked once per path and chosen set.
-    if (const auto found = resolved_.find(relativePath); found != resolved_.end())
+    auto element = skin_tree::ElementOf(section, key);
+    if (const auto found = sounds_.find(element); found != sounds_.end())
         return found->second;
-    auto path = assets_.ResolveSkin(SkinsRoot() / currentName_, relativePath);
-    resolved_.emplace(relativePath, path);
-    return path;
-}
-
-std::filesystem::path SkinSetSelection::Sound(const std::string_view key) const
-{
-    if (const auto found = sounds_.find(key); found != sounds_.end())
-        return found->second;
-    auto path = Image(HitSoundSection, key);
+    auto path = Image(section, key);
     const auto &defaults = Defaults().paths;
-    const auto fallback = defaults.find(SkinImageKey(HitSoundSection, key));
+    const auto fallback = defaults.find(element);
     if (fallback != defaults.end() && path != fallback->second && !Decodes(path))
     {
         game_log::Write("skin sound does not decode, using the default: " + utf8::PathToUtf8Lossy(path));
         path = fallback->second;
     }
-    sounds_.emplace(std::string(key), path);
+    sounds_.emplace(std::move(element), path);
     return path;
 }
 
 std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::path &image) const
 {
-    const SkinImages &images = Current();
-    const auto key = std::ranges::find_if(images.paths, [&image](const auto &entry) { return entry.second == image; });
-    if (key == images.paths.end())
-        return {};
-    const SkinImages &defaults = Defaults();
-    const auto fallback = defaults.paths.find(key->first);
-    if (fallback == defaults.paths.end() || fallback->second == image)
-        return {};
-    return fallback->second;
+    for (const auto &[name, images] : tables_)
+    {
+        const auto key =
+            std::ranges::find_if(images.paths, [&image](const auto &entry) { return entry.second == image; });
+        if (key == images.paths.end())
+            continue;
+        const SkinImages &defaults = Defaults();
+        const auto fallback = defaults.paths.find(key->first);
+        const bool other = fallback != defaults.paths.end() && fallback->second != image;
+        return other ? fallback->second : std::filesystem::path{};
+    }
+    return {};
 }
 
 std::filesystem::path SkinSetSelection::StateImage(const std::string_view scene, const std::string_view key,
@@ -166,7 +206,44 @@ std::filesystem::path SkinSetSelection::StateImage(const std::string_view scene,
 
 std::filesystem::path SkinSetSelection::Image(std::string_view scene, std::string_view key) const
 {
-    const SkinImages &images = Current();
-    const auto found = images.paths.find(SkinImageKey(scene, key));
+    auto element = skin_tree::ElementOf(scene, key);
+    if (const auto found = images_.find(element); found != images_.end())
+        return found->second;
+    auto image = Find(element, OrderFrom(skin_tree::PlaceOf(element)));
+    return images_.emplace(std::move(element), std::move(image)).first->second;
+}
+
+std::filesystem::path SkinSetSelection::CandidateImage(const std::string_view place,
+                                                       const std::optional<std::wstring> &skin,
+                                                       const std::string_view element) const
+{
+    auto order = OrderFrom(skin_tree::Above(place));
+    if (skin)
+        order.insert(order.begin(), *skin);
+    return Find(element, order);
+}
+
+std::vector<std::wstring_view> SkinSetSelection::OrderFrom(std::string_view place) const
+{
+    std::vector<std::wstring_view> order;
+    for (; !place.empty(); place = skin_tree::Above(place))
+        if (const auto found = chosen_.find(place); found != chosen_.end())
+            order.push_back(found->second);
+    // Without Initialize nothing is chosen.
+    if (order.empty())
+        order.push_back(currentName_);
+    return order;
+}
+
+std::filesystem::path SkinSetSelection::Find(const std::string_view element,
+                                             const std::span<const std::wstring_view> order) const
+{
+    const auto place = skin_tree::PlaceOf(element);
+    // The Default Skin answers for every element: chosen for a place, it ends the search there.
+    const auto answers = [&](const std::wstring_view skin)
+    { return skin == DefaultSkin || Table(skin).ownPlaces.contains(place); };
+    const auto first = std::ranges::find_if(order, answers);
+    const SkinImages &images = first == order.end() ? Defaults() : Table(*first);
+    const auto found = images.paths.find(element);
     return found == images.paths.end() ? std::filesystem::path{} : found->second;
 }

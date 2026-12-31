@@ -17,6 +17,7 @@
 #include "Presentation/VolumeOverlay.h"
 #include "TestAssets.h"
 #include "TestAudioBackends.h"
+#include "Utility/SharedFile.h"
 #include "YOUMUAssets.h"
 
 #include <tuple>
@@ -67,6 +68,30 @@ struct InputStateTestAccess
 
 namespace
 {
+    // Takes a file away for a test and puts it back, with its bytes, at the end.
+    class KeptFile final
+    {
+      public:
+        explicit KeptFile(std::filesystem::path file) : file_(std::move(file)), bytes_(ReadWholeFile(file_))
+        {
+            std::error_code ignored;
+            std::filesystem::remove(file_, ignored);
+        }
+        KeptFile(const KeptFile &) = delete;
+        KeptFile &operator=(const KeptFile &) = delete;
+        ~KeptFile()
+        {
+            std::error_code ignored;
+            std::filesystem::remove(file_, ignored);
+            if (bytes_)
+                static_cast<void>(ReplaceWholeFile(file_, {*bytes_}));
+        }
+
+      private:
+        std::filesystem::path file_;
+        std::optional<std::string> bytes_;
+    };
+
 
     void Check(bool condition, const char *message)
     {
@@ -1400,11 +1425,11 @@ namespace
                                       systemLanguage == LANG_JAPANESE ? Language::Japanese : Language::English;
         Check(settings.Values().language == expectedLanguage,
               "First-run explanation language must follow supported Windows languages, otherwise English.");
-        Check(settings.Values().skinSet == L"Default Skin" && settings.Values().audioDriver == SavedAudioDriver{} &&
+        Check(!settings.Values().formerSkinSet && settings.Values().audioDriver == SavedAudioDriver{} &&
                   settings.Values().audioOutput == AudioOutputBackend::Automatic,
               "First-run settings must use only the current defaults.");
         auto values = settings.Values();
-        values.skinSet = L"한국어 Skin";
+        values.formerSkinSet = L"한국어 Skin"; // As a former version left it.
         values.language = Language::English;
         values.audioOutput = AudioOutputBackend::Wasapi;
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
@@ -1427,9 +1452,18 @@ namespace
             "Relative Songs paths must use the executable directory, not the current working directory.");
         error = restored.Save(values).value_or(std::string{});
         Check(error.empty(), error.c_str());
-        Check(restored.Values().skinSet == values.skinSet && restored.Values().audioDriver == values.audioDriver &&
+        Check(restored.Values().formerSkinSet == values.formerSkinSet && restored.Values().audioDriver == values.audioDriver &&
               restored.Values().language == values.language,
               "Unicode skin, language and audio settings must survive another instance.");
+        // The skin moved to Asset/Skins/skin.ini: only then its line leaves the file, and nothing else changes.
+        restored.ForgetFormerSkinSet();
+        Check(restored.HasUnwrittenChanges() && !restored.WriteFile(), "The exit writes the file without the skin.");
+        OptionSettings moved(restored.Path(), assets);
+        Check(!moved.Load() && !moved.Values().formerSkinSet, "A skin that moved is no longer in Option.ini.");
+        Check(moved.Values().language == values.language && moved.Values().audioDriver == values.audioDriver,
+              "The other settings stay as they were.");
+        moved.ForgetFormerSkinSet();
+        Check(!moved.HasUnwrittenChanges(), "With no former skin there is nothing to write.");
         TestSavedDrivers(folder, assets);
         {
             std::ofstream file(folder / "invalid.ini");
@@ -1457,7 +1491,6 @@ namespace
 
         // The panel uses the existing audio system and real driver indices, not row indices.
         values = restored.Values();
-        values.skinSet = L"Default Skin";
         values.audioDriver = NamedAudioDriver{"Headphones", 2};
         error = settings.Save(values).value_or(std::string{});
         Check(error.empty(), error.c_str());
@@ -2570,6 +2603,8 @@ namespace
         // Skins: one whose folder went while the list showed it is not taken and not saved; one that is there is both.
         {
             const auto skins = assets.UserAssetRoot() / "Skins";
+            // The runner's asset root is the checkout's own: its choices are put back whatever happens here.
+            const KeptFile choicesFile{skins / "skin.ini"};
             const auto place = [&skins](const std::wstring &name) {
                 std::filesystem::create_directories(skins / name);
                 std::ofstream(skins / name / "skin.ini") << "[Folders]\n";
@@ -2590,8 +2625,13 @@ namespace
             const auto shown = [&] {
                 return names.at(ui_kit::DropdownOf(FindNode(canvas.Root(), "Options.Skin.Combo")).SelectedIndex());
             };
+            const auto saved = [&] {
+                SkinChoiceFile file{skins / "skin.ini"};
+                Check(!file.Load(), "The skin choices can be read.");
+                return file.Choices().contains("All") ? file.Choices().at("All") : std::wstring{};
+            };
             const auto isUsed = [&](const std::wstring_view name) {
-                return skinSelection.CurrentName() == name && settings.Values().skinSet == name && shown() == name;
+                return skinSelection.CurrentName() == name && saved() == name && shown() == name;
             };
             Check(choose(L"Options Kept") && isUsed(L"Options Kept"), "A chosen skin is used and saved.");
             std::filesystem::remove_all(skins / L"Options Gone");
@@ -4046,7 +4086,8 @@ namespace
         const auto canvasOwner = std::make_unique<Visual2DCanvas>();
         Visual2DCanvas &canvas = *canvasOwner;
         Visual2DInputRouter router;
-        SkinSetSelection skinSelection{assets};
+        const auto skinsOwner = std::make_unique<SkinSetSelection>(assets);
+        SkinSetSelection &skinSelection = *skinsOwner;
         const UiFonts fonts{assets};
         const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
         const UiTheme &theme = *themeOwner;

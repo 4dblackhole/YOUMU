@@ -30,8 +30,8 @@ std::optional<EditError> EditorMetronome::Prepare(const SkinSetSelection &skin, 
     if (filesRevision_ != filesRevision)
     {
         auto prepared = files;
-        prepared[BeatId] = EditorSound(skin, L"MetronomeBeat.wav");
-        prepared[AccentId] = EditorSound(skin, L"MetronomeAccent.wav");
+        prepared[BeatId] = EditorSound(skin, "Metronome.Beat");
+        prepared[AccentId] = EditorSound(skin, "Metronome.Accent");
         files_ = std::move(prepared);
         filesRevision_ = filesRevision;
     }

@@ -73,12 +73,12 @@ namespace
     {
         const OptionValues &values = options.Values();
         game_log::Write(
-            std::format("options: audio {} buffer {}, strict clock sync {}, language {}, skin {}, songs {}, device removed data {}",
+            std::format("options: audio {} buffer {}, strict clock sync {}, language {}, songs {}, device removed data {}",
                         Name(values.audioOutput),
                         BufferLengthName(values.audioBufferLength),
                         values.strictClockSync ? "on" : "off",
                         Name(values.language),
-                        utf8::ToUtf8Lossy(values.skinSet), utf8::PathToUtf8Lossy(options.SongsRoot()),
+                        utf8::PathToUtf8Lossy(options.SongsRoot()),
                         deviceRemovedData ? "on" : "off"));
         // What Option.ini asks of the graphics device; the engine's own start record shows what it got.
         game_log::Write(DescribeGraphicsSwitches(values));
@@ -186,7 +186,25 @@ YOUMUGame::YOUMUGame(const BuiltInAssets &assets, const bool smokeTest, std::str
         diagnostics_->ShowFatalErrors(std::wstring(texts_.Get("Startup.logNote")));
     for (const auto &diagnostic : texts_.Diagnostics())
         game_log::Write("texts: " + diagnostic);
-    skins_.Initialize(optionSettings_.Values().skinSet);
+    InitializeSkins();
+}
+
+// A former version saved the skin in Option.ini. It leaves Option.ini only once Asset/Skins/skin.ini has it. A smoke run
+// uses the player's settings and changes none of them.
+void YOUMUGame::InitializeSkins()
+{
+    const auto &former = optionSettings_.Values().formerSkinSet;
+    if (former)
+        skins_.Initialize(*former);
+    else
+        skins_.Initialize();
+    game_log::Write("skin: " + utf8::ToUtf8Lossy(skins_.CurrentName()));
+    if (!former || smokeTest_)
+        return;
+    if (const auto problem = skins_.KeepSavedName())
+        game_log::Write("The skin stays in Option.ini: " + *problem);
+    else
+        optionSettings_.ForgetFormerSkinSet();
 }
 
 // The watch mode only ever turns it on: Option.ini's own 1 stays on in a normal run.

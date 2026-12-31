@@ -380,12 +380,13 @@ namespace
             DriverIndexOf(values.audioDriver).value_or(0) >= 0 && IsSingleLine(DriverNameOf(values.audioDriver));
         if (!validDriver)
             return "Invalid audio option.";
-        const auto skin = utf8::ToUtf8(values.skinSet);
+        const auto &folder = values.formerSkinSet.value_or(L"Default Skin");
+        const auto skin = utf8::ToUtf8(folder);
         if (!skin)
             return InvalidUnicode;
         const bool singleLineSkin = !skin->empty() && IsSingleLine(*skin);
-        const bool dotSkin = values.skinSet == L"." || values.skinSet == L"..";
-        if (!singleLineSkin || dotSkin || values.skinSet.find_first_of(L"/\\") != std::wstring::npos)
+        const bool dotSkin = folder == L"." || folder == L"..";
+        if (!singleLineSkin || dotSkin || folder.find_first_of(L"/\\") != std::wstring::npos)
             return "The skin option must name one folder.";
         if (!values.volumes.IsValid())
             return std::format("MasterVolume must be 0..{} and MusicVolume and EffectsVolume 0..{}.",
@@ -553,7 +554,7 @@ namespace
             if (!language) return "Language must be ko, en or ja.";
             values.language = *language;
         }
-        else if (key == "SkinSet") return ReadText(values.skinSet, value);
+        else if (key == "SkinSet") return ReadText(values.formerSkinSet.emplace(), value);
         else if (key == "GlobalOffsetMs")
             return ReadInto(values.globalOffsetMs, value);
         return std::nullopt;
@@ -1037,13 +1038,18 @@ void OptionSettings::KeepUnreadFile() const noexcept
 
 namespace
 {
+    [[nodiscard]] std::string FormerSkinLine(const std::optional<std::wstring> &skin)
+    {
+        return skin ? "\r\nSkinSet=" + utf8::ToUtf8(*skin).value() : std::string{};
+    }
+
     // Option.ini's text for values (only values Validate passed: every name and text can be written). WriteFile writes
     // it; Save compares it to tell a volume-only change from the rest.
     std::string OptionText(const OptionValues &values)
     {
         std::ostringstream text;
         text << "[General]\r\nLanguage=" << LanguageCode(values.language)
-             << "\r\nSkinSet=" << utf8::ToUtf8(values.skinSet).value() << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
+             << FormerSkinLine(values.formerSkinSet) << "\r\nGlobalOffsetMs=" << values.globalOffsetMs
              << "\r\nSongsPath=" << utf8::ToUtf8(values.songFolders.ImportFolder().path.native()).value()
              << SongsLines(values.songFolders)
              << "\r\n\r\n[Display]\r\nWidth=" << values.windowWidth << "\r\nHeight=" << values.windowHeight
@@ -1107,6 +1113,14 @@ std::optional<std::string> OptionSettings::Save(const OptionValues &values)
     if (!volumesOnly)
         ++revision_;
     return std::nullopt;
+}
+
+void OptionSettings::ForgetFormerSkinSet()
+{
+    if (!values_.formerSkinSet)
+        return;
+    values_.formerSkinSet.reset();
+    unwritten_ = true;
 }
 
 std::optional<std::string> OptionSettings::WriteFile()

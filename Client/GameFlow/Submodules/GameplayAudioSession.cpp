@@ -26,7 +26,7 @@ namespace
         {
             const std::vector<SoundId> ids(sound.soundIds.begin(), sound.soundIds.end());
             const auto failed = router.RegisterSoundAliases(
-                ids, skin.Sound(sound.skinSound), AudioLoadMode::SampleAsync);
+                ids, HitSound(skin, sound.skinSound), AudioLoadMode::SampleAsync);
             if (failed && !firstError)
                 firstError = ids.front() + ": " + *failed;
         }
@@ -73,15 +73,14 @@ void GameplayAudioSession::Register(AudioSystem &audio, const PlaySession &sessi
         for (const bool accent : {false, true})
         {
             auto failed = router_.RegisterSound(accent ? "Gameplay.Metronome.Accent" : "Gameplay.Metronome.Beat",
-                                                EditorSound(*skin_, accent ? L"MetronomeAccent.wav"
-                                                                           : L"MetronomeBeat.wav"),
+                                                EditorSound(*skin_, accent ? "Metronome.Accent" : "Metronome.Beat"),
                                                 AudioLoadMode::SampleAsync, false);
             if (failed && !hitSoundError)
                 hitSoundError = std::move(failed);
         }
     }
     // Read with the other sounds, before the play starts: nothing is read at the moment the play fails.
-    if (auto failed = router_.RegisterSound("Gameplay.Fail", PlayScreenSound(*skin_, L"Fail.wav"), AudioLoadMode::SampleAsync,
+    if (auto failed = router_.RegisterSound("Gameplay.Fail", PlayScreenSound(*skin_, "Fail.Sound"), AudioLoadMode::SampleAsync,
                                             false))
         if (!hitSoundError)
             hitSoundError = std::move(failed);

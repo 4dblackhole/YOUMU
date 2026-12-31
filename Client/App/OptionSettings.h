@@ -66,7 +66,9 @@ using ModeSettings = std::map<std::string, std::map<std::string, std::string, st
 struct OptionValues
 {
     Language language{Language::Korean};
-    std::wstring skinSet{L"Default Skin"};
+    // The whole skin a former version saved here. The game moves it to Asset/Skins/skin.ini (SkinSetSelection) and then
+    // forgets it; until that works the line stays.
+    std::optional<std::wstring> formerSkinSet;
     PhantomCore::AudioOutputBackend audioOutput{PhantomCore::AudioOutputBackend::Automatic};
     SavedAudioDriver audioDriver;
     AudioVolumes volumes;
@@ -175,6 +177,8 @@ class OptionSettings final
     [[nodiscard]] std::optional<std::string> Load();
     // Takes the values in memory: why they were refused (the ones in use stay), or nothing. The file is not touched.
     [[nodiscard]] std::optional<std::string> Save(const OptionValues &values);
+    // Leaves the former version's skin out of the next write. A load warning stays.
+    void ForgetFormerSkinSet();
     // Writes the values in use to the file (an atomic replacement) when something changed since the last Load or
     // write; nothing to write is no failure. Why the file was not written (the values stay unwritten), or nothing.
     [[nodiscard]] std::optional<std::string> WriteFile();

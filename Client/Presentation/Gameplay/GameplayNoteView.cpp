@@ -29,6 +29,7 @@ namespace
                                                 L"BigLNTailOverlay",
                                                 L"TickMarker",
                                                 L"BuzzTickDiamond",
+                                                L"MeasureLine",
                                                 L"Balloon",
                                                 L"DengDeng",
                                                 L"BalloonProcessing",
@@ -77,6 +78,8 @@ void GameplayNoteView::Initialize(ScreenVisual2DManager &visuals, Visual2DCanvas
     for (const auto file : {L"note", L"bignote", L"Balloon", L"DengDeng"})
         largestHeadRadius_ = std::max(largestHeadRadius_, ScaledImageSize(visuals, NoteImage(file)).width * .5F);
     ResolveNoteArt(visuals);
+    // A skin's line may be thicker than a head: it too starts wholly beyond the lane's end.
+    largestHeadRadius_ = std::max(largestHeadRadius_, art_.measureLine.size.height * .5F);
 }
 
 void GameplayNoteView::Bind(const PlaySession &session)
@@ -116,6 +119,7 @@ void GameplayNoteView::ResolveNoteArt(const ScreenVisual2DManager &visuals)
     art_.balloon.processing = sprite(L"BalloonProcessing");
     art_.dengDeng.processing = sprite(L"DengDengProcessing");
     art_.counter = sprite(L"Hud.HitCountBadge");
+    art_.measureLine = sprite(L"MeasureLine");
 }
 
 void GameplayNoteView::Unbind() noexcept
@@ -255,17 +259,17 @@ void GameplayNoteView::UpdateMeasureLines(RhythmTime time, bool enabled)
                                           return;
                                       if (used == measureLineVisuals_.size())
                                       {
-                                          auto &line = CreatePanel(*laneRoot_, {}, "Lane.MeasureLine");
+                                          auto &line = CreateSprite(*laneRoot_, {}, art_.measureLine.image,
+                                                                    "Lane.MeasureLine");
                                           line.SetPivot({0.5F, 0.5F});
-                                          // UI-02: 2 px at 50%, a supporting line quieter than the notes.
-                                          SetColor(line, {.78F, .85F, .90F, .5F});
                                           line.SetZIndex(1);
                                           measureLineVisuals_.push_back({{}, Borrowed<Visual2DNode>(line)});
                                       }
                                       auto &visual = measureLineVisuals_[used++];
                                       visual.timing = it->timing;
                                       visual.node->SetVisible(true);
-                                      visual.node->SetSize({laneWidth_, 2});
+                                      // The picture lies across the lane, and its own height is the line's thickness.
+                                      visual.node->SetSize({laneWidth_, art_.measureLine.size.height});
                                       visual.node->SetPosition(position);
                                   });
 }

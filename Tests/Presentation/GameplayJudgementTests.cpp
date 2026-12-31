@@ -94,6 +94,8 @@ namespace
       public:
         std::size_t loads{};
         std::map<std::uint64_t, std::filesystem::path> paths;
+        // The size a skin's own picture of that file name has, in place of the file's.
+        std::map<std::wstring, Size> skinSizes;
         std::variant<ImageHandle, std::string> LoadImageFile(const std::filesystem::path &path, ImageFit) override
         {
             // Read the real embedded/fallback PNG metadata, without a GPU.
@@ -111,7 +113,10 @@ namespace
             };
             const auto id = ++loads;
             paths[id] = path;
-            sizes_[id] = {static_cast<float>(dimension(16)), static_cast<float>(dimension(20))};
+            const auto other = skinSizes.find(path.filename().wstring());
+            sizes_[id] = other != skinSizes.end()
+                             ? other->second
+                             : Size{static_cast<float>(dimension(16)), static_cast<float>(dimension(20))};
             return ImageHandle{id};
         }
         std::optional<Size> GetImageSize(const ImageHandle image) const noexcept override
@@ -892,12 +897,76 @@ namespace
                 {
                     if (child->Name() != "Lane.MeasureLine" || !child->IsVisible())
                         continue;
-                    const auto colour = child->GetComponent<SpriteVisualComponent>()->Style().normal;
-                    Check(Near(child->NodeSize().height, 2) && Near(colour.alpha, .5F),
-                          "Measure lines are 2 px at 50%, quieter than the notes (UI-02).");
+                    const auto &style = child->GetComponent<SpriteVisualComponent>()->Style();
+                    Check(renderer.paths.at(style.normalImage.value).filename() == L"MeasureLine.png" &&
+                              Near(style.normal.red, 1) && Near(style.normal.alpha, 1),
+                          "A measure line is the skin's picture in its own colours.");
+                    Check(Near(child->NodeSize().height, 2) && Near(child->NodeSize().width, lane.NodeSize().width),
+                          "The Default Skin's line is 2 px thick across the whole lane.");
                 }
             }
         }
+        presenter.Shutdown();
+    }
+
+    // Measures of a sixty-fourth: hundreds of lines on the lane, in a picture of another size than the default one.
+    void TestManyMeasureLines()
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 180;
+        constexpr std::int64_t measures = 4000;
+        pattern.timing.push_back({.position = {0, {}}, .type = TimingDirectiveType::MeasureLength, .ratio = {1, 64}});
+        pattern.notes = {{{measures, {}}, 1}};
+        const auto effects = ChartParser{}.ParseEffect("[Speed]\n1,0/1,#OverallSpeed,Value=0.1\n", "lines.yme");
+        Check(effects.Succeeded(), "The many-lines effects parse.");
+        auto loaded = TaikoMode{}.CreateSession(pattern, effects.document);
+        Check(loaded.Succeeded(), "The many-lines session loads.");
+        AssetRenderer renderer;
+        renderer.skinSizes[L"MeasureLine.png"] = {40, 12}; // Narrower than the lane and 8 px thick on it.
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        const BuiltInAssets assets = InstallTestAssets();
+        TextCatalog texts{assets};
+        SkinSetSelection skin{assets};
+        const UiFonts fonts{assets};
+        const auto presenterOwner = std::make_unique<GameplayPresenter>(visuals, texts, skin, fonts);
+        GameplayPresenter &presenter = *presenterOwner;
+        presenter.Initialize({meshes, textRendering, renderer, audio, windowSize}, *loaded.session);
+        AutomationPlayback automation(*loaded.session);
+        const auto &lane = Node(visuals.FindCanvas(1)->Root(), "ScrollGear.Lane");
+        const auto loads = renderer.loads;
+        std::size_t most = 0, nodes = 0;
+        constexpr int frames = 1000;
+        const auto start = std::chrono::steady_clock::now();
+        for (int frame = 0; frame < frames; ++frame)
+        {
+            presenter.UpdatePresentation(RhythmTime{frame * 10'000LL}, automation);
+            std::size_t shown = 0, made = 0;
+            for (const auto &child : lane.Children())
+            {
+                if (child->Name() != "Lane.MeasureLine")
+                    continue;
+                ++made;
+                if (!child->IsVisible())
+                    continue;
+                ++shown;
+                Check(Near(child->NodeSize().height, 8) && Near(child->NodeSize().width, lane.NodeSize().width),
+                      "The picture's height is the thickness; the length stays the lane's width.");
+            }
+            most = std::max(most, shown);
+            nodes = std::max(nodes, made);
+        }
+        const auto milliseconds =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        Check(most > 100 && nodes == most, "Lines are reused: there are as many as were ever shown at once.");
+        Check(renderer.loads == loads, "Drawing lines reads no picture again.");
+        std::cout << std::format("Many measure lines: {} frames in {:.0f} ms, at most {} lines.", frames, milliseconds, most)
+                  << std::endl;
         presenter.Shutdown();
     }
 
@@ -2325,6 +2394,7 @@ int main()
         TestStatisticsHud();
         TestSlowNotesDoNotExpandAllVisuals();
         TestMeasureLinesShareNoteMotion();
+        TestManyMeasureLines();
         TestOverallSpeedSpacing();
         TestOverallSpeedStress();
         TestLastHitHeads();

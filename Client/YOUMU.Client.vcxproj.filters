@@ -80,6 +80,10 @@
     </ClCompile>
     <ClCompile Include="App\SkinManifest.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\SkinManifest.h"><Filter>App</Filter></ClInclude>
+    <ClCompile Include="App\SkinChoiceFile.cpp"><Filter>App</Filter></ClCompile>
+    <ClInclude Include="App\SkinChoiceFile.h"><Filter>App</Filter></ClInclude>
+    <ClCompile Include="App\SkinTree.cpp"><Filter>App</Filter></ClCompile>
+    <ClInclude Include="App\SkinTree.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="Presentation\SkinVisualComponent.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\SkinVisualComponent.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="App\SkinSetSelection.cpp"><Filter>App</Filter></ClCompile>

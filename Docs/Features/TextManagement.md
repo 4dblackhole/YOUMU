@@ -412,7 +412,7 @@ Play options가 쓴다. 엔진 동작 계약은 엔진 `Visual2DArchitecture.md`
 | 섹션 | 키 | 기본 | 값·범위 | 비고 |
 | --- | --- | --- | --- | --- |
 | `General` | `Language` | Windows UI 언어 | `ko`, `en`, `ja` | 설명 언어 |
-| | `SkinSet` | `Default Skin` | `Skins` 아래 폴더 이름 하나(`/` `\` 불가) | |
+| | `SkinSet` | 없음 | `Skins` 아래 폴더 이름 하나(`/` `\` 불가) | 옛 파일에서 읽기만 한다. [`Skins/skin.ini`](Assets.md#스킨-조합)로 옮긴 뒤 뺀다 |
 | | `GlobalOffsetMs` | `0` | int32 정수 ms | |
 | | `SongsPath` | 빈 값 | UTF-8 경로 | 새 곡을 넣는 폴더의 경로. `[Songs]`가 없는 파일에서는 하나뿐인 [Songs 폴더](#songs-폴더) |
 | `Songs` | `Folder1`, `Folder2`, … | `<SongsPath>`와 그 이름 | `<경로>\|<이름>`, 32개까지 | [Songs 폴더](#songs-폴더) |
