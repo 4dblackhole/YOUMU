@@ -131,7 +131,7 @@ void TaikoResultView::BuildHpGraph(Visual2DNode &root)
     axisLabel(0, ResultColor(0x4A6C9C));
     if (!summary.hpHistory || !applicable)
         Label(root, {HpPlot.x, HpPlot.y + HpPlot.height * 0.72F - 10, HpPlot.width, 20}, std::wstring(text.noHpData),
-              {13, 700, ResultColor(0x5B7194), TextAlignment::Center});
+              {13, 700, ui_colors::result::EmptyText, TextAlignment::Center});
 }
 void TaikoResultView::BuildJudgements(Visual2DNode &root)
 {
@@ -147,7 +147,7 @@ void TaikoResultView::BuildJudgements(Visual2DNode &root)
         const float x = Margin + static_cast<float>(i / 4) * columnStep;
         const float y = top + static_cast<float>(i % 4) * rowHeight;
         // Slanted judgement-colour mark with a thin dark edge so white MAX stays visible.
-        for (const auto &[inset, color] : {std::pair{0.0F, ResultColor(0x0F2A47, .25F)}, std::pair{1.0F, Markers[i]}})
+        for (const auto &[inset, color] : {std::pair{0.0F, ui_colors::theme::MarkRim}, std::pair{1.0F, Markers[i]}})
         {
             auto &mark = Fill(root, {x + 2 + inset, y + 8 + inset, 5 - inset * 2, 16 - inset * 2}, color,
                               "Result.JudgementMark");

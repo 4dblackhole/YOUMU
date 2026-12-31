@@ -73,11 +73,7 @@ void TimedSequenceInputRule::ProcessInput(const NoteRuleContext &context, const 
     const std::size_t acceptedIndex = acceptedHitCount_++;
     state_ = acceptedHitCount_ >= requiredHitCount_ ? NoteState::Completed
                                                     : NoteState::AwaitingAdditionalInput;
-    output.events.push_back(
-        MakeEvent(context, NoteEventType::HitAccepted, before, state_, ungraded, input.time, acceptedIndex));
-    output.events.push_back(
-        MakeEvent(context, state_ == NoteState::Completed ? NoteEventType::Completed : NoteEventType::StageAdvanced,
-                  before, state_, ungraded, input.time, acceptedIndex));
+    PushAcceptedHit(context, output, before, state_, ungraded, input.time, acceptedIndex);
 }
 
 void TimedSequenceInputRule::Update(const NoteRuleContext &context,

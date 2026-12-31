@@ -12,7 +12,7 @@ using namespace options_ui;
 namespace
 {
     constexpr Color Transparent{1, 1, 1, 0};
-    constexpr auto RailHover = ui_colors::Rgb(0xFFFFFF, .07F), RailOn = ui_colors::Rgb(0xFFFFFF, .11F);
+    constexpr auto RailHover = ui_colors::Faded(ui_colors::White, .07F), RailOn = ui_colors::Faded(ui_colors::White, .11F);
     // A rail click scrolls a section's top to the body's top; the spy uses the same margin.
     constexpr float SectionSpyMargin = 24;
     // The body counts as scrolled to its end this far before it.

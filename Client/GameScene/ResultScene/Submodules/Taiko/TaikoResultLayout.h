@@ -25,9 +25,9 @@ namespace taiko_result_ui::layout
     inline constexpr auto Ink = ui_colors::theme::Ink, InkSoft = ui_colors::theme::InkSoft;
     inline constexpr auto Caption = ui_colors::theme::Caption, BrandText = ui_colors::theme::BrandText;
     // Judgement colours keep their established meaning: MAX, PERFECT, GREAT, GOOD, BAD, OK, MISS, POOR.
-    inline constexpr std::array<PhantomCore::Color, 8> Markers{ResultColor(0xFFFFFF), ResultColor(0x2DDFFF), ResultColor(0x28FF28),
-                                                     ResultColor(0xFFBF20), ResultColor(0x4018FF), ResultColor(0x4F9FDF),
-                                                     ResultColor(0x829AB3), ResultColor(0xFF3A26)};
+    inline constexpr std::array<PhantomCore::Color, 8> Markers{ui_colors::White, ResultColor(0x2DDFFF), ResultColor(0x28FF28),
+                                                     ResultColor(0xFFBF20), ResultColor(0x4018FF), ui_colors::judgement::Ok,
+                                                     ui_colors::judgement::Miss, ui_colors::judgement::Poor};
 
     // Column geometry for one content width.
     struct Columns

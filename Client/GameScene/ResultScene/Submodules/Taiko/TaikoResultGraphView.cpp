@@ -65,7 +65,7 @@ void TaikoResultView::BuildGraphs(Visual2DNode &root)
     if (result_.timingErrors.empty())
         for (const auto &plot : {histogram, scatter})
             Label(root, {plot.x, plot.y + plot.height * 0.5F - 10, plot.width, 20}, std::wstring(text.noTimingData),
-                  {13, 700, ResultColor(0x5B7194), TextAlignment::Center});
+                  {13, 700, ui_colors::result::EmptyText, TextAlignment::Center});
 }
 void TaikoResultView::BuildTimingStatistics(Visual2DNode &root)
 {

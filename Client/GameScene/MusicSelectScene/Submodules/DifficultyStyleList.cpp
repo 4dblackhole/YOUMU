@@ -18,7 +18,7 @@ namespace
     constexpr float ValueWidth = 66;
     constexpr float NameSize = 13, CaptionSize = 12, ValueSize = 15, TotalSize = 17;
     constexpr std::size_t Total = DifficultyStyleList::ValueCount - 1;
-    constexpr auto RowFill = ui_colors::Rgb(0xFFFFFF, .74F), RowHover = ui_colors::Rgb(0xFFFFFF);
+    constexpr auto RowFill = ui_colors::theme::Field, RowHover = ui_colors::theme::FieldHover;
     constexpr std::array CaptionKeys{"Difficulty.physical", "Difficulty.reading", "Difficulty.total"};
 } // namespace
 

@@ -16,9 +16,9 @@
 | 언제 | 무엇을 | 명령 |
 | --- | --- | --- |
 | 문서만 바꿨을 때 | 링크·앵커, 공백(C++ 빌드 없음) | `python Scripts/Verify/check_links.py`, `git diff --check` |
-| PR 전(대상 검사) | 바꾼 범위의 빌드, 로직·smoke, 바꾼 기능의 러너([새 테스트](#기능-테스트-만들기) 포함), 조건식, [스타일](#스타일-검사), 화면 글자 키, 코드·프로젝트를 바꿨으면 아키텍처 | `Build.ps1`, `Test.ps1 -Core -Runners <러너>`, `count_conditions.py --check`, `count_expressions.py --check`, `check_style.py --changed`, `check_text_keys.py`, `Scripts/CheckArchitecture.ps1`, `git diff --check` |
+| PR 전(대상 검사) | 바꾼 범위의 빌드, 로직·smoke, 바꾼 기능의 러너([새 테스트](#기능-테스트-만들기) 포함), 조건식, [스타일](#스타일-검사), 같은 색·똑같은 코드, 화면 글자 키, 코드·프로젝트를 바꿨으면 아키텍처 | `Build.ps1`, `Test.ps1 -Core -Runners <러너>`, `count_conditions.py --check`, `count_expressions.py --check`, `check_style.py --changed`, `check_colors.py`, `check_duplicates.py`, `check_text_keys.py`, `Scripts/CheckArchitecture.ps1`, `git diff --check` |
 | 기능을 만들거나 바꿨을 때 | 그 동작만 되풀이하는 [대상 스트레스](#장시간-시험은-관련-변경이-있을-때만) | 임시 코드, `--stress=` |
-| main 병합 전(전체) | 화면 글자 키, Debug/Release 솔루션 빌드, 로직·카탈로그, 구성마다 smoke 4종, 러너, QA 빌드와 그 smoke 4종·`CrashDiagnosticsTests`, Client 코드 분석, 아키텍처, 조건식, 스타일 | `VerifyAll.ps1` |
+| main 병합 전(전체) | 화면 글자 키, Debug/Release 솔루션 빌드, 로직·카탈로그, 구성마다 smoke 4종, 러너, QA 빌드와 그 smoke 4종·`CrashDiagnosticsTests`, Client 코드 분석, 아키텍처, 조건식, 스타일, 같은 색·똑같은 코드 | `VerifyAll.ps1` |
 | 데모 갱신 전 | 병합 전 검사. 병합된 변경이 그 경로를 바꿨을 때만 [같은 부하](#gpu-장시간-시험)를 1~2분씩 | `StressClient`, `--stress=` |
 | 변경이 상당히 쌓였을 때 한 번 | [GPU 장시간 시험](#gpu-장시간-시험) 전체 | 같음 |
 | 큰 묶음을 병합한 뒤 한 번 | 러너를 AddressSanitizer로(해제한 메모리 읽기 같은 메모리 오류) | `VerifyAll.ps1 -Asan` |
@@ -95,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 
 | 스크립트 | 인자(기본값) | 하는 일 |
 | --- | --- | --- |
-| `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | 화면 글자 키 → Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke 4종·`CrashDiagnostics` → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진). 첫 실패에서 멈춘다 |
+| `VerifyAll.ps1` | `-Runners "A,B"`(비우면 전부), `-SkipAnalysis`, `-Full`, `-Asan` | 화면 글자 키 → Debug 빌드 → Debug 테스트 →(`-Asan`: Debug ASan 러너) → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke 4종·`CrashDiagnostics` → Client 코드 분석 Debug/Release → 아키텍처 → 조건식 둘 → 스타일 self-test → 스타일(YOUMU, 서브모듈 엔진) → 같은 색 → 똑같은 코드(각각 self-test 먼저). 첫 실패에서 멈춘다 |
 | `Build.ps1` | `-Configuration`(Debug, Release, QA), `-Target`(Build), `-Analyze` | 솔루션 빌드. 프로젝트 파일의 XML이 깨져 솔루션이 그 프로젝트를 건너뛰면(경고 MSB4078, msbuild는 종료 코드 0) 실패로 끝낸다. 로그에 오류 줄이 있으면 msbuild가 0을 내도 실패다. 손상된 obj·pdb(LNK1103, LNK4209, LNK1236)로 실패하면 그 구성(QA는 솔루션이 잇는 Release 포함)의 중간 파일 폴더를 지우고 한 번만 다시 빌드한다. 첫 로그는 `build-<구성>.log.first`다. `-Analyze`는 Client 코드 분석만. QA는 솔루션(이 스크립트, `YOUMU.sln`)으로만 빌드한다: 도메인 라이브러리를 Release로 쓰는 매핑이 솔루션에만 있어 Client 프로젝트만 QA로 빌드하면 MSB8013으로 실패한다 |
 | `Test.ps1` | `-Configuration`(Debug, Release, QA), `-Core`, `-Smoke`, `-Runners A,B`, `-AllRunners`, `-NoBuildCache`, `-Asan` | `-Core`: 로직·카탈로그 테스트와 smoke 4종. `-Smoke`: smoke 4종만. 이어서 고른 러너. 모르는 인자·러너 이름, 아무 시험도 고르지 않은 실행은 시험 없이 실패한다. |
 | `SyntaxCheck.ps1` | `-Files a.cpp,b.cpp`, `-Tests` | 잠금 없이 `cl /Zs`로 문법만. `-Tests`는 `Pch.h`를 강제로 넣지 않는다 |
@@ -104,6 +104,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `count_expressions.py` | 위와 같음, `--exclude-from <파일>` | 조건 밖의 식(`return`, 초기화, 대입, 인자, `for` 조건, 삼항)에서 같은 것 |
 | `check_links.py` | `[파일…]`(비우면 추적하는 md 전부, `Dependencies` 제외) | 상대 링크와 제목 앵커. 깨지면 종료 코드 1 |
 | `check_text_keys.py` | `--self-test` | `Client` 코드가 글자 그대로 부르는 `Get("…")`·`Format("…")` 키가 `en.ini`에 있는지(빌드 없음). 없으면 종료 코드 1. `RunLanguageFileTests`, `VerifyAll.ps1`, 도메인 CI가 같이 부른다 |
+| `check_colors.py` | `--self-test` | 색 표(`UiColors.h`, `UiTheme.h`·`.cpp`)의 값이나 두 파일 이상에 적힌 색을 `Rgb(0x…)`처럼 16진수로 직접 적은 자리(불투명도는 가리지 않음). 있으면 종료 코드 1. 고칠 수 없는 자리만 `// style-allow(shared-colour): 이유`. 소수로 적은 색(`{1, 1, 1, .5F}`)은 세지 않는다 |
+| `check_duplicates.py` | `--self-test` | 함수 안의 똑같은 8줄 이상이 두 곳에 있는 자리(주석·빈칸 무시, 문장이 두 줄이 안 되는 표·목록과 선언 목록은 제외). 있으면 종료 코드 1. 뽑으면 나빠지는 자리만 `// style-allow(duplicate-code): 이유` |
 | `list_large_code.py` | `--changed [기준]`(기본 `origin/main`), `--self-test` | [크기 기준](../Design/Principles.md#읽기-쉬운-코드)(파일 600줄, 함수 80줄)을 넘는 목록. `--changed`는 새로 넘었거나 커진 것만. 실패시키지 않는다 |
 
 - 러너 이름은 `Tests/Presentation/Run<이름>.ps1`의 `<이름>`이다. "전부"는 통과/실패가 없는 도구(측정 하네스 `GameplayTimingProbe`, 화면 캡처 `ScreenCapture`)를 뺀다.
@@ -226,7 +228,7 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 | 작업 | 하는 일 | 하지 않는 것 |
 | --- | --- | --- |
 | `domain` | Debug/Release로 `Tests/Rhythm/YOUMU.Rhythm.Tests.vcxproj`를 빌드하고 로직 테스트 실행 | 엔진 빌드. 곡이 Git에 없어 `--catalog-root` 테스트(곡 목록·판정 회귀·YME·전체 노트 재생)는 개발 PC의 `Test.ps1`만 돌린다. QA는 도메인 라이브러리의 Release를 쓰므로 따로 없다(QA 빌드는 엔진 CPU CI와 `VerifyAll.ps1`) |
-| `architecture` | 서브모듈(엔진, 난이도 모듈) checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 화면 글자 키 self-test와 검사, 스타일 self-test와 스타일 검사 | 엔진 빌드 |
+| `architecture` | 서브모듈(엔진, 난이도 모듈) checkout, `Scripts/CheckArchitecture.ps1 -AllowMissingConverter`, 화면 글자 키 self-test와 검사, 스타일 self-test와 스타일 검사, 같은 색·똑같은 코드 검사 | 엔진 빌드 |
 
 - `-AllowMissingConverter`는 변환기 형제 저장소가 없을 때만 변환기 프로젝트 네 개와 그 저장소 아래의 누락 참조를 경고로
   낮춘다. 다른 검사(누락 참조·도메인 경계·순환 참조·소스/filter)는 유지한다. 변환기 저장소가 일부만 있거나 스위치를

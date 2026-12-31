@@ -44,6 +44,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python Scripts/Verify/check_style.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check shared colours and duplicate code
+        shell: pwsh
+        run: |
+          foreach ($check in 'check_colors.py', 'check_duplicates.py') {
+            python Scripts/Verify/$check --self-test
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            python Scripts/Verify/$check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
   domain:
     runs-on: windows-2022
     timeout-minutes: 20

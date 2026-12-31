@@ -105,7 +105,7 @@ void PlayOptionsPanel::LayoutNavigation()
         // The chosen tab is a cobalt face; the other shows through the panel until the pointer is over it.
         const Color face = chosen ? ui_colors::theme::Brand : Color{1, 1, 1, 0};
         tab.GetComponent<SpriteVisualComponent>()->SetStyle(
-            {face, chosen ? face : ui_colors::Rgb(0xFFFFFF, .6F), chosen ? face : ui_colors::Rgb(0xE6EEFC), face});
+            {face, chosen ? face : ui_colors::Faded(ui_colors::White, .6F), chosen ? face : ui_colors::theme::PalePressed, face});
         const Color ink = chosen ? ui_colors::White : Ink;
         navLabels_[i]->GetComponent<TextVisualComponent>()->SetTextColor(ink);
         navIcons_[i]->GetComponent<SpriteVisualComponent>()->SetTint(ink);

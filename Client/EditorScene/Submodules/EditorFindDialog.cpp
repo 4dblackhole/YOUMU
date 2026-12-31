@@ -181,7 +181,7 @@ void EditorView::DrawPatternLane(const int index, const Rect lane, std::wstring 
     auto &pattern = index == 0 ? find_.find : find_.replace;
     find_.lanes[static_cast<std::size_t>(index)] = lane;
     Label({lane.x, lane.y - 26, 200, 20}, std::move(caption), {14, theme::InkSoft, TextAlignment::Leading, 800});
-    Box(lane, ui_colors::Rgb(0x141A2C));
+    Box(lane, ui_colors::theme::ScoreLane);
     const float x0 = CellX(lane, pattern, pattern.begin), x1 = CellX(lane, pattern, pattern.end);
     Box({x0, lane.y, x1 - x0, lane.height}, ui_colors::Rgb(0x4D9CFF, .22F));
     for (int cell = 1; cell < pattern.cells; ++cell)

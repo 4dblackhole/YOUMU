@@ -36,7 +36,7 @@ namespace
     constexpr float PositionWidth = 76, KindWidth = 92, AbsentAlpha = .4F;
     // The cursor's change of each kind, a selected change and the primary one (the Inspector's) behind their cells.
     constexpr Color NowFill = ui_colors::Faded(ui_colors::theme::Brand, .1F);
-    constexpr Color SelectedFill = ui_colors::Rgb(0xF2B23A, .2F), PrimaryFill = ui_colors::Rgb(0xF2B23A, .5F);
+    constexpr Color SelectedFill = ui_colors::Faded(ui_colors::theme::Sun, .2F), PrimaryFill = ui_colors::Faded(ui_colors::theme::Sun, .5F);
     // The Inspector's last row.
     constexpr float ActionHeight = 24, ActionWidth = 80, ActionGap = 8;
 } // namespace
@@ -180,7 +180,7 @@ void ComposeChannel::PlotCurve(const ComposeGraph &graph, const ComposeAutomatio
 void ComposeChannel::DrawRows(const Rect list, const std::span<const ListEntry> entries,
                               const std::function<ListCells(const ListEntry &)> &cells)
 {
-    Box(list, ui_colors::Rgb(0xF4F8FD));
+    Box(list, ui_colors::theme::EditorPanel);
     Box({list.x, list.y, 1, list.height}, theme::RuleStrong);
     const float head = layout::ListHeaderHeight, right = list.x + list.width;
     Label({list.x + TitleInset, list.y, list.width - TitleInset, head}, std::wstring(texts_->Get(captionKey_)),

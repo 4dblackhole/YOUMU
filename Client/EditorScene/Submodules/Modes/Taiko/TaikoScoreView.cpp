@@ -208,7 +208,7 @@ std::int64_t TaikoScoreView::DrawCells(IEditorModeDrawing &canvas, const IEditor
             const float bandLeft = rowStart ? screenX(PadX) : x0;
             const float bandRight = rowLast ? x0 + width + indent * zoom : x0 + width;
             cells_.push_back({m, x0, top, laneTop, width, lane, bandLeft, bandRight, laneTop + lane + RowGap * .5F * zoom});
-            canvas.Box({bandLeft, laneTop, bandRight - bandLeft, lane}, ui_colors::Rgb(0x141A2C));
+            canvas.Box({bandLeft, laneTop, bandRight - bandLeft, lane}, ui_colors::theme::ScoreLane);
             canvas.Box({bandLeft, laneTop, bandRight - bandLeft, Line(1)}, {1, 1, 1, .07F});
             canvas.Box({bandLeft, laneTop + lane - Line(1), bandRight - bandLeft, Line(1)}, {1, 1, 1, .07F});
             const long double length = std::max(1e-9L, timeline.MeasureLength(m).Value());
@@ -227,7 +227,7 @@ std::int64_t TaikoScoreView::DrawCells(IEditorModeDrawing &canvas, const IEditor
                 if (!timeline.IsPositionActive(p))
                 {
                     const float next = x0 + width * static_cast<float>(std::min(1.0L, (i + 1.0L) / subdivisions / length));
-                    canvas.Box({x, laneTop, std::max(pixel_, next - x), lane}, ui_colors::Rgb(0xE5484D, .4F));
+                    canvas.Box({x, laneTop, std::max(pixel_, next - x), lane}, ui_colors::Faded(ui_colors::theme::Cut, .4F));
                     continue;
                 }
                 grid_.push_back({{x, laneTop + lane * .5F}, p});
@@ -247,7 +247,7 @@ std::int64_t TaikoScoreView::DrawCells(IEditorModeDrawing &canvas, const IEditor
                 canvas.Box({x0 + width - Line(EndLineWidth) * .5F, laneTop, Line(EndLineWidth), lane}, White);
             const float size = (now ? rows.numberSize + 1 : rows.numberSize) * zoom;
             canvas.Text({x0 + 5 * zoom, top, width - 5 * zoom, numbers}, std::to_wstring(m + 1), size,
-                        now ? ui_colors::theme::Brand : ui_colors::Rgb(0x2A4269, .75F));
+                        now ? ui_colors::theme::Brand : ui_colors::Faded(ui_colors::theme::InkSoft, .75F));
             if (now)
                 canvas.Box({x0, laneTop + lane + Line(1), width, Line(3)}, ui_colors::theme::Sun);
         }

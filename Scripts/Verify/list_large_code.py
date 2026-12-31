@@ -20,7 +20,8 @@ FUNCTION_NAME = re.compile(r'(operator\s*[^\w\s(]*|[\w:~]+)\s*$')
 
 
 def functions(code):
-    """(name, line, length) of every function body in stripped code, outermost bodies only."""
+    """(name, line, `{` line, `}` line) of every function body in stripped code, outermost bodies only; `line` is
+    where its parameters start."""
     stack, start = [], 0
     for i, c in enumerate(code):
         if c == '{':
@@ -38,7 +39,7 @@ def functions(code):
                 parameters = code.find('(', header_start, opened)
                 name = FUNCTION_NAME.search(code[header_start:parameters])
                 line = style.line_of(code, parameters if parameters >= 0 else opened)
-                yield (name.group(1) if name else 'lambda', line, code.count('\n', opened, i) + 1)
+                yield (name.group(1) if name else 'lambda', line, style.line_of(code, opened), style.line_of(code, i))
             if kind != 'init':
                 start = i + 1
         elif c == ';' and (not stack or stack[-1][0] != 'init'):
@@ -47,7 +48,8 @@ def functions(code):
 
 def measure(raw):
     """(file length, the functions over the limit) of one file's text."""
-    large = [f for f in functions(style.strip(raw)) if f[2] > FUNCTION_LINES]
+    large = [(name, line, last - opened + 1) for name, line, opened, last in functions(style.strip(raw))
+             if last - opened + 1 > FUNCTION_LINES]
     return len(raw.splitlines()), large
 
 

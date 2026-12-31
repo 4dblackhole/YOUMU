@@ -10,8 +10,8 @@
 // common time axis and a mode's realtime lane both draw them through MarkCuts, each with its own box function.
 namespace editor_cut_marks
 {
-    inline constexpr PhantomCore::Color Wash = ui_colors::Rgb(0xE5484D, .16F), Hatch = ui_colors::Rgb(0xE5484D, .45F);
-    inline constexpr PhantomCore::Color Edge = ui_colors::Rgb(0xE5484D);
+    inline constexpr PhantomCore::Color Wash = ui_colors::Faded(ui_colors::theme::Cut, .16F), Hatch = ui_colors::Faded(ui_colors::theme::Cut, .45F);
+    inline constexpr PhantomCore::Color Edge = ui_colors::theme::Cut;
     // The hatching's stripes repeat every StripeGap along the axis and are drawn as steps StepHeight high.
     inline constexpr float StripeGap = 10, StepHeight = 3, StepWidth = 1.5F, EdgeWidth = 2;
 

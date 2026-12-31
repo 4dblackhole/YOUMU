@@ -181,6 +181,7 @@
     <ClInclude Include="App\GameDataPaths.h" />
     <ClCompile Include="App\FolderDialog.cpp" />
     <ClInclude Include="App\FolderDialog.h" />
+    <ClInclude Include="App\TemporaryFolder.h" />
     <ClCompile Include="App\FolderOpener.cpp" />
     <ClInclude Include="App\FolderOpener.h" />
     <!-- A self-contained folder (Overview): compiled here without the Client's precompiled header, into an object named
@@ -542,6 +543,7 @@
     <ClCompile Include="Presentation\OptionsPanel.cpp" />
     <ClInclude Include="Presentation\OptionsPanel.h" />
     <ClInclude Include="Presentation\UiColors.h" />
+    <ClInclude Include="Presentation\UiTextStyles.h" />
     <ClInclude Include="Presentation\AccuracyText.h" />
     <ClInclude Include="Presentation\ScoreText.h" />
     <ClInclude Include="Presentation\RankName.h" />

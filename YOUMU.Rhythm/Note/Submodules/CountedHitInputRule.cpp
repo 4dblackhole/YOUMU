@@ -72,13 +72,7 @@ void CountedHitInputRule::ProcessInput(const NoteRuleContext &context,
     const std::size_t acceptedIndex = acceptedHitCount_++;
     state_ = acceptedHitCount_ >= requiredHitCount_ ? NoteState::Completed
                                                     : NoteState::AwaitingAdditionalInput;
-    output.events.push_back(MakeEvent(context, NoteEventType::HitAccepted, before, state_,
-                                      judgement, input.time, acceptedIndex));
-    output.events.push_back(MakeEvent(context,
-                                      state_ == NoteState::Completed
-                                          ? NoteEventType::Completed
-                                          : NoteEventType::StageAdvanced,
-                                      before, state_, judgement, input.time, acceptedIndex));
+    PushAcceptedHit(context, output, before, state_, judgement, input.time, acceptedIndex);
 }
 
 void CountedHitInputRule::Update(const NoteRuleContext &, const NoteUpdateContext &,

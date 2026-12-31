@@ -56,6 +56,7 @@
     <ClInclude Include="App\GameDataPaths.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\FolderDialog.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\FolderDialog.h"><Filter>App</Filter></ClInclude>
+    <ClInclude Include="App\TemporaryFolder.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\FolderOpener.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\FolderOpener.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="..\YOUMU.Diagnostics\GameLog\GameLog.cpp"><Filter>..\YOUMU.Diagnostics\GameLog</Filter></ClCompile>
@@ -420,6 +421,7 @@
     <ClCompile Include="Presentation\OptionsPanel.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\OptionsPanel.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\UiColors.h"><Filter>Presentation</Filter></ClInclude>
+    <ClInclude Include="Presentation\UiTextStyles.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\AccuracyText.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\ScoreText.h"><Filter>Presentation</Filter></ClInclude>
     <ClInclude Include="Presentation\RankName.h"><Filter>Presentation</Filter></ClInclude>

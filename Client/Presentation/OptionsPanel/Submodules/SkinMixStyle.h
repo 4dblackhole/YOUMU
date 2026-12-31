@@ -7,8 +7,8 @@ namespace skin_mix_ui
     constexpr float NameSize = 14, RowPadding = 12;
     constexpr std::uint16_t ChosenWeight = 800, FollowWeight = 500, NameWeight = 700;
 
-    constexpr auto ListColor = ui_colors::Rgb(0xFFFFFF, .8F), RowHover = ui_colors::Rgb(0xE9F1FD);
-    constexpr auto RowChosen = ui_colors::Rgb(0xDCE9FB), Transparent = ui_colors::Rgb(0xFFFFFF, 0);
+    constexpr auto ListColor = ui_colors::theme::ListSheet, RowHover = ui_colors::Rgb(0xE9F1FD);
+    constexpr auto RowChosen = ui_colors::theme::RowChosen, Transparent = ui_colors::Transparent;
     // A skin's name: strong where the place has one of its own, faint where it follows.
     constexpr auto FollowColor = ui_colors::Rgb(0x8093B0), ChosenColor = ui_colors::theme::BrandText;
 

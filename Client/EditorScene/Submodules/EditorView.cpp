@@ -267,7 +267,7 @@ void EditorView::DrawSwitch(Rect row, std::wstring caption, bool on, EditorActio
 {
     Label({row.x, row.y, row.width - 56, row.height}, std::move(caption), {14, theme::Ink, TextAlignment::Leading, 600});
     const Rect track{row.x + row.width - 44, row.y + (row.height - 24) * .5F, 44, 24};
-    Box(track, on ? theme::Brand : ui_colors::Rgb(0x0F2A47, .2F), 12);
+    Box(track, on ? theme::Brand : ui_colors::theme::SwitchOff, 12);
     Box({on ? track.x + 22 : track.x + 2, track.y + 2, 20, 20}, White, 10);
     Control(row, std::move(toggle));
 }
@@ -278,7 +278,7 @@ void EditorView::InputField(Rect r, std::wstring label, std::wstring text, Edito
     if (showLabel && !label.empty())
         Label({r.x, r.y - 18, r.width, 16}, label, {12, ui_colors::theme::Caption, TextAlignment::Leading, 600});
     Box(r, {1, 1, 1, .74F});
-    Box({r.x, r.y + r.height - 2, r.width, 2}, ui_colors::Rgb(0xB5CFF5));
+    Box({r.x, r.y + r.height - 2, r.width, 2}, ui_colors::theme::FieldLine);
     if (fields_.Available() && !fieldsCovered_)
     {
         // The text field covers the box, so a press anywhere in it takes the keyboard; its text sits inset.

@@ -67,13 +67,7 @@ void SequenceInputRule::ProcessInput(const NoteRuleContext &context,
     const std::size_t acceptedIndex = nextActionIndex_++;
     state_ = nextActionIndex_ == sequence_.size() ? NoteState::Completed
                                                   : NoteState::AwaitingAdditionalInput;
-    output.events.push_back(MakeEvent(context, NoteEventType::HitAccepted, before, state_,
-                                      judgement, input.time, acceptedIndex));
-    output.events.push_back(MakeEvent(context,
-                                      state_ == NoteState::Completed
-                                          ? NoteEventType::Completed
-                                          : NoteEventType::StageAdvanced,
-                                      before, state_, judgement, input.time, acceptedIndex));
+    PushAcceptedHit(context, output, before, state_, judgement, input.time, acceptedIndex);
 }
 
 void SequenceInputRule::Update(const NoteRuleContext &, const NoteUpdateContext &,

@@ -20,7 +20,7 @@ namespace
     constexpr std::array RowKeys{"SongFilter.notes", "SongFilter.bpm", "SongFilter.judgeLevel", "SongFilter.difficulty",
                                  "SongFilter.length", "SongFilter.tag"};
     static_assert(RowKeys.size() == SongFilterRowCount);
-    constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F);
+    constexpr auto FieldFill = ui_colors::theme::Field;
 
     [[nodiscard]] float RowY(const std::size_t row) noexcept
     {
@@ -307,24 +307,7 @@ bool SongFilterPanel::ProcessAction(const Action &action)
             RefreshRows();
             return true;
         }
-    if (action.Type() != ActionType::Clicked)
-        return false;
-    if (modal_->IsPrimary(action.source))
-    {
-        TryApply();
-        return true;
-    }
-    if (modal_->IsClose(action.source) || modal_->IsCancel(action.source))
-    {
-        Close();
-        return true;
-    }
-    if (modal_->IsReset(action.source))
-    {
-        Reset();
-        return true;
-    }
-    return false;
+    return modal_->ProcessFooter(action, [this] { TryApply(); }, [this] { Close(); }, [this] { Reset(); });
 }
 
 void SongFilterPanel::ProcessInput(const InputState &input, const KeyboardResult &keys)
