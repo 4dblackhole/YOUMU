@@ -19,6 +19,9 @@ namespace
                     End = 1.80F;
     // The design's width; lengths along the line grow with a wider screen.
     constexpr float DesignWidth = 1280.0F;
+    // How far each half goes: a little while the cut stands still, the rest once the screen splits. For each unit off
+    // the line it slides SplitSlide units along it.
+    constexpr float CreepDistance = 3.0F, SplitDistance = 317.0F, SplitSlide = 0.35F;
     constexpr float Pi = 3.14159265358979323846F;
 
     // The colours behind the halves, of the dimming and the last fade, of the flash and of the bits.
@@ -65,30 +68,29 @@ namespace
         RequireComponent<SpriteVisualComponent>(node).SetTint(color);
     }
 
-    // The line's direction, to the right and up, and the side of it the upper half is on.
+    // The line's direction, to the right and up, the side of it the upper half is on, and the way that half goes: up and
+    // to the left. The lower half goes the opposite way. Each is of length 1.
     struct CutLine
     {
-        Point along, up;
+        Point along, up, split;
         float angle{};
     };
     [[nodiscard]] CutLine Line() noexcept
     {
-        const float angle = std::atan(ScreenCutRise);
-        return {{std::cos(angle), std::sin(angle)}, {-std::sin(angle), std::cos(angle)}, angle};
+        const float angle = std::atan(ScreenCutRise), length = std::hypot(1.0F, SplitSlide);
+        const Point along{std::cos(angle), std::sin(angle)}, up{-along.y, along.x};
+        return {along, up, {(up.x - along.x * SplitSlide) / length, (up.y - along.y * SplitSlide) / length}, angle};
     }
-    // How far the halves have slid along the line and moved away from it, how dark they are and how the screen shakes.
+    // How far each half has gone, how dark they are and how the screen shakes.
     struct Halves
     {
-        float slide{}, gap{}, brightness{}, shake{};
+        float distance{}, brightness{}, shake{};
     };
     [[nodiscard]] Halves HalvesAt(const float seconds) noexcept
     {
-        // Standing still, the halves creep 3 units; then they slide.
-        const float creep = 3.0F * Part(seconds, SlashEnd, SplitStart);
         const float sinceSplit = seconds - SplitStart;
         Halves halves;
-        halves.slide = creep + 64.0F * EaseIn(Part(seconds, SplitStart, 0.62F)) + 40.0F * EaseOut(Part(seconds, 0.62F, 1.20F));
-        halves.gap = creep * 0.4F + 300.0F * EaseInOut(Part(seconds, SplitStart + 0.06F, 1.15F));
+        halves.distance = CreepDistance * Part(seconds, SlashEnd, SplitStart) + SplitDistance * EaseInOut(Part(seconds, SplitStart, 1.15F));
         halves.brightness = 1.0F - 0.18F * Part(seconds, 0.0F, 0.06F) - 0.5F * EaseInOut(Part(seconds, SplitStart, 0.95F));
         halves.shake = sinceSplit > 0.0F ? 5.0F * std::exp(-sinceSplit * 16.0F) * std::sin(sinceSplit * 110.0F) : 0.0F;
         return halves;
@@ -167,9 +169,9 @@ void GameplayFailView::PresentSide(Side &side, const bool upper, const float sec
 {
     const CutLine line = Line();
     const Halves halves = HalvesAt(seconds);
-    // The upper half slides back along the line and away upwards; the lower one the other way.
-    const float slide = upper ? -halves.slide : halves.slide, away = upper ? halves.gap : -halves.gap;
-    const Point moved{line.along.x * slide + line.up.x * away, line.along.y * slide + line.up.y * away - halves.shake};
+    // The shake moves both halves the same way, and along the way they go: each half stays on one straight line.
+    const float distance = (upper ? halves.distance : -halves.distance) - halves.shake;
+    const Point moved{line.split.x * distance, line.split.y * distance};
 
     const bool cut = cut_.Ready();
     side.screen->SetVisible(cut);

@@ -1920,6 +1920,23 @@ namespace
                 const Rect upper = place("Gameplay.Fail.Upper"), lower = place("Gameplay.Fail.Lower");
                 Check(Near(upper.x + 640.0F, -(lower.x + 640.0F)) && Near(upper.y + 360.0F, -(lower.y + 360.0F)),
                       "The halves move apart by the same way.");
+                // From the cut to the end, shaking or not, each half stays on the straight line it ends on.
+                const float endX = upper.x + 640.0F, endY = upper.y + 360.0F, end = std::hypot(endX, endY);
+                Check(endX < -100.0F && endY > 100.0F, "The upper half goes up and to the left.");
+                const auto along = [&](const std::string_view name)
+                {
+                    const float x = place(name).x + 640.0F, y = place(name).y + 360.0F;
+                    Check(std::abs(x * endY - y * endX) / end < 0.01F, "A half goes in a straight line.");
+                    return (x * endX + y * endY) / end;
+                };
+                float before{};
+                for (int frame = 20; frame <= 130; ++frame)
+                {
+                    view.Present(frame / 100.0);
+                    const float apart = along("Gameplay.Fail.Upper") - along("Gameplay.Fail.Lower");
+                    Check(apart >= before - 0.01F, "The halves never come back together.");
+                    before = apart;
+                }
             }
             Check(alpha(node("Gameplay.Fail.Fade")) == 0.0F, "It is not dark yet.");
             view.Present(1.70);
