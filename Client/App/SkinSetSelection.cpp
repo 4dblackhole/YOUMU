@@ -232,6 +232,17 @@ std::filesystem::path SkinSetSelection::CandidateImage(const std::string_view pl
     return Find(element, order);
 }
 
+std::optional<std::wstring> SkinSetSelection::ChosenFor(const std::string_view place) const
+{
+    const auto found = chosen_.find(place);
+    return found == chosen_.end() ? std::nullopt : std::optional{found->second};
+}
+
+std::wstring SkinSetSelection::InUseFor(const std::string_view place) const
+{
+    return std::wstring(OrderFrom(place).front());
+}
+
 std::vector<std::wstring_view> SkinSetSelection::OrderFrom(std::string_view place) const
 {
     std::vector<std::wstring_view> order;

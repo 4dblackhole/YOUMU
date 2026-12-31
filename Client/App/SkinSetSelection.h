@@ -42,6 +42,10 @@ class SkinSetSelection final
     [[nodiscard]] const std::wstring &CurrentName() const noexcept;
     // The usable skin chosen for each place; a place that is not here follows the one above it.
     [[nodiscard]] const SkinChoices &Choices() const noexcept { return chosen_; }
+    // The skin chosen for the place itself; none when it follows the one above.
+    [[nodiscard]] std::optional<std::wstring> ChosenFor(std::string_view place) const;
+    // The skin in use for the place: its own, or the one of the nearest place above that has one.
+    [[nodiscard]] std::wstring InUseFor(std::string_view place) const;
     [[nodiscard]] std::uint64_t Revision() const noexcept;
     // Chooses the whole skin; the places with a skin of their own keep it. Saved at once. Returns why it cannot be used
     // or saved (the current one stays), or nothing.

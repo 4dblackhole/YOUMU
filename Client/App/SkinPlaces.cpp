@@ -62,9 +62,7 @@ std::size_t SkinPlaces::LeafOf(const std::string_view element)
     }
     if (!group)
         FailContract("Every place of the skin tree is below the whole.");
-    // A leaf right below the whole keeps its name; the others leave their group's away.
-    const bool inName = name.starts_with(std::string(above) + ".");
-    SkinPlace leaf{.name = name, .label = inName ? name.substr(above.size() + 1) : name, .above = group};
+    SkinPlace leaf{.name = name, .above = group};
     leaf.depth = all_[*group].depth + 1;
     all_[*group].below.push_back(all_.size());
     all_.push_back(std::move(leaf));

@@ -70,13 +70,6 @@ void SkinPreviewCell::Drop(Picture &picture) noexcept
     picture.image.Reset();
 }
 
-std::size_t SkinPreviewCell::HeldImages() const noexcept
-{
-    const bool reading = readPath_.has_value() && !unreadable_;
-    return static_cast<std::size_t>(static_cast<bool>(shown_.image)) +
-           static_cast<std::size_t>(static_cast<bool>(former_.image)) + static_cast<std::size_t>(reading);
-}
-
 void SkinPreviewCell::Update(const std::size_t step, const double elapsedSeconds, const float pixelScale)
 {
     if (!read_ || pictures_.empty())
