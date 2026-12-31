@@ -43,7 +43,7 @@ IEditorTab &EditorView::CurrentTab() const noexcept
 
 void EditorView::Initialize(const EngineServices &services)
 {
-    window_.Borrow(services.window);
+    window_.Borrow(*services.window);
     canvas = visuals->CreateOwnedCanvas({{layout::BaseWidth, layout::Height}, CanvasScaleMode::FixedHeight});
     static_cast<void>(canvas.SetVisible(true));
     node = canvas.Get()->CreateNode(Anchor::Center, "Editor");

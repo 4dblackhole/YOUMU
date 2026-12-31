@@ -44,7 +44,7 @@ MusicSelectView::Parts::Parts(Visual2DCanvas &canvas, const SongSelectUi &ui, So
 
 void MusicSelectView::Initialize(const EngineServices &services)
 {
-    window_.Borrow(services.window);
+    window_.Borrow(*services.window);
     textInput_ = Borrowed<ITextInputHost>(services.textInput);
     canvasHandle_ = screenVisuals_->CreateOwnedCanvas(
         {layout::CanvasSize, CanvasScaleMode::FixedHeight});
@@ -64,7 +64,7 @@ void MusicSelectView::Initialize(const EngineServices &services)
         records_.InitializeContent(parts_->board.Node());
     records_.SetTooltip(*tooltip_);
     favoriteTabs_.Initialize(browser.Node(), *screenVisuals_, *texts_);
-    options_.emplace(*canvas_, services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
+    options_.emplace(*canvas_, *services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
                      screenVisuals_.Get());
     filterPanel_.Initialize(*canvas_, *texts_, *skin_, screenVisuals_.Get());
     if (features_.playControls)

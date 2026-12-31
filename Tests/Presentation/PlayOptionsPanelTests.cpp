@@ -781,7 +781,7 @@ namespace
         }
         void Initialize(const EngineServices &services) override try
         {
-            visuals_.Initialize(services.visual2DRendering, {1280, 720});
+            visuals_.Initialize(*services.visual2DRendering, {1280, 720});
             SongCatalogEntry song; song.music.names = {"Alpha"}; song.patterns.resize(1);
             song.patterns[0].noteCount = 10; song.patterns[0].pattern.mode = "Taiko";
             song.patterns[0].pattern.baseBpm = 130;

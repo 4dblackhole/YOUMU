@@ -348,8 +348,8 @@ std::string_view YOUMUGame::InitialSceneId() const noexcept
 void YOUMUGame::OnClientInitialized(const EngineServices &services)
 {
     // This hook runs before the first update/render; output switching retains clips.
-    RestoreSavedAudioDriver(services.audio);
-    ApplySavedClockCorrection(services.audio);
+    RestoreSavedAudioDriver(*services.audio);
+    ApplySavedClockCorrection(*services.audio);
     renderRateControl_ = PhantomCore::Borrowed<PhantomCore::IRenderRateControl>(services.renderRateControl);
     windowControl_ = PhantomCore::Borrowed<PhantomCore::IWindowControl>(services.windowControl);
     // The performance band is Client presentation, so the game owns it and
@@ -359,7 +359,7 @@ void YOUMUGame::OnClientInitialized(const EngineServices &services)
     // Alt+wheel volume on every screen; it runs after the screens, which ignore the wheel while Alt is held.
     volumeOverlay_.Initialize(ScreenVisuals(), services.windowControl);
     // F12 screenshot toasts above everything, in the same corner (they rise over the volume meters).
-    toasts_.Initialize(ScreenVisuals(), services.window);
+    toasts_.Initialize(ScreenVisuals(), *services.window);
     // The control styles take their skin parts now that images can be registered.
     theme_.Refresh(skins_, ScreenVisuals());
     themeSkinRevision_ = skins_.Revision();

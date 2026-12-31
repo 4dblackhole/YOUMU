@@ -220,9 +220,9 @@ namespace
         }
         void Initialize(const EngineServices &services) override
         {
-            visuals_.Initialize(services.visual2DRendering, WindowPixels(services));
+            visuals_.Initialize(*services.visual2DRendering, WindowPixels(services));
             theme_.Refresh(skins_, visuals_);
-            toasts_.Initialize(visuals_, services.window);
+            toasts_.Initialize(visuals_, *services.window);
             services_.emplace(services);
             GameplayLaunchRequest request;
             if (sample_)
@@ -328,6 +328,7 @@ namespace
             toasts_.Shutdown();
             theme_.ReleaseImages();
             visuals_.Shutdown();
+            services_.reset();
         }
 
       private:
@@ -337,7 +338,7 @@ namespace
 
         [[nodiscard]] static Size WindowPixels(const EngineServices &services)
         {
-            const auto size = services.window.ClientSize();
+            const auto size = services.window->ClientSize();
             return {static_cast<float>(size.width), static_cast<float>(size.height)};
         }
         [[nodiscard]] std::filesystem::path Chart() const { return folder_.Path() / "export.ymp"; }
@@ -449,7 +450,7 @@ namespace
             if (canvas == nullptr || button == nullptr)
                 throw std::runtime_error("A button is missing: " + std::string(name));
             const auto bounds = button->BoundsInCanvas();
-            const float scale = static_cast<float>(services_->window.ClientSize().height) / canvas->LogicalSize().height;
+            const float scale = static_cast<float>(services_->window->ClientSize().height) / canvas->LogicalSize().height;
             pointer_ = {(canvas->LogicalSize().width * 0.5F + bounds.x + bounds.width * 0.5F) * scale,
                         (canvas->LogicalSize().height * 0.5F - bounds.y - bounds.height * 0.5F) * scale};
             InputStateTestAccess::Pointer(input_, pointer_.x, pointer_.y);

@@ -59,7 +59,7 @@ void ResultScene::StartRecordWrite()
 void ResultScene::Initialize(const EngineServices &services)
 {
     view_->Initialize(services);
-    window_.Borrow(services.window);
+    window_.Borrow(*services.window);
     export_.Initialize(services);
     if (!recordPath_)
         return;

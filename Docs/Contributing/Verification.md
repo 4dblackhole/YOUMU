@@ -148,7 +148,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - YOUMU 범위: `Client`와 도메인 라이브러리. `Tests`, `/ThirdParty/`, `/Assets/`, 생성 파일 `Client/Texts/GameIdentity.h`는 뺀다.
 - 엄격 규칙(`style-config.json`의 `strict`): YOUMU는 `raw-pointer-member`와 `reference-member`. 이유 주석이 있어도 세므로 멤버로 남는 빌림은
   `Borrowed<T>`로 두고, `Borrowed<T>`로 둘 수 없는 포인터·참조·view만 `style-allow`에 종류(`static table`, `one call`, `identity key: compared only`,
-  `domain type: no anchor`, `ClientLogic: no engine dependency`, `domain library: no engine dependency`)를 적는다. 엔진은 비어 있다.
+  `domain type: no anchor`, `ClientLogic: no engine dependency`, `domain library: no engine dependency`)를 적는다. 엔진은 `reference-member`만 엄격하고, 이유에 실제 수명을 적는다.
 - `VerifyAll.ps1`은 YOUMU와 서브모듈 엔진을, 도메인 CI는 YOUMU를 검사한다.
 
 | 규칙 | 세는 것 |

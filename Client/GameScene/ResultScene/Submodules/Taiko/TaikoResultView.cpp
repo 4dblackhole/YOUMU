@@ -84,7 +84,7 @@ void TaikoResultView::LoadAssets()
 }
 void TaikoResultView::Initialize(const EngineServices &services)
 {
-    window_.Borrow(services.window);
+    window_.Borrow(*services.window);
     // The Canvas takes the registry's viewport, which follows the window.
     canvasHandle_ = visuals_->CreateOwnedCanvas({{ReferenceWidth, Height}, CanvasScaleMode::FixedHeight});
     canvas_ = Borrowed<Visual2DCanvas>(&ui_node::RequireCanvas(canvasHandle_));

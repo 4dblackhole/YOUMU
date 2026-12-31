@@ -100,7 +100,7 @@ void GameplaySessionController::Start(const EngineServices &services,
     session_->SetResultInitialTime(initialTime);
     if (state_ == PlayState::Ending)
         return;
-    static_cast<void>(PrepareAudioResources(services.audio));
+    static_cast<void>(PrepareAudioResources(*services.audio));
     time_ = initialTime_;
     audio_.RestartResourcePolling();
     playbackRequested_ = state_ == PlayState::Loading;

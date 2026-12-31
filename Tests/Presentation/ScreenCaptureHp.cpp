@@ -217,7 +217,7 @@ namespace
 
         void Initialize(const EngineServices &services) override
         {
-            visuals_.Initialize(services.visual2DRendering, {Width, Height});
+            visuals_.Initialize(*services.visual2DRendering, {Width, Height});
             (this->*make_)(services);
         }
 

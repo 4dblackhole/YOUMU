@@ -79,7 +79,7 @@ void ScreenExport::Ask()
 
 std::optional<bool> ScreenExport::Answer(const InputState &input)
 {
-    const auto window = services_->window.ClientSize();
+    const auto window = services_->window->ClientSize();
     const auto button = AnswerAlert(*alert_, *canvas_.Get(), alertInput_,
                                     {static_cast<float>(window.width), static_cast<float>(window.height)}, input);
     if (!button)

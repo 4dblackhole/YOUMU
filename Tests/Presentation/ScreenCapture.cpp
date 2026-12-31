@@ -114,18 +114,18 @@ namespace
 
         void Initialize(const EngineServices &services) override
         {
-            visuals_.Initialize(services.visual2DRendering, {Width, Height});
+            visuals_.Initialize(*services.visual2DRendering, {Width, Height});
             texts_.SetLanguage(settings_.Values().language);
             // The saved Strict clock sync, as the game turns it on at start.
-            const bool corrects = settings_.Values().strictClockSync && services.audio.SupportsClockCorrection();
+            const bool corrects = settings_.Values().strictClockSync && services.audio->SupportsClockCorrection();
             if (corrects)
-                static_cast<void>(services.audio.SetClockCorrection(true));
+                static_cast<void>(services.audio->SetClockCorrection(true));
             ScreenCanvasSettings screen;
             screen.referenceSize = {static_cast<float>(Width), static_cast<float>(Height)};
             screen.visible = true;
             canvas_ = visuals_.CreateOwnedCanvas(screen);
             auto &canvas = ui_node::RequireCanvas(canvas_);
-            panel_.emplace(canvas, services.audio, texts_, settings_, skin_, theme_, services.windowControl, &visuals_);
+            panel_.emplace(canvas, *services.audio, texts_, settings_, skin_, theme_, services.windowControl, &visuals_);
             panel_->Toggle();
             panel_->Update(OpenSeconds);
             const OptionsScreen *const screenAsked = FindOptionsScreen(request_.screen);

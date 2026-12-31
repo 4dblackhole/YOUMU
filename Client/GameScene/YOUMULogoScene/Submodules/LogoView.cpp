@@ -16,7 +16,7 @@ LogoView::LogoView(ScreenVisual2DManager &screenVisuals, TextCatalog &texts, Opt
 
 void LogoView::Initialize(const EngineServices &services)
 {
-    window_.Borrow(services.window);
+    window_.Borrow(*services.window);
     textInput_ = Borrowed<ITextInputHost>(services.textInput);
 
     // FixedHeight keeps the title measured against a 720-unit vertical
@@ -30,7 +30,7 @@ void LogoView::Initialize(const EngineServices &services)
     player_.Create(*nodes_->board);
     skinRevision_.reset();
     RefreshSkinImages();
-    options_.emplace(canvas, services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
+    options_.emplace(canvas, *services.audio, *texts_, *settings_, *skin_, *theme_, services.windowControl,
                      screenVisuals_.Get());
     tooltip_.emplace(canvas, theme_->Tooltip());
     ApplyTexts();

@@ -36,7 +36,7 @@ namespace
 } // namespace
 
 ReplayExport::ReplayExport(Source source, std::unique_ptr<IExportedPlay> play, const EngineServices &services)
-    : source_(std::move(source)), play_(std::move(play)), services_(services), size_(services.window.ClientSize())
+    : source_(std::move(source)), play_(std::move(play)), services_(services), size_(services.window->ClientSize())
 {
 }
 
