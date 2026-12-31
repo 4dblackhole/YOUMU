@@ -56,6 +56,24 @@ class UiModal final
     [[nodiscard]] bool IsReset(PhantomCore::NodeId id) const noexcept { return reset_ && reset_->Id() == id; }
     [[nodiscard]] bool IsCancel(PhantomCore::NodeId id) const noexcept { return cancel_ && cancel_->Id() == id; }
     [[nodiscard]] bool IsPrimary(PhantomCore::NodeId id) const noexcept { return primary_ && primary_->Id() == id; }
+    // The footer and ✕ clicks of a modal that edits a draft: runs `apply` for the primary action, `close` for ✕ or
+    // Cancel and `reset` for Reset. False when `action` clicked none of them.
+    template <class Apply, class Close, class Reset>
+    [[nodiscard]] bool ProcessFooter(const PhantomCore::Action &action, const Apply &apply, const Close &close,
+                                     const Reset &reset) const
+    {
+        if (action.Type() != PhantomCore::ActionType::Clicked)
+            return false;
+        if (IsPrimary(action.source))
+            apply();
+        else if (IsClose(action.source) || IsCancel(action.source))
+            close();
+        else if (IsReset(action.source))
+            reset();
+        else
+            return false;
+        return true;
+    }
     // The click of the button Enter or Esc chose in this Update (PhantomCore::Modal::KeyChoice); the host handles it
     // like a pointer click.
     [[nodiscard]] std::optional<PhantomCore::Action> KeyClick(const PhantomCore::InputState &input,
@@ -92,7 +110,7 @@ namespace ui_modal
 {
     inline constexpr auto Ink = ui_colors::theme::Ink, Caption = ui_colors::theme::Caption;
     inline constexpr auto BrandText = ui_colors::theme::BrandText, Brand = ui_colors::theme::Brand;
-    inline constexpr auto FieldLine = ui_colors::Rgb(0xB5CFF5), Rule = ui_colors::theme::Rule;
+    inline constexpr auto FieldLine = ui_colors::theme::FieldLine, Rule = ui_colors::theme::Rule;
 
     // Visual2D places children from the parent's bottom-left; layouts here are written from the top-left.
     [[nodiscard]] constexpr PhantomCore::Rect TopLeft(const PhantomCore::Rect bounds, const float parentHeight) noexcept

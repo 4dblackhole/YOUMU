@@ -19,8 +19,8 @@ namespace
     constexpr float RowWidth = FieldWidth - 2 * Line;
     constexpr float TextWidth = RowWidth - TextLeft - 2 * IconButtonSize - RowPadding;
     constexpr float NameTop = 9, NameHeight = 18, PlaceTop = 28, PlaceHeight = 14, NameSize = 14, PlaceSize = 11;
-    constexpr auto RowColor = ui_colors::Rgb(0xFCFDFF), RowHover = ui_colors::Rgb(0xFFFFFF);
-    constexpr auto RowChosen = ui_colors::Rgb(0xDCE9FB), StarOff = ui_colors::Rgb(0xC3D2E8);
+    constexpr auto RowColor = ui_colors::Rgb(0xFCFDFF), RowHover = ui_colors::theme::FieldHover;
+    constexpr auto RowChosen = ui_colors::theme::RowChosen, StarOff = ui_colors::Rgb(0xC3D2E8);
     constexpr float DisabledShare = .35F;
 
     // A square button of a row, `left` from the row's left edge.
@@ -87,14 +87,14 @@ void OptionsSongFolders::CreateButtons()
     auto &content = context_->Content();
     const auto button = [&content](const std::string &name, const float width) {
         auto &node = CreateButton(content, {0, 0, width, ButtonHeight}, L"", name);
-        SetColors(node, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
+        SetColors(node, ui_colors::Faded(ui_colors::White, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
         AddOutline(node);
         return Borrowed<Visual2DNode>(node);
     };
     add_ = button("Options.SongFolders.Add", AddWidth);
     up_ = button("Options.SongFolders.Up", ArrowWidth);
     down_ = button("Options.SongFolders.Down", ArrowWidth);
-    StyleCaption(context_->Fonts(), ui_node::Require<TextVisualComponent>(*add_), 13, 800, ui_colors::theme::BrandText,
+    StyleText(context_->Fonts(), ui_node::Require<TextVisualComponent>(*add_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
     constexpr float Icon = 14;
     addIcon_ = context_->CreateIcon(*add_, {22, (ButtonHeight - Icon) / 2, Icon, Icon}, "Icons.plus",

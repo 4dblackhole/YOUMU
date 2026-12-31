@@ -125,7 +125,7 @@ void OptionsPanel::CreateFrame()
     statusIcon_ = CreateSprite(*footer_, {}, {}, "Icon");
     ApplyIcon(icons_.emplace_back(Icon{*statusIcon_, "Icons.alert", {}}));
     statusLabel_ = CreateLabel(*footer_, {}, L"", "Options.Status");
-    StyleCaption(theme_->Fonts(), ui_node::Require<TextVisualComponent>(*statusLabel_), 13, 400,
+    StyleText(theme_->Fonts(), ui_node::Require<TextVisualComponent>(*statusLabel_), 13, 400,
                  ui_colors::theme::Danger);
     footer_->SetVisible(false);
 }

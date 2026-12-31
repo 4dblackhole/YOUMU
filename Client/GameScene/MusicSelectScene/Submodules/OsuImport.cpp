@@ -1,6 +1,7 @@
 #include "OsuImport.h"
 #include "App/FileAccess.h"
 #include "App/FolderDialog.h"
+#include "App/TemporaryFolder.h"
 #include "Contract/ContractFailure.h"
 #include "OsuImportValidation.h"
 #include "SongSelectionText.h"
@@ -31,7 +32,6 @@ namespace
     using PhantomCore::UniqueHandle;
     // The most a converter may write to stdout or stderr.
     constexpr std::uintmax_t CaptureLimit = 16 * 1024 * 1024;
-    constexpr int FolderAttempts = 100;
     // The converter's programs, in one folder: .osu to YOUMU's files, and the names of an osu! pack's songs.
     constexpr const wchar_t *ConverterProgram = L"OsuTaikoConverter.exe";
     constexpr const wchar_t *PackNamesProgram = L"OsuPackNames.exe";
@@ -61,49 +61,16 @@ namespace
         result.append(slashes * 2, L'\\');
         return result + L'\"';
     }
-    // The import's private temporary folder for every converter output; removed with its owner. Empty until
-    // Create made it.
-    class Capture final
+    // Makes the import's private temporary folder for every converter output. Why it could not be made, or nothing
+    // when it was.
+    [[nodiscard]] std::optional<std::string> CreateCapture(TemporaryFolder &capture)
     {
-      public:
-        Capture() = default;
-        ~Capture()
-        {
-            std::error_code ignored;
-            if (!path_.empty())
-                fs::remove_all(path_, ignored);
-        }
-        Capture(const Capture &) = delete;
-        Capture &operator=(const Capture &) = delete;
-        // Why the folder could not be made, or nothing when it was.
-        [[nodiscard]] std::optional<std::string> Create()
-        {
-            std::error_code error;
-            const auto parent = fs::temp_directory_path(error);
-            if (error)
-                return FileSystemProblem(error, parent);
-            const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-            for (int retry = 0; retry < FolderAttempts; ++retry)
-            {
-                auto candidate = parent / (L"YOUMU-osu-" + std::to_wstring(nonce) + L"-" + std::to_wstring(retry));
-                if (fs::create_directory(candidate, error))
-                {
-                    path_ = std::move(candidate);
-                    return std::nullopt;
-                }
-                if (error)
-                    return FileSystemProblem(error, candidate);
-            }
-            return "Cannot create converter output capture.";
-        }
-        [[nodiscard]] const fs::path &Path() const noexcept
-        {
-            return path_;
-        }
-
-      private:
-        fs::path path_;
-    };
+        std::error_code error;
+        const auto parent = fs::temp_directory_path(error);
+        if (error)
+            return FileSystemProblem(error, parent);
+        return capture.Create(parent, L"YOUMU-osu-", L"", "Cannot create converter output capture.");
+    }
     // What a converter wrote to stdout or stderr.
     struct CapturedText
     {
@@ -310,7 +277,7 @@ namespace
 // after that worker's future is ready, so no lock is needed.
 struct OsuImport::Session
 {
-    Capture stage; // Every converter output of this import; made by the scan, deleted with the session.
+    TemporaryFolder stage; // Every converter output of this import; made by the scan, deleted with the session.
     fs::path songsRoot;
     // The converter's name list in the stage; empty when the charts keep the names in their files.
     fs::path names;
@@ -499,7 +466,7 @@ namespace
             work.Failed();
             return problem;
         };
-        if (auto problem = session.stage.Create())
+        if (auto problem = CreateCapture(session.stage))
             return failed(std::move(*problem));
         auto listed = std::visit([](const auto &from) { return OsuFiles(from); }, source);
         if (auto *problem = std::get_if<std::string>(&listed))

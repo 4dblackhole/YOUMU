@@ -152,7 +152,7 @@ namespace
     constexpr float ButtonTextSize = 14, GhostPadding = 17;
     constexpr std::uint16_t ButtonWeight = 800;
     constexpr Color PrimaryHover = ui_colors::Rgb(0x2A5DB4), SecondaryFill = ui_colors::Rgb(0xFFFFFF, .72F);
-    constexpr Color PressedFill = ui_colors::Rgb(0xE6EEFC), GhostHover = ui_colors::Faded(ui_colors::theme::Brand,
+    constexpr Color PressedFill = ui_colors::theme::PalePressed, GhostHover = ui_colors::Faded(ui_colors::theme::Brand,
                                                  .08F);
     constexpr Color GhostPressed = ui_colors::Faded(ui_colors::theme::Brand, .16F), ClearFill{1, 1, 1, 0};
     constexpr Color DisabledCaption{0.294F, 0.380F, 0.518F, 0.6F};
@@ -227,7 +227,7 @@ namespace
     constexpr Color ViewTabOff = ui_colors::Faded(theme::Caption, .45F);
     constexpr float ToggleTextSize = 12, HeadCaptionSize = 12, HeadValueSize = 13, RowRuleWidth = 1;
     constexpr float PanelCaptionSize = 12;
-    constexpr Color SyncopationColor = ui_colors::Rgb(0xA640E6), HighlightColor = ui_colors::Rgb(0xF29A1E);
+    constexpr Color SyncopationColor = ui_colors::Rgb(0xA640E6), HighlightColor = ui_colors::theme::Highlight;
     constexpr Color ZoneOff = ui_colors::Rgb(0x0F2A47, .16F);
     constexpr std::uint16_t ViewTabWeight = 800, BeatCaptionWeight = 700, ComposeNumberWeight = 800, ToggleWeight = 700;
     constexpr std::uint16_t HeadCaptionWeight = 700, PanelCaptionWeight = 600, HeadLineWeight = 600;

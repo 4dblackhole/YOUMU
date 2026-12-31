@@ -428,24 +428,7 @@ bool RecordFilterPanel::ProcessAction(const Action &action)
     }
     if (ProcessChoice(action))
         return true;
-    if (action.Type() != ActionType::Clicked)
-        return false;
-    if (modal_->IsPrimary(action.source))
-    {
-        TryApply();
-        return true;
-    }
-    if (modal_->IsClose(action.source) || modal_->IsCancel(action.source))
-    {
-        Close();
-        return true;
-    }
-    if (modal_->IsReset(action.source))
-    {
-        Reset();
-        return true;
-    }
-    return false;
+    return modal_->ProcessFooter(action, [this] { TryApply(); }, [this] { Close(); }, [this] { Reset(); });
 }
 
 bool RecordFilterPanel::ProcessChoice(const Action &action)

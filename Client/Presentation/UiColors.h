@@ -3,6 +3,8 @@
 
 // Shared UI colors. Scene layouts map these tokens to their local roles;
 // note/judgement colors remain owned by their gameplay presentation policy.
+// One name per meaning: a value two places need has its name here, and one value with two meanings has two names
+// (check_colors.py).
 namespace ui_colors
 {
     constexpr PhantomCore::Color Rgb(unsigned rgb, float alpha = 1)
@@ -44,6 +46,8 @@ namespace ui_colors
         return {1 - saturation * (1 - full.red), 1 - saturation * (1 - full.green), 1 - saturation * (1 - full.blue), 1};
     }
     inline constexpr PhantomCore::Color White{1, 1, 1, 1}, Ink{.08F, .28F, .52F, 1}, Error{.75F, .17F, .21F, 1};
+    // Nothing drawn: a fill a node needs for its states and does not show.
+    inline constexpr PhantomCore::Color Transparent{1, 1, 1, 0};
     inline constexpr auto ClearBackground = Rgb(0xF0F8FF);
     // Redesign palette (UI-02). Cobalt with a hatch texture is the base surface,
     // navy the darkest one, and dawn gold marks selection only.
@@ -84,6 +88,27 @@ namespace ui_colors
         inline constexpr auto EasyGauge = Rgb(0x1E9E57), HardGauge = Rgb(0xD92B3A), LunaticGauge = Rgb(0x8B45D6);
         inline constexpr auto Curve = Rgb(0x3570C8), ClearLine = Rgb(0x33598A);
         inline constexpr auto Letterbox = Rgb(0x04070D);
+        // Light controls on a panel: a white field at rest, full white under the pointer, off, its 2px underline,
+        // and the pale blue a light control turns while it is pressed.
+        inline constexpr auto Field = Rgb(0xFFFFFF, .74F), FieldHover = Rgb(0xFFFFFF);
+        inline constexpr auto FieldDisabled = Rgb(0xFFFFFF, .4F), FieldLine = Rgb(0xB5CFF5);
+        inline constexpr auto PalePressed = Rgb(0xE6EEFC);
+        // The resting face of a pale blue button on a white card.
+        inline constexpr auto PaleFace = Rgb(0xE6EEFC);
+        // A modal window over the dimmed screen, the chosen row of its lists and the spark beside its title.
+        inline constexpr auto ModalSurface = Rgb(0xF0F8FF, .98F), RowChosen = Rgb(0xDCE9FB);
+        inline constexpr auto Sparkle = Rgb(0x5B8FE6);
+        // The sheet a list of such a window lies on.
+        inline constexpr auto ListSheet = Rgb(0xFFFFFF, .8F);
+        // The editor: the strip behind rulers and graph heads, its panels, a read-only field of its dialogs, the
+        // track of a switch that is off and the chip of a delay in the timing graph.
+        inline constexpr auto EditorStrip = Rgb(0xEAF1FA), EditorPanel = Rgb(0xF4F8FD);
+        inline constexpr auto EditorField = Rgb(0xEAF1FA), SwitchOff = Rgb(0x0F2A47, .2F);
+        inline constexpr auto DelayChip = Rgb(0xB7790B);
+        // The lane of a score drawn on a dark ground, the sections a negative delay removes and a highlighted one.
+        inline constexpr auto ScoreLane = Rgb(0x141A2C), Cut = Rgb(0xE5484D), Highlight = Rgb(0xF29A1E);
+        // The thin dark rim of a judgement mark, so a white one stays visible.
+        inline constexpr auto MarkRim = Rgb(0x0F2A47, .25F);
     } // namespace theme
     namespace sky
     {
@@ -119,7 +144,14 @@ namespace ui_colors
         inline constexpr auto Banner = Rgb(0x4B7897);
         inline constexpr auto Ink = Rgb(0x285374), Muted = Rgb(0x5783A0), Accent = Rgb(0x4F9FDF);
         inline constexpr auto Surface = Rgb(0xF9FDFF), Plot = Rgb(0xEAF6FF), Keyline = Rgb(0xBEDFF3);
+        // The words in place of a graph without data.
+        inline constexpr auto EmptyText = Rgb(0x5B7194);
     } // namespace result
+    // The judgement counts the beam colours (LaneKeyBeam::GradeColor) do not cover, on the play and the result.
+    namespace judgement
+    {
+        inline constexpr auto Ok = Rgb(0x4F9FDF), Miss = Rgb(0x829AB3), Poor = Rgb(0xFF3A26);
+    } // namespace judgement
     namespace pause
     {
         inline constexpr auto Ink = result::Ink, Surface = result::Surface, Focus = result::Accent;

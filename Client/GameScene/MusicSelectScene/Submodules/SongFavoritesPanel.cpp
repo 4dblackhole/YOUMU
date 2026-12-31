@@ -51,12 +51,7 @@ namespace
 }
 Visual2DNode &SongFavoritesPanel::Button(Visual2DNode &parent, std::string name)
 {
-    auto &node = CreateButton(parent, {}, L"", std::move(name));
-    ApplyButtonStyle(node, PaleBlue, FocusBlue, DeepBlue);
-    auto &text = RequireComponent<TextVisualComponent>(node);
-    text.SetFontSize(16);
-    texts_->ApplyFont(text);
-    return node;
+    return PopupButton(parent, *texts_, std::move(name));
 }
 void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &texts, const SkinSetSelection &skin,
                                     const UiTheme &theme, ScreenVisual2DManager *visuals)
@@ -70,15 +65,7 @@ void SongFavoritesPanel::Initialize(Visual2DCanvas &canvas, const TextCatalog &t
     overlay_ = modal_->Scrim();
     panel_ = modal_->Panel();
     ApplySpriteStyle(*panel_, PanelWhite, PanelWhite);
-    const auto label = [this](const char *name, float size)
-    {
-        auto &node = CreateLabel(*panel_, {}, L"", name);
-        auto &text = RequireComponent<TextVisualComponent>(node);
-        text.SetFontSize(size);
-        text.SetTextColor(DeepBlue);
-        texts_->ApplyFont(text);
-        return &node;
-    };
+    const auto label = [this](const char *name, float size) { return &PopupLabel(*panel_, *texts_, name, size); };
     title_ = Borrowed<Visual2DNode>(label("Favorites.Title", 24));
     pattern_ = Borrowed<Visual2DNode>(label("Favorites.Pattern", 16));
     status_ = Borrowed<Visual2DNode>(label("Favorites.Status", 14));

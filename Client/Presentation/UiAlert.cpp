@@ -29,7 +29,7 @@ namespace
     constexpr float ButtonTextSize = 14, PrimaryPadding = 26, ButtonPadding = 16;
     constexpr auto PanelColour = ui_colors::theme::NoticePlate;
     constexpr auto DetailColour = ui_colors::Faded(ui_colors::theme::Brand, .06F),
-                                                   Transparent = ui_colors::Rgb(0xFFFFFF, 0);
+                                                   Transparent = ui_colors::Transparent;
     constexpr auto WarningIcon = ui_colors::theme::SunOnPlate;
 
     // The top band's colour of each AlertKind, in the enum's order.

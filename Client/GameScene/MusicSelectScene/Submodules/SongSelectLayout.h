@@ -7,6 +7,7 @@
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
 #include "Presentation/UiFonts.h"
+#include "Presentation/UiTextStyles.h"
 #include "Presentation/UiCanvas.h"
 #include <algorithm>
 #include <cmath>
@@ -223,6 +224,30 @@ namespace song_select
         RequireComponent<PhantomCore::TextVisualComponent>(node).SetTextColor(textColor);
     }
 
+    // The labels and buttons of the popups in the sky palette (import, favourites), placed by their owner afterwards.
+    [[nodiscard]] inline PhantomCore::Visual2DNode &PopupLabel(PhantomCore::Visual2DNode &panel,
+                                                               const TextCatalog &texts, std::string name,
+                                                               const float size)
+    {
+        auto &node = PhantomCore::CreateLabel(panel, {}, L"", std::move(name));
+        auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
+        text.SetFontSize(size);
+        text.SetTextColor(DeepBlue);
+        texts.ApplyFont(text);
+        return node;
+    }
+    [[nodiscard]] inline PhantomCore::Visual2DNode &PopupButton(PhantomCore::Visual2DNode &parent,
+                                                                const TextCatalog &texts, std::string name)
+    {
+        constexpr float TextSize = 16;
+        auto &node = PhantomCore::CreateButton(parent, {}, L"", std::move(name));
+        ApplyButtonStyle(node, PaleBlue, FocusBlue, DeepBlue);
+        auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
+        text.SetFontSize(TextSize);
+        texts.ApplyFont(text);
+        return node;
+    }
+
     inline void SetCornerRadius(PhantomCore::Visual2DNode &node, const float radius)
     {
         RequireComponent<PhantomCore::SpriteVisualComponent>(node).SetCornerRadius(radius);
@@ -260,40 +285,7 @@ namespace song_select
         return result;
     }
 
-    // Caption text: Nunito, or Noto Sans KR when the string holds Hangul/Kana/Han. The helpers that set a face take
-    // the fonts the calling view borrowed from the game client.
-    inline void StyleText(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
-                          const std::uint16_t weight, const PhantomCore::Color color,
-                          const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading)
-    {
-        text.SetFont(fonts.Text(text.Text()));
-        text.SetFontSize(size);
-        text.SetFontWeight(weight);
-        text.SetTextColor(color);
-        text.SetHorizontalAlignment(alignment);
-    }
-
-    // Number text: Barlow Semi Condensed, italic unless stated.
-    inline void StyleNumber(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
-                            const std::uint16_t weight, const PhantomCore::Color color,
-                            const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading,
-                            const bool italic = true)
-    {
-        auto face = fonts.Number(weight, italic);
-        text.SetFont(std::move(face.font));
-        text.SetFontSize(size);
-        text.SetFontWeight(face.weight);
-        text.SetTextColor(color);
-        text.SetHorizontalAlignment(alignment);
-    }
-
-    // Replaces caption text and re-selects the face, because the new string may need CJK glyphs.
-    inline void SetCaption(const UiFonts &fonts, PhantomCore::Visual2DNode &node, std::wstring value)
-    {
-        auto &text = RequireComponent<PhantomCore::TextVisualComponent>(node);
-        text.SetFont(fonts.Text(value));
-        text.SetText(std::move(value));
-    }
+    using ui_text::StyleText, ui_text::StyleNumber, ui_text::SetCaption;
 
     [[nodiscard]] inline PhantomCore::Visual2DNode &CreateCaption(
         const UiFonts &fonts, PhantomCore::Visual2DNode &parent, const PhantomCore::Rect topLeftBounds, std::wstring text,

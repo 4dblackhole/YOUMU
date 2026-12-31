@@ -4,6 +4,7 @@
 #include "App/AssetPaths.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiKit.h"
+#include "Presentation/UiTextStyles.h"
 #include "Contract/ContractFailure.h"
 #include <ranges>
 #include <algorithm>
@@ -11,6 +12,7 @@
 
 using namespace PhantomCore;
 using namespace ui_modal;
+using ui_text::StyleText;
 
 namespace
 {
@@ -19,10 +21,10 @@ namespace
     constexpr float ResetRoom = 17, ResetIcon = 18, ResetGap = 8, CloseInset = 7;
     constexpr float BandHeight = 4, SparkleWidth = 22;
     constexpr Color Transparent{1, 1, 1, 0};
-    constexpr auto Surface = ui_colors::Rgb(0xF0F8FF, .98F);
-    constexpr auto FooterRule = ui_colors::Rgb(0xD3E2F8), Sparkle = ui_colors::Rgb(0x5B8FE6);
-    constexpr auto PressedFill = ui_colors::Rgb(0xE6EEFC), Danger = ui_colors::theme::Danger;
-    constexpr auto FieldFill = ui_colors::Rgb(0xFFFFFF, .74F), FieldDisabled = ui_colors::Rgb(0xFFFFFF, .4F);
+    constexpr auto Surface = ui_colors::theme::ModalSurface;
+    constexpr auto FooterRule = ui_colors::Rgb(0xD3E2F8), Sparkle = ui_colors::theme::Sparkle;
+    constexpr auto PressedFill = ui_colors::theme::PalePressed, Danger = ui_colors::theme::Danger;
+    constexpr auto FieldFill = ui_colors::theme::Field, FieldDisabled = ui_colors::theme::FieldDisabled;
 
     void Paint(Visual2DNode &node, const Color normal, const Color hovered, const Color pressed, const Color disabled)
     {
@@ -36,15 +38,6 @@ namespace
     void Paint(Visual2DNode &node, const Color color)
     {
         Paint(node, color, color, color, color);
-    }
-    void StyleText(const UiFonts &fonts, TextVisualComponent &text, const float size, const std::uint16_t weight,
-                   const Color color, const TextAlignment alignment = TextAlignment::Leading)
-    {
-        text.SetFont(fonts.Text(text.Text()));
-        text.SetFontSize(size);
-        text.SetFontWeight(weight);
-        text.SetTextColor(color);
-        text.SetHorizontalAlignment(alignment);
     }
     Visual2DNode &Fill(Visual2DNode &parent, std::string name, const Color color)
     {

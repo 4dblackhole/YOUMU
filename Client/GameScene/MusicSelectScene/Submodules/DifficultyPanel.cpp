@@ -38,7 +38,7 @@ namespace
         return keys;
     }();
     constexpr std::array<std::string_view, 2> TabKeys{"Difficulty.graph", "Difficulty.parameters"};
-    constexpr auto GoalFill = ui_colors::Rgb(0xFFFFFF, .74F), GoalHover = ui_colors::Rgb(0xFFFFFF);
+    constexpr auto GoalFill = ui_colors::theme::Field, GoalHover = ui_colors::theme::FieldHover;
 
     [[nodiscard]] Tab TabNamed(std::wstring name, const float padding)
     {

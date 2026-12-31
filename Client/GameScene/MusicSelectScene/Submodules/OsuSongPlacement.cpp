@@ -1,5 +1,6 @@
 #include "OsuSongPlacement.h"
 #include "App/FileAccess.h"
+#include "App/TemporaryFolder.h"
 #include "Catalog/ChartHash.h"
 #include "Catalog/SongLayout.h"
 #include "Model/Submodules/NotationText.h"
@@ -21,7 +22,6 @@ namespace
 {
     namespace fs = std::filesystem;
 
-    constexpr int FolderAttempts = 100;
     constexpr std::size_t CompareChunk = 65536;
 
     bool IsInside(const fs::path &child, const fs::path &parent)
@@ -134,48 +134,6 @@ namespace
         {
         }
         PhantomCore::UniqueHandle handle_;
-    };
-
-    // A private folder beside Songs (same volume), so the live catalog never sees half-written files. Empty until
-    // Create made it; removed with this object.
-    class StagingFolder final
-    {
-      public:
-        StagingFolder() = default;
-        ~StagingFolder()
-        {
-            std::error_code ignored;
-            if (!path_.empty())
-                fs::remove_all(path_, ignored);
-        }
-        StagingFolder(const StagingFolder &) = delete;
-        StagingFolder &operator=(const StagingFolder &) = delete;
-        // Why the folder could not be made, or nothing when it was.
-        [[nodiscard]] std::optional<std::string> Create(const fs::path &parent)
-        {
-            const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
-            std::error_code error;
-            for (int retry = 0; retry < FolderAttempts; ++retry)
-            {
-                auto candidate =
-                    parent / (L".osu-import-" + std::to_wstring(nonce) + L"-" + std::to_wstring(retry) + L".tmp");
-                if (fs::create_directory(candidate, error))
-                {
-                    path_ = std::move(candidate);
-                    return std::nullopt;
-                }
-                if (error)
-                    return FileSystemProblem(error, candidate);
-            }
-            return "Cannot create a private staging folder beside Songs.";
-        }
-        [[nodiscard]] const fs::path &Path() const noexcept
-        {
-            return path_;
-        }
-
-      private:
-        fs::path path_;
     };
 
     // The image the chart's background names, inside its osu! song folder; empty when it names none. Why it cannot be
@@ -750,8 +708,10 @@ std::variant<OsuPlacement, std::string> PlaceConvertedOsuChart(const fs::path &s
     const auto plan = std::get<OsuPlacement>(std::move(resolved));
     if (plan.chartExists)
         return "This chart set folder already exists: " + utf8::GenericPathToUtf8Lossy(plan.patternFile.parent_path());
-    StagingFolder stage;
-    if (auto problem = stage.Create(root.parent_path()))
+    // A private folder beside Songs (same volume), so the live catalog never sees half-written files.
+    TemporaryFolder stage;
+    if (auto problem = stage.Create(root.parent_path(), L".osu-import-", L".tmp",
+                                    "Cannot create a private staging folder beside Songs."))
         return std::move(*problem);
     StagedBackground background;
     if (auto problem = background.Stage(chart, plan.songFolder, stage.Path()))

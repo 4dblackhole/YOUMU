@@ -78,13 +78,16 @@
   한 곳에서 읽는다. 색·시간·크기는 테마·상수 한 곳에 둔다.
 - `Scripts/Verify/check_style.py`가 기계적으로 찾을 수 있는 위반을 찾고, 하나라도 있으면 실패한다.
   위반은 고치고, 고칠 수 없는 자리만 `// style-allow(규칙): 이유`를 단다.
+- 색 표(`UiColors`·`UiTheme`)의 값이나 두 파일 이상의 색 값을 직접 적으면 `check_colors.py`가, 함수의 똑같은 8줄 이상이
+  두 곳에 있으면 `check_duplicates.py`가 실패한다.
 
 ## 검증
 
 절차와 명령은 `Docs/Contributing/Verification.md`다.
 
 - PR 전: 바꾼 범위의 대상 검사. 코드·프로젝트를 바꾸면 `Scripts/CheckArchitecture.ps1`, Client 코드나 언어 파일을 바꾸면
-  `Scripts/Verify/check_text_keys.py`(빌드 없음), 모든 변경에 `git diff --check`.
+  `Scripts/Verify/check_text_keys.py`(빌드 없음), C++를 바꾸면 `check_colors.py`·`check_duplicates.py`, 모든 변경에
+  `git diff --check`.
   문서만 바꾸면 빌드 대신 `Scripts/Verify/check_links.py`.
 - main 병합 전: Debug/Release x64 빌드, 로직·카탈로그 테스트, 구성마다 smoke 4종, 관련 회귀, Client 소유 C++ 프로젝트의
   코드 분석. `Scripts/Verify/VerifyAll.ps1`이 이 절차와 공유 잠금을 처리한다.

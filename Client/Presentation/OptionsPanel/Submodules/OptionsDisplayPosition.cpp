@@ -17,7 +17,7 @@ namespace
     // The picture stays large enough to grab on a very large monitor.
     constexpr float PositionPictureMinimum = 8;
     constexpr std::array PositionAxisNames{"X", "Y"};
-    constexpr auto PositionBoxColor = ui_colors::Rgb(0xFFFFFF, .5F);
+    constexpr auto PositionBoxColor = ui_colors::Faded(ui_colors::White, .5F);
     constexpr auto PositionBackdropColor = ui_colors::Rgb(0x0B1220), PositionDesktopColor = ui_colors::Rgb(0x7C8AA5);
     constexpr auto PositionPictureColor = ui_colors::theme::Brand, PositionPictureHover = ui_colors::theme::BrandDeep;
     constexpr auto PositionPictureDisabled = ui_colors::Rgb(0xB9C4D8);
@@ -80,8 +80,8 @@ void OptionsDisplay::CreatePositionControls()
                  PositionCenterWidth, PositionCenterHeight},
                 contentHeight),
         L"", "Options.Position.Center");
-    SetColors(*positionCenter_, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    StyleCaption(context_->Fonts(), ui_node::Require<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
+    SetColors(*positionCenter_, ui_colors::Faded(ui_colors::White, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
+    StyleText(context_->Fonts(), ui_node::Require<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
     AddFieldLine(content, *positionCenter_, "Options.Position.CenterLine");
 }

@@ -36,8 +36,8 @@ namespace
     // The export button beside the Auto switch: its text and, while an MP4 is made, the progress in its place.
     constexpr float ExportTextSize = 12, ExportPadding = 8;
     // The secondary button's white would not show on the white card: normal, hovered, pressed and disabled in pale blue.
-    const StateColors ExportFill{{ui_colors::Rgb(0xE6EEFC), ui_colors::Rgb(0xD6E4FA), ui_colors::Rgb(0xC7DAF4),
-                                  ui_colors::Rgb(0xE6EEFC, .5F)}};
+    const StateColors ExportFill{{ui_colors::theme::PaleFace, ui_colors::Rgb(0xD6E4FA), ui_colors::Rgb(0xC7DAF4),
+                                  ui_colors::Faded(ui_colors::theme::PaleFace, .5F)}};
     constexpr ExportProgressView::Layout ExportLayout{6, 12, 42, 48, 28};
     // The icon of a mode option card.
     constexpr const wchar_t *ModeOptionIcon = L"Icons.keys";
@@ -210,8 +210,8 @@ PlayOptionsPanel::CardNodes PlayOptionsPanel::CreateCard(const std::string &name
     CardNodes card;
     card.fill = Borrowed<Visual2DNode>(CreateRule(body, name + ".Card"));
     card.fill->GetComponent<SpriteVisualComponent>()->SetStyle(
-        {ui_colors::Rgb(0xFFFFFF, .72F), ui_colors::Rgb(0xFFFFFF, .72F), ui_colors::Rgb(0xFFFFFF, .72F),
-         ui_colors::Rgb(0xFFFFFF, .72F)});
+        {ui_colors::Faded(ui_colors::White, .72F), ui_colors::Faded(ui_colors::White, .72F), ui_colors::Faded(ui_colors::White, .72F),
+         ui_colors::Faded(ui_colors::White, .72F)});
     // The frame: four lines in the light rule colour around the fill.
     for (std::size_t i = 0; i < card.edges.size(); ++i)
     {

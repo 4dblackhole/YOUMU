@@ -41,7 +41,7 @@ void EditorComposeTab::DrawStrip(const EditorTimeAxis &axis)
     constexpr float Tick = 3, SelectedTick = 7, Reach = 4;
     const Rect &strip = view_->Places().strip;
     const float right = strip.x + strip.width;
-    Box(strip, ui_colors::Rgb(0xEAF1FA, .97F));
+    Box(strip, ui_colors::Faded(ui_colors::theme::EditorStrip, .97F));
     Box({strip.x, strip.y + strip.height - 1, strip.width, 1}, ui_colors::Faded(theme::Brand, .25F));
     for (std::size_t index = channels_.size(); index-- > 0;)
     {
@@ -73,7 +73,7 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
     const auto &places = view_->Places();
     const Rect &ruler = places.ruler, &graph = places.graph;
     const float right = ruler.x + ruler.width;
-    Box(ruler, ui_colors::Rgb(0xEAF1FA, .97F));
+    Box(ruler, ui_colors::Faded(ui_colors::theme::EditorStrip, .97F));
     Box({ruler.x, ruler.y + ruler.height - 1, ruler.width, 1}, ui_colors::Faded(ui_colors::theme::Brand, .25F));
     Box(graph, {1, 1, 1, .72F});
     const auto &timeline = state_->Document().Timeline();

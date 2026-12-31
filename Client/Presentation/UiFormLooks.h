@@ -9,9 +9,9 @@
 // pointer, number boxes in the number face, and segmented tabs whose chosen tab is filled with the brand colour.
 namespace ui_form
 {
-    constexpr auto FieldColor = ui_colors::Rgb(0xFFFFFF, .74F), FieldHoverColor = ui_colors::Rgb(0xFFFFFF);
-    constexpr auto FieldPressedColor = ui_colors::Rgb(0xE6EEFC), FieldDisabledColor = ui_colors::Rgb(0xFFFFFF, .4F);
-    constexpr auto FieldLineColor = ui_colors::Rgb(0xB5CFF5);
+    constexpr auto FieldColor = ui_colors::theme::Field, FieldHoverColor = ui_colors::theme::FieldHover;
+    constexpr auto FieldPressedColor = ui_colors::theme::PalePressed, FieldDisabledColor = ui_colors::theme::FieldDisabled;
+    constexpr auto FieldLineColor = ui_colors::theme::FieldLine;
     constexpr float SegmentBorder = 1;
 
     // A number box (the engine NumberBoxComponent): the theme's number text in the field colours (white while

@@ -17,6 +17,17 @@
                      judgement,      eventTime, hitIndex, tickIndex};
 }
 
+// A hit of a note that takes several: HitAccepted, then what the note became with it.
+inline void PushAcceptedHit(const NoteRuleContext &context, NoteProcessResult &output, const NoteState before,
+                            const NoteState after, const JudgementResult &judgement, const RhythmTime eventTime,
+                            const std::size_t hitIndex)
+{
+    const NoteEventType stage = after == NoteState::Completed ? NoteEventType::Completed : NoteEventType::StageAdvanced;
+    output.events.push_back(
+        MakeEvent(context, NoteEventType::HitAccepted, before, after, judgement, eventTime, hitIndex));
+    output.events.push_back(MakeEvent(context, stage, before, after, judgement, eventTime, hitIndex));
+}
+
 [[nodiscard]] inline JudgementResult MissJudgement(const NoteRuleContext &context,
                                                    const RhythmTime time) noexcept
 {

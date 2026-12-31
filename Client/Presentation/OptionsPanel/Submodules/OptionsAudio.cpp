@@ -128,7 +128,7 @@ void OptionsAudio::CreateOffsetControls()
     StyleNumber(context_->Fonts(), ui_node::Require<TextVisualComponent>(*latencyValue_), 15, 700, HeadingColor,
                 TextAlignment::Leading, false);
     latencyUnit_ = CreateLabel(content, TopLeft(value, contentHeight), L"", "Options.Latency.Unit");
-    StyleCaption(context_->Fonts(), ui_node::Require<TextVisualComponent>(*latencyUnit_), 13, 400, ui_colors::theme::Caption);
+    StyleText(context_->Fonts(), ui_node::Require<TextVisualComponent>(*latencyUnit_), 13, 400, ui_colors::theme::Caption);
 }
 
 void OptionsAudio::Refresh()

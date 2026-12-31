@@ -177,8 +177,8 @@ float EditorView::DrawCurveEditor(Rect area, const CurveChoice &choice)
     float top = area.y;
     const auto readOnlyField = [this](Rect field, std::wstring caption, std::wstring value) {
         Label({field.x, field.y - 20, field.width, 18}, std::move(caption), {12, theme::Caption, TextAlignment::Leading, 600});
-        Box(field, ui_colors::Rgb(0xEAF1FA));
-        Box({field.x, field.y + field.height - 2, field.width, 2}, ui_colors::Rgb(0xB5CFF5));
+        Box(field, ui_colors::theme::EditorField);
+        Box({field.x, field.y + field.height - 2, field.width, 2}, ui_colors::theme::FieldLine);
         Label({field.x + 8, field.y, field.width - 16, field.height}, std::move(value), {14, theme::Ink, TextAlignment::Leading, 600});
     };
     const Rect nameField{left, top + 20, editWidth, 32};

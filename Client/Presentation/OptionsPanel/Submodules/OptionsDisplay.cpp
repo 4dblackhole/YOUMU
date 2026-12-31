@@ -76,7 +76,7 @@ void OptionsDisplay::CreateSkinControls()
     skinMix_ = CreateButton(context_->Content(), below, L"", "Options.SkinMix.Open");
     SetFieldColors(*skinMix_);
     AddOutline(*skinMix_);
-    StyleCaption(context_->Fonts(), ui_node::TextOf(*skinMix_), 13, 800, ui_colors::theme::BrandText, TextAlignment::Center);
+    StyleText(context_->Fonts(), ui_node::TextOf(*skinMix_), 13, 800, ui_colors::theme::BrandText, TextAlignment::Center);
 }
 
 void OptionsDisplay::OpenSkinMix()

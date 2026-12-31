@@ -43,8 +43,8 @@ namespace
     // Count dots keep the established judgement colours.
     Color CountColor(std::size_t index)
     {
-        constexpr std::array<Color, 3> others{ui_colors::Rgb(0x829AB3), ui_colors::Rgb(0x4F9FDF),
-                                              ui_colors::Rgb(0xFF3A26)};
+        constexpr std::array<Color, 3> others{ui_colors::judgement::Miss, ui_colors::judgement::Ok,
+                                              ui_colors::judgement::Poor};
         return index < 5 ? LaneKeyBeam::GradeColor(static_cast<JudgementGrade>(index)) : others[index - 5];
     }
 } // namespace

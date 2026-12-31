@@ -3915,6 +3915,20 @@ namespace
         const auto fixture = std::filesystem::temp_directory_path() /
                              ("YOUMURefreshIfChanged-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         const auto songs = fixture / "Songs";
+        // Moves a song folder as Explorer would: a scan on its worker may hold one of its files open, Windows then
+        // refuses, and the move is tried again until it goes through.
+        const auto move = [](const std::filesystem::path &from, const std::filesystem::path &to) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+            std::error_code error;
+            std::filesystem::rename(from, to, error);
+            while (error && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds{2});
+                std::filesystem::rename(from, to, error);
+            }
+            if (error)
+                throw std::filesystem::filesystem_error("A song folder could not be moved.", from, to, error);
+        };
         std::filesystem::create_directories(songs);
         std::filesystem::copy(source, songs / "A", std::filesystem::copy_options::recursive);
         std::filesystem::copy(source, songs / "B", std::filesystem::copy_options::recursive);
@@ -3977,13 +3991,13 @@ namespace
         // Explorer deletes song B: the next check scans and B leaves the list; a second check finds nothing new.
         library.Selection().SelectVisibleSong(1);
         const auto parked = fixture / "Parked";
-        std::filesystem::rename(songs / "B", parked);
+        move(songs / "B", parked);
         Check(check() && scanned() == 1, "A deleted song leaves the list on the next check.");
         Check(library.FocusedSong() != nullptr && library.Selection().FocusedPosition() == 0,
               "The focus moves from the deleted song to its neighbour.");
         Check(!check(), "Nothing changed since that scan.");
         // Restored from the Recycle Bin, then a new song copied in.
-        std::filesystem::rename(parked, songs / "B");
+        move(parked, songs / "B");
         Check(check() && scanned() == 2, "A restored song comes back on the next check.");
         std::filesystem::copy(source, songs / "C", std::filesystem::copy_options::recursive);
         Check(check() && scanned() == 3, "A song copied in appears on the next check.");
@@ -4009,17 +4023,17 @@ namespace
         };
         Check(library.RefreshCatalog(), "A scan starts (as an import or a deletion starts one).");
         library.CheckSongsFolder();
-        std::filesystem::rename(songs / "C", fixture / "ParkedC");
+        move(songs / "C", fixture / "ParkedC");
         Check(settle() == 3, "A song removed while a scan runs leaves once the waiting request is listed.");
         // Requests made while the screen cannot scan (an osu! import busy) wait and are answered afterwards.
-        std::filesystem::rename(fixture / "ParkedC", songs / "C");
+        move(fixture / "ParkedC", songs / "C");
         library.CheckSongsFolder();
         library.CheckSongsFolder();
         Check(library.CheckingSongsFolder() && settle() == 4, "Waiting requests are answered once polling resumes.");
         // Delete confirmed while a scan runs that has already read the folder: the song leaves all the same.
         Check(library.RefreshCatalog(), "A scan starts.");
         std::this_thread::sleep_for(std::chrono::milliseconds{500}); // It has read all, and no frame took its list yet.
-        std::filesystem::rename(songs / "C", fixture / "ParkedC");
+        move(songs / "C", fixture / "ParkedC");
         Check(!library.RefreshCatalog(), "The deletion's scan finds one running.");
         Check(settle() == 3, "A song deleted while a scan runs leaves the list once that scan is done.");
         Check(!library.CheckingSongsFolder() && !check(), "Nothing is left to check.");

@@ -232,7 +232,7 @@ void EditorTransport::ShowMarks(EditorWorkspace &state)
     // Where the thumb's middle passes: the timeline less half its knob at each end. Ticks above the track, the band
     // under it (the node's own coordinates are Y-up from its bottom-left).
     constexpr float TickWidth = 1, TickHeight = 5, TickRise = 4, BandHeight = 3, BandDrop = 5, ShortestBand = 2;
-    constexpr Color HighlightBand = ui_colors::Rgb(0xF29A1E, .75F);
+    constexpr Color HighlightBand = ui_colors::Faded(ui_colors::theme::Highlight, .75F);
     auto &visual = *marks_->GetComponent<EditorVisual>();
     visual.Clear();
     const Size size = marks_->NodeSize();

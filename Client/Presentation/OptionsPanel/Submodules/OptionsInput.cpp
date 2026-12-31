@@ -21,7 +21,7 @@ namespace
     constexpr float SubHeight = 34, SubPitch = 40, ClearSize = 22;
     constexpr float StatusHeight = 46, StatusTextWidth = 346;
     constexpr Color Transparent{1, 1, 1, 0};
-    constexpr auto SlotColor = ui_colors::Rgb(0xFFFFFF, .8F), EmptySlotColor = ui_colors::Rgb(0xFFFFFF, .45F);
+    constexpr auto SlotColor = ui_colors::Faded(ui_colors::White, .8F), EmptySlotColor = ui_colors::Faded(ui_colors::White, .45F);
 
     std::wstring KeyName(std::uint16_t key, const TextCatalog &catalog)
     {
@@ -143,7 +143,7 @@ void OptionsInput::CreateKeyCard(KeyOverlay &overlay, const ModeInputLayout &lay
     overlay.open = CreateButton(
         content, TopLeft({ContentLeft, top + ControlOffset, FieldWidth, KeyCardHeight}, context_->ContentHeight()), L"",
         prefix + ".OpenKeys");
-    SetColors(*overlay.open, ui_colors::Rgb(0xFFFFFF, .7F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
+    SetColors(*overlay.open, ui_colors::Faded(ui_colors::White, .7F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
     context_->BindPart(*overlay.open, "KeyCard");
     auto &marker = CreateSprite(*overlay.open, TopLeft({0, 0, 4, KeyCardHeight}, KeyCardHeight), {}, "Marker");
     SetPanelColor(marker, ui_colors::theme::Brand);
@@ -185,8 +185,7 @@ void OptionsInput::CreateKeyStatus(KeyOverlay &overlay, const std::string &prefi
                                               ui_colors::theme::Brand, "Icon");
     auto &statusText = PhantomCore::CreateLabel(*overlay.status, TopLeft({ModalPadding + 38, 0, 346, 30}, StatusHeight),
                                                 L"", "Text");
-    StyleCaption(context_->Fonts(), ui_node::Require<TextVisualComponent>(statusText), 13, 600,
-                 ui_colors::theme::Brand);
+    StyleText(context_->Fonts(), ui_node::Require<TextVisualComponent>(statusText), 13, 600, ui_colors::theme::Brand);
     overlay.status->SetVisible(false);
 }
 
@@ -462,12 +461,12 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
             if (waiting)
             {
                 label.SetText(L"···");
-                StyleCaption(context_->Fonts(), label, 17, 800, ui_colors::theme::Brand, TextAlignment::Center);
+                StyleText(context_->Fonts(), label, 17, 800, ui_colors::theme::Brand, TextAlignment::Center);
             }
             else if (empty)
             {
                 label.SetText(L"+");
-                StyleCaption(context_->Fonts(), label, 18, 600, ui_colors::Rgb(0x4B6184, .6F), TextAlignment::Center);
+                StyleText(context_->Fonts(), label, 18, 600, ui_colors::Faded(ui_colors::theme::Caption, .6F), TextAlignment::Center);
             }
             else
             {

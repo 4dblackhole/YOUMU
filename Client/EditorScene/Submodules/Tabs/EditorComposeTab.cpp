@@ -32,7 +32,7 @@ namespace
     constexpr float PreviewLiveWidth = 56, PreviewLiveHeight = 22, PreviewLiveInset = 8;
     // The cursor's row on the score's strip: a gold line inset from the strip's sides.
     constexpr float StripNowInset = 4, StripNowHeight = 2;
-    constexpr Color PanelFill = ui_colors::Rgb(0xF4F8FD);
+    constexpr Color PanelFill = ui_colors::theme::EditorPanel;
 
     // The cursor's grid position (the one a step moves from): its measure and the reduced whole-note fraction in it.
     std::wstring PositionLabel(const MusicalPosition position)
@@ -501,7 +501,7 @@ void EditorComposeTab::DrawPanels()
     // The head column's backgrounds; its buttons and values are the heads form above them.
     const Rect &heads = places.heads;
     Box(heads, {1, 1, 1, .62F});
-    Box({heads.x, places.ruler.y, heads.width, places.ruler.height}, ui_colors::Rgb(0xEAF1FA, .97F));
+    Box({heads.x, places.ruler.y, heads.width, places.ruler.height}, ui_colors::Faded(ui_colors::theme::EditorStrip, .97F));
     Box({heads.x, places.strip.y - 1, heads.width, 1}, theme::Rule);
     Box({heads.x + heads.width - 1, places.graph.y, 1, places.graph.height}, theme::RuleStrong);
 }

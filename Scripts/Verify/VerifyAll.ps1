@@ -4,6 +4,7 @@
 #   → Debug 빌드 → Debug 테스트 → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke·CrashDiagnosticsTests
 #   → Client 코드 분석 Debug/Release → 아키텍처 검사
 #   → 조건식 검사(count_conditions/count_expressions) → 스타일 검사(check_style: YOUMU, 서브모듈 엔진)
+#   → 같은 색(check_colors) → 똑같은 코드(check_duplicates)
 # -Runners를 비우면 Presentation 러너 전부, 'A,B'를 주면 그 러너만 돌립니다.
 # 러너의 테스트 exe와 코드 분석은 지난 실행 뒤에 바뀐 부분만 다시 만듭니다(Test.ps1, Build.ps1).
 # -Full은 테스트 exe를 전부 다시 빌드하고 코드 분석도 처음부터 다시 합니다(도구·SDK를 바꾼 뒤, 캐시가 의심될 때).
@@ -46,4 +47,8 @@ Stage 'Style self-test' { python "$here/check_style.py" --self-test }
 Stage 'Style' { python "$here/check_style.py" }
 $engineStyle = Join-Path (Get-Location) 'Dependencies/PhantomCore/Scripts/Verify/check_style.py'
 if (Test-Path $engineStyle) { Stage 'Engine style' { python $engineStyle } }
+Stage 'Colours self-test' { python "$here/check_colors.py" --self-test }
+Stage 'Colours' { python "$here/check_colors.py" }
+Stage 'Duplicates self-test' { python "$here/check_duplicates.py" --self-test }
+Stage 'Duplicates' { python "$here/check_duplicates.py" }
 'VERIFY ALL PASSED'

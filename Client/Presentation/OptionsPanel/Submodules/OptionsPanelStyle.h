@@ -5,6 +5,7 @@
 #include "Presentation/UiKit.h"
 #include "Presentation/UiFonts.h"
 #include "Presentation/UiFormLooks.h"
+#include "Presentation/UiTextStyles.h"
 #include "Texts/Options/OptionTexts.h"
 #include "Utf8/Utf8.h"
 #include <Windows.h>
@@ -63,9 +64,9 @@ namespace options_ui
     // The field colours, number boxes and segmented tabs are the light panels' shared form looks.
     using ui_form::FieldColor, ui_form::FieldHoverColor, ui_form::FieldPressedColor, ui_form::FieldDisabledColor;
     using ui_form::FieldLineColor, ui_form::NumberBoxLook, ui_form::SegmentedTabsLook, ui_form::SegmentBorder;
-    constexpr auto RailIdleColor = ui_colors::Rgb(0xFFFFFF, .62F);
+    constexpr auto RailIdleColor = ui_colors::Faded(ui_colors::White, .62F);
     constexpr auto WarningColor = ui_colors::Rgb(0x6E4700);
-    constexpr auto ModalColor = ui_colors::Rgb(0xF0F8FF, .98F);
+    constexpr auto ModalColor = ui_colors::theme::ModalSurface;
     constexpr auto HeadingColor = ui_colors::theme::Ink, LabelColor = ui_colors::theme::Ink;
 
     [[nodiscard]] constexpr PhantomCore::Rect TopLeft(const PhantomCore::Rect bounds, const float parentHeight) noexcept
@@ -105,38 +106,7 @@ namespace options_ui
         SetColors(node, FieldColor, FieldHoverColor, FieldPressedColor, FieldDisabledColor);
     }
 
-    // Caption text: Nunito, or Noto Sans KR when the string holds Hangul/Kana/Han. The helpers that set a face take
-    // the fonts the panel borrowed from the game client (OptionsContext::Fonts).
-    inline void StyleCaption(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
-                             const std::uint16_t weight, const PhantomCore::Color color,
-                             const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading)
-    {
-        text.SetFont(fonts.Text(text.Text()));
-        text.SetFontSize(size);
-        text.SetFontWeight(weight);
-        text.SetTextColor(color);
-        text.SetHorizontalAlignment(alignment);
-    }
-    // Number text: Barlow Semi Condensed.
-    inline void StyleNumber(const UiFonts &fonts, PhantomCore::TextVisualComponent &text, const float size,
-                            const std::uint16_t weight, const PhantomCore::Color color,
-                            const PhantomCore::TextAlignment alignment = PhantomCore::TextAlignment::Leading,
-                            const bool italic = true)
-    {
-        auto face = fonts.Number(weight, italic);
-        text.SetFont(std::move(face.font));
-        text.SetFontSize(size);
-        text.SetFontWeight(face.weight);
-        text.SetTextColor(color);
-        text.SetHorizontalAlignment(alignment);
-    }
-    // Replaces caption text and re-selects the face, because the new string may need CJK glyphs.
-    inline void SetCaption(const UiFonts &fonts, PhantomCore::Visual2DNode &node, std::wstring value)
-    {
-        auto &text = ui_node::Require<PhantomCore::TextVisualComponent>(node);
-        text.SetFont(fonts.Text(value));
-        text.SetText(std::move(value));
-    }
+    using ui_text::StyleText, ui_text::StyleNumber, ui_text::SetCaption;
     // Notices are broken to a width by the engine's line breaking.
     using PhantomCore::WrapText;
 
@@ -147,7 +117,7 @@ namespace options_ui
     {
         auto &label = PhantomCore::CreateLabel(parent, TopLeft(topLeftBounds, parent.NodeSize().height), L"",
                                                std::move(name));
-        StyleCaption(fonts, ui_node::Require<PhantomCore::TextVisualComponent>(label), size, weight, color);
+        StyleText(fonts, ui_node::Require<PhantomCore::TextVisualComponent>(label), size, weight, color);
         return label;
     }
     // A field caption: 13px semibold ink above its control.
@@ -166,7 +136,7 @@ namespace options_ui
         if (number)
             StyleNumber(fonts, text, 15, 700, HeadingColor, PhantomCore::TextAlignment::Leading, false);
         else
-            StyleCaption(fonts, text, 14, 600, HeadingColor);
+            StyleText(fonts, text, 14, 600, HeadingColor);
         const auto size = node.NodeSize();
         text.SetContentBounds({12, 0, size.width - 24, size.height});
         node.SetClipRect({0, 0, size.width, size.height});
