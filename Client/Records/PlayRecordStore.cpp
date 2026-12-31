@@ -492,6 +492,7 @@ PlayResultLoad PlayRecord::LoadKeptResult(std::string patternName) const
     s.playOptions = options;
     s.globalOffset = globalOffset;
     s.pauseMenuUsed = pauseMenuUsed;
+    s.judgedHpGauge = judgedGauge;
     return reader->LoadResult(std::move(s), detail);
 }
 std::variant<std::int64_t, std::string> PlayRecordStore::Save(const PlayRecord &r) const

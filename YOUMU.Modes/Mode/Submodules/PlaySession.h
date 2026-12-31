@@ -1,7 +1,7 @@
 #pragma once
 #include "Automation/InterpolationExpression.h"
 #include "Automation/ScrollAutomation.h"
-#include "Gauge/HpGaugeSet.h"
+#include "Gauge/PlayHp.h"
 #include "Timing/ChartTiming.h"
 #include "Mode/ModeInputLayout.h"
 #include "Mode/Replay/AttemptLog.h"
@@ -44,11 +44,12 @@ class PlaySession final
     bool CanEnterGameplay() const noexcept { return PlayableNoteCount() != 0; }
     // Lends the play's HP, which takes every judgement from now on; null lends none. The owner keeps it at least as
     // long as it is lent.
-    void SetHp(HpGaugeSet *hp) noexcept { hp_ = hp; }
+    void SetHp(PlayHp *hp) noexcept { hp_ = hp; }
     // The HP of a recorded attempt whose gauge is not counted any more: TakeResult gives it back as it was.
     struct RecordedHpResult
     {
         std::vector<HpGaugeState> gauges;
+        HpGaugeKind judged{HpGaugeKind::Legacy};
         std::optional<std::vector<HpHistoryPoint>> history;
     };
     void KeepRecordedHp(RecordedHpResult hp) { recordedHp_ = std::move(hp); }
@@ -143,7 +144,7 @@ class PlaySession final
     {
         return hpDisabled_;
     }
-    // The chosen gauge ended (HpGaugeSet::RanOut) while HP counted: every note left was settled as a MISS at that
+    // The chosen gauge ended (PlayHp::RanOut) while HP counted: every note left was settled as a MISS at that
     // step, and the play is over. Steps after it are not taken, so it is the last of the attempt's log.
     [[nodiscard]] bool HpRanOut() const noexcept
     {
@@ -210,7 +211,7 @@ class PlaySession final
 
     PlayOptions playOptions_;
     // style-allow(raw-pointer-member): domain library: no engine dependency
-    HpGaugeSet *hp_{}; // Borrowed from the play's owner (SetHp).
+    PlayHp *hp_{}; // Borrowed from the play's owner (SetHp).
     std::optional<RecordedHpResult> recordedHp_;
     double scrollMultiplier_{1.0};
     ModeInputLayout inputLayout_;

@@ -4,7 +4,7 @@
 #include <optional>
 #include <string_view>
 
-// The HP gauges (HP-01). The numbers are a record's `HpGauge` and judged gauge, so they never change. Legacy is the
+// The HP gauges of every gauge set (IHpGaugeSet, HP-01). The numbers are a record's `HpGauge` and judged gauge, so they never change. Legacy is the
 // gauge the records before these were played with: it is read from a record and cannot be chosen or counted.
 enum class HpGaugeKind : unsigned char
 {
@@ -48,12 +48,6 @@ inline constexpr std::array HpGaugeDescriptions{
     HpGaugeDescription{HpGaugeKind::Lunatic, "lunatic", HpGaugeRule{100.0, 0.18, 18.0, std::nullopt, true}},
 };
 
-// The gauges a player chooses from in Play options, in the order shown; the first is the default.
-inline constexpr std::array HpGauges{HpGaugeKind::Floating, HpGaugeKind::Easy, HpGaugeKind::Normal, HpGaugeKind::Hard,
-                                     HpGaugeKind::Lunatic};
-// The gauges Floating counts together, the highest first (HP-01): the result is the first that passed.
-inline constexpr std::array FloatingHpGauges{HpGaugeKind::Lunatic, HpGaugeKind::Hard, HpGaugeKind::Normal,
-                                             HpGaugeKind::Easy};
 // The clear line of the records played before these gauges.
 inline constexpr double LegacyHpClearPercent = 60.0;
 
@@ -68,6 +62,13 @@ inline constexpr double LegacyHpClearPercent = 60.0;
 {
     const HpGaugeDescription *const gauge = FindHpGauge(kind);
     return gauge == nullptr ? std::nullopt : gauge->rule;
+}
+
+// A gauge of this kind is over once it is empty; the others last to the end of the play.
+[[nodiscard]] constexpr bool HpEndsWhenEmpty(const HpGaugeKind kind) noexcept
+{
+    const std::optional<HpGaugeRule> rule = HpRuleOf(kind);
+    return rule && rule->endsWhenEmpty;
 }
 
 // Where a gauge of this kind starts; the Legacy gauge started empty.

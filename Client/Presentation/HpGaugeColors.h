@@ -12,6 +12,9 @@ struct HpGaugeFill
     std::optional<PhantomCore::Color> low, clear;
 };
 
+// How strongly the fill of the gauge behind the one on screen shows (HpShown::behind).
+inline constexpr float HpGaugeBehindOpacity = .45F;
+
 // Easy is green below its clear line and the skin's gold from it; Normal and a record played before today's gauges
 // are the skin's blue and gold; Hard is red and Lunatic purple. Floating is never a gauge on screen.
 [[nodiscard]] constexpr HpGaugeFill HpGaugeFillOf(const HpGaugeKind kind) noexcept

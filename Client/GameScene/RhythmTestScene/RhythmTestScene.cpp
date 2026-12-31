@@ -650,10 +650,7 @@ void RhythmTestScene::Render(const RenderContext &)
         if (replay_)
             view_.UpdateHp(play_presentation::RecordedHpState(replay_->Hp(), time));
         else
-        {
-            const HpGaugeState shown = hp_ ? hp_->Shown().value_or(HpGaugeState{}) : HpGaugeState{};
-            view_.UpdateHp({shown.percent, shown.kind, controller_.HpDisabled()});
-        }
+            view_.UpdateHp({hp_ ? hp_->Shown().value_or(HpShown{}) : HpShown{}, controller_.HpDisabled()});
         view_.UpdatePresentation(time, controller_.Automation());
     }
 }

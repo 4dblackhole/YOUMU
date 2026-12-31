@@ -1,9 +1,9 @@
 #pragma once
-#include "Gauge/HpGaugeSet.h"
+#include "Gauge/PlayHp.h"
 
 class PlaySession;
 
-// The HP of a play of this session: the gauges its play options chose (HpGaugeSet), counting its notes. The caller
+// The HP of a play of this session: the gauges its play options chose (PlayHp), counting its notes. The caller
 // owns it and lends it to the session (PlaySession::SetHp). The options of a record played before these gauges
-// (HpGaugeKind::Legacy) give a set that counts nothing.
-[[nodiscard]] HpGaugeSet CreateSessionHp(const PlaySession &session);
+// (HpGaugeKind::Legacy) give one that counts nothing.
+[[nodiscard]] PlayHp CreateSessionHp(const PlaySession &session);

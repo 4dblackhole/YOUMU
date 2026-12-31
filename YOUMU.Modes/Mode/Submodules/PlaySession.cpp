@@ -26,9 +26,8 @@ bool PlaySession::HpFailed() const
 {
     if (hp_ == nullptr || !CanUseHp())
         return false;
-    const std::vector<HpGaugeState> states = hp_->States();
-    const HpGaugeState *const judged = JudgedHpGauge(states);
-    return judged != nullptr && judged->applicable && !judged->passed;
+    const std::optional<HpGaugeState> judged = hp_->Judged();
+    return judged && judged->applicable && !judged->passed;
 }
 
 std::size_t PlaySession::PlayableNoteCount() const noexcept
@@ -461,6 +460,7 @@ std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason,
     if (hp_ != nullptr)
     {
         outcome.hpGauges = hp_->States();
+        outcome.judgedHpGauge = hp_->Judged().value_or(HpGaugeState{}).kind;
         points = hp_->JudgedHistory();
     }
     // The curve of the gauge that decides the result.
@@ -469,6 +469,7 @@ std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason,
     else if (recordedHp_)
     {
         outcome.hpGauges = std::move(recordedHp_->gauges);
+        outcome.judgedHpGauge = recordedHp_->judged;
         outcome.hpHistory = std::move(recordedHp_->history);
         recordedHp_.reset();
     }

@@ -45,6 +45,9 @@ namespace tests
     void TestHpCompositeSettlements();
     void TestHpGaugeRules();
     void TestHpFloating();
+    void TestHpShownWhateverIsMissed();
+    void TestHpShownAfterLastNote();
+    void TestOtherHpGaugeSet();
     void TestHpRunOut();
     void TestHpRunOutStress();
     void TestHpSessionReplayAndClear();

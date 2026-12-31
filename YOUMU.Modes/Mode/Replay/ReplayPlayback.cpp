@@ -39,10 +39,12 @@ RecordedHp::RecordedHp(const PlayResultSummary &summary, std::vector<HpShownPoin
 {
     if (curve_.empty())
     {
-        curve_.push_back({RhythmTime::min(), HpGaugeKind::Legacy, HpStartPercentOf(HpGaugeKind::Legacy)});
+        const auto add = [this](const RhythmTime time, const double percent)
+        { curve_.push_back({time, {{.kind = HpGaugeKind::Legacy, .percent = percent}, std::nullopt}}); };
+        add(RhythmTime::min(), HpStartPercentOf(HpGaugeKind::Legacy));
         if (summary.hpHistory)
             for (const HpHistoryPoint &point : *summary.hpHistory)
-                curve_.push_back({point.time, HpGaugeKind::Legacy, point.percent});
+                add(point.time, point.percent);
     }
     // A local offset change moves the clock back, and a point may then be earlier than the one before it.
     for (std::size_t i = 1; i < curve_.size(); ++i)
@@ -52,10 +54,10 @@ RecordedHp::RecordedHp(const PlayResultSummary &summary, std::vector<HpShownPoin
         offFrom_ = off->from;
 }
 
-HpShownPoint RecordedHp::At(const RhythmTime time) const noexcept
+HpShown RecordedHp::At(const RhythmTime time) const noexcept
 {
     const auto next = std::ranges::upper_bound(curve_, time, {}, &HpShownPoint::time);
-    return next == curve_.begin() ? HpShownPoint{} : *std::prev(next);
+    return next == curve_.begin() ? HpShown{} : std::prev(next)->shown;
 }
 
 ReplayScript MakeReplayScript(const PlayResultSummary &played, ReplayRun run)

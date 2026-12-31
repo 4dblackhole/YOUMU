@@ -42,7 +42,7 @@
 - Auto 카드의 `Export Auto MP4`는 패널에 지금 보이는 옵션으로 고른 채보의 오토플레이를 MP4로 만든다([MP4 내보내기](VideoExport.md)). 패널은
   열려 있고 옵션은 적용되지 않는다. Seed가 잘못됐으면 Done처럼 그 칸을 가리킨다.
 - 꺼진 JudgeLevel·Random의 값은 그 자리에 흐리게 남고(비활성) 켜면 쓸 수 있다. 펼치고 접는 줄은 없다.
-- HP는 `HpGauges`(`Gauge/HpGaugeKind.h`) 드롭다운이고 항목은 이름뿐이다: Floating(기본), Easy, Normal, Hard, Lunatic
+- HP는 게이지 세트가 고르게 하는 게이지(`IHpGaugeSet::Choices`)의 드롭다운이고 항목은 이름뿐이다: Floating(기본), Easy, Normal, Hard, Lunatic
   ([HP 게이지](../../Formats/Ymp.md#hp-게이지)). 이름은 텍스트 표 `[HpGauge]`가 소유한다.
 - 항목명·버튼은 영어 한두 단어, 안내·오류 접두사는 EN/KO/JA 설명 언어다.
 - 아이콘은 스킨 `Common/Icons`(speed, rate, judge, heart, metronome, keys, mirror, random, sliders, drum)다.
@@ -70,7 +70,7 @@
 | Accelerate | 0.5..2.0x 배수 또는 목표 BPM(양수) | 1.0 |
 | BGM / HIT 음정 유지 | 서로 독립 | BGM 끔(배속만큼 음높이 변함), HIT 켬 |
 | JudgeLevel 덮어쓰기 | 1.00..100.00, 0.01 간격 | 없음(채보 값) |
-| HP gauge | `HpGauges` | Floating |
+| HP gauge | `IHpGaugeSet::Choices` | Floating |
 | Mirror, NSV(ignore scroll effects), Metronome, Auto | 켬·끔 | 끔 |
 | Random | 시드 uint64 또는 정하지 않음(빈 칸), 시도 확률 0..100% | 끔, 시드 정하지 않음, 100% |
 | Max Stroke(Taiko) | 1..4 | 2 |

@@ -1,4 +1,4 @@
-#include "Gauge/HpGaugeSet.h"
+#include "Gauge/PlayHp.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Taiko/Results/TaikoPlayResult.h"
 #include "Taiko/Results/TaikoResultCollector.h"
@@ -251,7 +251,7 @@ namespace tests
         struct Play
         {
             std::unique_ptr<PlaySession> session;
-            std::unique_ptr<HpGaugeSet> gauge;
+            std::unique_ptr<PlayHp> gauge;
             char secondKey{};
         };
         const auto load = [](const TaikoNoteType type) {
@@ -268,7 +268,7 @@ namespace tests
             Require(loaded.Succeeded(), "The PERFECT fixture must load.");
             Play play{std::move(loaded.session), nullptr, type == TaikoNoteType::Purple ? 'D' : 'M'};
             // On the heap: the session borrows it and the play is moved.
-            play.gauge = std::make_unique<HpGaugeSet>(CreateSessionHp(*play.session));
+            play.gauge = std::make_unique<PlayHp>(CreateSessionHp(*play.session));
             play.session->SetHp(play.gauge.get());
             return play;
         };
@@ -329,7 +329,7 @@ namespace tests
                 Require(statistics.combo == 1 && statistics.timingErrorCount == item.errors.size(),
                         name + "one combo, and every hit is a timing sample.");
                 const bool fullRecovery = std::ranges::all_of(item.errors, [](const auto e) { return std::abs(e) <= 23'500; });
-                const double hp = play.gauge->Shown()->percent;
+                const double hp = play.gauge->Shown()->gauge.percent;
                 Require(fullRecovery ? std::abs(hp - HpAfterOneNote) < 1e-9 : hp < HpAfterOneNote,
                         name + "HP goes by the grade, not by the accuracy: MAX, PERFECT and GREAT recover the same.");
             }
@@ -359,7 +359,7 @@ namespace tests
                 Require(summary.accuracy.Units() == (great ? (Full * std::uint64_t{3} + GreatStart) / Notes : Full) &&
                             summary.score == summary.accuracy.Units(),
                         "All PERFECT is a full accuracy and score; a GREAT is not.");
-                Require(summary.maximumCombo == Notes && play.gauge->Shown()->percent == 100.0,
+                Require(summary.maximumCombo == Notes && play.gauge->Shown()->gauge.percent == 100.0,
                         "The combo and HP are those of a clean play.");
             }
     }

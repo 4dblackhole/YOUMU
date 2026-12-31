@@ -4,6 +4,7 @@
 #include "GameScene/ResultScene/Submodules/ResultViewFactory.h"
 #include "GameScene/MusicSelectScene/Submodules/RecordPerfectLamp.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplayHpView.h"
+#include "Gauge/PlayHp.h"
 #include "Presentation/NodeParts.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiFonts.h"
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -47,6 +49,50 @@ namespace
                                                   {L"Floating: Hard 46%", HpGaugeKind::Hard, 46, false},
                                                   {L"Floating: Normal 52%", HpGaugeKind::Normal, 52, false},
                                                   {L"Hard 64%, HP off", HpGaugeKind::Hard, 64, true}}};
+
+    // One row of the Floating screen: how far a play of 1200 notes went that missed the first 13 in a row, which ends
+    // Lunatic and Hard, and then every `missEvery`th. The gauges count it themselves.
+    struct FloatingRow
+    {
+        const wchar_t *caption;
+        std::size_t settled, missEvery;
+    };
+    constexpr std::size_t FloatingNotes = 1200, FloatingFirstMisses = 13, NoMoreMisses = 10'000;
+    constexpr std::array<FloatingRow, 7> FloatingRows{{{L"Playing", 146, NoMoreMisses},
+                                                       {L"Playing", 353, NoMoreMisses},
+                                                       {L"Playing", 493, NoMoreMisses},
+                                                       {L"Playing", 1199, 20},
+                                                       {L"Ended", 1200, 20},
+                                                       {L"Ended", 1200, 30},
+                                                       {L"Ended", 1200, 12}}};
+    [[nodiscard]] HpShown PlayedFloating(const FloatingRow &row)
+    {
+        std::vector<HpNoteDefinition> notes;
+        for (NoteId id = 1; id <= FloatingNotes; ++id)
+            notes.push_back({id, {NoteAccuracyKind::TimingHits, 1, 0}, RhythmDuration{23'500}, RhythmDuration{54'500}});
+        PlayHp hp(HpGaugeSetOf(HpGaugeKind::Floating), HpGaugeKind::Floating, notes);
+        for (std::size_t note = 0; note < row.settled; ++note)
+        {
+            const bool missed = note < FloatingFirstMisses || (note - FloatingFirstMisses) % row.missEvery == row.missEvery - 1;
+            NoteProcessResult result;
+            const RhythmTime time{static_cast<std::int64_t>(note)};
+            if (!missed)
+                result.events.push_back({.noteId = notes[note].id,
+                                         .type = NoteEventType::HitAccepted,
+                                         .judgement = {.grade = JudgementGrade::Max},
+                                         .eventTime = time});
+            result.events.push_back({.noteId = notes[note].id,
+                                     .type = missed ? NoteEventType::Missed : NoteEventType::Completed,
+                                     .eventTime = time});
+            hp.Consume(result, !missed);
+        }
+        return *hp.Shown();
+    }
+    [[nodiscard]] std::wstring NamedPercent(const HpGaugeState &gauge)
+    {
+        const std::string_view name = FindHpGauge(gauge.kind)->name;
+        return std::format(L" {} {:.0f}%", std::wstring(name.begin(), name.end()), gauge.percent);
+    }
 
     // One state of a record's band: its name in the text table and its colour, as SongRecordView has them. Without a
     // colour it is the lamp of a 100% play, which moves; a still picture shows moments of it side by side.
@@ -106,6 +152,7 @@ namespace
                             {HpGaugeKind::Hard, summary.hpHistory->back().percent, true, true},
                             {HpGaugeKind::Normal, 96, true, true},
                             {HpGaugeKind::Easy, 100, true, true}};
+        summary.judgedHpGauge = HpGaugeKind::Hard;
         result.judgements = {905, 180, 85, 18, 2, 10};
         return result;
     }
@@ -123,6 +170,7 @@ namespace
                             {HpGaugeKind::Hard, 0, true, false},
                             {HpGaugeKind::Normal, 41, true, false},
                             {HpGaugeKind::Easy, summary.hpHistory->back().percent, true, true}};
+        summary.judgedHpGauge = HpGaugeKind::Easy;
         result.judgements = {640, 250, 150, 60, 10, 90};
         return result;
     }
@@ -138,6 +186,7 @@ namespace
         summary.hpHistory = CurveOf(100, 9, 5, 120);
         summary.endTime = summary.hpHistory->back().time;
         summary.hpGauges = {{HpGaugeKind::Hard, 0, true, false}};
+        summary.judgedHpGauge = HpGaugeKind::Hard;
         result.judgements = {300, 60, 30, 12, 6, 792};
         return result;
     }
@@ -215,15 +264,22 @@ namespace
         void MakeGauges(const EngineServices &)
         {
             auto &root = MakeCanvas(ui_colors::theme::Letterbox);
-            constexpr float Left = -600, GaugeLeft = -300, RowHeight = 62, Top = 250;
             for (std::size_t row = 0; row < GaugeRows.size(); ++row)
             {
-                const float y = Top - static_cast<float>(row) * RowHeight;
-                Caption(root, GaugeRows[row].caption, {Left, y, GaugeLeft - Left - 20, 24}, ui_colors::theme::Surface);
-                gauges_[row].Initialize(visuals_, skin_, root);
-                // The frame's left edge is half the given width left of the middle, 16 above the given line.
-                gauges_[row].SetLayout(-GaugeLeft * 2, y - 16);
-                gauges_[row].Update({GaugeRows[row].percent, GaugeRows[row].kind, GaugeRows[row].locked});
+                const HpShown shown{{.kind = GaugeRows[row].kind, .percent = GaugeRows[row].percent}, std::nullopt};
+                MakeGauge(root, row, GaugeRows[row].caption, {shown, GaugeRows[row].locked});
+            }
+        }
+        void MakeFloatingGauges(const EngineServices &)
+        {
+            auto &root = MakeCanvas(ui_colors::theme::Letterbox);
+            for (std::size_t row = 0; row < FloatingRows.size(); ++row)
+            {
+                const HpShown shown = PlayedFloating(FloatingRows[row]);
+                std::wstring caption = FloatingRows[row].caption + NamedPercent(shown.gauge);
+                if (shown.behind)
+                    caption += NamedPercent(*shown.behind);
+                MakeGauge(root, row, caption.c_str(), {shown, false});
             }
         }
         void MakeFloatingResult(const EngineServices &services) { MakeResult(services, FloatingResult()); }
@@ -261,6 +317,17 @@ namespace
         }
 
       private:
+        void MakeGauge(Visual2DNode &root, const std::size_t row, const wchar_t *const caption, const GameplayHpState &state)
+        {
+            constexpr float Left = -600, GaugeLeft = -300, RowHeight = 62, Top = 250;
+            const float y = Top - static_cast<float>(row) * RowHeight;
+            Caption(root, caption, {Left, y, GaugeLeft - Left - 20, 24}, ui_colors::theme::Surface);
+            GameplayHpView &gauge = gauges_[row];
+            gauge.Initialize(visuals_, skin_, root);
+            // The frame's left edge is half the given width left of the middle, 16 above the given line.
+            gauge.SetLayout(-GaugeLeft * 2, y - 16);
+            gauge.Update(state);
+        }
         [[nodiscard]] Visual2DNode &MakeCanvas(const Color backdrop)
         {
             ScreenCanvasSettings screen;
@@ -323,7 +390,8 @@ namespace
         std::string_view name;
         HpCaptureClient::Make make;
     };
-    constexpr std::array<HpScreen, 5> HpScreens{{{"hp-gauge", &HpCaptureClient::MakeGauges},
+    constexpr std::array<HpScreen, 6> HpScreens{{{"hp-gauge", &HpCaptureClient::MakeGauges},
+                                                 {"hp-floating", &HpCaptureClient::MakeFloatingGauges},
                                                  {"hp-result", &HpCaptureClient::MakeFloatingResult},
                                                  {"hp-result-easy", &HpCaptureClient::MakeEasyResult},
                                                  {"hp-result-failed", &HpCaptureClient::MakeRanOutResult},

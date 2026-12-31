@@ -261,9 +261,13 @@ HP 게이지([UI-02](../../Design/Decisions.md#ui-02-ui-리디자인)):
   | Hard | (선 없음) | 빨강(`theme::HardGauge`) |
   | Lunatic | (선 없음) | 보라(`theme::LunaticGauge`) |
 
-  Floating에서 게이지가 바뀌면 채움도 바뀐다. 리플레이는 그 시도가 보인 게이지와 값을 그대로 보인다.
+  Floating에서 게이지가 바뀌면 채움도 바뀐다. 리플레이와 MP4는 그 시도가 보인 게이지와 값을 그대로 보인다.
+- 보일 게이지와 그 뒤에 겹칠 게이지는 플레이가 정하고(`HpShown`, [HP-01.9](../../Design/Decisions.md#hp-01-hp-게이지)) `GameplayHpView`는
+  그리기만 한다. 겹칠 게이지는 같은 채움 규칙으로 그 게이지의 값까지 그리고 45%(`HpGaugeBehindOpacity`)로 비친다. 보이는 게이지의 채움이
+  그 위를 덮으므로 더 찬 부분만 보인다. Floating이 Normal로 내려온 동안 Easy가 이렇게 보인다.
+- 마지막 노트가 확정되면 결과가 될 게이지 하나만 남는다. 결과로 넘어갈 때까지 그대로다.
 - 클리어 선이 있는 게이지(Easy·Normal, 60%)는 `ClearMarker`를 그 자리에 둔다. Hard·Lunatic은 선이 없어 `ClearMarker`를 숨긴다.
-- 일시정지 메뉴나 Rewind로 그 시도의 HP가 꺼지면 자물쇠(`Lock`)를 보이고 채움은 멈춘다.
+- 일시정지 메뉴나 Rewind로 그 시도의 HP가 꺼지면 자물쇠(`Lock`)를 보이고 채움은 멈춘다. 겹친 채움도 멈춘 값으로 남는다.
 
 Highlight(YME `#Highlight`, `AutomationPlayback::IsHighlightActive`):
 

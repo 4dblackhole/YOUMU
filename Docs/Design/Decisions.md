@@ -527,7 +527,7 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 
 구현: 구현.
 
-- **HP-01.1** (사용자 결정) 게이지는 Easy·Normal·Hard·Lunatic 네 가지이고 0~100%로 제한한다.
+- **HP-01.1** (사용자 결정) Floating과 아래 네 게이지가 YOUMU HP 게이지 세트다(HP-02.7). 게이지는 Easy·Normal·Hard·Lunatic 네 가지이고 0~100%로 제한한다.
 
   | | Easy | Normal | Hard | Lunatic |
   | --- | --- | --- | --- | --- |
@@ -549,9 +549,14 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 - **HP-01.7** Buzz 회복량 = 회복 × (0.5 × 헤드 회복률 + 0.5 × 몸통 성공률). 예: 헤드 회복률 0.5, 틱 40% → 회복 × 0.45.
   헤드 BAD·POOR는 헤드 가중치만 감소한다. 몸통 틱을 하나도 처리하지 못하면 끝날 때 몸통 가중치만큼 감소한다.
 - **HP-01.8** 한쪽만 친 큰·보라 노트는 MISS 감소다. Retire는 HP를 바꾸지 않는다.
-- **HP-01.9** (사용자 결정) Floating이 기본 옵션이다. 네 게이지를 함께 계산한다. 플레이 중에는 Lunatic을 보이고 0%가 되면 Hard,
-  Hard도 0%가 되면 Normal을 보인다(Easy는 보이지 않는다). 끝났을 때 성공한 가장 높은 게이지(Lunatic > Hard > Normal > Easy)가
+- **HP-01.9** (사용자 결정) Floating이 기본 옵션이다. 네 게이지를 함께 계산한다. 노트가 남은 동안에는 Lunatic을 보이고 0%가 되면 Hard,
+  Hard도 0%가 되면 Normal을 보인다. 끝났을 때 성공한 가장 높은 게이지(Lunatic > Hard > Normal > Easy)가
   결과이고, 모두 실패하면 Easy의 실패다. 결과 화면과 저장하는 곡선은 결과가 된 게이지의 것이다.
+  - Normal을 보이는 동안 Easy의 채움을 그 뒤에 반투명하게 겹쳐 보인다. Easy는 늘 Normal 이상이라 더 찬 만큼 오른쪽에 보인다. 이유:
+    Normal이 모자라도 Easy로 성공할 수 있는지 플레이하면서 알 수 있다.
+  - 마지막 노트가 확정되면 그때 결과가 될 게이지 하나만 보인다. Normal이 클리어 선에 못 미쳤으면 Easy로 바뀌고, 넘겼으면 Normal 그대로이며
+    겹친 Easy는 사라진다. 마지막 노트가 롱노트면 그 롱노트가 끝날 때다.
+  - 직접 고른 게이지는 처음부터 끝까지 혼자 보인다.
 - **HP-01.10** 허용하는 미스 비율(고르게 놓쳤을 때 Normal 5%, Easy 8%)은 HP-01.1의 숫자를 정한 기준이며 성공 조건이 아니다.
   Hard·Lunatic의 숫자는 놓친 노트 하나를 회복하는 노트 수(40, 100)로 정했다.
 - **HP-01.11** (사용자 결정) Floating이 아닌 Hard·Lunatic이 0%가 되면 남은 노트를 모두 MISS로 확정하고 그 자리에서 실패한다
@@ -567,9 +572,9 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 
 구현: 구현.
 
-- **HP-02.1** Scene이 한 플레이의 `HpGaugeSet`을 소유하고 세션이 빌려 판정 결과를 순서대로 넘긴다. `HpNoteShares`가 노트마다
+- **HP-02.1** Scene이 한 플레이의 `PlayHp`를 소유하고 세션이 빌려 판정 결과를 순서대로 넘긴다. `HpNoteShares`가 노트마다
   회복·감소의 몫을 한 번만 계산하고, 게이지(`IHpGauge`)는 그 몫으로 자기 퍼센트만 바꾼다. 보일 게이지와 결과가 될 게이지는
-  `HpGaugeSet` 한 곳에서 고른다. 이유: 노트 규칙이 한 곳에 있어 모든 게이지가 같은 기준을 쓰고, 게이지를 더하기 쉽다.
+  `PlayHp`가 게이지 세트에 물어 정하는 한 곳뿐이다. 이유: 노트 규칙이 한 곳에 있어 모든 게이지가 같은 기준을 쓰고, 게이지를 더하기 쉽다.
   리플레이를 재생하는 세션은 게이지를 빌리지 않고 그 시도가 보인 것을 그대로 보인다.
 - **HP-02.2** (사용자 결정) 채보에 HP 레벨이 없다. YMP의 `HP:` 줄은 값과 상관없이 무시하고 저장할 때 쓰지 않는다. osu! 변환도 쓰지
   않는다. 이미 있는 파일은 일괄로 고치지 않는다. 이유: 파일이 그대로여야 채보 버전이 같고 기록이 숨겨지지 않는다.
@@ -581,6 +586,12 @@ MusicSelectViewTests(TestRecordDeletion·TestSavedRecordPage·TestLateSavedRecor
 - **HP-02.6** 기록은 고른 옵션(`HpGauge`)과 결과가 된 게이지(`JudgedHpGauge`)를 저장한다. 번호는 0 Legacy, 1 Floating, 2 Easy,
   3 Normal, 4 Hard, 5 Lunatic이고 바꾸지 않는다. 스키마 9의 기록 DB는 지우지 않고 한 트랜잭션으로 스키마 10으로 올린다
   (옛 기록의 두 값은 0). 실패하면 9인 채로 남고 기록을 잃지 않는다.
+- **HP-02.7** (사용자 결정) 함께 고르는 게이지들을 게이지 세트(`IHpGaugeSet`)라 하고, 지금은 YOUMU HP 게이지 세트(`YoumuHpGaugeSet`) 하나다.
+  세트마다 다른 것은 이 인터페이스의 네 가지다: 고를 수 있는 게이지와 기본값, 고른 게이지가 함께 계산하는 게이지, 화면에 보일 게이지와 그 뒤에
+  겹칠 게이지, 결과가 될 게이지. 이유: 다른 세트를 더해도 화면·기록·리플레이·결과의 동작 코드를 고치지 않는다.
+  - 게이지는 한 세트에만 속한다. 새 세트는 `HpGaugeKind`에 새 번호의 게이지를 더하므로 기록 DB의 스키마가 바뀌지 않는다.
+  - 결과가 된 게이지는 결과를 만들 때 한 번 정해 값으로 갖는다(`PlayResultSummary::judgedHpGauge`). 결과 화면과 기록은 다시 고르지 않는다.
+  - 세트가 하나뿐인 동안 세트를 고르는 칸은 두지 않는다.
 
 상세: [YMP의 HP](../Formats/Ymp.md#hp-게이지). 검증: HpGaugeTests, GameplayJudgementTests, GameplayPauseTests, TestRecordSchemaUpgrade.
 

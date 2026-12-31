@@ -15,8 +15,8 @@ class RecordedHp final
     // shown: what the whole attempt showed when it was judged again (ReplayRun::hpShown). Empty for an attempt whose
     // gauge is not counted any more (HpGaugeKind::Legacy): it shows the curve its record kept.
     RecordedHp(const PlayResultSummary &summary, std::vector<HpShownPoint> shown);
-    // The gauge on screen at `time` and its percent.
-    [[nodiscard]] HpShownPoint At(RhythmTime time) const noexcept;
+    // What was on screen at `time`.
+    [[nodiscard]] HpShown At(RhythmTime time) const noexcept;
     // Whether the attempt had turned HP off by then.
     [[nodiscard]] bool OffAt(RhythmTime time) const noexcept { return offFrom_ && time >= *offFrom_; }
 

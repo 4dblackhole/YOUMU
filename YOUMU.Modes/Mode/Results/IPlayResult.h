@@ -2,7 +2,7 @@
 
 #include "Judgement/AccuracyScore.h"
 #include "Judgement/JudgeLevel.h"
-#include "Gauge/HpGaugeSet.h"
+#include "Gauge/IHpGauge.h"
 #include <algorithm>
 #include "Mode/PlayOptions.h"
 #include "Mode/Replay/AttemptLog.h"
@@ -48,12 +48,15 @@ struct PlayResultSummary
     // The gauges the play counted, the highest first: one, Floating's four, or the one a record played before today's
     // gauges kept (HpGaugeKind::Legacy).
     std::vector<HpGaugeState> hpGauges;
+    // The one of them that decided the result, as the play's gauge set chose it when the result was taken (PlayHp).
+    HpGaugeKind judgedHpGauge{HpGaugeKind::Legacy};
     // The curve of the gauge that decides the result (JudgedHp).
     std::optional<std::vector<HpHistoryPoint>> hpHistory;
-    // The gauge that decides the result (JudgedHpGauge); null when the play counted none.
+    // The gauge that decided the result; null when the play counted none.
     [[nodiscard]] const HpGaugeState *JudgedHp() const noexcept
     {
-        return JudgedHpGauge(hpGauges);
+        const auto judged = std::ranges::find(hpGauges, judgedHpGauge, &HpGaugeState::kind);
+        return judged == hpGauges.end() ? nullptr : &*judged;
     }
     bool CanUseHp() const noexcept
     {
@@ -68,8 +71,7 @@ struct PlayResultSummary
         const bool ranOut = judged != nullptr && judged->applicable && !judged->passed;
         if (endReason != PlayEndReason::Completed || !CanUseHp() || !ranOut)
             return false;
-        const std::optional<HpGaugeRule> rule = HpRuleOf(judged->kind);
-        return rule && rule->endsWhenEmpty;
+        return HpEndsWhenEmpty(judged->kind);
     }
     bool IsCleared() const noexcept
     {

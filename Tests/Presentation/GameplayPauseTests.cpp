@@ -16,6 +16,7 @@
 #include "GameScene/RhythmTestScene/Submodules/GameplayPauseMenu.h"
 #include "GameScene/RhythmTestScene/Submodules/GameplaySkipButton.h"
 #include "GameScene/RhythmTestScene/Submodules/LoadingStartWait.h"
+#include "GameScene/RhythmTestScene/Submodules/PlayPresentation.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "Note/Submodules/RuleBasedNote.h"
 #include "Note/Submodules/TapInputRule.h"
@@ -2120,7 +2121,7 @@ namespace
             GameplaySessionController controller(request, playback_, skins_, workers_, false);
             controller.InitializeSession();
             Check(controller.SessionReady(), "The replay chart must open from its file.");
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             constexpr std::uint16_t Don = 'C', OtherDon = 'M', Kat = 'D';
             KeyedPlay play(controller, ctx);
@@ -2218,7 +2219,7 @@ namespace
             GameplaySessionController controller(request, playback_, skins_, workers_, false);
             controller.InitializeSession();
             Check(controller.SessionReady(), "The rewind chart must open from its file.");
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             constexpr std::uint16_t Don = 'C';
             constexpr RhythmTime Start{-400'000};
@@ -2342,7 +2343,7 @@ namespace
                 request, playback_, skins_, workers_, false, std::move(opened.session),
                 MakeReplayInput(opened.script));
             controller.InitializeSession();
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             controller.SetMusicLead(ReplayMusicLead(request, opened.script));
             const InputState none;
@@ -2458,7 +2459,7 @@ namespace
             GameplaySessionController controller(launch, playback_, skins_, workers_, false, std::move(replay.session),
                                                  MakeReplayInput(replay.script));
             controller.InitializeSession();
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             const InputState none;
             const auto runUntil = [&](const RhythmTime until)
@@ -2633,7 +2634,7 @@ namespace
                 now, playback_, skins_, workers_, false, std::move(replay.session),
                 MakeReplayInput(replay.script));
             controller.InitializeSession();
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             controller.SetMusicLead(musicLead);
             Check(controller.MusicLead() == lead, "The replay's music is lined up with the offsets of now.");
@@ -2932,7 +2933,7 @@ namespace
             constexpr RhythmTime intro{2'000'000}, first{10'000'000}, second{18'000'000}, note{12'000'000};
             auto owned = RunningWithNotesAt(ctx, {{2, {}}, {6, {}}, {10, {}}, {10, {1, 2}}}, RhythmTime{-100'000});
             auto &controller = *owned;
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             controller.SetHp(&gauge);
             SkipKeyDriver driver{controller, ctx};
             Check(controller.SkipTarget() == intro, "The intro offers SKIP to 2 s before the first note.");
@@ -2949,7 +2950,7 @@ namespace
                   "The key held since the first SKIP fills nothing in the rest.");
             driver.Release();
             const auto finalized = controller.Session().FinalizedNoteCount();
-            const auto hp = gauge.Shown()->percent;
+            const auto hp = gauge.Shown()->gauge.percent;
             Check(finalized == 1, "The first note was judged before the rest.");
             driver.Tap(std::chrono::milliseconds{490});
             driver.Idle();
@@ -2974,7 +2975,7 @@ namespace
                       musicResumes == resumes + 1,
                   "The music starts once, at the target.");
             CheckClockAlignment(ctx, first, controller);
-            Check(controller.Session().FinalizedNoteCount() == finalized && gauge.Shown()->percent == hp,
+            Check(controller.Session().FinalizedNoteCount() == finalized && gauge.Shown()->gauge.percent == hp,
                   "A rest skip judges nothing and leaves HP where it was.");
             Check(controller.Session().CanUseHp() && !controller.HpDisabled(), "A rest skip keeps HP and records usable.");
             // The key is still down at the target: nothing more to skip, and it starts no hold later either.
@@ -3324,7 +3325,7 @@ namespace
             return controller.CurrentState() == PlayState::Failing;
         }
         // Starts the play with its gauge lent and runs it, untouched, until every note is settled.
-        void PlayUntouched(GameplaySessionController &controller, HpGaugeSet &gauge, const UpdateContext &ctx)
+        void PlayUntouched(GameplaySessionController &controller, PlayHp &gauge, const UpdateContext &ctx)
         {
             controller.SetHp(&gauge);
             controller.Start(*services_, FailingStart);
@@ -3351,7 +3352,7 @@ namespace
         {
             const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
             auto &controller = *owned;
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             PlayUntouched(controller, gauge, ctx);
             const auto &session = controller.Session();
             Check(IsFailing(controller) && session.HpRanOut(), "A play whose chosen gauge ran out fails, with every note left settled.");
@@ -3401,7 +3402,7 @@ namespace
             {
                 const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
                 auto &controller = *owned;
-                HpGaugeSet gauge = CreateSessionHp(controller.Session());
+                PlayHp gauge = CreateSessionHp(controller.Session());
                 PlayUntouched(controller, gauge, ctx);
                 InputState input;
                 FrameOf(controller, ctx, input, 0.3);
@@ -3420,7 +3421,7 @@ namespace
         {
             const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
             auto &controller = *owned;
-            HpGaugeSet gauge = CreateSessionHp(controller.Session());
+            PlayHp gauge = CreateSessionHp(controller.Session());
             PlayUntouched(controller, gauge, ctx);
             InputState input;
             const auto hold = [&](const bool down)
@@ -3451,7 +3452,7 @@ namespace
                       "Held for its time, the restart key starts the attempt over.");
                 Check(!controller.TakeResult() && controller.FailingSeconds() == 0.0, "The failed attempt leaves no result.");
                 const bool fresh = controller.Session().FinalizedNoteCount() == 0 && !controller.Session().HpRanOut();
-                Check(fresh && gauge.Shown()->percent == 100.0, "The new attempt starts from the beginning with a full gauge.");
+                Check(fresh && gauge.Shown()->gauge.percent == 100.0, "The new attempt starts from the beginning with a full gauge.");
                 hold(false);
                 WaitForGameplay(controller, ctx);
                 const auto total = controller.Session().PlayableNoteCount();
@@ -3465,6 +3466,24 @@ namespace
             Check(controller.ShouldShowResult(), "A restart key let go early leaves the failure to end.");
             controller.Shutdown();
         }
+        // The replay's screen and the MP4 read what a play showed through RecordedHpState: at every change it is the same.
+        void CheckRecordedHp(const IPlayResult &result, const PlayHp &played)
+        {
+            const PlayResultSummary &summary = result.Summary();
+            const auto session = FailingSession(summary.playOptions.hpGauge, FailingNotes);
+            const auto opened = OpenReplay(*session, *summary.replay, result);
+            const auto *const script = std::get_if<ReplayScript>(&opened);
+            if (script == nullptr)
+                throw std::runtime_error("The failed play has a replay.");
+            std::size_t layered = 0;
+            for (const HpShownPoint &point : played.ShownHistory())
+            {
+                const GameplayHpState state = play_presentation::RecordedHpState(script->hp, point.time);
+                Check(state.shown == point.shown && !state.locked, "The recorded play shows what the play showed.");
+                layered += state.shown.behind ? 1U : 0U;
+            }
+            Check((layered > 0) == (summary.playOptions.hpGauge == HpGaugeKind::Floating), "Only Floating has a gauge behind Normal.");
+        }
         // A play that reaches its end below its clear line fails there, after the wait every play ends with; so does a
         // Floating play that passed no gauge.
         void CheckFailingAtTheEnd(const UpdateContext &ctx)
@@ -3473,18 +3492,25 @@ namespace
             {
                 const auto owned = FailingController(kind, FailingNotes);
                 auto &controller = *owned;
-                HpGaugeSet gauge = CreateSessionHp(controller.Session());
+                PlayHp gauge = CreateSessionHp(controller.Session());
                 PlayUntouched(controller, gauge, ctx);
                 Check(controller.CurrentState() == PlayState::Gameplay, "A gauge with a clear line never ends the play before its last note.");
                 InputState input;
+                // Floating has come down to Normal and past the last note: Easy, which decides, shows alone until the result.
+                const HpShown ended = *gauge.Shown();
+                const bool floating = kind == HpGaugeKind::Floating;
+                Check(ended.gauge.kind == (floating ? HpGaugeKind::Easy : kind) && !ended.behind, "After the last note the deciding gauge shows.");
                 FrameOf(controller, ctx, input, 2.9);
                 Check(controller.CurrentState() == PlayState::Gameplay, "The play waits after its last note.");
+                Check(gauge.Shown() == ended, "The wait does not change it.");
                 FrameOf(controller, ctx, input, 0.2);
                 Check(IsFailing(controller), "With no gauge passed at the end, the play fails.");
                 FrameOf(controller, ctx, input, 2.0);
                 const auto result = controller.TakeResult();
                 Check(result && result->Summary().IsFailed() && !result->Summary().EndedByHp(),
                       "Its result is a failure at the chart's end.");
+                Check(*result->Summary().JudgedHp() == ended.gauge && gauge.Shown() == ended, "What it showed is the result's gauge.");
+                CheckRecordedHp(*result, gauge);
                 Check(!controller.TakeContinuingMusic(), "Its music was cut where it failed.");
                 controller.Shutdown();
             }
@@ -3498,7 +3524,7 @@ namespace
                 constexpr std::int64_t Few = 4; // Four misses leave a Hard gauge at 64%.
                 const auto owned = FailingController(HpGaugeKind::Hard, Few);
                 auto &cleared = *owned;
-                HpGaugeSet gauge = CreateSessionHp(cleared.Session());
+                PlayHp gauge = CreateSessionHp(cleared.Session());
                 PlayUntouched(cleared, gauge, ctx);
                 FrameOf(cleared, ctx, input, 3.1);
                 Check(cleared.ShouldShowResult() && cleared.TakeResult()->Summary().IsCleared(), "A cleared play does not fail.");
@@ -3508,7 +3534,7 @@ namespace
             {
                 const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
                 auto &off = *owned;
-                HpGaugeSet gauge = CreateSessionHp(off.Session());
+                PlayHp gauge = CreateSessionHp(off.Session());
                 off.SetHp(&gauge);
                 off.Start(*services_, FailingStart);
                 WaitForGameplay(off, ctx);
@@ -3526,7 +3552,7 @@ namespace
             }
             const auto owned = FailingController(HpGaugeKind::Lunatic, FailingNotes);
             auto &retired = *owned;
-            HpGaugeSet gauge = CreateSessionHp(retired.Session());
+            PlayHp gauge = CreateSessionHp(retired.Session());
             retired.SetHp(&gauge);
             retired.Start(*services_, FailingStart);
             WaitForGameplay(retired, ctx);

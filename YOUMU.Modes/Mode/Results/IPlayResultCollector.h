@@ -29,6 +29,7 @@ struct PlayOutcome
     std::uint32_t score{};
     std::vector<PlayControlEvent> controls;
     std::vector<HpGaugeState> hpGauges;
+    HpGaugeKind judgedHpGauge{HpGaugeKind::Legacy};
     std::optional<std::vector<HpHistoryPoint>> hpHistory;
     std::optional<AttemptReplay> replay;
     std::optional<std::string> chartVersion;
@@ -42,6 +43,7 @@ struct PlayOutcome
         summary.controls = std::move(controls);
         summary.pauseMenuUsed = std::ranges::any_of(summary.controls, &PlayControlEvent::pauseMenuShown);
         summary.hpGauges = std::move(hpGauges);
+        summary.judgedHpGauge = judgedHpGauge;
         summary.hpHistory = std::move(hpHistory);
         summary.replay = std::move(replay);
         summary.chartVersion = std::move(chartVersion);

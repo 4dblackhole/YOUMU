@@ -78,7 +78,7 @@ JudgeLevel: 50.00
 
 결정: [HP-01](../Design/Decisions.md#hp-01-hp-게이지), [HP-02](../Design/Decisions.md#hp-02-hp-구조).
 
-게이지는 네 가지이고 [Play options](../Features/Gameplay/PlayOptions.md)에서 고른다. 기본은 Floating이다.
+YOUMU HP 게이지 세트의 게이지는 네 가지이고 [Play options](../Features/Gameplay/PlayOptions.md)에서 고른다. 기본은 Floating이다.
 채보가 정하는 HP 값은 없다.
 
 | | Easy | Normal | Hard | Lunatic |
@@ -99,7 +99,8 @@ Floating은 네 게이지를 함께 계산한다.
 
 | 때 | 동작 |
 | --- | --- |
-| 플레이 중 | Lunatic을 보인다. 0%가 되면 Hard, Hard도 0%가 되면 Normal을 보인다. 바뀐 뒤의 값은 처음부터 계산해 온 그 게이지의 값이다. Easy는 보이지 않는다 |
+| 노트가 남은 동안 | Lunatic을 보인다. 0%가 되면 Hard, Hard도 0%가 되면 Normal을 보이고 그 뒤에 Easy를 겹쳐 보인다. 바뀐 뒤의 값은 처음부터 계산해 온 그 게이지의 값이다 |
+| 마지막 노트가 확정된 뒤 | 결과가 될 게이지 하나만 보인다 |
 | 끝났을 때 | 성공한 것 가운데 가장 높은 게이지(Lunatic > Hard > Normal > Easy)가 결과다. 모두 실패하면 Easy의 실패다 |
 | 결과 화면·기록 | 결과가 된 게이지의 값과 곡선, 그 게이지의 램프 |
 
@@ -143,9 +144,10 @@ Floating이 아닌 Hard·Lunatic이 0%가 되면 남은 노트를 모두 MISS로
 | --- | --- |
 | `HpNoteShares` | 노트마다 회복·감소의 몫(위 표의 `w`·`H`)을 한 번만 계산한다 |
 | `IHpGauge`: `ClearLineHpGauge`(Easy·Normal), `LastingHpGauge`(Hard·Lunatic) | 몫을 받아 자기 퍼센트와 곡선만 바꾼다. 숫자는 `HpGaugeDescriptions` 표 한 곳에 있다 |
-| `HpGaugeSet` | 한 플레이의 게이지 묶음. 보일 게이지(`Shown`)와 결과가 될 게이지(`JudgedHpGauge`)를 이 한 곳에서 고른다 |
+| `IHpGaugeSet`: `YoumuHpGaugeSet` | 게이지 세트의 규칙: 고를 게이지, 함께 계산할 게이지, 보일 게이지, 결과가 될 게이지. 상태가 없다. 세트의 목록은 `HpGaugeSets.cpp`다([HP-02.7](../Design/Decisions.md#hp-02-hp-구조)) |
+| `PlayHp` | 한 플레이의 HP. 세트에 물어 보일 게이지(`Shown`)와 결과가 될 게이지(`Judged`)를 정하고, 보인 것의 이력(`ShownHistory`)을 갖는다 |
 
-플레이 Scene이 `HpGaugeSet`을 소유하고 세션이 빌려 판정 결과를 넘긴다(`PlaySession::SetHp`).
+플레이 Scene이 `PlayHp`를 소유하고 세션이 빌려 판정 결과를 넘긴다(`PlaySession::SetHp`).
 게이지를 계산하기 전의 기록은 `HpGaugeKind::Legacy`(시작 0%, 60% 이상 성공)로 읽고 다시 계산하지 않는다.
 검증: `Tests/Rhythm/Submodules/HpGaugeTests.cpp`, `SongCatalogTests.cpp`, `Tests/Presentation/GameplayJudgementTests.cpp`,
 `GameplayPauseTests.cpp`.

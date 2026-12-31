@@ -283,6 +283,8 @@ std::variant<std::unique_ptr<TaikoPlayResult>, std::string> LoadTaikoResultDetai
     }
     r.Expect("gauges");
     s.hpGauges.clear();
+    if (version < GaugeVersion)
+        s.judgedHpGauge = HpGaugeKind::Legacy; // The one gauge it has.
     for (auto count = r.Count(); count > 0 && !r.Failed(); --count)
     {
         HpGaugeState gauge;

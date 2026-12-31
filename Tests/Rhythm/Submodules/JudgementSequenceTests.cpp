@@ -1,4 +1,4 @@
-#include "Gauge/HpGaugeSet.h"
+#include "Gauge/PlayHp.h"
 #include "Mode/Submodules/SessionHpGauge.h"
 #include "TestSupport.h"
 
@@ -185,7 +185,7 @@ namespace tests
             }
             void CheckHp(const double percent, const std::string &when) const
             {
-                const double expected = (std::min)(percent, HpFull), shown = gauge_->Shown()->percent;
+                const double expected = (std::min)(percent, HpFull), shown = gauge_->Shown()->gauge.percent;
                 Require(std::abs(shown - expected) < 1e-6,
                         Name(when + ": HP is " + std::to_string(shown) + ", expected " + std::to_string(expected)));
             }
@@ -215,7 +215,7 @@ namespace tests
 
             const Sequence &sequence_;
             std::unique_ptr<PlaySession> session_;
-            std::optional<HpGaugeSet> gauge_; // The session borrows it, so it stays until the play is destroyed.
+            std::optional<PlayHp> gauge_; // The session borrows it, so it stays until the play is destroyed.
         };
 
         void Run(const Sequence &sequence)
