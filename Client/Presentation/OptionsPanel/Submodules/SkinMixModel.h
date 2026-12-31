@@ -18,7 +18,7 @@ class SkinMixModel final
     SkinMixModel &operator=(const SkinMixModel &) = delete;
 
     // Reads which skins there are; ChoosePlace then lists them.
-    void ReadSkins() { skins_ = context_.Skin().AvailableNames(); }
+    void ReadSkins() { skins_ = context_->Skin().AvailableNames(); }
     void ChoosePlace(std::size_t place);
 
     [[nodiscard]] std::span<const SkinPlace> Places() const noexcept { return places_.All(); }
@@ -41,7 +41,7 @@ class SkinMixModel final
     [[nodiscard]] std::vector<SkinChoiceChange> ResetChoices() const;
 
   private:
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_;
     const SkinPlaces places_;
     std::vector<std::wstring> skins_;
     std::vector<std::optional<std::wstring>> candidates_;

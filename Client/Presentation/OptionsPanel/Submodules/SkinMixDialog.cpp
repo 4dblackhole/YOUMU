@@ -41,7 +41,7 @@ void SkinMixDialog::Close() noexcept
 
 void SkinMixDialog::RefreshTexts()
 {
-    const auto &texts = context_.Texts();
+    const auto &texts = context_->Texts();
     modal_.SetTexts(texts.Get("Options.skinMix"), texts.Get("Options.skinMixReset"), L"", texts.Get("Options.skinMixDone"));
     if (!IsOpen())
         return;
@@ -68,7 +68,7 @@ void SkinMixDialog::Update(const double elapsedSeconds)
     if (!IsOpen())
         return;
     FollowRows();
-    choices_.Update(elapsedSeconds, context_.Canvas().PixelScale() * modal_.Scale());
+    choices_.Update(elapsedSeconds, context_->Canvas().PixelScale() * modal_.Scale());
 }
 
 void SkinMixDialog::ChoosePlace(const std::size_t place)
@@ -77,12 +77,12 @@ void SkinMixDialog::ChoosePlace(const std::size_t place)
     tree_.ShowAgain();
     choices_.ShowPlace();
     FollowRows();
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
 }
 
 void SkinMixDialog::Choose(const SkinChoiceChange &choice)
 {
-    if (choice.skin != context_.Skin().ChosenFor(choice.place))
+    if (choice.skin != context_->Skin().ChosenFor(choice.place))
         Save({&choice, 1});
 }
 
@@ -95,14 +95,14 @@ void SkinMixDialog::Reset()
 
 void SkinMixDialog::Save(const std::span<const SkinChoiceChange> changes)
 {
-    const auto failed = context_.Skin().Choose(changes);
+    const auto failed = context_->Skin().Choose(changes);
     modal_.SetStatus(failed ? WideText(*failed) : std::wstring{});
     if (!failed)
-        context_.SkinChanged();
-    context_.RefreshTexts();
+        context_->SkinChanged();
+    context_->RefreshTexts();
     Layout();
     FollowRows();
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
 }
 
 bool SkinMixDialog::ProcessClick(const NodeId source)
@@ -115,7 +115,7 @@ bool SkinMixDialog::ProcessClick(const NodeId source)
     if (!tree_.ToggleFold(source))
         return choices_.PlaySounds(source);
     FollowRows();
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
     return true;
 }
 
@@ -138,7 +138,7 @@ bool SkinMixDialog::ProcessAction(const Action &action)
         Reset();
     else
         return ProcessClick(action.source);
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
     return true;
 }
 

@@ -31,12 +31,12 @@ SkinMixTree::SkinMixTree(OptionsContext &context, const SkinMixModel &model, Vis
 
 SkinMixTree::Row SkinMixTree::MakeRow(Visual2DNode &box)
 {
-    const auto &fonts = context_.Fonts();
+    const auto &fonts = context_->Fonts();
     Row row;
     row.box = box;
-    row.fold = ui_kit::Button(context_.Theme().GhostButton(), box, {0, 1, FoldSize, FoldSize}, L"", "Fold");
-    row.foldIcon = context_.CreateIcon(*row.fold, Middle((FoldSize - FoldIcon) / 2, FoldIcon, FoldIcon, FoldSize),
-                                       "Icons.chev-down", ui_colors::theme::Caption, "Icon");
+    row.fold = ui_kit::Button(context_->Theme().GhostButton(), box, {0, 1, FoldSize, FoldSize}, L"", "Fold");
+    row.foldIcon = context_->CreateIcon(*row.fold, Middle((FoldSize - FoldIcon) / 2, FoldIcon, FoldIcon, FoldSize),
+                                        "Icons.chev-down", ui_colors::theme::Caption, "Icon");
     row.name = CreateCaption(fonts, box, {0, TextTop, 1, TextHeight}, NameSize, NameWeight, HeadingColor, "Name");
     row.dot = CreateSprite(box, {0, 0, DotSize, DotSize}, {}, "Dot");
     SetPanelColor(*row.dot, ui_colors::theme::Sun);
@@ -75,7 +75,7 @@ void SkinMixTree::Follow()
 
 void SkinMixTree::Show(const Row &row, const std::size_t place)
 {
-    const auto &fonts = context_.Fonts();
+    const auto &fonts = context_->Fonts();
     const auto &shown = model_->Place(place);
     const bool chosen = place == model_->ChosenPlace(), own = model_->ChosenSkin(place).has_value();
     SetColors(*row.box, chosen ? ui_colors::theme::Brand : Transparent, chosen ? ui_colors::theme::Brand : RowHover,
@@ -83,7 +83,7 @@ void SkinMixTree::Show(const Row &row, const std::size_t place)
     const float left = Indent * static_cast<float>(shown.depth);
     row.fold->SetVisible(!shown.IsLeaf());
     row.fold->SetPosition({left, (RowHeight - FoldSize) / 2});
-    context_.SetIconKey(*row.foldIcon, open_[place] ? "Icons.chev-down" : "Icons.chev-right");
+    context_->SetIconKey(*row.foldIcon, open_[place] ? "Icons.chev-down" : "Icons.chev-right");
     TintIcon(*row.foldIcon, chosen ? ui_colors::White : ui_colors::theme::Caption);
     const float nameLeft = left + FoldSize + 2;
     const float room = row.skin->Position().x - nameLeft - 2 * DotGap - DotSize;

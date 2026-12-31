@@ -15,27 +15,27 @@ void SkinMixModel::ChoosePlace(const std::size_t place)
 std::wstring SkinMixModel::NameOf(const std::size_t place) const
 {
     const std::string key = "SkinPlaces." + Place(place).name;
-    return std::wstring(context_.Texts().Get(key));
+    return std::wstring(context_->Texts().Get(key));
 }
 
 std::wstring SkinMixModel::SameAs(const std::size_t place) const
 {
-    return context_.Texts().Format("Options.skinMixSameAs", NameOf(Place(place).above.value_or(0)));
+    return context_->Texts().Format("Options.skinMixSameAs", NameOf(Place(place).above.value_or(0)));
 }
 
 std::optional<std::wstring> SkinMixModel::ChosenSkin(const std::size_t place) const
 {
-    return context_.Skin().ChosenFor(Place(place).name);
+    return context_->Skin().ChosenFor(Place(place).name);
 }
 
 std::wstring SkinMixModel::SkinInUse(const std::size_t place) const
 {
-    return context_.Skin().InUseFor(Place(place).name);
+    return context_->Skin().InUseFor(Place(place).name);
 }
 
 std::wstring SkinMixModel::FollowedSkin(const std::size_t place) const
 {
-    return context_.Skin().InUseFor(skin_tree::Above(Place(place).name));
+    return context_->Skin().InUseFor(skin_tree::Above(Place(place).name));
 }
 
 SkinChoiceChange SkinMixModel::Choice(const std::size_t place, std::optional<std::wstring> skin) const
@@ -47,7 +47,7 @@ std::vector<SkinChoiceChange> SkinMixModel::ResetChoices() const
 {
     std::vector<SkinChoiceChange> changes;
     const auto &place = Place(place_).name;
-    for (const auto &[chosen, skin] : context_.Skin().Choices())
+    for (const auto &[chosen, skin] : context_->Skin().Choices())
         if (chosen != skin_tree::Whole && skin_tree::IsWithin(chosen, place))
             changes.push_back({chosen, std::nullopt});
     return changes;
