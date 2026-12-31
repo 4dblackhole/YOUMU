@@ -2,19 +2,8 @@ param([ValidateSet('Debug','Release')][string]$Configuration='Debug')
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'ClientObjects.ps1')
 # Every literal UI key must have an English default in the authoritative INI.
-$defaults = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-$section = ''
-foreach ($line in Get-Content Client/Texts/Languages/en.ini -Encoding utf8) {
-    if ($line -match '^\[([^\]]+)\]$') { $section = $Matches[1] }
-    elseif ($line -match '^([A-Za-z0-9_.-]+)=') { [void]$defaults.Add("$section.$($Matches[1])") }
-}
-foreach ($folder in 'App','EditorScene','GameScene','Presentation','Texts') {
-    foreach ($source in Get-ChildItem "Client/$folder" -Recurse -File | Where-Object Extension -In '.cpp','.h') {
-        foreach ($key in [regex]::Matches([IO.File]::ReadAllText($source.FullName), '(?:\.|->)(?:Get|Format)\("([^"]+)"')) {
-            if (-not $defaults.Contains($key.Groups[1].Value)) { throw "Missing English UI key: $($key.Groups[1].Value) in $($source.FullName)" }
-        }
-    }
-}
+python Scripts/Verify/check_text_keys.py
+if ($LASTEXITCODE -ne 0) { throw 'Missing English UI key.' }
 $runtime = if ($Configuration -eq 'Debug') { @('/MDd','/D_DEBUG') } else { @('/MT', '/DNDEBUG') }
 $units = @('Pch','TextCatalog','LanguageFile','LogoTexts','OptionTexts', 'ModePresentation','EditorTexts','TaikoEditorTexts',
     'MusicSelectTexts','GameplayTexts','PauseTexts','ResultTexts')
