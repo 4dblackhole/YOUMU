@@ -2,42 +2,59 @@
 
 #include "PhantomCore.h"
 
+#include "App/SkinChoiceFile.h"
 #include "App/SkinManifest.h"
 #include "YOUMUAssets.h"
 #include <cstdint>
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
-// The selected skin set and its file table. The game client (YOUMUGame) owns one as a value member and lends it
-// to the Scenes and views it creates, which never outlive it; Options changes it through Select.
-// The tables are lazy caches: Initialize and Select only drop the current set's table, and the first Image,
-// StateImage or DefaultImageFor after that reads it from disk once. The Default Skin's own table is read at its first
-// use and kept. Resolve keeps each file's path the same way: a file is looked for once per chosen set.
+// The skins in use: one for the whole game and others for the places of the skin tree (App/SkinTree.h) the player chose
+// one for (Asset/Skins/skin.ini, App/SkinChoiceFile.h). An element's picture is looked for in the skin chosen for its
+// place, then in the ones of the places above it, and last in the Default Skin; pictures that share a leaf all come from
+// the first of these skins that has any of them, and the ones it lacks from the Default Skin.
+// The game client (YOUMUGame) owns one as a value member and lends it to the Scenes and views it creates, which never
+// outlive it; Options changes it through Select and Choose.
+// The tables are lazy caches: Initialize and a change of the choices only drop them, and the first Image, Sound,
+// StateImage or DefaultImageFor after that reads the table of each skin it asks from disk once. The Default Skin's own
+// table is read at its first use and kept.
 class SkinSetSelection final
 {
   public:
     // Borrows the built-in assets for the user skin folder and the Default Skin fallback. Their owner (wWinMain for
     // the game, the test itself in tests) is declared before this selection's owner, so they outlive it.
-    explicit SkinSetSelection(const BuiltInAssets &assets) noexcept : assets_(assets) {}
+    explicit SkinSetSelection(const BuiltInAssets &assets) : assets_(assets), file_(SkinsRoot() / L"skin.ini") {}
     SkinSetSelection(const SkinSetSelection &) = delete;
     SkinSetSelection &operator=(const SkinSetSelection &) = delete;
 
+    // Reads the choices. savedName is the whole skin while the file names none (Option.ini named it before).
     void Initialize(const std::wstring &savedName = L"Default Skin");
+    // Puts Initialize's savedName into the file when the file names no whole skin. Returns why it could not.
+    [[nodiscard]] std::optional<std::string> KeepSavedName();
     [[nodiscard]] std::vector<std::wstring> AvailableNames() const;
+    // The whole skin.
     [[nodiscard]] const std::wstring &CurrentName() const noexcept;
+    // The usable skin chosen for each place; a place that is not here follows the one above it.
+    [[nodiscard]] const SkinChoices &Choices() const noexcept { return chosen_; }
     [[nodiscard]] std::uint64_t Revision() const noexcept;
-    // Why the set cannot be used (the current one stays), or nothing.
+    // Chooses the whole skin; the places with a skin of their own keep it. Saved at once. Returns why it cannot be used
+    // or saved (the current one stays), or nothing.
     [[nodiscard]] std::optional<std::string> Select(const std::wstring &name);
-    // The set's file at relativePath, or the Default Skin's when the set lacks it. A file added to the set's folder
-    // after its first Resolve shows once the set is chosen again.
-    [[nodiscard]] std::filesystem::path Resolve(const std::filesystem::path &relativePath) const;
+    // Chooses skins for places, or lets places follow the one above again, all in one save. Returns as Select does.
+    [[nodiscard]] std::optional<std::string> Choose(std::span<const SkinChoiceChange> changes);
     [[nodiscard]] std::filesystem::path Image(std::string_view scene, std::string_view key) const;
-    // The hit sound skin.ini names under [HitSounds] for key (<mode id>.<name>), with the same fallbacks as Image, and
-    // the Default Skin's also for a file of the set that does not decode. Each key is checked once per chosen set.
-    [[nodiscard]] std::filesystem::path Sound(std::string_view key) const;
+    // The picture an element below `place` would show if `skin` were chosen for that place, or if the place followed
+    // the one above it. Choices for places below it do not count: it shows what choosing the skin brings.
+    [[nodiscard]] std::filesystem::path CandidateImage(std::string_view place, const std::optional<std::wstring> &skin,
+                                                       std::string_view element) const;
+    // The sound skin.ini names for the key, found as Image finds a picture, and the Default Skin's also for a file that
+    // does not decode. Each key is checked once per choice.
+    [[nodiscard]] std::filesystem::path Sound(std::string_view section, std::string_view key) const;
     // The Default Skin's image for the same key as image (a path Image returned), or empty when image already is
     // the default one or no key names it. A skin image that does not decode falls back to it.
     [[nodiscard]] std::filesystem::path DefaultImageFor(const std::filesystem::path &image) const;
@@ -52,22 +69,31 @@ class SkinSetSelection final
   private:
     [[nodiscard]] std::filesystem::path SkinsRoot() const;
     [[nodiscard]] std::filesystem::path DefaultsRoot() const;
-    // The image table of the named set over the Default Skin.
-    [[nodiscard]] SkinImages LoadImages(const std::wstring &name) const;
-    // The current set's table and the Default Skin's, each read on first use.
-    [[nodiscard]] const SkinImages &Current() const;
+    // Takes the file's choices whose skin is there and drops what was read for the former ones.
+    void UseChoices();
+    void TellUnknownPlaces() const;
+    // A skin's table over the Default Skin and the Default Skin's own, each read on first use.
+    [[nodiscard]] const SkinImages &Table(std::wstring_view name) const;
     [[nodiscard]] const SkinImages &Defaults() const;
+    // The skins chosen for `place` and the places above it, in that order; the whole skin is the last.
+    [[nodiscard]] std::vector<std::wstring_view> OrderFrom(std::string_view place) const;
+    // The element's picture in the first of these skins that has a file for its leaf.
+    [[nodiscard]] std::filesystem::path Find(std::string_view element, std::span<const std::wstring_view> order) const;
 
     const BuiltInAssets &assets_;
+    SkinChoiceFile file_;
+    std::optional<std::string> fileProblem_; // Why Initialize could not read the file.
+    std::wstring savedName_{L"Default Skin"};
     std::wstring currentName_{L"Default Skin"};
+    SkinChoices chosen_;
     std::uint64_t revision_{};
-    // style-allow(mutable): lazy, dropped by Initialize and Select, read on the first const Image after that.
-    mutable std::optional<SkinImages> images_;
+    // style-allow(mutable): lazy, dropped by UseChoices, each skin read on the first const lookup that asks it after.
+    mutable std::map<std::wstring, SkinImages, std::less<>> tables_;
+    // style-allow(mutable): lazy, dropped by UseChoices, each element found by its first const Image after.
+    mutable std::map<std::string, std::filesystem::path, std::less<>> images_;
     // style-allow(mutable): lazy, the Default Skin's own table, read on the first const DefaultImageFor.
     mutable std::optional<SkinImages> defaultImages_;
-    // style-allow(mutable): lazy, dropped by Initialize and Select, each path filled by its first const Resolve after.
-    mutable std::map<std::filesystem::path, std::filesystem::path> resolved_;
-    // style-allow(mutable): lazy, dropped by Initialize and Select, each key filled by its first const Sound after.
+    // style-allow(mutable): lazy, dropped by UseChoices, each element filled by its first const Sound after.
     mutable std::map<std::string, std::filesystem::path, std::less<>> sounds_;
     // style-allow(mutable): counter, the table reads TableReads reports.
     mutable std::uint64_t tableReads_{};

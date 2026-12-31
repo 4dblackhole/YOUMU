@@ -10,7 +10,7 @@ $runtime = if ($Configuration -eq 'Debug') { @('/MDd', '/D_DEBUG') } else { @('/
 if ($Effects) { $runtime += '/DTEST_YME_EFFECTS' }
 $units = @('Pch', 'GameplayPresenter', 'GameplayLayout', 'GameplayNoteView', 'NoteParts', 'TintedNoteLook', 'RollNoteLook', 'BuzzNoteLook', 'BalloonNoteLook', 'DengDengNoteLook', 'NoteLooks', 'GameplayNoteVisibility', 'ModePresentation',
     'GameplayFeedbackVisuals', 'GameplayInputView', 'GameplayHighlightView', 'GameplayGearView', 'GameplayJudgementView', 'GameplayProgressView', 'GameplayHpView', 'GameplayFailView', 'ScreenCut', 'GameplayStatisticsView', 'LaneKeyBeam', 'GameplayTexts',
-    'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinVisualComponent', 'GameplayAudioRouter', 'ContinuingMusic',
+    'TextCatalog', 'LanguageFile', 'SkinSetSelection', 'SkinManifest', 'SkinTree', 'SkinChoiceFile', 'SkinVisualComponent', 'GameplayAudioRouter', 'ContinuingMusic',
     'ResultViewFactory', 'TaikoResultView', 'TaikoResultGraphs', 'LineGraph', 'DrawnOnce', 'TaikoResultPanels', 'TaikoResultGraphView',
     'TaikoResultHero', 'TaikoResultRing', 'ExportProgressView', 'ResultTexts', 'UiTheme', 'UiKit')
 $objects = Get-ClientObjects $Configuration $units

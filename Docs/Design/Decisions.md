@@ -19,7 +19,7 @@
 | 4. 플레이 기능 | [PLAY-01](#play-01-플레이-옵션) 플레이 옵션, [AUTO-01](#auto-01-오토플레이) 오토플레이, [PAUSE-01](#pause-01-일시정지와-복원) 일시정지와 복원, [FAIL-01](#fail-01-실패-연출) 실패 연출, [DEBUG-01](#debug-01-디버그-조작) 디버그 조작, [PERF-01](#perf-01-밀집-틱의-표시와-소리) 밀집 틱의 표시와 소리, [AUDIO-01](#audio-01-히트사운드-채널) 히트사운드 채널, [AUDIO-02](#audio-02-소리-라이브러리와-어긋남-로그) 소리 라이브러리와 어긋남 로그 |
 | 5. 결과·기록 | [DATA-01](#data-01-결과와-기록) 결과와 기록 |
 | 6. 에디터 | [EDIT-01](#edit-01-에디터) 에디터, [EDIT-02](#edit-02-오디오-뷰) 오디오 뷰 |
-| 7. 화면·UI | [UI-01](#ui-01-화면과-키-설정) 화면과 키 설정, [UI-02](#ui-02-ui-리디자인) UI 리디자인 |
+| 7. 화면·UI | [UI-01](#ui-01-화면과-키-설정) 화면과 키 설정, [UI-02](#ui-02-ui-리디자인) UI 리디자인, [SKIN-01](#skin-01-스킨-조합) 스킨 조합 |
 | 8. 계획·미정 | [PLAN-01](#plan-01-제안과-미구현-범위) 제안과 미구현 범위 |
 | 9. 엔진 | [엔진 설계 결정](../../Dependencies/PhantomCore/Docs/Decisions.md) ENG-01~07 |
 
@@ -698,7 +698,7 @@ GameplayPauseTests(CheckReplaySounds), GameplayAudioRetirementTests(TestSchedule
   선을 따라 미끄러지며 벌어지고, `FAILED`가 같은 선으로 베인 채 나타난다. 온 화면이 밝아지는 것은 한 번, 16%까지다.
   시간과 거리는 [Presentation](../Features/Gameplay/Presentation.md#실패-연출)이 소유한다.
 - **FAIL-01.6** 베이는 것은 플레이 화면뿐이다. 리플레이의 조작 띠, 토스트, 음량 표시, 오류 줄은 베이지 않고 그대로 보인다.
-- **FAIL-01.7** 실패 소리는 스킨의 `InGame/Sounds/Fail.wav`이고 없으면 기본 스킨의 것이다. 히트사운드 음량을 따른다.
+- **FAIL-01.7** 실패 소리는 스킨의 `[InGame] Fail.Sound`이고 없으면 기본 스킨의 것이다. 히트사운드 음량을 따른다.
 - **FAIL-01.8** 리플레이와 MP4는 같은 지점에서 같은 연출과 소리를 낸다. MP4는 그만큼 1.8초 길다. 리플레이는 키보드를 보지 않고,
   시간 막대를 옮기면 연출을 끝내고 그 자리에서 이어 간다. 연출의 길이는 재생 속도와 상관없고, 정지 버튼은 연출을 멈추지 않는다.
   이 게이지들 이전의 기록(HP-01.12)도 같은 규칙으로 실패를 보인다.
@@ -1172,6 +1172,26 @@ TestChartSongEdits, EditorFoundationTests(TestMetadataSong).
 
 상세: [UI 리디자인](UI.md). 검증: ResultPresentationTests, GameplayJudgementTests, MusicSelectViewTests, LanguageFileTests,
 SceneStateTests, SkinTests, TitlePlayerTests, EditorAudioViewTests, 화면 캡처 확인.
+
+### SKIN-01 스킨 조합
+
+구현: 일부(고르는 창은 미구현).
+
+- **SKIN-01.1** 화면·게임 모드의 스킨을 통째로 바꾸거나 그 안의 요소만 다른 스킨의 것으로 바꾼다. 자리는 트리다.
+  스킨에는 그림뿐 아니라 히트사운드 같은 소리도 든다.
+- **SKIN-01.2** 스킨마다의 `skin.ini`는 그대로 두고, `Skins/skin.ini` 하나에 고른 자리만 적는다. 받은 스킨은 폴더만 넣으면 쓴다.
+- **SKIN-01.3** 전체 스킨을 바꿔도 따로 고른 자리는 그대로 남는다.
+- **SKIN-01.4** (구현 선택) 고른 스킨에 없는 그림은 위의 자리에서 고른 스킨, 기본 스킨 순서로 찾는다. 스킨 하나만 고르면 그 스킨과
+  기본 스킨만 쓴다.
+- **SKIN-01.5** (구현 선택) 함께 만든 그림(버튼의 상태들, 노트와 덮는 그림)은 한 자리라 한 스킨에서 함께 온다.
+  따로 찾으면 서로 맞지 않는 그림이 겹친다.
+- **SKIN-01.6** (구현 선택) 전체 스킨의 이름도 `Skins/skin.ini`의 `All` 한 곳에만 둔다. 사용자가 직접 고치는 파일이라 게임은 바뀐
+  자리의 줄만 고치고, 읽을 수 없으면 쓰지 않는다.
+- **SKIN-01.7** (구현 선택) 플레이 화면의 키는 모든 모드의 `[InGame]`과 태고의 `[Taiko]`로 나눈다. 앞의 이름으로 만든 스킨도 읽는다.
+- **SKIN-01.8** 기본 스킨은 모든 요소에 자기 그림이 있다. 투명한 파일이면 투명한 그대로 보인다. 어느 자리에서 기본 스킨을
+  고르면 위의 자리에서 고른 스킨으로 넘어가지 않는다.
+
+상세: [스킨 조합](../Features/Assets.md#스킨-조합). 테스트: SkinTests, OptionsPanelTests.
 
 ## 8. 계획·미정
 

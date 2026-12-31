@@ -3,6 +3,7 @@
 #include <wrl/client.h>
 #include "App/AssetPaths.h"
 #include "App/GameDataPaths.h"
+#include "App/SkinTree.h"
 #include "TestAssets.h"
 #include "ColorContrast.h"
 #include "App/SkinManifest.h"
@@ -24,6 +25,8 @@
 #include <map>
 #include <iostream>
 #include <memory>
+#include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -53,8 +56,13 @@ namespace
         fs::create_directories(target.parent_path());
         fs::copy_file(source, target, fs::copy_options::overwrite_existing);
     }
-    // The most common fully opaque colour of a picture: a balloon's plate, a note's face.
-    std::array<int, 3> DominantColor(const fs::path &file)
+    // A picture's pixels, four bytes each (blue, green, red, alpha), row by row.
+    struct Pixels
+    {
+        UINT width{}, height{};
+        std::vector<BYTE> bytes;
+    };
+    Pixels ReadPixels(const fs::path &file)
     {
         using Microsoft::WRL::ComPtr;
         const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -78,6 +86,12 @@ namespace
         std::vector<BYTE> pixels(static_cast<std::size_t>(width) * height * 4);
         Check(SUCCEEDED(converter->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data())),
               "A skin picture's pixels must be readable.");
+        return {width, height, std::move(pixels)};
+    }
+    // The most common fully opaque colour of a picture: a balloon's plate, a note's face.
+    std::array<int, 3> DominantColor(const fs::path &file)
+    {
+        const auto pixels = ReadPixels(file).bytes;
         std::map<std::array<int, 3>, std::size_t> counts;
         for (std::size_t i = 0; i + 3 < pixels.size(); i += 4)
             if (pixels[i + 3] == 255)
@@ -157,9 +171,10 @@ namespace
               "A missing custom filename must fall back by component, not by custom filename.");
         Check(images.paths.at("Logo.Menu.Button") == defaults / "Logo/Menu/Button.png",
               "Parent traversal must fall back without affecting other components.");
-        Check(images.paths.at("InGame.note") == defaults / "InGame/note.png" &&
-                  images.paths.at("MusicSelect.Background").empty() && images.diagnostics.size() == 2,
-              "Unspecified scenes and procedural defaults must remain intact.");
+        Check(images.paths.at("Taiko.note") == defaults / "InGame/note.png" &&
+                  images.paths.at("MusicSelect.Background") == defaults / "MusicSelect/Background.png" &&
+                  images.diagnostics.size() == 2,
+              "Unspecified scenes and a key without a file show the default.");
         Write(skin / "skin.ini", "[Folders]\nLogo=C:\\absolute\n[Logo]\nBackground=/rooted.png\n"
                                  "SelectionCursor=../escape.png\nMenu.Button=\\\\server\\share.png\n"
                                  "[Broken\nBackground=wrong.png\n[Logo]\nBackground=\"\n");
@@ -173,7 +188,7 @@ namespace
         Check(LoadSkinImages(skin, defaults).paths.at("Logo.Background") == defaults / "Logo/Background.png",
               "Invalid UTF-8 must leave the embedded defaults usable.");
         Write(root / "partial/InGame/note.png", "isolated fixture");
-        Check(LoadSkinImages(root / "partial", defaults).paths.at("InGame.note") ==
+        Check(LoadSkinImages(root / "partial", defaults).paths.at("Taiko.note") ==
                   root / "partial/InGame/note.png",
               "Partial skins may inherit the default manifest mappings.");
     }
@@ -458,6 +473,42 @@ namespace
         Check(visuals.CanvasCount() == 0, "View shutdown must destroy owned skin bindings.");
     }
 
+    // The Default Skin's plain pictures are the colours the game draws when no picture can be read, at the size it
+    // draws them: a picture that differs would change the screen.
+    void PlainPictureChecks(const fs::path &defaults, const UiTheme &coloured)
+    {
+        const auto isPlain = [&defaults](const char *const name, const Color color, const Size size) {
+            const auto pixels = ReadPixels(defaults / name);
+            const auto byte = [](const float part) { return static_cast<BYTE>(std::lround(part * 255)); };
+            const std::array<BYTE, 4> wanted{byte(color.blue), byte(color.green), byte(color.red), byte(color.alpha)};
+            bool same = true;
+            for (std::size_t at = 0; at + 3 < pixels.bytes.size(); at += 4)
+                same = same && std::equal(wanted.begin(), wanted.end(), pixels.bytes.begin() + static_cast<std::ptrdiff_t>(at));
+            Check(same, (std::string(name) + " is the colour drawn without it.").c_str());
+            const bool sized = static_cast<float>(pixels.width) == size.width && static_cast<float>(pixels.height) == size.height;
+            Check(sized, (std::string(name) + " has the size it is drawn from.").c_str());
+        };
+        isPlain("MusicSelect/Background.png", ui_colors::sky::Background, {32, 18});
+        isPlain("MusicSelect/PlayOptions.png", {1, 1, 1, 0}, {16, 16});
+        // A bar's picture is twice its height, a thumb's twice its size.
+        const auto isSlider = [&](const std::string &folder, const SliderStyle &style, const bool thumb) {
+            const Size bar{style.railHeight * 4, style.railHeight * 2};
+            isPlain((folder + "/Track.png").c_str(), style.rail.states.normal, bar);
+            isPlain((folder + "/Fill.png").c_str(), style.fill.states.normal, bar);
+            if (thumb)
+                isPlain((folder + "/Thumb.png").c_str(), style.knob.states.normal,
+                        {style.knobSize.width * 2, style.knobSize.height * 2});
+            for (const auto *const part : {&style.rail, &style.fill, &style.knob})
+                for (const auto state : {ControlState::Hovered, ControlState::Pressed})
+                    Check(part->states.ColorFor(state).alpha == part->states.normal.alpha &&
+                              part->states.ColorFor(state).red == part->states.normal.red,
+                          "A slider looks the same in every state, so it needs no pictures of its states.");
+        };
+        isSlider("Options/Slider", coloured.PercentSlider(), true);
+        isSlider("Editor/Division", coloured.Editor().division, true);
+        isSlider("Editor/Timeline", coloured.Transport().timeline, false); // Its thumb is the sun bar.
+    }
+
     // The control styles take their skin parts: the primary button's slanted shape and the options drawer's slider
     // pictures; without a part they keep their colours. A drawer that lives through the skin change shows the new
     // slider.
@@ -498,6 +549,7 @@ namespace
             }
         };
         checkOffButtons();
+        PlainPictureChecks(defaults, theme);
         // On the menu's dark plate a key and a disabled item are light; a disabled tab is the faint caption.
         const auto &menu = theme.ContextMenu().list;
         Check(menu.detail.color.red == 1.0F && menu.detail.color.alpha < 1.0F && menu.disabledItem.red == 1.0F,
@@ -515,7 +567,8 @@ namespace
         Check(theme.Revision() == 1, "A refresh counts the theme's revision.");
         Check(frame.states.normal.alpha == 1.0F && frame.states.hovered.red != frame.states.normal.red,
               "The white shape is tinted by the button's own colours in each state.");
-        Check(!theme.PercentSlider().rail.states.normalImage, "The default skin leaves the drawer's sliders coloured.");
+        const ImageHandle defaultTrack = theme.PercentSlider().rail.states.normalImage;
+        Check(static_cast<bool>(defaultTrack), "The default skin gives the drawer's sliders their pictures.");
         const ImageHandle defaultShape = frame.states.normalImage;
         Check(frame.ImageFor(ControlState::Disabled).value == defaultShape.value,
               "The off button keeps the slanted shape.");
@@ -529,13 +582,13 @@ namespace
         const auto panelOwner = std::make_unique<OptionsPanel>(canvas, audio, texts, options, selection, theme, nullptr,
                                                                &visuals);
         auto &panel = *panelOwner;
-        const auto knobOf = [&canvas]() -> const Visual2DNode * {
+        const auto railOf = [&canvas]() -> const Visual2DNode * {
             const Visual2DNode *found = nullptr;
             for (std::vector<const Visual2DNode *> stack{&canvas.Root()}; !stack.empty() && found == nullptr;)
             {
                 const Visual2DNode *node = stack.back();
                 stack.pop_back();
-                if (node->Name() == "Slider.Knob")
+                if (node->Name() == "Slider.Rail")
                     found = node;
                 for (const auto &child : node->Children())
                     stack.push_back(child.get());
@@ -543,7 +596,11 @@ namespace
             return found;
         };
         panel.Update(0);
-        Check(knobOf() != nullptr && knobOf()->NodeSize().width == 10.0F, "The drawer's sliders start coloured.");
+        const auto shows = [&railOf](const ImageHandle image) {
+            const auto *const rail = railOf();
+            return rail != nullptr && rail->GetComponent<SpriteVisualComponent>()->Style().normalImage.value == image.value;
+        };
+        Check(shows(defaultTrack), "The drawer's sliders start with the default skin's pictures.");
 
         std::string error;
         error = selection.Select(L"Theme Skin").value_or(std::string{});
@@ -560,7 +617,7 @@ namespace
                   theme.PrimaryButton().frame.slices.left == 36.0F,
               "A button shape that does not decode falls back to the default skin's picture.");
         panel.Update(0);
-        Check(knobOf() != nullptr && knobOf()->NodeSize().width == 48.0F,
+        Check(slider.rail.states.normalImage.value != defaultTrack.value && shows(slider.rail.states.normalImage),
               "A drawer living through the skin change shows the new slider at once.");
 
         // Short stress: fifty skin changes register no new images after the first of each skin.
@@ -642,40 +699,334 @@ namespace
         Check(visuals.LiveLeases() == 0, "The cache's end ends its image.");
         visuals.Shutdown();
     }
-    // Skin file paths (Resolve): the chosen skin's own file, the default skin's for a file it lacks, and the other
-    // skin's again after another skin is chosen and back. The editor asks for its tool pictures each frame: timed and
-    // printed.
-    void ResolveChecks(const fs::path &skins, const fs::path &defaults)
+    std::string ReadBytes(const fs::path &file)
     {
-        Write(skins / "Resolve Skin/Editor/ToolDraw.png", "own picture");
+        std::ifstream in(file, std::ios::binary);
+        std::ostringstream bytes;
+        bytes << in.rdbuf();
+        return bytes.str();
+    }
+
+    // Every element of the Default Skin has a place in the tree, and no place holds both elements and other places.
+    void TreeChecks(const fs::path &defaults)
+    {
+        const auto images = LoadSkinImages(defaults, defaults);
+        Check(images.diagnostics.empty(), "The Default Skin's skin.ini has no line the game cannot use.");
+        const std::set<std::string_view> tops{"Title",  "MusicSelect", "Loading", "Result", "Options",
+                                              "Editor", "Common",      "Play",    "Taiko"};
+        std::set<std::string> leaves;
+        for (const auto &[element, file] : images.paths)
+        {
+            const auto place = skin_tree::PlaceOf(element);
+            const auto known = tops.contains(place.substr(0, place.find('.'))) && place.find('.') != place.npos;
+            Check(known, ("No place in the skin tree: " + element).c_str());
+            leaves.insert(place);
+            // The Default Skin answers for every element, so a new element comes with its default picture.
+            Check(fs::is_regular_file(file), ("The Default Skin has no file for " + element).c_str());
+        }
+        for (const auto &leaf : leaves)
+            for (auto above = skin_tree::Above(leaf); !above.empty(); above = skin_tree::Above(above))
+                Check(!leaves.contains(std::string(above)), ("A leaf with places below it: " + std::string(above)).c_str());
+        const auto isPlace = [](const std::string_view element, const std::string_view place) {
+            return skin_tree::PlaceOf(element) == place;
+        };
+        Check(isPlace("Taiko.noteoverlay", skin_tree::PlaceOf("Taiko.note")) &&
+                  isPlace("Taiko.LNTailOverlay", skin_tree::PlaceOf("Taiko.LNBody")) &&
+                  isPlace("Taiko.Judgements.Recovery.MAX", "Taiko.Judgements.MAX"),
+              "A note and its overlay, a long note's parts and both forms of a word share a leaf.");
+        Check(isPlace("MusicSelect.Go.Disabled", "MusicSelect.Go") && isPlace("MusicSelect.GoError", "MusicSelect.GoError") &&
+                  isPlace("HitSounds.Taiko.Don", "Taiko.HitSounds.Don"),
+              "A state belongs to its picture, and a mode's hit sound to the mode.");
+        Check(skin_tree::ElementOf("InGame", "Highlight.Glow") == "Taiko.Highlight.Glow" &&
+                  skin_tree::ElementOf("Taiko", "note") == skin_tree::ElementOf("InGame", "note") &&
+                  skin_tree::ElementOf("InGame", "Hud.HpGauge.Frame") == "InGame.Hud.HpGauge.Frame",
+              "A Taiko key under its former section is the same element.");
+        Check(skin_tree::Above("Taiko.Circle.Highlight") == "Taiko.Circle" && skin_tree::Above("MusicSelect") == "Menus",
+              "The place above is the name without its last part, or the table's.");
+        Check(skin_tree::Above("Taiko") == skin_tree::Whole && skin_tree::Above(skin_tree::Whole).empty(),
+              "The whole skin is above all.");
+        Check(skin_tree::IsWithin("Title.Menu.Button", "Menus") && !skin_tree::IsWithin("Taiko.Circle", "Play") &&
+                  !skin_tree::IsWithin("Taiko.CircleX", "Taiko.Circle"),
+              "A place is below the ones above it and below no other.");
+        std::cout << "Skin tree: " << images.paths.size() << " elements in " << leaves.size() << " leaves\n";
+    }
+
+    // Asset/Skins/skin.ini: what a change writes, and what of a hand-edited file stays.
+    void ChoiceFileChecks(const fs::path &file)
+    {
+        const auto change = [](SkinChoiceFile &choices, const std::vector<SkinChoiceChange> &changes) {
+            const auto problem = choices.Change(changes);
+            Check(!problem, problem ? problem->c_str() : "");
+        };
+        SkinChoiceFile choices{file};
+        Check(!choices.Load() && choices.Choices().empty(), "No file is no choice.");
+        change(choices, {{"Taiko", std::nullopt}});
+        Check(!fs::exists(file), "Following the place above without a file writes none.");
+        change(choices, {{"All", L"White"}, {"Taiko.Circle", L"네온 Skin"}});
+        Check(ReadBytes(file) == "[Skin]\r\nAll=White\r\nTaiko.Circle=네온 Skin\r\n" &&
+                  choices.Choices().at("Taiko.Circle") == L"네온 Skin",
+              "The first choices make the file.");
+
+        // A file written by hand: a byte-order mark, comments, an unknown section, a place given twice, plain line ends.
+        const std::string head = "\xEF\xBB\xBF; mine\n[Other]\nAll=NotAChoice\n\n[Skin]\n  # whole\n";
+        Write(file, head + "All = White  \nnot a line\nTaiko=Neon\nTaiko=Arcade\nMusicSelect=a/b\nResult=\n\n; the end");
+        Check(!choices.Load() && choices.Choices() == SkinChoices{{"All", L"White"}, {"Taiko", L"Neon"}},
+              "The first usable line of a place counts; other sections do not.");
+        Check(choices.Diagnostics().size() == 2, "A name that is no folder and a second line are told.");
+        change(choices, {{"All", L"Arcade"}, {"Taiko", std::nullopt}, {"Taiko.Keys", L"Neon"}});
+        Check(ReadBytes(file) == head + "All = Arcade\nnot a line\nMusicSelect=a/b\nResult=\nTaiko.Keys=Neon\n\n; the end",
+              "A change keeps every other line, the comments and the file's line ends.");
+        Check(choices.Choices() == SkinChoices{{"All", L"Arcade"}, {"Taiko.Keys", L"Neon"}},
+              "A place that follows again has no line left, also not its second one.");
+
+        // An edit by hand between two changes stays and counts.
+        Write(file, "[Skin]\r\nAll=White\r\nResult=Neon");
+        change(choices, {{"All", L"Neon"}, {"Title", L"White"}});
+        Check(ReadBytes(file) == "[Skin]\r\nAll=Neon\r\nResult=Neon\r\nTitle=White\r\n" &&
+                  choices.Choices().contains("Result"),
+              "A change starts from the file as it is now.");
+        Write(file, "; only a note");
+        change(choices, {{"All", L"Neon"}});
+        Check(ReadBytes(file) == "; only a note\r\n\r\n[Skin]\r\nAll=Neon\r\n", "A file without the section gets one.");
+
+        // A file the game cannot read is never written.
+        for (const std::string &bytes : {std::string("[Skin]\nAll=\xFF\n"), std::string("[\0S\0k\0", 6)})
+        {
+            Write(file, bytes);
+            const std::vector<SkinChoiceChange> one{{"All", L"White"}};
+            Check(choices.Load().has_value() && choices.Choices().empty(), "A file that is not UTF-8 gives no choice.");
+            Check(choices.Change(one).has_value() && ReadBytes(file) == bytes, "A file that is not UTF-8 stays as it is.");
+        }
+        Write(file, "[Skin]\nAll=White\n");
+        Check(!choices.Load(), "The file reads again.");
+        fs::permissions(file, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write,
+                        fs::perm_options::remove);
+        const std::vector<SkinChoiceChange> refused{{"All", L"Neon"}};
+        Check(choices.Change(refused).has_value() && choices.Choices().at("All") == L"White",
+              "A file that cannot be replaced keeps the choices.");
+        fs::permissions(file, fs::perms::owner_write, fs::perm_options::add);
+        const std::vector<SkinChoiceChange> path{{"All", L"..\\Neon"}};
+        Check(choices.Change(path).has_value() && ReadBytes(file) == "[Skin]\nAll=White\n", "A path is not a skin.");
+    }
+
+    // Skins mixed by place: the chosen place's skin, then the ones above it, then the Default Skin.
+    void MixChecks(const fs::path &skins, const fs::path &defaults)
+    {
+        const auto white = skins / "Mix White", neon = skins / "Mix Neon", arcade = skins / "Mix Arcade";
+        for (const auto *name : {"note.png", "noteoverlay.png", "bignote.png", "JudgementCircle.png",
+                                 "Highlight/Glow.png", "Highlight/Ring.png", "Hud/ScorePanel.png"})
+            Write(white / "InGame" / name, "white");
+        for (const auto *name : {"note.png", "Highlight/Ring.png"})
+            Write(neon / "InGame" / name, "neon");
+        for (const auto *name : {"Back.png", "Sky.png", "Go.png"})
+            Write(arcade / "MusicSelect" / name, "arcade");
+        Write(arcade / "skin.ini", "[MusicSelect]\nBackground=Sky.png\n");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize();
+        const auto choose = [&selection](const std::vector<SkinChoiceChange> &changes) {
+            const auto problem = selection.Choose(changes);
+            Check(!problem, problem ? problem->c_str() : "");
+        };
+        const auto shows = [&selection](const std::string_view scene, const std::string_view key, const fs::path &file) {
+            return selection.Image(scene, key) == file.lexically_normal();
+        };
+
+        // One skin alone: what it has, else the default, as before the tree.
+        choose({{"All", L"Mix White"}});
+        for (const auto &[element, file] : LoadSkinImages(white, defaults).paths)
+        {
+            const auto dot = element.find('.');
+            Check(selection.Image(element.substr(0, dot), element.substr(dot + 1)) == file,
+                  ("One skin for everything shows its own table: " + element).c_str());
+        }
+
+        choose({{"Taiko", L"Mix Neon"}, {"MusicSelect", L"Mix Arcade"}});
+        Check(shows("InGame", "note", neon / "InGame/note.png"), "A place takes the skin chosen above it.");
+        Check(shows("InGame", "noteoverlay", defaults / "InGame/noteoverlay.png"),
+              "The overlay comes with its note: never from another skin than the note's or the default.");
+        Check(shows("InGame", "bignote", white / "InGame/bignote.png"), "A leaf the skin lacks comes from the place above.");
+        Check(shows("InGame", "LNBody", defaults / "InGame/LNBody.png"), "A leaf no chosen skin has is the default's.");
+        Check(shows("InGame", "Highlight.Glow", white / "InGame/Highlight/Glow.png") &&
+                  shows("InGame", "Highlight.Ring", neon / "InGame/Highlight/Ring.png"),
+              "Leaves are looked for one by one.");
+        Check(shows("InGame", "Hud.ScorePanel", white / "InGame/Hud/ScorePanel.png"), "Taiko's skin leaves Play alone.");
+        Check(shows("MusicSelect", "Background", arcade / "MusicSelect/Sky.png"), "A key only the skin's ini gives.");
+
+        // The whole skin changes; the places with their own keep it.
+        Check(!selection.Select(L"Default Skin"), "The whole skin can be chosen.");
+        Check(selection.CurrentName() == L"Default Skin" && shows("InGame", "note", neon / "InGame/note.png") &&
+                  shows("InGame", "bignote", defaults / "InGame/bignote.png"),
+              "Another whole skin keeps the places chosen apart.");
+
+        // The Default Skin chosen for a place ends the search there.
+        choose({{"All", L"Mix Arcade"}, {"MusicSelect", L"Default Skin"}, {"Taiko", std::nullopt}});
+        Check(shows("MusicSelect", "Background", defaults / "MusicSelect/Background.png") &&
+                  shows("MusicSelect", "Back", defaults / "MusicSelect/Back.png"),
+              "The Default Skin for a place is the Default Skin there.");
+        // A state never comes from another skin than its picture: the skin's own GO has no pressed picture.
+        choose({{"MusicSelect", std::nullopt}});
+        Check(shows("MusicSelect", "Go", arcade / "MusicSelect/Go.png") &&
+                  selection.StateImage("MusicSelect", "Go", "Pressed").empty(),
+              "A state is not borrowed from the default.");
+
+        // What a candidate would show, without choosing it; a choice below the place does not count.
+        choose({{"All", L"Mix White"}, {"Taiko.Circle", L"Mix Neon"}});
+        const auto revision = selection.Revision();
+        const auto candidate = [&](const std::string_view place, const std::optional<std::wstring> &skin,
+                                   const std::string_view element) {
+            return selection.CandidateImage(place, skin, element);
+        };
+        Check(candidate("Taiko", L"Mix Neon", "Taiko.note") == neon / "InGame/note.png" &&
+                  candidate("Taiko", L"Mix Neon", "Taiko.bignote") == white / "InGame/bignote.png" &&
+                  candidate("Taiko", L"Default Skin", "Taiko.note") == defaults / "InGame/note.png",
+              "A candidate shows its own files, then the ones of the places above.");
+        Check(candidate("Taiko", std::nullopt, "Taiko.Highlight.Ring") == white / "InGame/Highlight/Ring.png" &&
+                  candidate("Taiko.Circle", std::nullopt, "Taiko.Highlight.Ring") == white / "InGame/Highlight/Ring.png",
+              "Following the place above shows that place's skin.");
+        Check(selection.Revision() == revision && shows("InGame", "Highlight.Ring", neon / "InGame/Highlight/Ring.png"),
+              "Asking for a candidate changes nothing.");
+        // A picture of any skin asked for falls back to the default one of the same element.
+        Check(selection.DefaultImageFor(neon / "InGame/note.png") == defaults / "InGame/note.png",
+              "A candidate that does not decode has its default.");
+
+        // A skin that is gone is not used and its line stays; a missing folder cannot be chosen.
+        fs::rename(neon, skins / "Mix Moved");
+        selection.Initialize();
+        Check(!selection.Choices().contains("Taiko.Circle") &&
+                  shows("InGame", "Highlight.Ring", white / "InGame/Highlight/Ring.png"),
+              "A place whose skin is gone follows the one above.");
+        const std::vector<SkinChoiceChange> gone{{"Taiko", L"Mix Neon"}};
+        Check(selection.Choose(gone).has_value() && ReadBytes(skins / "skin.ini").find("Taiko.Circle=Mix Neon") != std::string::npos,
+              "A missing skin cannot be chosen, and its older choice stays in the file.");
+        fs::rename(skins / "Mix Moved", neon);
+        selection.Initialize();
+        Check(selection.Choices().contains("Taiko.Circle"), "The choice counts again once the folder is back.");
+
+        // Stress: many skins, every place chosen in turn, and all of them asked for as candidates.
+        constexpr int SkinCount = 200;
+        for (int index = 0; index < SkinCount; ++index)
+            Write(skins / ("Many " + std::to_string(index)) / "InGame/note.png", "many");
+        const auto start = std::chrono::steady_clock::now();
+        for (int index = 0; index < SkinCount; ++index)
+        {
+            const auto name = L"Many " + std::to_wstring(index);
+            Check(candidate("Taiko", name, "Taiko.note") == skins / name / "InGame/note.png", "Each candidate has its own.");
+        }
+        const std::chrono::duration<double, std::milli> candidates = std::chrono::steady_clock::now() - start;
+        const auto begin = std::chrono::steady_clock::now();
+        for (int index = 0; index < SkinCount; ++index)
+        {
+            const auto name = L"Many " + std::to_wstring(index);
+            choose({{"Taiko.Notes", name}});
+            Check(shows("InGame", "note", skins / name / "InGame/note.png"), "Each choice is used at once.");
+        }
+        const std::chrono::duration<double, std::milli> choices = std::chrono::steady_clock::now() - begin;
+        std::cout << "perf: " << SkinCount << " candidate skins " << candidates.count() << " ms, " << SkinCount
+                  << " choices " << choices.count() << " ms\n";
+        for (int index = 0; index < SkinCount; ++index)
+            fs::remove_all(skins / ("Many " + std::to_string(index)));
+    }
+
+    // The name a former version saved in Option.ini moves into the file once, and only where the file has none.
+    void SavedNameChecks(const fs::path &skins)
+    {
+        const auto file = skins / "skin.ini";
+        const BuiltInAssets assets = InstallTestAssets();
+        const auto start = [&](const std::string_view bytes, const std::wstring &saved, const std::wstring_view used,
+                               const bool moves) {
+            fs::remove(file);
+            if (!bytes.empty())
+                Write(file, bytes);
+            SkinSetSelection selection{assets};
+            selection.Initialize(saved);
+            Check(selection.CurrentName() == used, "The skin at start.");
+            Check(selection.KeepSavedName().has_value() != moves, "Whether Option.ini may forget the name.");
+            return fs::exists(file) ? ReadBytes(file) : std::string{};
+        };
+        Check(start({}, L"Mix White", L"Mix White", true) == "[Skin]\r\nAll=Mix White\r\n", "The saved name moves.");
+        Check(start({}, L"Default Skin", L"Default Skin", true).empty(), "The default needs no file.");
+        Check(start({}, L"Mix Gone", L"Default Skin", true) == "[Skin]\r\nAll=Mix Gone\r\n",
+              "A skin that is away for now keeps its place.");
+        const std::string chosen = "[Skin]\nAll=Mix Neon\n", part = "[Skin]\nTaiko=Mix Neon\n", broken = "[Skin]\nAll=\xFF\n";
+        Check(start(chosen, L"Mix White", L"Mix Neon", true) == chosen, "The file's own whole skin wins.");
+        Check(start(part, L"Mix White", L"Mix White", true) == part + "All=Mix White\n", "A file of places gets the whole one.");
+        Check(start(broken, L"Mix White", L"Mix White", false) == broken,
+              "A file that cannot be read stays, the saved name is used and Option.ini keeps it.");
+    }
+
+    // The files a skin gives by their usual names, without a skin.ini: the chosen skin's own file, the default skin's for
+    // a file it lacks, and the other skin's again after another skin is chosen and back. The editor asks for its tool
+    // pictures each frame: timed and printed.
+    void FileNameChecks(const fs::path &skins, const fs::path &defaults)
+    {
+        const auto skin = skins / "Resolve Skin";
+        Write(skin / "Editor/ToolDraw.png", "own picture");
         const BuiltInAssets assets = InstallTestAssets();
         SkinSetSelection selection{assets};
         selection.Initialize(L"Resolve Skin");
-        const fs::path draw = L"Editor/ToolDraw.png", marquee = L"Editor/ToolMarquee.png";
-        const auto own = skins / "Resolve Skin" / draw;
-        Check(selection.Resolve(draw) == own, "A skin's own file is its path.");
-        Check(fs::equivalent(selection.Resolve(marquee), defaults / marquee), "A file the skin lacks is the default's.");
+        const auto draw = [&selection] { return selection.Image("Editor", "Tool.Draw"); };
+        const auto marquee = [&selection] { return selection.Image("Editor", "Tool.Marquee"); };
+        const auto own = skin / "Editor/ToolDraw.png", later = skin / "Editor/ToolMarquee.png";
+        const auto defaultDraw = defaults / "Editor/ToolDraw.png", defaultMarquee = defaults / "Editor/ToolMarquee.png";
+        Check(draw() == own, "A skin's own file is its path.");
+        Check(fs::equivalent(marquee(), defaultMarquee), "A file the skin lacks is the default's.");
         // A file put into the chosen skin's folder later shows once the skin is chosen again.
-        Write(skins / "Resolve Skin" / marquee, "own picture");
-        Check(fs::equivalent(selection.Resolve(marquee), defaults / marquee), "The chosen skin's paths stay as found.");
+        Write(later, "own picture");
+        Check(fs::equivalent(marquee(), defaultMarquee), "The chosen skin's paths stay as found.");
         Check(!selection.Select(L"Default Skin") && !selection.Select(L"Resolve Skin"), "Both skins can be chosen.");
-        Check(selection.Resolve(marquee) == skins / "Resolve Skin" / marquee, "Choosing the skin again finds its new file.");
-        std::filesystem::remove(skins / "Resolve Skin" / marquee);
+        Check(marquee() == later, "Choosing the skin again finds its new file.");
+        std::filesystem::remove(later);
         Check(!selection.Select(L"Default Skin") && !selection.Select(L"Resolve Skin"), "Both skins can be chosen.");
         for (int round = 0; round < 50; ++round)
         {
             Check(!selection.Select(round % 2 == 0 ? L"Default Skin" : L"Resolve Skin"), "Both skins can be chosen.");
-            const bool chosen = round % 2 != 0;
-            Check(chosen ? selection.Resolve(draw) == own : fs::equivalent(selection.Resolve(draw), defaults / draw),
+            Check(round % 2 != 0 ? draw() == own : fs::equivalent(draw(), defaultDraw),
                   "Another skin's choice gives that skin's paths.");
         }
         constexpr int Reads = 20'000;
         const auto begin = std::chrono::steady_clock::now();
         for (int read = 0; read < Reads; ++read)
-            Check(!selection.Resolve(read % 2 == 0 ? draw : marquee).empty(), "Every read gives a path.");
+            Check(!(read % 2 == 0 ? draw() : marquee()).empty(), "Every read gives a path.");
         const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - begin;
         std::cout << "perf: " << Reads << " skin path reads: " << spent.count() << " ms\n";
     }
+
+    // Sounds of the skin tree: the failure sound and the metronome have keys like the hit sounds, a skin that only has
+    // the usual file names keeps them, and a place's sound comes from the skin chosen for it.
+    void SoundPlaceChecks(const fs::path &skins, const fs::path &defaults)
+    {
+        const auto beats = skins / "Beat Sounds", hits = skins / "Hit Sounds";
+        const auto kat = defaults / "HitSounds/TaikoMode/kat.wav";
+        Copy(kat, beats / "Editor/MetronomeBeat.wav");
+        Copy(kat, beats / "InGame/Sounds/Fail.wav");
+        Copy(kat, beats / "HitSounds/TaikoMode/don.wav");
+        Copy(kat, hits / "HitSounds/TaikoMode/pop.wav");
+        Copy(kat, hits / "Own/end.wav");
+        Write(hits / "Own/broken.wav", "not a sound");
+        Write(hits / "skin.ini", "[Folders]\nInGame=Own\nEditor=Own\n[InGame]\nFail.Sound=end.wav\n"
+                                 "[Editor]\nMetronome.Beat=broken.wav\n");
+        const BuiltInAssets assets = InstallTestAssets();
+        SkinSetSelection selection{assets};
+        selection.Initialize(L"Beat Sounds");
+        const auto sounds = [&selection](const std::string_view section, const std::string_view key, const fs::path &file) {
+            return selection.Sound(section, key) == file.lexically_normal();
+        };
+        Check(sounds("InGame", "Fail.Sound", beats / "InGame/Sounds/Fail.wav") &&
+                  sounds("Editor", "Metronome.Beat", beats / "Editor/MetronomeBeat.wav"),
+              "The usual file names count without a skin.ini.");
+        Check(sounds("Editor", "Metronome.Accent", defaults / "Editor/MetronomeAccent.wav"), "A missing sound is the default's.");
+        const std::vector<SkinChoiceChange> mixed{
+            {"Taiko.HitSounds.Pop", L"Hit Sounds"}, {"Play.Fail", L"Hit Sounds"}, {"Editor", L"Hit Sounds"}};
+        Check(!selection.Choose(mixed), "The sounds' places can be chosen.");
+        Check(sounds("HitSounds", "Taiko.BalloonPop", hits / "HitSounds/TaikoMode/pop.wav") &&
+                  sounds("HitSounds", "Taiko.Don", beats / "HitSounds/TaikoMode/don.wav"),
+              "One hit sound can come from another skin.");
+        Check(sounds("InGame", "Fail.Sound", hits / "Own/end.wav"), "The failure sound follows its key and its place.");
+        Check(sounds("Editor", "Metronome.Beat", defaults / "Editor/MetronomeBeat.wav"),
+              "A sound that does not decode takes the default's.");
+    }
+
     // skin.ini [HitSounds] (Assets.md): a mode's hit sounds by key, with the rules of the pictures for a missing or wrong
     // entry, and the Default Skin's sound for a file that does not decode.
     void HitSoundChecks(const fs::path &repo, const fs::path &skins, const fs::path &defaults)
@@ -697,21 +1048,21 @@ namespace
         const auto isDefault = [&](const std::string_view key)
         {
             const auto found = std::ranges::find(Sounds, key, &std::pair<std::string_view, const wchar_t *>::first);
-            return same(selection.Sound(key), shipped / found->second);
+            return same(selection.Sound("HitSounds", key), shipped / found->second);
         };
         selection.Initialize(L"Default Skin");
         for (const auto &[key, file] : Sounds)
             Check(isDefault(key), "The Default Skin names every Taiko hit sound.");
         for (const ModePresentation *mode : ModePresentations())
             for (const ModeHitSoundFile &sound : mode->hitSounds)
-                Check(fs::is_regular_file(selection.Sound(sound.skinSound)),
+                Check(fs::is_regular_file(selection.Sound("HitSounds", sound.skinSound)),
                       "Every hit sound a mode registers has a key and a file in the Default Skin.");
 
         // A skin without the section: a file at the usual place is used, the rest are the default's.
         const auto plain = skins / "Plain Sounds";
         Copy(shipped / "don.wav", plain / "HitSounds/TaikoMode/pop.wav");
         selection.Initialize(L"Plain Sounds");
-        Check(selection.Sound("Taiko.BalloonPop") == plain / "HitSounds/TaikoMode/pop.wav",
+        Check(selection.Sound("HitSounds", "Taiko.BalloonPop") == plain / "HitSounds/TaikoMode/pop.wav",
               "A skin with no [HitSounds] section keeps its file at the usual place.");
         Check(isDefault("Taiko.Don") && isDefault("Taiko.BigKat"), "Sounds the skin lacks are the default's.");
 
@@ -729,8 +1080,8 @@ namespace
               "Taiko.BigDon=missing.wav\nTaiko.BigKat=../outside.wav\nTaiko.BalloonPop=\"풍선 소리.wav\"\n"
               "Taiko.BalloonPop=don.ogg\n");
         selection.Initialize(L"Sound Skin");
-        Check(selection.Sound("Taiko.Don") == own / "don.ogg", "A key names a file of another name and format.");
-        Check(selection.Sound("Taiko.BalloonPop") == own / L"풍선 소리.wav",
+        Check(selection.Sound("HitSounds", "Taiko.Don") == own / "don.ogg", "A key names a file of another name and format.");
+        Check(selection.Sound("HitSounds", "Taiko.BalloonPop") == own / L"풍선 소리.wav",
               "The balloon's sound follows its key, a quoted name with spaces, and the first of two entries.");
         Check(isDefault("Taiko.Kat"), "A file that does not decode takes the default's sound.");
         Check(isDefault("Taiko.BigDon"), "A missing file takes the default's sound.");
@@ -740,11 +1091,11 @@ namespace
         Copy(shipped / "don.wav", custom / "HitSounds/TaikoMode/kat.wav");
         Check(!selection.Select(L"Default Skin") && !selection.Select(L"Sound Skin"), "Both skins can be chosen.");
         Check(isDefault("Taiko.Don") && isDefault("Taiko.BigDon"), "Absolute and rooted paths are refused.");
-        Check(selection.Sound("Taiko.Kat") == custom / "HitSounds/TaikoMode/kat.wav",
+        Check(selection.Sound("HitSounds", "Taiko.Kat") == custom / "HitSounds/TaikoMode/kat.wav",
               "An empty entry is like no entry.");
         Write(own / "empty.wav", "");
         Write(custom / "skin.ini", "[Folders]\nHitSounds=내 소리\n[HitSounds]\nTaiko.Don=empty.wav\n");
-        Check(selection.Sound("Taiko.Kat") == custom / "HitSounds/TaikoMode/kat.wav",
+        Check(selection.Sound("HitSounds", "Taiko.Kat") == custom / "HitSounds/TaikoMode/kat.wav",
               "An edit on disk waits for the skin to be chosen again.");
         Check(!selection.Select(L"Default Skin") && !selection.Select(L"Sound Skin"), "Both skins can be chosen.");
         Check(isDefault("Taiko.Don"), "A file without any sound in it takes the default's.");
@@ -752,7 +1103,7 @@ namespace
         Copy(shipped / "kat.wav", custom / "Own/TaikoMode/don.wav");
         Write(custom / "skin.ini", "[Folders]\nHitSounds=Own\n");
         Check(!selection.Select(L"Default Skin") && !selection.Select(L"Sound Skin"), "Both skins can be chosen.");
-        Check(selection.Sound("Taiko.Don") == custom / "Own/TaikoMode/don.wav",
+        Check(selection.Sound("HitSounds", "Taiko.Don") == custom / "Own/TaikoMode/don.wav",
               "[Folders] HitSounds moves the usual names with it.");
 
         // 200 skin switches: every key of the selected skin each time, checked again after each switch.
@@ -765,8 +1116,8 @@ namespace
             const bool chosen = round % 2 != 0; // The default first: the edited file is read anew.
             Check(!selection.Select(chosen ? L"Sound Skin" : L"Default Skin"), "Both skins can be chosen.");
             for (const auto &[key, file] : Sounds)
-                static_cast<void>(selection.Sound(key));
-            Check(chosen ? selection.Sound("Taiko.Don") == own / "don.ogg" : isDefault("Taiko.Don"),
+                static_cast<void>(selection.Sound("HitSounds", key));
+            Check(chosen ? selection.Sound("HitSounds", "Taiko.Don") == own / "don.ogg" : isDefault("Taiko.Don"),
                   "Each switch takes the selected skin's sounds.");
         }
         const std::chrono::duration<double, std::milli> spent = std::chrono::steady_clock::now() - started;
@@ -856,17 +1207,31 @@ int wmain(int argc, wchar_t **argv)
         Check(root == assets.ExecutableDirectory() / "Asset",
               "Skin fixtures must run in an isolated deployment directory.");
         const auto defaults = assets.Root() / "assets/skins/Default Skin";
+        // The checks that choose skins leave their choice in the file; the next ones start without any.
+        const auto withoutChoices = [&root] { fs::remove(root / "Skins/skin.ini"); };
+        TreeChecks(defaults);
+        ChoiceFileChecks(root / "choices/skin.ini");
+        MixChecks(root / "Skins", defaults);
+        SavedNameChecks(root / "Skins");
         BalloonArtChecks(defaults);
         ToolIconChecks(defaults);
         ManifestChecks(root / "fixtures", defaults);
+        withoutChoices();
         ViewChecks(fs::path(argv[1]), root / "Skins/Test Skin", defaults);
+        withoutChoices();
         ThemeChecks(root / "Skins/Theme Skin", defaults);
+        withoutChoices();
         CacheChecks(root / "Skins/Cache Skin", defaults);
-        ResolveChecks(root / "Skins", defaults);
+        withoutChoices();
+        FileNameChecks(root / "Skins", defaults);
+        withoutChoices();
+        SoundPlaceChecks(root / "Skins", defaults);
+        withoutChoices();
         HitSoundChecks(fs::path(argv[1]), root / "Skins", defaults);
+        withoutChoices();
         BalloonSoundCheck(root / "Skins", defaults);
         std::cout
-            << "Skin manifest paths, fallback, cache, skin image cache, logo, button states, theme parts and song-selection integration passed.\n";
+            << "Skin tree, choice file, mixed skins, manifest paths, fallback, cache, skin image cache, logo, button states, theme parts and song-selection integration passed.\n";
         return 0;
     }
     catch (const std::exception &error)

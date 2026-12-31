@@ -1,5 +1,6 @@
 #include "../../EditorSupport.h"
 #include "TaikoEditorMode.h"
+#include "App/AssetPaths.h"
 #include "Texts/EditorScene/Taiko/TaikoEditorTexts.h"
 #include <algorithm>
 using namespace editor_ui;
@@ -24,7 +25,7 @@ AudioFileList TaikoEditorMode::AudioFiles(const IEditorDocument &document, const
         files["Music"] = audio;
     // The preview asks for the first sound id of each of the mode's hit sounds.
     for (const ModeHitSoundFile &sound : TaikoPresentation.hitSounds)
-        files[sound.soundIds.front()] = skin.Sound(sound.skinSound);
+        files[sound.soundIds.front()] = HitSound(skin, sound.skinSound);
     for (const auto &[id, path] : document.Effects().hitSounds)
         files[ChartSoundId(id)] = document.Effects().sourcePath.parent_path() / path;
     return {std::move(files), std::nullopt};

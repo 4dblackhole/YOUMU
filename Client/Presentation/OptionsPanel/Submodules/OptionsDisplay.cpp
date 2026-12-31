@@ -167,18 +167,10 @@ bool OptionsDisplay::SelectSkin(const std::size_t index)
 {
     if (index >= skinNames_.size())
         return false;
-    auto candidate = context_.Settings().Values();
-    candidate.skinSet = skinNames_[index];
-    // The choice first: a skin whose folder is gone since the list was read is not saved, so the next run keeps the one
-    // in use.
-    const std::wstring used = context_.Skin().CurrentName();
-    if (auto error = context_.Skin().Select(candidate.skinSet))
-    {
-        context_.SetStatus(OptionsStatus::SaveFailed);
-        context_.StatusDetail() = std::move(*error);
-    }
-    else if (!context_.Save(candidate))
-        static_cast<void>(context_.Skin().Select(used));
+    // A skin whose folder is gone since the list was read, or one that cannot be saved, changes nothing.
+    auto failed = context_.Skin().Select(skinNames_[index]);
+    context_.SetStatus(failed ? OptionsStatus::SaveFailed : OptionsStatus::None);
+    context_.StatusDetail() = std::move(failed).value_or(std::string{});
     context_.SkinChanged();
     context_.RefreshTexts();
     return true;

@@ -3123,7 +3123,7 @@ Dip: 1-3*u*(1-u)
         chosen.Initialize(L"Editor Sound Skin");
         const auto listed = withSong->Mode().AudioFiles(withSong->Document(), request, chosen);
         for (const ModeHitSoundFile &sound : TaikoPresentation.hitSounds)
-            Check(listed.files.at(sound.soundIds.front()) == chosen.Sound(sound.skinSound),
+            Check(listed.files.at(sound.soundIds.front()) == chosen.Sound("HitSounds", sound.skinSound),
                   "The editor lists every hit sound of the mode as the skin names it.");
         Check(listed.files.at(DonHit) == soundSkin / "Own/don.wav",
               "The editor plays and analyses the chosen skin's own hit sound.");

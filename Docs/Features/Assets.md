@@ -31,6 +31,7 @@
 | EXE를 다른 폴더로 복사해 실행 | 자산 루트 = `<EXE 폴더>/Asset` |
 | 곡 | `<자산 루트>/Songs`. 옵션의 [Songs 폴더 목록](TextManagement.md#songs-폴더-목록)(`Option.ini`의 [`Songs`](TextManagement.md#songs-폴더))으로 바꾸거나 여러 폴더를 쓴다(빈 경로는 기본 경로, 상대경로는 EXE 폴더 기준) |
 | 사용자 스킨 | `<자산 루트>/Skins/<스킨 이름>` |
+| 고른 스킨 | `<자산 루트>/Skins/skin.ini`([스킨 조합](#스킨-조합)) |
 | UI 문구(UTF-8, 편집 가능) | `<자산 루트>/Languages/{ko,en,ja}.ini` |
 | 컬렉션 | `<자산 루트>/Collections/<이름>.json`([곡 선택](SongSelect.md#저장과-공유)) |
 | 변환기 | `<자산 루트>/Submodules/`의 `OsuTaikoConverter.exe`, `OsuPackNames.exe`, `YmpToOsuConverter.exe`(저장소에서는 git 무시, 빌드가 마지막으로 빌드한 구성의 것을 복사) |
@@ -137,6 +138,7 @@ demo/
 [Folders]
 Logo=Logo
 InGame=InGame
+Taiko=InGame
 MusicSelect=MusicSelect
 Result=Result
 Common=Common
@@ -160,23 +162,29 @@ Menu.Button.Hovered=Menu/bar-hover.png
 - `키.Hovered`, `키.Pressed`, `키.Disabled`로 상태별 그림을 줄 수 있다. 생략한 상태는 기본 그림을 쓴다.
   기본 그림이 없는 키는 상태 그림만으로 켜지지 않는다.
 
-파일 찾는 순서:
+섹션 `InGame`은 모든 모드가 함께 쓰는 플레이 화면이고 `Taiko`는 태고의 것이다. 태고의 키를 `[InGame]`에 적은 스킨도 같은
+요소로 읽는다. `Folders.Taiko`가 없는 스킨은 `Folders.InGame`의 폴더를 쓴다.
 
-1. 선택 스킨의 씬 폴더·파일 설정. 빠진 설정은 내장 INI에서 가져온다.
+스킨 하나에서 파일 찾는 순서(어느 스킨에서 찾는지는 [스킨 조합](#스킨-조합)):
+
+1. 그 스킨의 씬 폴더·파일 설정. 빠진 설정은 내장 INI에서 가져온다.
 2. 그 조합의 외부 파일이 있으면 쓴다.
 3. 없으면 같은 요소의 내장 INI 경로와 PNG로 대체한다(사용자 파일명을 내장 경로에 붙이지 않음).
-4. 내장 INI도 비어 있는 선택 항목(`MusicSelect`의 `Background`, `PlayOptions`, 슬라이더 `Track`·`Fill`)은 단색·글자로 그린다.
+
+기본 스킨에는 모든 키의 파일이 있다(SkinTests가 확인). 아무것도 보이지 않는 요소도 투명한 PNG다(`MusicSelect`의 `PlayOptions`).
+그림이 없을 때의 색은 기본 스킨의 파일도 읽지 못했을 때만 쓴다.
 
 | 섹션 | 이미지 항목 |
 | --- | --- |
 | `Logo` | `Background`, `Sky.Feather`, `Menu.Button`, `Menu.ButtonSelected`, `SelectionCursor`, `Player.ArtFrame`·`PlayButton`·`SeekTrack`·`SeekFill`·`SeekKnob` |
-| `InGame` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛(주 키의 `KeyPressFlash`, 보조 키의 `KeySubPressFlash`), `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Progress.*`, `Hud.HpGauge.Frame/FillLow/FillClear/Fill/ClearMarker/Lock`, `Fail.Slash/Line/WordUpper/WordLower`([실패 연출](Gameplay/Presentation.md#실패-연출)), `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `Highlight.Glow/Ring`, `PauseBackdrop`, `Pause.*`, `Skip`, `Skip.Hovered` |
+| `Taiko` | 노트·롱노트·틱·특수 노트, 레인·판정원·키/불빛(주 키의 `KeyPressFlash`, 보조 키의 `KeySubPressFlash`), `Gear.Band`, `Judgements.*`, `Judgements.Recovery.*`, `Highlight.Glow/Ring` |
+| `InGame` | `Progress.*`, `Hud.HpGauge.Frame/FillLow/FillClear/Fill/ClearMarker/Lock`, `Fail.Slash/Line/WordUpper/WordLower/Sound`([실패 연출](Gameplay/Presentation.md#실패-연출)), `Hud.ScorePanel/JudgeCountsPanel/TimingPanel/HitCountBadge`, `PauseBackdrop`, `Pause.*`, `Skip`, `Skip.Hovered` |
 | `MusicSelect` | `Background`, `Panels.*`, `Detail.*`, `Records.*`, 탭·검색·정렬·곡 카드·난이도 행, 하단 띠(`Back`, `ModeSelector`, `PlayOptions`, `OptionSelect`, `Go`, `GoError`) |
 | `Result` | `Background.Sky`, `Panels.*`, `Banner`, `BottomBar`, `ModeBadge`, `Mode.Taiko`, `Rank.*`, `Options.*`, 버튼 셋 |
 | `Loading` | `Card`, `BarTrack`, `BarFill` |
-| `Options` | `Drawer`, `Rail`, `RailButton`·`RailButton.On`, `KeyCard`, `Keys.Slot.Main/Sub/Empty/Waiting`, `Slider.Track`·`Slider.Fill`·`Slider.Thumb`(% 막대, 기본은 비움) |
+| `Options` | `Drawer`, `Rail`, `RailButton`·`RailButton.On`, `KeyCard`, `Keys.Slot.Main/Sub/Empty/Waiting`, `Slider.Track`·`Slider.Fill`·`Slider.Thumb`(% 막대) |
 | `Common` | `Icons.<이름>` 44개(흰색 36px 선 아이콘, 게임이 글자색을 곱함), `Buttons.Slant`·`Buttons.SlantRight`·`Buttons.SlantLeft`(흰색 버튼 모양, 게임이 버튼 색을 곱함) |
-| `Editor` | `Timeline.Track/Fill/Thumb`, `Division.Track/Fill/Thumb`(에디터 슬라이더, 기본은 `Timeline.Thumb`만) |
+| `Editor` | `Timeline.Track/Fill/Thumb`, `Division.Track/Fill/Thumb`(에디터 슬라이더), `Tool.Marquee/Draw/Cursor/Balloon/DengDeng`([도구 아이콘](#에디터-메트로놈)), `Metronome.Beat/Accent`(소리) |
 
 표의 `/`와 `*`는 여러 키를 줄여 쓴 것이다. 정확한 키는 내장 INI를 본다.
 
@@ -229,15 +237,16 @@ Taiko.BalloonPop=burst.ogg
 - 파일 형식은 `wav`, `mp3`, `ogg`(Vorbis)다.
 - 디코딩되지 않는 스킨 파일은 기본 스킨의 같은 소리를 쓰고 게임 로그에 한 줄 남긴다.
 - 플레이, 에디터 미리듣기·분석, MP4가 같은 파일을 쓴다(`SkinSetSelection::Sound`).
-- 실패 소리 `InGame/Sounds/Fail.wav`는 키가 없다. 파일 이름으로만 바꾸고, 스킨에 없으면 내장 소리를 쓴다.
+- 실패 소리(`[InGame] Fail.Sound`, 기본 `Sounds/Fail.wav`)와 메트로놈(`[Editor] Metronome.Beat`·`Metronome.Accent`)도 같은
+  규칙이다.
 
 선택과 갱신:
 
-- `SkinSetSelection`(`YOUMUGame`의 값 멤버)이 INI와 파일 경로를 선택당 한 번 캐시한다(지연 캐시). 시작할 때·다른 세트를
-  고를 때는 캐시를 비우기만 하고, 그 뒤 처음 그림을 물을 때 한 번 읽는다. Default Skin의 표는 처음 쓸 때 한 번 읽고 둔다.
-  옵션 창의 스킨 변경만 그것을 바꾼다.
-- 파일 하나의 경로(`Resolve`: 에디터 도구 그림, 실패 소리·메트로놈)와 히트사운드(`Sound`: 디코딩 확인까지)도 세트를 고른
-  뒤 처음 물을 때 한 번 찾고 둔다. 그 뒤 스킨 폴더에 넣은 파일은 세트를 다시 고르면 쓴다.
+- `SkinSetSelection`(`YOUMUGame`의 값 멤버)이 INI와 파일 경로를 선택당 한 번 캐시한다(지연 캐시). 시작할 때·고른 것이
+  바뀔 때는 캐시를 비우기만 하고, 그 뒤 처음 그림을 물을 때 그 자리의 스킨만 한 번 읽는다. Default Skin의 표는 처음 쓸 때
+  한 번 읽고 둔다. 옵션 창의 스킨 변경만 그것을 바꾼다.
+- 소리(`Sound`)는 처음 물을 때 디코딩까지 한 번 확인하고 결과를 둔다. 고른 뒤 스킨 폴더에 넣은 파일은 스킨을 다시 고르면
+  쓴다.
 - 살아 있는 타이틀·곡 선택은 스킨 변경 때 그림을 갱신한다(`SkinVisualComponent`). 플레이·에디터·리절트는 화면 진입 때 읽는다.
   스킨 부품은 보인 키의 그림을 지금 스킨 동안 `ImageLease`로 갖고, 스킨이 바뀌면 새 그림을 받은 뒤 앞 스킨의 `ImageLease`를 끝낸다.
   숨은 노드는 Update를 건너뛰므로 다시 보일 때 바뀐다(그때까지 앞 스킨 그림 하나의 `ImageLease`를 갖는다).
@@ -245,8 +254,67 @@ Taiko.BalloonPop=burst.ogg
   대화상자의 주 버튼은 다음에 배치될 때, 나머지는 화면에 들어올 때 반영한다.
   에디터 노트도 `InGame` 키를 쓴다.
 - INI를 고쳤으면 재실행하거나 다른 스킨을 골랐다 돌아와야 다시 읽는다.
-- `Option.ini`의 `General/SkinSet`은 스킨 폴더 이름이다. `Default Skin`은 외부 폴더가 없어도 목록에 있고, 사라진 선택 폴더는
-  기본본으로 대체한다.
+- `Default Skin`은 외부 폴더가 없어도 목록에 있다.
+
+### 스킨 조합
+
+자리마다 다른 스킨을 쓸 수 있다([SKIN-01](../Design/Decisions.md#skin-01-스킨-조합)). 고른 것은 `Skins/skin.ini`에 있다.
+
+```ini
+[Skin]
+All=White
+MusicSelect=Arcade
+Taiko=Default Skin
+Taiko.Circle=Neon
+Taiko.Circle.Highlight.Glow=Default Skin
+```
+
+- 줄은 `<자리>=<스킨 폴더 이름>`이다. 적지 않은 자리는 위의 자리를 따른다. `All`이 없으면 `Default Skin`이다.
+- 자리는 점으로 이은 이름이고, 마지막 부분을 뗀 이름이 위의 자리다. 맨 앞 이름의 위는 아래 표다. 요소가 어느 자리에 속하는지는
+  `Client/App/SkinTree.cpp`의 표 하나가 정한다. 새 모드는 이 표에 자기 가지를 더한다.
+
+| 위의 자리 | 자리 | 안의 자리 |
+| --- | --- | --- |
+| `All` | `Menus` | `Title`, `MusicSelect`, `Loading`, `Result`, `Options`, `Editor`, `Common`(아이콘과 버튼) |
+| `All` | `Play` | `Play.Hud`, `Play.HpGauge`, `Play.Progress`, `Play.Pause`(SKIP 포함), `Play.Fail` |
+| `All` | `Taiko` | `Taiko.Notes`, `Taiko.Gear`(레인과 기어), `Taiko.Circle`, `Taiko.Keys`, `Taiko.Judgements`, `Taiko.HitSounds` |
+
+- `Menus` 안의 자리와 `Play`에서 나머지 이름은 그 스킨 `skin.ini`의 키 이름이다(예: `[MusicSelect] Detail.Jacket` →
+  `MusicSelect.Detail.Jacket`, `[InGame] Pause.Row` → `Play.Pause.Row`).
+- 찾는 순서: 그 자리에서 고른 스킨 → 위의 자리에서 고른 스킨 → … → `All`의 스킨 → 내장 `Default Skin`. 어느 자리에서
+  `Default Skin`을 고르면 거기서 끝난다.
+- 함께 만든 그림은 한 자리다. 그중 하나라도 가진 첫 스킨에서 함께 가져오고, 그 스킨에 없는 조각은 `Default Skin`의 것이다.
+
+| 한 자리인 그림 | 자리 |
+| --- | --- |
+| 그림과 `.Hovered`·`.Pressed`·`.Disabled`·`.Selected` | 그 그림의 자리 |
+| `Menu.Button`, `Menu.ButtonSelected` | `Title.Menu.Button` |
+| `Detail.Jacket`, `Detail.JacketEmpty` | `MusicSelect.Detail.Jacket` |
+| `SongCard`, `SongCardFocused` | `MusicSelect.SongCard` |
+| `Difficulty`, `DifficultySelected` | `MusicSelect.Difficulty` |
+| `RailButton`, `RailButton.On` | `Options.RailButton` |
+| `Keys.Slot.Main`, `Sub`, `Empty`, `Waiting` | `Options.Keys.Slot` |
+| `Hud.HpGauge.Fill`, `FillLow`, `FillClear` | `Play.HpGauge.Fill` |
+| `Fail.WordUpper`, `Fail.WordLower` | `Play.Fail.Word` |
+| `note`, `noteoverlay` | `Taiko.Notes.Note` |
+| `bignote`, `bigcircleoverlay` | `Taiko.Notes.BigNote` |
+| `LNBody`, `LNTail`과 각 `Overlay` | `Taiko.Notes.LongNote` |
+| `BigLNBody`, `BigLNTail`과 각 `Overlay` | `Taiko.Notes.BigLongNote` |
+| `Balloon`, `BalloonProcessing` | `Taiko.Notes.Balloon` |
+| `DengDeng`, `DengDengProcessing` | `Taiko.Notes.DengDeng` |
+| `Judgements.<판정>`, `Judgements.Recovery.<판정>` | `Taiko.Judgements.<판정>` |
+
+`Skins/skin.ini`의 읽기와 쓰기(`Client/App/SkinChoiceFile`):
+
+- 게임을 시작할 때 읽는다. 게임에서 고르면 바로 쓴다. 쓸 때 파일을 다시 읽어 바뀐 자리의 줄만 고친다. 주석, 모르는 줄,
+  다른 섹션, 줄바꿈 방식은 그대로 둔다.
+- UTF-8(BOM 허용), `;`/`#`로 시작하는 전체 줄이 주석이다. 자리 이름은 대소문자를 구분한다. 같은 자리가 두 번이면 쓸 수 있는
+  첫 줄을 쓴다.
+- 읽을 수 없거나 UTF-8이 아닌 파일은 쓰지 않는다. 이때 옵션에서 스킨을 바꾸면 저장 오류를 보이고 바꾸지 않는다.
+- 없는 스킨 폴더를 적은 줄은 쓰지 않고(위의 자리를 따름) 파일에는 남긴다. 없는 폴더, 없는 자리 이름, 폴더 이름이 아닌 값은
+  게임 로그에 적는다.
+- 전체 스킨을 `Option.ini`의 `General/SkinSet`에 적어 둔 파일이면, `All`이 없을 때 그 이름을 `All`로 옮기고 옮긴 뒤에만
+  `Option.ini`에서 뺀다. 옮기지 못하면 `SkinSet`의 스킨을 쓰고 그 줄을 남긴다.
 
 ### 그림을 읽는 크기
 
@@ -390,8 +458,8 @@ Songs/
 
 - `Default Skin/Editor`의 `MetronomeBeat.wav`·`MetronomeAccent.wav`: 내장 클릭 샘플. 48kHz 모노 PCM16, 50ms의 감쇠 정현파
   (일반 1400Hz, 마디 첫 박자 2200Hz). 외부 소스·라이선스 의존이 없다.
-- `AssetPaths`의 `EditorSound`로 선택 스킨의 같은 상대 경로를 찾고 없으면 내장본을 쓴다. 재생 cue 전용이고 FFT 분석에는 넣지 않는다.
-- `Editor/ToolMarquee.png`·`ToolDraw.png`·`ToolCursor.png`: 도구 막대의 Q 쪽(점선 사각형)·W 쪽(연필)·Select(커서) 아이콘
+- `skin.ini`의 `[Editor] Metronome.Beat`·`Metronome.Accent`로 바꾼다([찾는 규칙](#히트사운드)). 재생 cue 전용이고 FFT 분석에는 넣지 않는다.
+- `Tool.Marquee`·`Tool.Draw`·`Tool.Cursor`(`[Editor]`): 도구 막대의 Q 쪽(점선 사각형)·W 쪽(연필)·Select(커서) 아이콘
   (흰색 투명 PNG 96×96, 프로젝트에서 직접 제작). 막대가 켜짐·꺼짐 색으로 칠한다. Inspect는 `Common/Icons`의 `Icons.search`다.
-- `Editor/ToolBalloon.png`·`Editor/ToolDengDeng.png`: 노트 도구의 풍선·뎅뎅 아이콘(투명 PNG 140×140, 프로젝트에서 직접 제작).
+- `Tool.Balloon`·`Tool.DengDeng`: 노트 도구의 풍선·뎅뎅 아이콘(투명 PNG 140×140, 프로젝트에서 직접 제작).
   노트 반지름의 2.8배 정사각형으로 그려진다. 풍선은 Don 노트가 보이는 색(노트 면 × Don 색)이다.

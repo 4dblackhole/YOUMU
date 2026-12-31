@@ -245,7 +245,7 @@ namespace
             for (const auto &sound : TaikoPresentation.hitSounds)
             {
                 const std::vector<SoundId> ids(sound.soundIds.begin(), sound.soundIds.end());
-                require(audio_.RegisterSoundAliases(ids, skin_.Sound(sound.skinSound), AudioLoadMode::SampleAsync),
+                require(audio_.RegisterSoundAliases(ids, skin_.Sound("HitSounds", sound.skinSound), AudioLoadMode::SampleAsync),
                         "Sample registration");
             }
             for (const auto &[id, path] : session_->HitSoundFiles())
