@@ -187,7 +187,8 @@ class RhythmTestScene final : public PhantomCore::GameScene
     // The game client's; it outlives this Scene (see the constructor).
     PhantomCore::Borrowed<const SkinSetSelection> skin_;
     PhantomCore::Borrowed<const UiFonts> fonts_;         // The same.
-    const BuiltInAssets &assets_;  // wWinMain's; it outlives the game client.
+    // style-allow(reference-member): domain type: no anchor (wWinMain's; it outlives the game client)
+    const BuiltInAssets &assets_;
     AudioVolumes appliedVolumes_;
     // The loading screen's skin images; Shutdown ends them after loadingCanvas_.
     struct LoadingImages

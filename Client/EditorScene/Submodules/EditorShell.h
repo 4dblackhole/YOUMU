@@ -99,7 +99,7 @@ class EditorShell final
     EditorTransport transport_;
     // Between Initialize and Shutdown: the game's texts, which outlive every scene.
     PhantomCore::Borrowed<TextCatalog> texts_;
-    std::array<std::string_view, EditorTabCount> tabKeys_{};
+    std::array<std::string_view, EditorTabCount> tabKeys_{}; // style-allow(reference-member): static table
     // Nodes under the frame node, owned by the Canvas; Shutdown removes them.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> frame_, footerNode_, status_;
     // The footer's buttons under footerNode_, from Initialize until Shutdown.

@@ -13,21 +13,21 @@ std::vector<float> OptionsGeneral::FieldHeights() const
 void OptionsGeneral::Create()
 {
     CreateLanguageControls();
-    folders_.Create(context_.NextField(folders_.ControlHeight()));
+    folders_.Create(context_->NextField(folders_.ControlHeight()));
 }
 
 void OptionsGeneral::CreateLanguageControls()
 {
     std::vector<std::wstring> languageNames;
-    for (const LanguageProfile &profile : context_.Texts().Languages())
+    for (const LanguageProfile &profile : context_->Texts().Languages())
         languageNames.emplace_back(profile.displayName);
     languageCombo_ = CreateComboField("Language", languageLabel_, std::move(languageNames));
 }
 
 void OptionsGeneral::Refresh()
 {
-    auto &texts = context_.Texts();
-    SetCaption(context_.Fonts(), *languageLabel_, std::wstring(Options(texts).language));
+    auto &texts = context_->Texts();
+    SetCaption(context_->Fonts(), *languageLabel_, std::wstring(Options(texts).language));
     auto &combo = ui_kit::DropdownOf(*languageCombo_);
     const auto languages = texts.Languages();
     for (std::size_t index = 0; index < languages.size(); ++index)
@@ -39,14 +39,14 @@ void OptionsGeneral::Refresh()
         }
     }
     // The folders may have changed elsewhere, so the list's height too.
-    context_.FieldHeightsChanged();
+    context_->FieldHeightsChanged();
     folders_.Refresh();
 }
 
 void OptionsGeneral::Update(double)
 {
     // The window is centred and scaled again after the Canvas's size changed.
-    const auto screen = context_.Canvas().LogicalSize();
+    const auto screen = context_->Canvas().LogicalSize();
     if (screen.width == screen_.width && screen.height == screen_.height)
         return;
     screen_ = screen;
@@ -62,15 +62,15 @@ bool OptionsGeneral::ProcessAction(const Action &action)
 
 bool OptionsGeneral::SelectLanguage(const std::size_t index)
 {
-    auto &texts = context_.Texts();
+    auto &texts = context_->Texts();
     const auto languages = texts.Languages();
     if (index >= languages.size())
         return false;
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.language = languages[index].language;
-    if (context_.Save(candidate))
+    if (context_->Save(candidate))
         texts.SetLanguage(candidate.language);
-    context_.RefreshTexts();
+    context_->RefreshTexts();
     return true;
 }
 

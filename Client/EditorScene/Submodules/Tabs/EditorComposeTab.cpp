@@ -64,7 +64,7 @@ EditorComposeTab::EditorComposeTab(EditorView &view, EditorWorkspace &state, Tex
 void EditorComposeTab::Initialize(Visual2DNode &editorNode)
 {
     // Over the view's surface, under the forms. Preview first: the other parts never lie under it.
-    preview_.Initialize(*visuals_, *texts_, view_.Canvas(), editorNode, EditorView::PartsZ);
+    preview_.Initialize(*visuals_, *texts_, view_->Canvas(), editorNode, EditorView::PartsZ);
     const auto surface = [&](EditorSurface &target, std::string name) -> Visual2DNode & {
         Visual2DNode &node = editorNode.CreateChild(std::move(name));
         node.SetZIndex(EditorView::PartsZ);
@@ -79,9 +79,9 @@ void EditorComposeTab::Initialize(Visual2DNode &editorNode)
     InitializeForm(editorNode, "Compose.Form");
     headsNode_ = FormNode().CreateChild("Compose.Heads");
     inspectorNode_ = FormNode().CreateChild("Compose.Inspector");
-    heads_.emplace(view_.Theme(), *headsNode_);
-    inspector_.emplace(view_.Theme(), *inspectorNode_);
-    noteForm_.emplace(*inspector_, view_.Theme(), view_);
+    heads_.emplace(view_->Theme(), *headsNode_);
+    inspector_.emplace(view_->Theme(), *inspectorNode_);
+    noteForm_.emplace(*inspector_, view_->Theme(), *view_);
     inspectorArtNode_ = inspectorNode_->CreateChild("Compose.Inspector.Art");
     inspectorArtNode_->SetZIndex(1);
     inspectorArt_.Attach(*visuals_, *inspectorArtNode_);
@@ -106,9 +106,9 @@ void EditorComposeTab::Declare()
 
 void EditorComposeTab::DeclareHeads()
 {
-    headsSplit_ = view_.SplitHeight();
-    const auto places = layout::RealtimePlaces(frame_.width, static_cast<float>(headsSplit_));
-    const auto &looks = view_.Theme().Compose();
+    headsSplit_ = view_->SplitHeight();
+    const auto places = layout::RealtimePlaces(view_->FrameLayout().width, static_cast<float>(headsSplit_));
+    const auto &looks = view_->Theme().Compose();
     notesSpacing_.Declare(*heads_, {Left, layout::BodyTop + NotesTop, Width, NotesHeight});
     headsOrder_ = state_->RowOrder();
     for (std::size_t index = 0; index < channels_.size(); ++index)
@@ -124,7 +124,8 @@ void EditorComposeTab::DeclareHeads()
     // The divider's marks over everything under it (Preview, the ruler, the panels).
     const Rect &grip = places.splitGrip;
     constexpr float Ring = 1, LineHeight = 2;
-    splitMarks_.line = heads_->Box({0, places.ruler.y - LineHeight * .5F, frame_.width, LineHeight}, theme::Sun);
+    splitMarks_.line =
+        heads_->Box({0, places.ruler.y - LineHeight * .5F, view_->FrameLayout().width, LineHeight}, theme::Sun);
     splitMarks_.ring =
         heads_->Box({grip.x - Ring, grip.y - Ring, grip.width + Ring * 2, grip.height + Ring * 2}, looks.splitRing);
     splitMarks_.rest = heads_->Box(grip, looks.splitGrip);
@@ -142,7 +143,7 @@ void EditorComposeTab::DeclareHeads()
 void EditorComposeTab::DeclareTools()
 {
     EditorForm &form = FormOf();
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     const float top = layout::BodyTop + BeatTop, right = Left + Width;
     tools_.beatCaption = form.Label({Left, top, BeatCaptionWidth, BeatHeight}, L"", looks.beatCaption);
     tools_.division = form.Label({Left + BeatCaptionWidth, top, DivisionWidth, BeatHeight}, L"", looks.beatValue);
@@ -191,6 +192,9 @@ void EditorComposeTab::Shutdown() noexcept
     CloseRowMenu();
     rowDrag_.reset();
     heads_.reset();
+    // The note rows' callbacks borrow noteForm_, which borrows the form: the rows go first.
+    if (inspector_)
+        inspector_->Reset();
     noteForm_.reset();
     inspector_.reset();
     inspected_.reset();
@@ -214,7 +218,7 @@ void EditorComposeTab::Shutdown() noexcept
 
 void EditorComposeTab::Resize()
 {
-    PlaceForm({0, 0, frame_.width, layout::Height});
+    PlaceForm({0, 0, view_->FrameLayout().width, layout::Height});
     if (headsNode_ != nullptr)
     {
         const Size size = FormNode().NodeSize();
@@ -223,7 +227,7 @@ void EditorComposeTab::Resize()
         // A surface's node stands at the middle of its space.
         inspectorArtNode_->SetBounds({size.width * .5F, size.height * .5F, 0, 0});
         for (EditorSurface *surface : {&toolStrip_, &chart_, &list_, &strip_, &inspectorArt_, &edit_})
-            surface->SetSpace({frame_.width, layout::Height}, PixelScale());
+            surface->SetSpace({view_->FrameLayout().width, layout::Height}, PixelScale());
         // The Inspector's controls stand at its right edge, which the width moves.
         inspector_->Reset();
         inspected_.reset();
@@ -233,7 +237,7 @@ void EditorComposeTab::Resize()
 
 void EditorComposeTab::PlaceParts()
 {
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     const bool realtime = state_->Score().TimeAxisShown(), play = state_->Score().PlayShown();
     chartNode_->SetClipRect(chart_.ToNode(realtime ? places.TimeAxis() : places.score));
     // The mode's edit area in the centre, in Realtime (Preview shows the play there instead).
@@ -304,11 +308,11 @@ void EditorComposeTab::Build()
         inspector_->Reset();
         Declare();
     }
-    else if (headsOrder_ != state_->RowOrder() || headsSplit_ != view_.SplitHeight())
+    else if (headsOrder_ != state_->RowOrder() || headsSplit_ != view_->SplitHeight())
     {
         // The heads take their new places, and after the divider moved the Inspector's controls their new bottom; what
         // they show comes again below.
-        if (headsSplit_ != view_.SplitHeight())
+        if (headsSplit_ != view_->SplitHeight())
         {
             inspector_->Reset();
             inspected_.reset();
@@ -322,12 +326,12 @@ void EditorComposeTab::Build()
     DrawPanels();
     const auto &revisions = state_->Revisions();
     const auto texts = texts_->Revision();
-    const float width = frame_.width;
+    const float width = view_->FrameLayout().width;
     const auto redraw = [&](const Part part, EditorSurface &surface, const auto &draw) {
         if (!parts_.Moved(part, revisions, texts, width))
             return false;
         surface.Begin();
-        view_.DrawInto(surface, draw);
+        view_->DrawInto(surface, draw);
         surface.End();
         return true;
     };
@@ -335,12 +339,12 @@ void EditorComposeTab::Build()
     redraw(Part::Tools, toolStrip_, [this] { DrawToolStrip(); });
     // The mode's edit area first: the ruler frames the span it shows.
     if (state_->Score().View() == ComposeView::Realtime)
-        redraw(Part::Edit, edit_, [this] { state_->Mode().DrawChart(view_, *state_, *texts_); });
+        redraw(Part::Edit, edit_, [this] { state_->Mode().DrawChart(*view_, *state_, *texts_); });
     const bool chartDrawn = redraw(Part::Chart, chart_, [&] {
         if (realtime)
             DrawTimeAxis();
         else
-            state_->Mode().DrawChart(view_, *state_, *texts_);
+            state_->Mode().DrawChart(*view_, *state_, *texts_);
     });
     // The strip shows the scroll the score's draw left, and the thumb's look under the pointer.
     if (!realtime && (chartDrawn || thumb_ != drawnThumb_))
@@ -350,13 +354,13 @@ void EditorComposeTab::Build()
     }
     if (realtime)
     {
-        redraw(Part::List, list_, [this] { Row().DrawList(view_.Places().list); });
+        redraw(Part::List, list_, [this] { Row().DrawList(view_->Places().list); });
     }
     // The engine slider (UiTheme::Editor().division): its 6-wide thumb's middle travels over the row's width.
-    view_.PlaceDivisionSlider({Left, layout::BodyTop + SliderTop, Width, SliderHeight});
+    view_->PlaceDivisionSlider({Left, layout::BodyTop + SliderTop, Width, SliderHeight});
 
     // A menu the overlay layer closed by itself (a tier closed under it) is gone.
-    if (rowMenu_.has_value() && !view_.Overlays().IsOpen(rowMenu_->overlay))
+    if (rowMenu_.has_value() && !view_->Overlays().IsOpen(rowMenu_->overlay))
         rowMenu_.reset();
     // The controls show again only when what they show changed.
     if (toolsWatch_.Moved(revisions, texts, width))
@@ -372,7 +376,7 @@ void EditorComposeTab::Build()
 bool EditorComposeTab::OverLane(const std::optional<Point> point) const
 {
     // The realtime ruler and the mode's edit area; the score has neither, and Preview shows its play in the centre.
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     const bool realtime = state_->Score().View() == ComposeView::Realtime;
     const bool over = point && (places.ruler.Contains(*point) || places.centre.Contains(*point));
     return realtime && over;
@@ -409,11 +413,11 @@ void EditorComposeTab::ShowInspector()
         state_->Mode().ShowNotePanel(*noteForm_, *state_, *texts_);
         state_->Mode().DrawNotePanel(inspectorArt_);
         if (auto failed = inspectorArt_.TakeFailure())
-            view_.FailBuild(std::move(*failed));
+            view_->FailBuild(std::move(*failed));
     }
     else
     {
-        const Rect &at = view_.Places().inspector;
+        const Rect &at = view_->Places().inspector;
         Row().ShowPanel(*inspector_, {at.x + Pad, at.y + Pad, at.width - Pad * 2, at.height - Pad * 2});
     }
     inspectorArt_.End();
@@ -451,10 +455,10 @@ std::wstring EditorComposeTab::SelectionText() const
 void EditorComposeTab::ShowLineBreak()
 {
     // --- starts a new score row at the cursor's measure; lit while that measure already starts one.
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     bool lit{};
     if (auto refused = Assign(lit, state_->HasSystemBreakAtCursor()))
-        return view_.FailBuild(std::move(*refused));
+        return view_->FailBuild(std::move(*refused));
     FormOf().SetLook(tools_.lineBreak, lit ? looks.toggleOn : looks.toggle);
     FormOf().SetText(tools_.lineBreak, L"---  " + std::wstring(texts_->Get("Editor.lineBreak")));
 }
@@ -463,7 +467,7 @@ void EditorComposeTab::ShowHeads()
 {
     MusicalPosition cursor;
     if (auto refused = Assign(cursor, HeadPosition()))
-        return view_.FailBuild(std::move(*refused));
+        return view_->FailBuild(std::move(*refused));
     notesSpacing_.Show(*heads_);
     for (auto *channel : channels_)
         channel->ShowHead(*heads_, cursor);
@@ -471,7 +475,7 @@ void EditorComposeTab::ShowHeads()
     const auto nearest =
         NearestGridPosition(state_->Document().Timeline(), state_->TimeMilliseconds(), state_->Score().division);
     if (auto refused = Assign(grid, nearest))
-        return view_.FailBuild(std::move(*refused));
+        return view_->FailBuild(std::move(*refused));
     heads_->SetText(rulerPosition_, PositionLabel(grid));
 }
 
@@ -482,7 +486,7 @@ std::variant<MusicalPosition, EditError> EditorComposeTab::HeadPosition() const
 
 void EditorComposeTab::DrawPanels()
 {
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     for (const Rect &panel : {places.tools, places.inspector})
     {
         Box(panel, PanelFill);
@@ -513,15 +517,15 @@ std::array<float, layout::EffectRows.size() - 1> EditorComposeTab::RowRuleYs(con
 
 void EditorComposeTab::DrawRowRules()
 {
-    const auto &looks = view_.Theme().Compose();
-    const Rect &graph = view_.Places().graph;
-    for (const float y : RowRuleYs(view_.Places()))
+    const auto &looks = view_->Theme().Compose();
+    const Rect &graph = view_->Places().graph;
+    for (const float y : RowRuleYs(view_->Places()))
         Box({graph.x, y - looks.rowRuleWidth * .5F, graph.width, looks.rowRuleWidth}, looks.rowRule);
 }
 
 void EditorComposeTab::DrawToolStrip()
 {
-    state_->Mode().DrawTools(view_, *state_, *texts_);
+    state_->Mode().DrawTools(*view_, *state_, *texts_);
 }
 
 void EditorComposeTab::Advance(const double deltaSeconds)
@@ -529,12 +533,12 @@ void EditorComposeTab::Advance(const double deltaSeconds)
     // Only Preview makes the play again; Realtime and Score edit without it.
     if (!state_->Score().PlayShown() || !preview_.Visible())
         return;
-    preview_.Play().SetLive(view_.PreviewLive());
+    preview_.Play().SetLive(view_->PreviewLive());
     ShowPreviewLive();
     const auto header = state_->Document().Header();
-    const auto &look = view_.GetPlayLook();
-    const EditorPreviewLook previewLook{view_.Areas().background,
-                                        view_.BackgroundWritten(),
+    const auto &look = view_->GetPlayLook();
+    const EditorPreviewLook previewLook{view_->Areas().background,
+                                        view_->BackgroundWritten(),
                                         {static_cast<float>(header.BackgroundOffsetX()),
                                          static_cast<float>(header.BackgroundOffsetY())},
                                         look.backgroundBrightness,
@@ -544,11 +548,11 @@ void EditorComposeTab::Advance(const double deltaSeconds)
 
 void EditorComposeTab::ShowPreviewLive()
 {
-    const bool live = view_.PreviewLive();
+    const bool live = view_->PreviewLive();
     if (shownLive_ == live)
         return;
     shownLive_ = live;
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     FormOf().SetLook(tools_.previewLive, live ? looks.toggleOn : looks.toggle);
     FormOf().SetText(tools_.previewLive, std::wstring(texts_->Get("Editor.previewLive")));
 }
@@ -572,11 +576,11 @@ void EditorComposeTab::Wheel(int direction, std::optional<Point> point, bool con
     // Over the list the wheel scrolls it; Ctrl over the realtime ruler and lane steps the Beat division by one (up =
     // finer). On the score's strip it scrolls the score a row; Ctrl over the score zooms it at the pointer. Elsewhere
     // it steps the cursor a grid division.
-    const Rect &list = view_.Places().list;
+    const Rect &list = view_->Places().list;
     const bool score = state_->Score().View() == ComposeView::Score;
     const auto scroll = score ? state_->Mode().ScoreScroll() : std::nullopt;
-    const bool onScore = score && point && view_.Places().score.Contains(*point);
-    if (scroll && point && view_.Places().scoreStrip.Contains(*point))
+    const bool onScore = score && point && view_->Places().score.Contains(*point);
+    if (scroll && point && view_->Places().scoreStrip.Contains(*point))
         state_->Mode().ScrollScoreView(*state_, scroll->offset + scroll->row * direction);
     else if (control && onScore)
         state_->Mode().ZoomScoreView(*state_, -direction, point);
@@ -620,7 +624,7 @@ void EditorComposeTab::Press(const InputState &input, Point point, bool doubleCl
     if (!state_->Score().ToolsOn())
         return;
     // A press on the edit area or the score gives the Inspector, and Copy, Paste and Delete, back to the notes.
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     const Rect &chart = state_->Score().TimeAxisShown() ? places.centre : places.score;
     if (state_->Focus() != EditorFocus::Notes && chart.Contains(point))
         state_->ClosePanel();
@@ -643,13 +647,13 @@ OverlayId EditorComposeTab::OpenMenuBelow(const EditorForm::Id anchorId, const R
     Visual2DNode *anchor = form.Node(anchorId);
     if (anchor == nullptr)
         return 0;
-    const float scale = view_.FrameLayout().scale;
-    PopupMenuStyle style = view_.Theme().Editor().menu;
+    const float scale = view_->FrameLayout().scale;
+    PopupMenuStyle style = view_->Theme().Editor().menu;
     style.list = style.list.Scaled(scale);
     style.width *= scale;
     // Below the place's left end (Canvas coordinates, Y up).
     const Rect bounds = anchor->BoundsInCanvas();
-    return OpenPopupMenu(view_.Overlays(), *anchor, {bounds.x, bounds.y}, items, style);
+    return OpenPopupMenu(view_->Overlays(), *anchor, {bounds.x, bounds.y}, items, style);
 }
 
 IEditorTab::Answer EditorComposeTab::Handle(const Action &action, const EditorActionContext &context)
@@ -701,7 +705,7 @@ std::optional<EditorAction> EditorComposeTab::ActionAt(const Point point) const
 
 Rect EditorComposeTab::StripRail() const
 {
-    const Rect &strip = view_.Places().scoreStrip;
+    const Rect &strip = view_->Places().scoreStrip;
     return {strip.x, strip.y, strip.width, std::max(0.0F, strip.height - layout::ScoreStripWidth * 2)};
 }
 
@@ -721,7 +725,7 @@ void EditorComposeTab::DrawStrip()
     drawnThumb_ = thumb_;
     strip_.Begin();
     const auto scroll = state_->Mode().ScoreScroll();
-    const auto &style = view_.Theme().Scrollbar(ScrollAxis::Vertical).style;
+    const auto &style = view_->Theme().Scrollbar(ScrollAxis::Vertical).style;
     const Rect rail = StripRail();
     if (scroll && rail.height > 0)
     {
@@ -751,7 +755,7 @@ bool EditorComposeTab::UpdateScoreView(const InputState &input, const Point poin
 {
     const bool score = state_->Score().View() == ComposeView::Score;
     const auto scroll = score ? state_->Mode().ScoreScroll() : std::nullopt;
-    const auto &style = view_.Theme().Scrollbar(ScrollAxis::Vertical).style;
+    const auto &style = view_->Theme().Scrollbar(ScrollAxis::Vertical).style;
     const Rect rail = StripRail();
     const auto thumbAt = [&](const EditorScoreScroll &shown) {
         const Rect thumb = StripThumb(shown, rail, style);
@@ -791,7 +795,7 @@ bool EditorComposeTab::UpdateScoreView(const InputState &input, const Point poin
     else if (scroll && input.WasMouseButtonPressed(MouseButton::Left))
     {
         const bool alt = input.IsKeyDown(VK_LMENU) || input.IsKeyDown(VK_RMENU);
-        if (alt && view_.Places().score.Contains(point))
+        if (alt && view_->Places().score.Contains(point))
         {
             scoreDrag_ = ScoreDrag{false, point, point};
             used = true;

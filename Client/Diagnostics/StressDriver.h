@@ -30,7 +30,8 @@ class StressDriver final
     [[nodiscard]] GameplayLaunchRequest NextRequest();
 
     const DiagnosticsLaunchOptions::StressRun run_;
-    GameplayLaunchStore &store_; // The game client's (see the constructor).
+    // style-allow(reference-member): ClientLogic: no engine dependency (the game client's, see the constructor)
+    GameplayLaunchStore &store_;
     const std::filesystem::path songsRoot_;
     const MusicLoading musicLoading_;
     // The playable patterns of the Songs folder, read once on first use.

@@ -54,7 +54,7 @@ bool SkinMixSample::FindFiles()
     std::vector<std::filesystem::path> pictures;
     pictures.reserve(place.pictures.size());
     for (const auto &element : place.pictures)
-        pictures.push_back(context_.Skin().CandidateImage(place.name, skin_, element));
+        pictures.push_back(context_->Skin().CandidateImage(place.name, skin_, element));
     cell_.Show(std::move(pictures));
     return true;
 }
@@ -70,6 +70,6 @@ std::vector<std::filesystem::path> SkinMixSample::Sounds() const
     std::vector<std::filesystem::path> files;
     files.reserve(place.sounds.size());
     for (const auto &element : place.sounds)
-        files.push_back(context_.Skin().CandidateSound(place.name, skin_, element));
+        files.push_back(context_->Skin().CandidateSound(place.name, skin_, element));
     return files;
 }

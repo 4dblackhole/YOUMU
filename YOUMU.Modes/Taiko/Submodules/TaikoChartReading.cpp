@@ -192,9 +192,9 @@ namespace
                                     .longNote = std::move(longNote)});
         }
 
-        const TaikoResolvedNotes &source_;
-        const MusicalTimeline &timeline_;
-        TimedChart &chart_;
+        const TaikoResolvedNotes &source_; // style-allow(reference-member): one call
+        const MusicalTimeline &timeline_; // style-allow(reference-member): one call
+        TimedChart &chart_; // style-allow(reference-member): one call
     };
 } // namespace
 

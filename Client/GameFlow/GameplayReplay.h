@@ -42,8 +42,8 @@ class GameplayReplay final : public IResultLaunch
     void Start(const IPlayResult &result);
 
     // The game client's (see the constructor).
-    GameplayLaunchStore &store_;
-    ChartLoadWorkers &workers_;
+    GameplayLaunchStore &store_; // style-allow(reference-member): ClientLogic: no engine dependency
+    ChartLoadWorkers &workers_; // style-allow(reference-member): ClientLogic: no engine dependency
     PhantomCore::Borrowed<const TextCatalog> texts_;
     std::optional<PlayRecord> record_; // With the worker while it opens the replay.
     std::optional<std::filesystem::path> effectPath_;

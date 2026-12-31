@@ -144,7 +144,7 @@ namespace
             return error;
         }
 
-        const std::filesystem::path &target_; // The caller's, which outlives this.
+        const std::filesystem::path &target_; // style-allow(reference-member): one call: the caller's
         std::filesystem::path path_;
         FileHandle file_;
         DWORD error_{};

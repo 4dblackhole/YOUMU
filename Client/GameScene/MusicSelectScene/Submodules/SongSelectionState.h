@@ -65,6 +65,7 @@ class VisiblePatternList final
         : filtered_(filtered), count_(count)
     {
     }
+    // style-allow(reference-member): ClientLogic: no engine dependency
     std::optional<std::span<const std::size_t>> filtered_; // Empty when every chart is shown.
     std::size_t count_{};
 };

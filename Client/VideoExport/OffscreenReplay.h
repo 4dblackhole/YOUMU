@@ -27,12 +27,12 @@ class OffscreenReplay final
     // The game client's parts it borrows; they outlive every Scene.
     struct Parts
     {
-        ChartLoadWorkers &workers;
-        const TextCatalog &texts;
-        const SkinSetSelection &skin;
-        const UiTheme &theme;
+        ChartLoadWorkers &workers; // style-allow(reference-member): ClientLogic: no engine dependency
+        PhantomCore::Borrowed<const TextCatalog> texts;
+        PhantomCore::Borrowed<const SkinSetSelection> skin;
+        PhantomCore::Borrowed<const UiTheme> theme;
         // The window's screens, whose image registry the off-screen ones share.
-        PhantomCore::ScreenVisual2DManager &screens;
+        PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> screens;
     };
 
     // launch: what the replay plays with (its volumes, offsets and look). result: the result screen's, which outlives

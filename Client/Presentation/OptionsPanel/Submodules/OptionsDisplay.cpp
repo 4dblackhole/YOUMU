@@ -55,12 +55,12 @@ void OptionsDisplay::Create()
     // How often the engine renders: the display refresh rate, twice that rate, or after every update.
     renderRateTabs_ = CreateTabField("RenderRate", renderRateLabel_);
     sliders_[KeyBeamOpacitySlider].Create(
-        context_,
+        *context_,
         {[](const OptionValues &values) { return values.keyBeamOpacity; },
          [](OptionValues &values, const int percent) { values.keyBeamOpacity = percent; }, "Options.keyBeamOpacity"},
         "Options.KeyBeamOpacity");
     sliders_[BackgroundBrightnessSlider].Create(
-        context_,
+        *context_,
         {[](const OptionValues &values) { return values.backgroundBrightness; },
          [](OptionValues &values, const int percent) { values.backgroundBrightness = percent; },
          "Options.backgroundBrightness"},
@@ -69,24 +69,24 @@ void OptionsDisplay::Create()
 
 void OptionsDisplay::CreateSkinControls()
 {
-    skinNames_ = context_.Skin().AvailableNames();
+    skinNames_ = context_->Skin().AvailableNames();
     skinCombo_ = CreateComboField("Skin", skinLabel_, skinNames_, SkinControlHeight);
     const auto combo = skinCombo_->Bounds();
     const Rect below{combo.x, combo.y - ControlRowGap - SkinMixHeight, combo.width, SkinMixHeight};
-    skinMix_ = CreateButton(context_.Content(), below, L"", "Options.SkinMix.Open");
+    skinMix_ = CreateButton(context_->Content(), below, L"", "Options.SkinMix.Open");
     SetFieldColors(*skinMix_);
     AddOutline(*skinMix_);
-    StyleText(context_.Fonts(), ui_node::TextOf(*skinMix_), 13, 800, ui_colors::theme::BrandText, TextAlignment::Center);
+    StyleText(context_->Fonts(), ui_node::TextOf(*skinMix_), 13, 800, ui_colors::theme::BrandText, TextAlignment::Center);
 }
 
 void OptionsDisplay::OpenSkinMix()
 {
-    context_.CancelKeyboardEdit();
-    context_.CollapseCombos();
+    context_->CancelKeyboardEdit();
+    context_->CollapseCombos();
     if (!skinMixDialog_)
-        skinMixDialog_ = std::make_unique<SkinMixDialog>(context_);
+        skinMixDialog_ = std::make_unique<SkinMixDialog>(*context_);
     skinMixDialog_->Open();
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
 }
 
 void OptionsDisplay::CloseSkinMix() noexcept
@@ -127,35 +127,35 @@ void OptionsDisplay::Update(const double elapsedSeconds)
 
 void OptionsDisplay::Refresh()
 {
-    SetCaption(context_.Fonts(), *skinLabel_, std::wstring(Options(context_.Texts()).skin));
-    SetCaption(context_.Fonts(), *skinMix_, std::wstring(context_.Texts().Get("Options.skinMix")));
+    SetCaption(context_->Fonts(), *skinLabel_, std::wstring(Options(context_->Texts()).skin));
+    SetCaption(context_->Fonts(), *skinMix_, std::wstring(context_->Texts().Get("Options.skinMix")));
     if (skinMixDialog_)
         skinMixDialog_->RefreshTexts();
     auto &skinCombo = ui_kit::DropdownOf(*skinCombo_);
-    const auto selected = std::ranges::find(skinNames_, context_.Skin().CurrentName());
+    const auto selected = std::ranges::find(skinNames_, context_->Skin().CurrentName());
     if (selected != skinNames_.end())
         skinCombo.SetSelectedIndex(static_cast<std::size_t>(selected - skinNames_.begin()));
     for (auto &slider : sliders_)
-        slider.Refresh(context_);
+        slider.Refresh(*context_);
     RefreshControls();
 }
 
 void OptionsDisplay::RefreshSkinSets()
 {
-    skinNames_ = context_.Skin().AvailableNames();
+    skinNames_ = context_->Skin().AvailableNames();
     if (skinCombo_ == nullptr)
         return;
     ui_kit::DropdownOf(*skinCombo_).SetItems(skinNames_);
-    context_.RefreshTexts();
+    context_->RefreshTexts();
 }
 
 void OptionsDisplay::RefreshControls()
 {
-    auto &texts = context_.Texts();
-    const auto &saved = context_.Settings().Values();
-    auto *window = context_.Window();
+    auto &texts = context_->Texts();
+    const auto &saved = context_->Settings().Values();
+    auto *window = context_->Window();
     RefreshResolutionControls();
-    SetCaption(context_.Fonts(), *windowModeLabel_, std::wstring(texts.Get("Options.windowMode")));
+    SetCaption(context_->Fonts(), *windowModeLabel_, std::wstring(texts.Get("Options.windowMode")));
     auto &windowMode = ui_kit::DropdownOf(*windowModeCombo_);
     windowMode.SetItems({std::wstring(texts.Get("Options.windowModeWindowed")),
                          std::wstring(texts.Get("Options.windowModeBorderless"))});
@@ -163,18 +163,18 @@ void OptionsDisplay::RefreshControls()
     windowMode.SetSelectedIndex(shownMode == WindowMode::Borderless ? 1 : 0);
     windowModeCombo_->SetEnabled(window != nullptr);
     RefreshPositionControls();
-    SetCaption(context_.Fonts(), *notationLabel_, std::wstring(texts.Get("Options.notation")));
+    SetCaption(context_->Fonts(), *notationLabel_, std::wstring(texts.Get("Options.notation")));
     auto &notation = ui_kit::DropdownOf(*notationCombo_);
     notation.SetItems({std::wstring(texts.Get("Options.notationFirst")),
                        std::wstring(texts.Get("Options.notationRomanized"))});
     notation.SetSelectedIndex(saved.notation == TextNotation::Romanized ? 1 : 0);
-    SetCaption(context_.Fonts(), *difficultyScaleLabel_, std::wstring(texts.Get("Difficulty.scale")));
+    SetCaption(context_->Fonts(), *difficultyScaleLabel_, std::wstring(texts.Get("Difficulty.scale")));
     ShowDifficultyChoices(*difficultyScaleCombo_, texts, DifficultyScaleChoices, saved.difficultyScale);
-    SetCaption(context_.Fonts(), *difficultyGoalLabel_, std::wstring(texts.Get("Difficulty.goal")));
+    SetCaption(context_->Fonts(), *difficultyGoalLabel_, std::wstring(texts.Get("Difficulty.goal")));
     ShowDifficultyChoices(*difficultyGoalCombo_, texts, DifficultyGoalChoices, saved.difficultyGoal);
-    SetCaption(context_.Fonts(), *difficultyTypeLabel_, std::wstring(texts.Get("Difficulty.type")));
+    SetCaption(context_->Fonts(), *difficultyTypeLabel_, std::wstring(texts.Get("Difficulty.type")));
     ShowDifficultyChoices(*difficultyTypeCombo_, texts, DifficultyTypeChoices, saved.difficultyType);
-    SetCaption(context_.Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
+    SetCaption(context_->Fonts(), *renderRateLabel_, std::wstring(texts.Get("Options.renderRate")));
     auto &renderRate = ui_kit::TabsOf(*renderRateTabs_);
     ShowSegmentTabs(renderRate, {std::wstring(texts.Get("Options.renderRateDisplay")),
                                  std::wstring(texts.Get("Options.renderRateDouble")),
@@ -195,7 +195,7 @@ bool OptionsDisplay::ProcessAction(const Action &action)
         return true;
     }
     for (auto &slider : sliders_)
-        if (slider.ProcessAction(context_, action))
+        if (slider.ProcessAction(*context_, action))
             return true;
     if (ProcessResolutionAction(action))
         return true;
@@ -221,7 +221,7 @@ bool OptionsDisplay::ProcessAction(const Action &action)
     for (const auto &[combo, select] : choices)
         if (action.source == combo->Id())
         {
-            context_.CancelKeyboardEdit();
+            context_->CancelKeyboardEdit();
             (this->*select)(*selected);
             return true;
         }
@@ -233,11 +233,11 @@ bool OptionsDisplay::SelectSkin(const std::size_t index)
     if (index >= skinNames_.size())
         return false;
     // A skin whose folder is gone since the list was read, or one that cannot be saved, changes nothing.
-    auto failed = context_.Skin().Select(skinNames_[index]);
-    context_.SetStatus(failed ? OptionsStatus::SaveFailed : OptionsStatus::None);
-    context_.StatusDetail() = std::move(failed).value_or(std::string{});
-    context_.SkinChanged();
-    context_.RefreshTexts();
+    auto failed = context_->Skin().Select(skinNames_[index]);
+    context_->SetStatus(failed ? OptionsStatus::SaveFailed : OptionsStatus::None);
+    context_->StatusDetail() = std::move(failed).value_or(std::string{});
+    context_->SkinChanged();
+    context_->RefreshTexts();
     return true;
 }
 
@@ -245,61 +245,61 @@ void OptionsDisplay::SelectRenderRate(const std::size_t index)
 {
     if (index >= RenderRateChoices.size())
         return;
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.renderRate = RenderRateChoices[index];
     // The game applies the saved value to the engine on its next update.
-    static_cast<void>(context_.Save(candidate));
+    static_cast<void>(context_->Save(candidate));
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsDisplay::SelectDifficultyScale(const std::size_t index)
 {
     if (index >= DifficultyScaleChoices.size())
         return;
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.difficultyScale = DifficultyScaleChoices[index].value;
     // Song select reads the saved value on its next update; nothing is measured again.
-    static_cast<void>(context_.Save(candidate));
+    static_cast<void>(context_->Save(candidate));
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsDisplay::SelectDifficultyGoal(const std::size_t index)
 {
     if (index >= DifficultyGoalChoices.size())
         return;
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.difficultyGoal = DifficultyGoalChoices[index].value;
-    static_cast<void>(context_.Save(candidate));
+    static_cast<void>(context_->Save(candidate));
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsDisplay::SelectDifficultyType(const std::size_t index)
 {
     if (index >= DifficultyTypeChoices.size())
         return;
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.difficultyType = DifficultyTypeChoices[index].value;
-    static_cast<void>(context_.Save(candidate));
+    static_cast<void>(context_->Save(candidate));
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsDisplay::SelectNotation(const std::size_t index)
 {
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.notation = index == 1 ? TextNotation::Romanized : TextNotation::First;
     // Screens read the saved value, so a failed save leaves the shown notation unchanged.
-    static_cast<void>(context_.Save(candidate));
+    static_cast<void>(context_->Save(candidate));
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsDisplay::SelectWindowMode(const std::size_t index)
 {
-    auto *window = context_.Window();
+    auto *window = context_->Window();
     if (!window)
         return;
     const auto previous = window->Mode();
@@ -307,22 +307,22 @@ void OptionsDisplay::SelectWindowMode(const std::size_t index)
     // The window says why it refused; a change it made starts with no detail.
     if (auto refused = window->SetMode(mode))
     {
-        context_.StatusDetail() = std::move(*refused);
-        context_.SetStatus(OptionsStatus::WindowFailed);
+        context_->StatusDetail() = std::move(*refused);
+        context_->SetStatus(OptionsStatus::WindowFailed);
     }
     else
     {
-        context_.StatusDetail().clear();
-        auto candidate = context_.Settings().Values();
+        context_->StatusDetail().clear();
+        auto candidate = context_->Settings().Values();
         candidate.windowMode = mode;
-        if (!context_.Save(candidate))
+        if (!context_->Save(candidate))
         {
             if (const auto restore = window->SetMode(previous))
-                context_.StatusDetail() += " | Restore failed: " + *restore;
+                context_->StatusDetail() += " | Restore failed: " + *restore;
         }
     }
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 OptionsPointer OptionsDisplay::ProcessPointer(const InputState &input, const std::optional<Point> canvasPointer,

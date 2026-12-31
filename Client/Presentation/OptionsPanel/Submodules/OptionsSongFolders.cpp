@@ -71,20 +71,20 @@ ScrollViewComponent &OptionsSongFolders::View() const
 void OptionsSongFolders::Create(const float top)
 {
     top_ = top;
-    auto &content = context_.Content();
-    label_ = CreateFieldLabel(context_.Fonts(), content, top, "Options.SongFolders.Label");
+    auto &content = context_->Content();
+    label_ = CreateFieldLabel(context_->Fonts(), content, top, "Options.SongFolders.Label");
     frame_ = CreateSprite(content, {}, {}, "Options.SongFolders.Frame");
     SetPanelColor(*frame_, FieldLineColor);
     view_ = ui_kit::ScrollView(*frame_, {}, ScrollAxis::Vertical, RowPitch, "Options.SongFolders.List");
-    static_cast<void>(ui_kit::Scrollbar(context_.Theme(), *view_, {}, "Options.SongFolders.Scrollbar"));
+    static_cast<void>(ui_kit::Scrollbar(context_->Theme(), *view_, {}, "Options.SongFolders.Scrollbar"));
     CreateButtons();
-    dialog_ = std::make_unique<SongFolderDialog>(context_);
+    dialog_ = std::make_unique<SongFolderDialog>(*context_);
     Place();
 }
 
 void OptionsSongFolders::CreateButtons()
 {
-    auto &content = context_.Content();
+    auto &content = context_->Content();
     const auto button = [&content](const std::string &name, const float width) {
         auto &node = CreateButton(content, {0, 0, width, ButtonHeight}, L"", name);
         SetColors(node, ui_colors::Faded(ui_colors::White, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
@@ -94,18 +94,18 @@ void OptionsSongFolders::CreateButtons()
     add_ = button("Options.SongFolders.Add", AddWidth);
     up_ = button("Options.SongFolders.Up", ArrowWidth);
     down_ = button("Options.SongFolders.Down", ArrowWidth);
-    StyleText(context_.Fonts(), ui_node::Require<TextVisualComponent>(*add_), 13, 800, ui_colors::theme::BrandText,
+    StyleText(context_->Fonts(), ui_node::Require<TextVisualComponent>(*add_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
     constexpr float Icon = 14;
-    addIcon_ = context_.CreateIcon(*add_, {22, (ButtonHeight - Icon) / 2, Icon, Icon}, "Icons.plus",
+    addIcon_ = context_->CreateIcon(*add_, {22, (ButtonHeight - Icon) / 2, Icon, Icon}, "Icons.plus",
                                    ui_colors::theme::BrandText, "Icon");
-    upIcon_ = MiddleIcon(context_, *up_, Icon, "Icons.chev-up", ui_colors::theme::BrandText);
-    downIcon_ = MiddleIcon(context_, *down_, Icon, "Icons.chev-down", ui_colors::theme::BrandText);
+    upIcon_ = MiddleIcon(*context_, *up_, Icon, "Icons.chev-up", ui_colors::theme::BrandText);
+    downIcon_ = MiddleIcon(*context_, *down_, Icon, "Icons.chev-down", ui_colors::theme::BrandText);
 }
 
 void OptionsSongFolders::Place()
 {
-    const float height = context_.ContentHeight();
+    const float height = context_->ContentHeight();
     const auto shown = static_cast<float>(ShownRows(Folders().All().size()));
     const float listHeight = RowPitch * shown + Line, listTop = top_ + ControlOffset;
     label_->SetBounds(TopLeft({ContentLeft, top_, FieldWidth, LabelHeight}, height));
@@ -128,7 +128,7 @@ void OptionsSongFolders::PlaceRows()
     view.SetContentLength(RowPitch * static_cast<float>(Folders().All().size()) - Line);
     for (std::size_t index = 0; index < rows_.size(); ++index)
         rows_[index].box->SetBounds(TopLeft({0, RowPitch * static_cast<float>(index), RowWidth, RowHeight}, height));
-    const float thickness = context_.Theme().Scrollbar(ScrollAxis::Vertical).thickness;
+    const float thickness = context_->Theme().Scrollbar(ScrollAxis::Vertical).thickness;
     for (const auto &child : view_->Children())
         if (child->Name() == "Options.SongFolders.Scrollbar")
             child->SetBounds({RowWidth - thickness, 0, thickness, height});
@@ -136,21 +136,21 @@ void OptionsSongFolders::PlaceRows()
 
 void OptionsSongFolders::CreateRow()
 {
-    const auto &fonts = context_.Fonts();
+    const auto &fonts = context_->Fonts();
     const auto name = "Options.SongFolders.Row." + std::to_string(rows_.size());
     Row row;
     row.box = CreateButton(View().Content(), {0, 0, RowWidth, RowHeight}, L"", name);
-    row.star = ui_kit::Button(context_.Theme().GhostButton(), *row.box, {0, 0, StarBox, RowHeight}, L"", name + ".Star");
-    row.starIcon = MiddleIcon(context_, *row.star, StarSize, "Icons.star", StarOff);
+    row.star = ui_kit::Button(context_->Theme().GhostButton(), *row.box, {0, 0, StarBox, RowHeight}, L"", name + ".Star");
+    row.starIcon = MiddleIcon(*context_, *row.star, StarSize, "Icons.star", StarOff);
     row.name = CreateCaption(fonts, *row.box, {TextLeft, NameTop, TextWidth, NameHeight}, NameSize, 700, HeadingColor,
                              name + ".Name");
     row.place = CreateCaption(fonts, *row.box, {TextLeft, PlaceTop, TextWidth, PlaceHeight}, PlaceSize, 600,
                               ui_colors::theme::Caption, name + ".Place");
     constexpr float RemoveLeft = RowWidth - RowPadding - IconButtonSize;
-    row.edit = RowButton(context_, *row.box, RemoveLeft - IconButtonSize, name + ".Edit");
-    static_cast<void>(MiddleIcon(context_, *row.edit, EditIcon, "Icons.pencil", ui_colors::theme::Caption));
-    row.remove = RowButton(context_, *row.box, RemoveLeft, name + ".Remove");
-    row.removeIcon = MiddleIcon(context_, *row.remove, RemoveIcon, "Icons.x", ui_colors::theme::Caption);
+    row.edit = RowButton(*context_, *row.box, RemoveLeft - IconButtonSize, name + ".Edit");
+    static_cast<void>(MiddleIcon(*context_, *row.edit, EditIcon, "Icons.pencil", ui_colors::theme::Caption));
+    row.remove = RowButton(*context_, *row.box, RemoveLeft, name + ".Remove");
+    row.removeIcon = MiddleIcon(*context_, *row.remove, RemoveIcon, "Icons.x", ui_colors::theme::Caption);
     rows_.push_back(std::move(row));
 }
 
@@ -158,11 +158,11 @@ void OptionsSongFolders::Refresh()
 {
     if (frame_ == nullptr)
         return;
-    const auto &texts = context_.Texts();
+    const auto &texts = context_->Texts();
     const auto count = Folders().All().size();
-    SetCaption(context_.Fonts(), *label_, std::wstring(texts.Get("Options.songsFolders")));
+    SetCaption(context_->Fonts(), *label_, std::wstring(texts.Get("Options.songsFolders")));
     // The caption leaves the plus its place.
-    SetCaption(context_.Fonts(), *add_, std::wstring(texts.Get("Options.addFolder")));
+    SetCaption(context_->Fonts(), *add_, std::wstring(texts.Get("Options.addFolder")));
     ui_node::Require<TextVisualComponent>(*add_).SetContentBounds({18, 0, AddWidth - 18, ButtonHeight});
     while (rows_.size() < count)
         CreateRow();
@@ -185,19 +185,19 @@ void OptionsSongFolders::ShowRow(const std::size_t index)
     if (!used)
         return;
     const auto &folder = folders.All()[index];
-    const auto place = context_.Settings().SongPlaces().Resolve(folder.path);
-    const bool missing = std::ranges::find(context_.MissingSongsFolders(), place) != context_.MissingSongsFolders().end();
+    const auto place = context_->Settings().SongPlaces().Resolve(folder.path);
+    const bool missing = std::ranges::find(context_->MissingSongsFolders(), place) != context_->MissingSongsFolders().end();
     const auto background = chosen_ == index ? RowChosen : RowColor;
     SetColors(*row.box, background, chosen_ == index ? RowChosen : RowHover, RowChosen, background);
     TintIcon(*row.starIcon, folders.ImportIndex() == index ? ui_colors::theme::Sun : StarOff);
-    const auto &fonts = context_.Fonts();
+    const auto &fonts = context_->Fonts();
     ShowCut(fonts, *row.name, folder.name, NameSize,
             missing ? ui_colors::Faded(HeadingColor, .5F) : HeadingColor);
     const auto shown = place.wstring();
     if (missing)
     {
         // The words after the place stay whole; the place gives way.
-        const std::wstring words(context_.Texts().Get("Options.folderMissing"));
+        const std::wstring words(context_->Texts().Get("Options.folderMissing"));
         const float room = TextWidth - EstimateTextWidth(words, PlaceSize);
         ShowCut(fonts, *row.place, ShortenText(shown, PlaceSize, room) + words, PlaceSize, ui_colors::theme::Danger);
     }
@@ -267,23 +267,23 @@ void OptionsSongFolders::FollowDialog()
     if (const auto saved = dialog_->TakeSaved())
     {
         chosen_ = *saved;
-        context_.FieldHeightsChanged();
+        context_->FieldHeightsChanged();
         Refresh();
         Choose(chosen_);
-        context_.RefreshStatus();
+        context_->RefreshStatus();
     }
     if (!dialog_->IsOpen())
-        context_.InvalidateHitTest();
+        context_->InvalidateHitTest();
 }
 
 void OptionsSongFolders::Save(const SongFolders &folders)
 {
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.songFolders = folders;
-    context_.Save(candidate);
-    context_.FieldHeightsChanged();
+    context_->Save(candidate);
+    context_->FieldHeightsChanged();
     Refresh();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsSongFolders::Remove(const std::size_t index)
@@ -319,7 +319,7 @@ void OptionsSongFolders::Choose(const std::optional<std::size_t> index)
         const float begin = RowPitch * static_cast<float>(*index);
         static_cast<void>(View().ScrollToShow(begin, begin + RowHeight));
     }
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
 }
 
 bool OptionsSongFolders::ScrollAt(const Point pointer, const float wheel)

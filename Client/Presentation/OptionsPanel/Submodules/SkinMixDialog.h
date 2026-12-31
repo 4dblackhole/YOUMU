@@ -45,7 +45,7 @@ class SkinMixDialog final
     void Save(std::span<const SkinChoiceChange> changes);
     [[nodiscard]] bool ProcessClick(PhantomCore::NodeId source);
 
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_;
     // Before the two sides, which read it until they go.
     SkinMixModel model_;
     UiModal modal_;

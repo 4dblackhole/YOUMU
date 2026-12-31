@@ -43,7 +43,7 @@ class PlayHp final
   private:
     // Takes the gauges' states and what they show at `time`. notesLeft: a note of the chart has not settled yet.
     void RecordStates(RhythmTime time, bool notesLeft);
-    const IHpGaugeSet &set_;
+    const IHpGaugeSet &set_; // style-allow(reference-member): domain library: no engine dependency
     HpNoteShares shares_;
     std::vector<std::unique_ptr<IHpGauge>> gauges_;
     std::vector<HpGaugeState> states_; // Of gauges_, in their order.

@@ -44,7 +44,7 @@ class OptionsSongFolders final
     {
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> box, star, starIcon, name, place, edit, remove, removeIcon;
     };
-    [[nodiscard]] const SongFolders &Folders() const noexcept { return context_.Settings().Values().songFolders; }
+    [[nodiscard]] const SongFolders &Folders() const noexcept { return context_->Settings().Values().songFolders; }
     [[nodiscard]] static std::size_t ShownRows(std::size_t folders) noexcept;
     [[nodiscard]] PhantomCore::ScrollViewComponent &View() const;
     void CreateButtons();
@@ -59,7 +59,7 @@ class OptionsSongFolders final
     void MoveChosen(int step);
     void Choose(std::optional<std::size_t> index);
 
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns the category this is part of.
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_, frame_, view_, add_, up_, down_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> addIcon_, upIcon_, downIcon_;

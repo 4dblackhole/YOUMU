@@ -45,7 +45,7 @@ namespace
         }
 
       private:
-        std::string_view name_;
+        std::string_view name_; // style-allow(reference-member): static table
     };
 
     // #Volume acts on the hit-sound buses only and cannot go below silence.
@@ -99,7 +99,7 @@ namespace
         }
 
       private:
-        std::string_view name_;
+        std::string_view name_; // style-allow(reference-member): static table
     };
 
     // #Syncopation and #Highlight switch a zone ON or OFF at a point. Only an ON syncopation excludes divisors.
@@ -141,7 +141,7 @@ namespace
         }
 
       private:
-        std::string_view name_;
+        std::string_view name_; // style-allow(reference-member): static table
         bool excludesDivisions_;
     };
 

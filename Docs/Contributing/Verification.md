@@ -146,8 +146,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 찾을 수 있는 것을 센다. 엔진 저장소에 같은 파일이 있고, 저장소마다 `style-config.json`이 범위를 정한다.
 
 - YOUMU 범위: `Client`와 도메인 라이브러리. `Tests`, `/ThirdParty/`, `/Assets/`, 생성 파일 `Client/Texts/GameIdentity.h`는 뺀다.
-- 엄격 규칙(`style-config.json`의 `strict`): YOUMU는 `raw-pointer-member`. 이유 주석이 있어도 세므로 멤버로 남는 빌림은
-  `Borrowed<T>`로 두고, 빌림이 아닌 포인터만 `style-allow`에 종류(`static table`, `one call`, `identity key: compared only`,
+- 엄격 규칙(`style-config.json`의 `strict`): YOUMU는 `raw-pointer-member`와 `reference-member`. 이유 주석이 있어도 세므로 멤버로 남는 빌림은
+  `Borrowed<T>`로 두고, `Borrowed<T>`로 둘 수 없는 포인터·참조·view만 `style-allow`에 종류(`static table`, `one call`, `identity key: compared only`,
   `domain type: no anchor`, `ClientLogic: no engine dependency`, `domain library: no engine dependency`)를 적는다. 엔진은 비어 있다.
 - `VerifyAll.ps1`은 YOUMU와 서브모듈 엔진을, 도메인 CI는 YOUMU를 검사한다.
 
@@ -158,6 +158,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 | `global-mutable` | namespace 범위의 가변 변수, 클래스의 가변 `static` 데이터 멤버 |
 | `shared-ptr-reason` | `shared_ptr`를 담는 클래스 멤버·namespace 변수인데 그 선언이나 바로 윗줄에 주석이 없음 |
 | `raw-pointer-member` | 클래스의 raw pointer 데이터 멤버(멤버 포인터 `T C::*` 제외)인데 그 선언이나 바로 윗줄에 주석이 없음. 엄격 규칙이면 주석이 있어도 |
+| `reference-member` | 엄격 규칙일 때만 센다. 클래스의 참조(`T &`) 데이터 멤버와, 이름이 `_`로 끝나는 `span`·`string_view`·`reference_wrapper` 데이터 멤버 |
 | `raw-new`, `release` | `new` 식, `.release()` |
 | `throw`, `catch` | `throw`, `catch (` |
 | `mutable` | 클래스의 `mutable` 데이터 멤버 |
@@ -171,11 +172,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Scripts/Verify/Test.ps1 -Con
 - **고칠 수 없는 자리만**(실제 오류의 `throw`, OS API가 요구하는 `const_cast` 등): 그 줄이나 바로 윗줄에
   `// style-allow(규칙): 이유`를 달면 세지 않는다. 고칠 수 있는 위반에 달지 않는다. 폴더 단위 예외는
   `style-config.json`의 `allow`에 이유와 함께 둔다.
-- **허용 조건**: 아래 규칙은 조건에 맞는 `style-allow`만 받는다. 맞지 않으면 주석이 없는 것으로 센다. 두 저장소가 같다.
+- **허용 조건**: 아래 규칙은 조건에 맞는 `style-allow`만 받는다. 맞지 않으면 주석이 없는 것으로 센다. `reference-member`는 YOUMU만, 나머지는 두 저장소가 같다.
 
   | 규칙 | `style-config.json` | 받는 `style-allow` |
   | --- | --- | --- |
   | `enum-switch` | `allow-reasons` | 이유가 `small`·`simple`·`closed`로 시작([구조](../Design/Principles.md#구조)) |
+  | `reference-member` | `allow-reasons` | 이유가 위 엄격 규칙의 종류 가운데 `static table`·`one call`·`domain …`·`ClientLogic`의 첫 낱말로 시작 |
   | `mutable` | `allow-reasons` | 이유가 `counter`(감시용 카운터)나 `lazy`(dirty 플래그로 무효화하고 `const` get에서 다시 계산하는 캐시)로 시작 |
   | `global-mutable` | `allow-only` | 감시 모듈 파일 안. YOUMU `YOUMU.Diagnostics/`와 테스트의 할당 횟수 hook(`Tests/Presentation/EditorFoundationTests.cpp`, `Tests`는 지금 검사 범위 밖), 엔진 `CrashDump.cpp`·`ThrownExceptionWatch.cpp`·`BackgroundWork.cpp` |
 
@@ -189,8 +191,12 @@ python Scripts/Verify/check_style.py --self-test       # 규칙마다 일부러 
 
 잡지 못하는 것(리뷰에서 본다): 순환 참조, `new` 말고 다른 동적 할당(`make_unique`·`vector` 성장·프레임마다의 할당),
 `switch`가 enum인지와 동작이 갈리는지(모든 `switch`를 센다), 괄호로 초기화한 전역(`T g(1);`), 지역 변수의 공동 소유,
-비소유 참조 멤버(`T &`, `span`·`string_view`)의 수명, 주석의 내용(허용 조건이 보는 첫 낱말 말고), 문자열 말고 다른 out 인자와 0·`INT64_MIN` sentinel,
+이름이 `_`로 끝나지 않는 `span`·`string_view`·`reference_wrapper` 멤버(아래), `style-allow`한 참조·view의 수명, 주석의 내용(허용 조건이 보는 첫 낱말 말고), 문자열 말고 다른 out 인자와 0·`INT64_MIN` sentinel,
 `throw`가 정상 실행 경로인지(smoke가 확인), `const` 기본(clang-tidy `misc-const-correctness`).
+
+`reference-member`는 view를 이름으로 가른다. `_`로 끝나면 class가 간직하는 상태로 보고 세고, 끝나지 않으면 struct 필드로 보고 세지 않는다.
+struct의 view 필드는 거의 모두 정적 표, 화면 글자 묶음(`Client/Texts`), 호출 한 번의 인자·결과이고, view는 `Borrowed<T>`로 바꿀 수 없어
+세어도 이유 주석만 늘기 때문이다. 이름에 기댄 기준이므로 `_` 없이 지은 상태나 오래 보관하는 struct의 view는 빠져나간다. `using`으로 다른 이름을 붙인 참조·view(`NodeRef`)도 세지 못한다. 리뷰에서 본다.
 
 ### 직접 실행
 

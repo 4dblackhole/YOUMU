@@ -54,7 +54,8 @@ class RuleBasedNote final : public INote
 
     const NoteId id_{};
     const RhythmTime timing_{};
-    const AccuracyRange &profile_; // Borrowed: see the constructor.
+    // style-allow(reference-member): domain library: no engine dependency (see the constructor)
+    const AccuracyRange &profile_;
     std::unique_ptr<INoteRule> rule_;
     std::unique_ptr<const INoteSoundPolicy> soundPolicy_;
     NoteAccuracy accuracy_;

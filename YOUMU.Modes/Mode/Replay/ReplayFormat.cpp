@@ -132,7 +132,7 @@ namespace
         }
 
       private:
-        std::span<const std::byte> bytes_;
+        std::span<const std::byte> bytes_; // style-allow(reference-member): one call
         bool failed_{};
     };
 
@@ -186,8 +186,8 @@ namespace
             out_.Signed((time - previous_).count());
             previous_ = time;
         }
-        ByteWriter &out_;
-        std::span<const PhysicalKey> assigned_;
+        ByteWriter &out_; // style-allow(reference-member): one call
+        std::span<const PhysicalKey> assigned_; // style-allow(reference-member): one call
         RhythmTime previous_{};
     };
 
@@ -253,8 +253,8 @@ namespace
             }
             return held;
         }
-        ByteReader &in_;
-        std::span<const PhysicalKey> assigned_;
+        ByteReader &in_; // style-allow(reference-member): one call
+        std::span<const PhysicalKey> assigned_; // style-allow(reference-member): one call
         RhythmTime previous_{};
     };
 

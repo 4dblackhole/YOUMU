@@ -48,7 +48,7 @@ class GameplayRetry final : public IResultLaunch
   private:
     // The game client's (see the constructor); the Scenes, and this retry with its result Scene, are destroyed in the
     // engine's Shutdown, before the game client's members.
-    GameplayLaunchStore &store_;
+    GameplayLaunchStore &store_; // style-allow(reference-member): ClientLogic: no engine dependency
     GameplayLaunchRequest played_;
     PlaySessionLoader loader_;
     std::filesystem::path localOffsets_;

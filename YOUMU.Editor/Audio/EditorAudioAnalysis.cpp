@@ -326,7 +326,7 @@ namespace
     {
         explicit WindowSpectra(const SpectrumPlan &source) noexcept : plan(source) {}
         // One of GetSpectrumPlan's plans, which last for the whole program.
-        const SpectrumPlan &plan;
+        const SpectrumPlan &plan; // style-allow(reference-member): static table
         float normalization{};
         std::int64_t gridStep{}, gridFirst{}; // gridStep is 0 while the window is analysed per column
         std::vector<float> grid;              // consecutive spectra, each plan.size / 2 + 1 bins

@@ -236,8 +236,8 @@ namespace
 
       private:
         sqlite3 *db_; // style-allow(raw-pointer-member): SQLite's handle, borrowed for one read of the file
-        const std::string &rules_;
-        Failure &failure_;
+        const std::string &rules_; // style-allow(reference-member): one call
+        Failure &failure_; // style-allow(reference-member): one call
         // Made with the first read of their kind.
         Statement original_{nullptr, &sqlite3_finalize}, rated_{nullptr, &sqlite3_finalize};
     };

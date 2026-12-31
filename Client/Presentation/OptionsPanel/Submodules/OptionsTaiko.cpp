@@ -31,17 +31,17 @@ std::vector<float> OptionsTaiko::FieldHeights() const
 
 void OptionsTaiko::Create()
 {
-    const float top = context_.NextField(StyleControlHeight);
-    styleLabel_ = CreateFieldLabel(context_.Fonts(), context_.Content(), top, "Options.DifficultyStyle.Label");
+    const float top = context_->NextField(StyleControlHeight);
+    styleLabel_ = CreateFieldLabel(context_->Fonts(), context_->Content(), top, "Options.DifficultyStyle.Label");
     toolTabs_ = CreateTabs("DifficultyStyle", top + ControlOffset);
     styleCombo_ = CreateCombo("DifficultyStyle", top + ControlOffset + ControlHeight + ControlRowGap);
 }
 
 void OptionsTaiko::Refresh()
 {
-    const auto &texts = context_.Texts();
-    const auto basis = TaikoDifficultyBasis(context_.Settings().Values());
-    SetCaption(context_.Fonts(), *styleLabel_, std::wstring(texts.Get("Difficulty.style")));
+    const auto &texts = context_->Texts();
+    const auto basis = TaikoDifficultyBasis(context_->Settings().Values());
+    SetCaption(context_->Fonts(), *styleLabel_, std::wstring(texts.Get("Difficulty.style")));
     std::vector<std::wstring> tools;
     for (const auto &tool : DifficultyToolChoices)
         tools.emplace_back(texts.Get(tool.textKey));
@@ -74,7 +74,7 @@ bool OptionsTaiko::ProcessAction(const Action &action)
     const bool tool = action.source == toolTabs_->Id();
     if (!tool && action.source != styleCombo_->Id())
         return false;
-    context_.CancelKeyboardEdit();
+    context_->CancelKeyboardEdit();
     if (tool)
         SelectTool(*selected);
     else
@@ -84,28 +84,28 @@ bool OptionsTaiko::ProcessAction(const Action &action)
 
 void OptionsTaiko::SelectTool(const std::size_t index)
 {
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     const auto tool = static_cast<DifficultyTool>(index);
     if (index >= DifficultyToolCount || tool == TaikoDifficultyBasis(candidate).tool)
         return;
     SetTaikoDifficultyBasis(candidate, {tool, std::nullopt});
     // Song select reads the saved value on its next update; nothing is measured again.
-    static_cast<void>(context_.Save(candidate));
+    static_cast<void>(context_->Save(candidate));
     Refresh();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsTaiko::SelectStyle(const std::size_t index)
 {
     if (index >= RowsBeforeStyles + styles_.size())
         return;
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     auto basis = TaikoDifficultyBasis(candidate);
     basis.style = index < RowsBeforeStyles ? std::nullopt : std::optional{styles_[index - RowsBeforeStyles]};
     SetTaikoDifficultyBasis(candidate, basis);
-    static_cast<void>(context_.Save(candidate));
+    static_cast<void>(context_->Save(candidate));
     Refresh();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsTaiko::AppendCombos(std::vector<Visual2DNode *> &combos) const

@@ -1,8 +1,8 @@
 {
  "dirs": ["Client", "YOUMU.Rhythm", "YOUMU.Chart", "YOUMU.Modes", "YOUMU.Difficulty", "YOUMU.Editor", "YOUMU.Assets", "YOUMU.Diagnostics", "YOUMU.Text"],
  "skip": ["/ThirdParty/", "/Assets/", "/Client/Texts/GameIdentity.h"],
- "strict": ["raw-pointer-member"],
+ "strict": ["raw-pointer-member", "reference-member"],
  "allow": [],
- "allow-reasons": {"enum-switch": ["small", "simple", "closed"], "mutable": ["counter", "lazy"]},
+ "allow-reasons": {"reference-member": ["static", "one", "domain", "ClientLogic"], "enum-switch": ["small", "simple", "closed"], "mutable": ["counter", "lazy"]},
  "allow-only": {"global-mutable": ["YOUMU.Diagnostics/*", "Tests/Presentation/EditorFoundationTests.cpp"]}
 }

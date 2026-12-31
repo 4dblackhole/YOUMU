@@ -36,7 +36,7 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     void Chip(float x, float middle, std::wstring text, PhantomCore::Color background, bool selected, float h = 18,
               std::optional<std::size_t> row = std::nullopt)
     {
-        const PhantomCore::Rect chip = DrawComposeChip(view_, x, middle, std::move(text), background, selected, h);
+        const PhantomCore::Rect chip = DrawComposeChip(*view_, x, middle, std::move(text), background, selected, h);
         if (row)
             Control(chip, [this, at = *row](const EditorActionContext &context) { SelectChange(context, at, false); });
     }
@@ -143,5 +143,5 @@ class ComposeChannel : public IComposeChannel, protected EditorTabDrawing
     Head head_{};
     std::optional<bool> shownChosen_;
     // A view of the string literal each channel passes.
-    const std::string_view captionKey_;
+    const std::string_view captionKey_; // style-allow(reference-member): static table
 };

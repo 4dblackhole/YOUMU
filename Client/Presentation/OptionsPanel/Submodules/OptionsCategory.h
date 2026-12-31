@@ -103,6 +103,15 @@ class OptionsContext
     virtual void SetIconKey(PhantomCore::Visual2DNode &icon, std::string key) = 0;
     virtual void RefreshIcons() = 0;
     virtual void BindPart(PhantomCore::Visual2DNode &node, std::string key) = 0;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor, in the interface so every implementation lends itself. It is checked after the implementation's
+    // members are gone.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
 // One section of the options body (General, Display, Audio, Input, then each game mode's own). It names itself for
@@ -190,5 +199,5 @@ class OptionsCategory
     // A row of segmented tabs, `top` below the body's top.
     PhantomCore::Visual2DNode &CreateTabs(const std::string &name, float top);
 
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns every category.
 };

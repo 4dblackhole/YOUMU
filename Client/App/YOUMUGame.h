@@ -87,7 +87,7 @@ class YOUMUGame final : public PhantomCore::SceneGameClient
     const bool rhythmDebugMode_{};
     const std::string initialSceneId_;
     // Borrowed from wWinMain, which declares it before the game and destroys it after Run returns.
-    const BuiltInAssets &assets_;
+    const BuiltInAssets &assets_; // style-allow(reference-member): domain type: no anchor
     // One per process, owned here instead of a singleton: the UI faces, resolved once from the built-in assets.
     // Declared before everything that borrows it (the performance band, the volume overlay); the Scenes and views
     // that borrow it are destroyed in Shutdown, before any member.

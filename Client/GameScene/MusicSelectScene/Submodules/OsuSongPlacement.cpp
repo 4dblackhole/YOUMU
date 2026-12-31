@@ -636,8 +636,8 @@ namespace
 
       private:
         // The caller's, declared before this guard.
-        const OsuPlacement &plan_;
-        const fs::path &musicFolder_, &chartFolder_;
+        const OsuPlacement &plan_; // style-allow(reference-member): one call
+        const fs::path &musicFolder_, &chartFolder_; // style-allow(reference-member): one call
         bool songCreated_{}, committed_{};
     };
     // Music first, then the complete chart pair. Why it could not be published, or nothing; a failure takes back

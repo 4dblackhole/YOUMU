@@ -43,7 +43,7 @@ namespace
 
 void ComposeChannel::DeclareHead(EditorForm &heads, const Rect row)
 {
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     shownChosen_.reset();
     // The grip is not part of the buttons: a press on it moves the row (EditorComposeTab).
     for (std::size_t line = 0; line < HeadLineCount(); ++line)
@@ -76,7 +76,7 @@ void ComposeChannel::ShowHead(EditorForm &heads, const MusicalPosition cursor)
     const bool chosen = state_->Row() == channel_;
     if (shownChosen_ != chosen)
     {
-        const auto &looks = view_.Theme().Compose();
+        const auto &looks = view_->Theme().Compose();
         shownChosen_ = chosen;
         for (std::size_t line = 0; line < HeadLineCount(); ++line)
             heads.SetLook(head_.lines[line], chosen ? looks.headRowChosen : looks.headRow);
@@ -265,7 +265,7 @@ void ComposeChannel::SelectChange(const EditorActionContext &context, const std:
     if (entry == entries.end())
         return;
     state.ShowListRow(static_cast<std::size_t>(entry - entries.begin()),
-                      layout::VisibleListRows(view_.Places().list.height));
+                      layout::VisibleListRows(view_->Places().list.height));
     if (seek && single)
         state.ReportRefusal(
             state.Seek(static_cast<double>(state.Document().Timeline().Compile(entry->at).count()) / 1000.0));
@@ -288,20 +288,20 @@ void ComposeChannel::SortByTime(std::vector<ListEntry> &entries)
 
 void ComposeChannel::PanelCaptionAt(EditorForm &form, const Rect body, const float y, std::wstring text) const
 {
-    const auto &look = view_.Theme().Compose().panelCaption;
+    const auto &look = view_->Theme().Compose().panelCaption;
     static_cast<void>(form.Label({body.x, y, PanelCaption - PanelGap, PanelRow}, std::move(text), look));
 }
 
 EditorForm::Id ComposeChannel::PanelChoice(EditorForm &form, const Rect row, std::vector<std::wstring> options,
                                            EditorForm::Choose choose) const
 {
-    return form.Choice(row, std::move(options), view_.Theme().Compose().segments, std::move(choose));
+    return form.Choice(row, std::move(options), view_->Theme().Compose().segments, std::move(choose));
 }
 
 EditorForm::Id ComposeChannel::PanelButton(EditorForm &form, const Rect rect, std::wstring text, EditorAction action,
                                            const bool primary) const
 {
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     return form.Button(rect, std::move(text), primary ? looks.toggleOn : looks.toggle, std::move(action));
 }
 
@@ -315,8 +315,8 @@ ComposeChannel::PositionFields ComposeChannel::PanelPosition(
     fields.measure = form.Field({cell.x, cell.y, width, cell.height}, L"", true, std::move(measure));
     if (beat)
         fields.beat = form.Field({cell.x + width + PanelGap, cell.y, width, cell.height}, L"", true, std::move(*beat));
-    ButtonStyle look = view_.Theme().Compose().toggle;
-    look.icon = view_.IconImage(L"clock");
+    ButtonStyle look = view_->Theme().Compose().toggle;
+    look.icon = view_->IconImage(L"clock");
     look.iconTint = theme::Brand;
     look.iconSize = 14;
     look.padding = (clock - look.iconSize) * .5F;

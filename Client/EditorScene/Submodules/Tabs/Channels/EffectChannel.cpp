@@ -201,7 +201,7 @@ std::vector<std::size_t> EffectChannel::ListedRows() const
 std::vector<ComposeChannel::ListEntry> EffectChannel::BuildEntries() const
 {
     const auto &effects = state_->Document().Effects();
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     const auto choices = state_->Mode().SoundChoices(*texts_);
     // Changes of one kind share a number: a type with its bus, or a hit sound's key.
     constexpr std::array<std::string_view, 5> Buses{"", "HitSound", "TickSound", "UserInputFeedback", "Music"};
@@ -447,7 +447,7 @@ float EffectChannel::DeclareValue(EditorForm &form, const Rect body, float y, Pa
     {
         panel.area =
             form.Switch({cell.x + cell.width - AreaWidth, y, AreaWidth, PanelRow},
-                        std::wstring(texts_->Get("Editor.area")), view_.Theme().Compose().panelSwitch, ToggleArea);
+                        std::wstring(texts_->Get("Editor.area")), view_->Theme().Compose().panelSwitch, ToggleArea);
         cell.width -= AreaWidth + PanelGap * 2;
     }
     if (panel.shape.toggle)
@@ -555,7 +555,7 @@ void EffectChannel::ShowValues(EditorForm &form, const Panel &panel,
 
 void EffectChannel::ShowExclude(EditorForm &form, const Panel &panel) const
 {
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     const auto divisions = TypedDivisions(state_->EffectForm().excluded);
     for (std::size_t index = 0; index < panel.presets.size(); ++index)
     {

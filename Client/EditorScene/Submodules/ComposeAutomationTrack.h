@@ -9,7 +9,7 @@
 // It borrows the document and its commands and lives only within one build, while the document is unchanged.
 struct ComposeAutomationTrack
 {
-    const IEditorDocument &document;
+    const IEditorDocument &document; // style-allow(reference-member): domain type: no anchor
     std::vector<const EffectCommand *> commands;
     std::vector<std::pair<RhythmTime, RhythmTime>> spans;
 };

@@ -52,7 +52,7 @@ class InternedName final
     static void CheckSameTable(const InternedName &left, const InternedName &right) noexcept;
 
     // Empty for the empty name; otherwise the text of an entry of the table that made it, which outlives the name.
-    std::string_view name_;
+    std::string_view name_; // style-allow(reference-member): domain library: no engine dependency
 };
 
 // Makes names and owns their text until it is destroyed. A node container keeps each text at one address while the

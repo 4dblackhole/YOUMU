@@ -25,7 +25,7 @@ namespace
 void EditorAudioTab::DeclareTools()
 {
     EditorForm &form = FormOf();
-    const auto &looks = view_.Theme().Editor();
+    const auto &looks = view_->Theme().Editor();
     tools_.metronome = form.Switch({}, L"", [](const EditorActionContext &context, const bool on) {
         if (context.state.Metronome().Enabled() != on)
             context.state.ToggleMetronome();
@@ -43,7 +43,7 @@ void EditorAudioTab::DeclareTools()
 
 void EditorAudioTab::ShowTools()
 {
-    PlaceForm({0, editor_layout::BodyTop + ToolsTop, frame_.width, ToolsHeight});
+    PlaceForm({0, editor_layout::BodyTop + ToolsTop, view_->FrameLayout().width, ToolsHeight});
     EditorForm &form = FormOf();
     // The metronome and the range from the left.
     form.Place(tools_.metronome, {SideInset, 0, SwitchWidth, ToolsHeight});
@@ -52,7 +52,7 @@ void EditorAudioTab::ShowTools()
     form.Place(tools_.window, Centred(zoomX + StepSize + StepGap, WindowWidth, TextHeight));
     form.Place(tools_.zoomIn, Centred(zoomX + StepSize + StepGap * 2 + WindowWidth, StepSize, StepSize));
     // The offset from the right end: Offset, −1, the field, +1.
-    const float plusX = frame_.width - SideInset - OffsetStepWidth;
+    const float plusX = view_->FrameLayout().width - SideInset - OffsetStepWidth;
     const float valueX = plusX - OffsetGap - OffsetWidth, minusX = valueX - OffsetGap - OffsetStepWidth;
     form.Place(tools_.offsetCaption, Centred(minusX - OffsetGap - OffsetCaptionWidth, OffsetCaptionWidth, TextHeight));
     form.Place(tools_.offsetDecrease, Centred(minusX, OffsetStepWidth, StepSize));

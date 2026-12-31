@@ -190,7 +190,7 @@ class OptionSettings final
   private:
     void KeepUnreadFile() const noexcept;
 
-    const BuiltInAssets &assets_;
+    const BuiltInAssets &assets_; // style-allow(reference-member): domain type: no anchor
     std::filesystem::path path_;
     OptionValues values_;
     std::optional<std::string> loadWarning_;

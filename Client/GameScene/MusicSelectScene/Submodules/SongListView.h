@@ -119,7 +119,7 @@ class SongListView final
     // The game client's; it outlives the view (see the constructor).
     PhantomCore::Borrowed<const SkinSetSelection> skin_;
     PhantomCore::Borrowed<const UiTheme> theme_;         // The same.
-    const SongSelectionState &selection_;
+    const SongSelectionState &selection_; // style-allow(reference-member): ClientLogic: no engine dependency
     PhantomCore::Borrowed<const TextCatalog> texts_;
     const bool addsDifficulties_{};
     // Borrowed from MusicSelectView (Attach, SetTooltip), which owns the Canvas, its nodes, the router and the

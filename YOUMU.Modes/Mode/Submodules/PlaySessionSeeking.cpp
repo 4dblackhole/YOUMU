@@ -57,7 +57,7 @@ class PlaySession::HistoryStep final
     template <class Control> void operator()(const Control &) const noexcept {}
 
   private:
-    PlaySession &session_;
+    PlaySession &session_; // style-allow(reference-member): one call
     bool actionHeldAfter_;
 };
 

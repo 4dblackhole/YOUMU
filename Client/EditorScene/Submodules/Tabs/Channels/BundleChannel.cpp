@@ -24,7 +24,7 @@ BundleChannel::BundleChannel(EditorView &view, EditorWorkspace &state, TextCatal
 void BundleChannel::DeclareHead(EditorForm &heads, const Rect row)
 {
     ComposeChannel::DeclareHead(heads, row);
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     const float nameX = HeadValueLeft(row);
     for (std::size_t index = 0; index < lines_.size(); ++index)
     {
@@ -62,7 +62,7 @@ void BundleChannel::MakeTarget(const EditorActionContext &context, const std::si
 
 void BundleChannel::DrawGraph(const ComposeGraph &graph)
 {
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     const Rect &area = graph.area;
     const float height = area.height / static_cast<float>(lines_.size());
     for (std::size_t index = 0; index < lines_.size(); ++index)

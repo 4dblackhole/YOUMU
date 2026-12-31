@@ -1398,7 +1398,8 @@ class SaveTransaction final
             std::filesystem::remove(file.temp, ignored);
     }
 
-    std::span<const SaveFile> files_; // Borrowed from Save, whose files outlive the transaction.
+    // style-allow(reference-member): one call of Save, whose files outlive the transaction
+    std::span<const SaveFile> files_;
     // Per file: moved aside to its backup, and installed. Sized once before any file is touched.
     std::vector<bool> backed_, installed_;
     bool committed_{};

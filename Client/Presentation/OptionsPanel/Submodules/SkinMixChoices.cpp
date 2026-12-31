@@ -48,17 +48,18 @@ SkinMixChoices::SkinMixChoices(OptionsContext &context, const SkinMixModel &mode
 
 SkinMixChoices::CandidateRow SkinMixChoices::MakeCandidateRow(Visual2DNode &box)
 {
-    const auto &fonts = context_.Fonts();
+    const auto &fonts = context_->Fonts();
     constexpr float TextLeft = BoxInset + CandidateBoxWidth + TextGap, TextTop = (CandidateRowHeight - TextHeight) / 2;
     const float right = box.NodeSize().width;
     CandidateRow row{.box = box,
-                     .sample = SkinMixSample(context_, *model_, box,
+                     .sample = SkinMixSample(*context_, *model_, box,
                                              {BoxInset, BoxInset, CandidateBoxWidth, CandidateBoxHeight})};
     row.name = CreateCaption(fonts, box, {TextLeft, TextTop, 1, TextHeight}, NameSize, NameWeight, HeadingColor, "Name");
     row.follows = CreateCaption(fonts, box, {TextLeft, TextTop, 1, TextHeight}, NameSize, FollowWeight, FollowColor,
                                 "Follows");
-    row.check = context_.CreateIcon(box, Middle(right - RowPadding - 2 * CheckSize, CheckSize, CheckSize, CandidateRowHeight),
-                                    "Icons.check", ChosenColor, "Check");
+    row.check =
+        context_->CreateIcon(box, Middle(right - RowPadding - 2 * CheckSize, CheckSize, CheckSize, CandidateRowHeight),
+                             "Icons.check", ChosenColor, "Check");
     return row;
 }
 
@@ -67,12 +68,13 @@ SkinMixChoices::PartRow SkinMixChoices::MakePartRow(Visual2DNode &box)
     constexpr float TextLeft = BoxInset + PartBoxWidth + TextGap, TextTop = (PartRowHeight - TextHeight) / 2;
     const float right = box.NodeSize().width - RowPadding;
     PartRow row{.box = box,
-                .sample = SkinMixSample(context_, *model_, box,
+                .sample = SkinMixSample(*context_, *model_, box,
                                         Middle(BoxInset, PartBoxWidth, PartBoxHeight, PartRowHeight))};
     SetPanelColor(box, Transparent);
-    row.name = CreateCaption(context_.Fonts(), box, {TextLeft, TextTop, right - ListWidth - TextGap - TextLeft, TextHeight},
-                             NameSize, NameWeight, HeadingColor, "Name");
-    row.list = ui_kit::Dropdown(context_.Theme().FormDropdown(), box,
+    row.name =
+        CreateCaption(context_->Fonts(), box, {TextLeft, TextTop, right - ListWidth - TextGap - TextLeft, TextHeight},
+                      NameSize, NameWeight, HeadingColor, "Name");
+    row.list = ui_kit::Dropdown(context_->Theme().FormDropdown(), box,
                                 Middle(right - ListWidth, ListWidth, ListHeight, PartRowHeight), {}, "List");
     ConfigureCombo(*row.list);
     AddFieldLine(box, *row.list, "ListLine");
@@ -132,8 +134,8 @@ void SkinMixChoices::ShowTitle()
     // "Taiko / Circle": the group above in a faint colour, but for the first groups.
     const auto above = ChosenPlace().above;
     const bool shown = above && model_->Place(*above).above;
-    ui_modal::SetText(context_.Fonts(), *titleAbove_, shown ? model_->NameOf(*above) + L" /" : std::wstring{});
-    ui_modal::SetText(context_.Fonts(), *title_, model_->NameOf(model_->ChosenPlace()));
+    ui_modal::SetText(context_->Fonts(), *titleAbove_, shown ? model_->NameOf(*above) + L" /" : std::wstring{});
+    ui_modal::SetText(context_->Fonts(), *title_, model_->NameOf(model_->ChosenPlace()));
     PlaceTitle();
 }
 
@@ -155,7 +157,7 @@ void SkinMixChoices::PlaceFollowed(const CandidateRow &row)
 
 void SkinMixChoices::ShowCandidate(CandidateRow &row, const std::size_t index)
 {
-    const auto &fonts = context_.Fonts();
+    const auto &fonts = context_->Fonts();
     const auto place = model_->ChosenPlace();
     const auto &skin = model_->Candidates()[index];
     const bool chosen = skin == model_->ChosenSkin(place);
@@ -180,14 +182,14 @@ void SkinMixChoices::ShowPart(PartRow &row, const std::size_t place)
     const auto own = model_->ChosenSkin(place);
     const auto &skins = model_->Skins();
     row.sample.Show(place, own);
-    ShowCut(context_.Fonts(), *row.name, model_->NameOf(place));
+    ShowCut(context_->Fonts(), *row.name, model_->NameOf(place));
     std::vector<std::wstring> items{model_->SameAs(place)};
     items.insert(items.end(), skins.begin(), skins.end());
     auto &list = ui_kit::DropdownOf(*row.list);
     list.SetItems(std::move(items));
     const auto skin = own ? std::ranges::find(skins, *own) : skins.end();
     static_cast<void>(list.SetSelectedIndex(skin == skins.end() ? 0 : static_cast<std::size_t>(skin - skins.begin()) + 1));
-    DropdownStyle look = context_.Theme().FormDropdown();
+    DropdownStyle look = context_->Theme().FormDropdown();
     look.value.weight = own ? ChosenWeight : FollowWeight;
     look.value.color = own ? ChosenColor : FollowColor;
     list.SetStyle(std::move(look));
@@ -262,6 +264,6 @@ bool SkinMixChoices::PlaySounds(const NodeId node)
         });
     if (chosen == nullptr)
         return false;
-    sounds_.Play(chosen->Sounds(), context_.Settings().Values().volumes.Effects());
+    sounds_.Play(chosen->Sounds(), context_->Settings().Values().volumes.Effects());
     return true;
 }

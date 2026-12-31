@@ -30,8 +30,8 @@ void ZonesChannel::DeclareHead(EditorForm &heads, const Rect row)
     {
         const Rect line = HeadLine(row, index);
         const Rect at{x, line.y + (line.height - SquareSize) * .5F, SquareSize, SquareSize};
-        static_cast<void>(heads.Box(at, view_.Theme().Compose().zoneOff));
-        squares_[index] = heads.Box(at, view_.Theme().Compose().zoneColors[index]);
+        static_cast<void>(heads.Box(at, view_->Theme().Compose().zoneOff));
+        squares_[index] = heads.Box(at, view_->Theme().Compose().zoneColors[index]);
     }
 }
 
@@ -53,7 +53,7 @@ void ZonesChannel::DrawLine(const ComposeGraph &band, const std::size_t index)
     const float left = band.Left(), right = band.Right();
     const float top = band.area.y, height = band.area.height, middle = top + height * .5F;
     const auto type = ZoneLines[index].type;
-    const Color color = view_.Theme().Compose().zoneColors[index];
+    const Color color = view_->Theme().Compose().zoneColors[index];
     const bool bars = type == EffectCommandType::MeasureLineVisible;
     const auto &track = state_->AutomationTrack(type, {}, true);
     for (float x = left; x < right; x += Step)

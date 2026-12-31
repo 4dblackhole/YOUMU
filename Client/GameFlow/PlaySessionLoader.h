@@ -100,6 +100,6 @@ class PlaySessionLoader final
             return std::string("A chart with no playable notes cannot be played.");
         return std::move(loaded.session);
     }
-    ChartLoadWorkers &workers_;
+    ChartLoadWorkers &workers_; // style-allow(reference-member): ClientLogic: no engine dependency
     ChartLoadJob<std::optional<Result>> job_; // Empty inside: the load was cancelled.
 };

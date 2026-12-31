@@ -14,9 +14,9 @@ class TextCatalog;
 // workspace owns, and reach the view, the workspace and the texts through this.
 struct EditorActionContext
 {
-    EditorView &view;
-    EditorWorkspace &state;
-    TextCatalog &texts;
+    EditorView &view; // style-allow(reference-member): one call
+    EditorWorkspace &state; // style-allow(reference-member): one call
+    TextCatalog &texts; // style-allow(reference-member): one call
 };
 
 using EditorAction = std::function<void(const EditorActionContext &)>;

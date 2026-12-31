@@ -141,7 +141,7 @@ private:
     // router's bus names, empty for none.
     struct ResolvedCue
     {
-        const RegisteredSound& sound;
+        const RegisteredSound& sound; // style-allow(reference-member): one call
         PhantomCore::AudioPlaybackSettings settings;
         // Shared with buses_ like every voice's: the voice this starts keeps it.
         std::shared_ptr<PhantomCore::AudioBus> bus;

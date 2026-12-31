@@ -72,7 +72,7 @@ class SkinMixChoices final
         parts_.ForEach(ofRow);
     }
 
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_;
     PhantomCore::Borrowed<const SkinMixModel> model_;
     // Nodes of the body, which owns them.
     Node titleAbove_, title_, frame_;
