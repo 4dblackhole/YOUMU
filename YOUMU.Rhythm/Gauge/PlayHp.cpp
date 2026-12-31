@@ -8,6 +8,7 @@ PlayHp::PlayHp(const IHpGaugeSet &set, const HpGaugeKind chosen, const std::span
     for (const HpGaugeKind kind : set_.Counted(chosen))
         if (auto gauge = MakeHpGauge(kind, shares_.NoteCount()))
             gauges_.push_back(std::move(gauge));
+    states_.resize(gauges_.size());
     Reset();
 }
 
@@ -16,9 +17,8 @@ void PlayHp::Reset()
     shares_.Reset();
     for (const auto &gauge : gauges_)
         gauge->Reset();
-    notesLeft_ = true;
     shown_.clear();
-    RecordShown(RhythmTime::min());
+    RecordStates(RhythmTime::min(), true);
 }
 
 void PlayHp::Consume(const NoteProcessResult &result, const bool keyPressed)
@@ -29,57 +29,47 @@ void PlayHp::Consume(const NoteProcessResult &result, const bool keyPressed)
     {
         for (const auto &gauge : gauges_)
             gauge->Apply(share.time, share.share);
-        notesLeft_ = !share.last;
-        RecordShown(share.time);
+        RecordStates(share.time, !share.last);
     }
 }
 
-void PlayHp::RecordShown(const RhythmTime time)
+void PlayHp::RecordStates(const RhythmTime time, const bool notesLeft)
 {
-    const std::optional<HpShown> now = Shown();
-    if (!now || (!shown_.empty() && shown_.back().shown == *now))
+    if (gauges_.empty())
+        return;
+    std::ranges::transform(gauges_, states_.begin(), [](const auto &gauge) { return gauge->State(); });
+    const HpShown now = set_.Shown(states_, notesLeft);
+    if (!shown_.empty() && shown_.back().shown == now)
         return;
     if (!shown_.empty() && shown_.back().time == time)
-        shown_.back().shown = *now;
+        shown_.back().shown = now;
     else
-        shown_.push_back({time, *now});
+        shown_.push_back({time, now});
 }
 
-std::vector<HpGaugeState> PlayHp::States() const
+std::optional<HpShown> PlayHp::Shown() const noexcept
 {
-    std::vector<HpGaugeState> states;
-    states.reserve(gauges_.size());
-    for (const auto &gauge : gauges_)
-        states.push_back(gauge->State());
-    return states;
+    return shown_.empty() ? std::nullopt : std::optional{shown_.back().shown};
 }
 
-std::optional<HpShown> PlayHp::Shown() const
+std::optional<HpGaugeState> PlayHp::Judged() const noexcept
 {
     if (gauges_.empty())
         return std::nullopt;
-    return set_.Shown(States(), notesLeft_);
+    return states_[set_.Judged(states_)];
 }
 
-std::optional<HpGaugeState> PlayHp::Judged() const
-{
-    if (gauges_.empty())
-        return std::nullopt;
-    const std::vector<HpGaugeState> states = States();
-    return states[set_.Judged(states)];
-}
-
-std::span<const HpHistoryPoint> PlayHp::JudgedHistory() const
+std::span<const HpHistoryPoint> PlayHp::JudgedHistory() const noexcept
 {
     if (gauges_.empty())
         return {};
-    return gauges_[set_.Judged(States())]->History();
+    return gauges_[set_.Judged(states_)]->History();
 }
 
-bool PlayHp::RanOut() const
+bool PlayHp::RanOut() const noexcept
 {
     const auto ended = [](const HpGaugeState &state) {
         return state.applicable && !state.passed && HpEndsWhenEmpty(state.kind);
     };
-    return !gauges_.empty() && std::ranges::all_of(States(), ended);
+    return !states_.empty() && std::ranges::all_of(states_, ended);
 }

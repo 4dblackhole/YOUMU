@@ -9,19 +9,18 @@
 #include <vector>
 
 // The skin tree (App/SkinTree.h) as the player goes through it: the groups, and right below each group the leaves in it.
-// A place between a group and its leaf (Taiko.Circle.Highlight) is part of the leaf's label, as skin.ini writes it.
+// A place between a group and its leaf (Taiko.Circle.Highlight) is not one of them. What the player reads for a place is
+// in the language files (SkinPlaces.<name>).
 struct SkinPlace
 {
     std::string name; // As Skins/skin.ini names it.
-    // What a leaf is called inside its group (Highlight.Glow); empty for a group, whose name is in the language files.
-    std::string label;
     std::optional<std::size_t> above; // The index of the group it is in; none for the whole.
     std::size_t depth{};
     std::vector<std::size_t> below; // The groups and leaves right below it.
     // The elements of every leaf at or below it.
     std::vector<std::string> pictures, sounds;
 
-    [[nodiscard]] bool IsLeaf() const noexcept { return !label.empty(); }
+    [[nodiscard]] bool IsLeaf() const noexcept { return below.empty(); }
 };
 
 class SkinPlaces final

@@ -1,6 +1,7 @@
 ﻿param([string]$Runners = '', [switch]$SkipAnalysis, [switch]$Full, [switch]$Asan)
 # 코드 변경의 전체 검증을 차례로 실행합니다. 첫 실패 단계에서 멈춥니다(Docs/Contributing/Verification.md).
-#   Debug 빌드 → Debug 테스트 → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke·CrashDiagnosticsTests
+#   화면 글자 키 검사(check_text_keys, 빌드 없음)
+#   → Debug 빌드 → Debug 테스트 → Release 빌드 → Release 테스트 → QA 빌드 → QA smoke·CrashDiagnosticsTests
 #   → Client 코드 분석 Debug/Release → 아키텍처 검사
 #   → 조건식 검사(count_conditions/count_expressions) → 스타일 검사(check_style: YOUMU, 서브모듈 엔진)
 # -Runners를 비우면 Presentation 러너 전부, 'A,B'를 주면 그 러너만 돌립니다.
@@ -22,6 +23,8 @@ if ($Runners) { $runnerArgs = @('-Runners', $Runners) }
 if ($Full) { $runnerArgs += '-NoBuildCache' }
 $analysisArgs = @('-Analyze')
 if ($Full) { $analysisArgs += @('-Target', 'Rebuild') }
+Stage 'Text keys self-test' { python "$here/check_text_keys.py" --self-test }
+Stage 'Text keys' { python "$here/check_text_keys.py" }
 Stage 'Debug build' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Build.ps1" -Configuration Debug }
 Stage 'Debug tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration Debug -Core @runnerArgs }
 if ($Asan) { Stage 'Debug ASan tests' { powershell -NoProfile -ExecutionPolicy Bypass -File "$here/Test.ps1" -Configuration Debug -Asan @runnerArgs } }

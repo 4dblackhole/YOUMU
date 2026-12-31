@@ -9,6 +9,7 @@
 #include "Judgement/JudgeLevel.h"
 #include <format>
 #include <limits>
+#include <span>
 #include "../../ChartFixtures.h"
 
 namespace tests
@@ -85,7 +86,7 @@ namespace tests
                 gauge->Apply(RhythmTime{static_cast<std::int64_t>(index)}, MissedEvenly(index, count, misses) ? -1.0 : 1.0);
             return gauge->State();
         }
-        const HpGaugeState &StateOf(const std::vector<HpGaugeState> &states, const HpGaugeKind kind)
+        const HpGaugeState &StateOf(const std::span<const HpGaugeState> states, const HpGaugeKind kind)
         {
             const auto found = std::ranges::find(states, kind, &HpGaugeState::kind);
             Require(found != states.end(), "The play counts this gauge.");
@@ -921,14 +922,14 @@ namespace tests
     {
         // What the YOUMU set says of these states, written out again: the highest that passed or the lowest decides; the
         // highest that has not ended shows while notes are left.
-        HpGaugeKind ExpectedJudged(const std::vector<HpGaugeState> &states)
+        HpGaugeKind ExpectedJudged(const std::span<const HpGaugeState> states)
         {
             for (const HpGaugeState &state : states)
                 if (state.passed)
                     return state.kind;
             return states.back().kind;
         }
-        HpGaugeKind ExpectedShown(const std::vector<HpGaugeState> &states)
+        HpGaugeKind ExpectedShown(const std::span<const HpGaugeState> states)
         {
             for (const HpGaugeKind lasting : {HpGaugeKind::Lunatic, HpGaugeKind::Hard})
                 if (StateOf(states, lasting).passed)

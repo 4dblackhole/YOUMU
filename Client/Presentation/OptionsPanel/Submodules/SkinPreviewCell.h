@@ -32,8 +32,6 @@ class SkinPreviewCell final
     [[nodiscard]] PhantomCore::Visual2DNode &Node() const { return *box_; }
     // The picture that shows; none while there is none.
     [[nodiscard]] const std::optional<std::filesystem::path> &Shown() const noexcept { return shownPath_; }
-    // How many images it holds now.
-    [[nodiscard]] std::size_t HeldImages() const noexcept;
 
   private:
     struct Picture
