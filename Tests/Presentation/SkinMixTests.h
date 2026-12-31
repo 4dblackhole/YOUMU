@@ -491,6 +491,13 @@ namespace skin_mix_test
                 Check(std::abs(sprite->Bounds().height - room.height) < .01F &&
                           std::abs(sprite->Bounds().width - room.height / 2) < .01F,
                       "a picture keeps its ratio and touches the box");
+        // A 16:9 file read smaller is 228x128, a little wider than 16:9: it still covers the box.
+        screen.renderer.size = {228, 128};
+        screen.Frames(static_cast<int>(2 * SkinMixDialog::StepSeconds / Tick), Tick);
+        for (const auto &sprite : box.Children())
+            if (sprite->IsVisible())
+                Check(sprite->Bounds().height == room.height && sprite->Bounds().width == room.width,
+                      "a picture read smaller leaves no line of the box");
         // Pictures that take longer than their two seconds: what stands stays until the next one is there.
         screen.renderer.delay = 60;
         const auto stood = screen.Picture(*screen.Rows(SkinsList).front());

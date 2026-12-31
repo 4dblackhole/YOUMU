@@ -13,6 +13,13 @@ namespace
     // Dark, because most of the pictures are light and made for a dark lane or a coloured panel.
     constexpr auto BoxColor = ui_colors::Rgb(0x1B2436);
 
+    // A picture's side of the box, given its length at the picture's ratio. A file read smaller has whole pixels, so
+    // its ratio is off by up to one of them: a side that close to the box's is the box's, or a line of it would show.
+    [[nodiscard]] float SideInBox(const float length, const float pixels, const float room)
+    {
+        return room - length < room / pixels ? room : length;
+    }
+
     void SetOpacity(Visual2DNode &sprite, const float opacity)
     {
         ui_node::PaintSprite(sprite, ui_colors::Faded(ui_colors::White, opacity));
@@ -139,7 +146,8 @@ void SkinPreviewCell::Fit(Picture &picture)
         return;
     const auto room = box_->NodeSize();
     const float scale = std::min(room.width / size->width, room.height / size->height);
-    const float width = size->width * scale, height = size->height * scale;
+    const float width = SideInBox(size->width * scale, size->width, room.width);
+    const float height = SideInBox(size->height * scale, size->height, room.height);
     picture.sprite->SetBounds({(room.width - width) / 2, (room.height - height) / 2, width, height});
     ui_node::Require<SpriteVisualComponent>(*picture.sprite).SetImage(picture.image.Get());
     picture.sprite->SetVisible(true);
