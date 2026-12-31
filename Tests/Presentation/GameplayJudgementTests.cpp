@@ -12,6 +12,7 @@
 #include "TestAssets.h"
 #include "DrawPacketQueries.h"
 #include "Mode/Results/IPlayResultCollector.h"
+#include "Mode/Submodules/SessionHpGauge.h"
 #include "Parsing/ChartParser.h"
 #include "Presentation/LaneKeyBeam.h"
 #include "Presentation/ModePresentation.h"
@@ -1090,6 +1091,14 @@ namespace
             ++threadAllocations;
         return TRUE;
     }
+    [[nodiscard]] long AllocationsOf(const auto &action)
+    {
+        threadAllocations = 0;
+        const _CRT_ALLOC_HOOK previous = _CrtSetAllocHook(CountAllocation);
+        action();
+        _CrtSetAllocHook(previous);
+        return threadAllocations;
+    }
 #endif
 
     // The play screen of one session with a renderer that only reads image sizes.
@@ -1315,14 +1324,7 @@ namespace
         const RhythmTime at = timedNotes[8].Timing();
         loaded.session->RewindJudgements(at);
         screen.Show(at);
-        const auto allocations = [&]
-        {
-            threadAllocations = 0;
-            const _CRT_ALLOC_HOOK previous = _CrtSetAllocHook(CountAllocation);
-            screen.Show(at);
-            _CrtSetAllocHook(previous);
-            return threadAllocations;
-        };
+        const auto allocations = [&] { return AllocationsOf([&] { screen.Show(at); }); };
         static_cast<void>(allocations());
         const long steady = allocations();
         for (int round = 0; round < 3; ++round)
@@ -1336,6 +1338,55 @@ namespace
         }
 #endif
     }
+
+#ifdef _DEBUG
+    // The play screen asks what shows and the session whether the play is over at every frame: from the start, through
+    // Lunatic, Hard and Normal with Easy behind it, past the last note, neither they nor the result's gauge allocate.
+    void TestHpAskedEveryFrame()
+    {
+        PatternDocument pattern;
+        pattern.mode = "Taiko";
+        pattern.baseBpm = 120;
+        constexpr std::int64_t notes = 40;
+        for (std::int64_t i = 0; i < notes; ++i)
+            pattern.notes.push_back({{i / 4, {i % 4, 4}}, 1});
+        auto loaded = TaikoMode{}.CreateSession(pattern);
+        Check(loaded.Succeeded(), "The HP fixture must load.");
+        PlaySession &session = *loaded.session;
+        PlayHp hp = CreateSessionHp(session);
+        session.SetHp(&hp);
+        constexpr int frames = 1000;
+        const auto asked = [&hp]
+        {
+            const NoteProcessResult nothingJudged;
+            std::size_t answers = 0;
+            const long made = AllocationsOf(
+                [&]
+                {
+                    for (int frame = 0; frame < frames; ++frame)
+                    {
+                        hp.Consume(nothingJudged, false);
+                        answers += hp.Shown().has_value() + hp.Judged().has_value() + !hp.RanOut();
+                        answers += !hp.States().empty() + !hp.JudgedHistory().empty();
+                    }
+                });
+            Check(made == 0, "Asking for the HP allocates nothing.");
+            return answers;
+        };
+        static_cast<void>(asked());
+        std::set<HpGaugeKind> shown{hp.Shown()->gauge.kind};
+        bool layered = false;
+        for (const auto &note : session.Gear().Lanes().front().Notes())
+        {
+            static_cast<void>(session.Update(note.Timing() + RhythmDuration{400'000}));
+            Check(asked() == frames * std::size_t{5}, "Every gauge and its curve are there.");
+            shown.insert(hp.Shown()->gauge.kind);
+            layered |= hp.Shown()->behind.has_value();
+        }
+        Check(session.FinalizedNoteCount() == notes && shown.size() == 4 && layered, "The play went through every gauge.");
+        session.SetHp(nullptr);
+    }
+#endif
 
     void TestCountOnlyHeadsAndCounters()
     {
@@ -2399,6 +2450,9 @@ int main()
         TestOverallSpeedStress();
         TestLastHitHeads();
         TestLastHitStress();
+#ifdef _DEBUG
+        TestHpAskedEveryFrame();
+#endif
         TestCountOnlyHeadsAndCounters();
         TestDengDengWrongOrderFeedback();
         TestScreenErrorLine();

@@ -459,7 +459,8 @@ std::unique_ptr<IPlayResult> PlaySession::TakeResult(const PlayEndReason reason,
     std::span<const HpHistoryPoint> points;
     if (hp_ != nullptr)
     {
-        outcome.hpGauges = hp_->States();
+        const auto gauges = hp_->States();
+        outcome.hpGauges.assign(gauges.begin(), gauges.end());
         outcome.judgedHpGauge = hp_->Judged().value_or(HpGaugeState{}).kind;
         points = hp_->JudgedHistory();
     }
