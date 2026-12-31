@@ -230,7 +230,10 @@ void SkinMixDialog::AddPlaces(const std::size_t place)
 std::wstring SkinMixDialog::NameOf(const std::size_t place) const
 {
     const auto &shown = Place(place);
-    return shown.IsLeaf() ? WideText(shown.label) : std::wstring(context_.Texts().Get("SkinPlaces." + shown.name));
+    if (shown.IsLeaf())
+        return WideText(shown.label);
+    const std::string key = "SkinPlaces." + shown.name;
+    return std::wstring(context_.Texts().Get(key));
 }
 
 std::wstring SkinMixDialog::SameAs(const std::size_t place) const
