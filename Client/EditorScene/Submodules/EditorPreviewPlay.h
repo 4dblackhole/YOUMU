@@ -78,7 +78,7 @@ class EditorPreviewPlay final
     using Compiled = std::optional<Play>;
     void Start(const IEditorContext &state, std::string_view mode);
 
-    ChartLoadWorkers &workers_;
+    ChartLoadWorkers &workers_; // style-allow(reference-member): ClientLogic: no engine dependency
     ChartLoadJob<Compiled> job_;
     std::optional<Play> play_;
     std::optional<Play> retired_; // The play Collect replaced, until the next MoveTo.

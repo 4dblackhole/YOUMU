@@ -75,7 +75,7 @@ class ReplayExport final
 
     const Source source_;
     const std::unique_ptr<IExportedPlay> play_;
-    const PhantomCore::EngineServices &services_;
+    PhantomCore::Borrowed<const PhantomCore::EngineServices> services_;
     const PhantomCore::WindowResolution size_;
     bool opening_{true};
     std::unique_ptr<OffscreenReplay> replay_; // From the opened replay until the last frame.

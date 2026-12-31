@@ -136,7 +136,7 @@ class GameplayAudioSession final
     AudioResourceState resources_{AudioResourceState::Loading};
     double nextPoll_{};
     TimelineCursor metronomeCursor_, knownCursor_;
-    std::span<const AudioCueRequest> knownCues_; // SetKnownCues.
+    std::span<const AudioCueRequest> knownCues_; // style-allow(reference-member): domain type: no anchor (SetKnownCues)
     // Built once: a beat only sets the time, so scheduling one copies no sound name. Their names are this audio
     // session's own (not a play session's, which a retry replaces); the router finds them by text.
     InternedNameTable metronomeNames_;

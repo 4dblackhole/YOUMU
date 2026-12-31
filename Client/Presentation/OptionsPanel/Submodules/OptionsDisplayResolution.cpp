@@ -46,25 +46,25 @@ namespace
 void OptionsDisplay::CreateResolutionControls()
 {
     resolutionCombo_ = CreateComboField("Resolution", resolutionLabel_, {}, ResolutionControlHeight);
-    auto &content = context_.Content();
-    const float contentHeight = context_.ContentHeight();
+    auto &content = context_->Content();
+    const float contentHeight = context_->ContentHeight();
     // The row under the drop-down, in the content's top-left coordinates.
     const float rowTop = contentHeight - resolutionCombo_->Bounds().y + ControlRowGap;
     for (std::size_t side = 0; side < resolutionBoxes_.size(); ++side)
     {
         const std::string name = std::string("Options.Resolution.") + SideNames[side];
-        auto look = NumberBoxLook(context_.Theme(), SideBoxWidth - SideLetterWidth, L"");
-        look.caption = {context_.Theme().Fonts().TextSet(), AxisLetterSize, AxisLetterWeight, LabelColor};
+        auto look = NumberBoxLook(context_->Theme(), SideBoxWidth - SideLetterWidth, L"");
+        look.caption = {context_->Theme().Fonts().TextSet(), AxisLetterSize, AxisLetterWeight, LabelColor};
         look.captionWidth = SideLetterWidth;
         look.captionGap = 0;
         look.pixelsPerStep = SidePixelsPerStep;
         look.dragThreshold = NumberDragThreshold;
         const float left = ContentLeft + static_cast<float>(side) * (SideBoxWidth + SideGap);
         auto &box = resolutionBoxes_[side];
-        box.Create(context_, TopLeft({left, rowTop, SideBoxWidth, ControlHeight}, contentHeight),
+        box.Create(*context_, TopLeft({left, rowTop, SideBoxWidth, ControlHeight}, contentHeight),
                    SideRange(side, LargestExtent, 0), std::move(look), name, ShownSide(side));
         ui_node::Require<NumberBoxComponent>(box.Node())
-            .SetCaption(std::wstring(context_.Texts().Get(SideLetterKeys[side])));
+            .SetCaption(std::wstring(context_->Texts().Get(SideLetterKeys[side])));
         const Rect line = TopLeft({left + SideLetterWidth, rowTop, SideBoxWidth - SideLetterWidth, ControlHeight},
                                   contentHeight);
         AddFieldLine(content, line, box.Node().ZIndex(), name + ".Line");
@@ -73,8 +73,8 @@ void OptionsDisplay::CreateResolutionControls()
 
 WindowResolution OptionsDisplay::CurrentResolution() const
 {
-    const auto &saved = context_.Settings().Values();
-    const auto *window = context_.Window();
+    const auto &saved = context_->Settings().Values();
+    const auto *window = context_->Window();
     return window ? window->ClientSize() : WindowResolution{saved.windowWidth, saved.windowHeight};
 }
 
@@ -92,9 +92,9 @@ void OptionsDisplay::ApplySide(const std::size_t side, const double value)
 
 void OptionsDisplay::RefreshResolutionControls()
 {
-    const auto &texts = context_.Texts();
-    auto *window = context_.Window();
-    SetCaption(context_.Fonts(), *resolutionLabel_, std::wstring(Options(texts).resolution));
+    const auto &texts = context_->Texts();
+    auto *window = context_->Window();
+    SetCaption(context_->Fonts(), *resolutionLabel_, std::wstring(Options(texts).resolution));
     resolutions_.clear();
     const auto current = CurrentResolution();
     if (window)
@@ -103,8 +103,8 @@ void OptionsDisplay::RefreshResolutionControls()
         if (auto *const failure = std::get_if<std::string>(&listed))
         {
             // The monitor's mode query failed: shown in the status, and the list keeps only the current size.
-            context_.SetStatus(OptionsStatus::WindowFailed);
-            context_.StatusDetail() = std::move(*failure);
+            context_->SetStatus(OptionsStatus::WindowFailed);
+            context_->StatusDetail() = std::move(*failure);
         }
         else
             resolutions_ = std::move(std::get<std::vector<WindowResolution>>(listed));
@@ -142,7 +142,7 @@ void OptionsDisplay::SelectResolution(const std::size_t index)
     const WindowResolution size = resolutions_[index];
     for (auto &box : resolutionBoxes_)
         static_cast<void>(box.TakePending());
-    context_.CancelKeyboardEdit();
+    context_->CancelKeyboardEdit();
     ApplyResolution(size);
 }
 
@@ -150,7 +150,7 @@ bool OptionsDisplay::ProcessResolutionAction(const Action &action)
 {
     for (std::size_t side = 0; side < resolutionBoxes_.size(); ++side)
     {
-        const auto handled = resolutionBoxes_[side].ProcessAction(context_, *this, action);
+        const auto handled = resolutionBoxes_[side].ProcessAction(*context_, *this, action);
         if (!handled)
             continue;
         if (handled->apply)
@@ -166,7 +166,7 @@ bool OptionsDisplay::ProcessResolutionAction(const Action &action)
 
 void OptionsDisplay::ApplyResolution(const WindowResolution size)
 {
-    auto *window = context_.Window();
+    auto *window = context_->Window();
     if (!window)
         return;
     const auto previous = window->ClientSize();
@@ -178,23 +178,23 @@ void OptionsDisplay::ApplyResolution(const WindowResolution size)
     // The window says why it refused; a change it made starts with no detail.
     if (auto refused = window->SetClientSize(size))
     {
-        context_.StatusDetail() = std::move(*refused);
-        context_.SetStatus(OptionsStatus::WindowFailed);
+        context_->StatusDetail() = std::move(*refused);
+        context_->SetStatus(OptionsStatus::WindowFailed);
     }
     else
     {
-        context_.StatusDetail().clear();
+        context_->StatusDetail().clear();
         // Windows may keep the window smaller than asked (its largest tracking size): the size it took is saved.
         const auto taken = window->ClientSize();
-        auto candidate = context_.Settings().Values();
+        auto candidate = context_->Settings().Values();
         candidate.windowWidth = taken.width;
         candidate.windowHeight = taken.height;
-        if (!context_.Save(candidate))
+        if (!context_->Save(candidate))
         {
             if (const auto restore = window->SetClientSize(previous))
-                context_.StatusDetail() += " | Restore failed: " + *restore;
+                context_->StatusDetail() += " | Restore failed: " + *restore;
         }
     }
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }

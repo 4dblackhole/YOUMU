@@ -70,7 +70,7 @@ void HitSoundsChannel::DrawGraph(const ComposeGraph &graph)
             continue;
         const auto choice = std::ranges::find(choices, change.keyType, &EditorSoundChoice::keyType);
         const bool first = choice == choices.begin();
-        const auto color = HitSoundColor(change.keyType, choices, view_.Theme().Compose());
+        const auto color = HitSoundColor(change.keyType, choices, view_->Theme().Compose());
         Box({x - 1, top + 3, 2, h - 6}, color);
         const auto name = choice == choices.end() ? std::to_wstring(change.keyType) : choice->label;
         Chip(x, top + h * (first ? .3F : .72F), name + L" " + utf8::ToWideLossy(change.soundIndex), color,

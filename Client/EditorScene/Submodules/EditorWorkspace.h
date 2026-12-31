@@ -515,14 +515,6 @@ class EditorWorkspace final : public IEditorContext
     bool creating_{};
     // The chart's files as last looked for (see ChartFiles); stale until the first look.
     PhantomCore::LazyValue<EditorChartFiles> chartFiles_;
-
-  public:
-    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
-    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
-
-  private:
-    // The anchor: last member, so it is checked first when this object goes.
-    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
 // The pattern offset's controls on the Audio tab: a step of milliseconds from the offset

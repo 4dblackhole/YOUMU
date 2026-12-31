@@ -19,7 +19,7 @@ namespace
 
 void EditorComposeTab::DrawTimeAxis()
 {
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     const auto axis = EditorTimeAxis::Realtime(state_->Document().Timeline(), state_->Score().realtimeZoom,
                                                places.ruler.x + layout::TimeAxisNowOffset, state_->TimeMilliseconds());
     DrawRuler(axis);
@@ -39,7 +39,7 @@ void EditorComposeTab::DrawStrip(const EditorTimeAxis &axis)
     // Every row's changes as ticks of their kinds' colours; a row higher among the heads draws over a lower one. A
     // press on a tick chooses its row and selects the change.
     constexpr float Tick = 3, SelectedTick = 7, Reach = 4;
-    const Rect &strip = view_.Places().strip;
+    const Rect &strip = view_->Places().strip;
     const float right = strip.x + strip.width;
     Box(strip, ui_colors::Rgb(0xEAF1FA, .97F));
     Box({strip.x, strip.y + strip.height - 1, strip.width, 1}, ui_colors::Faded(theme::Brand, .25F));
@@ -70,7 +70,7 @@ void EditorComposeTab::DrawStrip(const EditorTimeAxis &axis)
 
 void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
 {
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     const Rect &ruler = places.ruler, &graph = places.graph;
     const float right = ruler.x + ruler.width;
     Box(ruler, ui_colors::Rgb(0xEAF1FA, .97F));
@@ -80,14 +80,14 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
     const int division = state_->Score().division;
     std::int64_t first{}, last{};
     if (auto refused = Assign(first, MeasureNearTime(timeline, axis.TimeAt(ruler.x).count() / 1000.0)))
-        return view_.FailBuild(std::move(*refused));
+        return view_->FailBuild(std::move(*refused));
     if (auto refused = Assign(last, MeasureNearTime(timeline, axis.TimeAt(right).count() / 1000.0)))
-        return view_.FailBuild(std::move(*refused));
+        return view_->FailBuild(std::move(*refused));
     for (auto m = std::max<std::int64_t>(0, first - 1); m <= std::min(last + 1, MaximumMeasureCount - 1); ++m)
     {
         MusicalTimeline::MeasureTimeSpan span;
         if (auto refused = Assign(span, timeline.TryMeasureSpan(m)))
-            return view_.FailBuild(std::move(*refused));
+            return view_->FailBuild(std::move(*refused));
         if (span.end <= span.begin)
             continue;
         const int count = static_cast<int>(
@@ -97,7 +97,7 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
         {
             const MusicalPosition p{m, {i, division * 4}};
             if (auto refused = EditorMessage::From(timeline.CheckPosition(p)))
-                return view_.FailBuild(std::move(*refused));
+                return view_->FailBuild(std::move(*refused));
             if (!timeline.IsPositionActive(p))
                 continue;
             const float x = axis.X(timeline.Compile(p));
@@ -125,7 +125,7 @@ void EditorComposeTab::DrawRuler(const EditorTimeAxis &axis)
 void EditorComposeTab::DrawCutsAndRange(const EditorTimeAxis &axis)
 {
     const auto &timeline = state_->Document().Timeline();
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     const Rect &ruler = places.ruler;
     const float left = ruler.x, right = ruler.x + ruler.width;
     // Cuts over the strip and the graph, hatched HatchHeight down from the strip's top.
@@ -152,11 +152,11 @@ void EditorComposeTab::DrawShownRange(const EditorTimeAxis &axis)
     // Only Realtime shows the mode's edit area; the frame's edges stand at the span's ends, cut to the ruler.
     if (state_->Score().View() != ComposeView::Realtime)
         return;
-    const auto shown = state_->Mode().ShownTimeRange(*state_, view_.Areas());
+    const auto shown = state_->Mode().ShownTimeRange(*state_, view_->Areas());
     if (!shown)
         return;
     constexpr float Edge = 2;
-    const Rect &ruler = view_.Places().ruler;
+    const Rect &ruler = view_->Places().ruler;
     const float right = ruler.x + ruler.width;
     const float x0 = std::clamp(axis.X(shown->first), ruler.x, right);
     const float x1 = std::clamp(axis.X(shown->second), ruler.x, right);

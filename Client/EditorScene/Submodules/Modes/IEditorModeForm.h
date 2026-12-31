@@ -81,4 +81,13 @@ class IEditorModeForm
     virtual void Place(Id id, PhantomCore::Rect rect) = 0;
     // Removes every control: the mode declares its form again when its rows changed.
     virtual void Reset() = 0;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor, in the interface so every implementation lends itself. It is checked after the implementation's
+    // members are gone.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };

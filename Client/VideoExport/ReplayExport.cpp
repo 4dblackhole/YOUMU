@@ -51,7 +51,7 @@ void ReplayExport::Cancel()
     writer_.reset();
     drawn_.clear();
     if (std::exchange(replay_, nullptr))
-        services_.offscreen->Finish();
+        services_->offscreen->Finish();
 }
 
 double ReplayExport::Progress() const noexcept
@@ -78,7 +78,7 @@ std::optional<ReplayExportEnd> ReplayExport::Open()
     if (auto *const problem = std::get_if<std::string>(&*opened))
         return ReplayExportFailed{std::move(*problem)};
     replay_ = std::make_unique<OffscreenReplay>(source_.parts, VideoLaunch(source_),
-                                                std::get<OpenedReplay>(std::move(*opened)), play_->Result(), services_,
+                                                std::get<OpenedReplay>(std::move(*opened)), play_->Result(), *services_,
                                                 size_);
     opening_ = false;
     return std::nullopt;
@@ -94,7 +94,7 @@ std::optional<ReplayExportEnd> ReplayExport::Prepare()
     plan_.emplace(replay_->Length(), replay_->Rate(), replay_->SecondsAfterPlay());
     resultPicture_ = replay_->DrawResult();
     // It stands in many frames before the next one is drawn, so it is completed now.
-    services_.offscreen->Finish();
+    services_->offscreen->Finish();
     path_ = NextVideoPath(source_.folder, source_.launch.songTitle, source_.launch.patternTitle, LocalScreenshotTime());
     VideoFileSettings settings;
     settings.path = path_;
@@ -164,7 +164,7 @@ void ReplayExport::HandOver(DrawnFrame frame)
 void ReplayExport::EndVideo()
 {
     // Finish completes the last pictures: the few the GPU still had, which may stand past the writer's limit.
-    services_.offscreen->Finish();
+    services_->offscreen->Finish();
     for (DrawnFrame &frame : drawn_)
         HandOver(std::move(frame));
     drawn_.clear();

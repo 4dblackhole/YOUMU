@@ -1,4 +1,5 @@
 #pragma once
+#include "PhantomCore.h"
 #include "Editing/EditorDisplayValues.h"
 #include "EditorScene/Submodules/ComposeAutomationTrack.h"
 #include "Editing/IEditorDocument.h"
@@ -146,4 +147,13 @@ class IEditorContext
     virtual void SelectNoteRange(MusicalPosition, MusicalPosition) = 0;
     virtual const std::optional<std::pair<MusicalPosition, MusicalPosition>> &
     NoteSelectionRange() const noexcept = 0;
+
+  public:
+    // Lends this object to PhantomCore::Borrowed; no Borrowed may still point at it when it goes.
+    [[nodiscard]] const PhantomCore::BorrowAnchor &Borrows() const noexcept { return borrows_; }
+
+  private:
+    // The anchor, in the interface so every implementation lends itself. It is checked after the implementation's
+    // members are gone.
+    [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };

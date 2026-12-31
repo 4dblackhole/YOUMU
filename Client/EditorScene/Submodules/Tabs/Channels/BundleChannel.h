@@ -45,7 +45,7 @@ class BundleChannel : public EffectChannel
     // Makes line index the target.
     void MakeTarget(const EditorActionContext &context, std::size_t index);
 
-    std::span<const Line> lines_;
+    std::span<const Line> lines_; // style-allow(reference-member): static table
     EffectCommandType target_;
     std::array<EditorForm::Id, editor_layout::MaximumHeadLines> names_{};
 };

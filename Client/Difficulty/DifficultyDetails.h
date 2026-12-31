@@ -69,7 +69,7 @@ class DifficultyDetails final
     void AskGraph();
     [[nodiscard]] State &Worker();
 
-    const ChartDifficulties &source_;
+    const ChartDifficulties &source_; // style-allow(reference-member): ClientLogic: no engine dependency
     std::optional<Chart> chart_;
     std::optional<DifficultyGraphChoice> choice_;
     std::optional<RatedTable> table_;

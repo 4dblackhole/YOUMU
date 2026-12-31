@@ -22,11 +22,11 @@ struct PlayKeyState
 // A part of one play frame that is judged without a control key in it. Borrowed for the call.
 struct PlayStretch
 {
-    const PhantomCore::InputState &input;
+    const PhantomCore::InputState &input; // style-allow(reference-member): one call
     // The frame's input events [firstEvent, endEvent) belong to this part.
     std::size_t firstEvent{};
     std::size_t endEvent{};
-    const RhythmTimer &timer;
+    const RhythmTimer &timer; // style-allow(reference-member): one call
     // Events before this QPC time, while the clock did not run, are not judged.
     std::int64_t startTicks{};
     // Where the clock stands at the end of the part, with the keys held just before endEvent.

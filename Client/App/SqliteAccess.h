@@ -60,7 +60,7 @@ namespace sqlite_access
       private:
         // style-allow(raw-pointer-member): one call
         sqlite3 *db_; // Borrowed for one scope; the function that opened the connection owns it.
-        Failure &failure_; // The call's, declared before this guard.
+        Failure &failure_; // style-allow(reference-member): one call: the caller's, declared before this guard
         bool begun_{}, committed_{};
     };
     // Opens the database file, making it and its folder when missing. A statement waits this long for another

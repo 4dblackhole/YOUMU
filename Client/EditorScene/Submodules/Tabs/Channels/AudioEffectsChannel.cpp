@@ -45,7 +45,7 @@ void AudioEffectsChannel::DrawGraph(const ComposeGraph &graph)
         std::string_view name;
         Color color;
     };
-    const auto &colors = view_.Theme().Compose().kinds.audioEffects;
+    const auto &colors = view_->Theme().Compose().kinds.audioEffects;
     const std::array effects{EffectCurve{EffectCommandType::ReverbSend, "Rev", colors[0]},
                              EffectCurve{EffectCommandType::LowPassCutoff, "LP", colors[1]},
                              EffectCurve{EffectCommandType::HighPassCutoff, "HP", colors[2]}};

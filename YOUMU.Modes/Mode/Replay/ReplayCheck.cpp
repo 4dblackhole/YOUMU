@@ -8,7 +8,7 @@ namespace
     // Runs each kind of step on the borrowed session. The sounds and effects of the results are not used here.
     struct StepRunner
     {
-        PlaySession &session;
+        PlaySession &session; // style-allow(reference-member): one call
         void operator()(const AttemptInput &input) const
         {
             static_cast<void>(session.ProcessInput(input.key, input.edge, input.time));

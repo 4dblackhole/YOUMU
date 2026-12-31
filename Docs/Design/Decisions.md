@@ -90,8 +90,9 @@
 
 ### ARC-02 빌린 포인터 검사
 
-구현: 구현(엔진 대상, Client의 객체·노드·Canvas·서비스 빌림 멤버 전부. 새 raw pointer 멤버는 style 검사의
-엄격 `raw-pointer-member`가 막는다).
+구현: 구현(엔진 대상, Client의 객체·노드·Canvas·서비스 빌림 멤버 전부. 새 raw pointer 멤버와 참조·view 멤버는 style 검사의
+엄격 `raw-pointer-member`와 `reference-member`가 막는다. 엔진 없이 빌드하는 `YOUMU.ClientLogic`과 도메인 라이브러리의 객체는
+`BorrowAnchor`를 가질 수 없어 참조로 빌리고 `style-allow`에 종류를 적는다).
 
 - **ARC-02.1** 호출보다 오래 남는 빌림(멤버, 저장한 콜백의 대상)은 엔진의 `Borrowed<T>`로 둔다. 빌려 주는 객체는 `BorrowAnchor`를 갖는다
   (계약: 엔진 `Docs/BorrowedPointers.md`). 이유: "빌린 것은 소유자보다 오래 살지 않는다"를 주석이 아니라 실행으로 검사한다.

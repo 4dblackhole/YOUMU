@@ -21,7 +21,7 @@ void EditorNotesSpacing::StepSpacing(EditorWorkspace &state, const int direction
 void EditorNotesSpacing::Declare(EditorForm &heads, const Rect head)
 {
     // The Tools' own looks: their captions, their numbers and their step buttons.
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     const float right = head.x + head.width, stepTop = head.y + RowHeight + RowGap;
     const float widerX = right - StepSize, spacingX = widerX - SpacingWidth, narrowerX = spacingX - StepSize;
     controls_.row = heads.Button({head.x, head.y, head.width, RowHeight}, L"", looks.headRow,

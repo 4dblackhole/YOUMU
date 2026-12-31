@@ -39,14 +39,14 @@ SongFolderDialog::SongFolderDialog(OptionsContext &context)
                                  Borrowed<ScreenVisual2DManager>(context.Visuals()), false})
 {
     auto &body = modal_.Body();
-    const auto &fonts = context_.Fonts();
+    const auto &fonts = context_->Fonts();
     nameCaption_ = ui_modal::CreateText(fonts, body, "Options.SongFolder.NameCaption", 13, 600, LabelColor);
-    name_ = ui_modal::CreateField(context_.Theme(), body, "Options.SongFolder.Name", false);
+    name_ = ui_modal::CreateField(context_->Theme(), body, "Options.SongFolder.Name", false);
     ui_modal::FieldInput(*name_).SetRules({.maxLength = SongFolders::MaximumNameLength, .allowedCharacters = {}});
     placeCaption_ = ui_modal::CreateText(fonts, body, "Options.SongFolder.PlaceCaption", 13, 600, LabelColor);
     // The box shows the place and opens the Windows dialog like Browse.
     place_ = CreateButton(body, {0, 0, 1, 1}, L"", "Options.SongFolder.Place");
-    browse_ = ui_kit::Button(context_.Theme().SecondaryButton(), body, {}, L"", "Options.SongFolder.Browse");
+    browse_ = ui_kit::Button(context_->Theme().SecondaryButton(), body, {}, L"", "Options.SongFolder.Browse");
     error_ = ui_modal::CreateText(fonts, body, "Options.SongFolder.Error", ErrorSize, 700, ui_colors::theme::Danger);
     Layout();
     StyleFieldButton(fonts, *place_, false);
@@ -69,8 +69,8 @@ void SongFolderDialog::Layout()
 
 void SongFolderDialog::RefreshTexts()
 {
-    const auto &texts = context_.Texts();
-    const auto &fonts = context_.Fonts();
+    const auto &texts = context_->Texts();
+    const auto &fonts = context_->Fonts();
     modal_.SetTexts(texts.Get("Options.songsFolder"), L"", texts.Get("Options.folderCancel"), texts.Get("Options.folderOk"));
     ui_modal::SetText(fonts, *nameCaption_, texts.Get("Options.folderName"));
     ui_modal::SetText(fonts, *placeCaption_, texts.Get("Options.folderPlace"));
@@ -93,7 +93,7 @@ void SongFolderDialog::Open(const std::optional<std::size_t> index)
     std::wstring name;
     if (index_)
     {
-        const auto &folder = context_.Settings().Values().songFolders.All()[*index_];
+        const auto &folder = context_->Settings().Values().songFolders.All()[*index_];
         name = folder.name;
         path_ = folder.path;
     }
@@ -137,8 +137,8 @@ std::optional<SongFolderDialog::Draft> SongFolderDialog::Try() const
 {
     if (!path_)
         return std::nullopt;
-    Draft draft{context_.Settings().Values().songFolders, std::nullopt};
-    const auto places = context_.Settings().SongPlaces();
+    Draft draft{context_->Settings().Values().songFolders, std::nullopt};
+    const auto places = context_->Settings().SongPlaces();
     draft.problem = index_ ? draft.folders.Replace(*index_, {Name(), *path_}, places)
                            : draft.folders.Add({Name(), *path_}, places);
     return draft;
@@ -146,35 +146,35 @@ std::optional<SongFolderDialog::Draft> SongFolderDialog::Try() const
 
 void SongFolderDialog::ShowPlace()
 {
-    const auto shown = path_ ? context_.Settings().SongPlaces().Resolve(*path_).wstring() : std::wstring{};
+    const auto shown = path_ ? context_->Settings().SongPlaces().Resolve(*path_).wstring() : std::wstring{};
     const float room = place_->NodeSize().width - 2 * TextInset;
     auto &text = ui_node::Require<TextVisualComponent>(*place_);
-    SetCaption(context_.Fonts(), *place_, ShortenText(shown, text.FontSize(), room));
+    SetCaption(context_->Fonts(), *place_, ShortenText(shown, text.FontSize(), room));
 }
 
 void SongFolderDialog::ShowProblem()
 {
     const auto draft = Try();
     const auto key = draft && draft->problem ? ProblemTexts[static_cast<std::size_t>(*draft->problem)] : std::string_view{};
-    ShowError(key.empty() ? std::wstring_view{} : context_.Texts().Get(key));
+    ShowError(key.empty() ? std::wstring_view{} : context_->Texts().Get(key));
     modal_.SetPrimaryEnabled(draft && !draft->problem);
 }
 
 void SongFolderDialog::ShowError(const std::wstring_view text)
 {
-    ui_modal::SetText(context_.Fonts(), *error_, WrapText(text, ErrorSize, ErrorWidth));
+    ui_modal::SetText(context_->Fonts(), *error_, WrapText(text, ErrorSize, ErrorWidth));
 }
 
 void SongFolderDialog::Browse()
 {
-    const auto picked = context_.PickFolder(std::wstring(context_.Texts().Get("Options.songsFolder")));
+    const auto picked = context_->PickFolder(std::wstring(context_->Texts().Get("Options.songsFolder")));
     waitRelease_ = true;
     if (!picked)
         return;
     // A name that came from the last place follows the new one; a typed one stays.
     const auto name = Name();
     const bool follows = name.empty() || (path_ && name == SongFolders::NameFor(*path_));
-    path_ = context_.Settings().SongPlaces().Stored(*picked);
+    path_ = context_->Settings().SongPlaces().Stored(*picked);
     if (follows)
         ui_modal::SetFieldText(*name_, SongFolders::NameFor(*path_));
     ShowPlace();
@@ -187,11 +187,11 @@ void SongFolderDialog::Submit()
     auto draft = Try();
     if (!draft || draft->problem)
         return;
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.songFolders = std::move(draft->folders);
-    if (!context_.Save(candidate))
+    if (!context_->Save(candidate))
     {
-        ShowError(WideText(context_.StatusDetail()));
+        ShowError(WideText(context_->StatusDetail()));
         return;
     }
     saved_ = index_.value_or(candidate.songFolders.All().size() - 1);

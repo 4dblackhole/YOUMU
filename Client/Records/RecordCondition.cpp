@@ -263,8 +263,8 @@ namespace
                                                     { return Lowered(definition.key) == word; });
             return found == modeOptions_.end() ? nullptr : &*found;
         }
-        std::string_view source_;
-        std::span<const ModeOptionDefinition> modeOptions_;
+        std::string_view source_; // style-allow(reference-member): one call
+        std::span<const ModeOptionDefinition> modeOptions_; // style-allow(reference-member): one call
         std::string token_;
         unsigned terms_{};
         RecordCondition output_;

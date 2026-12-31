@@ -85,7 +85,7 @@ class TaikoResultView final : public IResultView
                                         PhantomCore::Color textColor, PhantomCore::ImageHandle icon,
                                         float contentLeft);
     void ProcessPointer(const PhantomCore::InputState &input, double deltaSeconds);
-    const TaikoPlayResult &result_;
+    const TaikoPlayResult &result_; // style-allow(reference-member): domain type: no anchor
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     PhantomCore::Borrowed<const TextCatalog> texts_;
     // The game client's; it outlives the view (see the constructor).

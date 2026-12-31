@@ -65,6 +65,6 @@ class EditorDocumentLoader final
             work.Failed();
         return opened;
     }
-    ChartLoadWorkers &workers_;
+    ChartLoadWorkers &workers_; // style-allow(reference-member): ClientLogic: no engine dependency
     ChartLoadJob<std::optional<Result>> job_; // Empty inside: the load was cancelled.
 };

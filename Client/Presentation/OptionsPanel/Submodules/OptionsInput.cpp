@@ -105,7 +105,7 @@ std::vector<float> OptionsInput::FieldHeights() const
 void OptionsInput::Create()
 {
     CreateRestartKeyControl();
-    auto &content = context_.Content();
+    auto &content = context_->Content();
     for (const auto &layout : inputLayouts_)
     {
         const auto *presentation = FindModePresentation(layout.modeId);
@@ -121,13 +121,13 @@ void OptionsInput::Create()
             {
                 KeyRow row{layout.modeId, binding.id, binding.displayName, slot};
                 const auto name = "Options.Key." + row.mode + "." + row.binding + "." + std::to_string(slot);
-                const float top = context_.NextField(ControlHeight);
-                row.label = CreateFieldLabel(context_.Fonts(), content, top, name + ".Label");
+                const float top = context_->NextField(ControlHeight);
+                row.label = CreateFieldLabel(context_->Fonts(), content, top, name + ".Label");
                 row.button = CreateButton(
                     content, TopLeft({ContentLeft, top + ControlOffset, FieldWidth, ControlHeight},
-                                     context_.ContentHeight()),
+                                     context_->ContentHeight()),
                     L"", name);
-                StyleFieldButton(context_.Fonts(), *row.button, true);
+                StyleFieldButton(context_->Fonts(), *row.button, true);
                 AddFieldLine(content, *row.button, name + ".Line");
                 keyRows_.push_back(std::move(row));
             }
@@ -137,41 +137,41 @@ void OptionsInput::Create()
 // The Input section card: the mode name above, the key summary inside.
 void OptionsInput::CreateKeyCard(KeyOverlay &overlay, const ModeInputLayout &layout, const std::string &prefix)
 {
-    auto &content = context_.Content();
-    const float top = context_.NextField(KeyCardHeight);
-    modeLabels_.emplace_back(CreateFieldLabel(context_.Fonts(), content, top, "Options.Keys." + layout.modeId));
+    auto &content = context_->Content();
+    const float top = context_->NextField(KeyCardHeight);
+    modeLabels_.emplace_back(CreateFieldLabel(context_->Fonts(), content, top, "Options.Keys." + layout.modeId));
     overlay.open = CreateButton(
-        content, TopLeft({ContentLeft, top + ControlOffset, FieldWidth, KeyCardHeight}, context_.ContentHeight()), L"",
+        content, TopLeft({ContentLeft, top + ControlOffset, FieldWidth, KeyCardHeight}, context_->ContentHeight()), L"",
         prefix + ".OpenKeys");
     SetColors(*overlay.open, ui_colors::Rgb(0xFFFFFF, .7F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    context_.BindPart(*overlay.open, "KeyCard");
+    context_->BindPart(*overlay.open, "KeyCard");
     auto &marker = CreateSprite(*overlay.open, TopLeft({0, 0, 4, KeyCardHeight}, KeyCardHeight), {}, "Marker");
     SetPanelColor(marker, ui_colors::theme::Brand);
-    context_.CreateIcon(*overlay.open, {16, 18, 28, 28}, "Icons.drum", ui_colors::theme::BrandText, "Icon");
-    overlay.openTitle = CreateCaption(context_.Fonts(), *overlay.open, {56, 14, 206, 20}, 15, 700, HeadingColor,
+    context_->CreateIcon(*overlay.open, {16, 18, 28, 28}, "Icons.drum", ui_colors::theme::BrandText, "Icon");
+    overlay.openTitle = CreateCaption(context_->Fonts(), *overlay.open, {56, 14, 206, 20}, 15, 700, HeadingColor,
                                       "Title");
     overlay.openSummary = PhantomCore::CreateLabel(*overlay.open, TopLeft({56, 34, 206, 16}, KeyCardHeight), L"",
                                                     "Summary");
-    StyleNumber(context_.Fonts(), ui_node::Require<TextVisualComponent>(*overlay.openSummary), 12, 500,
+    StyleNumber(context_->Fonts(), ui_node::Require<TextVisualComponent>(*overlay.openSummary), 12, 500,
                 ui_colors::theme::Caption,
                 TextAlignment::Leading, false);
-    context_.CreateIcon(*overlay.open, {274, 23, 18, 18}, "Icons.chev-right", ui_colors::theme::BrandText, "Chevron");
+    context_->CreateIcon(*overlay.open, {274, 23, 18, 18}, "Icons.chev-right", ui_colors::theme::BrandText, "Chevron");
 }
 
 // The modal: the engine dialog frame, a scrim over the whole canvas and the centred panel, above the drawer.
 void OptionsInput::CreateKeyModal(KeyOverlay &overlay, const std::string &prefix)
 {
-    overlay.modal = std::make_unique<Modal>(context_.Canvas(), context_.Theme().Dialog(), prefix + ".Keys");
+    overlay.modal = std::make_unique<Modal>(context_->Canvas(), context_->Theme().Dialog(), prefix + ".Keys");
     overlay.modal->SetPanelSize({ModalWidth, ModalHeight});
     overlay.scrim = overlay.modal->Scrim();
     overlay.panel = overlay.modal->Panel();
     SetPanelColor(*overlay.panel, ModalColor);
-    overlay.title = CreateCaption(context_.Fonts(), *overlay.panel, {ModalPadding, 28, 300, 32}, 26, 900, HeadingColor,
+    overlay.title = CreateCaption(context_->Fonts(), *overlay.panel, {ModalPadding, 28, 300, 32}, 26, 900, HeadingColor,
                                   prefix + ".Title");
-    overlay.close = ui_kit::Button(context_.Theme().GhostButton(), *overlay.panel,
+    overlay.close = ui_kit::Button(context_->Theme().GhostButton(), *overlay.panel,
                                     TopLeft({ModalWidth - ModalPadding - 32, 28, 32, 32}, ModalHeight), L"",
                                     prefix + ".CloseKeys");
-    context_.CreateIcon(*overlay.close, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
+    context_->CreateIcon(*overlay.close, {6, 6, 20, 20}, "Icons.x", ui_colors::theme::BrandText, "Icon");
 }
 
 // Waiting and error notices sit on a strip that extends the panel downward.
@@ -181,11 +181,12 @@ void OptionsInput::CreateKeyStatus(KeyOverlay &overlay, const std::string &prefi
     SetPanelColor(*overlay.status, ModalColor);
     auto &statusBar = CreateSprite(*overlay.status, TopLeft({ModalPadding, 0, 3, 30}, StatusHeight), {}, "Bar");
     SetPanelColor(statusBar, ui_colors::theme::Brand);
-    overlay.statusIcon = context_.CreateIcon(*overlay.status, {ModalPadding + 12, 6, 18, 18}, "Icons.info",
+    overlay.statusIcon = context_->CreateIcon(*overlay.status, {ModalPadding + 12, 6, 18, 18}, "Icons.info",
                                               ui_colors::theme::Brand, "Icon");
     auto &statusText = PhantomCore::CreateLabel(*overlay.status, TopLeft({ModalPadding + 38, 0, 346, 30}, StatusHeight),
                                                 L"", "Text");
-    StyleCaption(context_.Fonts(), ui_node::Require<TextVisualComponent>(statusText), 13, 600, ui_colors::theme::Brand);
+    StyleCaption(context_->Fonts(), ui_node::Require<TextVisualComponent>(statusText), 13, 600,
+                 ui_colors::theme::Brand);
     overlay.status->SetVisible(false);
 }
 
@@ -235,13 +236,13 @@ void OptionsInput::CreateKeySlots(KeyOverlay &overlay, const ModeInputLayout &la
             if (slot > 0)
             {
                 // The clear button shows only while its slot is pointed at.
-                row.clear = ui_kit::Button(context_.Theme().GhostButton(), *overlay.panel,
+                row.clear = ui_kit::Button(context_->Theme().GhostButton(), *overlay.panel,
                                             TopLeft({bounds.x + bounds.width - ClearSize - 2,
                                                      bounds.y + (bounds.height - ClearSize) * 0.5F, ClearSize, ClearSize},
                                                     ModalHeight),
                                             L"", name + ".Clear");
                 row.clear->SetZIndex(2);
-                context_.CreateIcon(*row.clear, {4, 4, 14, 14}, "Icons.x", ui_colors::theme::Caption, "Icon");
+                context_->CreateIcon(*row.clear, {4, 4, 14, 14}, "Icons.x", ui_colors::theme::Caption, "Icon");
                 row.clear->SetVisible(false);
             }
             keyRows_.push_back(std::move(row));
@@ -291,7 +292,7 @@ void OptionsInput::EscapeModal()
 {
     // Escape first ends a key wait, then closes the modal.
     if (captureRow_)
-        context_.CancelKeyboardEdit();
+        context_->CancelKeyboardEdit();
     else
         HideKeyOverlays();
 }
@@ -304,19 +305,19 @@ void OptionsInput::HideKeyOverlays() noexcept
 
 void OptionsInput::ShowKeyOverlay(KeyOverlay &overlay)
 {
-    context_.CancelKeyboardEdit();
-    context_.CollapseCombos();
+    context_->CancelKeyboardEdit();
+    context_->CollapseCombos();
     RefreshKeyImages();
-    context_.RefreshIcons();
+    context_->RefreshIcons();
     // The frame follows the current logical size, which grows on wide windows.
     overlay.modal->Open();
     RefreshKeyOverlay(overlay);
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
 }
 
 void OptionsInput::RefreshKeyImages()
 {
-    auto *visuals = context_.Visuals();
+    auto *visuals = context_->Visuals();
     if (!visuals)
         return;
     for (auto &overlay : keyOverlays_)
@@ -326,14 +327,14 @@ void OptionsInput::RefreshKeyImages()
         {
             if (!overlay.faces[i])
                 continue;
-            const auto path = context_.Skin().Image("InGame", std::string(overlay.description->faces[i].skinImage));
+            const auto path = context_->Skin().Image("InGame", std::string(overlay.description->faces[i].skinImage));
             auto &sprite = ui_node::Require<SpriteVisualComponent>(*overlay.faces[i]);
             overlay.faces[i]->SetVisible(!path.empty());
             if (path.empty())
                 continue;
             // A face that does not decode in a user skin shows the Default Skin's face. The new lease is taken and
             // set before the face's previous one ends.
-            ImageLease face = LeaseSkinImage(*visuals, context_.Skin(), path);
+            ImageLease face = LeaseSkinImage(*visuals, context_->Skin(), path);
             sprite.SetImage(face.Get());
             overlay.faceImages[i] = std::move(face);
         }
@@ -352,13 +353,13 @@ void OptionsInput::OnToggle()
 
 void OptionsInput::CreateRestartKeyControl()
 {
-    auto &content = context_.Content();
-    const float top = context_.NextField(ControlHeight);
-    restartKeyLabel_ = CreateFieldLabel(context_.Fonts(), content, top, "Options.RestartKey.Label");
+    auto &content = context_->Content();
+    const float top = context_->NextField(ControlHeight);
+    restartKeyLabel_ = CreateFieldLabel(context_->Fonts(), content, top, "Options.RestartKey.Label");
     restartKeyButton_ = CreateButton(
-        content, TopLeft({ContentLeft, top + ControlOffset, FieldWidth, ControlHeight}, context_.ContentHeight()), L"",
+        content, TopLeft({ContentLeft, top + ControlOffset, FieldWidth, ControlHeight}, context_->ContentHeight()), L"",
         "Options.RestartKey");
-    StyleFieldButton(context_.Fonts(), *restartKeyButton_, true);
+    StyleFieldButton(context_->Fonts(), *restartKeyButton_, true);
     AddFieldLine(content, *restartKeyButton_, "Options.RestartKey.Line");
 }
 
@@ -366,21 +367,22 @@ void OptionsInput::RefreshRestartKeyControl()
 {
     if (!restartKeyButton_)
         return;
-    const auto &texts = context_.Texts();
-    SetCaption(context_.Fonts(), *restartKeyLabel_, std::wstring(Options(context_.Texts()).restartKey));
+    const auto &texts = context_->Texts();
+    SetCaption(context_->Fonts(), *restartKeyLabel_, std::wstring(Options(context_->Texts()).restartKey));
     ui_node::Require<TextVisualComponent>(*restartKeyButton_)
-        .SetText(capturingRestartKey_ ? std::wstring(L"···") : KeyName(context_.Settings().Values().restartKey, texts));
+        .SetText(capturingRestartKey_ ? std::wstring(L"···")
+                                      : KeyName(context_->Settings().Values().restartKey, texts));
 }
 
 void OptionsInput::CaptureRestartKey(const std::uint16_t key)
 {
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     candidate.restartKey = key;
     // OptionSettings refuses a play key of any mode and the fixed game controls; the wait then continues.
-    if (context_.Save(candidate))
+    if (context_->Save(candidate))
         capturingRestartKey_ = false;
     RefreshRestartKeyControl();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsInput::Refresh()
@@ -391,14 +393,14 @@ void OptionsInput::Refresh()
 void OptionsInput::RefreshKeyControls()
 {
     RefreshRestartKeyControl();
-    auto &texts = context_.Texts();
+    auto &texts = context_->Texts();
     const auto &text = Options(texts);
-    const auto &saved = context_.Settings().Values();
+    const auto &saved = context_->Settings().Values();
     std::size_t rowIndex = 0;
     for (std::size_t i = 0; i < inputLayouts_.size(); ++i)
     {
         if (auto *label = modeLabels_[i].Get())
-            SetCaption(context_.Fonts(), *label, WideText(inputLayouts_[i].modeId));
+            SetCaption(context_->Fonts(), *label, WideText(inputLayouts_[i].modeId));
         const auto resolved = ResolveSaved(inputLayouts_[i], saved);
         for (const auto &binding : resolved.bindings)
             for (std::size_t slot = 0; slot < binding.keys.size(); ++slot, ++rowIndex)
@@ -407,7 +409,7 @@ void OptionsInput::RefreshKeyControls()
                 if (row.label == nullptr)
                     continue;
                 const auto name = InputBindingName(texts, row.mode, row.binding);
-                SetCaption(context_.Fonts(), *row.label,
+                SetCaption(context_->Fonts(), *row.label,
                            (name.empty() ? WideText(row.displayName) : std::wstring(name)) + L" · " +
                                            std::wstring(slot == 0 ? text.primary : text.auxiliary));
                 ui_node::Require<TextVisualComponent>(*row.button)
@@ -422,13 +424,13 @@ void OptionsInput::RefreshKeyControls()
 
 void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
 {
-    auto &texts = context_.Texts();
+    auto &texts = context_->Texts();
     const auto &text = Options(texts);
     const std::wstring title(texts.Get(overlay.description->titleTextKey));
-    SetCaption(context_.Fonts(), *overlay.title, title);
-    SetCaption(context_.Fonts(), *overlay.openTitle, title);
+    SetCaption(context_->Fonts(), *overlay.title, title);
+    SetCaption(context_->Fonts(), *overlay.openTitle, title);
     const auto layout = std::ranges::find(inputLayouts_, overlay.mode, &ModeInputLayout::modeId);
-    const auto resolved = ResolveSaved(*layout, context_.Settings().Values());
+    const auto resolved = ResolveSaved(*layout, context_->Settings().Values());
 
     // Card summary: main keys, then the first auxiliary keys.
     std::wstring mains, subs;
@@ -455,22 +457,22 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
                                                                          : "Keys.Slot.Sub";
             const auto fill = waiting ? FieldHoverColor : empty ? EmptySlotColor : SlotColor;
             SetSkinBaseStyle(*row.button, VisualStyle{fill, FieldHoverColor, FieldPressedColor, FieldDisabledColor});
-            context_.BindPart(*row.button, part);
+            context_->BindPart(*row.button, part);
             auto &label = ui_node::Require<TextVisualComponent>(*row.button);
             if (waiting)
             {
                 label.SetText(L"···");
-                StyleCaption(context_.Fonts(), label, 17, 800, ui_colors::theme::Brand, TextAlignment::Center);
+                StyleCaption(context_->Fonts(), label, 17, 800, ui_colors::theme::Brand, TextAlignment::Center);
             }
             else if (empty)
             {
                 label.SetText(L"+");
-                StyleCaption(context_.Fonts(), label, 18, 600, ui_colors::Rgb(0x4B6184, .6F), TextAlignment::Center);
+                StyleCaption(context_->Fonts(), label, 18, 600, ui_colors::Rgb(0x4B6184, .6F), TextAlignment::Center);
             }
             else
             {
                 label.SetText(KeyName(binding.keys[slot], texts));
-                StyleNumber(context_.Fonts(), label, slot == 0 ? 24.0F : 17.0F, 800, HeadingColor,
+                StyleNumber(context_->Fonts(), label, slot == 0 ? 24.0F : 17.0F, 800, HeadingColor,
                             TextAlignment::Center);
             }
         }
@@ -480,8 +482,8 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
     std::wstring notice;
     if (captureRow_ && *captureRow_ >= overlay.firstRow && *captureRow_ < overlay.firstRow + overlay.rowCount)
         notice = text.pressKey;
-    if (context_.Status() != OptionsStatus::None)
-        notice = context_.StatusText(error);
+    if (context_->Status() != OptionsStatus::None)
+        notice = context_->StatusText(error);
     overlay.status->SetVisible(!notice.empty());
     // The strip grows downward with the wrapped notice.
     notice = WrapText(notice, 13, StatusTextWidth);
@@ -494,7 +496,7 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
         if (child->Name() == "Text")
         {
             child->SetBounds(TopLeft({ModalPadding + 38, 0, StatusTextWidth, textHeight}, stripHeight));
-            SetCaption(context_.Fonts(), *child, notice);
+            SetCaption(context_->Fonts(), *child, notice);
             ui_node::Require<TextVisualComponent>(*child).SetTextColor(colour);
         }
         else if (child->Name() == "Bar")
@@ -506,7 +508,7 @@ void OptionsInput::RefreshKeyOverlay(KeyOverlay &overlay)
             child->SetBounds(TopLeft({ModalPadding + 12, (std::min(textHeight, 30.0F) - 18) * 0.5F, 18, 18},
                                      stripHeight));
     }
-    context_.SetIconKey(*overlay.statusIcon, error ? "Icons.alert" : "Icons.info");
+    context_->SetIconKey(*overlay.statusIcon, error ? "Icons.alert" : "Icons.info");
     TintIcon(*overlay.statusIcon, colour);
 }
 
@@ -543,7 +545,7 @@ void OptionsInput::HandleKey(const std::uint16_t virtualKey)
 void OptionsInput::CaptureKey(std::uint16_t key)
 {
     const auto &row = keyRows_.at(*captureRow_);
-    auto candidate = context_.Settings().Values();
+    auto candidate = context_->Settings().Values();
     const auto layout = std::ranges::find(inputLayouts_, row.mode, &ModeInputLayout::modeId);
     auto resolved = ResolveSaved(*layout, candidate);
     const auto binding = std::ranges::find(resolved.bindings, row.binding, &ModeInputBinding::id);
@@ -552,10 +554,10 @@ void OptionsInput::CaptureKey(std::uint16_t key)
     savedKeys[row.binding] = binding->keys;
     UnassignKeyElsewhere(resolved, savedKeys, key, row.binding, row.slot);
     // OptionSettings still rejects reserved keys and any key the layout cannot leave unassigned.
-    if (context_.Save(candidate))
+    if (context_->Save(candidate))
         captureRow_.reset();
     RefreshKeyControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }
 
 void OptionsInput::CancelKeyboardEdit()
@@ -568,7 +570,7 @@ void OptionsInput::CancelKeyboardEdit()
 
 void OptionsInput::StartCapture(const std::size_t row)
 {
-    context_.CancelKeyboardEdit();
+    context_->CancelKeyboardEdit();
     captureRow_ = row;
     RefreshKeyControls();
 }
@@ -587,7 +589,7 @@ bool OptionsInput::ProcessAction(const Action &action)
         }
     if (action.source == restartKeyButton_->Id())
     {
-        context_.CancelKeyboardEdit();
+        context_->CancelKeyboardEdit();
         capturingRestartKey_ = true;
         RefreshRestartKeyControl();
         return true;
@@ -607,7 +609,7 @@ bool OptionsInput::ProcessDismissed(const Action &action)
         return overlay.modal->WasDismissed(action);
     });
     if (ours)
-        context_.CancelKeyboardEdit();
+        context_->CancelKeyboardEdit();
     return ours;
 }
 
@@ -615,9 +617,9 @@ bool OptionsInput::ProcessOverlayAction(KeyOverlay &overlay, const Action &actio
 {
     if (action.source == overlay.close->Id())
     {
-        context_.CancelKeyboardEdit();
+        context_->CancelKeyboardEdit();
         HideKeyOverlays();
-        context_.InvalidateHitTest();
+        context_->InvalidateHitTest();
         return true;
     }
     // The panel admits only nodes inside the visible modal, so every click here belongs to it.
