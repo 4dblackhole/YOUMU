@@ -43,7 +43,7 @@ void OptionsGeneral::Refresh()
     folders_.Refresh();
 }
 
-void OptionsGeneral::Update()
+void OptionsGeneral::Update(double)
 {
     // The window is centred and scaled again after the Canvas's size changed.
     const auto screen = context_.Canvas().LogicalSize();

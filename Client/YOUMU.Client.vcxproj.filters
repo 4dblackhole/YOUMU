@@ -84,6 +84,8 @@
     <ClInclude Include="App\SkinChoiceFile.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="App\SkinTree.cpp"><Filter>App</Filter></ClCompile>
     <ClInclude Include="App\SkinTree.h"><Filter>App</Filter></ClInclude>
+    <ClCompile Include="App\SkinPlaces.cpp"><Filter>App</Filter></ClCompile>
+    <ClInclude Include="App\SkinPlaces.h"><Filter>App</Filter></ClInclude>
     <ClCompile Include="Presentation\SkinVisualComponent.cpp"><Filter>Presentation</Filter></ClCompile>
     <ClInclude Include="Presentation\SkinVisualComponent.h"><Filter>Presentation</Filter></ClInclude>
     <ClCompile Include="App\SkinSetSelection.cpp"><Filter>App</Filter></ClCompile>
@@ -538,6 +540,9 @@
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsGeneral.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsSongFolders.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SongFolderDialog.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SkinMixDialog.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SkinPreviewCell.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
+  <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\SkinSoundPreview.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsDisplayPosition.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsDisplayResolution.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
   <ItemGroup><ClCompile Include="Presentation\OptionsPanel\Submodules\OptionsNumberBox.cpp"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClCompile></ItemGroup>
@@ -551,6 +556,10 @@
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsGeneral.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsSongFolders.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SongFolderDialog.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SkinMixDialog.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SkinPreviewCell.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\SkinSoundPreview.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
+  <ItemGroup><ClInclude Include="Presentation\RowPool.h"><Filter>Presentation</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsDisplay.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsAudio.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>
   <ItemGroup><ClInclude Include="Presentation\OptionsPanel\Submodules\OptionsInput.h"><Filter>Presentation\OptionsPanel\Submodules</Filter></ClInclude></ItemGroup>

@@ -159,16 +159,25 @@ std::filesystem::path SkinSetSelection::Sound(const std::string_view section, co
     auto element = skin_tree::ElementOf(section, key);
     if (const auto found = sounds_.find(element); found != sounds_.end())
         return found->second;
-    auto path = Image(section, key);
+    auto path = Playable(element, Image(section, key));
+    return sounds_.emplace(std::move(element), std::move(path)).first->second;
+}
+
+std::filesystem::path SkinSetSelection::CandidateSound(const std::string_view place,
+                                                       const std::optional<std::wstring> &skin,
+                                                       const std::string_view element) const
+{
+    return Playable(element, CandidateImage(place, skin, element));
+}
+
+std::filesystem::path SkinSetSelection::Playable(const std::string_view element, std::filesystem::path path) const
+{
     const auto &defaults = Defaults().paths;
     const auto fallback = defaults.find(element);
-    if (fallback != defaults.end() && path != fallback->second && !Decodes(path))
-    {
-        game_log::Write("skin sound does not decode, using the default: " + utf8::PathToUtf8Lossy(path));
-        path = fallback->second;
-    }
-    sounds_.emplace(std::move(element), path);
-    return path;
+    if (fallback == defaults.end() || path == fallback->second || Decodes(path))
+        return path;
+    game_log::Write("skin sound does not decode, using the default: " + utf8::PathToUtf8Lossy(path));
+    return fallback->second;
 }
 
 std::filesystem::path SkinSetSelection::DefaultImageFor(const std::filesystem::path &image) const

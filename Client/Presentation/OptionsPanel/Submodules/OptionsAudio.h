@@ -26,7 +26,7 @@ class OptionsAudio final : public OptionsCategory
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
     void Refresh() override;
-    void Update() override;
+    void Update(double elapsedSeconds) override;
     void OnVolumesChanged() override;
     void Shutdown() noexcept override;
     [[nodiscard]] bool ProcessAction(const PhantomCore::Action &action) override;

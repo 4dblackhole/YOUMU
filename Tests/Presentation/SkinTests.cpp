@@ -17,6 +17,7 @@
 #include "Presentation/OptionsPanel.h"
 #include "Presentation/SkinVisualComponent.h"
 #include "Presentation/UiColors.h"
+#include "SkinMixTests.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -1230,8 +1231,10 @@ int wmain(int argc, wchar_t **argv)
         HitSoundChecks(fs::path(argv[1]), root / "Skins", defaults);
         withoutChoices();
         BalloonSoundCheck(root / "Skins", defaults);
+        withoutChoices();
+        skin_mix_test::Run(root / "Skins", defaults);
         std::cout
-            << "Skin tree, choice file, mixed skins, manifest paths, fallback, cache, skin image cache, logo, button states, theme parts and song-selection integration passed.\n";
+            << "Skin tree, choice file, mixed skins, the window that mixes them, manifest paths, fallback, cache, skin image cache, logo, button states, theme parts and song-selection integration passed.\n";
         return 0;
     }
     catch (const std::exception &error)
