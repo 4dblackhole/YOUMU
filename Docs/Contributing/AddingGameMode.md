@@ -40,11 +40,11 @@
 | 노트 규칙 | 있는 `INoteRule`을 골라 씀. 맞는 것이 없을 때만 새로 만들고 `PlanPerfectPlay`도 적음 | `YOUMU.Rhythm/Note` | **필수**(고르기) |
 | 정확도 종류 | 있는 `NoteAccuracyKind`(타이밍, 횟수, 틱, 유지)를 고름. 새 종류면 `INoteAccuracyKind`와 `IHpNoteKind`를 함께 더함 | `NoteAccuracyKinds`, `Gauge/HpNoteKinds` | 고르면 정확도와 HP가 함께 정해진다 |
 | 판정 폭 | 세션에 `AccuracyRange`를 더함 | 모드의 세션 만들기 | **필수** |
-| 소리 정책 | `INoteSoundPolicy`, 빈 입력의 소리 | 모드, `ModePresentation`의 파일 표 | 소리가 나지 않는다 |
+| 소리 정책 | `INoteSoundPolicy`, 빈 입력의 소리 | 모드, `ModePresentation`의 소리 표 | 소리가 나지 않는다 |
 | 결과 | `IPlayResult`, `IPlayResultCollector`, 저장할 상세와 `LoadResult` | `YOUMU.Modes/<모드>/Results` | **필수.** 수집기가 없으면 플레이가 끝날 때 계약 위반으로 게임이 멈추고, `LoadResult`가 없으면 기록을 다시 열 수 없다 |
 | 결과 화면 | `IResultView` 구현 | `ResultViewFactory` | **필수.** 결과로 넘어갈 때 계약 위반으로 게임이 멈춘다 |
 | 플레이 화면 | 레인·노트·키 표시. 새 모양의 노트는 `NoteVisualKind`와 `INoteLook`, 노트 색은 `ModePresentation` | `Client/Presentation/Gameplay` | 레인이 하나면 지금 화면을 쓴다. 둘 이상이면 [현재 범위](#현재-범위와-검증)를 먼저 넓힌다 |
-| 스킨 | 노트·레인·키 그림과 `HitSounds/<폴더>`의 소리 | `YOUMU.Assets`의 `Default Skin` | 그림과 소리가 빈다 |
+| 스킨 | 노트·레인·키 그림, `skin.ini`의 `[HitSounds]` `<모드 ID>.<이름>` 키와 그 소리 | `YOUMU.Assets`의 `Default Skin` | 그림과 소리가 빈다 |
 | 문구 | 모드 이름 `Modes.<ID>`, 바인딩, 옵션 문구 | `Client/Texts/Languages` | **필수**(이름) |
 | 키 설정 화면 | 키 오버레이 | `ModePresentation` | 옵션 Input에 줄 단위로 나온다 |
 | 모드 옵션 | `OptionDefinitions` | 모드 | 옵션이 없다 |
@@ -97,7 +97,7 @@
 | 등록 위치 | 등록할 것 |
 | --- | --- |
 | [PlayGameModeFactory](../../YOUMU.Modes/Mode/PlayGameModeFactory.cpp) | 모드 ID와 생성 함수. 지원 여부와 설정 화면용 입력 레이아웃도 여기서 조회한다. |
-| [ModePresentation](../../Client/Presentation/ModePresentation.cpp) | 모드별 데이터 항목 하나: `HitSounds/<폴더>`의 기본 타격음 파일과 그것을 쓰는 사운드 ID, 선택적인 키 오버레이(노드 이름 접두사, 제목 문구 키, 바인딩별 키 이미지·색·위치), 바인딩 번역 키, 노트 종류별 색. 항목이 없으면 기본 타격음이 없고 노트 그림을 색 없이 그리며 옵션 Input은 줄 단위 키 편집과 레이아웃의 표시 이름을 쓴다. |
+| [ModePresentation](../../Client/Presentation/ModePresentation.cpp) | 모드별 데이터 항목 하나: 기본 타격음의 [`[HitSounds]` 키](../Features/Assets.md#히트사운드)와 그것을 쓰는 사운드 ID, 선택적인 키 오버레이(노드 이름 접두사, 제목 문구 키, 바인딩별 키 이미지·색·위치), 바인딩 번역 키, 노트 종류별 색. 항목이 없으면 기본 타격음이 없고 노트 그림을 색 없이 그리며 옵션 Input은 줄 단위 키 편집과 레이아웃의 표시 이름을 쓴다. |
 | [EditorModeFactory](../../Client/EditorScene/Submodules/Modes/EditorModeFactory.cpp) | 에디터용 `IEditorMode` 구현. |
 | [ResultViewFactory](../../Client/GameScene/ResultScene/Submodules/ResultViewFactory.cpp) | 결과 화면. `IPlayResult`·`IPlayResultCollector`(`YOUMU.Modes/Mode/Results`)를 구현한다. `JudgementCounts()`는 기록 툴팁의 판정 개수를 표시 순서대로, `SaveDetail()`은 기록에 남길 결과 상세를 돌려준다(모드의 `LoadResult`가 다시 읽는다). |
 
