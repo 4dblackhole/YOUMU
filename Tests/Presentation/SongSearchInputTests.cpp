@@ -12,6 +12,7 @@
 #include <chrono>
 #include <vector>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 
 using namespace PhantomCore;
@@ -90,10 +91,9 @@ namespace
             search_ = searchNode->GetComponent<TextFieldComponent>();
             if (!search_) throw std::runtime_error("The search node has a text field component.");
             Check(edits(parent).empty(), "Search draws no native editor.");
+            Check(search_->HasKeyboardFocus() && search_->IsSearchBox(),
+                  "Song select opens with the search box focused.");
             InputState input;
-            InputStateTestAccess::Key(input, VK_LCONTROL, true);
-            InputStateTestAccess::Key(input, 'F', true);
-            Check(!view_->Update(input, 0) && search_->HasKeyboardFocus(), "Ctrl+F focuses inline search.");
             const auto query = [&](const std::wstring_view value)
             {
                 Type(value);
@@ -110,13 +110,6 @@ namespace
             InputStateTestAccess::Key(input, VK_SPACE, true);
             Check(!view_->Update(input, 0) && state_.SearchText() == L"angel ",
                   "A typed space edits the query without starting gameplay.");
-            for (const auto key : {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_SPACE})
-            {
-                input = {};
-                InputStateTestAccess::Key(input, static_cast<std::uint16_t>(key), true);
-                Check(!view_->Update(input, 0) && state_.FocusedPosition() == 0,
-                      "Editing keys must not navigate songs or launch gameplay.");
-            }
             for (const auto key : {VK_RETURN, VK_ESCAPE})
             {
                 // The IME takes Enter and Escape while composing: the field sees no edit key, the Raw stream does.
@@ -130,11 +123,11 @@ namespace
                 InputStateTestAccess::Text(input, {TextInputEvent::CompositionEnd{}});
                 static_cast<void>(view_->Update(input, 0));
             }
-            input = {};
-            InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_RETURN, false, false, false}});
-            InputStateTestAccess::Key(input, VK_RETURN, true);
-            Check(!view_->Update(input, 0) && !search_->HasKeyboardFocus() && state_.SearchText() == L"angel ",
-                  "Search submit ends editing without launching gameplay.");
+            Check(!Press(VK_SPACE) && state_.SearchText() == L"angel ", "Space never starts, with a search in the box.");
+            Check(Asks<SongSelectCommand::Launch>(Press(VK_RETURN)) && search_->HasKeyboardFocus() &&
+                      state_.SearchText() == L"angel ",
+                  "Enter starts the searched song and the box keeps the keyboard.");
+            TestKeyboard();
             Check(!services.windowControl->SetClientSize({960, 540}), "Resize the search window.");
             visuals_.OnResize(960, 540);
             view_->OnResize(960, 540);
@@ -144,22 +137,23 @@ namespace
                   "The search field stays inside the Canvas after a resize.");
             input = {};
             InputStateTestAccess::Key(input, VK_LCONTROL, true);
-            InputStateTestAccess::Key(input, 'F', true);
-            static_cast<void>(view_->Update(input, 0));
-            input = {};
-            InputStateTestAccess::Key(input, VK_LCONTROL, true);
             InputStateTestAccess::Key(input, 'O', true);
             static_cast<void>(view_->Update(input, .3));
             Check(!search_->HasKeyboardFocus(), "Options cover the search and take its keyboard.");
+            const std::wstring untouched = state_.SearchText();
+            Send({{TextInputEvent::Character{U'z'}}});
+            Check(state_.SearchText() == untouched, "What is typed over the options does not reach the search.");
             view_->SetVisible(false);
             Check(!search_->HasKeyboardFocus(), "Hidden scene releases search focus.");
             view_->SetVisible(true);
+            Check(!search_->HasKeyboardFocus(), "The options drawer still covers a returning screen.");
             input = {};
             InputStateTestAccess::Key(input, VK_LCONTROL, true);
             InputStateTestAccess::Key(input, 'O', true);
             static_cast<void>(view_->Update(input, .3));
             input = {};
             static_cast<void>(view_->Update(input, .3));
+            Check(search_->HasKeyboardFocus(), "The search box takes the keyboard back as the options close.");
             TestFilters();
             StressSearch();
             report_.tested = true;
@@ -169,17 +163,124 @@ namespace
             std::cerr << "Native search initialization: " << error.what() << '\n';
             throw;
         }
-        // Replaces the search text as a user would: focus, select all, type.
+        // What the window records while the box has the keyboard, in one Update.
+        std::optional<SongSelectCommand::Any> Send(const std::vector<TextInputEvent> &events)
+        {
+            InputState input;
+            for (const auto &event : events)
+                InputStateTestAccess::Text(input, TextInputEvent{event});
+            return view_->Update(input, 0);
+        }
+        // A key as the window delivers it: the Raw key and, while a field has the keyboard, its edit key.
+        std::optional<SongSelectCommand::Any> Press(const std::uint16_t key,
+                                                    std::vector<TextInputEvent> events = {})
+        {
+            InputState input;
+            InputStateTestAccess::Key(input, key, true);
+            events.push_back({TextInputEvent::EditKey{key, false, false, false}});
+            for (auto &event : events)
+                InputStateTestAccess::Text(input, std::move(event));
+            return view_->Update(input, 0);
+        }
+        // A key the IME takes: the Raw stream sees it, the window records no edit key for it.
+        std::optional<SongSelectCommand::Any> PressInIme(const std::uint16_t key)
+        {
+            InputState input;
+            InputStateTestAccess::Key(input, key, true);
+            return view_->Update(input, 0);
+        }
+        // Runs of letters, song keys, Enter and Escape on the two songs (the box holds the keyboard throughout).
+        void TestKeyboard()
+        {
+            const auto typeText = [&](const std::wstring_view value) {
+                std::vector<TextInputEvent> events;
+                for (const wchar_t unit : value)
+                    events.push_back({TextInputEvent::Character{static_cast<char32_t>(unit)}});
+                Check(!Send(events), "Typing must not issue scene commands.");
+            };
+            const auto listed = [&] { return state_.VisibleSongs().size(); };
+            const auto atEnd = [&] {
+                return search_->Caret() == search_->Text().size() &&
+                       search_->SelectionStart() == search_->SelectionEnd();
+            };
+            Check(!Press(VK_ESCAPE) && state_.SearchText().empty() && listed() == 2,
+                  "Escape with a search empties it and stays.");
+            Check(Asks<SongSelectCommand::Back>(Press(VK_ESCAPE)), "The next Escape goes back.");
+
+            // Letters, arrows, letters, Enter; no click and no Ctrl+F.
+            typeText(L"e");
+            Check(listed() == 2 && state_.FocusedPosition() == 0, "Typing searches at once.");
+            Check(!Press(VK_RIGHT) && state_.FocusedPosition() == 1 && atEnd(), "Right moves to the next song.");
+            Check(!Press(VK_LEFT) && state_.FocusedPosition() == 0 && atEnd(), "Left moves back; the caret stays.");
+            Check(!Press(VK_HOME) && atEnd(), "Home does not move the caret.");
+            Check(!Press(VK_DOWN) && state_.FocusedPosition() == 1, "Down moves on to the next song's difficulty.");
+            Check(!Press(VK_UP) && state_.FocusedPosition() == 0, "Up returns.");
+            typeText(L"a");
+            Check(state_.SearchText() == L"ea" && listed() == 1, "Letters after arrows go on the search.");
+            Check(Asks<SongSelectCommand::Launch>(Press(VK_RETURN)), "Enter starts the searched chart.");
+
+            // Space types; it never starts, with or without a search.
+            Press(VK_ESCAPE);
+            InputState space;
+            InputStateTestAccess::Key(space, VK_SPACE, true);
+            InputStateTestAccess::Text(space, {TextInputEvent::Character{U' '}});
+            Check(!view_->Update(space, 0) && state_.SearchText() == L" " && listed() == 2,
+                  "Space in an empty box types a space and starts nothing.");
+            Check(!Press(VK_ESCAPE) && state_.SearchText().empty(), "Escape empties a search of one space.");
+
+            // Keys during a composition are the IME's.
+            typeText(L"e");
+            Send({{TextInputEvent::CompositionUpdate{L"ㅎ", 1, 0, 0}}});
+            for (const auto key : {VK_RETURN, VK_ESCAPE, VK_RIGHT, VK_DOWN})
+                Check(!PressInIme(static_cast<std::uint16_t>(key)) && state_.SearchText() == L"e" &&
+                          state_.FocusedPosition() == 0,
+                      "Enter, Escape and arrows during a composition belong to the IME.");
+            Send({{TextInputEvent::CompositionUpdate{}}, {TextInputEvent::CompositionEnd{}}});
+            // A Korean IME ends the composition with the key that it then hands on: that press is still its own.
+            Send({{TextInputEvent::CompositionUpdate{L"n", 1, 0, 0}}});
+            Check(!Press(VK_RETURN, {{TextInputEvent::CompositionCommit{L"n"}}, {TextInputEvent::CompositionEnd{}}}) &&
+                      state_.SearchText() == L"en",
+                  "The Enter that ends a composition only ends it.");
+            Press(VK_ESCAPE);
+            Check(state_.SearchText().empty() && listed() == 2, "Escape after the composition empties the search.");
+
+            // An empty result takes the arrows and Enter without moving or starting, and Escape brings the list back.
+            typeText(L"zzz");
+            Check(listed() == 0, "Nothing matches.");
+            for (const auto key : {VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN})
+                Check(!Press(static_cast<std::uint16_t>(key)), "An empty list has nothing to move to or start.");
+            Check(!Press(VK_ESCAPE) && listed() == 2, "Escape on an empty result empties the search.");
+
+            // Ctrl+F selects the search so that typing replaces it.
+            typeText(L"angel");
+            InputState find;
+            InputStateTestAccess::Key(find, VK_LCONTROL, true);
+            InputStateTestAccess::Key(find, 'F', true);
+            static_cast<void>(view_->Update(find, 0));
+            typeText(L"other");
+            Check(state_.SearchText() == L"other", "Ctrl+F selects the whole search.");
+            Press(VK_ESCAPE);
+
+            // Short stress: quick turns of typing, song keys and Escape end where they began.
+            constexpr int Rounds = 300;
+            const auto began = std::chrono::steady_clock::now();
+            for (int round = 0; round < Rounds; ++round)
+            {
+                typeText(L"e");
+                Press(VK_RIGHT);
+                Press(VK_LEFT);
+                Check(!Press(VK_ESCAPE) && state_.SearchText().empty() && search_->HasKeyboardFocus(),
+                      "Each quick turn leaves an empty, focused search.");
+            }
+            std::cout << "Search keyboard stress: " << Rounds << " turns "
+                      << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count()
+                      << " ms" << std::endl;
+        }
+        // Replaces the search text as a user would: select all, type.
         void Type(const std::wstring_view value)
         {
             InputState input;
-            if (!search_->HasKeyboardFocus())
-            {
-                InputStateTestAccess::Key(input, VK_LCONTROL, true);
-                InputStateTestAccess::Key(input, 'F', true);
-                static_cast<void>(view_->Update(input, 0));
-                input = {};
-            }
+            Check(search_->HasKeyboardFocus(), "The box has the keyboard whenever nothing covers the screen.");
             InputStateTestAccess::Text(input, {TextInputEvent::EditKey{'A', true, false, false}});
             InputStateTestAccess::Text(input, {TextInputEvent::EditKey{VK_BACK, false, false, false}});
             for (const wchar_t unit : value)
@@ -197,13 +298,7 @@ namespace
             {
                 const auto start = Clock::now();
                 InputState input;
-                if (!search_->HasKeyboardFocus())
-                {
-                    InputStateTestAccess::Key(input, VK_LCONTROL, true);
-                    InputStateTestAccess::Key(input, 'F', true);
-                    static_cast<void>(view_->Update(input, 0));
-                    input = {};
-                }
+                Check(search_->HasKeyboardFocus(), "The box has the keyboard whenever nothing covers the screen.");
                 for (std::size_t unit = 0; unit < Typed; ++unit)
                     InputStateTestAccess::Text(input, {TextInputEvent::Character{U'a' + static_cast<char32_t>(unit % 26)}});
                 static_cast<void>(view_->Update(input, 0));

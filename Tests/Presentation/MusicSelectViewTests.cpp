@@ -2882,18 +2882,18 @@ namespace
             skinSelection, theme, PlayRecordDatabasePath(assets.ExecutableDirectory()));
         MusicSelectView &view = *viewOwner;
         view.Initialize(services);
-        InputState input;
-        InputStateTestAccess::Key(input, VK_LCONTROL, true);
-        InputStateTestAccess::Key(input, 'F', true);
-        static_cast<void>(view.Update(input, 0));
-        Check(host.activations == 1 && host.active, "Ctrl+F focuses search and attaches the IME.");
+        static_cast<void>(view.Update({}, 0));
+        Check(host.activations == 1 && host.active, "Song select opens with its search focused and the IME attached.");
         view.SetVisible(false);
         Check(host.deactivations == 1 && !host.active, "Hiding the scene with a focused field detaches the IME once.");
+        static_cast<void>(view.Update({}, 0));
+        Check(host.activations == 1 && !host.active, "A hidden scene does not take the keyboard back.");
         view.SetVisible(true);
         static_cast<void>(view.Update({}, 0));
-        Check(host.activations == 1 && !host.active, "Returning to the scene does not focus a field by itself.");
+        Check(host.activations == 2 && host.active, "Returning to the scene focuses the search again.");
+        view.SetVisible(false);
         view.Shutdown();
-        Check(host.deactivations == 1, "Shutdown after the blur detaches nothing again.");
+        Check(host.deactivations == 2, "Shutdown after the blur detaches nothing again.");
     }
     void TestDifficultyClick(ScreenVisual2DManager &visuals, SongSelectionState &selection,
                              TextCatalog &texts, OptionSettings &options,
