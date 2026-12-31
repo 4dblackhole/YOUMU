@@ -83,7 +83,8 @@
 
 절차와 명령은 `Docs/Contributing/Verification.md`다.
 
-- PR 전: 바꾼 범위의 대상 검사. 코드·프로젝트를 바꾸면 `Scripts/CheckArchitecture.ps1`, 모든 변경에 `git diff --check`.
+- PR 전: 바꾼 범위의 대상 검사. 코드·프로젝트를 바꾸면 `Scripts/CheckArchitecture.ps1`, Client 코드나 언어 파일을 바꾸면
+  `Scripts/Verify/check_text_keys.py`(빌드 없음), 모든 변경에 `git diff --check`.
   문서만 바꾸면 빌드 대신 `Scripts/Verify/check_links.py`.
 - main 병합 전: Debug/Release x64 빌드, 로직·카탈로그 테스트, 구성마다 smoke 4종, 관련 회귀, Client 소유 C++ 프로젝트의
   코드 분석. `Scripts/Verify/VerifyAll.ps1`이 이 절차와 공유 잠금을 처리한다.
