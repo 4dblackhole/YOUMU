@@ -46,12 +46,12 @@ OffscreenReplay::OffscreenReplay(const Parts &parts, const GameplayLaunchRequest
       services_{services.meshRendering, services.textRendering, services.visual2DRendering, audio_, size_},
       hp_(std::move(replay.script.hp)), start_(replay.script.start), end_(replay.script.end), failed_(replay.script.failed),
       background_(screens_, launch.backgroundPath),
-      controller_(launch, playback_, parts.skin, parts.workers, false, std::move(replay.session),
+      controller_(launch, playback_, *parts.skin, parts.workers, false, std::move(replay.session),
                   MakeReplayInput(replay.script)),
-      view_(screens_, parts.texts, parts.skin, parts.theme.Fonts())
+      view_(screens_, *parts.texts, *parts.skin, parts.theme->Fonts())
 {
     controller_.SetMusicLead(ReplayMusicLead(launch, replay.script));
-    screens_.Initialize(parts.screens, PixelsOf(size));
+    screens_.Initialize(*parts.screens, PixelsOf(size));
     AudioConfig config;
     config.preferredBackend = AudioOutputBackend::Offline;
     config.sampleRate = SoundRate;
@@ -88,7 +88,7 @@ void OffscreenReplay::CreateResult(const IPlayResult &result, const GameplayLaun
     context.backgroundOffsetX = launch.backgroundOffsetX;
     context.backgroundOffsetY = launch.backgroundOffsetY;
     context.showsActions = false;
-    result_ = CreateResultView(result, screens_, parts.texts, parts.skin, parts.theme, std::move(context));
+    result_ = CreateResultView(result, screens_, *parts.texts, *parts.skin, *parts.theme, std::move(context));
     result_->Initialize(services_);
     result_->SetVisible(false);
 }

@@ -27,7 +27,7 @@ std::optional<std::size_t> EditorComposeTab::HeadAt(const Point point) const
 
 Rect EditorComposeTab::HeadOf(const std::size_t index) const noexcept
 {
-    return view_.Places().EffectHead(state_->RowOrder(), index);
+    return view_->Places().EffectHead(state_->RowOrder(), index);
 }
 
 float EditorComposeTab::GapY(const std::size_t gap) const noexcept
@@ -56,7 +56,7 @@ bool EditorComposeTab::TakesRightPress(const Point point) const
 
 bool EditorComposeTab::UpdateRowDrag(const InputState &input, const Point point)
 {
-    const auto &places = view_.Places();
+    const auto &places = view_->Places();
     if (!rowDrag_.has_value())
     {
         const auto at = input.WasMouseButtonPressed(MouseButton::Left) ? HeadAt(point) : std::nullopt;
@@ -180,7 +180,7 @@ void EditorComposeTab::CloseRowMenu() noexcept
 {
     // The Canvas is there while the heads node is (Initialize..Shutdown).
     if (rowMenu_.has_value() && headsNode_ != nullptr)
-        static_cast<void>(view_.Overlays().Close(rowMenu_->overlay));
+        static_cast<void>(view_->Overlays().Close(rowMenu_->overlay));
     rowMenu_.reset();
 }
 

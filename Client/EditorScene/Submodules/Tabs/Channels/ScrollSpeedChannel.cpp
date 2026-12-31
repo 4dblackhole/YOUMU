@@ -36,7 +36,7 @@ std::wstring ScrollSpeedChannel::HeadValue(MusicalPosition, const std::size_t li
 void ScrollSpeedChannel::DrawLine(const ComposeGraph &band, const std::size_t index)
 {
     const auto type = Lines()[index].type;
-    const auto &kinds = view_.Theme().Compose().kinds;
+    const auto &kinds = view_->Theme().Compose().kinds;
     const auto scale = Scale(band, SlowestShown, FastestShown, false);
     // 1x dashed under the curve.
     const float one = scale.Y(1);

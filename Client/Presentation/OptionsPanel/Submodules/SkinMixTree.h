@@ -38,7 +38,7 @@ class SkinMixTree final
     void ListPlaces();
     void AddPlaces(std::size_t place);
 
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_;
     PhantomCore::Borrowed<const SkinMixModel> model_;
     Node frame_; // The body's.
     RowPool<Row> rows_;

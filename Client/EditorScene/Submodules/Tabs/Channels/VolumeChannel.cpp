@@ -34,7 +34,7 @@ void VolumeChannel::DrawGraph(const ComposeGraph &graph)
         const auto &track = state_->AutomationTrack(EffectCommandType::BusVolume, Targets[k].target, false);
         if (k != 0 && track.commands.empty())
             continue;
-        PlotCurve(graph, track, 1, view_.Theme().Compose().kinds.buses[k], scale);
+        PlotCurve(graph, track, 1, view_->Theme().Compose().kinds.buses[k], scale);
     }
 }
 

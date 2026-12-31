@@ -8,7 +8,7 @@ struct NoteRuleContext
 {
     NoteId noteId{};
     RhythmTime noteTime{};
-    const AccuracyRange &judgementProfile;
+    const AccuracyRange &judgementProfile; // style-allow(reference-member): domain library: no engine dependency
 };
 
 struct NoteUpdateContext

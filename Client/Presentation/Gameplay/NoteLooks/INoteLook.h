@@ -5,7 +5,7 @@
 // What a look needs to create one note's parts; borrowed for that call only.
 struct NoteLookContext
 {
-    const NoteArt &art;
+    const NoteArt &art; // style-allow(reference-member): one call
     // The Canvas root: focus art and badges sit above the lane.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> hudRoot;
     PhantomCore::Borrowed<const UiFonts> fonts;

@@ -44,11 +44,11 @@ namespace
 
 void OptionsDisplay::CreatePositionControls()
 {
-    auto &content = context_.Content();
-    const float contentHeight = context_.ContentHeight();
-    const float top = context_.NextField(PositionControlHeight);
+    auto &content = context_->Content();
+    const float contentHeight = context_->ContentHeight();
+    const float top = context_->NextField(PositionControlHeight);
     const float boxTop = top + ControlOffset;
-    positionLabel_ = CreateFieldLabel(context_.Fonts(), content, top, "Options.Position.Label");
+    positionLabel_ = CreateFieldLabel(context_->Fonts(), content, top, "Options.Position.Label");
     positionBox_ = CreatePanel(content, TopLeft({ContentLeft, boxTop, FieldWidth, PositionBoxHeight}, contentHeight),
                                 "Options.Position.Box");
     SetPanelColor(*positionBox_, PositionBoxColor);
@@ -63,14 +63,14 @@ void OptionsDisplay::CreatePositionControls()
     for (std::size_t axis = 0; axis < positionFields_.size(); ++axis)
     {
         const std::string name = std::string("Options.Position.") + PositionAxisNames[axis];
-        auto &letter = CreateCaption(context_.Fonts(), content, {left, rowTop, PositionAxisWidth, ControlHeight},
+        auto &letter = CreateCaption(context_->Fonts(), content, {left, rowTop, PositionAxisWidth, ControlHeight},
                                      AxisLetterSize, AxisLetterWeight, LabelColor, name + ".Label");
-        SetCaption(context_.Fonts(), letter,
-                   std::wstring(context_.Texts().Get(axis == 0 ? "Options.xLetter" : "Options.yLetter")));
+        SetCaption(context_->Fonts(), letter,
+                   std::wstring(context_->Texts().Get(axis == 0 ? "Options.xLetter" : "Options.yLetter")));
         positionFields_[axis] = CreateButton(
             content, TopLeft({left + PositionAxisWidth, rowTop, PositionNumberWidth, ControlHeight}, contentHeight), L"",
             name);
-        StyleFieldButton(context_.Fonts(), *positionFields_[axis], true);
+        StyleFieldButton(context_->Fonts(), *positionFields_[axis], true);
         AddFieldLine(content, *positionFields_[axis], name + ".Line");
         left += PositionAxisWidth + PositionNumberWidth + PositionAxisGap;
     }
@@ -81,7 +81,7 @@ void OptionsDisplay::CreatePositionControls()
                 contentHeight),
         L"", "Options.Position.Center");
     SetColors(*positionCenter_, ui_colors::Rgb(0xFFFFFF, .72F), FieldHoverColor, FieldPressedColor, FieldDisabledColor);
-    StyleCaption(context_.Fonts(), ui_node::Require<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
+    StyleCaption(context_->Fonts(), ui_node::Require<TextVisualComponent>(*positionCenter_), 13, 800, ui_colors::theme::BrandText,
                  TextAlignment::Center);
     AddFieldLine(content, *positionCenter_, "Options.Position.CenterLine");
 }
@@ -91,8 +91,8 @@ void OptionsDisplay::CreatePositionControls()
 OptionsDisplay::PositionView OptionsDisplay::CurrentPosition() const
 {
     PositionView view;
-    const auto &saved = context_.Settings().Values();
-    auto *window = context_.Window();
+    const auto &saved = context_->Settings().Values();
+    auto *window = context_->Window();
     view.size = window ? window->ClientSize() : WindowResolution{saved.windowWidth, saved.windowHeight};
     const std::optional<WindowResolution> monitor = window ? window->MonitorSize() : std::nullopt;
     view.monitor = monitor.value_or(view.size);
@@ -126,17 +126,17 @@ void OptionsDisplay::ShowPosition(const PositionView &view, const WindowPosition
         auto &text = ui_node::Require<TextVisualComponent>(*positionFields_[axis]);
         text.SetText(positionEdit_ == axis ? positionDraft_ + L"_" : std::to_wstring(values[axis]));
     }
-    context_.InvalidateHitTest();
+    context_->InvalidateHitTest();
 }
 
 void OptionsDisplay::RefreshPositionControls()
 {
-    const auto &texts = context_.Texts();
-    SetCaption(context_.Fonts(), *positionLabel_, std::wstring(texts.Get("Options.screenPosition")));
-    SetCaption(context_.Fonts(), *positionCenter_, std::wstring(texts.Get("Options.screenPositionCenter")));
+    const auto &texts = context_->Texts();
+    SetCaption(context_->Fonts(), *positionLabel_, std::wstring(texts.Get("Options.screenPosition")));
+    SetCaption(context_->Fonts(), *positionCenter_, std::wstring(texts.Get("Options.screenPositionCenter")));
     const auto view = CurrentPosition();
     // The area around the picture is black in Borderless and the desktop otherwise.
-    auto *window = context_.Window();
+    auto *window = context_->Window();
     const bool borderless = window != nullptr && window->Mode() == WindowMode::Borderless;
     SetPanelColor(*positionMonitor_, borderless ? PositionBackdropColor : PositionDesktopColor);
     SetColors(*positionPicture_, PositionPictureColor, PositionPictureHover, PositionPictureHover, PositionPictureDisabled);
@@ -153,15 +153,15 @@ bool OptionsDisplay::ProcessPositionDrag(const InputState &input, const std::opt
 {
     if (!positionDrag_)
     {
-        if (!context_.IsOpen() || !canvasPointer || !input.WasMouseButtonPressed(MouseButton::Left))
+        if (!context_->IsOpen() || !canvasPointer || !input.WasMouseButtonPressed(MouseButton::Left))
             return false;
         if (positionPicture_ == nullptr || hoveredNode != positionPicture_->Id())
             return false;
         const auto pressed = CurrentPosition();
         if (!pressed.adjustable)
             return false;
-        context_.CancelKeyboardEdit();
-        context_.CollapseCombos();
+        context_->CancelKeyboardEdit();
+        context_->CollapseCombos();
         positionDrag_.emplace(*canvasPointer, ValueOf(pressed.position));
     }
     // The window is only read while a drag is in progress, not on every idle frame.
@@ -197,14 +197,14 @@ bool OptionsDisplay::ProcessPositionAction(const Action &action)
         }
     if (action.source != positionCenter_->Id())
         return false;
-    context_.CancelKeyboardEdit();
+    context_->CancelKeyboardEdit();
     ApplyPosition(std::nullopt);
     return true;
 }
 
 void OptionsDisplay::StartPositionEdit(const std::size_t axis)
 {
-    context_.CancelKeyboardEdit();
+    context_->CancelKeyboardEdit();
     const auto view = CurrentPosition();
     if (!view.adjustable)
         return;
@@ -230,9 +230,9 @@ void OptionsDisplay::EditPosition(const std::uint16_t key)
     const auto parsed = std::from_chars(draft.data(), draft.data() + draft.size(), value);
     if (parsed.ec != std::errc{} || parsed.ptr != draft.data() + draft.size())
     {
-        context_.SetStatus(OptionsStatus::InvalidInput);
-        context_.StatusDetail() = "The screen position must be a whole number of pixels.";
-        context_.RefreshStatus();
+        context_->SetStatus(OptionsStatus::InvalidInput);
+        context_->StatusDetail() = "The screen position must be a whole number of pixels.";
+        context_->RefreshStatus();
         return;
     }
     auto position = CurrentPosition().position;
@@ -246,27 +246,27 @@ void OptionsDisplay::EditPosition(const std::uint16_t key)
 // removes the saved one.
 void OptionsDisplay::ApplyPosition(const std::optional<WindowPosition> position)
 {
-    auto *window = context_.Window();
+    auto *window = context_->Window();
     if (!window)
         return;
-    const auto previous = context_.Settings().Values().windowPosition;
+    const auto previous = context_->Settings().Values().windowPosition;
     // The window says why it refused; a change it made starts with no detail.
     if (auto refused = window->SetPosition(position))
     {
-        context_.StatusDetail() = std::move(*refused);
-        context_.SetStatus(OptionsStatus::WindowFailed);
+        context_->StatusDetail() = std::move(*refused);
+        context_->SetStatus(OptionsStatus::WindowFailed);
     }
     else
     {
-        context_.StatusDetail().clear();
-        auto candidate = context_.Settings().Values();
+        context_->StatusDetail().clear();
+        auto candidate = context_->Settings().Values();
         candidate.windowPosition = position ? std::optional(window->Position()) : std::nullopt;
-        if (!context_.Save(candidate))
+        if (!context_->Save(candidate))
         {
             if (const auto restore = window->SetPosition(previous))
-                context_.StatusDetail() += " | Restore failed: " + *restore;
+                context_->StatusDetail() += " | Restore failed: " + *restore;
         }
     }
     RefreshControls();
-    context_.RefreshStatus();
+    context_->RefreshStatus();
 }

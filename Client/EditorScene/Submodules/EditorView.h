@@ -333,7 +333,8 @@ class EditorView final : public IEditorModeDrawing
 
     // The game owns the screen manager and the texts, which outlive every scene.
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals;
-    ChartLoadWorkers &workers_; // The game client's (see the constructor).
+    // style-allow(reference-member): ClientLogic: no engine dependency (the game client's, see the constructor)
+    ChartLoadWorkers &workers_;
     PlayLook playLook_;
     bool previewLive_{true};
     int splitHeight_{DefaultEditorSplitHeight};

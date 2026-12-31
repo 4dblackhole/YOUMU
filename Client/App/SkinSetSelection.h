@@ -92,7 +92,7 @@ class SkinSetSelection final
     // The element's picture in the first of these skins that has a file for its leaf.
     [[nodiscard]] std::filesystem::path Find(std::string_view element, std::span<const std::wstring_view> order) const;
 
-    const BuiltInAssets &assets_;
+    const BuiltInAssets &assets_; // style-allow(reference-member): domain type: no anchor
     SkinChoiceFile file_;
     std::optional<std::string> fileProblem_; // Why Initialize could not read the file.
     std::wstring savedName_{L"Default Skin"};

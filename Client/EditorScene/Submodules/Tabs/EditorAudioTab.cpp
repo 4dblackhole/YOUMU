@@ -414,7 +414,7 @@ void EditorAudioTab::UpdateAudioTiles(double begin, double minimumHz, double max
 void EditorAudioTab::LayoutAudioTracks()
 {
     // Waveform, music and expected hits share the width; heights follow 1.2 : 1 : .8.
-    const float left = 24, trackWidth = std::max(1.0F, frame_.width - 48);
+    const float left = 24, trackWidth = std::max(1.0F, view_->FrameLayout().width - 48);
     const float top = editor_layout::BodyTop + 58, bottom = editor_layout::BodyBottom - 14;
     const float unit = (bottom - top - 20 - 24) / 3;
     audioTracks_[0] = {left, top, trackWidth, unit * 1.2F};
@@ -442,7 +442,7 @@ void EditorAudioTab::DrawAudioSpectrum(std::size_t track, const double minimumHz
         DrawPacket packet{};
         packet.bounds = {rect.width - 52, rect.height - top - 15, 46, 15};
         packet.color = {1, 1, 1, .7F};
-        packet.content = TextPacket{view_.SharedText(label, {11, packet.color, TextAlignment::Trailing, 700, true})};
+        packet.content = TextPacket{view_->SharedText(label, {11, packet.color, TextAlignment::Trailing, 700, true})};
         overlay.AddPacket(std::move(packet));
     }
 }
@@ -544,18 +544,18 @@ void EditorAudioTab::Build()
         DrawPacket packet{};
         packet.bounds = {14, rect.height - 26, captionWidth, 20};
         packet.color = {1, 1, 1, .88F};
-        packet.content = TextPacket{view_.SharedText(caption, {12, packet.color, TextAlignment::Leading, 700})};
+        packet.content = TextPacket{view_->SharedText(caption, {12, packet.color, TextAlignment::Leading, 700})};
         overlay.AddPacket(std::move(packet));
         overlay.Finish();
     }
     if (state_->Analysis().Running() || state_->Analysis().SpectrumRunning())
-        Label({frame_.width - 324, editor_layout::BodyTop + 10, 300, 40}, std::wstring(text.analyzingAudio),
-              {13, ui_colors::theme::Brand, TextAlignment::Trailing, 700});
+        Label({view_->FrameLayout().width - 324, editor_layout::BodyTop + 10, 300, 40},
+              std::wstring(text.analyzingAudio), {13, ui_colors::theme::Brand, TextAlignment::Trailing, 700});
     if (Restyled())
     {
         DeclareTools();
         toolsWatch_.Forget();
     }
-    if (toolsWatch_.Moved(state_->Revisions(), texts_->Revision(), frame_.width))
+    if (toolsWatch_.Moved(state_->Revisions(), texts_->Revision(), view_->FrameLayout().width))
         ShowTools();
 }

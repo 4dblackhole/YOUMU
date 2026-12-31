@@ -43,7 +43,7 @@ class RecordedPlay final : public IExportedPlay
   private:
     using Checked = std::optional<std::variant<OpenedReplay, ReplayProblem>>; // Empty when cancelled.
 
-    const IPlayResult &result_;
+    const IPlayResult &result_; // style-allow(reference-member): domain type: no anchor
     ChartLoadJob<Checked> opening_;
 };
 

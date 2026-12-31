@@ -52,7 +52,7 @@ class SongFolderDialog final
     void Submit();
     void RequestFocus() noexcept;
 
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns the category that opens this.
     UiModal modal_;
     // Nodes of the modal's body, which owns them.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> nameCaption_, name_, placeCaption_, place_, browse_, error_;

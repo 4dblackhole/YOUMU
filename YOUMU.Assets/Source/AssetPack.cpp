@@ -51,7 +51,7 @@ namespace
         }
 
       private:
-        std::span<const std::byte> bytes_;
+        std::span<const std::byte> bytes_; // style-allow(reference-member): domain library: no engine dependency
         std::size_t cursor_;
     };
 

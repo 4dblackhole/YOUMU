@@ -47,6 +47,7 @@ class AutomationPlayback final
     // Keeps only the first failure.
     void RecordError(const CompiledEffectCommand &effect, std::string_view cause);
 
+    // style-allow(reference-member): domain library: no engine dependency
     std::reference_wrapper<const PlaySession> session_;
     // The session's AutomationRevision this state belongs to; none before the first call.
     std::optional<std::uint64_t> revision_;

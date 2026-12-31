@@ -89,19 +89,19 @@ namespace
     // destroyed. It holds no pointer to the game client, so the client's SceneManager does not lead back to it.
     struct ResultSceneSources
     {
-        PlayResultSlot &results;
-        GameplayLaunchStore &launchStore;
-        ChartLoadWorkers &chartLoads;
-        ScreenVisual2DManager &visuals;
-        const TextCatalog &texts;
-        const SkinSetSelection &skins;
-        const UiTheme &theme;
-        RecordWriter &records;
-        const BuiltInAssets &assets;
+        Borrowed<PlayResultSlot> results;
+        GameplayLaunchStore &launchStore; // style-allow(reference-member): ClientLogic: no engine dependency
+        ChartLoadWorkers &chartLoads; // style-allow(reference-member): ClientLogic: no engine dependency
+        Borrowed<ScreenVisual2DManager> visuals;
+        Borrowed<const TextCatalog> texts;
+        Borrowed<const SkinSetSelection> skins;
+        Borrowed<const UiTheme> theme;
+        Borrowed<RecordWriter> records;
+        const BuiltInAssets &assets; // style-allow(reference-member): domain type: no anchor
         // The music volume for the music a completed play left playing.
-        const OptionSettings &options;
+        Borrowed<const OptionSettings> options;
         // Tell how an MP4 export ended.
-        ToastStack &toasts;
+        Borrowed<ToastStack> toasts;
         // A smoke or rhythm debug run saves no record.
         bool realPlay{};
     };
@@ -117,20 +117,20 @@ namespace
     {
         auto launch = sources.launchStore.Snapshot();
         // As the play showed it: its loading screen may have changed the brightness it was entered with (an MP4 of it).
-        launch.backgroundBrightness = sources.options.Values().backgroundBrightness;
+        launch.backgroundBrightness = sources.options->Values().backgroundBrightness;
         ResultViewContext display{launch.songTitle, launch.patternCreator, launch.IsValid(), launch.songArtist};
         display.difficulty = launch.difficulty;
         display.backgroundPath = launch.backgroundPath;
         display.backgroundOffsetX = launch.backgroundOffsetX;
         display.backgroundOffsetY = launch.backgroundOffsetY;
         // A play saves its record once; a record opened from song select is only shown again.
-        auto taken = sources.results.Take();
+        auto taken = sources.results->Take();
         if (sources.realPlay && !taken.recorded && launch.IsValid())
             display.recordDatabase = PlayRecordDatabasePath(sources.assets.ExecutableDirectory());
         // A retry restores the played selection without retaining any note, timer or voice from the completed
         // session.
         std::unique_ptr<IResultLaunch> retry, replay;
-        ResultVideo video{std::nullopt, std::nullopt, PhantomCore::Borrowed<ToastStack>(sources.toasts)};
+        ResultVideo video{std::nullopt, std::nullopt, sources.toasts};
         const bool launchable = display.canRetry && taken.result != nullptr;
         if (launchable && GameplayReplay::HasReplay(*taken.result, taken.record))
         {
@@ -139,17 +139,16 @@ namespace
                 LocalOffsetFilePath(sources.assets.ExecutableDirectory()),
                 GameVideoDirectory(sources.assets.ExecutableDirectory())});
             video.record = taken.record;
-            replay = std::make_unique<GameplayReplay>(sources.launchStore, sources.chartLoads, sources.texts,
+            replay = std::make_unique<GameplayReplay>(sources.launchStore, sources.chartLoads, *sources.texts,
                                                       std::move(taken.record), launch.effectPath,
                                                       LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
         }
         if (display.canRetry)
             retry = std::make_unique<GameplayRetry>(sources.launchStore, std::move(launch), sources.chartLoads,
                                                     LocalOffsetFilePath(sources.assets.ExecutableDirectory()));
-        ResultMusic music{PhantomCore::Borrowed<PlayResultSlot>(sources.results),
-                          PhantomCore::Borrowed<const OptionSettings>(sources.options)};
-        return std::make_unique<ResultScene>(std::move(taken.result), sources.visuals, sources.texts, sources.skins,
-                                             sources.theme, sources.records, std::move(display), std::move(retry),
+        ResultMusic music{sources.results, sources.options};
+        return std::make_unique<ResultScene>(std::move(taken.result), *sources.visuals, *sources.texts, *sources.skins,
+                                             *sources.theme, *sources.records, std::move(display), std::move(retry),
                                              std::move(music), std::move(replay), std::move(video));
     }
 } // namespace

@@ -102,8 +102,8 @@ class SongDifficulties final
     [[nodiscard]] std::optional<GoalGrades> GradesIn(const Listed &listed, const DifficultyView &view) const;
     [[nodiscard]] Change ListChange() const;
 
-    ChartDifficulties &source_;
-    SongSelectionState &selection_;
+    ChartDifficulties &source_; // style-allow(reference-member): ClientLogic: no engine dependency
+    SongSelectionState &selection_; // style-allow(reference-member): ClientLogic: no engine dependency
     DifficultyView view_;
     bool entered_{}, measuring_{};
     double orderWait_{}; // The list's order still waits this long; 0 when it does not.

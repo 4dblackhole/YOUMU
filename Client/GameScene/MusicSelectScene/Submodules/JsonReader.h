@@ -68,6 +68,7 @@ class JsonReader final
     void SkipValue(unsigned depth);
     void SkipNumber();
 
+    // style-allow(reference-member): one call: the text the reading call holds
     std::string_view input_; // What is still unread; empty once the reader failed.
     bool failed_{};
 };

@@ -54,7 +54,7 @@ namespace
         void Finished() noexcept { finished_ = true; }
 
       private:
-        EditorPlayback &playback_; // The caller's own playback, which outlives this guard on its stack.
+        EditorPlayback &playback_; // style-allow(reference-member): one call: the caller's own playback
         bool finished_{};
     };
 } // namespace

@@ -32,11 +32,11 @@ namespace
 
       private:
         // Borrowed from BuildTaikoAudioPreview's arguments and result for that call.
-        const EffectDocument &effects_;
+        const EffectDocument &effects_; // style-allow(reference-member): one call
         // The hit sound changes, compiled once for every cue; they borrow effects_.
         const TimedHitSoundChanges changes_;
-        std::vector<TaikoPreviewCue> &cues_;
-        std::optional<std::string> &error_;
+        std::vector<TaikoPreviewCue> &cues_; // style-allow(reference-member): one call
+        std::optional<std::string> &error_; // style-allow(reference-member): one call
     };
 } // namespace
 TaikoAudioPreview BuildTaikoAudioPreview(const PatternDocument &,

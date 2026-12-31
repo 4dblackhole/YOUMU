@@ -95,7 +95,7 @@ std::size_t TimingChannel::ListSize() const
 std::vector<ComposeChannel::ListEntry> TimingChannel::BuildEntries() const
 {
     const auto &document = state_->Document();
-    const auto &looks = view_.Theme().Compose();
+    const auto &looks = view_->Theme().Compose();
     std::vector<ListEntry> entries;
     for (std::size_t row = 0; row < document.Timing().size(); ++row)
     {
@@ -252,7 +252,7 @@ TimingChannel::Panel TimingChannel::Declare(EditorForm &form, const Rect body, c
     y += PanelRow + PanelGap;
     if (shape.cut)
     {
-        auto look = view_.Theme().Compose().panelCaption;
+        auto look = view_->Theme().Compose().panelCaption;
         look.size = WarningSize;
         look.color = theme::Danger;
         panel.warning = form.Label({body.x, y, body.width, WarningHeight}, L"", look);

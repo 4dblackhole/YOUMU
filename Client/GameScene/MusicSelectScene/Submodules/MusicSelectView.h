@@ -209,7 +209,7 @@ class MusicSelectView final
     void SelectPattern(const std::size_t index);
     void RefreshSelection();
     // The Scene's song library owns it and outlives this view (MusicSelectScene declares it before view_).
-    SongSelectionState &selection_;
+    SongSelectionState &selection_; // style-allow(reference-member): ClientLogic: no engine dependency
     const SongSelectFeatures features_;
     std::optional<SongSelectCommand::Any> command_;
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> screenVisuals_;

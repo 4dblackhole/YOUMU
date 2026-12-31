@@ -112,8 +112,8 @@ namespace
 
       private:
         // Locals of Create, declared before this guard.
-        const fs::path &folder_;
-        const fs::path &pattern_;
+        const fs::path &folder_; // style-allow(reference-member): one call
+        const fs::path &pattern_; // style-allow(reference-member): one call
         bool folderCreated_{}, patternWritten_{}, committed_{};
     };
 } // namespace

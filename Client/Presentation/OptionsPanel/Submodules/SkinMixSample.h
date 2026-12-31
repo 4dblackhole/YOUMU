@@ -29,7 +29,7 @@ class SkinMixSample final
     [[nodiscard]] std::vector<std::filesystem::path> Sounds() const;
 
   private:
-    OptionsContext &context_;
+    PhantomCore::Borrowed<OptionsContext> context_;
     PhantomCore::Borrowed<const SkinMixModel> model_;
     SkinPreviewCell cell_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> play_; // The row's.

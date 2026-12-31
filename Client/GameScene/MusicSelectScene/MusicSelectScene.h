@@ -131,17 +131,20 @@ class MusicSelectScene final : public PhantomCore::GameScene, private ISongSelec
     void CatalogScanStarted();
     [[nodiscard]] bool PollPatternLoad(PhantomCore::SceneManager &scenes);
     [[nodiscard]] bool PollEditorLoad(PhantomCore::SceneManager &scenes);
-    GameplayLaunchStore &launchRequest_; // The game client's (see the constructor).
+    // style-allow(reference-member): ClientLogic: no engine dependency (the game client's, see the constructor)
+    GameplayLaunchStore &launchRequest_;
     const std::unique_ptr<const ISongSelectRole> role_; // Declared before view_, which takes its features.
     // The game client's; the engine's Shutdown destroys the Scenes before its members, and no destructor here uses
     // them.
     PhantomCore::Borrowed<OptionSettings> options_;
     PhantomCore::Borrowed<TextCatalog> texts_;
-    const BuiltInAssets &assets_; // wWinMain's; it outlives the game client.
-    IRandomSeeds &seeds_; // The game client's (see the constructor).
+    // style-allow(reference-member): domain type: no anchor (wWinMain's; it outlives the game client)
+    const BuiltInAssets &assets_;
+    // style-allow(reference-member): ClientLogic: no engine dependency (the game client's, see the constructor)
+    IRandomSeeds &seeds_;
     // The game client's: game song select borrows the one the title also borrows, editor song select its own.
     PhantomCore::Borrowed<SongLibrary> library_;
-    SongSelectionState &selection_;
+    SongSelectionState &selection_; // style-allow(reference-member): ClientLogic: no engine dependency
     MusicSelectView view_;
     bool active_{};
     bool firstEntry_{true};

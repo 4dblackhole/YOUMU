@@ -27,7 +27,7 @@ class RecentStatistics::Hold final
     Hold &operator=(const Hold &) = delete;
 
   private:
-    std::atomic_flag &busy_; // Borrowed for one call on the statistics that own it.
+    std::atomic_flag &busy_; // style-allow(reference-member): one call on the statistics that own it
     const bool held_;
 };
 

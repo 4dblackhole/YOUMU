@@ -168,7 +168,7 @@ namespace
             return failed_ ? T{} : value;
         }
 
-        std::string_view text_;
+        std::string_view text_; // style-allow(reference-member): one call
         std::size_t position_{};
         bool failed_{};
     };

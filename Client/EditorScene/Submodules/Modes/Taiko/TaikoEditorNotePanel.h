@@ -62,9 +62,9 @@ class TaikoEditorNotePanel final
     // The form, the context and the texts the rows were declared with, for what a callback shows again.
     struct Lent
     {
-        IEditorModeForm &form;
-        IEditorContext &state;
-        const TextCatalog &catalog;
+        PhantomCore::Borrowed<IEditorModeForm> form;
+        PhantomCore::Borrowed<IEditorContext> state;
+        PhantomCore::Borrowed<const TextCatalog> catalog;
     };
     // Where a row's controls go: its caption's column, then the rest.
     struct Row

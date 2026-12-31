@@ -108,7 +108,7 @@ struct DifficultyDetails::State
             graph = std::move(measured);
     }
 
-    const ChartDifficulties &source;
+    const ChartDifficulties &source; // style-allow(reference-member): ClientLogic: no engine dependency
     std::mutex mutex;
     std::condition_variable_any wake;
     // Guarded by mutex.

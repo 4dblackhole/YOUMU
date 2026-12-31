@@ -125,7 +125,8 @@ class EditorSurface final : public IEditorModeDrawing
     PhantomCore::Borrowed<PhantomCore::ScreenVisual2DManager> visuals_;
     EditorStage stage_; // On the node given to Attach.
     EditorTextCache texts_;
-    EditorDisplayValues &displayValues_; // The workspace's (see the constructor).
+    // style-allow(reference-member): domain type: no anchor (the workspace's, see the constructor)
+    EditorDisplayValues &displayValues_;
     EditorModeAreas areas_;
     PhantomCore::Size space_{};
     float pixelScale_{1};

@@ -39,7 +39,7 @@ class EditorChartHeader
     }
 
   private:
-    const PatternDocument &pattern_;
+    const PatternDocument &pattern_; // style-allow(reference-member): domain library: no engine dependency
 };
 
 // The notes one edit took away and put in; a changed note is in both. Nothing else of the document changed.

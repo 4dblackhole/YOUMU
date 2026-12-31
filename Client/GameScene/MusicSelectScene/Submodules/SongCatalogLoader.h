@@ -229,7 +229,7 @@ private:
             hash = (hash ^ static_cast<std::uint64_t>(std::towlower(character))) * 1099511628211ULL;
         return *directory / L"SongCatalog" / (std::to_wstring(hash) + std::wstring(ending));
     }
-    ChartLoadWorkers& workers_;
+    ChartLoadWorkers& workers_; // style-allow(reference-member): ClientLogic: no engine dependency
     std::optional<ChartFiles> files_;
     const Songs songs_;
     // By Songs folder. Shared with the job, as a Folder is: a cancelled scan keeps its own until it finishes there.
