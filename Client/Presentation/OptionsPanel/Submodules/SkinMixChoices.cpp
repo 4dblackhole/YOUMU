@@ -21,14 +21,6 @@ namespace
     constexpr float ListWidth = 206, ListHeight = 34, RuleHeight = 1;
     // The places below keep at least this many rows when there are many skins.
     constexpr std::size_t LeastPartRows = 4;
-
-    // The renderer measures a new text once it drew it; until then its width is estimated.
-    [[nodiscard]] float WidthOf(Visual2DNode &label, const float size)
-    {
-        const auto &text = ui_node::TextOf(label);
-        const auto measured = text.MeasuredSize();
-        return std::ceil(measured ? measured->width : EstimateTextWidth(text.Text(), size));
-    }
 } // namespace
 
 SkinMixChoices::SkinMixChoices(OptionsContext &context, const SkinMixModel &model, Visual2DNode &body)
@@ -142,7 +134,7 @@ void SkinMixChoices::ShowTitle()
 void SkinMixChoices::PlaceTitle()
 {
     const bool above = !ui_node::TextOf(*titleAbove_).Text().empty();
-    const float used = above ? WidthOf(*titleAbove_, TitleSize) + TitleGap : 0;
+    const float used = above ? CaptionWidth(*titleAbove_) + TitleGap : 0;
     const float bottom = bounds_.y + bounds_.height - TitleHeight;
     titleAbove_->SetBounds({bounds_.x, bottom, bounds_.width, TitleHeight});
     title_->SetBounds({bounds_.x + used, bottom, bounds_.width - used, TitleHeight});
@@ -151,7 +143,7 @@ void SkinMixChoices::PlaceTitle()
 void SkinMixChoices::PlaceFollowed(const CandidateRow &row)
 {
     const Rect name = row.name->Bounds();
-    const float used = WidthOf(*row.name, NameSize) + TextGap;
+    const float used = CaptionWidth(*row.name) + TextGap;
     row.follows->SetBounds({name.x + used, name.y, std::max(1.0F, name.width - used), name.height});
 }
 

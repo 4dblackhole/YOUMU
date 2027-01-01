@@ -1,5 +1,5 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include "OptionsNumberBox.h"
 #include "OptionsPercentSlider.h"
 
@@ -13,15 +13,10 @@
 // length the device does not open stays saved, and plays again on a device that opens it. The output, driver and buffer
 // rows are those of the device that plays: when the audio system goes to another by itself (a device is plugged in or
 // taken away, Windows has another default one), the rows follow at the drawer's next frame.
-class OptionsAudio final : public OptionsCategory
+class OptionsAudio final : public OptionsGroup
 {
   public:
-    using OptionsCategory::OptionsCategory;
-
-    [[nodiscard]] OptionsCategoryTitle Title() const override
-    {
-        return {"Audio", "Icons.volume", "Options.sections.Audio"};
-    }
+    using OptionsGroup::OptionsGroup;
 
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;

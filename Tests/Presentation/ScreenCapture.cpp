@@ -3,10 +3,10 @@
 // mouse or keyboard input is sent and no window comes to the front: the screen is driven with actions, as the
 // Presentation tests drive theirs.
 //
-//   ScreenCapture.exe --screen options-general|options-display|options-audio|options-taiko --options <Option.ini> --out <picture.png> [--open <list>]
+//   ScreenCapture.exe --screen options-general|options-display|options-visual|options-audio --options <Option.ini> --out <picture.png> [--open <list>]
 //   ScreenCapture.exe --screen hp-gauge|hp-floating|hp-result|hp-result-easy|hp-result-failed|hp-lamps --out <picture.png>
 //
-// --screen   options-general, options-display, options-audio, options-taiko: the options drawer, open on that section.
+// --screen   options-general, options-display, options-visual, options-audio: the options drawer, open on that section.
 //            hp-...: the HP gauge screens (ScreenCaptureHp.h); they need no Option.ini.
 // --options  the Option.ini the screen is made from. It is read and never written. The audio system starts on its
 //            output and buffer, as the game's does, on the real device; nothing is played.
@@ -56,8 +56,8 @@ namespace
     };
     constexpr std::array OptionsScreens{OptionsScreen{"options-general", "Options.Rail.General"},
                                         OptionsScreen{"options-display", "Options.Rail.Display"},
-                                        OptionsScreen{"options-audio", "Options.Rail.Audio"},
-                                        OptionsScreen{"options-taiko", "Options.Rail.Taiko"}};
+                                        OptionsScreen{"options-visual", "Options.Rail.Visual"},
+                                        OptionsScreen{"options-audio", "Options.Rail.Audio"}};
     [[nodiscard]] const OptionsScreen *FindOptionsScreen(const std::string_view name)
     {
         const auto found = std::ranges::find(OptionsScreens, name, &OptionsScreen::name);
@@ -253,7 +253,7 @@ int main(const int argc, char **argv)
     const std::optional<Request> request = ParseRequest(argc, argv);
     if (!request)
     {
-        std::fputs("ScreenCapture.exe --screen options-general|options-display|options-audio|options-taiko --options <Option.ini> --out <picture.png> [--open <list>]\n"
+        std::fputs("ScreenCapture.exe --screen options-general|options-display|options-visual|options-audio --options <Option.ini> --out <picture.png> [--open <list>]\n"
                    "ScreenCapture.exe --screen hp-gauge|hp-floating|hp-result|hp-result-easy|hp-result-failed|hp-lamps --out <picture.png>\n",
                    stderr);
         return 2;

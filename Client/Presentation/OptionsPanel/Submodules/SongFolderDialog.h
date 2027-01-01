@@ -1,5 +1,5 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include "Presentation/UiModal.h"
 
 #include <cstddef>
@@ -13,7 +13,7 @@
 class SongFolderDialog final
 {
   public:
-    // context: the options panel's, which outlives its categories and so this window.
+    // context: the options panel's, which outlives its groups and so this window.
     explicit SongFolderDialog(OptionsContext &context);
     SongFolderDialog(const SongFolderDialog &) = delete;
     SongFolderDialog &operator=(const SongFolderDialog &) = delete;
@@ -52,7 +52,7 @@ class SongFolderDialog final
     void Submit();
     void RequestFocus() noexcept;
 
-    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns the category that opens this.
+    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns the group that opens this.
     UiModal modal_;
     // Nodes of the modal's body, which owns them.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> nameCaption_, name_, placeCaption_, place_, browse_, error_;

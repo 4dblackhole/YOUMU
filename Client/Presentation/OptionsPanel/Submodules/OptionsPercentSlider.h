@@ -1,11 +1,11 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 
 #include <optional>
 #include <string>
 #include <string_view>
 
-// A 0..maximum% slider shared by the categories: the three volumes (Audio, inline rows; each up to its
+// A 0..maximum% slider shared by the groups: the three volumes (Audio, inline rows; each up to its
 // AudioVolumes::MaximumOf) and the key beam opacity and background brightness (Display, captioned rows). The engine slider
 // (UiTheme::PercentSlider) takes the press and the drag; the value is saved once, when the drag is released (its
 // ValueCommitted).

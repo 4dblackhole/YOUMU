@@ -28,7 +28,7 @@ void OptionsNumberBox::Refresh(const double shown)
 }
 
 std::optional<OptionsNumberBox::Handled> OptionsNumberBox::ProcessAction(OptionsContext &context,
-                                                                        const OptionsCategory &owner,
+                                                                        const OptionsGroup &owner,
                                                                         const Action &action)
 {
     if (node_ == nullptr || action.source != node_->Id())

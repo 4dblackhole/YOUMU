@@ -1,10 +1,12 @@
 #include "OptionsPanel.h"
 #include "OptionsPanel/Submodules/OptionsAudio.h"
+#include "OptionsPanel/Submodules/OptionsDifficulty.h"
 #include "OptionsPanel/Submodules/OptionsDisplay.h"
 #include "OptionsPanel/Submodules/OptionsGeneral.h"
 #include "OptionsPanel/Submodules/OptionsInput.h"
 #include "OptionsPanel/Submodules/OptionsModes.h"
 #include "OptionsPanel/Submodules/OptionsPanelStyle.h"
+#include "OptionsPanel/Submodules/OptionsSkin.h"
 #include "App/FolderDialog.h"
 #include "Presentation/SceneWheel.h"
 #include "Presentation/UiKit.h"
@@ -31,15 +33,27 @@ namespace
     constexpr Color Transparent{1, 1, 1, 0};
     constexpr float StatusTextWidth = 282, StatusLineHeight = 18;
 
-    // The common categories in rail order, then the game modes' own.
-    [[nodiscard]] std::vector<std::unique_ptr<OptionsCategory>> CreateCategories(OptionsContext &context)
+    template <class... Groups>
+    [[nodiscard]] OptionsCategory MakeCategory(OptionsContext &context, OptionsCategoryTitle title)
     {
-        std::vector<std::unique_ptr<OptionsCategory>> categories;
-        categories.push_back(std::make_unique<OptionsGeneral>(context));
-        categories.push_back(std::make_unique<OptionsDisplay>(context));
-        categories.push_back(std::make_unique<OptionsAudio>(context));
-        categories.push_back(std::make_unique<OptionsInput>(context));
-        std::ranges::move(CreateModeOptions(context), std::back_inserter(categories));
+        OptionsCategory category{std::move(title), {}};
+        (category.groups.push_back(std::make_unique<Groups>(context)), ...);
+        return category;
+    }
+
+    // The categories in rail order.
+    [[nodiscard]] std::vector<OptionsCategory> CreateCategories(OptionsContext &context)
+    {
+        std::vector<OptionsCategory> categories;
+        categories.push_back(
+            MakeCategory<OptionsGeneral>(context, {"General", "Icons.settings", "Options.sections.General"}));
+        categories.push_back(
+            MakeCategory<OptionsDisplay>(context, {"Display", "Icons.display", "Options.sections.Display"}));
+        auto &visual = categories.emplace_back(MakeCategory<OptionsSkin, OptionsDifficulty>(
+            context, {"Visual", "Icons.brush", "Options.sections.Visual"}));
+        std::ranges::move(CreateModeDifficultyOptions(context), std::back_inserter(visual.groups));
+        categories.push_back(MakeCategory<OptionsAudio>(context, {"Audio", "Icons.volume", "Options.sections.Audio"}));
+        categories.push_back(MakeCategory<OptionsInput>(context, {"Input", "Icons.keyboard", "Options.sections.Input"}));
         return categories;
     }
 
@@ -59,16 +73,19 @@ namespace
 OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatalog &texts, OptionSettings &options,
                            SkinSetSelection &skin, const UiTheme &theme, IWindowControl *window,
                            ScreenVisual2DManager *visuals)
-    // The categories see the panel only as OptionsContext, a private base converted here inside the class.
-    : categories_(CreateCategories(static_cast<OptionsContext &>(*this))), sections_(categories_.size()),
-      tooltip_(canvas,
-               theme.Tooltip()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
+    : tooltip_(canvas, theme.Tooltip()), texts_(texts), options_(options), skin_(skin), theme_(theme), visuals_(visuals),
       audio_(audio), window_(window), canvas_(canvas)
 {
-    for (std::size_t i = 0; i < sections_.size(); ++i)
-        sections_[i].title = categories_[i]->Title();
-    for (const auto &category : categories_)
-        category->Load();
+    // The groups see the panel only as OptionsContext, a private base converted here inside the class.
+    for (auto &category : CreateCategories(static_cast<OptionsContext &>(*this)))
+    {
+        sections_.push_back({.title = std::move(category.title),
+                             .firstGroup = groups_.size(),
+                             .groupCount = category.groups.size()});
+        std::ranges::move(category.groups, std::back_inserter(groups_));
+    }
+    for (const auto &group : groups_)
+        group->Load();
     CreateFrame();
     CreateRail();
     CreateSections();
@@ -78,9 +95,9 @@ OptionsPanel::OptionsPanel(Visual2DCanvas &canvas, AudioSystem &audio, TextCatal
 
 OptionsPanel::~OptionsPanel()
 {
-    // The Canvas goes after this panel; the categories and the rail drop what its nodes would call back.
-    for (const auto &category : categories_)
-        category->Shutdown();
+    // The Canvas goes after this panel; the groups and the rail drop what its nodes would call back.
+    for (const auto &group : groups_)
+        group->Shutdown();
     ui_node::Require<PointerReceiverComponent>(*rail_).SetHandler({});
 }
 
@@ -180,8 +197,8 @@ void OptionsPanel::RefreshIcons()
 void OptionsPanel::SkinChanged()
 {
     RefreshIcons();
-    for (const auto &category : categories_)
-        category->OnSkinChanged();
+    for (const auto &group : groups_)
+        group->OnSkinChanged();
 }
 
 void OptionsPanel::Toggle()
@@ -191,8 +208,8 @@ void OptionsPanel::Toggle()
     // Every drag stops and the key modal closes, whichever way the panel goes. The engine ends the drags of the
     // drawer's controls (sliders, the offset field) and puts their values back.
     panel_->EndPresses();
-    for (const auto &category : categories_)
-        category->OnToggle();
+    for (const auto &group : groups_)
+        group->OnToggle();
     CancelKeyboardEdit();
     CollapseCombos();
     railPointerInside_ = false;
@@ -206,8 +223,8 @@ void OptionsPanel::Toggle()
     }
     if (targetOpen_)
     {
-        for (const auto &category : categories_)
-            category->OnOpened();
+        for (const auto &group : groups_)
+            group->OnOpened();
         RefreshIcons();
     }
     panel_->SetVisible(true);
@@ -225,14 +242,14 @@ void OptionsPanel::Update(const double deltaSeconds)
         RefreshTexts();
     else if (volumeRevision_ != options_->VolumeRevision())
     {
-        for (const auto &category : categories_)
-            category->OnVolumesChanged();
+        for (const auto &group : groups_)
+            group->OnVolumesChanged();
         volumeRevision_ = options_->VolumeRevision();
     }
     if (IsVisible())
     {
-        for (const auto &category : categories_)
-            category->Update(deltaSeconds);
+        for (const auto &group : groups_)
+            group->Update(deltaSeconds);
     }
     const float direction = targetOpen_ ? 1.0F : -1.0F;
     animationProgress_ = std::clamp(
@@ -247,7 +264,7 @@ void OptionsPanel::Update(const double deltaSeconds)
 void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
 {
     // The drags of the drawer's controls end and put their values back (a screen position drag is the Display
-    // section's own and still moves the window on its release).
+    // group's own and still moves the window on its release).
     panel_->EndPresses();
     CancelKeyboardEdit();
     tooltip_.Hide();
@@ -258,8 +275,8 @@ void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
     outsidePress_.reset();
     // The screen behind takes input again at once, while the drawer still slides out.
     ApplyAnimationPosition();
-    for (const auto &category : categories_)
-        category->OnClosed();
+    for (const auto &group : groups_)
+        group->OnClosed();
     railPointerInside_ = false;
     CollapseCombos();
     if (inputRouter)
@@ -270,28 +287,28 @@ void OptionsPanel::Close(Visual2DInputRouter *inputRouter)
 
 bool OptionsPanel::OwnsKeyboard() const noexcept
 {
-    return std::ranges::any_of(categories_, [](const auto &category) { return category->OwnsKeyboard(); });
+    return std::ranges::any_of(groups_, [](const auto &group) { return group->OwnsKeyboard(); });
 }
 
 void OptionsPanel::CancelKeyboardEdit()
 {
-    for (const auto &category : categories_)
-        category->CancelKeyboardEdit();
+    for (const auto &group : groups_)
+        group->CancelKeyboardEdit();
 }
 
-void OptionsPanel::CancelOtherKeyboardEdits(const OptionsCategory &keeper)
+void OptionsPanel::CancelOtherKeyboardEdits(const OptionsGroup &keeper)
 {
-    for (const auto &category : categories_)
-        if (category.get() != &keeper)
-            category->CancelKeyboardEdit();
+    for (const auto &group : groups_)
+        if (group.get() != &keeper)
+            group->CancelKeyboardEdit();
 }
 
-OptionsCategory *OptionsPanel::ModalCategory() const noexcept
+OptionsGroup *OptionsPanel::ModalGroup() const noexcept
 {
-    const auto shown = std::ranges::find_if(categories_, [](const auto &category) {
-        return category->VisibleModal() != nullptr;
+    const auto shown = std::ranges::find_if(groups_, [](const auto &group) {
+        return group->VisibleModal() != nullptr;
     });
-    return shown == categories_.end() ? nullptr : shown->get();
+    return shown == groups_.end() ? nullptr : shown->get();
 }
 
 bool OptionsPanel::HandleKey(std::uint16_t virtualKey, Visual2DInputRouter &inputRouter)
@@ -300,16 +317,16 @@ bool OptionsPanel::HandleKey(std::uint16_t virtualKey, Visual2DInputRouter &inpu
         return false;
     if (virtualKey != VK_ESCAPE)
     {
-        // One keyboard edit at a time: the category that holds it takes the key.
-        const auto editing = std::ranges::find_if(categories_, [](const auto &category) {
-            return category->OwnsKeyboard();
+        // One keyboard edit at a time: the group that holds it takes the key.
+        const auto editing = std::ranges::find_if(groups_, [](const auto &group) {
+            return group->OwnsKeyboard();
         });
-        if (editing == categories_.end())
+        if (editing == groups_.end())
             return false;
         (*editing)->HandleKey(virtualKey);
         return true;
     }
-    if (auto *modal = ModalCategory())
+    if (auto *modal = ModalGroup())
     {
         modal->EscapeModal();
         inputRouter.Reset(*canvas_);
@@ -329,7 +346,7 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
         hitTestDirty_ = false;
     }
     // Rail names matter while the rail is folded; the key modal has no hints.
-    auto *modal = ModalCategory();
+    auto *modal = ModalGroup();
     const bool hints = targetOpen_ && modal == nullptr;
     tooltip_.Update(input, inputRouter, hints && !railExpanded_);
     if (modal != nullptr && modal->ProcessModalInput(input, keys))
@@ -351,7 +368,7 @@ bool OptionsPanel::ProcessInput(const InputState &input, const std::optional<Poi
         if (consumed)
             return true;
     }
-    modal = ModalCategory();
+    modal = ModalGroup();
     if (modal != nullptr)
     {
         modal->UpdateModal(hoveredNode);
@@ -385,7 +402,7 @@ void OptionsPanel::CloseOnOutsideClick(const InputState &input, const NodeId hov
 bool OptionsPanel::TakesWheelAt(const std::optional<Point> pointer) const noexcept
 {
     // A window over the drawer has lists of its own, which take the wheel from the router.
-    const bool takes = targetOpen_ && ModalCategory() == nullptr;
+    const bool takes = targetOpen_ && ModalGroup() == nullptr;
     return takes && pointer.has_value() && panel_->BoundsInCanvas().Contains(*pointer);
 }
 
@@ -393,9 +410,9 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
                                   const NodeId hoveredNode, Visual2DInputRouter &inputRouter)
 {
     // A slider drag holds the frame; a finished offset or position drag also drops the release's click.
-    for (const auto &category : categories_)
+    for (const auto &group : groups_)
     {
-        const auto pointer = category->ProcessPointer(input, canvasPointer, hoveredNode);
+        const auto pointer = group->ProcessPointer(input, canvasPointer, hoveredNode);
         if (pointer == OptionsPointer::Sliding)
             return false;
         if (pointer == OptionsPointer::Consumed)
@@ -418,8 +435,8 @@ bool OptionsPanel::ProcessPointer(const InputState &input, const std::optional<P
 
     // The wheel anywhere in the drawer scrolls the body, or the list under it; the Scene gives the router no wheel there (TakesWheelAt).
     const float wheel = AnyComboExpanded() ? 0.0F : SceneWheelDelta(input);
-    const auto scrolls = [&](const auto &category) { return category->ScrollAt(*canvasPointer, wheel); };
-    if (wheel != 0.0F && std::ranges::any_of(categories_, scrolls))
+    const auto scrolls = [&](const auto &group) { return group->ScrollAt(*canvasPointer, wheel); };
+    if (wheel != 0.0F && std::ranges::any_of(groups_, scrolls))
         inputRouter.InvalidateHitTest();
     else if (wheel != 0.0F)
         ScrollBodyBy(-wheel * View().WheelStep(), inputRouter);
@@ -450,8 +467,8 @@ bool OptionsPanel::ProcessAction(const Action &action)
     if (action.Type() == ActionType::Dismissed)
     {
         const bool dismissed =
-            std::ranges::any_of(categories_,
-                                [&action](const auto &category) { return category->ProcessDismissed(action); });
+            std::ranges::any_of(groups_,
+                                [&action](const auto &group) { return group->ProcessDismissed(action); });
         if (dismissed)
             return true;
     }
@@ -473,8 +490,8 @@ bool OptionsPanel::ProcessAction(const Action &action)
                 return true;
             }
     }
-    return std::ranges::any_of(categories_,
-                               [&action](const auto &category) { return category->ProcessAction(action); });
+    return std::ranges::any_of(groups_,
+                               [&action](const auto &group) { return group->ProcessAction(action); });
 }
 
 void OptionsPanel::RefreshTexts()
@@ -489,8 +506,8 @@ void OptionsPanel::RefreshTexts()
         tooltip_.Set(*sections_[i].railButton, {name});
     }
     tooltip_.Set(*close_, ui_kit::Hint(L"", std::wstring(texts_->Get("Keys.escape"))));
-    for (const auto &category : categories_)
-        category->Refresh();
+    for (const auto &group : groups_)
+        group->Refresh();
     RefreshStatus();
     RefreshRail();
     optionRevision_ = options_->Revision();
@@ -509,8 +526,8 @@ void OptionsPanel::ShowMissingSongsFolders(const std::span<const std::filesystem
 
 std::optional<NodeId> OptionsPanel::TakeFocusRequest() noexcept
 {
-    for (const auto &category : categories_)
-        if (const auto field = category->TakeFocusRequest())
+    for (const auto &group : groups_)
+        if (const auto field = group->TakeFocusRequest())
             return field;
     return std::nullopt;
 }
@@ -551,10 +568,10 @@ std::wstring OptionsPanel::StatusText(bool &error) const
         value = text.inputError;
     else
     {
-        // Without a failure the first category notice shows (Audio's fallback output, driver or restart).
-        for (const auto &category : categories_)
+        // Without a failure the first group's notice shows (Audio's fallback output, driver or restart).
+        for (const auto &group : groups_)
         {
-            value = category->Notice();
+            value = group->Notice();
             if (!value.empty())
                 break;
         }
@@ -584,8 +601,8 @@ void OptionsPanel::RefreshStatus()
                                   : std::max(FooterMinimumHeight, 36.0F + StatusLineHeight * static_cast<float>(lines));
     footer_->SetVisible(!value.empty());
     LayoutFooter();
-    for (const auto &category : categories_)
-        category->OnStatusChanged();
+    for (const auto &group : groups_)
+        group->OnStatusChanged();
     UpdateContentLayout();
 }
 

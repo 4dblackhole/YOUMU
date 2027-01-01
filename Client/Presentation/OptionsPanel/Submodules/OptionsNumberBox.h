@@ -1,5 +1,5 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 
 #include <optional>
 #include <string>
@@ -10,9 +10,9 @@
 //   released drag). A step made while it keeps the keyboard (the wheel, Up/Down, held for repeats) waits and is
 //   applied once when the box gives the keyboard up, another edit starts or the drawer closes, so a held key does not
 //   write the options file (or resize the window) every repeat.
-// - Taking the keyboard ends the other categories' keyboard edits.
+// - Taking the keyboard ends the other groups' keyboard edits.
 // - Refresh shows the given value unless the box is typed in or dragged: a waiting step and a drag stay shown.
-// The box holds no callback into its owner: the owning category passes the value to show and applies what the box
+// The box holds no callback into its owner: the owning group passes the value to show and applies what the box
 // hands back (ProcessAction, TakePending), so the box never reaches the object that owns it.
 class OptionsNumberBox final
 {
@@ -27,8 +27,8 @@ class OptionsNumberBox final
                 PhantomCore::NumberBoxStyle style, const std::string &name, double shown);
     void SetRange(PhantomCore::NumberBoxRange range);
     void Refresh(double shown);
-    // This box's action, or nothing for another control's. owner is the category the box belongs to.
-    [[nodiscard]] std::optional<Handled> ProcessAction(OptionsContext &context, const OptionsCategory &owner,
+    // This box's action, or nothing for another control's. owner is the group the box belongs to.
+    [[nodiscard]] std::optional<Handled> ProcessAction(OptionsContext &context, const OptionsGroup &owner,
                                                        const PhantomCore::Action &action);
     // The step that waited while the box kept the keyboard, now the owner's to apply, store or drop.
     [[nodiscard]] std::optional<double> TakePending() noexcept;

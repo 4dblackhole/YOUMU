@@ -11,6 +11,7 @@
 #include <Windows.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,12 @@ namespace options_ui
     // Body pixels one wheel unit scrolls.
     constexpr float BodyWheelStep = 36;
     constexpr float SectionPaddingTop = 22, SectionHeaderHeight = 26, SectionPaddingBottom = 28;
+    // A small heading inside a section (OptionsHeading): its caption, and after a gap the line to the fields' right edge.
+    // It counts as a control HeadingHeight tall; the taller caption starts HeadingDrop lower and reaches into the next
+    // field's gap, so it stands nearer to the fields it names than to those above.
+    constexpr float HeadingHeight = 16, HeadingDrop = 2, HeadingCaptionHeight = 20, HeadingSize = 15;
+    constexpr float HeadingLineGap = 10, HeadingLineHeight = 1;
+    constexpr std::uint16_t HeadingWeight = 900;
     constexpr float FieldGap = 16, LabelHeight = 18, ControlOffset = 24, ControlHeight = 40;
     constexpr float KeyCardHeight = 64;
     // Inline slider rows (the three volumes): caption, track and value on one 36-tall row each.
@@ -50,10 +57,14 @@ namespace options_ui
     {
         return FieldGap + ControlOffset + controlHeight;
     }
-    // A block of inline rows has no caption line above it.
+    // The same without a caption line.
+    [[nodiscard]] constexpr float BareFieldHeight(const float controlHeight) noexcept
+    {
+        return FieldGap + controlHeight;
+    }
     [[nodiscard]] constexpr float InlineRowsHeight(const std::size_t rows) noexcept
     {
-        return FieldGap + InlineRowHeight * static_cast<float>(rows);
+        return BareFieldHeight(InlineRowHeight * static_cast<float>(rows));
     }
 
     constexpr auto DrawerColor = ui_colors::Rgb(0xF3F8FE);
@@ -68,6 +79,7 @@ namespace options_ui
     constexpr auto WarningColor = ui_colors::Rgb(0x6E4700);
     constexpr auto ModalColor = ui_colors::theme::ModalSurface;
     constexpr auto HeadingColor = ui_colors::theme::Ink, LabelColor = ui_colors::theme::Ink;
+    constexpr auto SmallHeadingColor = ui_colors::theme::Brand, HeadingLineColor = ui_colors::theme::Rule;
 
     [[nodiscard]] constexpr PhantomCore::Rect TopLeft(const PhantomCore::Rect bounds, const float parentHeight) noexcept
     {
@@ -119,6 +131,13 @@ namespace options_ui
                                                std::move(name));
         StyleText(fonts, ui_node::Require<PhantomCore::TextVisualComponent>(label), size, weight, color);
         return label;
+    }
+    // How wide a caption is: the renderer measures a new text once it drew it; until then its width is estimated.
+    [[nodiscard]] inline float CaptionWidth(PhantomCore::Visual2DNode &label)
+    {
+        const auto &text = ui_node::Require<PhantomCore::TextVisualComponent>(label);
+        const auto measured = text.MeasuredSize();
+        return std::ceil(measured ? measured->width : PhantomCore::EstimateTextWidth(text.Text(), text.FontSize()));
     }
     // A field caption: 13px semibold ink above its control.
     [[nodiscard]] inline PhantomCore::Visual2DNode &CreateFieldLabel(const UiFonts &fonts,

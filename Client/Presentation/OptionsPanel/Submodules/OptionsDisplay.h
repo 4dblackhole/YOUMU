@@ -1,25 +1,18 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include "OptionsNumberBox.h"
 #include "OptionsPercentSlider.h"
 #include "Presentation/PositionDrag.h"
-#include "SkinMixDialog.h"
 
 #include <array>
-#include <memory>
 
-// Display: skin (with the window that chooses one for each place, SkinMixDialog), resolution, window mode, screen position, song text notation, chart difficulty, frame limit, key beam opacity
-// and background brightness. Window options are applied to the window first and saved after; a failed save
+// Display: resolution, window mode, screen position, song text notation, frame limit, key beam opacity and background
+// brightness. Window options are applied to the window first and saved after; a failed save
 // puts the window back.
-class OptionsDisplay final : public OptionsCategory
+class OptionsDisplay final : public OptionsGroup
 {
   public:
-    using OptionsCategory::OptionsCategory;
-
-    [[nodiscard]] OptionsCategoryTitle Title() const override
-    {
-        return {"Display", "Icons.display", "Options.sections.Display"};
-    }
+    using OptionsGroup::OptionsGroup;
 
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
@@ -35,28 +28,13 @@ class OptionsDisplay final : public OptionsCategory
     void AppendCombos(std::vector<PhantomCore::Visual2DNode *> &combos) const override;
     void OnToggle() override;
     void OnOpened() override;
-    void OnClosed() override;
-    void Update(double elapsedSeconds) override;
-    [[nodiscard]] const PhantomCore::Visual2DNode *VisibleModal() const noexcept override;
-    void EscapeModal() override;
-    [[nodiscard]] bool ProcessModalInput(const PhantomCore::InputState &input,
-                                         const PhantomCore::KeyboardResult &keys) override;
-    [[nodiscard]] bool ProcessDismissed(const PhantomCore::Action &action) override;
 
   private:
     static constexpr std::size_t SliderCount = 2; // Key beam opacity, background brightness.
 
-    void CreateSkinControls();
-    void RefreshSkinSets();
-    void OpenSkinMix();
-    void CloseSkinMix() noexcept;
     void RefreshControls();
-    bool SelectSkin(std::size_t index);
     void SelectWindowMode(std::size_t index);
     void SelectNotation(std::size_t index);
-    void SelectDifficultyScale(std::size_t index);
-    void SelectDifficultyGoal(std::size_t index);
-    void SelectDifficultyType(std::size_t index);
     void SelectRenderRate(std::size_t index);
 
     // Resolution (OptionsDisplayResolution): a drop-down of the monitor's sizes (a size not in it shows as Custom)
@@ -98,18 +76,11 @@ class OptionsDisplay final : public OptionsCategory
     void EndPositionEdit();
 
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> skinLabel_, skinCombo_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> skinMix_; // Opens skinMixDialog_.
-    std::vector<std::wstring> skinNames_;
-    std::unique_ptr<SkinMixDialog> skinMixDialog_; // From its first opening until Shutdown.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> resolutionLabel_, resolutionCombo_;
     std::vector<PhantomCore::WindowResolution> resolutions_;
     std::array<OptionsNumberBox, 2> resolutionBoxes_{}; // Width, height.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> windowModeLabel_, windowModeCombo_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> notationLabel_, notationCombo_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyScaleLabel_, difficultyScaleCombo_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyGoalLabel_, difficultyGoalCombo_;
-    PhantomCore::Borrowed<PhantomCore::Visual2DNode> difficultyTypeLabel_, difficultyTypeCombo_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> renderRateLabel_, renderRateTabs_;
     std::array<OptionsPercentSlider, SliderCount> sliders_{};
 

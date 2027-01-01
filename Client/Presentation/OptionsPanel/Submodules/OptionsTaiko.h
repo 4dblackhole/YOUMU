@@ -1,16 +1,15 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include <cstddef>
 #include <vector>
 
-// Taiko: the way of playing every shown chart difficulty is of (App/TaikoSettings.h), as the tool's tabs and under them
-// the list of the easiest and each way of playing of that tool.
-class OptionsTaiko final : public OptionsCategory
+// Taiko's own difficulty option, under the common ones: the way of playing every shown chart difficulty is of
+// (App/TaikoSettings.h), as the tool's tabs and under them the list of the easiest and each way of playing of that tool.
+class OptionsTaiko final : public OptionsGroup
 {
   public:
-    using OptionsCategory::OptionsCategory;
+    using OptionsGroup::OptionsGroup;
 
-    [[nodiscard]] OptionsCategoryTitle Title() const override;
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;
     void Refresh() override;

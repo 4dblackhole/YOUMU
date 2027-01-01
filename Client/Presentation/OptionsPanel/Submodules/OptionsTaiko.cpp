@@ -19,11 +19,6 @@ namespace
     constexpr std::size_t RowsBeforeStyles = 1;
 } // namespace
 
-OptionsCategoryTitle OptionsTaiko::Title() const
-{
-    return {std::string(TaikoModeId), "Icons.drum", ModeNameTextKey(TaikoModeId)};
-}
-
 std::vector<float> OptionsTaiko::FieldHeights() const
 {
     return {FieldHeight(StyleControlHeight)};
@@ -41,7 +36,9 @@ void OptionsTaiko::Refresh()
 {
     const auto &texts = context_->Texts();
     const auto basis = TaikoDifficultyBasis(context_->Settings().Values());
-    SetCaption(context_->Fonts(), *styleLabel_, std::wstring(texts.Get("Difficulty.style")));
+    // Named after the mode: the options above it are every mode's.
+    SetCaption(context_->Fonts(), *styleLabel_,
+               texts.Format("Difficulty.styleFormat", texts.Get(ModeNameTextKey(TaikoModeId))));
     std::vector<std::wstring> tools;
     for (const auto &tool : DifficultyToolChoices)
         tools.emplace_back(texts.Get(tool.textKey));

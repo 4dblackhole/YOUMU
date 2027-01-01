@@ -154,16 +154,17 @@ F7 FPS 띠는 [타이틀 메뉴 조작](../Features/Title.md#타이틀-메뉴-�
 계약: [옵션 패널](../Features/TextManagement.md#옵션-패널), [음량](../Features/TextManagement.md#음량).
 배치값은 `OptionsPanel/Submodules/OptionsPanelStyle`이다.
 
-- 왼쪽 분류 막대(General·Display·Audio·Input 아이콘, 그 아래 게임 모드의 분류. 지금은 드럼 아이콘의 `Taiko`)와 오른쪽 본문.
+- 왼쪽 분류 막대(General·Display·Visual·Audio·Input 아이콘. `Visual`은 비스듬한 붓)와 오른쪽 본문.
   본문은 탭 전환 없이 모든 분류가 이어진 섹션이다.
 - 열린 동안 뒤 화면은 절반 밝기이고 서랍 폭의 5%만큼 오른쪽으로 밀린다. 서랍과 함께 0.2초 동안 움직인다. 밖을 누르면 닫힌다.
 - 켜진 분류는 금빛 왼쪽 줄이다. 서랍과 펼친 막대에 그림자가 없고, 분류를 누르면 부드러운 스크롤 없이 바로 옮긴다.
 - 음량: Audio 섹션 맨 위에 전체·음악·효과음 막대. 항목명·막대·백분율이 한 줄이다.
 - 프레임 제한: 항목명 아래 같은 너비의 탭 세 개(`1x`·`2x`·`Unlimited`)가 한 줄이다. 흰 칸에 옅은 코발트 테두리, 고른 탭은
   코발트 바탕에 흰 글자다(`FormTabs` 글자, `SegmentedTabsLook`).
-- `Skin`: 드롭다운 8px 아래에 같은 너비의 `Mix skins` 버튼(높이 32). 여는 창은 폭 980의 평평한 모달이고 왼쪽 404가 자리의
+- 작은 제목(`Visual`의 `Skin`·`Difficulty`): 15px 900 코발트 글자와, 그 뒤 10px부터 칸의 오른쪽 끝까지의 1px 줄. 위의 칸보다 자기 칸에 가깝다.
+- `Skin`: 항목명 없이 작은 제목 아래에 드롭다운, 8px 아래에 같은 너비의 `Mix skins` 버튼(높이 32). 여는 창은 폭 980의 평평한 모달이고 왼쪽 404가 자리의
   트리, 오른쪽이 후보와 아래 자리의 목록이다. 미리 보기 칸은 짙은 남색 16:9다([SKIN-01](Decisions.md#skin-01-스킨-조합)).
-- `Difficulty style`(Taiko): 항목명 아래 같은 모양의 탭 두 개(`Keyboard`·`Drum`), 8px 아래에 같은 너비의 드롭다운. 설명 문구는 없다.
+- `Taiko style`: 항목명 아래 같은 모양의 탭 두 개(`Keyboard`·`Drum`), 8px 아래에 같은 너비의 드롭다운. 설명 문구는 없다.
 
 ## 로딩
 

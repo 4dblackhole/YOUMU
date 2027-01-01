@@ -2614,7 +2614,7 @@ namespace
             panel.Toggle();
             panel.Toggle();
             panel.Update(.2);
-            Section(panel, canvas, "Display");
+            Section(panel, canvas, "Visual");
             const auto names = skinSelection.AvailableNames();
             const auto choose = [&](const std::wstring_view name) {
                 const auto found = std::ranges::find(names, name);
@@ -2699,7 +2699,8 @@ namespace
                       shows(RenderRateMode::DisplayDouble, 1),
                   "The tabs read 1x, 2x and Unlimited, and a text refresh keeps the chosen one.");
         }
-        // What a shown chart difficulty is: its number and its goal.
+        // What a shown chart difficulty is: its number, its goal and its type.
+        Section(panel, canvas, "Visual");
         const auto difficulty = [&](const std::string &name) -> const auto & { return ui_kit::DropdownOf(FindNode(canvas.Root(), "Options." + name + ".Combo")); };
         Check(settings.Values().difficultyScale == DifficultyScale::Level && difficulty("DifficultyScale").SelectedIndex() == 0,
               "Difficulties start as levels.");
@@ -3430,9 +3431,9 @@ namespace
         auto &audioHeader = FindNode(canvas.Root(), "Options.Section.Audio");
         Check(general.IsVisible() && audioHeader.IsVisible() && Lit(canvas, "General"),
               "All sections share one body and the first section starts lit.");
-        // The rail: the four common categories and then the game mode's, a button each, 60 apart from the top down.
+        // The rail: a button for each category, 60 apart from the top down. No game mode has one of its own.
         {
-            constexpr std::array<std::string_view, 5> Names{"General", "Display", "Audio", "Input", "Taiko"};
+            constexpr std::array<std::string_view, 5> Names{"General", "Display", "Visual", "Audio", "Input"};
             float above = 0, headerAbove = 0;
             for (std::size_t i = 0; i < Names.size(); ++i)
             {
@@ -3448,9 +3449,7 @@ namespace
                 above = top;
                 headerAbove = headerTop;
             }
-            Check(TextOf(FindNode(canvas.Root(), "Options.Section.Taiko")) == texts.Get("Modes.Taiko") &&
-                      !texts.Get("Modes.Taiko").empty(),
-                  "A mode's category carries the mode's name.");
+            Check(FindNode(canvas.Root(), "Options.Rail").Children().size() == Names.size(), "The rail has no other button.");
         }
         Check(!Lit(canvas, "Audio"), "All sections share one body and the first section starts lit.");
         Check(std::abs(Top(viewport) - Top(general) - 22) < .01F, "The first section starts at the top of the body.");
@@ -3459,31 +3458,25 @@ namespace
         Section(panel, canvas, "Audio");
         Check(Lit(canvas, "Audio") && !Lit(canvas, "General") && std::abs(Top(viewport) - Top(audioHeader) - 22) < .01F,
               "A rail click scrolls its section to the top of the body.");
-        // The two short sections at the end cannot be scrolled to the top: each stays lit after its rail click, and the
-        // body stands at its very bottom for both.
+        // The short section at the end cannot be scrolled to the top: it stays lit after its rail click, with the body at its
+        // very bottom.
         Section(panel, canvas, "Input");
-        const float bottom = Top(general);
-        Check(Lit(canvas, "Input") && !Lit(canvas, "Taiko"),
-              "A section too near the end to reach the top stays lit after its rail click.");
-        Section(panel, canvas, "Taiko");
-        Check(Lit(canvas, "Taiko") && !Lit(canvas, "Input") && std::abs(Top(general) - bottom) < .01F,
-              "The last section stays lit even though the body cannot scroll it to the top.");
-        // By hand: the last one is lit only at the very bottom, the one before it while all of it shows, and then the
-        // section hanging at the top.
+        Check(Lit(canvas, "Input") && !Lit(canvas, "Audio"),
+              "The last section stays lit after its rail click even though the body cannot scroll it to the top.");
+        // By hand it is lit only at the very bottom, and then the section hanging at the top.
         InputState wheel;
         InputStateTestAccess::Wheel(wheel, 1);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(Lit(canvas, "Input") && !Lit(canvas, "Taiko") && !Lit(canvas, "Audio"),
-              "One wheel step off the bottom lights the section before the last, which still shows whole.");
-        std::set<std::string> lit;
+        Check(Lit(canvas, "Audio") && !Lit(canvas, "Input"), "One wheel step off the bottom lights the section before the last.");
+        std::vector<std::string> lit;
         for (int step = 0; step < 8; ++step)
         {
             static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-            for (const char *name : {"General", "Display", "Audio", "Input", "Taiko"})
-                if (Lit(canvas, name))
-                    lit.insert(name);
+            for (const char *name : {"General", "Display", "Visual", "Audio", "Input"})
+                if (Lit(canvas, name) && (lit.empty() || lit.back() != name))
+                    lit.emplace_back(name);
         }
-        Check(Lit(canvas, "Audio") && !Lit(canvas, "Input") && lit == std::set<std::string>{"Audio", "Input"},
+        Check(lit == std::vector<std::string>{"Audio", "Visual"},
               "Scrolling on by hand lights the section hanging at the top, and none is lit out of turn.");
         // Down again a step at a time: every section is lit in the rail's order, each once.
         InputStateTestAccess::Wheel(wheel, 10);
@@ -3492,10 +3485,10 @@ namespace
         {
             std::vector<std::string> order;
             InputStateTestAccess::Wheel(wheel, -1);
-            for (int step = 0; step < 400 && (order.empty() || order.back() != "Taiko"); ++step)
+            for (int step = 0; step < 400 && (order.empty() || order.back() != "Input"); ++step)
             {
                 std::size_t count = 0;
-                for (const char *name : {"General", "Display", "Audio", "Input", "Taiko"})
+                for (const char *name : {"General", "Display", "Visual", "Audio", "Input"})
                 {
                     if (!Lit(canvas, name))
                         continue;
@@ -3506,7 +3499,7 @@ namespace
                 Check(count == 1, "Exactly one section is lit at any place of the body.");
                 static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
             }
-            Check(order == std::vector<std::string>{"General", "Display", "Audio", "Input", "Taiko"},
+            Check(order == std::vector<std::string>{"General", "Display", "Visual", "Audio", "Input"},
                   "Scrolling down lights the five sections in order.");
         }
         InputStateTestAccess::Wheel(wheel, 10);
@@ -3516,7 +3509,7 @@ namespace
               "Scrolling back to the top lights the first section.");
         InputStateTestAccess::Wheel(wheel, -100);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(Lit(canvas, "Taiko"), "At the very bottom the last section is lit.");
+        Check(Lit(canvas, "Input"), "At the very bottom the last section is lit.");
 
         // An open drop-down takes the wheel; the body does not scroll under its list.
         Section(panel, canvas, "General");
@@ -3532,7 +3525,7 @@ namespace
         Check(std::abs(Top(general) - openTop) > 1.0F, "With the drop-down closed the wheel scrolls the body again.");
         InputStateTestAccess::Wheel(wheel, -100);
         static_cast<void>(panel.ProcessInput(wheel, Point{-500, 0}, {}, router));
-        Check(Lit(canvas, "Taiko"), "At the very bottom the last section is lit.");
+        Check(Lit(canvas, "Input"), "At the very bottom the last section is lit.");
 
         // The bar beside the body is a hand scroll too: dragging its thumb to the top lets go of a rail-held section.
         Section(panel, canvas, "Audio");
@@ -3606,10 +3599,10 @@ namespace
 
         // Up and Down are no keys of the drawer; only the pointer resting on the rail expands its names.
         auto &rail = FindNode(canvas.Root(), "Options.Rail");
-        Check(Lit(canvas, "Taiko"), "The last section is lit at the bottom.");
+        Check(Lit(canvas, "Input"), "The last section is lit at the bottom.");
         InputState keys;
         InputStateTestAccess::Key(keys, VK_UP);
-        Check(!panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Taiko"), "Up moves to no other section.");
+        Check(!panel.ProcessInput(keys, Point{0, 0}, {}, router) && Lit(canvas, "Input"), "Up moves to no other section.");
         panel.Update(.016);
         Check(rail.BoundsInCanvas().width == 64, "A key does not expand the rail.");
         InputState move;
@@ -3725,8 +3718,8 @@ namespace
         click("Options.Rail.Display", true);
         Check(!Combo(canvas, "Options.Language.Combo").IsOpen() && !Lit(canvas, "Display"),
               "A press outside an open list only closes it; the control underneath does not act.");
-        click("Options.Rail.Display", true);
-        Check(Lit(canvas, "Display"), "With the list closed the rail click moves to its section.");
+        click("Options.Rail.Visual", true);
+        Check(Lit(canvas, "Visual"), "With the list closed the rail click moves to its section.");
         static_cast<void>(panel.ProcessInput(InputState{}, std::nullopt, {}, router));
         const auto skin = FindNode(canvas.Root(), "Options.Skin.Combo").BoundsInCanvas();
         PointerInput hover;
@@ -3738,16 +3731,16 @@ namespace
         panelOwner.reset();
     }
 
-    // The Taiko category: the tool's tabs and under them the list of the easiest and the tool's ways of playing, which
+    // Taiko's own option under Visual's difficulty: the tool's tabs and under them the list of the easiest and the tool's ways of playing, which
     // every shown chart difficulty follows (App/TaikoSettings.h).
-    void TestTaikoCategory(const std::filesystem::path &folder)
+    void TestTaikoStyle(const std::filesystem::path &folder)
     {
         const BuiltInAssets assets = InstallTestAssets();
         OptionSettings settings(folder / "Taiko.ini", assets);
         std::string error;
-        Check(!settings.Load(), "Create Taiko category settings fixture.");
+        Check(!settings.Load(), "Create Taiko style settings fixture.");
         AudioSystem audio;
-        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize Taiko category audio fixture.");
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize Taiko style audio fixture.");
         TextCatalog texts("Client/Texts/Languages");
         Visual2DCanvas canvas;
         SkinSetSelection skinSelection{assets};
@@ -3757,7 +3750,7 @@ namespace
         auto &panel = *panelOwner;
         panel.Toggle();
         panel.Update(.2);
-        Section(panel, canvas, "Taiko");
+        Section(panel, canvas, "Visual");
         const auto styles = DifficultyRules::Styles();
         const auto &tabs = ui_kit::TabsOf(FindNode(canvas.Root(), "Options.DifficultyStyle.Tabs"));
         const auto &list = Combo(canvas, "Options.DifficultyStyle.Combo");
@@ -3776,10 +3769,10 @@ namespace
         const auto pickRow = [&](const std::size_t row) { return panel.ProcessAction(Select(canvas, "Options.DifficultyStyle.Combo", row)); };
 
         const auto labels = tabs.Tabs() | std::views::transform(&Tab::label);
-        Check(TextOf(FindNode(canvas.Root(), "Options.DifficultyStyle.Label")) == L"Difficulty style" &&
+        Check(TextOf(FindNode(canvas.Root(), "Options.DifficultyStyle.Label")) == L"Taiko style" &&
                   std::ranges::equal(labels, std::array<std::wstring_view, 2>{L"Keyboard", L"Drum"}) &&
                   texts.Get("Difficulty.styleEasiest") == L"Easiest",
-              "The one option of the category is named Difficulty style, with a Keyboard and a Drum tab.");
+              "The mode's option is named after the mode, with a Keyboard and a Drum tab.");
         Check(basis() == DifficultyBasis{} && shows(DifficultyTool::Keyboard, 0) && rowsOf(DifficultyTool::Keyboard).size() > 2,
               "It starts on the keyboard's easiest, over the keyboard's ways of playing.");
         {
@@ -3862,6 +3855,126 @@ namespace
         Check(!settings.WriteFile(), "The exit writes the options.");
         OptionSettings restored(settings.Path(), assets);
         Check(!restored.Load() && TaikoDifficultyBasis(restored.Values()) == basis(), "The chosen way of playing survives a restart.");
+        panelOwner.reset();
+    }
+
+    // The Visual category: the skin and the difficulty, each under its small heading, with the mode's own option at the
+    // end of the difficulty's. The options moved here from Display and a Taiko category keep their entries of Option.ini.
+    void TestVisualCategory(const std::filesystem::path &folder)
+    {
+        const BuiltInAssets assets = InstallTestAssets();
+        const auto drums = StylesOf(DifficultyTool::Drum), keys = StylesOf(DifficultyTool::Keyboard);
+        const auto styles = DifficultyRules::Styles();
+        const std::string style(styles[drums[1]].name);
+        // As the game wrote them when they stood elsewhere.
+        const std::array entries{std::string("DifficultyScale=sr"), std::string("DifficultyGoal=90"), std::string("DifficultyType=physical"),
+                                 std::string("DifficultyTool=drum"), "DifficultyStyle=" + style};
+        {
+            std::ofstream file(folder / "Visual.ini", std::ios::binary);
+            file << "[Display]\n" << entries[0] << '\n' << entries[1] << '\n' << entries[2] << "\n[Mode.Taiko]\n" << entries[3] << '\n'
+                 << entries[4] << '\n';
+        }
+        OptionSettings settings(folder / "Visual.ini", assets);
+        std::string error;
+        Check(!settings.Load() && !settings.LoadWarning(), "An Option.ini from before is read without a warning.");
+        AudioSystem audio;
+        Check(Done(audio.Initialize({}, &CreateBackend, &CreateClip), error), "Initialize Visual category audio fixture.");
+        TextCatalog texts("Client/Texts/Languages");
+        Visual2DCanvas canvas;
+        Visual2DInputRouter router;
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        std::optional<OptionsPanel> panelOwner(std::in_place, canvas, audio, texts, settings, skinSelection, *themeOwner);
+        auto &panel = *panelOwner;
+        panel.Toggle();
+        panel.Update(.2);
+        Section(panel, canvas, "Visual");
+        const auto node = [&](const std::string &name) -> Visual2DNode & { return FindNode(canvas.Root(), "Options." + name); };
+        const auto chosen = [&](const std::string &name) { return Combo(canvas, "Options." + name + ".Combo").SelectedIndex(); };
+        const auto &tools = ui_kit::TabsOf(node("DifficultyStyle.Tabs"));
+        Check(chosen("DifficultyScale") == 1 && chosen("DifficultyGoal") == 4 && chosen("DifficultyType") == 1,
+              "The common difficulty options show the saved values.");
+        Check(tools.Chosen() == 1U && chosen("DifficultyStyle") == 2, "The mode's option shows the saved way of playing.");
+
+        // From the top down, nothing over another, and all of it between the headers of Visual and Audio.
+        const std::array order{"Section.Visual", "Heading.Skin", "Skin.Combo", "SkinMix.Open", "Heading.Difficulty",
+                               "DifficultyScale.Label", "DifficultyScale.Combo", "DifficultyGoal.Label", "DifficultyGoal.Combo",
+                               "DifficultyType.Label", "DifficultyType.Combo", "DifficultyStyle.Label", "DifficultyStyle.Tabs",
+                               "DifficultyStyle.Combo", "Section.Audio"};
+        const auto above = std::ranges::adjacent_find(order, [&](const char *upper, const char *lower) {
+            return node(upper).BoundsInCanvas().y < Top(node(lower)) - .01F;
+        });
+        Check(above == order.end(), above == order.end() ? "" : *above);
+        Check(TextOf(node("Heading.Skin")) == L"Skin" && TextOf(node("Heading.Difficulty")) == L"Difficulty", "The small headings name their options.");
+        Check(TextOf(node("DifficultyScale.Label")) == L"Scale" && TextOf(node("DifficultyGoal.Label")) == L"Goal" &&
+                  TextOf(node("DifficultyType.Label")) == L"Type",
+              "Under the heading the captions do not repeat it.");
+        for (const std::string name : {"Heading.Skin", "Heading.Difficulty"})
+        {
+            const auto caption = node(name).BoundsInCanvas(), line = node(name + ".Line").BoundsInCanvas();
+            const auto field = node("Skin.Combo").BoundsInCanvas();
+            Check(line.height == 1 && std::abs(line.y + .5F - caption.y - caption.height / 2) < .01F,
+                  "A heading's line runs through the middle of its caption.");
+            Check(caption.x == field.x && line.x > caption.x + 20 && std::abs(line.x + line.width - field.x - field.width) < .01F,
+                  "It runs from behind the caption to the fields' right edge.");
+        }
+
+        // Another tool changes the list under it and leaves the common options alone; each choice is in the file under its
+        // old entry.
+        const auto pick = [&](const std::string &name, const std::size_t index) { return panel.ProcessAction(Select(canvas, "Options." + name, index)); };
+        Check(pick("DifficultyStyle.Tabs", 0) && chosen("DifficultyStyle") == 0 &&
+                  Combo(canvas, "Options.DifficultyStyle.Combo").Items().size() == keys.size() + 1,
+              "Another tool lists its own ways of playing, from the easiest.");
+        Check(pick("DifficultyStyle.Tabs", 1) && pick("DifficultyStyle.Combo", 2), "Back to the drum's way of playing.");
+        Check(pick("DifficultyGoal.Combo", 0) && pick("DifficultyGoal.Combo", 4), "Another goal and back.");
+        Check(chosen("DifficultyScale") == 1 && chosen("DifficultyType") == 1, "A choice leaves the others alone.");
+        Check(!settings.WriteFile(), "The exit writes the options.");
+        {
+            std::ifstream file(settings.Path(), std::ios::binary);
+            const std::string written{std::istreambuf_iterator<char>(file), {}};
+            for (const auto &entry : entries)
+                Check(written.find(entry + "\r\n") != std::string::npos, entry.c_str());
+        }
+
+        // Short stress: open and close the drawer, go to every section and open and close every list of Visual. Nothing is
+        // left over, and the last place stands.
+        {
+            constexpr int Rounds = 500;
+            const std::array sections{"General", "Display", "Visual", "Audio", "Input"};
+            const std::array lists{"Options.Skin.Combo", "Options.DifficultyScale.Combo", "Options.DifficultyGoal.Combo",
+                                   "Options.DifficultyType.Combo", "Options.DifficultyStyle.Combo"};
+            canvas.Update(0);
+            const auto nodes = CountNodes(canvas.Root());
+            const auto began = std::chrono::steady_clock::now();
+            for (int round = 0; round < Rounds; ++round)
+            {
+                for (const char *name : sections)
+                {
+                    Section(panel, canvas, name);
+                    Check(Lit(canvas, name), "A quick rail click lights its section.");
+                }
+                auto &list = Combo(canvas, lists[static_cast<std::size_t>(round) % lists.size()]);
+                Section(panel, canvas, "Visual");
+                static_cast<void>(list.Open(canvas.Overlays()));
+                Check(list.IsOpen() && canvas.Overlays().OpenCount() == 1, "A list opens over the drawer.");
+                // By turns the rail, the same list and the closing drawer end it.
+                if (round % 3 == 0)
+                    Section(panel, canvas, "Display");
+                else if (round % 3 == 1)
+                    list.Close();
+                panel.Toggle();
+                panel.Update(.2);
+                Check(!list.IsOpen() && !panel.IsVisible(), "The closed drawer leaves no list open.");
+                panel.Toggle();
+                panel.Update(.2);
+                canvas.Update(0);
+            }
+            const auto spent = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began);
+            Check(canvas.Overlays().OpenCount() == 0 && CountNodes(canvas.Root()) == nodes, "The rounds leave no node behind.");
+            Check(chosen("DifficultyScale") == 1 && chosen("DifficultyStyle") == 2, "And no option changed.");
+            std::cout << "Options Visual stress: " << Rounds << " rounds in " << spent.count() << " ms." << std::endl;
+        }
         panelOwner.reset();
     }
 
@@ -4321,7 +4434,8 @@ int main()
         TestAudioDeviceHold();
         TestStepsAtShutdown(folder);
         TestSectionsAndJapanese(folder);
-        TestTaikoCategory(folder);
+        TestTaikoStyle(folder);
+        TestVisualCategory(folder);
         TestVolumes(folder);
         TestSongFolderOptions(folder);
         TestSongFolderListSize(folder);
