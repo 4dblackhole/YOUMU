@@ -151,6 +151,22 @@ namespace tests
         }
         state.SetSearchText(L"2001");
         Require(state.VisibleSongs().empty(), "Another number is not found.");
+        // Every maker of every chart is found, by the name and its romanized line, alone or with other words.
+        EditCatalog(state, [&](auto &catalog) {
+            catalog.songs[0].patterns[0].pattern.makers = {{"Konpaku Sariel", ""}};
+            catalog.songs[0].patterns[2].pattern.makers = {{"First", ""}, {"妖夢", "Youmu"}};
+            catalog.songs[1].patterns[0].pattern.makers = {{"Mew", ""}};
+        });
+        const std::array makers{std::pair{L"sariel", std::size_t{0}}, std::pair{L"妖夢", std::size_t{0}},
+                                std::pair{L"YOUMU 2000", std::size_t{0}}, std::pair{L"mew v3", std::size_t{1}}};
+        for (const auto &[query, wanted] : makers)
+        {
+            state.SetSearchText(query);
+            Require(state.VisibleSongs() == std::vector{wanted}, "A chart's makers are searched.");
+        }
+        Require(state.VisiblePatternCount(1) == 1, "The found song shows all its charts.");
+        state.SetSearchText(L"sariel mew");
+        Require(state.VisibleSongs().empty(), "Makers of different songs match no song.");
         state.SetSearchText({});
         Require(song_select::FoldSearchText(L"\xd800" L"A1") == L"\xd800" L"a1", "Broken text is still compared.");
 

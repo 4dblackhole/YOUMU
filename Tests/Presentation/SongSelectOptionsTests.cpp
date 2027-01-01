@@ -22,6 +22,8 @@
 #include <cmath>
 #include <condition_variable>
 #include <filesystem>
+#include <format>
+#include <fstream>
 #include <functional>
 #include <initializer_list>
 #include <iostream>
@@ -223,6 +225,24 @@ namespace
             InputStateTestAccess::Key(input, key, false);
             Frame();
         }
+        // Puts that many songs more (an .osu chart each, no music file) in the Songs folder; the list reads them after
+        // the next LookAtSongs. Titles in no order of their files, so they come in all over the list.
+        void AddSongs(const int count)
+        {
+            for (int song = 0; song < count; ++song)
+            {
+                const auto folder = folder_.Path() / L"Songs" / std::format("new-{:04}", song);
+                fs::create_directories(folder);
+                std::ofstream chart(folder / L"chart.osu", std::ios::binary);
+                chart << "osu file format v14\n\n[General]\nAudioFilename: a.mp3\nMode: 1\n\n[Metadata]\nTitle:"
+                      << std::format("Song {:04}", song * 7919 % count)
+                      << "\nArtist:Test\nCreator:Test\nVersion:Oni\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\n"
+                         "OverallDifficulty:6\nApproachRate:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n"
+                         "[TimingPoints]\n100,500,4,1,0,100,1,0\n\n[HitObjects]\n";
+                for (int note = 0; note < NotesOfAddedSong; ++note)
+                    chart << "256,192," << 100 + note * 125 << ",1,0,0:0:0:0:\n";
+            }
+        }
         // Lets slides and catalog work end.
         void Settle()
         {
@@ -277,6 +297,7 @@ namespace
         }
 
       private:
+        static constexpr int NotesOfAddedSong = 400; // Reading them takes the list a while.
         // Canvas coordinates (from the centre, Y up, 720 high) to the window's pixels.
         [[nodiscard]] Point Pixel(const Point canvas) const
         {
@@ -392,6 +413,70 @@ namespace
         Check(start() == 0 && game.seeds.Draws() == Starts, "A chosen seed is played each time and nothing is drawn.");
         EditPlayOptions(selection, [](auto &options) { options.randomSeed.reset(); });
         Check(start() == CountedSeeds::First + Starts, "Without it a start draws again.");
+    }
+
+    // While a scan reads many songs the list is used as ever: every key and every click moves the focus, and a list
+    // scrolled away from the focus stays with the songs the player looks at.
+    void TestListWhileSongsLoad()
+    {
+        const auto owned = std::make_unique<Game>();
+        Game &game = *owned;
+        constexpr int Songs = 1500;
+        game.AddSongs(Songs);
+        game.library.CheckSongsFolder();
+        auto &state = game.library.Selection();
+        const auto focused = [&state] { return state.FocusedSong()->metadataPath; };
+        // A card's title and its height on the screen, of the first card at or below `height`.
+        const auto firstCard = [&game](const float height) {
+            std::pair<std::wstring, float> first;
+            for (const auto &card : game.Node("SongContent").Children())
+            {
+                const auto bounds = card->BoundsInCanvas();
+                const auto *const title = FindNamedNode(*card, "Title");
+                if (title == nullptr || bounds.y + bounds.height > height)
+                    continue;
+                if (first.first.empty() || bounds.y > first.second)
+                    first = {std::wstring(title->GetComponent<TextVisualComponent>()->Text()), bounds.y};
+            }
+            return first;
+        };
+        game.Until([&state] { return state.VisibleSongs().size() > 50; }, "The songs come in.");
+        // At either side of the focused card, which the key before the click left in the middle part of the list.
+        constexpr float AsideFromFocus = 200.0F;
+        constexpr float FarTurn = -30.0F; // Past the height of the view, so no part of the focused card is left.
+        constexpr int Watched = 8;
+        int rounds = 0, watched = 0;
+        while (state.CatalogLoading())
+        {
+            ++rounds;
+            auto before = focused();
+            game.Key(state.FocusedPosition() == 0 ? VK_RIGHT : VK_LEFT);
+            Check(focused() != before, "A key moves the focus while songs load.");
+            const auto viewport = game.Node("SongViewport").BoundsInCanvas();
+            const Point middle = game.Middle("SongViewport");
+            const auto card = game.Middle(std::format("Song.{}", state.FocusedPosition()));
+            before = focused();
+            game.Click({middle.x, card.y > middle.y ? card.y - AsideFromFocus : card.y + AsideFromFocus});
+            Check(focused() != before, "A click moves the focus while songs load.");
+            game.Wheel(middle, FarTurn);
+            const auto *const focusedCard = FindNamedNode(game.Node("SongContent"), std::format("Song.{}", state.FocusedPosition()));
+            const bool away = focusedCard == nullptr || focusedCard->BoundsInCanvas().y > viewport.y + viewport.height;
+            // At the end of the list the turn cannot take the focused card out of view.
+            if (!away)
+                continue;
+            ++watched;
+            const auto seen = firstCard(viewport.y + viewport.height);
+            for (int frame = 0; frame < Watched; ++frame)
+                game.Frame();
+            const auto after = firstCard(viewport.y + viewport.height);
+            // Far down a long list a place is only as fine as a float.
+            const bool still = std::abs(after.second - seen.second) < 0.05F;
+            Check(after.first == seen.first && still, "A scrolled list stays with its songs while others come in.");
+        }
+        Check(rounds > 3 && watched > 1, "The songs took long enough to be read.");
+        Check(state.VisibleSongs().size() == Songs + 1, "Every song is listed at the end.");
+        std::cout << "The list while " << Songs << " songs load: " << rounds << " rounds of a key, a click and the wheel, " << watched
+                  << " of them scrolled away\n";
     }
 
     // The save a play's result left goes to the record list, which opens that record's page (TestSavedRecordPage).
@@ -668,6 +753,7 @@ int main()
     ReportTestFailuresWithoutWindows();
     try
     {
+        TestListWhileSongsLoad();
         TestOpeningOptionsDropsTheStart();
         TestEachStartDrawsASeed();
         TestSaveIsTakenOnReturn();

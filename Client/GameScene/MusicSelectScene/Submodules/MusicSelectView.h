@@ -69,6 +69,12 @@ class MusicSelectView final
     void RelistInPlace();
     void RefreshDifficulties();
     void RefreshCatalogPresentation();
+    // Shows what a scan read since the last time. The list stays where the player looks: the songs come in around the
+    // focused card, or around the first card shown when the focused one is scrolled away.
+    void ShowReadSongs();
+    // Whether a press on this screen is still down or ends in this Update. New songs wait for its end: their cards
+    // would replace the pressed one, and its click would be lost.
+    [[nodiscard]] bool HoldsPress(const PhantomCore::InputState &input) const noexcept;
     // Shows the folder new songs go to, unless every folder is shown.
     void ShowImportFolder();
     void RefreshSelectionPresentation();
@@ -107,6 +113,8 @@ class MusicSelectView final
     void ShowRebuiltSongs();
     // The same without scrolling: the focused song's card stays where it is on the screen.
     void ShowRebuiltSongsInPlace();
+    // What the catalog changes beside the song list: the collection tabs, the search box, the folders and the filter.
+    void RefreshCatalogParts();
     using SortMode = SongSelectionState::SortMode;
 
     void UpdateRecords();

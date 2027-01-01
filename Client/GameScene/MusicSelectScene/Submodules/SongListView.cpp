@@ -156,26 +156,53 @@ void SongListView::Rebuild()
     }
     contentHeight_ = rows_.empty() ? VisibleBottom()
                                    : top - (layout::SongPitch - layout::SongHeight) + layout::ContentTop;
+    const auto *const focusedSong = selection_.FocusedSong();
+    focusedSong_ = focusedSong != nullptr ? focusedSong->metadataPath : std::filesystem::path{};
     cardsDirty_ = true;
     EnsureFocusedVisible();
 }
 
-void SongListView::RebuildInPlace()
+void SongListView::RebuildInPlace(const Unfocused away)
 {
-    // The rows still hold the order before; the focused song's card is the only open one.
-    const auto open = std::ranges::find_if(rows_, [](const SongCard &row) { return row.height != layout::SongHeight; });
-    const std::optional<SongCard> before = open != rows_.end() ? std::optional{*open} : std::nullopt;
+    // The cards still show the list before; a new catalog numbers its songs anew, so they are found by path.
+    const auto focusedBefore = focusedSong_;
     const float offset = ScrollOffset();
+    const auto kept = CardToKeep(away);
     Rebuild();
     auto *const view = View();
-    const auto focused = selection_.FocusedPosition();
-    const bool kept = before && focused < rows_.size() && rows_[focused].catalogIndex == before->catalogIndex;
     // Another song took the focus (the filter let the old one go): Rebuild has scrolled to it.
-    if (view == nullptr || !kept)
+    if (view == nullptr || focusedSong_ != focusedBefore)
         return;
-    const bool shown = before->top + before->height > offset && before->top < offset + VisibleBottom();
-    static_cast<void>(view->SetOffset(shown ? offset + rows_[focused].top - before->top : offset));
+    const auto top = kept ? RowTop(kept->song) : std::nullopt;
+    static_cast<void>(view->SetOffset(top ? offset + *top - kept->top : offset));
     FollowScroll();
+}
+
+std::optional<SongListView::KeptCard> SongListView::CardToKeep(const Unfocused away) const
+{
+    const float begin = ScrollOffset(), end = begin + VisibleBottom();
+    const SongCard *first = nullptr;
+    for (const auto &card : cards_)
+    {
+        if (card.top + card.height <= begin || card.top >= end)
+            continue;
+        if (card.song == focusedSong_)
+            return KeptCard{card.song, card.top};
+        // A card cut off at the top does not count: a song that comes in under it would push down all that is read.
+        const bool whole = card.top >= begin;
+        if (whole && (first == nullptr || card.top < first->top))
+            first = &card;
+    }
+    if (away == Unfocused::Position || first == nullptr)
+        return std::nullopt;
+    return KeptCard{first->song, first->top};
+}
+
+std::optional<float> SongListView::RowTop(const std::filesystem::path &song) const
+{
+    const auto index = selection_.CatalogIndexOf(song);
+    const auto row = std::ranges::find(rows_, index, [](const SongCard &listed) { return std::optional{listed.catalogIndex}; });
+    return row != rows_.end() ? std::optional{row->top} : std::nullopt;
 }
 
 void SongListView::RefreshDifficulties()
@@ -326,7 +353,7 @@ void SongListView::CreateCard(const SongCard &row, const bool focused)
     auto *nowPlaying = focused ? &CreateNowPlaying(button, textLeft) : nullptr;
     cards_.push_back({row.catalogIndex, row.top, height, Borrowed<Visual2DNode>(button), Borrowed<Visual2DNode>(title),
                       Borrowed<Visual2DNode>(artist), row.visiblePosition, createId, Borrowed<Visual2DNode>(nowPlaying),
-                      textLeft, textWidth, false, false, std::move(difficulties)});
+                      textLeft, textWidth, false, false, std::move(difficulties), song.metadataPath});
     ApplyNowPlaying(cards_.back());
 }
 
