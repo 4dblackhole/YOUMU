@@ -183,7 +183,7 @@ Menu.Button.Hovered=Menu/bar-hover.png
 | `Result` | `Background.Sky`, `Panels.*`, `Banner`, `BottomBar`, `ModeBadge`, `Mode.Taiko`, `Rank.*`, `Options.*`, 버튼 셋 |
 | `Loading` | `Card`, `BarTrack`, `BarFill` |
 | `Options` | `Drawer`, `Rail`, `RailButton`·`RailButton.On`, `KeyCard`, `Keys.Slot.Main/Sub/Empty/Waiting`, `Slider.Track`·`Slider.Fill`·`Slider.Thumb`(% 막대) |
-| `Common` | `Icons.<이름>` 44개(흰색 36px 선 아이콘, 게임이 글자색을 곱함), `Buttons.Slant`·`Buttons.SlantRight`·`Buttons.SlantLeft`(흰색 버튼 모양, 게임이 버튼 색을 곱함) |
+| `Common` | `Icons.<이름>` 45개(흰색 36px 선 아이콘, 게임이 글자색을 곱함), `Buttons.Slant`·`Buttons.SlantRight`·`Buttons.SlantLeft`(흰색 버튼 모양, 게임이 버튼 색을 곱함) |
 | `Editor` | `Timeline.Track/Fill/Thumb`, `Division.Track/Fill/Thumb`(에디터 슬라이더), `Tool.Marquee/Draw/Cursor/Balloon/DengDeng`([도구 아이콘](#에디터-메트로놈)), `Metronome.Beat/Accent`(소리) |
 
 표의 `/`와 `*`는 여러 키를 줄여 쓴 것이다. 정확한 키는 내장 INI를 본다.
@@ -319,7 +319,7 @@ Taiko.Circle.Highlight.Glow=Default Skin
 - 전체 스킨을 `Option.ini`의 `General/SkinSet`에 적어 둔 파일이면, `All`이 없을 때 그 이름을 `All`로 옮기고 옮긴 뒤에만
   `Option.ini`에서 뺀다. 옮기지 못하면 `SkinSet`의 스킨을 쓰고 그 줄을 남긴다.
 
-고르는 창(옵션 Display의 `Mix skins`, `OptionsPanel/Submodules/SkinMixDialog`):
+고르는 창(옵션 Visual의 `Mix skins`, `OptionsPanel/Submodules/SkinMixDialog`):
 
 - 왼쪽은 자리의 트리와 자리마다 쓰는 스킨이다. 따로 고른 자리는 점과 진한 이름, 위를 따르는 자리는 흐린 이름이다. 묶음의 요소
   하나하나는 접혀 있고 화살표로 편다.

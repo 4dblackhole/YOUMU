@@ -96,7 +96,7 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
   서랍 밖을 눌러도 닫는다([열린 동안의 뒤 화면](#열린-동안의-뒤-화면)).
   왼쪽 밖에서 0.2초 동안 들어온다. 닫는 프레임의 `ESC`는 뒤 화면에 가지 않는다. 닫을 때 펼친 드롭다운·끌기를 정리한다.
 - 모든 선택은 즉시 적용·저장한다. 확인 버튼과 설명 문단이 없다.
-- 왼쪽은 분류 막대(General·Display·Audio·Input, 그 아래 게임 모드의 분류), 오른쪽 본문은 그 섹션들이 이어진 한 줄이다
+- 왼쪽은 분류 막대(General·Display·Visual·Audio·Input), 오른쪽 본문은 그 섹션들이 이어진 한 줄이다
   ([UI-02.32](../Design/Decisions.md#ui-02-ui-리디자인)). 분류를 누르면 그 섹션 머리로 스크롤하고, 직접 스크롤하면 맨 위에 걸린 섹션의
   분류가 켜진다. 끝에 가까워 머리가 맨 위까지 올라가지 못하는 섹션은 전체가 보일 때 켜진다(마지막 섹션은 끝까지 내렸을 때).
   분류를 누른 뒤에는 손으로 스크롤할 때까지 그 분류가 켜져 있다. 분류를 옮기는 키는 없다. 분류를 옮기면 펼친 드롭다운과 입력
@@ -112,13 +112,17 @@ Scene·View·공용 부품에 const 참조로 빌려준다. 테스트는 자기 
 | 섹션 | 항목 | 클래스 |
 | --- | --- | --- |
 | General | 설명 언어, [Songs 폴더 목록](#songs-폴더-목록) | `OptionsGeneral`, `OptionsSongFolders`, `SongFolderDialog` |
-| Display | 스킨, 해상도, 창 모드, 화면 위치, `Song text`, `Difficulty scale`, `Difficulty goal`, `Difficulty type`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
+| Display | 해상도, 창 모드, 화면 위치, `Song text`, 프레임 제한, 키빔 불투명도, 배경 밝기 | `OptionsDisplay` |
+| Visual, `Skin` | 스킨 목록, 자리마다 고르는 창을 여는 `Mix skins`([스킨 조합](Assets.md#스킨-조합)) | `OptionsSkin`, `SkinMixDialog` |
+| Visual, `Difficulty` | 보이는 난이도의 `Scale`, `Goal`, `Type` | `OptionsDifficulty` |
+| Visual, `Difficulty` 아래(Taiko) | `Taiko style`: 도구 탭(`Keyboard`·`Drum`)과 그 아래 목록(`Easiest`, 그 도구의 타법. 순서와 이름은 [난이도 상세](SongSelect.md#난이도-상세)와 같다) | `OptionsTaiko` |
 | Audio | 음량 셋, 미들웨어, 출력 방식, 드라이버, 오디오 버퍼, `Strict clock sync` 스위치, 음악 불러오기, 글로벌 오프셋과 그 옆의 출력 지연(`Latency`, 숫자만) | `OptionsAudio` |
 | Input | 재시작 키, 모드별 키 줄·키 카드와 키 설정 창 | `OptionsInput` |
-| Taiko | `Difficulty style`: 도구 탭(`Keyboard`·`Drum`)과 그 아래 목록(`Easiest`, 그 도구의 타법. 순서와 이름은 [난이도 상세](SongSelect.md#난이도-상세)와 같다) | `OptionsTaiko` |
 
-- 분류는 `OptionsCategory` 하나다. 이름·아이콘(`Title`)과 항목을 스스로 만든다. 공통 넷은 서랍이, 모드의 분류는
-  `OptionsModes`의 목록이 만든다. 모드의 분류 이름은 `[Modes]`의 모드 이름이다.
+- 분류(`OptionsCategory`)는 이름·아이콘과 그 안의 묶음(`OptionsGroup`)들이다. 목록은 `OptionsPanel.cpp`의 `CreateCategories` 한 곳에 있다.
+  묶음은 자기 항목만 만들고, 작은 제목이 있으면 공용 `OptionsHeading`을 첫 칸으로 둔다.
+- 모드의 난이도 옵션은 `OptionsModes`의 목록이 만들어 공통 난이도 묶음 뒤에 둔다. 항목 이름은 `[Modes]`의 모드 이름과
+  `[Difficulty]`의 `styleFormat`으로 만든다.
 
 #### Songs 폴더 목록
 
@@ -204,7 +208,7 @@ Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects vo
 - 한 칸 5%. 한 칸보다 적게 도는 휠(터치패드 등)은 한 칸이 찰 때까지 모은다. 반대로 돌리거나 Alt를 떼면 모은 것을 버린다. 전체는 0–100%, 음악·효과음은 0–200%. 바꿀 때마다 옵션 값에 반영하고, 파일에는 게임을 끝낼 때 쓴다(아래 "저장").
   플레이·에디터는 다음 프레임에 적용한다.
 - 음량만 바뀐 반영은 `OptionSettings::VolumeRevision`만 올린다([UI-01.34](../Design/Decisions.md#ui-01-화면과-키-설정)).
-  옵션 서랍은 그때 음량 줄만 갱신하고(`OptionsCategory::OnVolumesChanged`), 다른 옵션이 바뀌면(`Revision`) 전처럼 서랍 전체를 갱신한다.
+  옵션 서랍은 그때 음량 줄만 갱신하고(`OptionsGroup::OnVolumesChanged`), 다른 옵션이 바뀌면(`Revision`) 전처럼 서랍 전체를 갱신한다.
   막대 높이는 그 음량의 범위에 대한 비율이다(음악·효과음 100%는 막대의 절반).
 - 바꾸는 동안 오른쪽 아래(F7 띠 위)에 남색 판의 세 막대(Master·Music·Effects)가 보인다. 포인터가 막대 위면 그 음량을,
   아니면 전체 음량을 바꾼다. 바꾸는 막대는 금색이다.
@@ -272,9 +276,9 @@ Audio 섹션 맨 위의 `Master volume`은 0–100%, `Music volume`·`Effects vo
 | 클래스 | 맡은 일 |
 | --- | --- |
 | `OptionsPanel` | 서랍 틀, 분류 막대와 섹션 배치·스크롤, 여닫기, 입력 분배, 저장과 안내 칸. 선택을 엔진 API에 넘긴다 |
-| `OptionsCategory`(섹션마다 하나) | 자기 칸을 만들고 고치고 자기 입력을 처리해 저장한다. 옵션을 더할 때는 그 분류 클래스만 고친다 |
-| `OptionsContext` | 분류가 패널을 보는 유일한 인터페이스(저장, 안내 칸, 배치 위치, 키보드 편집·펼친 드롭다운은 하나씩) |
-| `OptionsPercentSlider`, `OptionsPanelStyle` | 백분율 줄(Audio·Display: 엔진 슬라이더와 저장), 치수·색·글자 모양 |
+| `OptionsGroup`(섹션마다 하나 이상) | 자기 칸을 만들고 고치고 자기 입력을 처리해 저장한다. 옵션을 더할 때는 그 묶음 클래스만 고친다 |
+| `OptionsContext` | 묶음이 패널을 보는 유일한 인터페이스(저장, 안내 칸, 배치 위치, 키보드 편집·펼친 드롭다운은 하나씩) |
+| `OptionsHeading`, `OptionsPercentSlider`, `OptionsPanelStyle` | 작은 제목, 백분율 줄(Audio·Display: 엔진 슬라이더와 저장), 치수·색·글자 모양 |
 | `App/OptionSettings` | 지속 값의 검증과 메모리 반영(`Save`), 종료 때 원자적 파일 쓰기(`WriteFile`). 창·오디오 핸들을 갖지 않는다 |
 
 ## 툴팁

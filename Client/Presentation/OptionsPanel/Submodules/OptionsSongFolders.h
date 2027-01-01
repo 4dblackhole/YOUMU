@@ -1,5 +1,5 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include "SongFolderDialog.h"
 
 #include <cstddef>
@@ -18,7 +18,7 @@ class OptionsSongFolders final
   public:
     static constexpr std::size_t VisibleRows = 6;
 
-    // context: the options panel's, which outlives its categories.
+    // context: the options panel's, which outlives its groups.
     explicit OptionsSongFolders(OptionsContext &context) : context_(context) {}
     OptionsSongFolders(const OptionsSongFolders &) = delete;
     OptionsSongFolders &operator=(const OptionsSongFolders &) = delete;
@@ -59,7 +59,7 @@ class OptionsSongFolders final
     void MoveChosen(int step);
     void Choose(std::optional<std::size_t> index);
 
-    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns the category this is part of.
+    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns the group this is part of.
     // Nodes of the options panel's Canvas, which owns them; Shutdown forgets them before the Canvas goes.
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> label_, frame_, view_, add_, up_, down_;
     PhantomCore::Borrowed<PhantomCore::Visual2DNode> addIcon_, upIcon_, downIcon_;

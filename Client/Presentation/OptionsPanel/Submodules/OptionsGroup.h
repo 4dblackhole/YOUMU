@@ -7,12 +7,13 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
-// The footer notice's state, shared by every category: a failure replaces the category notices.
+// The footer notice's state, shared by every group: a failure replaces the groups' notices.
 enum class OptionsStatus
 {
     None,
@@ -22,7 +23,7 @@ enum class OptionsStatus
     InvalidInput
 };
 
-// What a category's pointer handling did with this frame: nothing (the panel goes on), a slider drag in
+// What a group's pointer handling did with this frame: nothing (the panel goes on), a slider drag in
 // progress (the panel stops and reports only its keyboard use), or a drag that consumed the frame.
 enum class OptionsPointer
 {
@@ -31,16 +32,9 @@ enum class OptionsPointer
     Consumed
 };
 
-class OptionsCategory;
+class OptionsGroup;
 
-// What the rail and the section header show of a category: the name its nodes carry (Options.Rail.<name>,
-// Options.Section.<name>), its skin icon and the text key of its name.
-struct OptionsCategoryTitle
-{
-    std::string name, iconKey, textKey;
-};
-
-// What the options panel lends its categories: the shared services, the layout cursor of the body being
+// What the options panel lends its groups: the shared services, the layout cursor of the body being
 // built, saving and the footer notice, and the panel-wide edit rules (one keyboard edit, one open drop-down).
 class OptionsContext
 {
@@ -49,7 +43,7 @@ class OptionsContext
 
     [[nodiscard]] virtual TextCatalog &Texts() const noexcept = 0;
     [[nodiscard]] virtual OptionSettings &Settings() const noexcept = 0;
-    // The skin selection the game client owns; the Display category changes it.
+    // The skin selection the game client owns; the Skin group changes it.
     [[nodiscard]] virtual SkinSetSelection &Skin() const noexcept = 0;
     // The fonts the game client owns, lent through the panel; they outlive it.
     [[nodiscard]] virtual const UiFonts &Fonts() const noexcept = 0;
@@ -65,11 +59,13 @@ class OptionsContext
     [[nodiscard]] virtual float ContentHeight() const noexcept = 0;
     [[nodiscard]] virtual bool IsOpen() const noexcept = 0;
 
-    // While a category creates its fields: the top of the next captioned field or inline row block.
+    // While a group creates its fields: the top of the next captioned field, control without a caption or inline row
+    // block.
     [[nodiscard]] virtual float NextField(float controlHeight) = 0;
+    [[nodiscard]] virtual float NextBareField(float controlHeight) = 0;
     [[nodiscard]] virtual float NextInlineRows(std::size_t rows) = 0;
 
-    // The fields of a category are taller or shorter now: every section takes its new place, and the category then puts
+    // The fields of a group are taller or shorter now: every section takes its new place, and the group then puts
     // its own fields at theirs (ContentHeight has changed). Nothing when the heights are as they were.
     virtual void FieldHeightsChanged() = 0;
 
@@ -90,11 +86,11 @@ class OptionsContext
 
     virtual void CancelKeyboardEdit() = 0;
     // One keyboard edit at a time: keeper's own edit (an engine field that took the focus) stays, every other ends.
-    virtual void CancelOtherKeyboardEdits(const OptionsCategory &keeper) = 0;
+    virtual void CancelOtherKeyboardEdits(const OptionsGroup &keeper) = 0;
     virtual void CollapseCombos() = 0;
     // A layout change outside input handling: the router hit-tests again on its next call.
     virtual void InvalidateHitTest() noexcept = 0;
-    // The skin set changed: icons and skin pictures of every category are loaded again.
+    // The skin set changed: icons and skin pictures of every group are loaded again.
     virtual void SkinChanged() = 0;
 
     // Icons come from the skin's Common/Icons; bounds are from the parent's top-left.
@@ -114,20 +110,19 @@ class OptionsContext
     [[msvc::no_unique_address]] PhantomCore::BorrowAnchor borrows_;
 };
 
-// One section of the options body (General, Display, Audio, Input, then each game mode's own). It names itself for
-// the rail, owns its controls from creation to shutdown, says how tall its fields are so the panel can lay the sections
-// out, and applies and saves its own options. Adding an option changes only its category, and adding a category only
-// the list the panel makes them from.
-class OptionsCategory
+// Options that belong together: all fields of a section (General, Display, Audio, Input) or a part of them (Visual's skin,
+// its difficulty and each game mode's own share of that). It owns its controls from creation to shutdown, says how tall
+// its fields are so the panel can lay the sections out, and applies and saves its own options. Adding an option changes
+// only its group, and adding a group or a category only the list the panel makes them from.
+class OptionsGroup
 {
   public:
-    explicit OptionsCategory(OptionsContext &context) noexcept : context_(context) {}
-    virtual ~OptionsCategory() = default;
-    OptionsCategory(const OptionsCategory &) = delete;
-    OptionsCategory &operator=(const OptionsCategory &) = delete;
+    explicit OptionsGroup(OptionsContext &context) noexcept : context_(context) {}
+    virtual ~OptionsGroup() = default;
+    OptionsGroup(const OptionsGroup &) = delete;
+    OptionsGroup &operator=(const OptionsGroup &) = delete;
 
-    [[nodiscard]] virtual OptionsCategoryTitle Title() const = 0;
-    // Reads what the fields depend on (the Input category's key layouts) before the layout is measured.
+    // Reads what the fields depend on (the Input group's key layouts) before the layout is measured.
     virtual void Load() {}
     // Field heights in creation order, each including its gap above; Create must take exactly these.
     [[nodiscard]] virtual std::vector<float> FieldHeights() const = 0;
@@ -139,18 +134,18 @@ class OptionsCategory
     virtual void Update(double) {}
     virtual void Shutdown() noexcept = 0;
 
-    // Clicks and selections on its own controls; false leaves the action to the next category.
+    // Clicks and selections on its own controls; false leaves the action to the next group.
     [[nodiscard]] virtual bool ProcessAction(const PhantomCore::Action &action) = 0;
-    // A report that the overlay layer closed one of its dialogs on its own (Modal::WasDismissed): the category drops
+    // A report that the overlay layer closed one of its dialogs on its own (Modal::WasDismissed): the group drops
     // what it waited for there. It comes from a hidden node, so it passes no visibility check first.
     [[nodiscard]] virtual bool ProcessDismissed(const PhantomCore::Action &) { return false; }
     // Drags on its own controls, asked in section order before the panel scrolls.
     [[nodiscard]] virtual OptionsPointer ProcessPointer(const PhantomCore::InputState &input,
                                                         std::optional<PhantomCore::Point> canvasPointer,
                                                         PhantomCore::NodeId hoveredNode);
-    // The wheel over a list of this category that scrolls inside itself; false leaves it to the body.
+    // The wheel over a list of this group that scrolls inside itself; false leaves it to the body.
     [[nodiscard]] virtual bool ScrollAt(PhantomCore::Point, float) { return false; }
-    // A keyboard edit of this category (a number being typed, a key being captured).
+    // A keyboard edit of this group (a number being typed, a key being captured).
     [[nodiscard]] virtual bool OwnsKeyboard() const noexcept { return false; }
     virtual void HandleKey(std::uint16_t virtualKey);
     virtual void CancelKeyboardEdit() {}
@@ -168,7 +163,7 @@ class OptionsCategory
     // A footer notice while nothing failed (the fallback output, an unavailable driver, a pending restart).
     [[nodiscard]] virtual std::wstring Notice() const { return {}; }
 
-    // A centred modal of this category (the key settings) while it is shown: only its controls take actions.
+    // A centred modal of this group (the key settings) while it is shown: only its controls take actions.
     [[nodiscard]] virtual const PhantomCore::Visual2DNode *VisibleModal() const noexcept { return nullptr; }
     virtual void EscapeModal() {}
     virtual void UpdateModal(PhantomCore::NodeId hoveredNode);
@@ -178,7 +173,7 @@ class OptionsCategory
     {
         return false;
     }
-    // A text field of this category to give the keyboard focus, once.
+    // A text field of this group to give the keyboard focus, once.
     [[nodiscard]] virtual std::optional<PhantomCore::NodeId> TakeFocusRequest() noexcept { return std::nullopt; }
 
   protected:
@@ -199,5 +194,19 @@ class OptionsCategory
     // A row of segmented tabs, `top` below the body's top.
     PhantomCore::Visual2DNode &CreateTabs(const std::string &name, float top);
 
-    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns every category.
+    PhantomCore::Borrowed<OptionsContext> context_; // The panel, which owns every group.
+};
+
+// What the rail and the section header show of a category: the name its nodes carry (Options.Rail.<name>,
+// Options.Section.<name>), its skin icon and the text key of its name.
+struct OptionsCategoryTitle
+{
+    std::string name, iconKey, textKey;
+};
+
+// One section of the options body and its rail button: the groups below its header, from the top down.
+struct OptionsCategory
+{
+    OptionsCategoryTitle title;
+    std::vector<std::unique_ptr<OptionsGroup>> groups;
 };

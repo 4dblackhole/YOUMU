@@ -1,5 +1,5 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include "Presentation/UiModal.h"
 #include "SkinMixChoices.h"
 #include "SkinMixModel.h"
@@ -16,7 +16,7 @@
 class SkinMixDialog final
 {
   public:
-    // context: the options panel's, which outlives its categories and so this window.
+    // context: the options panel's, which outlives its groups and so this window.
     explicit SkinMixDialog(OptionsContext &context);
     SkinMixDialog(const SkinMixDialog &) = delete;
     SkinMixDialog &operator=(const SkinMixDialog &) = delete;

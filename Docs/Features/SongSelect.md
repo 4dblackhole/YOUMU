@@ -325,7 +325,7 @@
 재는 규칙과 저장은 [채보 난이도](Difficulty.md)다. 곡 선택은 `SongDifficulties`로 값을 목록에 넣는다. `SongLibrary`마다 하나이고
 재기와 값은 `YOUMUGame`의 `ChartDifficulties` 하나를 함께 쓴다.
 
-- 보이는 값은 옵션의 단위·기준, 최종·피지컬(`Difficulty type`)과 기준 타법([Option.ini](TextManagement.md#optionini), [재는 값](Difficulty.md#재는-값)), 플레이 옵션의
+- 보이는 값은 옵션의 단위·기준, 최종·피지컬(난이도 `Type`)과 기준 타법([Option.ini](TextManagement.md#optionini), [재는 값](Difficulty.md#재는-값)), 플레이 옵션의
   Max Stroke와 Accelerate([배속](Difficulty.md#배속))가 정한다. 바꾸면 곧바로 모든 자리(목록, 난이도 줄, 툴팁, 난이도순, Difficulty 필터)가 바뀐다.
   Accelerate만 재지 않은 단위를 새로 잰다. 그동안에는 옮긴 값을 보인다.
 - 곡 선택을 보이는 동안 잰다. 플레이·에디터·기록을 여는 중에는 멈추고, 화면을 떠나면 멈춘다. 목록 탐색이 끝난 뒤에 시작한다.

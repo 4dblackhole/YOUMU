@@ -3,7 +3,7 @@
 #include "App/OptionSettings.h"
 #include "App/SkinSetSelection.h"
 #include "PhantomCore.h"
-#include "Presentation/OptionsPanel/Submodules/OptionsCategory.h"
+#include "Presentation/OptionsPanel/Submodules/OptionsGroup.h"
 #include "Presentation/UiTheme.h"
 #include "Presentation/UiKit.h"
 #include "Texts/TextCatalog.h"
@@ -16,22 +16,23 @@
 #include <span>
 #include <vector>
 
-// The left options drawer (UI-02): a category rail and one scrolling body in which the General, Display,
-// Audio and Input sections and then each game mode's own follow each other. Every choice applies and saves at once.
+// The left options drawer (UI-02): a category rail and one scrolling body in which the General, Display, Visual,
+// Audio and Input sections follow each other. Every choice applies and saves at once.
 //
 // While it is open the screen behind it takes no click and no key, as in osu!lazer: it is dimmed and moved a little
 // right, a press and release outside the drawer only closes the drawer, and the wheel outside it scrolls what is
 // there. The host skips its own keys and clicks while IsOpen and moves its board by ScreenShift.
 //
 // The panel owns the drawer: its frame, the rail, section layout and scrolling, the slide animation, input
-// distribution, saving and the footer notice. Each section is a category class (OptionsGeneral,
-// OptionsDisplay, OptionsAudio, OptionsInput and the modes' of OptionsModes under OptionsPanel/Submodules) that names
-// itself and creates, refreshes and applies its own options through OptionsContext, which the panel implements.
+// distribution, saving and the footer notice. Each section is an OptionsCategory of one or more groups (OptionsGeneral,
+// OptionsDisplay, OptionsSkin, OptionsDifficulty and the modes' of OptionsModes, OptionsAudio, OptionsInput under
+// OptionsPanel/Submodules), which create, refresh and apply their own options through OptionsContext, which the panel
+// implements.
 class OptionsPanel final : private OptionsContext
 {
   public:
     // canvas: the host's, which releases the panel before the Canvas. audio: the engine's. skin, theme: the game
-    // client's, which outlive the Scene views that own a panel; Display changes the skin. window and visuals may be
+    // client's, which outlive the Scene views that own a panel; the Skin group changes the skin. window and visuals may be
     // null (tests).
     OptionsPanel(PhantomCore::Visual2DCanvas &canvas, PhantomCore::AudioSystem &audio, TextCatalog &texts,
                  OptionSettings &options, SkinSetSelection &skin, const UiTheme &theme,
@@ -57,7 +58,7 @@ class OptionsPanel final : private OptionsContext
     // Replaces the Windows folder dialog; tests answer without a window.
     using FolderPicker = std::function<std::optional<std::filesystem::path>()>;
     void SetFolderPicker(FolderPicker picker) { folderPicker_ = std::move(picker); }
-    // A number being typed or a key being captured in any category.
+    // A number being typed or a key being captured in any group.
     [[nodiscard]] bool OwnsKeyboard() const noexcept;
     [[nodiscard]] bool IsVisible() const noexcept;
     // How many times the whole drawer was refreshed (RefreshTexts) so far; tests count them.
@@ -73,12 +74,13 @@ class OptionsPanel final : private OptionsContext
     struct Section
     {
         OptionsCategoryTitle title;
+        std::size_t firstGroup{}, groupCount{}; // Its groups in groups_.
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> railButton, railIcon, railLabel;
         PhantomCore::Borrowed<PhantomCore::Visual2DNode> headerIcon, headerLabel, rule;
         float top{}, height{};
     };
 
-    // OptionsContext: what the categories use.
+    // OptionsContext: what the groups use.
     [[nodiscard]] TextCatalog &Texts() const noexcept override { return *texts_; }
     [[nodiscard]] OptionSettings &Settings() const noexcept override { return *options_; }
     [[nodiscard]] SkinSetSelection &Skin() const noexcept override { return *skin_; }
@@ -91,6 +93,7 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] PhantomCore::Visual2DNode &Content() const noexcept override { return *content_; }
     [[nodiscard]] float ContentHeight() const noexcept override { return contentHeight_; }
     [[nodiscard]] float NextField(float controlHeight) override;
+    [[nodiscard]] float NextBareField(float controlHeight) override;
     [[nodiscard]] float NextInlineRows(std::size_t rows) override;
     void FieldHeightsChanged() override;
     [[nodiscard]] std::span<const std::filesystem::path> MissingSongsFolders() const noexcept override
@@ -105,7 +108,7 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] std::wstring StatusText(bool &error) const override;
     void RefreshStatus() override;
     void CancelKeyboardEdit() override;
-    void CancelOtherKeyboardEdits(const OptionsCategory &keeper) override;
+    void CancelOtherKeyboardEdits(const OptionsGroup &keeper) override;
     void CollapseCombos() override;
     void InvalidateHitTest() noexcept override { hitTestDirty_ = true; }
     void SkinChanged() override;
@@ -120,6 +123,8 @@ class OptionsPanel final : private OptionsContext
     void CreateRail();
     void CreateSections();
     void LayoutSections();
+    // The section's groups, from the top down.
+    [[nodiscard]] std::span<const std::unique_ptr<OptionsGroup>> GroupsOf(const Section &section) const noexcept;
     void CreateSectionHeader(std::size_t index);
     void RefreshRail();
     void UpdateRailExpansion();
@@ -140,8 +145,8 @@ class OptionsPanel final : private OptionsContext
     [[nodiscard]] std::vector<PhantomCore::Visual2DNode *> Combos() const;
     // An open drop-down owns the wheel: its list scrolls (or closes) and the body stays put.
     [[nodiscard]] bool AnyComboExpanded() const;
-    // The category whose modal is shown (the key settings), if any.
-    [[nodiscard]] OptionsCategory *ModalCategory() const noexcept;
+    // The group whose modal is shown (the key settings), if any.
+    [[nodiscard]] OptionsGroup *ModalGroup() const noexcept;
     bool CanProcessAction(PhantomCore::NodeId source) const noexcept;
     struct Icon;
     void ApplyIcon(Icon &icon);
@@ -155,14 +160,14 @@ class OptionsPanel final : private OptionsContext
     void CloseOnOutsideClick(const PhantomCore::InputState &input, PhantomCore::NodeId hoveredNode,
                              PhantomCore::Visual2DInputRouter &inputRouter);
     void ApplyScrollOffset(PhantomCore::Visual2DInputRouter &inputRouter);
-    // Drags of the categories, then the scrollbar, the wheel and the body drag.
+    // Drags of the groups, then the scrollbar, the wheel and the body drag.
     bool ProcessPointer(const PhantomCore::InputState &input, std::optional<PhantomCore::Point> canvasPointer,
                         PhantomCore::NodeId hoveredNode, PhantomCore::Visual2DInputRouter &inputRouter);
 
     static constexpr float AnimationSeconds = 0.2F;
 
-    // Sections in order; each owns its controls.
-    std::vector<std::unique_ptr<OptionsCategory>> categories_;
+    // The groups of every section in the body's order; each owns its controls.
+    std::vector<std::unique_ptr<OptionsGroup>> groups_;
 
     // Frame. These and the other node pointers (sections_, icons_) borrow nodes of the Canvas, which owns them.
     // dim_ covers the screen behind the drawer and takes every press there.
@@ -217,7 +222,7 @@ class OptionsPanel final : private OptionsContext
     // The mouse button that went down outside the drawer and is still held.
     std::optional<PhantomCore::MouseButton> outsidePress_;
     // The option revisions the drawer shows: a new Revision refreshes the whole drawer, a new VolumeRevision only the
-    // volume rows (OptionsCategory::OnVolumesChanged).
+    // volume rows (OptionsGroup::OnVolumesChanged).
     std::uint64_t optionRevision_{}, volumeRevision_{};
     std::uint64_t themeRevision_{};
     std::uint64_t fullRefreshes_{};

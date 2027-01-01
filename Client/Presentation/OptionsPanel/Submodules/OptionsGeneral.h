@@ -1,17 +1,12 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include "OptionsSongFolders.h"
 
 // General: the description language and the Songs folders.
-class OptionsGeneral final : public OptionsCategory
+class OptionsGeneral final : public OptionsGroup
 {
   public:
-    explicit OptionsGeneral(OptionsContext &context) : OptionsCategory(context), folders_(context) {}
-
-    [[nodiscard]] OptionsCategoryTitle Title() const override
-    {
-        return {"General", "Icons.settings", "Options.sections.General"};
-    }
+    explicit OptionsGeneral(OptionsContext &context) : OptionsGroup(context), folders_(context) {}
 
     [[nodiscard]] std::vector<float> FieldHeights() const override;
     void Create() override;

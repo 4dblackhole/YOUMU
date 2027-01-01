@@ -54,18 +54,24 @@ void OptionsPanel::CreateRail()
 
 void OptionsPanel::LayoutSections()
 {
-    // Each section is its header and its category's fields, which say their own heights.
+    // Each section is its header and its groups' fields, which say their own heights.
     float top = 0;
-    for (std::size_t i = 0; i < sections_.size(); ++i)
+    for (auto &section : sections_)
     {
         float height = SectionPaddingTop + SectionHeaderHeight + SectionPaddingBottom;
-        for (const float field : categories_[i]->FieldHeights())
-            height += field;
-        sections_[i].top = top;
-        sections_[i].height = height;
+        for (const auto &group : GroupsOf(section))
+            for (const float field : group->FieldHeights())
+                height += field;
+        section.top = top;
+        section.height = height;
         top += height;
     }
     contentHeight_ = top;
+}
+
+std::span<const std::unique_ptr<OptionsGroup>> OptionsPanel::GroupsOf(const Section &section) const noexcept
+{
+    return std::span(groups_).subspan(section.firstGroup, section.groupCount);
 }
 
 void OptionsPanel::CreateSections()
@@ -76,7 +82,8 @@ void OptionsPanel::CreateSections()
     {
         CreateSectionHeader(i);
         layoutCursor_ = sections_[i].top + SectionPaddingTop + SectionHeaderHeight;
-        categories_[i]->Create();
+        for (const auto &group : GroupsOf(sections_[i]))
+            group->Create();
         const float end = layoutCursor_ + SectionPaddingBottom;
         if (std::abs(end - (sections_[i].top + sections_[i].height)) > 0.5F)
             FailContract("Options section fields must match the section layout."); // a table that does not match its fields
@@ -136,11 +143,16 @@ float OptionsPanel::NextField(const float controlHeight)
     return top;
 }
 
-float OptionsPanel::NextInlineRows(const std::size_t rows)
+float OptionsPanel::NextBareField(const float controlHeight)
 {
     const float top = layoutCursor_ + FieldGap;
-    layoutCursor_ += InlineRowsHeight(rows);
+    layoutCursor_ += BareFieldHeight(controlHeight);
     return top;
+}
+
+float OptionsPanel::NextInlineRows(const std::size_t rows)
+{
+    return NextBareField(InlineRowHeight * static_cast<float>(rows));
 }
 
 void OptionsPanel::RefreshRail()
@@ -172,7 +184,7 @@ void OptionsPanel::RefreshRail()
 
 void OptionsPanel::UpdateRailExpansion()
 {
-    if (!railPointerInside_ || ModalCategory() != nullptr)
+    if (!railPointerInside_ || ModalGroup() != nullptr)
         railStayed_ = false;
     const bool expand = targetOpen_ && railStayed_;
     if (expand == railExpanded_)
@@ -237,8 +249,8 @@ bool OptionsPanel::ReachedSection(const std::size_t index, const float offset) c
 std::vector<PhantomCore::Visual2DNode *> OptionsPanel::Combos() const
 {
     std::vector<PhantomCore::Visual2DNode *> combos;
-    for (const auto &category : categories_)
-        category->AppendCombos(combos);
+    for (const auto &group : groups_)
+        group->AppendCombos(combos);
     return combos;
 }
 
@@ -292,8 +304,8 @@ bool OptionsPanel::CanProcessAction(NodeId source) const noexcept
 {
     const auto *node = canvas_->FindNode(source);
     // A visible modal (the key settings) admits only its own descendants.
-    const auto *category = ModalCategory();
-    const auto *modal = category ? category->VisibleModal() : nullptr;
+    const auto *group = ModalGroup();
+    const auto *modal = group ? group->VisibleModal() : nullptr;
     bool admitted = modal == nullptr;
     if (!node)
         return false;

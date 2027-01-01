@@ -1,6 +1,6 @@
 #pragma once
 #include "Mode/ModeInputLayout.h"
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 #include <memory>
 
 struct ModeKeyOverlay;
@@ -8,15 +8,10 @@ struct ModeKeyOverlay;
 // Input: the restart key, then each mode's keys. A mode registered with a key overlay edits its keys in one
 // centred modal opened from its card; another mode edits each binding slot on its own row. A key is captured
 // on the next key press and saved at once.
-class OptionsInput final : public OptionsCategory
+class OptionsInput final : public OptionsGroup
 {
   public:
-    using OptionsCategory::OptionsCategory;
-
-    [[nodiscard]] OptionsCategoryTitle Title() const override
-    {
-        return {"Input", "Icons.keyboard", "Options.sections.Input"};
-    }
+    using OptionsGroup::OptionsGroup;
 
     void Load() override;
     [[nodiscard]] std::vector<float> FieldHeights() const override;

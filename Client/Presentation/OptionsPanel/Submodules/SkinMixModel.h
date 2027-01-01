@@ -1,5 +1,5 @@
 #pragma once
-#include "OptionsCategory.h"
+#include "OptionsGroup.h"
 
 #include <cstddef>
 #include <optional>
@@ -12,7 +12,7 @@
 class SkinMixModel final
 {
   public:
-    // context: the options panel's, which outlives its categories and so this.
+    // context: the options panel's, which outlives its groups and so this.
     explicit SkinMixModel(OptionsContext &context) : context_(context), places_(context.Skin().Places()) {}
     SkinMixModel(const SkinMixModel &) = delete;
     SkinMixModel &operator=(const SkinMixModel &) = delete;

@@ -1,9 +1,9 @@
 #include "OptionsModes.h"
 #include "OptionsTaiko.h"
 
-std::vector<std::unique_ptr<OptionsCategory>> CreateModeOptions(OptionsContext &context)
+std::vector<std::unique_ptr<OptionsGroup>> CreateModeDifficultyOptions(OptionsContext &context)
 {
-    std::vector<std::unique_ptr<OptionsCategory>> categories;
-    categories.push_back(std::make_unique<OptionsTaiko>(context));
-    return categories;
+    std::vector<std::unique_ptr<OptionsGroup>> groups;
+    groups.push_back(std::make_unique<OptionsTaiko>(context));
+    return groups;
 }

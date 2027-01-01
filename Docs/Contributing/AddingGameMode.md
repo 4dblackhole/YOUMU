@@ -49,7 +49,7 @@
 | 문구 | 모드 이름 `Modes.<ID>`, 바인딩, 옵션 문구 | `Client/Texts/Languages` | **필수**(이름) |
 | 키 설정 화면 | 키 오버레이 | `ModePresentation` | 옵션 Input에 줄 단위로 나온다 |
 | 모드 옵션 | `OptionDefinitions` | 모드 | 옵션이 없다 |
-| 모드의 설정 | `Option.ini`의 `[Mode.<ID>]`와 옵션 서랍의 분류 | 본보기 `App/TaikoSettings`, `OptionsTaiko` | 분류가 없다 |
+| 모드의 설정 | `Option.ini`의 `[Mode.<ID>]`와, 난이도에 관한 것이면 옵션 Visual의 난이도 아래에 오는 묶음(`OptionsModes`의 목록 한 줄) | 본보기 `App/TaikoSettings`, `OptionsTaiko` | 모드의 옵션이 없다 |
 | 오토플레이 | `CreateAutoPlay`, `CanAutoPlay` | 모드 | Auto와 그 MP4를 쓸 수 없다 |
 | 동점 판정 | `TieBreakJudgement` | 모드 | 늦게 한 기록이 위다 |
 | 난이도 | `PlayedNotes`, 측정기(RhythmDifficulty 저장소)의 그 모드 계산 | 모드, `YOUMU.Difficulty` | 난이도가 `—`다 |
