@@ -9,6 +9,8 @@
 #include "Texts/TextCatalog.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -55,9 +57,15 @@ class SongListView final
 
     // Rebuilds rows from the visible songs and the current focus.
     void Rebuild();
-    // Rebuild after the songs' order changed by itself: the focused card stays where it is on the screen, and a list
-    // whose focused card was scrolled out of view keeps its position.
-    void RebuildInPlace();
+    // What stays in its place while the focused card is scrolled out of view.
+    enum class Unfocused : std::uint8_t
+    {
+        Position, // The list's position: the songs changed their order.
+        FirstCard, // The first card shown: songs came or went around it.
+    };
+    // Rebuild after the list changed by itself: the focused card stays where it is on the screen, or what `away` names
+    // when that card is not shown. Another song that took the focus is scrolled to.
+    void RebuildInPlace(Unfocused away);
     // Shows the numbers of the focused song's difficulties again, with their hints.
     void RefreshDifficulties();
     void EnsureFocusedVisible();
@@ -95,7 +103,20 @@ class SongListView final
         bool titleHinted{}, artistHinted{};
         // The focused card's difficulty buttons with their catalog pattern index.
         std::vector<std::pair<PhantomCore::NodeId, std::size_t>> difficulties;
+        // A shown card's song by its YMM path (empty for a layout row), which finds it in the next catalog.
+        std::filesystem::path song;
     };
+
+    // A shown card RebuildInPlace keeps at its place: its song by YMM path and where its row began.
+    struct KeptCard
+    {
+        std::filesystem::path song;
+        float top{};
+    };
+    // Nothing when the list's position is kept instead.
+    [[nodiscard]] std::optional<KeptCard> CardToKeep(Unfocused away) const;
+    // The top of the song's row; nothing when it is not listed.
+    [[nodiscard]] std::optional<float> RowTop(const std::filesystem::path &song) const;
 
     // Removes the cards that left the view and makes those that entered it; a new list or height makes all of them.
     void UpdateVisibleCards();
@@ -136,6 +157,7 @@ class SongListView final
     PhantomCore::Borrowed<PhantomCore::Tooltip> tooltip_;
     std::vector<SongCard> cards_;
     std::vector<SongCard> rows_;
+    std::filesystem::path focusedSong_; // The song the rows were made with the focus on, by its YMM path; empty for none.
     std::optional<PhantomCore::NodeId> emptyLine_; // The line an empty catalog shows.
     // The rows [first, last) that have cards.
     std::size_t firstVisibleRow_{}, lastVisibleRow_{};

@@ -3876,6 +3876,111 @@ namespace
         Check(HasCard(canvas->Root(), state.FocusedPosition()), "The song chosen instead is shown.");
         view.Shutdown();
     }
+    // A scan's songs come into the list one by one: the focused card does not move on the screen, and with it scrolled
+    // away the first card shown does not. The finished catalog, in another order, changes nothing of that.
+    void TestListGrowsInPlace()
+    {
+        Renderer renderer;
+        ScreenVisual2DManager visuals;
+        visuals.Initialize(renderer, {1280, 720});
+        MeshRenderSystem meshes;
+        TextRenderSystem textRendering;
+        AudioSystem audio;
+        FixedWindowSize windowSize{{1280, 720}};
+        TextCatalog texts("Client/Texts/Languages");
+        const BuiltInAssets assets = InstallTestAssets();
+        OptionSettings options("build/list-growth-unused.ini", assets);
+        const auto stateOwner = std::make_unique<SongSelectionState>();
+        auto &state = *stateOwner;
+        constexpr std::size_t Songs = 400, Step = 37; // No common factor: the songs come in all over the list.
+        const auto song = [](const std::size_t number) {
+            SongCatalogEntry entry;
+            entry.metadataPath = std::format("grown-{:03}.ymm", number);
+            entry.music.names = {std::format("Song {:03}", number)};
+            entry.patterns.resize(1);
+            return entry;
+        };
+        SkinSetSelection skinSelection{assets};
+        const UiFonts fonts{assets};
+        const auto themeOwner = std::make_unique<const UiTheme>(fonts); // On the heap: tests keep their stack small.
+        const auto viewOwner = std::make_unique<MusicSelectView>(
+            visuals, state, CreateSongSelectRole(SongSelectPurpose::Gameplay)->Features(), texts, options, skinSelection,
+            *themeOwner, PlayRecordDatabasePath(assets.ExecutableDirectory()));
+        auto &view = *viewOwner;
+        view.Initialize({meshes, textRendering, renderer, audio, windowSize});
+        auto *canvas = visuals.FindCanvas(1);
+        if (!canvas) throw std::runtime_error("List Canvas missing.");
+        state.SetSort(SongSelectionState::SortMode::Title);
+        state.SetCatalogLoading(true);
+        std::size_t read = 0;
+        const auto come = [&](const std::size_t count) {
+            for (std::size_t end = read + count; read < end; ++read)
+            {
+                state.MergeCatalogProgress({song(read * Step % Songs)});
+                view.ShowReadSongs();
+            }
+        };
+        // The height on the screen of a listed song's card; nothing when it has none.
+        const auto height = [&](const std::filesystem::path &path) -> std::optional<float> {
+            const auto index = state.CatalogIndexOf(path);
+            const auto at = std::ranges::find(state.VisibleSongs(), index, [](const std::size_t listed) { return std::optional{listed}; });
+            const auto *const card = Find(canvas->Root(), std::format("Song.{}", at - state.VisibleSongs().begin()));
+            return card != nullptr ? std::optional{card->BoundsInCanvas().y + card->BoundsInCanvas().height} : std::nullopt;
+        };
+        const auto stays = [&](const std::filesystem::path &path, const auto &change, const char *when) {
+            const auto before = height(path);
+            change();
+            const auto after = height(path);
+            Check(before && after && std::abs(*after - *before) < .01F, when);
+        };
+        come(1);
+        Check(state.FocusedPosition() == 0 && height(state.FocusedSong()->metadataPath), "The first song is shown and focused.");
+        come(39);
+        // In the middle of the list there is room on both sides.
+        view.RebuildVisibleSongs();
+        state.SelectVisibleSong(20);
+        view.RefreshCatalogPresentation();
+        const auto focused = state.FocusedSong()->metadataPath;
+        stays(focused, [&] { come(100); }, "The focused card stays where it is while songs come in.");
+        Check(state.FocusedSong()->metadataPath == focused, "And keeps the focus.");
+
+        const auto &viewport = Need(Find(canvas->Root(), "SongViewport"), "The list must exist.");
+        InputState input;
+        Wheel(view, input, Centre(viewport), -12.0F);
+        Check(!height(focused), "The focused card is scrolled away.");
+        const auto firstShown = [&] {
+            const float top = viewport.BoundsInCanvas().y + viewport.BoundsInCanvas().height;
+            for (const auto index : state.VisibleSongs())
+                if (const auto at = height(state.Catalog().songs[index].metadataPath); at && *at <= top)
+                    return state.Catalog().songs[index].metadataPath;
+            throw std::runtime_error("The list shows a song.");
+        };
+        const auto looked = firstShown();
+        stays(looked, [&] { come(100); }, "The first card shown stays while songs come in above and below it.");
+        stays(looked, [&] {
+            EditCatalog(state, [&](auto &catalog) {
+                catalog.songs.clear();
+                for (std::size_t number = Songs; number > 0; --number)
+                    catalog.songs.push_back(song(number - 1));
+            });
+            view.ShowReadSongs();
+        }, "The finished catalog, in another order, keeps it too.");
+        Check(state.VisibleSongs().size() == Songs && state.FocusedSong()->metadataPath == focused, "The focus is the same song.");
+
+        // A song the focus went to by itself is shown.
+        state.FocusWhenListed(song(3).metadataPath, {});
+        view.ShowReadSongs();
+        Check(state.FocusedSong()->metadataPath == song(3).metadataPath && height(song(3).metadataPath), "A newly focused song is scrolled to.");
+
+        // A song that is gone: the focus goes to its neighbour, which is shown.
+        EditCatalog(state, [](auto &catalog) { catalog.songs.resize(5); });
+        view.ShowReadSongs();
+        Check(height(state.FocusedSong()->metadataPath).has_value(), "A list that became short shows its focus.");
+        EditCatalog(state, [](auto &catalog) { catalog.songs.clear(); });
+        view.ShowReadSongs();
+        Check(state.VisibleSongs().empty(), "An empty list is empty.");
+        view.Shutdown();
+    }
     // The song library borrows the audio system for its preview from Initialize to Shutdown, and a library shut down
     // and initialized again borrows it again (Shutdown does not leave it half initialized).
     void TestSongLibraryInitializeAgain()
@@ -6866,6 +6971,7 @@ int main()
         TestBaseBpmSortView();
         TestDifficultyView();
         TestCollectionKeepsListPlace();
+        TestListGrowsInPlace();
         TestFilterProjection();
         TestFavoriteFolders();
         TestHpInformation();

@@ -105,8 +105,8 @@ void MusicSelectScene::Update(const UpdateContext &context, SceneManager &scenes
     if (!osuImport_.Busy() && library_->PollSongsFolderCheck())
         CatalogScanStarted();
     PollOsuImport();
-    if (library_->PollCatalog())
-        view_.RefreshCatalogPresentation();
+    if (!view_.HoldsPress(context.input) && library_->PollCatalog())
+        view_.ShowReadSongs();
     // A play or an editor being opened has the PC to itself.
     ShowDifficulties(library_->UpdateDifficulties(context.deltaSeconds, !LaunchBusy()));
     view_.FollowDifficulty(library_->Difficulties().Details());

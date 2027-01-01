@@ -79,7 +79,7 @@ struct SongTexts
     // Lowercase title and artist (a dash without one), for the Title and Artist sorts.
     std::wstring titleKey, artistKey;
     // Folded for comparison (song_select::FoldSearchText): the names of the song and of its charts (the file name
-    // without any), artists and romanized lines, which search compares; the song's tags; and each chart's tags in
+    // without any), artists, chart makers and romanized lines, which search compares; the song's tags; and each chart's tags in
     // pattern order. Search compares the tags too, and the filter's Tag row only the tags.
     std::vector<std::wstring> names;
     std::vector<std::wstring> tags;
@@ -122,6 +122,8 @@ class SongSelectionState final
     [[nodiscard]] std::size_t PatternIndex() const noexcept { return selectedPatternIndex_; }
     // The focused song and the selected chart; null when nothing is listed or the song has no such chart.
     [[nodiscard]] const SongCatalogEntry *FocusedSong() const noexcept;
+    // Where the catalog has the song of this YMM path; nothing without it.
+    [[nodiscard]] std::optional<std::size_t> CatalogIndexOf(const std::filesystem::path &song) const;
     // A catalog song's texts in the current notation (catalogIndex below Catalog().songs.size()), and the focused
     // song's (null when nothing is listed). They change with the catalog and the notation.
     [[nodiscard]] const SongTexts &Texts(std::size_t catalogIndex) const noexcept;

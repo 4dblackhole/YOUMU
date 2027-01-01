@@ -270,7 +270,7 @@ void MusicSelectView::RelistInPlace()
 
 void MusicSelectView::ShowRebuiltSongsInPlace()
 {
-    songList_.RebuildInPlace();
+    songList_.RebuildInPlace(SongListView::Unfocused::Position);
     RefreshSelectionPresentation();
     RefreshSearchPresentation();
 }
@@ -291,8 +291,26 @@ void MusicSelectView::ShowRebuiltSongs()
 
 void MusicSelectView::RefreshCatalogPresentation()
 {
-    favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     RefreshSelection();
+    RefreshCatalogParts();
+}
+
+void MusicSelectView::ShowReadSongs()
+{
+    songList_.RebuildInPlace(SongListView::Unfocused::FirstCard);
+    RefreshSelectionPresentation();
+    RefreshCatalogParts();
+}
+
+bool MusicSelectView::HoldsPress(const InputState &input) const noexcept
+{
+    const bool held = input.IsMouseButtonDown(MouseButton::Left) || input.WasMouseButtonReleased(MouseButton::Left);
+    return held && inputRouter_.CapturedNode().has_value();
+}
+
+void MusicSelectView::RefreshCatalogParts()
+{
+    favoriteTabs_.Refresh(selection_.Favorites(), selection_.FavoriteFolder());
     RefreshSearchPresentation();
     if (parts_)
     {

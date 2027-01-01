@@ -37,11 +37,15 @@ namespace
             texts.names.push_back(FoldSearchText(PatternName(pattern, TextNotation::First)));
             if (!pattern.pattern.romanizedName.empty())
                 texts.names.push_back(FoldSearchText(DecodeDisplayText(pattern.pattern.romanizedName)));
+            for (const auto &maker : pattern.pattern.makers)
+                for (const auto *name : {&maker.name, &maker.romanized})
+                    texts.names.push_back(FoldSearchText(DecodeDisplayText(*name)));
             texts.patternTags.push_back(FoldTexts(pattern.pattern.tags));
         }
         return texts;
     }
-    // Every word must be part of one field: a name of the song or of a chart, an artist, a romanized line or a tag.
+    // Every word must be part of one field: a name of the song or of a chart, an artist, a maker, a romanized line or a
+    // tag.
     // Fields stay apart, so a word cannot span the end of one field and the start of the next.
     bool MatchesSearch(const SongTexts &texts, const std::span<const std::wstring> terms)
     {
@@ -64,6 +68,12 @@ const SongCatalogEntry *SongSelectionState::FocusedSong() const noexcept
         return nullptr;
     const auto index = visibleSongIndices_[focusedSongPosition_];
     return index < catalog_.songs.size() ? &catalog_.songs[index] : nullptr;
+}
+
+std::optional<std::size_t> SongSelectionState::CatalogIndexOf(const std::filesystem::path &song) const
+{
+    const auto found = songIndices_.find(song);
+    return found != songIndices_.end() ? std::optional{found->second} : std::nullopt;
 }
 
 const SongTexts &SongSelectionState::Texts(const std::size_t catalogIndex) const noexcept
