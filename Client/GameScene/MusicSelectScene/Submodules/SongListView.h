@@ -61,7 +61,7 @@ class SongListView final
     enum class Unfocused : std::uint8_t
     {
         Position, // The list's position: the songs changed their order.
-        FirstCard, // The first card shown: songs came or went around it.
+        FirstCard, // The first card whose top is shown: songs came or went around it.
     };
     // Rebuild after the list changed by itself: the focused card stays where it is on the screen, or what `away` names
     // when that card is not shown. Another song that took the focus is scrolled to.

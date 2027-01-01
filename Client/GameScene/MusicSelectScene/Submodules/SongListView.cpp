@@ -188,7 +188,9 @@ std::optional<SongListView::KeptCard> SongListView::CardToKeep(const Unfocused a
             continue;
         if (card.song == focusedSong_)
             return KeptCard{card.song, card.top};
-        if (first == nullptr || card.top < first->top)
+        // A card cut off at the top does not count: a song that comes in under it would push down all that is read.
+        const bool whole = card.top >= begin;
+        if (whole && (first == nullptr || card.top < first->top))
             first = &card;
     }
     if (away == Unfocused::Position || first == nullptr)

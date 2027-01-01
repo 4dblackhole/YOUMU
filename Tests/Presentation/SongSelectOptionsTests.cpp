@@ -443,9 +443,9 @@ namespace
         game.Until([&state] { return state.VisibleSongs().size() > 50; }, "The songs come in.");
         // At either side of the focused card, which the key before the click left in the middle part of the list.
         constexpr float AsideFromFocus = 200.0F;
-        constexpr float FarTurn = -12.0F;
+        constexpr float FarTurn = -30.0F; // Past the height of the view, so no part of the focused card is left.
         constexpr int Watched = 8;
-        int rounds = 0;
+        int rounds = 0, watched = 0;
         while (state.CatalogLoading())
         {
             ++rounds;
@@ -459,14 +459,24 @@ namespace
             game.Click({middle.x, card.y > middle.y ? card.y - AsideFromFocus : card.y + AsideFromFocus});
             Check(focused() != before, "A click moves the focus while songs load.");
             game.Wheel(middle, FarTurn);
+            const auto *const focusedCard = FindNamedNode(game.Node("SongContent"), std::format("Song.{}", state.FocusedPosition()));
+            const bool away = focusedCard == nullptr || focusedCard->BoundsInCanvas().y > viewport.y + viewport.height;
+            // At the end of the list the turn cannot take the focused card out of view.
+            if (!away)
+                continue;
+            ++watched;
             const auto seen = firstCard(viewport.y + viewport.height);
             for (int frame = 0; frame < Watched; ++frame)
                 game.Frame();
-            Check(firstCard(viewport.y + viewport.height) == seen, "A scrolled list stays with its songs while others come in.");
+            const auto after = firstCard(viewport.y + viewport.height);
+            // Far down a long list a place is only as fine as a float.
+            const bool still = std::abs(after.second - seen.second) < 0.05F;
+            Check(after.first == seen.first && still, "A scrolled list stays with its songs while others come in.");
         }
-        Check(rounds > 3, "The songs took long enough to be read.");
+        Check(rounds > 3 && watched > 1, "The songs took long enough to be read.");
         Check(state.VisibleSongs().size() == Songs + 1, "Every song is listed at the end.");
-        std::cout << "The list while " << Songs << " songs load: " << rounds << " rounds of a key, a click and the wheel\n";
+        std::cout << "The list while " << Songs << " songs load: " << rounds << " rounds of a key, a click and the wheel, " << watched
+                  << " of them scrolled away\n";
     }
 
     // The save a play's result left goes to the record list, which opens that record's page (TestSavedRecordPage).
